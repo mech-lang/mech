@@ -91,6 +91,8 @@ pub(in crate::native_artifact) struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rectangular_finite_budget: Option<u64>,
     #[serde(skip)]
+    pub copies_seed_group: bool,
+    #[serde(skip)]
     pub complete_columns: Option<CompleteColumns>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stencil_seeds: Option<StencilSeeds>,
@@ -381,7 +383,7 @@ pub(in crate::native_artifact) fn emit(
         _ => None,
     };
     let validate_stencil_at_exit = stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
-    let rectangular_finite = magnitude_phase
+    let rectangular_plan = magnitude_phase
         .filter(|_| vector_stencil.is_none() && !validate_stencil_at_exit
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
         .and_then(|phase| {
@@ -389,23 +391,47 @@ pub(in crate::native_artifact) fn emit(
             let plan = super::numeric_phase_maps::FiniteRowPlan::derive(
                 &program.metadata().plan, proof, private_bank_views.as_ref()?, &staged,
             )?;
-            let banks = phase.banks.iter().map(|bank| {
-                let source = match (stencil_seeds, stencil_inputs) {
-                    (Some(seed), Some((returned, temporary, _, _))) => {
-                        if bank.array == seed.returned { returned } else { temporary }
-                    }
-                    _ => words.read(b, shadow + proof.view(bank.array)),
-                };
-                (source, bank.elements)
-            }).collect();
-            let spare = alternating.map(|(array, _, bytes)| {
-                let home = proof.map_bank(array).expect("alternating private bank");
-                (words.read(b, shadow + home), u64::from(bytes / 8))
-            });
-            Some(plan.at_entry(b, &words, shadow, proof, banks, spare))
+            Some((phase, plan))
         });
+    let copies_seed_group = cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && stencil_seeds.is_none()
+        && rectangular_plan.as_ref().is_some_and(|(phase, _)| {
+            phase.direct_result.is_none()
+                && phase.banks.len() == 3
+                && phase.banks.iter().all(|bank| bank.elements >= 32)
+        });
+    let seed_copies = if copies_seed_group {
+        let at = native.entry.len() + native.capture_count();
+        let mut source = |at| {
+            Ok::<_, NativeCompileError>(b.ins().load(
+                types::I64, MemFlags::new(), native.input, offset(at)?,
+            ))
+        };
+        let sources = [source(at)?, source(at + 1)?, source(at + 2)?];
+        let replay = b.create_block();
+        b.set_cold_block(replay);
+        Some((sources, replay))
+    } else {
+        None
+    };
+    let rectangular_finite = rectangular_plan.map(|(phase, plan)| {
+        let banks = phase.banks.iter().map(|bank| {
+            let source = match (stencil_seeds, stencil_inputs) {
+                (Some(seed), Some((returned, temporary, _, _))) => {
+                    if bank.array == seed.returned { returned } else { temporary }
+                }
+                _ => words.read(b, shadow + proof.view(bank.array)),
+            };
+            (source, bank.elements)
+        }).collect();
+        let spare = alternating.map(|(array, _, bytes)| {
+            let home = proof.map_bank(array).expect("alternating private bank");
+            (words.read(b, shadow + home), u64::from(bytes / 8))
+        });
+        plan.at_entry(b, &words, shadow, proof, banks, spare, seed_copies)
+    });
     let exit = b.create_block();
-    let bailout = b.create_block();
+    let bailout = seed_copies.map_or_else(|| b.create_block(), |(_, replay)| replay);
     let vector_stencil = vector_stencil.map(|stencil| {
         b.set_cold_block(bailout);
         let at = native.entry.len() + native.capture_count();
@@ -709,6 +735,7 @@ pub(in crate::native_artifact) fn emit(
         reflected_maps: Vec::new(),
         direct_private_maps: Vec::new(),
         rectangular_finite_budget: rectangular_finite.map(|budget| budget.steps),
+        copies_seed_group,
         complete_columns,
         stencil_seeds: stencil_seeds.or_else(|| {
             vector_stencil.as_ref().map(|(stencil, ..)| stencil.seeds())

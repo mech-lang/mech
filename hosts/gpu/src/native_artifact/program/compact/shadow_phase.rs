@@ -354,6 +354,7 @@ impl ShadowPhase {
             residual_coverage: Some(complete),
             inherited_triangle: None,
             stencil_inputs: None,
+            seed_group: None,
         };
         let mut offset = 0;
         for &base in terminal_banks {
@@ -406,6 +407,7 @@ impl ShadowPhase {
             residual_coverage: None,
             inherited_triangle: None,
             stencil_inputs: Some(sources),
+            seed_group: None,
         }
     }
 
@@ -437,6 +439,7 @@ impl ShadowPhase {
         error: Block,
         seed: Option<&ProjectionSeed>,
         stencil: Option<numeric_compact::StencilSeeds>,
+        copies_seed_group: bool,
         inline: Option<[Value; 2]>,
     ) -> Result<Staged, NativeCompileError> {
         let complete = seed.and_then(|seed| seed.complete).map(|(counter, limit, columns)| {
@@ -455,6 +458,7 @@ impl ShadowPhase {
             residual_coverage,
             inherited_triangle: None,
             stencil_inputs: None,
+            seed_group: None,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
         let stack_except = self.stack_result(seed);
@@ -548,14 +552,27 @@ impl ShadowPhase {
                     }
                 }
             }
+            if copies_seed_group {
+                // The numeric phase owns initialization of the complete group.
+                // No caller can read these new banks before successful handoff.
+                staged.seed_group = Some(inputs);
+            }
             for (((bank, len), old), [data, owner]) in
                 group.into_iter().zip(lengths).zip(inputs).zip(backing)
             {
                 let base = arrays[bank.array].0;
-                staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
+                if copies_seed_group {
+                    let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+                    staged.views.extend((base..base + 6).zip([data, len, len, rows, columns, owner]));
+                } else {
+                    staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
+                }
                 staged.owners.push(owner);
             }
             return Ok(staged);
+        }
+        if copies_seed_group {
+            return Err(backend("fused seed scan requires a private output group"));
         }
         let element = Type::derive(&mech_core::SchemaBody::FloatingPoint(
             mech_core::FloatWidth::W64,
@@ -660,6 +677,7 @@ pub(super) struct Staged {
     pub residual_coverage: Option<Value>,
     inherited_triangle: Option<InheritedTriangle>,
     stencil_inputs: Option<[Value; 2]>,
+    seed_group: Option<[Value; 3]>,
 }
 
 impl Staged {
@@ -762,6 +780,11 @@ impl Staged {
         if let Some([returned, temporary]) = self.stencil_inputs {
             b.ins().stack_store(returned, packet, offset(start)?);
             b.ins().stack_store(temporary, packet, offset(start + 1)?);
+        }
+        if let Some(seeds) = self.seed_group {
+            for (at, seed) in seeds.into_iter().enumerate() {
+                b.ins().stack_store(seed, packet, offset(start + at)?);
+            }
         }
         if let Some(source) = self.initial_residual {
             b.ins().stack_store(source, packet, offset(start)?);

@@ -184,13 +184,28 @@ impl FiniteMaps {
             let declined = b.ins().iconst(types::I8, 0);
             b.ins().brif(guard, scan, &[], ready, &[declined.into()]);
             b.switch_to_block(scan);
-            let finite = admit_rectangles(b, banks, LIMIT_BITS);
+            let finite = admit_rectangles(b, banks, None, LIMIT_BITS);
             b.ins().jump(ready, &[finite.into()]);
             b.switch_to_block(ready);
             admitted
         } else {
-            admit_rectangles(b, banks, LIMIT_BITS)
+            admit_rectangles(b, banks, None, LIMIT_BITS)
         };
+        Self::start(b, admitted, steps)
+    }
+
+    /// Each source and its disjoint private destination have been admitted.
+    pub(super) fn with_copied_seeds(
+        b: &mut FunctionBuilder<'_>,
+        banks: &[(Value, u64)],
+        destinations: [Value; 3],
+        steps: u64,
+    ) -> Self {
+        let admitted = admit_rectangles(b, banks, Some(destinations), LIMIT_BITS);
+        Self::start(b, admitted, steps)
+    }
+
+    fn start(b: &mut FunctionBuilder<'_>, admitted: Value, steps: u64) -> Self {
         let amount = b.ins().iconst(types::I64, steps as i64);
         let zero = b.ins().iconst(types::I64, 0);
         let initial = b.ins().select(admitted, amount, zero);
@@ -215,14 +230,20 @@ impl FiniteMaps {
 /// Scan the fully written result when each exact writer preserves
 /// nonfinite values through its same-coordinate dependency.
 pub(super) fn admit_finite_result(b: &mut FunctionBuilder<'_>, base: Value, cells: u64) -> Value {
-    admit_rectangles(b, &[(base, cells)], f64::MAX.to_bits())
+    admit_rectangles(b, &[(base, cells)], None, f64::MAX.to_bits())
 }
 
-fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)], limit_bits: u64) -> Value {
+fn admit_rectangles(
+    b: &mut FunctionBuilder<'_>,
+    banks: &[(Value, u64)],
+    seed_destinations: Option<[Value; 3]>,
+    limit_bits: u64,
+) -> Value {
     const CELLS_PER_GROUP: u64 = 8;
     if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
         || !banks.iter().any(|&(_, cells)| cells >= 4 * CELLS_PER_GROUP)
     {
+        assert!(seed_destinations.is_none(), "seed copies require the packed scan");
         return admit_through(b, banks, limit_bits);
     }
 
@@ -242,9 +263,10 @@ fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)], limit_b
 
     let zero = b.ins().iconst(types::I32, 0);
     let mut maximum = b.ins().splat(types::I32X4, zero);
-    for &(base, count) in banks {
+    for (at, &(base, count)) in banks.iter().enumerate() {
+        let destination = seed_destinations.and_then(|views| views.get(at).copied());
         let full = count / CELLS_PER_GROUP;
-        let tail = if full > 0 {
+        let (tail, tail_destination) = if full > 0 {
             let head = b.create_block();
             let done = b.create_block();
             let cursor = b.append_block_param(head, types::I64);
@@ -253,45 +275,65 @@ fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)], limit_b
             let tail_base = b.append_block_param(done, types::I64);
             let result = b.append_block_param(done, types::I32X4);
             let groups = b.ins().iconst(types::I64, full as i64);
-            b.ins().jump(head, &[base, groups, maximum].map(Into::into));
+            let mut enter = [base, groups, maximum].map(Into::into).to_vec();
+            let output = destination.map(|base| {
+                enter.push(base.into());
+                b.append_block_param(head, types::I64)
+            });
+            let tail_destination = destination.map(|_| b.append_block_param(done, types::I64));
+            b.ins().jump(head, &enter);
             b.switch_to_block(head);
             let (first_low, first_high) = b.ins().load_f64x2_pair(types::F64X2, flags, cursor, 0);
             let (second_low, second_high) = b.ins().load_f64x2_pair(types::F64X2, flags, cursor, 32);
+            if let Some(output) = output {
+                b.ins().store_f64x2_pair(flags, first_low, first_high, output, 0);
+                b.ins().store_f64x2_pair(flags, second_low, second_high, output, 32);
+            }
             let first = pack(b, first_low, first_high);
             let second = pack(b, second_low, second_high);
             let group = b.ins().umax(first, second);
             let combined = b.ins().umax(before, group);
             let next = b.ins().iadd_imm(cursor, (CELLS_PER_GROUP * 8) as i64);
             let fewer = b.ins().iadd_imm(remaining, -1);
-            b.ins().brif(
-                fewer,
-                head,
-                &[next, fewer, combined].map(Into::into),
-                done,
-                &[next, combined].map(Into::into),
-            );
+            let mut repeat = [next, fewer, combined].map(Into::into).to_vec();
+            let mut finish = [next, combined].map(Into::into).to_vec();
+            if let Some(output) = output {
+                let next_output = b.ins().iadd_imm(output, (CELLS_PER_GROUP * 8) as i64);
+                repeat.push(next_output.into());
+                finish.push(next_output.into());
+            }
+            b.ins().brif(fewer, head, &repeat, done, &finish);
             b.switch_to_block(done);
             maximum = result;
-            tail_base
+            (tail_base, tail_destination)
         } else {
-            base
+            (base, destination)
         };
         let remaining = count % CELLS_PER_GROUP;
         let mut offset = 0;
         if remaining >= 4 {
             let (low, high) = b.ins().load_f64x2_pair(types::F64X2, flags, tail, offset);
+            if let Some(output) = tail_destination {
+                b.ins().store_f64x2_pair(flags, low, high, output, offset);
+            }
             let words = pack(b, low, high);
             maximum = b.ins().umax(maximum, words);
             offset += 32;
         }
         if remaining % 4 >= 2 {
             let pair = b.ins().load(types::F64X2, flags, tail, offset);
+            if let Some(output) = tail_destination {
+                b.ins().store(flags, pair, output, offset);
+            }
             let words = pack(b, pair, pair);
             maximum = b.ins().umax(maximum, words);
             offset += 16;
         }
         if remaining % 2 != 0 {
             let bits = b.ins().load(types::I64, flags, tail, offset);
+            if let Some(output) = tail_destination {
+                b.ins().store(flags, bits, output, offset);
+            }
             let high = b.ins().ushr_imm(bits, 32);
             let word = b.ins().ireduce(types::I32, high);
             let word = b.ins().band(word, sign_mask);

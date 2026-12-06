@@ -657,35 +657,50 @@ impl FiniteRowPlan {
         proof: &Proof,
         mut banks: Vec<(Value, u64)>,
         alternate: Option<(Value, u64)>,
+        seed_copies: Option<([Value; 3], Block)>,
     ) -> FiniteMaps {
-        if self.captures.is_empty() {
-            return FiniteMaps::at_entry(b, &banks, self.steps, None);
-        }
-        let writable = banks.iter().copied().chain(alternate).map(|(base, count)| {
-            let end = b.ins().iadd_imm(base, (count * 8) as i64);
-            (base, end)
-        }).collect::<Vec<_>>();
-        let mut valid = b.ins().iconst(types::I8, 1);
-        for (&array, &geometry) in &self.captures {
-            let home = shadow + proof.view(array);
-            let base = words.read(b, home);
-            let count = geometry[0];
-            let bytes = b.ins().iconst(types::I64, (count * 8) as i64);
-            let (end, overflow) = b.ins().uadd_overflow(base, bytes);
-            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-            let address = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
-            valid = b.ins().band(valid, fits);
-            valid = b.ins().band(valid, address);
-            valid = capture_geometry_matches(b, words, home, geometry, valid);
-            for &(start, limit) in &writable {
-                let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, start);
-                let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, limit, base);
-                let disjoint = b.ins().bor(before, after);
-                valid = b.ins().band(valid, disjoint);
+        let capture_guard = (!self.captures.is_empty()).then(|| {
+            let writable = banks.iter().copied().chain(alternate).map(|(base, count)| {
+                let end = b.ins().iadd_imm(base, (count * 8) as i64);
+                (base, end)
+            }).collect::<Vec<_>>();
+            let mut valid = b.ins().iconst(types::I8, 1);
+            for (&array, &geometry) in &self.captures {
+                let home = shadow + proof.view(array);
+                let base = words.read(b, home);
+                let count = geometry[0];
+                let bytes = b.ins().iconst(types::I64, (count * 8) as i64);
+                let (end, overflow) = b.ins().uadd_overflow(base, bytes);
+                let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                let address = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
+                valid = b.ins().band(valid, fits);
+                valid = b.ins().band(valid, address);
+                valid = capture_geometry_matches(b, words, home, geometry, valid);
+                for &(start, limit) in &writable {
+                    let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, start);
+                    let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, limit, base);
+                    let disjoint = b.ins().bor(before, after);
+                    valid = b.ins().band(valid, disjoint);
+                }
+                banks.push((base, count));
             }
-            banks.push((base, count));
+            valid
+        });
+        if let Some((sources, replay)) = seed_copies {
+            // A capture miss leaves the banks uninitialized. Replay from the
+            // unchanged original inputs before reading or publishing them.
+            if let Some(valid) = capture_guard {
+                let scan = b.create_block();
+                b.ins().brif(valid, scan, &[], replay, &[]);
+                b.switch_to_block(scan);
+            }
+            let destinations = std::array::from_fn(|at| {
+                std::mem::replace(&mut banks[at].0, sources[at])
+            });
+            FiniteMaps::with_copied_seeds(b, &banks, destinations, self.steps)
+        } else {
+            FiniteMaps::at_entry(b, &banks, self.steps, capture_guard)
         }
-        FiniteMaps::at_entry(b, &banks, self.steps, Some(valid))
     }
 }
 

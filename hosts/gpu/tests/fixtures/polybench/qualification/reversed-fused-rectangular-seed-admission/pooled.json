@@ -1,0 +1,26 @@
+{
+  "optimization-whole": {
+    "fdtd-2d": {
+      "matched_sweeps": 4,
+      "previous_ratio": 0.9917574035439961,
+      "new_ratio": 0.9590198639945374,
+      "speedup_percent": 3.4136456165881013,
+      "speedup_percent_interval95": [
+        1.3935795034314191,
+        5.295105898194086
+      ]
+    }
+  },
+  "optimization-entry": {
+    "fdtd-2d": {
+      "matched_sweeps": 4,
+      "previous_ratio": 0.9644600195623656,
+      "new_ratio": 0.9344559880581269,
+      "speedup_percent": 3.210855501775889,
+      "speedup_percent_interval95": [
+        1.2064666203895014,
+        5.30893374958612
+      ]
+    }
+  }
+}

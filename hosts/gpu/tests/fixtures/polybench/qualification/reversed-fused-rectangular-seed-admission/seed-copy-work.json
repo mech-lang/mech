@@ -1,0 +1,84 @@
+{
+  "previous": {
+    "object_sha256": "488bc8f5a05f868829acf0d8e10fdaa3d47fb5eb492ca5d55c5267f50587c869",
+    "complete_timing_worker_sha256": "ca88a75035f5d9bf8d2a04f970cdd6675df847680e08ba442f3586370e1b99d1",
+    "magnitude_loops": [
+      {
+        "image_pc": "0x10003950c",
+        "reached_instructions_per_group": 11,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 0
+      },
+      {
+        "image_pc": "0x100039540",
+        "reached_instructions_per_group": 11,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 0
+      },
+      {
+        "image_pc": "0x100039574",
+        "reached_instructions_per_group": 11,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 0
+      },
+      {
+        "image_pc": "0x1000395a8",
+        "reached_instructions_per_group": 11,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 0
+      }
+    ],
+    "stage_memmove_calls": [
+      "0x100041be8",
+      "0x100041bc8",
+      "0x100041ba8"
+    ],
+    "phase_code_bytes": 5128,
+    "phase_stack_bytes": 208,
+    "entry_code_bytes": 1012,
+    "entry_stack_bytes": 320
+  },
+  "candidate": {
+    "object_sha256": "757b67b3cf251929847a3a0d2ec91309bbffecb7308834b4974048a9f4329752",
+    "complete_timing_worker_sha256": "eb1c5dec291bce916a4127f7ebaeb4e4eee22f1d6bda3ac5676cf0ab71219f9a",
+    "magnitude_loops": [
+      {
+        "image_pc": "0x10003951c",
+        "reached_instructions_per_group": 14,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 2
+      },
+      {
+        "image_pc": "0x100039560",
+        "reached_instructions_per_group": 14,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 2
+      },
+      {
+        "image_pc": "0x1000395a4",
+        "reached_instructions_per_group": 14,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 2
+      },
+      {
+        "image_pc": "0x1000395e4",
+        "reached_instructions_per_group": 11,
+        "paired_loads_per_group": 2,
+        "paired_stores_per_group": 0
+      }
+    ],
+    "stage_memmove_calls": [],
+    "phase_code_bytes": 5184,
+    "phase_stack_bytes": 224,
+    "entry_code_bytes": 924,
+    "entry_stack_bytes": 352
+  },
+  "reached_work": {
+    "seed_elements": 1800,
+    "seed_bytes_written": 14400,
+    "separate_seed_source_bytes_read_removed": 14400,
+    "seed_groups_with_shared_loads": 225,
+    "stage_memmove_calls_removed": 3,
+    "arithmetic": "Same ordered maps, geometry checks and finite growth budget"
+  }
+}

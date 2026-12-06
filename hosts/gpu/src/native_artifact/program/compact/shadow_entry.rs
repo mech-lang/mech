@@ -367,6 +367,7 @@ impl<'a> ShadowEntry<'a> {
                     error,
                     phase.projection_seed.as_ref(),
                     phase.stencil_seeds,
+                    phase.copies_seed_group,
                     inline,
                 )?
             };

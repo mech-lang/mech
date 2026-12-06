@@ -309,6 +309,7 @@ pub(super) struct Phase {
     private: Option<PrivatePhase>,
     projection_seed: Option<shadow_phase::ProjectionSeed>,
     stencil_seeds: Option<numeric_compact::StencilSeeds>,
+    copies_seed_group: bool,
     inline_body: Option<Box<cranelift_codegen::ir::Function>>,
     heap_independent: bool,
     relative_error_origins: bool,
@@ -857,7 +858,7 @@ impl Phase {
             shadow.stage(
                 module, b, |b, word| words.read(b, word), storage, &self.arrays,
                 shadow_replay.unwrap(), fallback, error,
-                self.projection_seed.as_ref(), self.stencil_seeds, None,
+                self.projection_seed.as_ref(), self.stencil_seeds, self.copies_seed_group, None,
             )
         }).transpose()?;
         if staged.is_some() {
@@ -2278,9 +2279,18 @@ pub(super) fn define<M: Module>(
         {
             return Err(backend("stencil seeds require one shadow phase packet"));
         }
+        let copies_seed_group = general.as_ref().is_some_and(|body| body.copies_seed_group);
+        if copies_seed_group {
+            if vector.is_some() || no_growth.is_some() || packed_input.is_some()
+                || !compact_packet || projection_seed.is_some() || stencil_seeds.is_some()
+            {
+                return Err(backend("seed group copies require one shadow phase packet"));
+            }
+            summary["fused_seed_copy_and_admission"] = true.into();
+        }
         let input_words = input_words + projection_seed.as_ref().map_or(0, |seed| {
             1 + usize::from(seed.validates_residual)
-        }) + 2 * usize::from(stencil_seeds.is_some());
+        }) + 2 * usize::from(stencil_seeds.is_some()) + 3 * usize::from(copies_seed_group);
         let heap_independent = general.as_ref().is_some_and(|body| body.heap_independent);
         let (seeded, inline_body) = general.map(|body| (body.seeded, body.inline_body))
             .unwrap_or_default();
@@ -2416,6 +2426,7 @@ pub(super) fn define<M: Module>(
             private,
             projection_seed,
             stencil_seeds,
+            copies_seed_group,
             inline_body,
             heap_independent,
             relative_error_origins,
