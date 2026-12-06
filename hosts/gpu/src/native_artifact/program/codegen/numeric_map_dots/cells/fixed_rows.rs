@@ -128,15 +128,20 @@ impl<'a> Window<'a> {
             if read.matrix == target || read.column[1] != 8 || read.row[1] == 0 {
                 return None;
             }
-            let mut others = self.reads.iter().enumerate().filter(|(i, other)| {
-                *i != earlier && other.matrix == read.matrix
-            });
-            let (later, next) = others.next()?;
-            (others.next().is_none()
-                && read.column == next.column
-                && read.row[1] == next.row[1]
-                && read.row[0].checked_add(read.row[1]) == Some(next.row[0]))
-                .then_some([earlier, later])
+            // Prefer an earlier row whose address induction disappears
+            // together with its reads. Other shifted streams may share the
+            // later row without lengthening the carry.
+            if self.reads.iter().enumerate().any(|(index, other)| {
+                index != earlier && other.matrix == read.matrix && other.row == read.row
+            }) {
+                return None;
+            }
+            let [first, step] = read.row;
+            let next_row = [first.checked_add(step)?, step];
+            let later = self.reads.iter().position(|next| {
+                next.matrix == read.matrix && next.row == next_row && next.column == read.column
+            })?;
+            Some([earlier, later])
         })
     }
 

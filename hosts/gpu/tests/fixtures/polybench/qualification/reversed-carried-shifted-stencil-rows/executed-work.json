@@ -1,0 +1,110 @@
+{
+  "case": "jacobi-2d",
+  "previous": {
+    "object_sha256": "06570dc7ed245f60b3c834f3ee97e09868bf18eb34cdefa7baba289550caf6d0",
+    "phase_code_bytes": 3284,
+    "phase_stack_bytes": 112,
+    "phase_samples": 2706
+  },
+  "current": {
+    "object_sha256": "b7a1d60656400fca27d8343a47d9eeccd054205bbb349c0546e406c9477d0bdd",
+    "phase_code_bytes": 3388,
+    "phase_stack_bytes": 112,
+    "phase_samples": 2669
+  },
+  "read_bytes_removed_per_call": 241920,
+  "reached_rows": {
+    "1": {
+      "rows_per_call": 560,
+      "read_bytes_removed_per_call": 120960,
+      "previous": {
+        "offsets": [
+          1068,
+          1656
+        ],
+        "samples": 1291,
+        "source_read_bytes": 912,
+        "preheader_read_bytes": 0,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          1120,
+          1708
+        ],
+        "samples": 1220,
+        "source_read_bytes": 688,
+        "preheader_read_bytes": 224,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldur": 28,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 14,
+          "b": 1
+        }
+      }
+    },
+    "2": {
+      "rows_per_call": 560,
+      "read_bytes_removed_per_call": 120960,
+      "previous": {
+        "offsets": [
+          2516,
+          3104
+        ],
+        "samples": 1209,
+        "source_read_bytes": 912,
+        "preheader_read_bytes": 0,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldur": 42,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 4,
+          "cbnz": 1
+        }
+      },
+      "current": {
+        "offsets": [
+          2620,
+          3208
+        ],
+        "samples": 1252,
+        "source_read_bytes": 688,
+        "preheader_read_bytes": 224,
+        "stack_accesses": 0,
+        "instructions": {
+          "ldur": 28,
+          "ldr": 15,
+          "fadd.2d": 56,
+          "fmul.2d": 14,
+          "str": 14,
+          "sub": 1,
+          "add": 3,
+          "cbz": 1,
+          "mov.16b": 14,
+          "b": 1
+        }
+      }
+    }
+  }
+}
