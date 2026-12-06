@@ -32,6 +32,10 @@ mod carriers;
 mod library;
 #[path = "private_rows.rs"]
 mod private_rows;
+#[path = "flow_pair_index.rs"]
+mod pair_index;
+#[path = "flow_pair_text.rs"]
+mod pair_text;
 #[path = "flow_lifetime.rs"]
 mod lifetime;
 #[path = "flow_residue.rs"]
@@ -40,10 +44,15 @@ mod residue;
 mod shapes;
 #[path = "flow_strings.rs"]
 mod strings;
+#[path = "flow_split_words.rs"]
+mod split_words;
+#[path = "flow_seen_sets.rs"]
+mod seen_sets;
 #[path = "flow_wide.rs"]
 mod wide;
 
 const U64: S = S::UnsignedInteger(IntegerWidth::W64);
+const I64: S = S::SignedInteger(IntegerWidth::W64);
 const U128: S = S::UnsignedInteger(IntegerWidth::W128);
 
 fn words(body: &S) -> bool {
@@ -55,7 +64,7 @@ fn words(body: &S) -> bool {
 
 fn aggregate_buffer(body: &S) -> bool {
     matches!(body, S::Matrix { element, dimensions }
-        if matches!(element.as_ref(), S::Tuple(_) | S::Enum { .. })
+        if matches!(element.as_ref(), S::Tuple(_) | S::Enum { .. } | S::Option(_))
             && dimensions.len() == 2
             && dimensions.iter().any(|axis| *axis == D::Constant(1)))
 }
@@ -140,12 +149,19 @@ struct Flow<'a, 'm, 'f> {
     buffers: Vec<Option<Value>>,
     carriers: Vec<Option<carriers::Storage>>,
     private_rows: private_rows::Rows,
+    pair_indices: pair_index::Indices,
+    pair_text: Vec<Option<pair_text::Input>>,
+    seen_sets: seen_sets::Edits,
     invariant_lanes: Vec<Vec<usize>>,
     stable_word_views: Vec<Option<(Variable, Variable)>>,
+    singleton_cells: Vec<Option<Id>>,
     lengths: Vec<bool>,
     ascii_projections: Vec<Option<Id>>,
+    ascii_byte_rows: Vec<bool>,
+    decimal_effect_words: Vec<Option<Id>>,
     uniform_words: Vec<Option<Id>>,
     string_ranges: Vec<Option<strings::Endpoints>>,
+    split_words: split_words::Splits,
     text_buffers: Vec<Option<Value>>,
     iterations: Vec<Iteration>,
     blocks: Vec<Block>,
@@ -204,9 +220,19 @@ pub(super) fn emit(
         .iter()
         .map(|_| body.b.create_block())
         .collect();
-    let scratch =
-        body.b
-            .create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 24, 3));
+    let scratch_lanes = plan.blocks().iter().filter_map(|block| match block.action() {
+        Action::CollectionPush { value, .. } => Some(*value),
+        _ => None,
+    }).try_fold(3, |lanes, value| {
+        width(plan.values()[value.get() as usize].definition().body())
+            .map(|width| lanes.max(width))
+    })?;
+    let scratch_bytes = scratch_lanes.checked_mul(size_of::<u64>())
+        .and_then(|bytes| u32::try_from(bytes).ok())
+        .ok_or_else(|| backend("thin scratch size exceeds a stack slot"))?;
+    let scratch = body.b.create_sized_stack_slot(
+        StackSlotData::new(StackSlotKind::ExplicitSlot, scratch_bytes, 3),
+    );
     let scratch = body.b.ins().stack_addr(types::I64, scratch, 0);
     let arithmetic_error = body.b.create_block();
     body.b.append_block_param(arithmetic_error, types::I64);
@@ -220,6 +246,11 @@ pub(super) fn emit(
         }
     }
     let stable_word_views = stable_word_views(plan, &mut body.b);
+    let ascii_projections = map_projections(plan);
+    let ascii_byte_rows = ascii_byte_rows(plan, &ascii_projections, &stable_word_views);
+    let pair_indices = pair_index::Indices::derive(plan, &mut body.b);
+    let split_words = split_words::Splits::derive(plan);
+    let pair_text = pair_text::derive(plan, &split_words);
     let mut flow = Flow {
         body,
         plan,
@@ -227,12 +258,19 @@ pub(super) fn emit(
         buffers: vec![None; plan.values().len()],
         carriers: vec![None; plan.iterations().len()],
         private_rows,
+        pair_indices,
+        pair_text,
+        seen_sets: seen_sets::Edits::derive(plan),
         invariant_lanes: carriers::invariant_lanes(plan),
         stable_word_views,
+        singleton_cells: library::singleton_cells(plan),
         lengths: vec![false; plan.values().len()],
-        ascii_projections: map_projections(plan),
+        ascii_projections,
+        ascii_byte_rows,
+        decimal_effect_words: decimal_effect_words(plan),
         uniform_words,
         string_ranges,
+        split_words,
         text_buffers: vec![None; plan.values().len()],
         iterations,
         blocks,
@@ -243,6 +281,8 @@ pub(super) fn emit(
         period_scratch: None,
     };
     flow.prepare(&unused_constants)?;
+    flow.reserve_pair_indices()?;
+    flow.reserve_memberships()?;
     let owned_carriers = lifetime::carrier_storage(
         plan,
         flow.buffers
@@ -297,9 +337,14 @@ pub(super) fn emit(
     flow.body.b.ins().return_(&[status]);
     flow.body.b.switch_to_block(completed);
     for output in plan.effects() {
-        let text = flow.get(output.value());
-        let status = flow.call("mech_thin_flow_stdout", &text)?;
-        flow.body.output_lines += 1;
+        let status = if let Some(word) = flow.decimal_effect_words[output.value().get() as usize] {
+            let word = flow.word(word)?;
+            flow.body.raw(Helper::StdoutWord, &[word])?
+        } else {
+            let text = flow.get(output.value());
+            flow.body.output_lines += 1;
+            flow.call("mech_thin_flow_stdout", &text)?
+        };
         flow.check_status(status);
     }
     Ok(())
@@ -383,6 +428,65 @@ fn map_projections(plan: &Plan) -> Vec<Option<Id>> {
         maps[iteration as usize] = Some(map);
     }
     maps
+}
+
+// These rows are immutable and read solely as length and checked scalar cells.
+// Narrow their physical locations while keeping the source U64 row schema.
+fn ascii_byte_rows(
+    plan: &Plan,
+    maps: &[Option<Id>],
+    views: &[Option<(Variable, Variable)>],
+) -> Vec<bool> {
+    let facts = plan.facts();
+    let mut constants = vec![None; plan.values().len()];
+    for literal in plan.constants() {
+        if let ValueData::U64(word) = literal.constant().data() {
+            constants[literal.value().get() as usize] = u8::try_from(*word).ok();
+        }
+    }
+    let mut rows = vec![false; plan.values().len()];
+    for (iteration, map) in maps.iter().enumerate() {
+        let Some(map) = map else { continue };
+        let Loop::Collection(generator) = &plan.iterations()[iteration] else { continue };
+        let output = plan.collections()[generator.collection() as usize].output().get() as usize;
+        if views[output].is_none() {
+            continue;
+        }
+        let Ok([definition]) = facts.definition_sites(map.get()) else { continue };
+        let Some(site) = definition.site() else { continue };
+        let Action::LibraryCall { template, operands, .. } = plan.blocks()[site as usize].action()
+        else { continue };
+        let (entries, rest) = operands.as_chunks::<2>();
+        rows[output] = matches!(template.primitive(), P::CompositePack(_))
+            && rest.is_empty()
+            && entries.iter().all(|pair| constants[pair[1].get() as usize].is_some());
+    }
+    rows
+}
+
+// A decimal conversion used only by stdout can be formatted at publication.
+// Other uses retain the ordinary String and the original evaluation point.
+fn decimal_effect_words(plan: &Plan) -> Vec<Option<Id>> {
+    let facts = plan.facts();
+    let mut words = vec![None; plan.values().len()];
+    for block in plan.blocks() {
+        let Action::LibraryCall { template, operands, output } = block.action() else { continue };
+        let [input] = operands.as_ref() else { continue };
+        if block.iteration().is_some()
+            || template.primitive() != P::ScalarTextConversion
+            || template.inputs()[0].body() != &U64
+            || template.output().body() != &S::String
+            || !matches!(facts.definition_sites(output.get()), Ok([_]))
+        {
+            continue;
+        }
+        if facts.read_roles(*output).is_ok_and(|reads| {
+            !reads.is_empty() && reads.iter().all(|role| matches!(role, Read::Effect(_)))
+        }) {
+            words[output.get() as usize] = Some(*input);
+        }
+    }
+    words
 }
 
 impl Flow<'_, '_, '_> {
@@ -570,6 +674,9 @@ impl Flow<'_, '_, '_> {
             if !matches!(collection.result(), NativeCollectionResult::Materialized) || !supported {
                 return Err(backend("thin control requires a materialized word collection"));
             }
+            if self.pair_indices.discarded(output) {
+                continue;
+            }
             if !set && super::super::lower::only_length_is_used(self.plan, output) {
                 self.lengths[output.get() as usize] = true;
             } else {
@@ -580,8 +687,20 @@ impl Flow<'_, '_, '_> {
             if let Action::LibraryCall {
                 template, operands, output,
             } = block.action() {
-                if library::fixed_word_vector(plan, template, operands) {
-                    let count = self.iconst(operands.len() as u64);
+                if self.singleton_cells[output.get() as usize].is_some()
+                    || self.pair_indices.view(*output).is_some()
+                    || self.seen_sets.union(*output).is_some()
+                {
+                    continue;
+                }
+                if let Some(producer) = self.seen_sets.difference(*output).and_then(|edit| edit.producer) {
+                    self.buffers[output.get() as usize] = Some(self.buffer(producer)?);
+                    continue;
+                }
+                if let Some(lanes) = library::fixed_vector_lanes(plan, template, operands) {
+                    let count = operands.len().checked_mul(lanes)
+                        .ok_or_else(|| backend("thin fixed vector size overflows"))?;
+                    let count = self.iconst(count as u64);
                     let handle = self.body.handle(Helper::Zeroed, &[count])?;
                     self.buffers[output.get() as usize] = Some(handle);
                 } else if (word_set(template.output().body())
@@ -603,7 +722,9 @@ impl Flow<'_, '_, '_> {
             }
         }
         for output in strings::reusable_text_outputs(plan) {
-            self.text_buffers[output.get() as usize] = Some(self.reserve_text_buffer()?);
+            if !self.split_words.elides(output) {
+                self.text_buffers[output.get() as usize] = Some(self.reserve_text_buffer()?);
+            }
         }
         Ok(())
     }
@@ -762,6 +883,9 @@ impl Flow<'_, '_, '_> {
             }
             Action::CollectionBegin { collection } => {
                 let output = self.plan.collections()[*collection as usize].output();
+                if self.pair_indices.discarded(output) {
+                    return Ok(());
+                }
                 let zero = self.iconst(0);
                 if self.lengths[output.get() as usize] {
                     return self.write(output, &[zero]);
@@ -773,6 +897,9 @@ impl Flow<'_, '_, '_> {
             }
             Action::CollectionPush { collection, value } => {
                 let output = self.plan.collections()[*collection as usize].output();
+                if self.pair_indices.discarded(output) {
+                    return Ok(());
+                }
                 if self.lengths[output.get() as usize] {
                     let count = self.word(output)?;
                     let lanes = self.buffer_lanes(output)?;
@@ -791,34 +918,50 @@ impl Flow<'_, '_, '_> {
                 if lanes.len() != self.buffer_lanes(output)? as usize {
                     return Err(backend("thin collection element lane count differs"));
                 }
-                for lane in lanes {
-                    let status = self.call("mech_thin_flow_push", &[handle, lane])?;
-                    self.check_status(status);
-                }
+                let status = if let [lane] = lanes.as_slice()
+                    && self.seen_sets.collecting(output).is_none()
+                {
+                    self.call("mech_thin_flow_push", &[handle, *lane])?
+                } else {
+                    let count = self.iconst(lanes.len() as u64);
+                    for (index, lane) in lanes.into_iter().enumerate() {
+                        let offset = i32::try_from(index * size_of::<u64>())
+                            .map_err(|_| backend("thin tuple scratch offset exceeds the address range"))?;
+                        self.body.b.ins().store(MemFlags::trusted(), lane, self.scratch, offset);
+                    }
+                    self.push_span(output, self.scratch, count)?
+                };
+                self.check_status(status);
                 Ok(())
             }
             Action::CollectionFinish { collection } => {
                 let collection = &self.plan.collections()[*collection as usize];
                 let output = collection.output();
-                if self.lengths[output.get() as usize] {
+                if self.lengths[output.get() as usize] || self.pair_indices.discarded(output) {
                     return Ok(());
                 }
                 let handle = self.buffer(output)?;
                 if collection.kind() == mech_engine::ComprehensionKind::Set {
-                    let status = self.call("mech_thin_flow_deduplicate_words", &[handle])?;
-                    self.check_status(status);
+                    if !self.pair_indices.result_is_indexed(collection.generators()) {
+                        let status = self.call("mech_thin_flow_deduplicate_words", &[handle])?;
+                        self.check_status(status);
+                    }
                     if let Some(count) = word_set_cardinality(self.schema(output))? {
                         let length = self.body.raw(Helper::Length, &[handle])?;
                         let wrong = self.body.b.ins().icmp_imm(IntCC::NotEqual, length, count as i64);
                         self.body.reject(wrong, self.body.failure);
                     }
                 }
-                if let Some((pointer_var, length_var)) = self.stable_word_views[output.get() as usize] {
+                let index = output.get() as usize;
+                if !self.ascii_byte_rows[index]
+                    && let Some((pointer_var, length_var)) = self.stable_word_views[index]
+                {
                     let pointer = self.body.handle(Helper::Data, &[handle])?;
                     let length = self.body.raw(Helper::Length, &[handle])?;
                     self.body.b.def_var(pointer_var, pointer);
                     self.body.b.def_var(length_var, length);
                 }
+                self.finish_pair_indices(output, handle)?;
                 self.write(output, &[handle])
             }
             Action::PrepareU64Range { iteration } => self.prepare_range(*iteration),
@@ -887,6 +1030,36 @@ impl Flow<'_, '_, '_> {
         let frame = self.iterations[iteration as usize];
         let zero = self.iconst(0);
         let plan = &self.plan.iterations()[iteration as usize];
+        if let Some(query) = self.pair_indices.query_at(iteration) {
+            let Loop::Collection(generator) = plan else {
+                return Err(backend("thin pair query requires a collection generator"));
+            };
+            let output = self.plan.collections()[generator.collection() as usize].output();
+            return self.query_pair_index(query, output);
+        }
+        if let Some(pairs) = self.pair_text[iteration as usize] {
+            let Loop::Collection(generator) = plan else {
+                return Err(backend("thin word pairs require a collection generator"));
+            };
+            let output = self.plan.collections()[generator.collection() as usize].output();
+            if let Some(target) = self.buffers[output.get() as usize] {
+                let status = match pairs {
+                    pair_text::Input::ParsePairs { rows, separator } => {
+                        let rows = self.word(rows)?;
+                        let separator = self.iconst(u64::from(separator));
+                        self.call("mech_thin_flow_parse_pair_rows", &[target, rows, separator])?
+                    }
+                    pair_text::Input::SplitLines { lines, separator } => {
+                        let [owner, start, length] = self.get(lines).try_into()
+                            .map_err(|_| backend("invalid thin line span"))?;
+                        let separator = self.iconst(u64::from(separator));
+                        self.call("mech_thin_flow_split_pair_lines", &[target, owner, start, length, separator])?
+                    }
+                };
+                self.check_status(status);
+                return Ok(());
+            }
+        }
         let position = match plan {
             Loop::Tail(tail) => {
                 return self.transfer_carrier(iteration, tail.seed(), tail.carrier(), false);
@@ -910,6 +1083,24 @@ impl Flow<'_, '_, '_> {
                         zero
                     }
                 }
+                Source::Value(value) if self.singleton_cells[value.get() as usize].is_some() => {
+                    let one = self.iconst(1);
+                    self.body.b.def_var(frame.limit, one);
+                    zero
+                }
+                Source::Value(value) if self.pair_indices.view(*value).is_some() => {
+                    let (pointer, length) = self.pair_indices.view(*value).expect("proved thin pair range");
+                    let data = self.body.b.use_var(pointer);
+                    let count = self.body.b.use_var(length);
+                    if self.pair_indices.appends(iteration) {
+                        let output = self.plan.collections()[generator.collection() as usize].output();
+                        let status = self.push_span(output, data, count)?;
+                        self.check_status(status);
+                    }
+                    self.body.b.def_var(frame.first, data);
+                    self.body.b.def_var(frame.limit, count);
+                    zero
+                }
                 Source::Value(value) if flat_buffer(self.schema(*value).body()) => {
                     let handle = self.word(*value)?;
                     let count = self.buffer_length(*value, handle)?;
@@ -920,6 +1111,20 @@ impl Flow<'_, '_, '_> {
                         self.body.b.def_var(frame.first, pointer);
                     }
                     zero
+                }
+                Source::Value(_) if self.split_words.generator(iteration).is_some() => {
+                    let split = self.split_words.generator(iteration).expect("proved thin word split");
+                    let [owner, start, length] = self.get(split.input).try_into()
+                        .map_err(|_| backend("invalid thin word split source span"))?;
+                    let separator = self.iconst(u64::from(split.separator));
+                    let skip = self.call("mech_thin_flow_first_word", &[owner, start, length, separator])?;
+                    let bad = self.body.b.ins().icmp_imm(IntCC::Equal, skip, -1);
+                    self.body.reject(bad, self.body.failure);
+                    let limit = self.body.b.ins().iadd(start, length);
+                    self.body.b.def_var(frame.owner, owner);
+                    self.body.b.def_var(frame.first, start);
+                    self.body.b.def_var(frame.limit, limit);
+                    self.body.b.ins().iadd(start, skip)
                 }
                 Source::Value(value)
                     if self.schema(*value).body() == &S::String
@@ -938,11 +1143,26 @@ impl Flow<'_, '_, '_> {
                         if !self.lengths[output.get() as usize] {
                             let buffer = self.buffer(output)?;
                             let table = self.word(map)?;
-                            let status = self.call(
-                                "mech_thin_flow_map_ascii_words",
-                                &[buffer, owner, start, length, table],
-                            )?;
-                            self.check_status(status);
+                            let index = output.get() as usize;
+                            if self.ascii_byte_rows[index] {
+                                let length = self.call(
+                                    "mech_thin_flow_map_ascii_bytes",
+                                    &[buffer, owner, start, length, table, self.scratch],
+                                )?;
+                                let (pointer_var, length_var) = self.stable_word_views[index]
+                                    .ok_or_else(|| backend("thin byte row lacks a stable view"))?;
+                                let failed = self.body.b.ins().icmp_imm(IntCC::Equal, length, -1);
+                                self.body.reject(failed, self.body.failure);
+                                let pointer = self.body.b.ins().load(types::I64, MemFlags::trusted(), self.scratch, 0);
+                                self.body.b.def_var(pointer_var, pointer);
+                                self.body.b.def_var(length_var, length);
+                            } else {
+                                let status = self.call(
+                                    "mech_thin_flow_map_ascii_words",
+                                    &[buffer, owner, start, length, table],
+                                )?;
+                                self.check_status(status);
+                            }
                             // The proved builder is already full. Continue via
                             // its ordinary empty-loop exit and publication.
                             limit
@@ -976,6 +1196,15 @@ impl Flow<'_, '_, '_> {
                 let word = self.body.b.ins().iadd(first, cursor);
                 self.write(output, &[word])
             }
+            Source::Value(value) if self.singleton_cells[value.get() as usize].is_some() => {
+                let cell = self.singleton_cells[value.get() as usize].expect("proved thin cell");
+                self.copy(cell, output)
+            }
+            Source::Value(value) if self.pair_indices.view(*value).is_some() => {
+                let pointer = self.body.b.use_var(frame.first);
+                let value = self.native_word_at(pointer, cursor);
+                self.write(output, &[value])
+            }
             Source::Value(value) if flat_buffer(self.schema(*value).body()) => {
                 let lanes = if self.has_stable_word_source(iteration, *value) {
                     // The generator header has bounded this cursor by the same
@@ -989,16 +1218,21 @@ impl Flow<'_, '_, '_> {
                 self.write(output, &lanes)
             }
             Source::Value(value)
-                if self.schema(*value).body() == &S::String
+                if self.split_words.generator(iteration).is_some()
+                    || self.schema(*value).body() == &S::String
                     || lines(self.schema(*value).body()) =>
             {
-                let lines = self.iconst(u64::from(lines(self.schema(*value).body())));
+                let mode = self.split_words.generator(iteration).map_or_else(
+                    || u64::from(lines(self.schema(*value).body())),
+                    |split| u64::from(split.separator) + 2,
+                );
+                let mode = self.iconst(mode);
                 let first = self.body.b.use_var(frame.first);
                 let owner = self.body.b.use_var(frame.owner);
                 let limit = self.body.b.use_var(frame.limit);
                 let next = self.call(
                     "mech_thin_flow_text_element",
-                    &[owner, first, cursor, limit, lines, self.scratch],
+                    &[owner, first, cursor, limit, mode, self.scratch],
                 )?;
                 let failed = self.body.b.ins().icmp_imm(IntCC::Equal, next, 0);
                 self.body.reject(failed, self.body.failure);
@@ -1101,6 +1335,16 @@ impl Flow<'_, '_, '_> {
         Ok(self.native_word_at(pointer, index))
     }
 
+    fn push_span(&mut self, output: Id, data: Value, count: Value) -> Result<Value> {
+        let target = self.buffer(output)?;
+        if let Some(membership) = self.seen_sets.collecting(output) {
+            let membership = self.word(membership)?;
+            self.call("mech_thin_flow_push_unseen", &[target, membership, data, count])
+        } else {
+            self.call("mech_thin_flow_push_lanes", &[target, data, count])
+        }
+    }
+
     fn native_word_at(&mut self, pointer: Value, index: Value) -> Value {
         let offset = self.body.b.ins().ishl_imm(index, 3);
         let address = self.body.b.ins().iadd(pointer, offset);
@@ -1118,7 +1362,8 @@ impl Flow<'_, '_, '_> {
             }
             Loop::Collection(generator) => match generator.source() {
                 Source::Value(value)
-                    if self.schema(*value).body() == &S::String
+                    if self.split_words.generator(iteration).is_some()
+                        || self.schema(*value).body() == &S::String
                         || lines(self.schema(*value).body()) =>
                 {
                     self.body.b.use_var(frame.next)
@@ -1168,7 +1413,23 @@ impl Flow<'_, '_, '_> {
                 body,
                 exit,
             } => {
-                let frame = self.iterations[iteration as usize];
+                let index = iteration as usize;
+                if let Loop::Collection(generator) = &self.plan.iterations()[index] {
+                    let output = self.plan.collections()[generator.collection() as usize].output();
+                    // Initialization has already filled this builder and checked every
+                    // mapped element. Keep the normal publication block only.
+                    if self.uniform_words[index].is_some()
+                        || self.pair_indices.query_at(iteration).is_some()
+                        || self.pair_indices.appends(iteration)
+                        || (self.pair_text[index].is_some() && self.buffers[output.get() as usize].is_some())
+                        || (self.ascii_projections[index].is_some()
+                            && !self.lengths[output.get() as usize])
+                    {
+                        self.body.b.ins().jump(self.blocks[exit as usize], &[]);
+                        return Ok(());
+                    }
+                }
+                let frame = self.iterations[index];
                 let position = self.body.b.use_var(frame.cursor);
                 let limit = self.body.b.use_var(frame.limit);
                 let more = self

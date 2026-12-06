@@ -479,7 +479,7 @@ fn is_matrix_value_element(body: &SchemaBody) -> bool {
                 .all(|field| is_matrix_value_element(&field.schema)),
             SchemaBody::Tuple(items) => items.iter().all(is_matrix_value_element),
             SchemaBody::Enum { variants, .. } => variants.iter().all(|v| v.payload.is_none()),
-            SchemaBody::Option(inner) => is_shallow_atomic(inner),
+            SchemaBody::Option(inner) => is_matrix_value_element(inner),
             _ => false,
         }
 }

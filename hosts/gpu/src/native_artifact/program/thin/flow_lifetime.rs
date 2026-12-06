@@ -66,6 +66,14 @@ pub(super) fn carrier_storage(
             {
                 edge(operands[0], *output);
             }
+            Action::LibraryCall { template, operands, output }
+                if kind == BufferKind::Text
+                    && matches!(template.primitive(), P::MatrixHorizontal(_) | P::MatrixVertical(_)) =>
+            {
+                for &operand in operands {
+                    edge(operand, *output);
+                }
+            }
             Action::CollectionPush { value, .. } if kind == BufferKind::Text => {
                 // A tuple row stores borrowed spans. A later push or
                 // publication needs an element owner before retaining them.

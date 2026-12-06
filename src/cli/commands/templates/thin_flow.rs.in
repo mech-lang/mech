@@ -199,6 +199,23 @@ extern "C" fn mech_thin_flow_format_u64(ctx: &mut Context, target: Handle, word:
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_format_i64(ctx: &mut Context, target: Handle, word: u64) -> u64 {
+    let value = word as i64;
+    let mut bytes = [0; 21];
+    let digits = decimal_line(value.unsigned_abs(), &mut bytes);
+    let digits = core::str::from_utf8(&digits[..digits.len() - 1]).expect("decimal is ASCII");
+    replace_text(ctx, target, |_, text| {
+        let sign = usize::from(value < 0);
+        text.try_reserve_exact(sign + digits.len()).map_err(|_| "thin text is too large")?;
+        if sign != 0 {
+            text.push('-');
+        }
+        text.push_str(digits);
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_split_words(
     ctx: &mut Context,
     target: Handle,
@@ -245,6 +262,9 @@ extern "C" fn mech_thin_flow_replace(
         let input = span(ctx, owner, start, length).ok_or("invalid thin replacement source")?;
         let from = span(ctx, from, from_start, from_length).ok_or("invalid thin replacement pattern")?;
         let to = span(ctx, to, to_start, to_length).ok_or("invalid thin replacement text")?;
+        if input.is_empty() && !from.is_empty() {
+            return Ok(());
+        }
         let parts = input.split(from);
         let (count, bytes) = parts.clone().try_fold((0usize, 0usize), |(count, bytes), part| {
             Some((count.checked_add(1)?, bytes.checked_add(part.len())?))
@@ -315,6 +335,7 @@ extern "C" fn mech_thin_flow_ascii_key(
 ) -> u64 {
     match span(ctx, owner, start, bytes).map(str::as_bytes) {
         Some([key]) if key.is_ascii() => u64::from(*key),
+        Some(b"\r\n") => 128,
         _ => 256,
     }
 }
@@ -367,6 +388,23 @@ unsafe extern "C" fn mech_thin_flow_string_slice(
     0
 }
 
+fn word_delimiter(character: char, separator: char) -> bool {
+    character == separator || character.is_whitespace()
+}
+
+fn first_word(text: &str, separator: char) -> usize {
+    text.find(|character| !word_delimiter(character, separator)).unwrap_or(text.len())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_first_word(
+    ctx: &Context, owner: Handle, start: u64, length: u64, separator: u64,
+) -> u64 {
+    let (Some(text), Ok(separator)) = (span(ctx, owner, start, length), u8::try_from(separator))
+    else { return u64::MAX };
+    first_word(text, char::from(separator)) as u64
+}
+
 // The linked entry provides three aligned output words.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mech_thin_flow_text_element(
@@ -375,7 +413,7 @@ unsafe extern "C" fn mech_thin_flow_text_element(
     first: u64,
     cursor: u64,
     limit: u64,
-    lines: u64,
+    mode: u64,
     output: *mut [u64; 3],
 ) -> u64 {
     let Some(text) = limit
@@ -393,7 +431,13 @@ unsafe extern "C" fn mech_thin_flow_text_element(
     let Some(rest) = text.get(position..).filter(|rest| !rest.is_empty()) else {
         return failed(ctx, "thin text cursor is past the final element");
     };
-    let (bytes, advance) = if lines != 0 {
+    let (bytes, advance) = if mode > 1 {
+        let Ok(separator) = u8::try_from(mode - 2)
+        else { return failed(ctx, "invalid thin word delimiter") };
+        let separator = char::from(separator);
+        let bytes = rest.find(|character| word_delimiter(character, separator)).unwrap_or(rest.len());
+        (bytes, bytes + first_word(&rest[bytes..], separator))
+    } else if mode == 1 {
         match rest.find('\n') {
             Some(newline) => {
                 let content = newline - usize::from(rest[..newline].ends_with('\r'));
@@ -427,6 +471,31 @@ fn ascii_prefix_width(bytes: &[u8]) -> Option<usize> {
     }
 }
 
+// The ASCII grapheme table has one additional entry for a joined CRLF.
+type AsciiWords = [[u64; 2]; 129];
+
+fn map_ascii(
+    bytes: &[u8],
+    table: &AsciiWords,
+    mut append: impl FnMut(u64) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let mut i = 0;
+    while let Some(&key) = bytes.get(i) {
+        i += 1;
+        let code = match key {
+            b'\r' if bytes.get(i) == Some(&b'\n') => {
+                i += 1;
+                128
+            }
+            key if key.is_ascii() => usize::from(key),
+            _ => return Err("thin native entry failed"),
+        };
+        let [1, value] = table[code] else { return Err("thin native entry failed") };
+        append(value)?;
+    }
+    Ok(())
+}
+
 /// The generated entry supplies the literal map's (present, value) table.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mech_thin_flow_map_ascii_words(
@@ -435,32 +504,67 @@ unsafe extern "C" fn mech_thin_flow_map_ascii_words(
     owner: Handle,
     start: u64,
     length: u64,
-    table: *const [[u64; 2]; 128],
+    table: *const AsciiWords,
 ) -> u64 {
     if target == owner || table.is_null() {
         return failed(ctx, "invalid thin map projection buffer");
     }
-    // SAFETY: the compiler emits an aligned 128-entry table in read-only data.
+    // SAFETY: the compiler supplies one aligned, statically allocated table.
     let table = unsafe { &*table };
     replace_words(ctx, target, |ctx, output| {
-        let text = span(ctx, owner, start, length).ok_or("invalid thin text span")?;
-        let bytes = text.as_bytes();
-        output
-            .try_reserve_exact(bytes.len())
-            .map_err(|_| "thin collection is too large")?;
-        let target = &mut output.spare_capacity_mut()[..bytes.len()];
-        for (i, (&key, slot)) in bytes.iter().zip(target).enumerate() {
-            let Some(&[1, value]) = table.get(usize::from(key)) else {
-                return Err("thin native entry failed");
-            };
-            if key == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
-                return Err("thin native entry failed");
-            }
-            slot.write(value);
-        }
-        // SAFETY: the successful projection initialized each word in the new row.
-        unsafe { output.set_len(bytes.len()) };
+        let input = span(ctx, owner, start, length).ok_or("invalid thin text span")?.as_bytes();
+        output.try_reserve_exact(input.len()).map_err(|_| "thin collection is too large")?;
+        let mut count = 0;
+        let slots = output.spare_capacity_mut();
+        map_ascii(input, table, |value| {
+            slots[count].write(value);
+            count += 1;
+            Ok(())
+        })?;
+        // SAFETY: each projected grapheme initialized one consecutive slot.
+        unsafe { output.set_len(count) };
         Ok(())
+    })
+}
+
+/// Publish a byte backing store used exclusively by checked scalar reads.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_map_ascii_bytes(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    table: *const AsciiWords,
+    pointer: *mut *const u8,
+) -> u64 {
+    let mapped = (|| {
+        let index = Context::index(target).ok_or("invalid thin byte output")?;
+        if !matches!(ctx.values.get(index), Some(Value::Words(_))) || table.is_null() || pointer.is_null() {
+            return Err("invalid thin byte projection buffer");
+        }
+        let input = span(ctx, owner, start, length).ok_or("invalid thin text span")?.as_bytes();
+        let mut storage = Vec::new();
+        storage.try_reserve_exact(input.len()).map_err(|_| "thin collection is too large")?;
+        let mut count = 0;
+        let slots = storage.spare_capacity_mut();
+        // SAFETY: the compiler supplies one aligned, statically allocated table.
+        map_ascii(input, unsafe { &*table }, |value| {
+            slots[count].write(u8::try_from(value).map_err(|_| "thin byte projection value exceeds u8")?);
+            count += 1;
+            Ok(())
+        })?;
+        // SAFETY: each projected grapheme initialized one consecutive byte.
+        unsafe { storage.set_len(count) };
+        let data = storage.as_ptr();
+        *ctx.values.get_mut(index).expect("validated thin byte output") = Value::ByteWords { _storage: storage };
+        // SAFETY: the entry supplies one aligned pointer slot and retains the buffer.
+        unsafe { pointer.write(data) };
+        Ok(count as u64)
+    })();
+    mapped.unwrap_or_else(|error| {
+        ctx.fail(error);
+        u64::MAX
     })
 }
 
@@ -474,6 +578,27 @@ extern "C" fn mech_thin_flow_push(ctx: &mut Context, buffer: Handle, value: u64)
         return failed(ctx, "thin collection is too large");
     }
     words.push(value);
+    0
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_push_lanes(
+    ctx: &mut Context, buffer: Handle, lanes: *const u64, count: u64,
+) -> u64 {
+    let Ok(count) = usize::try_from(count) else {
+        return failed(ctx, "invalid thin collection cell width");
+    };
+    let Some(Value::Words(words)) = Context::index(buffer).and_then(|i| ctx.values.get_mut(i))
+    else {
+        return failed(ctx, "invalid thin collection buffer");
+    };
+    if words.try_reserve(count).is_err() {
+        return failed(ctx, "thin collection is too large");
+    }
+    // SAFETY: the compiler supplies exactly this many initialized scratch
+    // lanes, which are disjoint from the reserved destination buffer.
+    let source = unsafe { core::slice::from_raw_parts(lanes, count) };
+    words.extend_from_slice(source);
     0
 }
 
@@ -524,10 +649,10 @@ extern "C" fn mech_thin_flow_deduplicate_words(ctx: &mut Context, buffer: Handle
     0
 }
 
-// This path keeps the same canonical order. Restrict it to ranges dense enough
-// to pay for a fixed-size bitmap, even when the actual keys start high in U64.
+// A bitmap keeps canonical order over dense ranges, even when the
+// actual keys start high in U64. Wide sparse ranges use the general sort.
 fn deduplicate_dense_words(words: &mut Vec<u64>) -> bool {
-    const BLOCKS: usize = 256;
+    const INLINE_BLOCKS: usize = 256;
     if words.len() < 64 {
         return false;
     }
@@ -539,19 +664,28 @@ fn deduplicate_dense_words(words: &mut Vec<u64>) -> bool {
         last = last.max(key);
     }
     let span = last - first;
-    if span >= (BLOCKS * u64::BITS as usize) as u64
-        || span >= (words.len() as u64).saturating_mul(16)
-    {
+    if span >= (words.len() as u64).saturating_mul(256) {
         return false;
     }
-
-    let mut bits = [0u64; BLOCKS];
+    let Ok(last_block) = usize::try_from(span / u64::BITS as u64) else { return false };
+    let blocks = last_block + 1;
+    let mut inline = [0u64; INLINE_BLOCKS];
+    let mut allocated = Vec::new();
+    let bits = if blocks <= INLINE_BLOCKS {
+        &mut inline[..blocks]
+    } else {
+        if allocated.try_reserve_exact(blocks).is_err() {
+            return false;
+        }
+        allocated.resize(blocks, 0);
+        &mut allocated[..]
+    };
     for &key in words.iter() {
         let offset = (key - first) as usize;
         bits[offset / u64::BITS as usize] |= 1 << (offset % u64::BITS as usize);
     }
     let mut count = 0;
-    for (block, &bits) in bits[..=span as usize / u64::BITS as usize].iter().enumerate() {
+    for (block, &bits) in bits.iter().enumerate() {
         let base = first + (block * u64::BITS as usize) as u64;
         let mut bits = bits;
         while bits != 0 {
@@ -602,6 +736,288 @@ fn replace_words(
     }
 }
 
+// Each projection keeps its unique values contiguous so scalar consumers and
+// generators can borrow slices directly for the lifetime of the source row.
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_index_pairs(
+    ctx: &mut Context, target: Handle, source: Handle, mode: u64,
+) -> u64 {
+    write_words(ctx, target, source, |_, words, index| {
+        let (rows, rest) = words.as_chunks::<2>();
+        if !rest.is_empty() || mode > 2 {
+            return Err("invalid thin pair projection");
+        }
+        match mode {
+            0 => build_pair_index::<0>(rows, index),
+            1 => build_pair_index::<1>(rows, index),
+            _ => build_pair_index::<2>(rows, index),
+        }
+    })
+}
+
+fn build_pair_index<const MODE: u8>(
+    rows: &[[u64; 2]], index: &mut Vec<u64>,
+) -> Result<(), &'static str> {
+    let count = rows.len().checked_mul(1 + usize::from(MODE == 2))
+        .ok_or("thin pair index is too large")?;
+    let mut first = u64::MAX;
+    let mut last = 0;
+    for &pair in rows {
+        let [key, value] = pair_direction::<MODE>(pair);
+        first = first.min(key);
+        last = last.max(key);
+        if MODE == 2 {
+            first = first.min(value);
+            last = last.max(value);
+        }
+    }
+    let range = last.checked_sub(first)
+        .and_then(|difference| usize::try_from(difference).ok())
+        .filter(|&difference| difference < count.saturating_mul(2));
+    if let Some(difference) = range {
+        index_dense_pairs::<MODE>(index, rows, count, first, difference + 1)
+    } else {
+        let pairs = rows.iter().flat_map(|&pair| {
+            let [a, b] = pair_direction::<MODE>(pair);
+            [Some([a, b]), (MODE == 2).then_some([b, a])].into_iter().flatten()
+        });
+        index_sparse_pairs(index, pairs, count)
+    }
+}
+
+#[inline]
+fn pair_direction<const MODE: u8>([a, b]: [u64; 2]) -> [u64; 2] {
+    if MODE == 1 { [b, a] } else { [a, b] }
+}
+
+fn index_dense_pairs<const MODE: u8>(
+    index: &mut Vec<u64>,
+    rows: &[[u64; 2]],
+    count: usize,
+    first: u64,
+    keys: usize,
+) -> Result<(), &'static str> {
+    let offsets_end = keys.checked_add(3).ok_or("thin pair index is too large")?;
+    let size = offsets_end.checked_add(count).ok_or("thin pair index is too large")?;
+    index.try_reserve_exact(size).map_err(|_| "thin pair index is too large")?;
+    index.resize(size, 0);
+    index[0] = first;
+    index[1] = keys as u64;
+    let (offsets, values) = index[2..].split_at_mut(keys + 1);
+    for &pair in rows {
+        let [a, b] = pair_direction::<MODE>(pair);
+        offsets[(a - first) as usize] += 1;
+        if MODE == 2 {
+            offsets[(b - first) as usize] += 1;
+        }
+    }
+    let mut end = 0;
+    for offset in &mut offsets[..keys] {
+        end += *offset;
+        *offset = end;
+    }
+    offsets[keys] = end;
+    for &pair in rows.iter().rev() {
+        let [a, b] = pair_direction::<MODE>(pair);
+        scatter_pair(offsets, values, (a - first) as usize, b);
+        if MODE == 2 {
+            scatter_pair(offsets, values, (b - first) as usize, a);
+        }
+    }
+    let mut written = 0;
+    for slot in 0..keys {
+        let (start, stop) = (offsets[slot] as usize, offsets[slot + 1] as usize);
+        sort_small_group(&mut values[start..stop]);
+        offsets[slot] = written as u64;
+        let mut previous = None;
+        for read in start..stop {
+            let value = values[read];
+            if previous != Some(value) {
+                previous = Some(value);
+                values[written] = value;
+                written += 1;
+            }
+        }
+    }
+    offsets[keys] = written as u64;
+    index.truncate(offsets_end + written);
+    Ok(())
+}
+
+#[inline]
+fn scatter_pair(offsets: &mut [u64], values: &mut [u64], slot: usize, value: u64) {
+    let offset = &mut offsets[slot];
+    *offset -= 1;
+    values[*offset as usize] = value;
+}
+
+#[inline]
+fn order_pair(a: &mut u64, b: &mut u64) {
+    (*a, *b) = ((*a).min(*b), (*a).max(*b));
+}
+
+fn sort_small_group(values: &mut [u64]) {
+    match values {
+        [] | [_] => {}
+        [a,b] => order_pair(a,b),
+        [a,b,c] => {
+            order_pair(a,b);
+            order_pair(b,c);
+            order_pair(a,b);
+        }
+        [a,b,c,d] => {
+            order_pair(a,b);
+            order_pair(c,d);
+            order_pair(a,c);
+            order_pair(b,d);
+            order_pair(b,c);
+        }
+        other => other.sort_unstable(),
+    }
+}
+
+fn index_sparse_pairs(
+    index: &mut Vec<u64>,
+    pairs: impl Iterator<Item = [u64; 2]>,
+    count: usize,
+) -> Result<(), &'static str> {
+    let mut ordered = Vec::new();
+    ordered.try_reserve_exact(count).map_err(|_| "thin pair index is too large")?;
+    ordered.extend(pairs);
+    ordered.sort_unstable();
+    ordered.dedup();
+    let key_count = ordered.chunk_by(|a, b| a[0] == b[0]).count();
+    let values_start = key_count.checked_mul(2)
+        .and_then(|count| count.checked_add(4))
+        .ok_or("thin pair index is too large")?;
+    let end = values_start.checked_add(ordered.len()).ok_or("thin pair index is too large")?;
+    index.try_reserve_exact(end).map_err(|_| "thin pair index is too large")?;
+    index.resize(values_start, 0);
+    index[2] = key_count as u64;
+    for (slot, group) in ordered.chunk_by(|a, b| a[0] == b[0]).enumerate() {
+        index[3 + slot] = group[0][0];
+        index[3 + key_count + slot] = (index.len() - values_start) as u64;
+        index.extend(group.iter().map(|pair| pair[1]));
+    }
+    index[values_start - 1] = (index.len() - values_start) as u64;
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_split_pair_lines(
+    ctx: &mut Context, target: Handle, owner: Handle, start: u64, length: u64, separator: u64,
+) -> u64 {
+    replace_words(ctx, target, |ctx, output| {
+        let text = span(ctx, owner, start, length).ok_or("invalid thin word source")?;
+        let separator = u8::try_from(separator).map(char::from)
+            .map_err(|_| "invalid thin line delimiter")?;
+        let base = text.as_ptr().addr();
+        for line in text.lines() {
+            let Some(split) = line.find(separator) else { continue };
+            let offset = line.as_ptr().addr() - base;
+            let first = start + offset as u64;
+            let after = split + separator.len_utf8();
+            output.try_reserve(6).map_err(|_| "thin split lines are too large")?;
+            output.extend_from_slice(&[
+                owner, first, split as u64,
+                owner, first + after as u64, (line.len() - after) as u64,
+            ]);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_parse_pair_rows(
+    ctx: &mut Context, target: Handle, source: Handle, separator: u64,
+) -> u64 {
+    write_words(ctx, target, source, |ctx, words, output| {
+        let (rows, rest) = words.as_chunks::<6>();
+        let Ok(separator) = u8::try_from(separator) else { return Err("invalid thin word delimiter") };
+        if !rest.is_empty() {
+            return Err("invalid thin String pair row");
+        }
+        let estimate = rows.len().checked_mul(4).ok_or("thin word pairs are too large")?;
+        output.try_reserve(estimate).map_err(|_| "thin word pairs are too large")?;
+        for &[left, start, length, right, tail, remaining] in rows {
+            let Some(key) = span(ctx, left, start, length).and_then(decimal_word)
+            else { return Err("thin native entry failed") };
+            let row = span(ctx, right, tail, remaining).ok_or("invalid thin word source")?;
+            if row.is_ascii() {
+                for value in row.as_bytes().split(|&byte| {
+                    byte == separator || byte.is_ascii_whitespace() || byte == b'\x0b'
+                }).filter(|value| !value.is_empty()) {
+                    // SAFETY: ASCII was checked on the enclosing span.
+                    let word = unsafe { core::str::from_utf8_unchecked(value) };
+                    let value = decimal_word(word).ok_or("thin native entry failed")?;
+                    output.try_reserve(2).map_err(|_| "thin word pairs are too large")?;
+                    output.extend_from_slice(&[key, value]);
+                }
+            } else {
+                let separator = char::from(separator);
+                for word in row.split(|character| word_delimiter(character, separator)).filter(|word| !word.is_empty()) {
+                    let value = decimal_word(word).ok_or("thin native entry failed")?;
+                    output.try_reserve(2).map_err(|_| "thin word pairs are too large")?;
+                    output.extend_from_slice(&[key, value]);
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+fn pair_index_slice(index: &[u64], key: u64) -> Option<&[u64]> {
+    let [first, count, entries @ ..] = index else { return None };
+    let (slot, offsets, values) = if *count == 0 {
+        let (&keys, body) = entries.split_first()?;
+        let keys = usize::try_from(keys).ok()?;
+        let (labels, body) = body.split_at_checked(keys)?;
+        let Ok(slot) = labels.binary_search(&key) else { return Some(&[]) };
+        let (offsets, values) = body.split_at_checked(keys.checked_add(1)?)?;
+        (slot, offsets, values)
+    } else {
+        let Some(slot) = key.checked_sub(*first).filter(|offset| offset < count)
+        else { return Some(&[]) };
+        let count = usize::try_from(*count).ok()?;
+        let (offsets, values) = entries.split_at_checked(count.checked_add(1)?)?;
+        (usize::try_from(slot).ok()?, offsets, values)
+    };
+    let start = usize::try_from(*offsets.get(slot)?).ok()?;
+    let end = usize::try_from(*offsets.get(slot + 1)?).ok()?;
+    values.get(start..end)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_query_pairs(
+    ctx: &mut Context, target: Handle, source: Handle, key: u64,
+) -> u64 {
+    write_words(ctx, target, source, |_, index, output| {
+        let values = pair_index_slice(index, key).ok_or("invalid thin pair index")?;
+        output.try_reserve_exact(values.len()).map_err(|_| "thin pair projection is too large")?;
+        output.extend_from_slice(values);
+        Ok(())
+    })
+}
+
+#[repr(C)]
+struct PairRange {
+    data: *const u64,
+    length: u64,
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_query_pair_range(
+    ctx: &mut Context, source: Handle, key: u64, output: *mut PairRange,
+) -> u64 {
+    let Some(values) = ctx.words(source).and_then(|index| pair_index_slice(index, key)) else {
+        return failed(ctx, "invalid thin pair index");
+    };
+    // SAFETY: The caller supplies two aligned scratch words, and the index
+    // remains live and immutable while the emitted set consumer reads it.
+    unsafe { output.write(PairRange { data: values.as_ptr(), length: values.len() as u64 }) };
+    0
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_copy_words(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
     write_words(ctx, target, source, |_, input, output| {
@@ -622,6 +1038,154 @@ extern "C" fn mech_thin_flow_unique_words(
     write_words(ctx, target, source, |_, input, output| {
         fill_unique_words(input, output)
     })
+}
+
+const MEMBERSHIP_FIELDS: usize = 3;
+const DENSE_MEMBERSHIP: u64 = 1;
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_seed_membership(ctx: &mut Context, target: Handle, seed: Handle) -> u64 {
+    write_words(ctx, target, seed, |_, seed, membership| {
+        if let (Some(&first), Some(&last)) = (seed.first(), seed.last()) {
+            let base = first.saturating_sub(4096) & !63;
+            let span = last - base;
+            let dense_limit = (seed.len().max(32) as u64).saturating_mul(192);
+            if span < dense_limit && let Ok(span) = usize::try_from(span) {
+                let blocks = span / 64 + 65;
+                membership.try_reserve_exact(MEMBERSHIP_FIELDS + blocks)
+                    .map_err(|_| "thin membership is too large")?;
+                membership.extend_from_slice(&[DENSE_MEMBERSHIP, base, seed.len() as u64]);
+                membership.resize(MEMBERSHIP_FIELDS + blocks, 0);
+                for &key in seed {
+                    let delta = key - base;
+                    membership[MEMBERSHIP_FIELDS + (delta / 64) as usize] |= 1 << (delta % 64);
+                }
+                return Ok(());
+            }
+        }
+        initialize_membership_hash(membership, seed.len())?;
+        for &key in seed {
+            insert_member(membership, key)?;
+        }
+        Ok(())
+    })
+}
+
+fn initialize_membership_hash(membership: &mut Vec<u64>, count: usize) -> Result<(), &'static str> {
+    let slots = count.max(4).checked_mul(2).and_then(usize::checked_next_power_of_two)
+        .ok_or("thin membership is too large")?;
+    let size = slots.checked_add(MEMBERSHIP_FIELDS).ok_or("thin membership is too large")?;
+    membership.try_reserve_exact(size).map_err(|_| "thin membership is too large")?;
+    membership.resize(size, 0);
+    Ok(())
+}
+
+fn member_slot(slots: &[u64], key: u64) -> usize {
+    let hash = key.wrapping_mul(0x9e3779b97f4a7c15);
+    let mask = slots.len() - 1;
+    let mut index = (hash ^ (hash >> 32)) as usize & mask;
+    while slots[index] != 0 && slots[index] != key {
+        index = (index + 1) & mask;
+    }
+    index
+}
+
+#[cold]
+fn increase_membership(membership: &mut Vec<u64>, count: usize) -> Result<(), &'static str> {
+    let mut index = Vec::new();
+    initialize_membership_hash(&mut index, count)?;
+    if membership[0] == DENSE_MEMBERSHIP {
+        let base = membership[1];
+        for (block, &bits) in membership[MEMBERSHIP_FIELDS..].iter().enumerate() {
+            let mut bits = bits;
+            while bits != 0 {
+                let key = base + (block as u64 * 64) + u64::from(bits.trailing_zeros());
+                if key == 0 {
+                    index[1] = 1;
+                } else {
+                    let entries = &mut index[MEMBERSHIP_FIELDS..];
+                    let slot = member_slot(entries, key);
+                    entries[slot] = key;
+                    index[2] += 1;
+                }
+                bits &= bits - 1;
+            }
+        }
+    } else {
+        index[1] = membership[1];
+        index[2] = membership[2];
+        let entries = &mut index[MEMBERSHIP_FIELDS..];
+        for &key in &membership[MEMBERSHIP_FIELDS..] {
+            if key != 0 {
+                let slot = member_slot(entries, key);
+                entries[slot] = key;
+            }
+        }
+    }
+    *membership = index;
+    Ok(())
+}
+
+#[inline]
+fn insert_member(membership: &mut Vec<u64>, key: u64) -> Result<bool, &'static str> {
+    if membership[0] == DENSE_MEMBERSHIP {
+        if let Some(delta) = key.checked_sub(membership[1])
+            && delta / 64 < (membership.len() - MEMBERSHIP_FIELDS) as u64
+        {
+            let bits = &mut membership[MEMBERSHIP_FIELDS + (delta / 64) as usize];
+            let mask = 1 << (delta % 64);
+            if *bits & mask != 0 {
+                return Ok(false);
+            }
+            *bits |= mask;
+            membership[2] += 1;
+            return Ok(true);
+        }
+        let count = membership[2] as usize;
+        increase_membership(membership, count + 1)?;
+    }
+    if key == 0 {
+        return Ok(core::mem::replace(&mut membership[1], 1) == 0);
+    }
+    let slots = &membership[MEMBERSHIP_FIELDS..];
+    let mut index = member_slot(slots, key);
+    if slots[index] != 0 {
+        return Ok(false);
+    }
+    if membership[2] as usize >= slots.len() / 2 {
+        let count = membership[2] as usize;
+        increase_membership(membership, count + 1)?;
+        index = member_slot(&membership[MEMBERSHIP_FIELDS..], key);
+    }
+    membership[MEMBERSHIP_FIELDS + index] = key;
+    membership[2] += 1;
+    Ok(true)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_push_unseen(
+    ctx: &mut Context, target: Handle, membership: Handle, values: *const u64, count: u64,
+) -> u64 {
+    let collected = (|| {
+        let count = usize::try_from(count).map_err(|_| "thin membership input is too large")?;
+        let target = Context::index(target).ok_or("invalid thin membership output")?;
+        let membership = Context::index(membership).ok_or("invalid thin membership state")?;
+        let Some((Value::Words(output), Value::Words(membership))) = ctx.values.two_mut(target, membership)
+        else { return Err("missing thin membership state") };
+        output.try_reserve(count).map_err(|_| "thin membership output is too large")?;
+        // SAFETY: The entry supplies a checked input span or initialized
+        // scratch lanes. Both are disjoint from the private mutable buffers.
+        for &key in unsafe { core::slice::from_raw_parts(values, count) } {
+            if insert_member(membership, key)? {
+                output.push(key);
+            }
+        }
+        Ok(())
+    })();
+    match collected {
+        Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
 }
 
 #[unsafe(no_mangle)]

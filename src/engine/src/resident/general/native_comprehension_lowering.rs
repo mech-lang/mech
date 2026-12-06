@@ -5,11 +5,11 @@ use crate::native_artifact::{
     NativeArtifactLoweringError as Error, NativeCollectionLoop, NativeControlLoop,
     NativeIterationAction as Action, NativeIterationTerminator as Terminator,
     NativeMatchAction as Scalar, NativeMatchOrigin as Origin, NativeMatchTerminator as Term,
-    NativeMatchValue as Value, NativeProgramCollection,
+    NativeMatchValue as Value, NativeProgramCollection, NativeProgramType,
 };
 use crate::{
     CollectionPattern, ComprehensionDeclaration, ComprehensionKind, ComprehensionStep,
-    ComprehensionValue, ControlOperationBody,
+    ComprehensionValue, ControlOperationBody, MatchPatternValue,
 };
 use mech_core::{CardinalitySpec, DimensionExpr, FloatWidth, IntegerWidth, Schema, SchemaBody};
 use std::collections::BTreeMap;
@@ -115,6 +115,16 @@ impl Builder<'_> {
         .ok_or_else(|| invalid(owner))
     }
 
+    fn fixed_element_type(&self, element: &SchemaBody, owner: Origin) -> Result<NativeProgramType, Error> {
+        let ordinal = self.artifact.schemas().entries().position(|entry| {
+            let schema = entry.schema();
+            schema.body() == element && schema.dimension_parameters().is_empty()
+        })
+            .and_then(|ordinal| u32::try_from(ordinal).ok())
+            .ok_or_else(|| invalid(owner))?;
+        self.type_for_schema(mech_core::SchemaId::new(ordinal))
+    }
+
     pub(super) fn comprehension(
         &mut self,
         owner: Origin,
@@ -209,7 +219,12 @@ impl Builder<'_> {
                     self.current_iteration = Some(id);
                     self.loop_depth += 1;
                     let nested = (|| {
-                        let mut payload_pattern = None;
+                        let mut structural = false;
+                        let source_element = match self.ty(source).definition().body() {
+                            SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } =>
+                                Some(element.as_ref()),
+                            _ => None,
+                        };
                         let element = match pattern {
                             CollectionPattern::Wildcard => None,
                             CollectionPattern::Bind { local, schema } => {
@@ -225,22 +240,28 @@ impl Builder<'_> {
                                         "native generator binding kind",
                                     ));
                                 }
-                                let source_element = match self.ty(source).definition().body() {
-                                    SchemaBody::Matrix {element,..} | SchemaBody::Set {element,..} => Some(element.as_ref()),
-                                    _ => None,
-                                };
                                 let value = if let Some(element @ SchemaBody::Option(inner)) = source_element
-                                    && inner.as_ref() == body {
-                                    let element_type = self.artifact.schemas().entries().position(|e| e.schema().body() == element && e.schema().dimension_parameters().is_empty())
-                                        .and_then(|n| u32::try_from(n).ok()).ok_or_else(|| invalid(owner))?;
-                                    payload_pattern = Some(CollectionPattern::Bind { local: *local, schema: *schema });
-                                    self.value(self.type_for_schema(mech_core::SchemaId::new(element_type))?)?
+                                    && inner.as_ref() == body
+                                {
+                                    structural = true;
+                                    self.value(self.fixed_element_type(element, owner)?)?
                                 } else {
                                     let value = self.value(ty)?;
-                                    if locals.insert(*local,value).is_some() { return Err(invalid(owner)); }
+                                    if locals.insert(*local, value).is_some() {
+                                        return Err(invalid(owner));
+                                    }
                                     value
                                 };
                                 Some(value)
+                            }
+                            CollectionPattern::Tuple(_) => {
+                                let Some(element @ SchemaBody::Tuple(_)) = source_element
+                                    .filter(|element| element_supported(element))
+                                else {
+                                    return Err(unsupported(owner, "native tuple generator element kind"));
+                                };
+                                structural = true;
+                                Some(self.value(self.fixed_element_type(element, owner)?)?)
                             }
                             _ => {
                                 return Err(unsupported(
@@ -255,9 +276,19 @@ impl Builder<'_> {
                             Action::CollectionElement { iteration: id };
                         let latch = self.block(site, Scalar::None)?;
                         self.blocks[latch as usize].action = Action::Latch { iteration: id };
-                        let matched = if let Some(pattern) = payload_pattern {
-                            self.structural_pattern(site, &pattern, element.ok_or_else(|| invalid(owner))?, body, latch, &mut locals)?
-                        } else { body };
+                        let matched = if structural {
+                            let pattern = pattern.map(&|schema| *schema, &|value| match *value {
+                                ComprehensionValue::Constant(id) => MatchPatternValue::Literal(id),
+                                ComprehensionValue::Local(index) => MatchPatternValue::Binding(index),
+                                ComprehensionValue::Input(index) => MatchPatternValue::Input(index),
+                            });
+                            self.structural_pattern(
+                                site, &pattern, element.ok_or_else(|| invalid(owner))?, body, latch,
+                                &mut locals,
+                            )?
+                        } else {
+                            body
+                        };
                         let (rest, end, push) =
                             self.collection_steps(context, offset + 1, locals, generators, latch)?;
                         self.link(matched, rest);

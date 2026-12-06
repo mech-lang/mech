@@ -171,7 +171,8 @@ impl Flow<'_, '_, '_> {
                 &mut fields,
             )?;
             fields.retain(|&(lane, kind), _| {
-                kind != BufferKind::Words || !self.private_rows.owns_lane(index, lane)
+                kind != BufferKind::Words
+                    || !(self.private_rows.owns_lane(index, lane) || self.seen_sets.owns_lane(index, lane))
             });
             if fields.is_empty() {
                 continue;
@@ -237,6 +238,7 @@ impl Flow<'_, '_, '_> {
         let mut output = input.clone();
         if !backedge {
             self.initialize_private_rows(iteration, &mut output)?;
+            self.seed_membership(iteration, &mut output)?;
         }
         let Some(storage) = self.carriers[iteration as usize].clone() else {
             return self.write_tail(iteration, to, &output, backedge);

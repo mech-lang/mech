@@ -48,6 +48,7 @@ enum Value {
     InputPrefix(usize),
     LiteralText(&'static str),
     Words(Vec<u64>),
+    ByteWords { _storage: Vec<u8> },
     #[cfg(mech_thin_inline_ranked_input)]
     Ranked(usize),
     Table { columns: Vec<Handle>, rows: usize },
@@ -59,7 +60,12 @@ enum OutputLine {
     Word(u64),
 }
 
-const INLINE_VALUES: usize = if VALUE_SLOTS <= 16 { VALUE_SLOTS } else { 0 };
+const INLINE_VALUE_LIMIT: usize = if cfg!(mech_thin_inline_ranked_input) {
+    16
+} else {
+    2048 / core::mem::size_of::<Option<Value>>()
+};
+const INLINE_VALUES: usize = if VALUE_SLOTS <= INLINE_VALUE_LIMIT { VALUE_SLOTS } else { 0 };
 const INLINE_LINES: usize = if OUTPUT_LINES <= 4 { OUTPUT_LINES } else { 0 };
 
 struct Slots<T, const N: usize> {
@@ -104,6 +110,23 @@ impl<T, const N: usize> Slots<T, N> {
         } else {
             self.items.get_mut(index)?.as_mut()
         }
+    }
+    fn two_mut(&mut self, first: usize, second: usize) -> Option<(&mut T, &mut T)> {
+        let (low, high, swapped) = if first < second {
+            (first, second, false)
+        } else if first > second {
+            (second, first, true)
+        } else {
+            return None;
+        };
+        let (low, high) = if N == 0 {
+            let (head, tail) = self.overflow.split_at_mut_checked(high)?;
+            (head.get_mut(low)?, tail.first_mut()?)
+        } else {
+            let (head, tail) = self.items.split_at_mut_checked(high)?;
+            (head.get_mut(low)?.as_mut()?, tail.first_mut()?.as_mut()?)
+        };
+        Some(if swapped { (high, low) } else { (low, high) })
     }
 }
 
@@ -271,6 +294,13 @@ unsafe extern "C" fn mech_thin_text_bytes(
 fn decimal_word(text: &str) -> Option<u64> {
     if text.is_empty() {
         return None;
+    }
+    // At most nineteen decimal digits always fit in a U64.
+    if text.len() < 20 {
+        return text.bytes().try_fold(0u64, |value, byte| {
+            let digit = byte.wrapping_sub(b'0');
+            (digit <= 9).then(|| value.wrapping_mul(10).wrapping_add(u64::from(digit)))
+        });
     }
     text.bytes().try_fold(0u64, |value, byte| {
         let digit = byte.wrapping_sub(b'0');
@@ -1241,7 +1271,16 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
         3 => return Err("integrity assertion failed".into()),
         _ => return Err("thin native entry failed".into()),
     }
-    if let Some(output) = write_small_lines(&ctx) {
+    let result = publish_context(&ctx);
+    // The one-shot host exits after publication. Its operating system
+    // reclaims the invocation's buffers together with the address space.
+    core::mem::forget(ctx);
+    result
+}
+
+#[cfg(not(mech_thin_byte_entry))]
+fn publish_context(ctx: &Context) -> Result<(), String> {
+    if let Some(output) = write_small_lines(ctx) {
         return output;
     }
     for index in 0..ctx.pending_lines.len {

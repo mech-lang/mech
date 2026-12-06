@@ -75,7 +75,9 @@ pub(super) fn reusable_text_outputs(plan: &Plan) -> Vec<Id> {
             match template.primitive() {
                 P::TextSplit | P::TextReplace | P::NumberFormatRadix => Some(*output),
                 P::StringConcat if iteration.is_some() => Some(*output),
-                P::ScalarTextConversion if iteration.is_some() && template.inputs()[0].body() == &U64 => Some(*output),
+                P::ScalarTextConversion
+                    if template.inputs()[0].body() == &super::I64
+                        || (iteration.is_some() && template.inputs()[0].body() == &U64) => Some(*output),
                 _ => None,
             }
         })

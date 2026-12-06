@@ -1,6 +1,7 @@
 //! An indexed replacement may reuse a private row after the old version's last use.
-//! A top-level tail gets a copy on entry. A nested tail can borrow that same
-//! row only when its checked return becomes the enclosing loop's next version.
+//! Read-only tails borrow the current backing store. A writing tail reuses a
+//! uniquely owned seed or starts with a copy. Nested writing tails must return
+//! the version that the enclosing loop will use next.
 use super::{
     D, Flow, Helper, Id, IntCC, Loop, P, Plan, Result, S, Scope, U64, Value, types, width,
 };
@@ -26,18 +27,23 @@ struct Alias {
     field: Field,
 }
 
-fn row_length(body: &S) -> Option<u64> {
-    match body {
-        S::Matrix {
-            element,
-            dimensions,
-        } if element.as_ref() == &U64 => {
-            let [D::Constant(1), D::Constant(length)] = dimensions.as_ref() else {
-                return None;
-            };
-            (*length <= mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX).then_some(*length)
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Extent {
+    Exact(u64),
+    Dynamic,
+}
+
+fn row_extent(body: &S) -> Option<Extent> {
+    if !super::wide::is_flat_word_matrix(body, &U64) {
+        return None;
+    }
+    let S::Matrix { dimensions, .. } = body else { return None };
+    match dimensions.as_ref() {
+        [D::Constant(1), D::Constant(length)] | [D::Constant(length), D::Constant(1)] => {
+            (*length <= mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX)
+                .then_some(Extent::Exact(*length))
         }
-        _ => None,
+        _ => Some(Extent::Dynamic),
     }
 }
 
@@ -54,9 +60,10 @@ pub(super) fn is_replace(template: &super::NativeProgramLibraryTemplate) -> bool
 
 struct Contract {
     lane: usize,
-    length: u64,
+    extent: Extent,
     returned: Option<Field>,
     use_seed: bool,
+    mutates: bool,
     rows: Vec<usize>,
     loans: Vec<(usize, usize)>,
 }
@@ -65,10 +72,12 @@ struct Proof<'a, 'p> {
     plan: &'p Plan,
     facts: &'a NativeProgramFacts<'p>,
     iteration: u32,
-    length: u64,
+    extent: Extent,
     contracts: &'a BTreeMap<(usize, usize), Contract>,
     returned: Option<Field>,
     loans: Vec<(usize, usize)>,
+    observes_cells: bool,
+    mutates: bool,
     definitions: BTreeMap<u32, Vec<u32>>,
     aliases: BTreeMap<u32, Alias>,
     pending: Vec<Id>,
@@ -112,7 +121,7 @@ impl Proof<'_, '_> {
                 items.get(field)?
             }
         };
-        if row_length(row) != Some(self.length) {
+        if row_extent(row) != Some(self.extent) {
             return None;
         }
         if let Some(old) = self.aliases.insert(id.get(), alias) {
@@ -162,14 +171,22 @@ impl Proof<'_, '_> {
                             return None;
                         };
                         let contract = self.contracts.get(&(child as usize, field))?;
-                        let returned = contract.returned?;
                         if loop_.parent() != Some(self.iteration)
-                            || contract.length != self.length
+                            || contract.extent != self.extent
                             || loop_.seed() != id
                         {
                             return None;
                         }
                         self.read(loop_.initialize(), alias.version)?;
+                        self.loans.push((child as usize, field));
+                        self.observes_cells = true;
+                        self.mutates |= contract.mutates;
+                        let Some(returned) = contract.returned else {
+                            if contract.mutates {
+                                return None;
+                            }
+                            continue;
+                        };
                         self.add(
                             loop_.result(),
                             Alias {
@@ -179,7 +196,6 @@ impl Proof<'_, '_> {
                             loop_.exit(),
                         )?;
                         self.writes.insert(loop_.exit(), loop_.result());
-                        self.loans.push((child as usize, field));
                         continue;
                     }
                     Read::Action(site) => site,
@@ -254,6 +270,7 @@ impl Proof<'_, '_> {
                         output,
                     } if operands.first() == Some(&id) && alias.field == Field::Row => {
                         if is_replace(template) {
+                            self.mutates = true;
                             self.add(
                                 *output,
                                 Alias {
@@ -268,6 +285,8 @@ impl Proof<'_, '_> {
                             P::MatrixScalarAccess | P::SequenceLength
                         ) {
                             return None;
+                        } else {
+                            self.observes_cells = true;
                         }
                     }
                     _ => return None,
@@ -279,7 +298,7 @@ impl Proof<'_, '_> {
     }
 
     fn verify_visits(&self, tail: &NativeTailLoop) -> Option<()> {
-        if self.writes.is_empty() || !self.reads.contains_key(&tail.latch()) {
+        if (!self.mutates && !self.observes_cells) || !self.reads.contains_key(&tail.latch()) {
             return None;
         }
         let mut seen = BTreeMap::new();
@@ -333,10 +352,12 @@ impl Proof<'_, '_> {
 #[derive(Clone, Copy)]
 struct View {
     lane: usize,
-    length: u64,
+    extent: Extent,
     pointer: Variable,
+    length: Option<Variable>,
     borrowed: bool,
     use_seed: bool,
+    mutates: bool,
 }
 
 pub(super) struct Rows {
@@ -394,17 +415,19 @@ impl Rows {
                 let physical = lane;
                 let Ok(words) = width(kind) else { break };
                 lane += words;
-                let Some(length) = row_length(kind) else {
+                let Some(extent) = row_extent(kind) else {
                     continue;
                 };
                 let mut proof = Proof {
                     plan,
                     facts: &facts,
                     iteration: index as u32,
-                    length,
+                    extent,
                     contracts: &contracts,
                     returned: None,
                     loans: Vec::new(),
+                    observes_cells: false,
+                    mutates: false,
                     definitions: BTreeMap::new(),
                     aliases: BTreeMap::from([(
                         tail.carrier().get(),
@@ -422,9 +445,11 @@ impl Rows {
                 }
                 let contract = Contract {
                     lane: physical,
-                    length,
+                    extent,
                     returned: proof.returned,
-                    use_seed: tail.parent().is_none() && exclusive_seed(&facts, tail, field, index),
+                    use_seed: !proof.mutates
+                        || (tail.parent().is_none() && exclusive_seed(&facts, tail, field, index)),
+                    mutates: proof.mutates,
                     loans: proof.loans,
                     rows: proof
                         .aliases
@@ -442,15 +467,18 @@ impl Rows {
                 continue;
             }
             let pointer = builder.declare_var(types::I64);
+            let length = (contract.extent == Extent::Dynamic).then(|| builder.declare_var(types::I64));
             let mut pending = vec![(key, contract, false)];
             while let Some((owner, contract, borrowed)) = pending.pop() {
                 let view = rows.views.len();
                 rows.views.push(View {
                     lane: contract.lane,
-                    length: contract.length,
+                    extent: contract.extent,
                     pointer,
+                    length,
                     borrowed,
                     use_seed: contract.use_seed,
+                    mutates: contract.mutates,
                 });
                 rows.by_loop[owner.0].push(view);
                 for &id in &contract.rows {
@@ -546,22 +574,27 @@ impl Flow<'_, '_, '_> {
         for view in self.private_rows.by_loop[iteration as usize].clone() {
             let View {
                 lane,
-                length,
+                extent,
                 pointer,
+                length,
                 borrowed,
                 use_seed,
+                mutates,
             } = self.private_rows.views[view];
             if borrowed {
                 continue;
             }
             let source = output[lane];
             let actual = self.body.raw(Helper::Length, &[source])?;
-            let wrong = self
-                .body
-                .b
-                .ins()
-                .icmp_imm(IntCC::NotEqual, actual, length as i64);
-            self.body.reject(wrong, self.body.failure);
+            if let Extent::Exact(expected) = extent {
+                let wrong = self.body.b.ins().icmp_imm(IntCC::NotEqual, actual, expected as i64);
+                self.body.reject(wrong, self.body.failure);
+            }
+            if let Some(length) = length {
+                // This loan permits only indexed replacement. Every version
+                // therefore has the original backing length and pointer.
+                self.body.b.def_var(length, actual);
+            }
             let handle = if use_seed {
                 source
             } else {
@@ -571,7 +604,8 @@ impl Flow<'_, '_, '_> {
                 self.check_status(status);
                 handle
             };
-            let data = self.body.handle(Helper::DataMut, &[handle])?;
+            let access = if mutates { Helper::DataMut } else { Helper::Data };
+            let data = self.body.handle(access, &[handle])?;
             self.body.b.def_var(pointer, data);
             output[lane] = handle;
         }
@@ -580,9 +614,11 @@ impl Flow<'_, '_, '_> {
 
     pub(super) fn private_row(&mut self, row: Id) -> Option<(Value, Value)> {
         let view = self.private_rows.by_value[row.get() as usize]?;
-        let View {
-            length, pointer, ..
-        } = self.private_rows.views[view];
-        Some((self.body.b.use_var(pointer), self.iconst(length)))
+        let View { extent, length, pointer, .. } = self.private_rows.views[view];
+        let length = match extent {
+            Extent::Exact(count) => self.iconst(count),
+            Extent::Dynamic => self.body.b.use_var(length.expect("dynamic row length variable")),
+        };
+        Some((self.body.b.use_var(pointer), length))
     }
 }

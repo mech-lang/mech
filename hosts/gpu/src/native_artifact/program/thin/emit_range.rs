@@ -55,7 +55,7 @@ impl<M: cranelift_module::Module> Body<'_, '_, M> {
     }
 
     // The captured U64 set stores distinct keys in unsigned ascending order.
-    fn set_contains(&mut self, data: Value, length: Value, member: Value) -> Value {
+    pub(super) fn set_contains(&mut self, data: Value, length: Value, member: Value) -> Value {
         let search = self.b.create_block();
         self.b.append_block_param(search, types::I64);
         self.b.append_block_param(search, types::I64);

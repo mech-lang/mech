@@ -619,3 +619,119 @@ answer := walk(seed, 0, n)
         }
     }
 }
+
+#[test]
+fn standalone_emits_input_sized_indexed_updates_and_read_only_walks() {
+    let source = r#"+> number/parse-u64
++> @input := cli/stdin
++> @output := cli/stdout
+
+<row> := <[u64]>
+fill(row<row>, i<u64>, end<u64>) => result<row> :=
+  ~next := row
+  next[i] = i * 2
+  result := (i < end)?
+    | true => fill(next, i + 1, end)
+    | * => next.
+
+sum-from(row<row>, i<u64>, end<u64>, sum<u64>) => result<u64> :=
+  result := (i <= end)?
+    | true => sum-from(row, i + 1, end, sum + row[i])
+    | * => sum.
+
+n := parse-u64(@input/text)
+start<row> := [0u64 | i <- 1u64..=n]
+filled := fill(start, 1, n)
+answer := sum-from(filled, 1, n, 0)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact, &catalog, NativeCompileLimits::default(),
+        ).unwrap();
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_emits_ascii_grapheme_rows_set_membership_and_signed_text() {
+    let source = r#"+> @input := cli/stdin
++> @output := cli/stdout
+
+map := {"a": 0u64, "b": 255u64, "\r\n": 7u64}
+letters := [map{symbol} | symbol <- @input/text]
+last := (letters_length > 0)? | true => letters[-1] | * => 0u64.
+last-key := letters_length + 8
+keys := {n | n <- 1u64..=last-key, n != letters_length}
+score := (last ∈ keys)? | true => -1i64 | * => (-9223372036854775807i64 - 1i64).
+@output/line <- score<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact, &catalog, NativeCompileLimits::default(),
+        ).unwrap();
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+
+#[test]
+fn standalone_unwraps_and_destructures_tuple_rows_in_generators() {
+    let source = r#"+> text/*
++> number/parse-u64
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+parts := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "-")]]
+links := [(parse-u64(left), parse-u64(right)) | (left, right) <- parts]
+labels := {b | (a, b) <- links, a != b}
+answer := sum(labels<[u64]>)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact, &catalog, NativeCompileLimits::default(),
+        ).unwrap();
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_reuses_pair_projection_sets_and_private_membership() {
+    let source = r#"+> number/parse-u64
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+n := parse-u64(@input/text)
+pairs := [(key, key + 1) | key <- 1u64..=n]
+
+peers(key<u64>) => found<{u64}> :=
+  found := {b | (a, b) <- pairs, a == key} ∪ {a | (a, b) <- pairs, b == key}.
+
+spread(frontier<{u64}>, seen<{u64}>) => result<u64> :=
+  nearby := {next | value <- frontier, adjacent := peers(value), next <- adjacent}
+  remainder := nearby ∖ seen
+  expanded := seen ∪ remainder
+  result := (remainder_size == 0)?
+    | true => sum(frontier<[u64]>)
+    | * => spread(remainder, expanded).
+
+start := {key | key <- 1u64..=n, key == 1}
+answer := spread(start, start)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact, &catalog, NativeCompileLimits::default(),
+        ).unwrap();
+        for symbol in ["mech_thin_flow_query_pair_range", "mech_thin_flow_seed_membership"] {
+            assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol.as_bytes()));
+        }
+    }
+}

@@ -1,38 +1,65 @@
 //! Selected leaf calls on the thin control representation.
 use super::{
-    Flow, Helper, Id, IntCC, MemFlags, NativeProgramLibraryTemplate, P, Result, S, Scope, U64,
+    Flow, Helper, I64, Id, IntCC, MemFlags, NativeProgramLibraryTemplate, P, Result, S, Scope, U64,
     Value, ValueData, U128, aggregate_buffer, backend, flat_buffer, lines, shapes, types, wide,
     word_set, words, private_rows,
 };
 use cranelift_codegen::ir::InstBuilder;
 use mech_core::{DimensionExpr, DimensionLifetime};
+use crate::native_artifact::program::prepare::collection_reductions::after;
+use mech_engine::native_artifact::NativeProgramReadRole;
 
 /// A row or column assembled from scalar cells or single-cell matrices.
-pub(super) fn fixed_word_vector(
+pub(super) fn fixed_vector_lanes(
     plan: &super::Plan,
     template: &NativeProgramLibraryTemplate,
     operands: &[Id],
-) -> bool {
+) -> Option<usize> {
     let body = template.output().body();
     let varying_axis = match template.primitive() {
         P::MatrixHorizontal(_) => 1,
         P::MatrixVertical(_) => 0,
-        _ => return false,
+        _ => return None,
     };
     let S::Matrix { element, dimensions } = body else {
-        return false;
+        return None;
     };
     let mut expected = [super::D::Constant(1), super::D::Constant(1)];
     expected[varying_axis] = super::D::Constant(operands.len() as u64);
-    !operands.is_empty()
-        && words(body)
-        && dimensions.as_ref() == expected
-        && operands.iter().all(|id| {
+    if operands.is_empty()
+        || !(words(body) || aggregate_buffer(body))
+        || dimensions.as_ref() != expected
+        || !operands.iter().all(|id| {
             let body = plan.values()[id.get() as usize].definition().body();
             body == element.as_ref()
                 || matches!(body, S::Matrix { element: cell, dimensions }
                     if cell == element && dimensions.as_ref() == [super::D::Constant(1), super::D::Constant(1)])
         })
+    {
+        return None;
+    }
+    super::width(element).ok().filter(|lanes| *lanes > 0)
+}
+
+// The exact singleton is consumed immediately by one generator. Its checked
+// element already exists, so passing it directly preserves the iterable visit.
+pub(super) fn singleton_cells(plan: &super::Plan) -> Vec<Option<Id>> {
+    let facts = plan.facts();
+    let mut cells = vec![None; plan.values().len()];
+    for (site, block) in plan.blocks().iter().enumerate() {
+        let super::Action::LibraryCall { template, operands, output } = block.action() else { continue };
+        let [cell] = operands.as_ref() else { continue };
+        let Ok([NativeProgramReadRole::CollectionSource(iteration)]) = facts.read_roles(*output) else { continue };
+        let super::Loop::Collection(generator) = &plan.iterations()[*iteration as usize] else { continue };
+        let S::Matrix { element, .. } = template.output().body() else { continue };
+        if plan.values()[cell.get() as usize].definition().body() == element.as_ref()
+            && after(plan, site as u32) == Some(generator.initialize())
+            && fixed_vector_lanes(plan, template, operands).is_some()
+        {
+            cells[output.get() as usize] = Some(*cell);
+        }
+    }
+    cells
 }
 
 pub(super) fn materializes_word_range(template: &NativeProgramLibraryTemplate) -> bool {
@@ -77,6 +104,9 @@ impl Flow<'_, '_, '_> {
         match (template.primitive(), operands, template.output().body()) {
             (P::TextLines, [text], result) if lines(result) => self.copy(*text, output),
             (P::TextSplit, [text], result) if lines(result) => {
+                if self.split_words.elides(output) {
+                    return Ok(());
+                }
                 let text = self.get(*text);
                 self.transform_text("mech_thin_flow_split_words", &text, output)
             }
@@ -100,6 +130,9 @@ impl Flow<'_, '_, '_> {
                 self.write(output, &[present, owner, start, left, owner, right_start, right_length])
             }
             (P::TextReplace, [source, from, to], S::String) => {
+                if self.split_words.elides(output) {
+                    return Ok(());
+                }
                 let mut spans = self.get(*source);
                 spans.extend(self.get(*from));
                 spans.extend(self.get(*to));
@@ -186,9 +219,28 @@ impl Flow<'_, '_, '_> {
                 self.body.reject(above_portable, self.body.failure);
                 self.string_slice(*source, first, last, output)
             }
+            (op @ (P::SetContains | P::SetNotContains), [member, set], S::Bool)
+                if self.schema(*member).body() == &U64 && word_set(self.schema(*set).body()) =>
+            {
+                let member = self.word(*member)?;
+                let handle = self.word(*set)?;
+                let length = self.buffer_length(*set, handle)?;
+                let data = self.body.handle(Helper::Data, &[handle])?;
+                let contained = self.body.set_contains(data, length, member);
+                let result = if op == P::SetNotContains {
+                    self.body.b.ins().bxor_imm(contained, 1)
+                } else {
+                    contained
+                };
+                self.write(output, &[result])
+            }
             (P::SetSize, [input], &U64) if word_set(self.schema(*input).body()) => {
-                let handle = self.word(*input)?;
-                let length = self.buffer_length(*input, handle)?;
+                let length = if let Some((_, length)) = self.pair_indices.view(*input) {
+                    self.body.b.use_var(length)
+                } else {
+                    let handle = self.word(*input)?;
+                    self.buffer_length(*input, handle)?
+                };
                 self.write(output, &[length])
             }
             (P::SequenceLength, [input], &U64) => {
@@ -214,25 +266,35 @@ impl Flow<'_, '_, '_> {
                 self.write(output, &[length])
             }
             (P::MatrixHorizontal(_) | P::MatrixVertical(_), cells, _)
-                if fixed_word_vector(self.plan, template, cells) =>
+                if fixed_vector_lanes(self.plan, template, cells).is_some() =>
             {
+                if self.singleton_cells[output.get() as usize].is_some() {
+                    return Ok(());
+                }
                 let handle = self.buffer(output)?;
                 let pointer = self.body.handle(Helper::DataMut, &[handle])?;
-                for (index, &value) in cells.iter().enumerate() {
-                    let offset = i32::try_from(index)
-                        .ok()
-                        .and_then(|index| index.checked_mul(size_of::<u64>() as i32))
-                        .ok_or_else(|| backend("thin word vector offset overflows"))?;
-                    let mut word = self.word(value)?;
-                    if matches!(self.schema(value).body(), S::Matrix { .. }) {
-                        let length = self.body.raw(Helper::Length, &[word])?;
-                        let wrong_length =
-                            self.body.b.ins().icmp_imm(IntCC::NotEqual, length, 1);
-                        self.body.reject(wrong_length, self.body.failure);
-                        let source = self.body.handle(Helper::Data, &[word])?;
-                        word = self.body.b.ins().load(types::I64, MemFlags::new(), source, 0);
+                let width = self.buffer_lanes(output)?;
+                let mut offset = 0_i32;
+                for &value in cells {
+                    let lanes = if matches!(self.schema(value).body(), S::Matrix { .. }) {
+                        let source = self.word(value)?;
+                        let length = self.body.raw(Helper::Length, &[source])?;
+                        let wrong = self.body.b.ins().icmp_imm(IntCC::NotEqual, length, width);
+                        self.body.reject(wrong, self.body.failure);
+                        let source = self.body.handle(Helper::Data, &[source])?;
+                        let first = self.iconst(0);
+                        self.load_buffer_element(source, first, width)
+                    } else {
+                        self.get(value)
+                    };
+                    if lanes.len() != width as usize {
+                        return Err(backend("thin fixed vector cell lane count differs"));
                     }
-                    self.body.b.ins().store(MemFlags::new(), word, pointer, offset);
+                    for lane in lanes {
+                        self.body.b.ins().store(MemFlags::new(), lane, pointer, offset);
+                        offset = offset.checked_add(size_of::<u64>() as i32)
+                            .ok_or_else(|| backend("thin fixed vector offset overflows"))?;
+                    }
                 }
                 self.write(output, &[handle])
             }
@@ -291,9 +353,9 @@ impl Flow<'_, '_, '_> {
                 let value = self.matrix_word(*row, *index)?;
                 self.write(output, &[value])
             }
-            (P::MatrixScalarAccess, [row, index], element @ (S::Tuple(_) | &U128))
+            (P::MatrixScalarAccess, [row, index], element)
                 if aggregate_buffer(self.schema(*row).body())
-                    || wide::is_word_row(self.schema(*row).body(), element) =>
+                    || (*element == U128 && wide::is_word_row(self.schema(*row).body(), element)) =>
             {
                 let handle = self.word(*row)?;
                 let length = self.buffer_length(*row, handle)?;
@@ -374,6 +436,35 @@ impl Flow<'_, '_, '_> {
                 }
                 self.write(output, &[target])
             }
+            (P::SetUnion, [_, _], _) if self.pair_indices.union_at(output).is_some() => {
+                let query = self.pair_indices.union_at(output).expect("proved thin pair union");
+                self.query_pair_index(query, output)?;
+                if self.pair_indices.view(output).is_none() {
+                    let handle = self.buffer(output)?;
+                    self.write(output, &[handle])?;
+                }
+                Ok(())
+            }
+            (P::SetUnion, [_, _], _) if self.seen_sets.union(output).is_some() => {
+                let membership = self.seen_sets.union(output).expect("proved thin membership update");
+                self.copy(membership, output)
+            }
+            (P::SetDifference, [input, _], _) if self.seen_sets.difference(output).is_some() => {
+                let edit = self.seen_sets.difference(output).expect("proved thin membership difference");
+                let target = self.buffer(output)?;
+                if edit.producer.is_none() {
+                    let source = self.word(*input)?;
+                    let length = self.body.raw(Helper::Length, &[source])?;
+                    let pointer = self.body.handle(Helper::Data, &[source])?;
+                    let zero = self.iconst(0);
+                    let status = self.body.raw(Helper::Truncate, &[target, zero])?;
+                    self.check_status(status);
+                    let membership = self.word(edit.membership)?;
+                    let status = self.call("mech_thin_flow_push_unseen", &[target, membership, pointer, length])?;
+                    self.check_status(status);
+                }
+                self.write(output, &[target])
+            }
             (op @ (P::SetUnion | P::SetDifference), [left, right], body)
                 if word_set(body)
                     && word_set(self.schema(*left).body())
@@ -419,7 +510,14 @@ impl Flow<'_, '_, '_> {
                 let accumulated = self.sum_words(*row)?;
                 self.write(output, &[accumulated])
             }
+            (P::ScalarTextConversion, [word], S::String) if self.schema(*word).body() == &I64 => {
+                let value = self.word(*word)?;
+                self.transform_text("mech_thin_flow_format_i64", &[value], output)
+            }
             (P::ScalarTextConversion, [word], S::String) if self.schema(*word).body() == &U64 => {
+                if self.decimal_effect_words[output.get() as usize].is_some() {
+                    return Ok(());
+                }
                 let value = self.word(*word)?;
                 let owner = if let Some(owner) = self.text_buffers[output.get() as usize] {
                     let status = self.call("mech_thin_flow_format_u64", &[owner, value])?;
@@ -462,8 +560,9 @@ impl Flow<'_, '_, '_> {
         if !remainder.is_empty() {
             return Err(backend("invalid thin literal map"));
         }
-        // Two words per ASCII key. Presence is independent of every U64 value.
-        let mut table = [0_u64; 256];
+        // One entry per ASCII byte and one for the CRLF grapheme.
+        // Presence is independent of every U64 value.
+        let mut table = [0_u64; 258];
         for &[key, value] in pairs {
             let (Some(ValueData::String(key)), Some(ValueData::U64(value))) =
                 (self.constant(key), self.constant(value))
@@ -472,13 +571,12 @@ impl Flow<'_, '_, '_> {
                     "thin maps require constant ASCII keys and U64 values",
                 ));
             };
-            let [byte] = key.as_bytes() else {
-                return Err(backend("thin map key is not a single ASCII byte"));
+            let code = match key.as_bytes() {
+                [byte] if byte.is_ascii() => usize::from(*byte),
+                b"\r\n" => 128,
+                _ => return Err(backend("thin map key is outside the ASCII grapheme table")),
             };
-            if !byte.is_ascii() {
-                return Err(backend("thin map key is not ASCII"));
-            }
-            let offset = usize::from(*byte) * 2;
+            let offset = code * 2;
             if table[offset] != 0 {
                 return Err(backend("duplicate key in thin literal map"));
             }
@@ -497,7 +595,7 @@ impl Flow<'_, '_, '_> {
             .body
             .b
             .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThan, code, 127);
+            .icmp_imm(IntCC::UnsignedGreaterThan, code, 128);
         self.body.reject(unsupported, self.body.failure);
         let base = self.word(source)?;
         let offset = self.body.b.ins().ishl_imm(code, 4);
@@ -526,6 +624,11 @@ impl Flow<'_, '_, '_> {
             let pointer = self.body.b.use_var(pointer);
             let length = self.body.b.use_var(length);
             let position = self.positional_index(index, length)?;
+            if self.ascii_byte_rows[row.get() as usize] {
+                let address = self.body.b.ins().iadd(pointer, position);
+                let byte = self.body.b.ins().load(types::I8, MemFlags::new(), address, 0);
+                return Ok(self.body.b.ins().uextend(types::I64, byte));
+            }
             return Ok(self.native_word_at(pointer, position));
         }
         let handle = self.word(row)?;
