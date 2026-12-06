@@ -1,0 +1,98 @@
+{
+  "benchmark": "jacobi-1d",
+  "symbol": "mech_compact_numeric_5",
+  "previous": {
+    "object_sha256": "eddb2bbc724b1d45ef388c03e789e6735caf53fcb1aebbc22eb74ff5982d50de",
+    "phase_bytes_before_trailing_padding": 3808,
+    "frame_bytes": 160,
+    "vector_stack_access_instructions": 0
+  },
+  "current": {
+    "object_sha256": "915a14e079e1384b6761e06cb5ff47438cb26fa94f82d35dc96643ca55c04e52",
+    "phase_bytes_before_trailing_padding": 4680,
+    "frame_bytes": 160,
+    "vector_stack_access_instructions": 0
+  },
+  "entry_scan_pairs": 30,
+  "half_steps": 40,
+  "pairs_per_half_step": 14,
+  "removed_exponent_validation_instructions_per_call": 1680,
+  "numerical_bodies": [
+    {
+      "checked_body": false,
+      "first_offset": 1512,
+      "last_offset": 1880,
+      "instructions": {
+        "ldr": 15,
+        "ldur": 14,
+        "mov": 2,
+        "movk": 3,
+        "dup.2d": 1,
+        "fadd.2d": 28,
+        "fmul.2d": 14,
+        "stur": 14,
+        "cmp": 1,
+        "b.eq": 1
+      }
+    },
+    {
+      "checked_body": false,
+      "first_offset": 3132,
+      "last_offset": 3496,
+      "instructions": {
+        "ldr": 15,
+        "ldur": 14,
+        "mov": 1,
+        "movk": 3,
+        "dup.2d": 1,
+        "fadd.2d": 28,
+        "fmul.2d": 14,
+        "stur": 14,
+        "cmp": 1,
+        "b.eq": 1
+      }
+    },
+    {
+      "checked_body": true,
+      "first_offset": 3528,
+      "last_offset": 4072,
+      "instructions": {
+        "ldr": 15,
+        "ldur": 14,
+        "mov": 2,
+        "movk": 3,
+        "dup.2d": 2,
+        "fadd.2d": 28,
+        "fmul.2d": 14,
+        "stur": 14,
+        "and.16b": 14,
+        "cmeq.2d": 14,
+        "orr.16b": 14,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1
+      }
+    },
+    {
+      "checked_body": true,
+      "first_offset": 4080,
+      "last_offset": 4624,
+      "instructions": {
+        "ldr": 15,
+        "ldur": 14,
+        "mov": 2,
+        "movk": 3,
+        "dup.2d": 2,
+        "fadd.2d": 28,
+        "fmul.2d": 14,
+        "stur": 14,
+        "and.16b": 14,
+        "cmeq.2d": 14,
+        "orr.16b": 14,
+        "umaxp.4s": 1,
+        "mov.d": 1,
+        "cbnz": 1
+      }
+    }
+  ]
+}

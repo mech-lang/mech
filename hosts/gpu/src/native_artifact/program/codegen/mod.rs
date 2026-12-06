@@ -93,6 +93,7 @@ mod numeric_map_dots;
 pub(in crate::native_artifact::program) use numeric_map_dots::row_selection::copy_rows as copy_diagonal_rows;
 #[cfg(feature = "canonical-native-program")]
 pub(super) mod numeric_phase_maps;
+mod numeric_phase_magnitude;
 mod projection_schedule;
 #[cfg(feature = "canonical-native-program")]
 mod numeric_paired_maps;

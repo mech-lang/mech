@@ -501,6 +501,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     target: usize,
     grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
     destination: Value,
+    bounded: Option<Value>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
     let mut captures = captures.clone();
@@ -519,8 +520,29 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     let row_start = b.ins().iconst(types::I64, i64::from(rectangular));
     let masks = ResultMasks::new(b);
     if !rectangular && let Some(windows) = fixed_line::Window::derive(grid, views, target) {
+        let join = if let Some(admitted) = bounded {
+            let fast = b.create_block();
+            let check = b.create_block();
+            let join = b.create_block();
+            b.set_cold_block(check);
+            b.ins().brif(admitted, fast, &[], check, &[]);
+            b.switch_to_block(fast);
+            for window in &windows {
+                window.emit(b, &context, None, views, destination)?;
+            }
+            b.ins().jump(join, &[]);
+            b.switch_to_block(check);
+            Some(join)
+        } else {
+            None
+        };
         for window in windows {
-            window.emit(b, &context, masks, views, destination)?;
+            window.emit(b, &context, Some(masks), views, destination)?;
+        }
+        masks.validate(b, miss);
+        if let Some(join) = join {
+            b.ins().jump(join, &[]);
+            b.switch_to_block(join);
         }
     } else {
         let matrices = views.iter().map(|view| view.words()).collect::<Vec<_>>();
@@ -545,8 +567,8 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
                 [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
             )?;
         }
+        masks.validate(b, miss);
     }
-    masks.validate(b, miss);
     let complete = b.create_block();
     b.ins().jump(complete, &[]);
     b.switch_to_block(arithmetic);

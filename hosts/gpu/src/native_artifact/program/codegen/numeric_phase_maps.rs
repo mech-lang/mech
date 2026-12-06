@@ -368,6 +368,7 @@ pub(super) fn emit_fixed_windows(
     replacement: &Replacement,
     plan: &Plan,
     banks: &BankViews,
+    bounded: Option<Value>,
     done: Block,
     miss: Block,
 ) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
@@ -411,7 +412,7 @@ pub(super) fn emit_fixed_windows(
     // All staged banks are separate. The one equal view was proved to be
     // read only at the current cell even when the current bank alternates.
     super::numeric_map_dots::cells::emit_fixed_windows(
-        b, plan, &source.region, &captures, &admitted, target, &grid, destination, miss,
+        b, plan, &source.region, &captures, &admitted, target, &grid, destination, bounded, miss,
     )?;
     b.ins().jump(done, &[]);
     let result = if let Some(ordinary) = ordinary {

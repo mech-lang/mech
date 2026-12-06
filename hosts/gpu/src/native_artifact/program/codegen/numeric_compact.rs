@@ -294,6 +294,21 @@ pub(in crate::native_artifact) fn emit(
     let private_bank_views = shadow_phase
         .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
         .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
+    let bounded_fixed_maps = shadow_phase.filter(|phase| {
+        phase.projection.is_none() && phase.local_bytes == 0
+            && phase.banks.iter().map(|bank| bank.elements).sum::<u64>() <= 96
+            && phase.banks.iter().all(|bank| bank.local_offset.is_none())
+            && private_bank_views.is_some()
+            && controls.enabled(OptimizationPass::AffineMapCells)
+    }).and_then(|phase| {
+        let staged = phase.banks.iter().map(|bank| bank.array).collect();
+        super::numeric_phase_magnitude::closed_maps(&program.metadata().plan, proof, &staged).then(|| {
+            let banks = phase.banks.iter().map(|bank| {
+                (words.read(b, shadow + proof.view(bank.array)), bank.elements)
+            }).collect::<Vec<_>>();
+            super::numeric_phase_magnitude::admit(b, &banks)
+        })
+    });
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let exit = b.create_block();
     let bailout = b.create_block();
@@ -922,7 +937,7 @@ pub(in crate::native_artifact) fn emit(
                         && let Some(banks) = &private_bank_views
                         && let Some(fixed) = super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan,
-                            banks, target(replacement.source.after), bailout,
+                            banks, bounded_fixed_maps, target(replacement.source.after), bailout,
                         )?
                     {
                         use super::numeric_phase_maps::FixedWindowEmission;

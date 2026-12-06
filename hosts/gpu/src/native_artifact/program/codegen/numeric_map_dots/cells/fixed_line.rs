@@ -140,7 +140,7 @@ impl<'a> Window<'a> {
         &self,
         b: &mut FunctionBuilder<'_>,
         context: &Context<'_>,
-        masks: ResultMasks,
+        masks: Option<ResultMasks>,
         views: &[AdmittedView],
         destination: Value,
     ) -> Result<(), NativeCompileError> {
@@ -164,7 +164,9 @@ impl<'a> Window<'a> {
                     value
                 }
             })?;
-            masks.push(b, result, vector);
+            if let Some(masks) = masks {
+                masks.push(b, result, vector);
+            }
             let offset = ((self.start - 1 + at) * 8) as i32;
             b.ins().store(MemFlags::new(), result, destination, offset);
         }
