@@ -201,6 +201,45 @@ fn emit_inner(
     (sums, loops)
 }
 
+/// Carry both addresses through a nonempty ordered dot. The enclosing
+/// source proof has checked the complete span of each affine stream.
+pub(super) fn emit_carried_dot(
+    b: &mut FunctionBuilder<'_>,
+    [left, right]: [Stream; 2],
+    count: Value,
+    maximum: Option<u64>,
+) -> (Value, Option<super::numeric_transaction::LoopBound>) {
+    let body = b.create_block();
+    let done = b.create_block();
+    for ty in [types::I64, types::I64, types::I64, types::F64] {
+        b.append_block_param(body, ty);
+    }
+    let result = b.append_block_param(done, types::F64);
+    let zero = b.ins().f64const(0.0);
+    let start = [left.pointer, right.pointer, count, zero];
+    b.ins().jump(body, &start.map(Into::into));
+    b.switch_to_block(body);
+
+    let [lhs, rhs, remaining, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
+    let a = left.load_at(b, lhs, false);
+    let c = right.load_at(b, rhs, false);
+    let term = f64_arithmetic(b, NativeScalarOp::F64Mul, a, c);
+    let next_sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
+    let lhs = b.ins().iadd(lhs, left.step);
+    let rhs = b.ins().iadd(rhs, right.step);
+    let remaining = b.ins().iadd_imm(remaining, -1);
+    let next = [lhs, rhs, remaining, next_sum];
+    b.ins().brif(remaining, body, &next.map(Into::into), done, &[next_sum.into()]);
+    b.switch_to_block(done);
+
+    let audited = maximum.map(|maximum| super::numeric_transaction::LoopBound {
+        header: body,
+        latches: std::collections::BTreeSet::from([body]),
+        maximum,
+    });
+    (result, audited)
+}
+
 /// Four adjacent output columns share each broadcast in a dense row tile.
 /// The two packed accumulators per row each keep their own ordered sum.
 pub(super) fn emit_four_columns(

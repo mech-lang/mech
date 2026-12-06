@@ -111,6 +111,17 @@ pub(super) fn emit_recorded(
         admitted,
     )
 }
+fn direct_axis(operand: &Operand) -> Option<usize> {
+    let [row, column] = operand.indices.as_slice() else {
+        return None;
+    };
+    match (&row.expr, &column.expr) {
+        (Expr::Coordinate(0), _) if !column.dependencies[0] => Some(0),
+        (_, Expr::Coordinate(0)) if !row.dependencies[0] => Some(1),
+        _ => None,
+    }
+}
+
 fn emit_inner(
     b: &mut FunctionBuilder<'_>,
     frame: Value,
@@ -169,35 +180,28 @@ fn emit_inner(
         } else {
             let mut streams = Vec::new();
             for operand in &dot.operands {
-            let (pointer, cells, rows, columns) = matrices[operand.matrix];
-            streams.push(
-                streams::prepare(
-                    b,
-                    &context,
-                    operand,
-                    [pointer, cells, rows, columns],
-                    start,
-                    count,
-                    None,
-                )?
-                .stream(b, None, false),
-            );
-        }
-        let result = if let Some(maximum) = maximum {
-            let (values, loops) = numeric_dot_core::emit_recorded(
-                b,
-                &streams[..1],
-                streams[1],
-                count,
-                false,
-                maximum,
-            );
-            context.loops.borrow_mut().extend(loops);
-            values[0]
-        } else {
-            numeric_dot_core::emit(b, &streams[..1], streams[1], count, false)[0]
-        };
-            result
+                let (pointer, cells, rows, columns) = matrices[operand.matrix];
+                let prepared = streams::prepare(
+                    b, &context, operand, [pointer, cells, rows, columns], start, count, None,
+                )?;
+                streams.push(prepared.stream(b, None, false));
+            }
+            let axes = dot.operands.each_ref().map(direct_axis);
+            if matches!(axes, [Some(0), Some(1)] | [Some(1), Some(0)]) {
+                let (sum, audited) = numeric_dot_core::emit_carried_dot(
+                    b, [streams[0], streams[1]], count, maximum,
+                );
+                context.loops.borrow_mut().extend(audited);
+                sum
+            } else if let Some(maximum) = maximum {
+                let (values, loops) = numeric_dot_core::emit_recorded(
+                    b, &streams[..1], streams[1], count, false, maximum,
+                );
+                context.loops.borrow_mut().extend(loops);
+                values[0]
+            } else {
+                numeric_dot_core::emit(b, &streams[..1], streams[1], count, false)[0]
+            }
         };
         super::numeric_product_epilogues::finite(b, result, false, slow);
         let word = b.ins().bitcast(types::I64, MemFlags::new(), result);
