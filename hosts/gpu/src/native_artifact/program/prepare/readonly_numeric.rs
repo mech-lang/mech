@@ -281,10 +281,14 @@ pub(in crate::native_artifact) struct Proof<Frame = FrameWords> {
     pub boundary_values: super::numeric_plan::BoundaryValues,
 }
 impl<Frame: Into<FrameWords>> Proof<Frame> {
-    pub(in crate::native_artifact) fn guarded_map_geometry(&self) -> bool {
-        self.actions.iter().any(|(_, action)| matches!(
-            action, Operation::Map { replacement } if !replacement.source.shape_guards.is_empty()
-        ))
+    pub(in crate::native_artifact) fn staged_map_requirements(&self) -> bool {
+        self.actions.iter().any(|(_, action)| match action {
+            Operation::Map { replacement } => !replacement.source.shape_guards.is_empty(),
+            Operation::Write { array, .. } | Operation::CellWrite { array, .. } => {
+                self.map_banks.iter().any(|bank| bank.array == *array)
+            }
+            _ => false,
+        })
     }
 
     pub(in crate::native_artifact) fn into_runtime(self) -> Proof {

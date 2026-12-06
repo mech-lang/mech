@@ -1,4 +1,4 @@
-//! Exact output banks for complete maps without a scalar first-change owner.
+//! Exact output banks for complete maps and fully staged scalar updates.
 //! This source metadata grants no view, owner, memory permit or publication.
 use super::super::{
     numeric_plan::Operation,
@@ -37,6 +37,7 @@ impl Bank {
 pub(in crate::native_artifact) fn derive(
     actions: &[(usize, Operation)],
     arrays: &[Array],
+    staged: bool,
 ) -> Result<Vec<Bank>, &'static str> {
     let mut banks: Vec<Bank> = Vec::new();
     for (_, action) in actions {
@@ -50,7 +51,10 @@ pub(in crate::native_artifact) fn derive(
             if matches!(arrays[array].storage, ArrayStorage::PhaseLocal { .. }) {
                 return Err("local map has an unsupported scalar ownership producer");
             }
-            continue; // Preserve established selected first-change factories.
+            if !staged || replacement.source.region.rectangle.is_none() {
+                // Keep the scalar first-change and reflected vector paths.
+                continue;
+            }
         }
         if arrays[array].appends || !arrays[array].writable {
             return Err("owned map output has a growing or read-only destination");

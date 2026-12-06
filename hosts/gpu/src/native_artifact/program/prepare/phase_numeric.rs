@@ -392,6 +392,9 @@ fn derive_inventory(
 ) -> Result<Proof, &'static str> {
     let plan = facts.plan();
     let guarded = stops.is_some();
+    // Only a complete guarded recurrence can stage the first scalar write
+    // and later replacement maps together, then replay from its original inputs.
+    let staged_maps = stops.as_ref().is_some_and(BTreeSet::is_empty);
     let fields = frames
         .fields(tail.carrier())
         .ok_or("carrier escapes or lacks an exact private frame")?;
@@ -954,7 +957,7 @@ fn derive_inventory(
         if arrays[replacement.target].appends || replacement.arrays.iter().any(|&a| arrays[a].appends))) {
         return Err("matrix map shares a growing phase root");
     }
-    let map_banks = super::numeric_phase::map_banks::derive(&actions, &arrays)?;
+    let map_banks = super::numeric_phase::map_banks::derive(&actions, &arrays, staged_maps)?;
     // A local result obtains its type, geometry and owner from its complete
     // map producer. It has no entry owner and needs no scalar-read witness.
     // Opaque retained roots continue to require their existing read proof.

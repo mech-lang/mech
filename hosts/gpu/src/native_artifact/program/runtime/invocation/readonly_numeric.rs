@@ -90,7 +90,7 @@ impl Invocation<'_, '_, '_> {
             .as_ref()
             .ok_or_else(|| invalid("missing numeric leaf proof"))?;
         if proof.tagged.as_ref().and_then(|variant| variant.prefix.as_ref())
-            .is_some_and(|prefix| prefix.retired_managed_tags != 0 || proof.guarded_map_geometry())
+            .is_some_and(|prefix| prefix.retired_managed_tags != 0 || proof.staged_map_requirements())
         {
             return Ok(false);
         }

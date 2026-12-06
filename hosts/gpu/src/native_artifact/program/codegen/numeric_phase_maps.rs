@@ -171,6 +171,20 @@ fn emit_private_column_copy(
     true
 }
 
+/// The identity complement belongs to the current destination; a selected
+/// scratch map can settle into it without copying the unchanged cells.
+pub(super) fn retains_current_bank(
+    plan: &Plan,
+    proof: &Proof,
+    replacement: &Replacement,
+    compound: bool,
+) -> bool {
+    use crate::native_artifact::program::prepare::numeric_phase::masks::{Mask, domains::Domain};
+    let bank = replacement.target;
+    Mask::derive(plan, proof, replacement).is_some_and(|mask| mask.base() == bank)
+        || (compound && Domain::derive(plan, proof, replacement).is_some_and(|domain| domain.base() == bank))
+}
+
 pub(super) fn guard_map_shape(
     b: &mut FunctionBuilder<'_>,
     words: &Words,

@@ -253,7 +253,20 @@ pub(in crate::native_artifact) fn emit(
                 let value = b.ins().iconst(types::I64, count as i64);
                 words.write(b, view + at + 1, value);
             }
-            let destination = if phase.direct_result == Some(bank.array) {
+            let result = phase.direct_result == Some(bank.array);
+            let indexed_writes = result && proof.actions.iter().any(|(_, action)| matches!(
+                action, Operation::Write { array, .. } | Operation::CellWrite { array, .. } if *array == bank.array
+            ));
+            let retain = indexed_writes && controls.enabled(OptimizationPass::MaskedMatrixMaps)
+                && proof.actions.iter().filter_map(|(_, action)| match action {
+                    Operation::Map { replacement } if replacement.target == bank.array =>
+                        Some(replacement.as_ref()),
+                    _ => None,
+                }).all(|replacement| super::numeric_phase_maps::retains_current_bank(
+                    &program.metadata().plan, proof, replacement,
+                    controls.enabled(OptimizationPass::CompoundMatrixMasks),
+                ));
+            let destination = if result && !retain {
                 let bytes = u32::try_from(bank.elements * 8)
                     .map_err(|_| backend("alternating map exceeds its bank"))?;
                 let spare = b.create_sized_stack_slot(
@@ -1534,9 +1547,11 @@ pub(in crate::native_artifact) fn emit(
     b.switch_to_block(exit);
 
     if let Some(shadow) = shadow_phase {
-        if let Some((array, owned, bytes)) = alternating {
-            let current = words.read(b, native.shadow + proof.view(array));
-            super::numeric_phase_maps::settle_alternating(b, current, owned, bytes)?;
+        if shadow.direct_result.is_some() {
+            if let Some((array, owned, bytes)) = alternating {
+                let current = words.read(b, native.shadow + proof.view(array));
+                super::numeric_phase_maps::settle_alternating(b, current, owned, bytes)?;
+            }
             native.handoff(b, &words, shadow.terminal)?
                 .ok_or_else(|| backend("staged array result lacks a terminal export"))?;
         } else {

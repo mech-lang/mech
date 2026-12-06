@@ -136,6 +136,10 @@ impl ShadowPhase {
                 Operation::Reduce { fold } if summaries.contains(site) => {
                     skipped.extend(fold.source.source_sites());
                 }
+                Operation::Write { array, .. } | Operation::CellWrite { array, .. }
+                    if proof.map_banks.iter().any(|bank| bank.array == *array)
+                        && matches!(proof.arrays[*array].storage, ArrayStorage::TaggedCarrier { .. })
+                    => {}
                 Operation::Fallback
                 | Operation::Frame
                 | Operation::Aggregate
@@ -215,7 +219,7 @@ impl ShadowPhase {
         if banks.len() != proof.map_banks.len() {
             return None;
         }
-        let projection = (!proof.guarded_map_geometry())
+        let projection = (!proof.staged_map_requirements())
             .then(|| ProjectionConsumers::derive(plan, proof))
             .flatten();
         // A projection update writes old - scaled to the same cell, or

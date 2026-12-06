@@ -1,0 +1,106 @@
+{
+  "fdtd-2d": {
+    "previous": {
+      "requests": 3,
+      "requested_bytes": 14400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 14400
+    },
+    "current": {
+      "requests": 3,
+      "requested_bytes": 14400,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 14400
+    },
+    "selected_phase": {
+      "header": 5,
+      "code_bytes": 9288,
+      "stack_bytes": 2224,
+      "private_map_phase": {
+        "entry_bank_bytes": [
+          4800,
+          4800,
+          4800
+        ],
+        "local_bytes": 0,
+        "register_projection": false,
+        "terminal": 179
+      },
+      "private_write_sites": []
+    }
+  },
+  "lu": {
+    "previous": {
+      "requests": 1960,
+      "requested_bytes": 2880000,
+      "copied_bytes_runtime_counter": 1164800,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 41920
+    },
+    "current": {
+      "requests": 1,
+      "requested_bytes": 12800,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 12800
+    },
+    "selected_phase": {
+      "header": 5,
+      "code_bytes": 3800,
+      "stack_bytes": 14992,
+      "private_map_phase": {
+        "entry_bank_bytes": [
+          12800
+        ],
+        "local_bytes": 0,
+        "register_projection": false,
+        "terminal": 151
+      },
+      "private_write_sites": [
+        [
+          56,
+          0,
+          8
+        ]
+      ]
+    }
+  },
+  "ludcmp": {
+    "previous": {
+      "requests": 1962,
+      "requested_bytes": 2880640,
+      "copied_bytes_runtime_counter": 1165440,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 41920
+    },
+    "current": {
+      "requests": 3,
+      "requested_bytes": 13440,
+      "copied_bytes_runtime_counter": 640,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 13440
+    },
+    "selected_phase": {
+      "header": 5,
+      "code_bytes": 3800,
+      "stack_bytes": 14992,
+      "private_map_phase": {
+        "entry_bank_bytes": [
+          12800
+        ],
+        "local_bytes": 0,
+        "register_projection": false,
+        "terminal": 151
+      },
+      "private_write_sites": [
+        [
+          56,
+          0,
+          8
+        ]
+      ]
+    }
+  }
+}

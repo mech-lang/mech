@@ -341,6 +341,8 @@ fn abstract_scalar(
                 .collect::<Option<Vec<_>>>()?;
             let tag = match (*op, operands.as_slice()) {
                 (Op::BoolNot, [Tag::Bool(value)]) => Tag::Bool(!value),
+                (Op::BoolAnd, [Tag::Bool(a), Tag::Bool(b)]) => Tag::Bool(*a && *b),
+                (Op::BoolOr, [Tag::Bool(a), Tag::Bool(b)]) => Tag::Bool(*a || *b),
                 (Op::BoolNot, [Tag::Predicate(p)]) => Tag::Predicate(p.inverted()),
                 (Op::BoolEq | Op::BoolNe, [Tag::Bool(a), Tag::Bool(b)]) => {
                     Tag::Bool((a == b) == (*op == Op::BoolEq))
