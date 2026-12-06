@@ -3,12 +3,22 @@
 //! until its first ordinary tail cell or the unchanged source recurrence latch.
 use super::super::numeric_cell_prefix::row_runs::proved_folded_row;
 use super::super::numeric_map_dots::paired_terms;
-use super::super::numeric_phase_reductions::row_dots::Rows;
+use super::super::{
+    numeric_dot_core::{self, Stream},
+    numeric_phase_reductions::{row_dots::Rows, source_geometry},
+};
 use super::super::numeric_product_epilogues::finite;
 use crate::native_artifact::{
     codegen::common::ssa_words::Words,
     compiler::f64_arithmetic,
-    program::{compact::PrivatePhase, prepare::readonly_numeric::{Operation, Proof}},
+    program::{
+        compact::PrivatePhase,
+        prepare::{
+            numeric_maps::dots::{Dot, Expr},
+            numeric_phase::Fold,
+            readonly_numeric::{Operation, Proof},
+        },
+    },
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -16,7 +26,7 @@ use mech_engine::native_artifact::{
     NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeMatchValue as Source,
     NativeProgramFacts as Facts, NativeScalarOp::{self as Op, F64Add, F64Div, F64Mul, F64Sub},
-    NativeTailLoop,
+    NativeProgramArtifactPlan as Plan, NativeTailLoop,
 };
 
 #[path = "numeric_phase_paired_solve.rs"]
@@ -33,6 +43,85 @@ pub(super) struct Run {
     shape: [u64; 3],
     maximum: u64,
     shared_is_left: bool,
+    direction: CoefficientDirection,
+}
+
+#[derive(Clone, Copy)]
+enum CoefficientDirection {
+    Rows,
+    Columns,
+}
+
+impl CoefficientDirection {
+    fn steps(self, pitch: i64) -> (i64, i64) {
+        match self {
+            Self::Rows => (8, pitch),
+            Self::Columns => (pitch, 8),
+        }
+    }
+}
+
+/// The source prefix reads the solved part of a stationary row followed by
+/// the matching term in the moving column. The private phase admits the
+/// same full bank for both reads and the following triangular update.
+fn staged_column_prefix(
+    plan: &Plan,
+    proof: &Proof,
+    fold: &Fold,
+    private: &PrivatePhase,
+) -> Option<(usize, [u64; 3], u32)> {
+    let shadow = private.shadow.as_ref()?;
+    if shadow.projection.is_some() {
+        return None;
+    }
+    let dot = Dot::derive(plan, &fold.source.region, None)?;
+    let [left, right] = dot.operands;
+    let [left_row, left_term] = left.indices.as_slice() else {
+        return None;
+    };
+    let [right_term, right_column] = right.indices.as_slice() else {
+        return None;
+    };
+    let Expr::Capture(row) = left_row.expr else {
+        return None;
+    };
+    if left_term.expr != Expr::Coordinate(0)
+        || right_term.expr != Expr::Coordinate(0)
+        || right_column.expr != Expr::Capture(fold.source.last)
+        || row == fold.source.last
+    {
+        return None;
+    }
+    let array = *fold.arrays.get(left.matrix)?;
+    if fold.arrays.get(right.matrix) != Some(&array) {
+        return None;
+    }
+    let bank = shadow.banks.iter().find(|bank| bank.array == array)?;
+    let [rows, columns] = bank.shape;
+    let shape = [bank.elements, rows, columns];
+    let parent = proof.arrays.get(array)?;
+    for operand in [left, right] {
+        let child = fold.source.region.matrices.get(operand.matrix)?;
+        if child.width != 8 || source_geometry(plan, parent, child)? != shape {
+            return None;
+        }
+    }
+    Some((array, shape, row))
+}
+
+fn column_prefixes<const WIDTH: usize>(
+    b: &mut FunctionBuilder<'_>,
+    common: Value,
+    moving: Value,
+    pitch: i64,
+    count: Value,
+) -> [Value; WIDTH] {
+    let pitch = b.ins().iconst(types::I64, pitch);
+    let lane = b.ins().iconst(types::I64, 8);
+    let left = Stream { pointer: common, step: lane, vector: false };
+    let right = Stream { pointer: moving, step: pitch, vector: true };
+    let pairs = numeric_dot_core::emit_register_tile(b, left, pitch, 1, right, WIDTH / 2, count, true);
+    std::array::from_fn(|cell| b.ins().extractlane(pairs[cell / 2], (cell % 2) as u8))
 }
 
 struct Suffix<'a, 'p> {
@@ -111,11 +200,17 @@ impl Run {
             }) {
                 return None;
             }
-            let (array, shape, stationary, shared_is_left) =
-                Rows::derive(plan, fold)?.neighboring_prefix(fold)?;
-            if !private.admits_row_fold_span(proof, array, shape) {
-                return None;
-            }
+            let (array, shape, stationary, shared_is_left, direction) = if private.shadow.is_some() {
+                let (array, shape, row) = staged_column_prefix(plan, proof, fold, private)?;
+                (array, shape, row, true, CoefficientDirection::Columns)
+            } else {
+                let (array, shape, row, shared_is_left) =
+                    Rows::derive(plan, fold)?.neighboring_prefix(fold)?;
+                if !private.admits_row_fold_span(proof, array, shape) {
+                    return None;
+                }
+                (array, shape, row, shared_is_left, CoefficientDirection::Rows)
+            };
             let column = source.last;
             let fold_result = source.region.reduction.as_ref()?.scalar;
             let mut suffix = Suffix {
@@ -154,7 +249,7 @@ impl Run {
             Some(Self {
                 site: *site, write, after_write: suffix.at, array, stationary, column,
                 incoming: *incoming,
-                shape, maximum: fold.source.maximum, shared_is_left,
+                shape, maximum: fold.source.maximum, shared_is_left, direction,
             })
         })
     }
@@ -192,7 +287,15 @@ impl Run {
             b.ins().iadd(base, offset)
         };
         let common = row_start(b, row);
-        let first_moving = row_start(b, column);
+        let (term_step, output_step) = self.direction.steps(pitch);
+        let first_moving = match self.direction {
+            CoefficientDirection::Rows => row_start(b, column),
+            CoefficientDirection::Columns => {
+                let column0 = b.ins().iadd_imm(column, -1);
+                let bytes = b.ins().ishl_imm(column0, 3);
+                b.ins().iadd(base, bytes)
+            }
+        };
         let body = b.create_block();
         let current = b.append_block_param(body, types::I64);
         let moving = b.append_block_param(body, types::I64);
@@ -233,7 +336,7 @@ impl Run {
             let count = b.ins().iadd_imm(wide_column, -1);
             let fourth = self.emit_four(b, common, wide_moving, count, pitch as i32, ordinary);
             let future = b.ins().iadd_imm(wide_column, 4);
-            let future_moving = b.ins().iadd_imm(wide_moving, 4 * pitch);
+            let future_moving = b.ins().iadd_imm(wide_moving, 4 * output_step);
             let advanced = [future.into(), future_moving.into()];
             let more_wide = fits_four(b, future);
             let finish_wide = b.create_block();
@@ -252,30 +355,38 @@ impl Run {
         // source at this exact column on the same current bank.
         words.write(b, self.column as usize, current);
         let count = b.ins().iadd_imm(current, -1);
-        let adjacent = b.ins().iadd_imm(moving, pitch);
-        let [total, prefix] = paired_terms::emit_contiguous_rows(
-            b, [moving, adjacent], common, count, self.shared_is_left,
-        );
+        let adjacent = b.ins().iadd_imm(moving, output_step);
+        let [total, prefix] = match self.direction {
+            CoefficientDirection::Rows => paired_terms::emit_contiguous_rows(
+                b, [moving, adjacent], common, count, self.shared_is_left,
+            ),
+            CoefficientDirection::Columns => column_prefixes(b, common, moving, pitch, count),
+        };
         finite(b, total, false, ordinary);
         let bytes = b.ins().ishl_imm(count, 3);
         let load = |b: &mut FunctionBuilder<'_>, address, at| {
             b.ins().load(types::F64, MemFlags::new(), address, at)
         };
         let cell = b.ins().iadd(common, bytes);
-        let diag = b.ins().iadd(moving, bytes);
+        let coefficient_offset = if term_step == 8 {
+            bytes
+        } else {
+            b.ins().imul_imm(count, term_step)
+        };
+        let diag = b.ins().iadd(moving, coefficient_offset);
         let first_old = load(b, cell, 0);
         let first_diag = load(b, diag, 0);
         let diff = f64_arithmetic(b, F64Sub, first_old, total);
         let first = f64_arithmetic(b, F64Div, diff, first_diag);
         finite(b, first, false, ordinary);
-        let tail_row = b.ins().iadd(adjacent, bytes);
+        let tail_row = b.ins().iadd(adjacent, coefficient_offset);
         let tail_value = load(b, tail_row, 0);
         let (left, right) = if self.shared_is_left { (first, tail_value) } else { (tail_value, first) };
         let term = f64_arithmetic(b, F64Mul, left, right);
         let total = f64_arithmetic(b, F64Add, prefix, term);
         finite(b, total, false, ordinary);
         let second_old = load(b, cell, 8);
-        let second_diag = load(b, tail_row, 8);
+        let second_diag = load(b, tail_row, term_step as i32);
         let diff = f64_arithmetic(b, F64Sub, second_old, total);
         let second = f64_arithmetic(b, F64Div, diff, second_diag);
         finite(b, second, false, ordinary);
@@ -284,7 +395,7 @@ impl Run {
         b.ins().store(MemFlags::new(), second, cell, 8);
         let future = b.ins().iadd_imm(current, 2);
         let more = fits_pair(b, future);
-        let next_moving = b.ins().iadd_imm(adjacent, pitch);
+        let next_moving = b.ins().iadd_imm(adjacent, output_step);
         let last_pair = b.ins().iadd_imm(current, 1);
         b.ins().brif(
             more,
@@ -312,19 +423,28 @@ impl Run {
         pitch: i32,
         ordinary: Block,
     ) -> Value {
-        let prefixes = paired_terms::emit_contiguous_four_rows(
-            b, moving, common, count, pitch, self.shared_is_left,
-        );
+        let prefixes = match self.direction {
+            CoefficientDirection::Rows => paired_terms::emit_contiguous_four_rows(
+                b, moving, common, count, pitch, self.shared_is_left,
+            ),
+            CoefficientDirection::Columns => column_prefixes(b, common, moving, i64::from(pitch), count),
+        };
+        let (term_step, output_step) = self.direction.steps(i64::from(pitch));
         let bytes = b.ins().ishl_imm(count, 3);
         let targets = b.ins().iadd(common, bytes);
-        let coefficients = b.ins().iadd(moving, bytes);
+        let coefficient_offset = if term_step == 8 {
+            bytes
+        } else {
+            b.ins().imul_imm(count, term_step)
+        };
+        let coefficients = b.ins().iadd(moving, coefficient_offset);
         let flags = MemFlags::new();
         let mut results = prefixes;
         for (index, mut sum) in prefixes.into_iter().enumerate() {
-            let row_offset = index as i32 * pitch;
+            let output_offset = index as i32 * output_step as i32;
             for (prior, &result) in results[..index].iter().enumerate() {
                 let coefficient = b.ins().load(
-                    types::F64, flags, coefficients, row_offset + prior as i32 * 8,
+                    types::F64, flags, coefficients, output_offset + prior as i32 * term_step as i32,
                 );
                 let (left, right) = if self.shared_is_left {
                     (result, coefficient)
@@ -336,7 +456,8 @@ impl Run {
             }
             let at = index as i32 * 8;
             let old = b.ins().load(types::F64, flags, targets, at);
-            let diagonal = b.ins().load(types::F64, flags, coefficients, row_offset + at);
+            let diagonal_offset = output_offset + index as i32 * term_step as i32;
+            let diagonal = b.ins().load(types::F64, flags, coefficients, diagonal_offset);
             let difference = f64_arithmetic(b, F64Sub, old, sum);
             let value = f64_arithmetic(b, F64Div, difference, diagonal);
             results[index] = value;

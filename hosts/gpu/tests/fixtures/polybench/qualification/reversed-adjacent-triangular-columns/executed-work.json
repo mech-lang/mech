@@ -1,0 +1,53 @@
+{
+  "lu": {
+    "previous": {
+      "object_sha256": "36aedfb1c1c409d0fa9393a537374d03e0770f173ad46f87c7e84d1d92f710e4",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1108,
+      "stack_bytes": 112,
+      "paired_row_updates": null
+    },
+    "current": {
+      "object_sha256": "33b59576fd1e22f16d8040ac3c636b8be75c63ae7f4adfb9ebb8b9beec84e223",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1960,
+      "stack_bytes": 112,
+      "paired_row_updates": [
+        35,
+        56
+      ]
+    }
+  },
+  "ludcmp": {
+    "previous": {
+      "object_sha256": "49861c880301760e234be7405377df623960461654c602c4a961cf1ac4346594",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1108,
+      "stack_bytes": 112,
+      "paired_row_updates": null
+    },
+    "current": {
+      "object_sha256": "94bbe162b9bbafd32686834590cd9deb1a0b44d4dd5016728886d57f46de5843",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1960,
+      "stack_bytes": 112,
+      "paired_row_updates": [
+        35,
+        56
+      ]
+    }
+  },
+  "lower_dot_work": {
+    "basis": "Recorded MINI geometry and the emitted column prefix loops",
+    "wide_groups": 171,
+    "pair_groups": 19,
+    "wide_prefix_iterations": 1947,
+    "pair_prefix_iterations": 343,
+    "scalar_tail_terms": 361,
+    "ordered_correction_terms": 1045,
+    "original_products": 9880,
+    "current_products": 9880,
+    "previous_product_input_load_instructions": 19760,
+    "current_product_input_load_instructions": 6347
+  }
+}

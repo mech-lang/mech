@@ -436,7 +436,7 @@ pub(in crate::native_artifact) fn emit(
         .chain(paired_solve.iter().flat_map(|solve| solve.reads))
         .collect::<BTreeSet<_>>();
     let paired_cells = if controls.enabled(OptimizationPass::OrderedMapDots)
-        && shadow_phase.is_none()
+        && (shadow_phase.is_none() || cfg!(target_arch = "aarch64") && private_bank_views.is_some())
         && row_runs.is_empty()
         && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
     {
