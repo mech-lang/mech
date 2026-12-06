@@ -4,7 +4,8 @@ use super::super::{
     numeric_binary::address,
     numeric_dot_core::{self, Stream},
     numeric_map_dots::paired_terms,
-    numeric_product_epilogues::not_nan,
+    numeric_product_epilogues::{CompactProductCell, ProductCell, not_nan},
+    numeric_words::copy_f64_span,
 };
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::{FloatCC, IntCC}, types};
 use cranelift_frontend::FunctionBuilder;
@@ -292,4 +293,80 @@ pub(in crate::native_artifact::program) fn emit_row_gram(
 
     b.switch_to_block(ordinary);
     super::emit_right_transpose(b, left, right, output, [rows, columns, inner], borrowed, done);
+}
+
+/// Evaluate the source-ordered Gram product only in the selected lower span.
+/// The exact epilogue and unchanged suffix together initialize the entire row.
+pub(in crate::native_artifact::program) fn emit_selected_rows(
+    b: &mut FunctionBuilder<'_>,
+    input: Value,
+    unchanged: Value,
+    output: Value,
+    [rows, terms]: [Value; 2],
+    includes_diagonal: bool,
+    epilogue: &CompactProductCell<'_>,
+    done: Block,
+) {
+    let input_pitch = b.ins().ishl_imm(terms, 3);
+    let zero = b.ins().iconst(types::I64, 0);
+    let head = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(head, types::I64);
+    }
+    b.ins().brif(rows, head, &[zero, input, zero].map(Into::into), done, &[]);
+    b.switch_to_block(head);
+    let [row, row_input, row_index] = <[Value; 3]>::try_from(b.block_params(head)).unwrap();
+    let prefix = b.ins().iadd_imm(row, i64::from(includes_diagonal));
+
+    let pairs = b.create_block();
+    let tail = b.create_block();
+    let last = b.create_block();
+    let suffix = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(pairs, types::I64);
+        b.append_block_param(tail, types::I64);
+    }
+    let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, prefix, 2);
+    let first = [input, row_index, prefix].map(Into::into);
+    b.ins().brif(enough, pairs, &first, tail, &first);
+    b.switch_to_block(pairs);
+    let [peer, index, remaining] = <[Value; 3]>::try_from(b.block_params(pairs)).unwrap();
+    let next_peer = b.ins().iadd(peer, input_pitch);
+    let [first, second] = paired_terms::emit_contiguous_rows(
+        b, [peer, next_peer], row_input, terms, true,
+    );
+    let packed = b.ins().splat(types::F64X2, first);
+    let packed = b.ins().insertlane(packed, second, 1);
+    let value = epilogue.apply(b, packed, row, zero, index, true);
+    let destination = address(b, output, index);
+    b.ins().store(MemFlags::new(), value, destination, 0);
+    let advance = b.ins().iadd(next_peer, input_pitch);
+    let next_index = b.ins().iadd_imm(index, 2);
+    let remaining = b.ins().iadd_imm(remaining, -2);
+    let another_pair = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let next = [advance, next_index, remaining].map(Into::into);
+    b.ins().brif(another_pair, pairs, &next, tail, &next);
+
+    b.switch_to_block(tail);
+    let [peer, index, remaining] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
+    b.ins().brif(remaining, last, &[], suffix, &[]);
+    b.switch_to_block(last);
+    let sum = paired_terms::emit_contiguous(b, row_input, peer, terms, true);
+    let value = epilogue.apply(b, sum, row, zero, index, false);
+    let destination = address(b, output, index);
+    b.ins().store(MemFlags::new(), value, destination, 0);
+    b.ins().jump(suffix, &[]);
+
+    b.switch_to_block(suffix);
+    let index = b.ins().iadd(row_index, prefix);
+    let from = address(b, unchanged, index);
+    let to = address(b, output, index);
+    let cells = b.ins().isub(rows, prefix);
+    let bytes = b.ins().ishl_imm(cells, 3);
+    copy_f64_span(b, [from, to], bytes);
+    let next_row = b.ins().iadd_imm(row, 1);
+    let input = b.ins().iadd(row_input, input_pitch);
+    let index = b.ins().iadd(row_index, rows);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next_row, rows);
+    b.ins().brif(more, head, &[next_row, input, index].map(Into::into), done, &[]);
 }

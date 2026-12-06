@@ -154,24 +154,6 @@ pub(super) struct Overwrite {
     canonical: Variable,
 }
 
-fn one_based_end(
-    plan: &Plan,
-    generator: &mech_engine::native_artifact::NativeCollectionLoop,
-) -> Option<u32> {
-    let Source::U64Range(range) = generator.source() else {
-        return None;
-    };
-    let [first, last] = range.operands();
-    if range.template().primitive() != P::RangeInclusive
-        || !plan.constants().iter().any(|c| {
-            c.value() == *first && matches!(c.constant().data(), mech_core::ValueData::U64(1))
-        })
-    {
-        return None;
-    }
-    Some(last.get())
-}
-
 impl Overwrite {
     pub(super) fn canonical(&self) -> Variable {
         self.canonical

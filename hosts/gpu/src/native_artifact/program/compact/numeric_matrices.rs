@@ -16,7 +16,7 @@ use crate::native_artifact::{
         codegen::{
             numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
         },
-        prepare::{PreparedNativeProgram, numeric_product_epilogues::{Source as ProductSource, Step as ProductStep}},
+        prepare::{PreparedNativeProgram, numeric_product_epilogues::{Candidate, Source as ProductSource, Step as ProductStep}},
     },
 };
 use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
@@ -49,7 +49,7 @@ pub(super) fn product_views(
     owners: &OwnerFlow,
     phases: &[&Phase],
     owns_site: impl Fn(usize) -> bool,
-) -> (BTreeMap<usize, ProductView>, Vec<serde_json::Value>) {
+) -> (BTreeMap<usize, ProductView>, Vec<serde_json::Value>, Vec<Candidate>) {
     let operators = &prepared.metadata().numeric_binary;
     let right_views: BTreeMap<_, _> =
         crate::native_artifact::program::prepare::numeric_product_epilogues::derive_right_views(
@@ -60,6 +60,7 @@ pub(super) fn product_views(
         .collect();
     let mut views = BTreeMap::new();
     let mut decisions = Vec::new();
+    let mut right_grams = Vec::new();
     for entry in 0..actions.len() {
         let Some(proof) = operators.transpose_epilogue(entry)
             .filter(|proof| proof.product_index().is_some())
@@ -131,6 +132,7 @@ pub(super) fn product_views(
             }
             let mut decision = serde_json::json!({"producer":producer,"consumer":consumer,"selected":true});
             let consumer_view = if transposed_rhs {
+                right_grams.push(proof.clone());
                 decision["transposed_operand"] = "right".into();
                 decision["symmetric_product"] = true.into();
                 ProductView::SameSourceRightGram
@@ -150,7 +152,7 @@ pub(super) fn product_views(
             views.insert(consumer, consumer_view);
         }
     }
-    (views, decisions)
+    (views, decisions, right_grams)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -178,6 +180,9 @@ pub(super) mod outer_updates;
 
 #[path = "compact_column_epilogues.rs"]
 pub(super) mod column_epilogues;
+
+#[path = "selected_gram.rs"]
+pub(super) mod selected_gram;
 
 /// The optional bounded-allocator adapter uses the same source graph as the
 /// automatic planner and preserves its existing metadata shape.

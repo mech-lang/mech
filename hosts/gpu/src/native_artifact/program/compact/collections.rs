@@ -51,11 +51,29 @@ use std::collections::BTreeMap;
 const INVALID: u64 = 0x19403;
 // Preserve the checked source range's representation bound even when the
 // native cursor keeps only its endpoints.
-const MAX_RANGE_LENGTH: u64 =
+pub(super) const MAX_RANGE_LENGTH: u64 =
     (isize::MAX as usize / std::mem::size_of::<mech_core::snapshot::ValueDataDraft>() - 2) as u64;
 // This single non-escaping slot is reused by all eligible synchronous maps
 // in the function. Keep large maps on the usual heap-backed result path.
 const MAX_MASKED_MAP_SCRATCH_BYTES: u32 = 16 * 1024;
+
+pub(super) fn one_based_end(
+    plan: &Plan,
+    generator: &mech_engine::native_artifact::NativeCollectionLoop,
+) -> Option<u32> {
+    let Source::U64Range(range) = generator.source() else {
+        return None;
+    };
+    let [first, last] = range.operands();
+    if range.template().primitive() != P::RangeInclusive
+        || !plan.constants().iter().any(|c| {
+            c.value() == *first && matches!(c.constant().data(), mech_core::ValueData::U64(1))
+        })
+    {
+        return None;
+    }
+    Some(last.get())
+}
 
 #[derive(Clone)]
 struct MaskedReuse {

@@ -62,7 +62,7 @@ struct Output<'a> {
     offset: u32,
 }
 
-fn stable_inputs(
+pub(super) fn stable_inputs(
     defs: &[Vec<u32>],
     uses: &[Vec<u32>],
     sites: &BTreeSet<usize>,
@@ -85,7 +85,7 @@ fn stable_inputs(
         })
 }
 
-fn region_boundary(
+pub(super) fn region_boundary(
     successors: &[Vec<usize>],
     sites: &BTreeSet<usize>,
     entry: usize,

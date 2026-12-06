@@ -721,7 +721,7 @@ fn define_entry<M: Module>(
             .copied()
             .filter(|p| owns_source(p.header) && p.destinations().iter().all(|&s| cfg_reachable[s]))
             .collect::<Vec<_>>();
-        let (mut product_views, view_decisions) = super::numeric_matrices::product_views(
+        let (mut product_views, view_decisions, right_grams) = super::numeric_matrices::product_views(
             prepared, actions, &layout, &owner_flow, &phases,
             |site| owns_source(site) && cfg_reachable[site],
         );
@@ -855,7 +855,7 @@ fn define_entry<M: Module>(
             .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
             .flatten();
         let shared_product_entry = shared_products.as_ref().filter(|p| p.reuses_column_extent());
-        let (fused_sums, fused_scaling, fused_outer_updates, fused_columns) = if worker.is_none() && memory && !partitioned && !is_helper
+        let (fused_sums, fused_scaling, fused_outer_updates, fused_columns, selected_grams) = if worker.is_none() && memory && !partitioned && !is_helper
             && automatic.is_none() && shared_products.is_none()
         {
             let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
@@ -888,9 +888,17 @@ fn define_entry<M: Module>(
                     ),
                 )
             };
-            (sums, scaling, outer_updates, columns)
+            let grams = if observe {
+                Vec::new()
+            } else {
+                super::numeric_matrices::selected_gram::SelectedGram::derive_all(
+                    prepared, &flow, actions, layout, &owner_flow, &right_grams,
+                    &source_available, &can_resume,
+                )
+            };
+            (sums, scaling, outer_updates, columns, grams)
         } else {
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
         };
         let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
             && pointwise_reuses.iter().any(Option::is_some);
@@ -1383,6 +1391,9 @@ fn define_entry<M: Module>(
                 for column in &fused_columns {
                     required.extend([column.entry(), column.exit()]);
                 }
+                for gram in &selected_grams {
+                    required.extend([gram.entry(), gram.exit]);
+                }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
                 }
@@ -1464,6 +1475,9 @@ fn define_entry<M: Module>(
             }
             for column in &fused_columns {
                 remaining[column.exit()] += 1;
+            }
+            for gram in &selected_grams {
+                remaining[gram.exit] += 1;
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -2069,6 +2083,18 @@ fn define_entry<M: Module>(
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
                         b.seal_block(blocks[exit].unwrap());
+                    }
+                }
+                if let Some(gram) = selected_grams.iter().find(|gram| gram.entry() == site) {
+                    gram.emit(
+                        module, symbol, &mut b, &words, layout,
+                        arrays.as_ref().expect("selected Gram owns a result"),
+                        right_loan.expect("selected Gram preserves source allocation modes"),
+                        blocks[gram.exit].expect("selected Gram continuation"), error,
+                    )?;
+                    remaining[gram.exit] -= 1;
+                    if remaining[gram.exit] == 0 {
+                        b.seal_block(blocks[gram.exit].unwrap());
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
@@ -3251,6 +3277,11 @@ fn define_entry<M: Module>(
             if !fused_columns.is_empty() {
                 report["fused_column_epilogues"] = serde_json::json!(
                     fused_columns.iter().map(|column| column.summary()).collect::<Vec<_>>()
+                );
+            }
+            if !selected_grams.is_empty() {
+                report["selected_gram_epilogues"] = serde_json::json!(
+                    selected_grams.iter().map(|gram| gram.summary()).collect::<Vec<_>>()
                 );
             }
             if !projections.is_empty() {

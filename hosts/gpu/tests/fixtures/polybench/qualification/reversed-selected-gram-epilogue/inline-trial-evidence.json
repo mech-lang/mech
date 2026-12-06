@@ -1,0 +1,56 @@
+{
+  "focused": {
+    "whole": {
+      "previous_ratio": 1.0462475768485184,
+      "new_ratio": 0.6422966860518786,
+      "speedup_percent": 62.891635527450404,
+      "speedup_interval95": [
+        1.4758726899383985,
+        1.7312134393280332
+      ]
+    },
+    "entry": {
+      "previous_ratio": 0.8929472400009899,
+      "new_ratio": 1.1881166489986392,
+      "speedup_percent": -24.84347048300536,
+      "speedup_interval95": [
+        0.6766731926618809,
+        1.1296666666666666
+      ]
+    }
+  },
+  "entry-diagnosis": {
+    "whole": {
+      "previous_ratio": 1.0272803974875784,
+      "new_ratio": 0.6484484859848129,
+      "speedup_percent": 58.4212809021252,
+      "speedup_interval95": [
+        1.4495685005393744,
+        1.754416961130742
+      ]
+    },
+    "entry": {
+      "previous_ratio": 0.826154824196065,
+      "new_ratio": 1.1698300421125303,
+      "speedup_percent": -29.378217821782172,
+      "speedup_interval95": [
+        0.656217189140543,
+        1.0591589451176053
+      ]
+    }
+  },
+  "one_shot_entry_counts": {
+    "A": {
+      "below_five_microseconds": 21,
+      "at_least_five_microseconds": 3
+    },
+    "B": {
+      "below_five_microseconds": 9,
+      "at_least_five_microseconds": 15
+    },
+    "C": {
+      "below_five_microseconds": 1,
+      "at_least_five_microseconds": 23
+    }
+  }
+}
