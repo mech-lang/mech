@@ -134,7 +134,7 @@ pub(super) fn check(
                     return Err(err("mutation crosses its certified execution phase"));
                 }
                 let mut owned = true;
-                if Some(s as u32) != sites.constructor {
+                if Some(s as u32) != sites.constructor() {
                     let [lane] = lanes(operands[0].get()) else {
                         return Err(err("bounded append requires one U8 owner lane"));
                     };

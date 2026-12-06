@@ -1,6 +1,9 @@
 mod adapter;
 mod admission;
 mod bounded;
+mod collection;
+mod collection_inventory;
+mod extent;
 pub(in crate::native_artifact::program) mod inventory;
 mod lineage;
 mod prefix;
@@ -86,9 +89,22 @@ pub(in crate::native_artifact::program) struct CheckedDefinition {
     limits: NativeCompileLimits,
     admission: admission::Admission,
     pub(super) flow: super::flow::Flow,
-    bounded: Option<bounded::Bounded>,
+    loop_plan: Option<CheckedLoop>,
     pub root: Option<Root>,
 }
+enum CheckedLoop {
+    Tail(bounded::Bounded),
+    Collection(collection::CheckedCollection),
+}
+impl CheckedLoop {
+    fn sites(&self) -> &provenance::LoopSites {
+        match self {
+            Self::Tail(bounded) => &bounded.sites,
+            Self::Collection(collection) => &collection.sites,
+        }
+    }
+}
+
 impl CheckedDefinition {
     pub fn new(
         plan: &Plan,
@@ -102,7 +118,7 @@ impl CheckedDefinition {
             admission,
             flow,
             root: None,
-            bounded: None,
+            loop_plan: None,
         })
     }
     pub(super) fn prepare(
@@ -111,18 +127,28 @@ impl CheckedDefinition {
         layout: &super::layout::Layout,
         actions: &[super::recipes::Recipe],
     ) -> Result<Option<provenance::LoopSites>, NativeCompileError> {
-        if let Some(b) = &self.bounded {
-            return Ok(Some(b.sites.clone()));
+        if self.loop_plan.is_none() {
+            self.loop_plan = match self.admission.cycle {
+                Some(admission::SourceLoop::Tail(id)) => Some(CheckedLoop::Tail(
+                    bounded::Bounded::derive(prepared, id, &self.flow, layout, actions)?,
+                )),
+                Some(admission::SourceLoop::Collection(source)) => Some(CheckedLoop::Collection(
+                    collection::CheckedCollection::derive(
+                        &prepared.plan().facts(),
+                        source,
+                        &self.flow,
+                        layout,
+                        actions,
+                    )?,
+                )),
+                None => None,
+            };
         }
-        if let Some(id) = self.admission.tail {
-            let bounded = bounded::Bounded::derive(prepared, id, &self.flow, layout, actions)?;
-            self.admission.append_sites = bounded.sites.mutations.clone();
-            let sites = bounded.sites.clone();
-            self.bounded = Some(bounded);
-            Ok(Some(sites))
-        } else {
-            Ok(None)
+        let sites = self.loop_plan.as_ref().map(CheckedLoop::sites);
+        if let Some(sites) = sites {
+            self.admission.append_sites = sites.mutations.clone();
         }
+        Ok(sites.cloned())
     }
     pub fn finish(
         &mut self,
@@ -156,16 +182,17 @@ impl CheckedDefinition {
             return Err(invalid("unsupported selected root ABI"));
         }
         let entry = adapter::define(m, &root, &a.inputs)?;
-        let bounded = self.bounded.as_ref();
+        let loop_plan = self.loop_plan.as_ref();
         let r = m.resource_totals(
             entry,
             &a.append_sites,
-            bounded.map(|b| &b.sites),
+            loop_plan.map(CheckedLoop::sites),
             observation.as_deref_mut(),
         )?;
-        let (magic, policy) = match bounded {
-            Some(b) if b.prefix_port.is_some() => (contract::MAGIC_V3, 3u64),
-            Some(_) => (contract::MAGIC_V2, 2),
+        let (magic, policy) = match loop_plan {
+            Some(CheckedLoop::Tail(b)) if b.prefix_port.is_some() => (contract::MAGIC_V3, 3),
+            Some(CheckedLoop::Tail(_)) => (contract::MAGIC_V2, 2),
+            Some(CheckedLoop::Collection(_)) => (contract::MAGIC_V4, 4),
             None => (contract::MAGIC, contract::WORK_POLICY),
         };
         limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;
@@ -194,7 +221,7 @@ impl CheckedDefinition {
         ] {
             bytes.extend(word.to_le_bytes())
         }
-        if let Some(b) = bounded {
+        if let Some(CheckedLoop::Tail(b)) = loop_plan {
             let proof = &b.proof;
             bytes.extend((proof.input_port as u64).to_le_bytes());
             if let Some(prefix) = b.prefix_port {
@@ -207,7 +234,7 @@ impl CheckedDefinition {
             for word in [b.growth, r.work, r.prefixes, r.spans] {
                 bytes.extend(word.to_le_bytes())
             }
-            if let Some(report) = observation {
+            if let Some(report) = observation.as_deref_mut() {
                 report["clipped_progress"] = serde_json::json!({
                     "iteration": proof.iteration, "header": proof.header, "latch": proof.latch,
                     "exit": proof.exit, "cursor_field": proof.cursor_field, "guard": proof.guard,
@@ -219,6 +246,23 @@ impl CheckedDefinition {
                     facts["prefix_input"] = prefix.into();
                     facts["B"] = b.outside_growth.into();
                 }
+            }
+        }
+        if let Some(CheckedLoop::Collection(collection)) = loop_plan {
+            let extent = collection.extent.words();
+            for word in extent.into_iter().chain([r.work, r.prefixes]) {
+                bytes.extend(word.to_le_bytes());
+            }
+            if let Some(report) = observation {
+                let cursor = collection.source.cursor;
+                let builder = &plan.collections()[collection.source.collection as usize];
+                report["collection_progress"] = serde_json::json!({
+                    "iteration":cursor.iteration, "collection":collection.source.collection,
+                    "initialize":cursor.initialize, "header":cursor.header, "element":cursor.body,
+                    "latch":cursor.latch, "exit":cursor.exit, "begin":builder.begin(),
+                    "push":builder.push(), "finish":builder.finish(),
+                    "extent":extent, "F":r.work, "Cp":r.prefixes, "Cs":r.spans,
+                });
             }
         }
         for &CompactPort {

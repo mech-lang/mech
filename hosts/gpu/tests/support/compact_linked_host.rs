@@ -49,6 +49,11 @@ impl Host {
         fs::copy(workspace.join("Cargo.lock"), project.join("Cargo.lock")).unwrap();
         fs::create_dir(project.join("src")).unwrap();
         fs::write(project.join("src/main.rs"), driver).unwrap();
+        fs::write(
+            project.join("src/compact_module_binding.rs"),
+            include_str!("compact_module_binding.rs"),
+        )
+        .unwrap();
         fs::write(project.join("build.rs"), link).unwrap();
 
         let mut resolve = CargoInvocation::resolve_lockfile(&manifest_path, true)

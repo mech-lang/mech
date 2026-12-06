@@ -121,7 +121,27 @@ fn full_encoder_canonical_admission_inventory() {
             bytes,
             mech_engine::encode_program_artifact_bytecode_v1(&pair[1]).unwrap()
         );
-        let record = json!({"source_sha256":hash,"source_length":src.len(),"bytecode_sha256":digest(&bytes),
+        let baseline = json!({
+            "tested_compiler":"11837c774edbcb7a59f1b43c5044281200707001",
+            "tested_tree":"59b24265bce441bdb64b83a7fc303d2302c39034",
+            "reachable_blocks":45_109,"reachable_values":25_172,
+            "reachable_loops":484,"nested_loops":456
+        });
+        let structural_delta = [
+            "reachable_blocks",
+            "reachable_values",
+            "reachable_loops",
+            "nested_loops",
+        ]
+        .into_iter()
+        .map(|key| {
+            (
+                key,
+                census[key].as_i64().unwrap() - baseline[key].as_i64().unwrap(),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+        let record = json!({"baseline":baseline,"structural_delta":structural_delta,"source_sha256":hash,"source_length":src.len(),"bytecode_sha256":digest(&bytes),
             "artifact_nodes":a.nodes().len(),"artifact_inputs":a.inputs().len(),"artifact_outputs":a.outputs().len(),
             "artifact_lexical_inventory":lexical::inspect(a),"settings":ar["configuration"],"limits":{
             "max_nodes":budget.max_nodes,"max_inputs":budget.max_inputs,"max_outputs":budget.max_outputs,

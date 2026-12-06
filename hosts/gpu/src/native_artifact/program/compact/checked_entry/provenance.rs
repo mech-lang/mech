@@ -10,12 +10,27 @@ pub(super) const LATCH: u32 = 0x6000_0000;
 pub(super) const PREFIX: u32 = 0x8000_0000;
 pub(super) const SEED: u32 = 0xa000_0000;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum LoopDomain {
+    EmptySeededTail { constructor: u32 },
+    BorrowedPrefixTail,
+    MaterializedCollection,
+}
+impl LoopDomain {
+    fn constructor(self) -> Option<u32> {
+        match self {
+            Self::EmptySeededTail { constructor } => Some(constructor),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) iteration: u32,
     pub(super) header: usize,
     pub(super) latch: usize,
-    pub(super) constructor: Option<u32>,
+    domain: LoopDomain,
     pub(super) spans: BTreeSet<u32>,
     pub(super) mutations: BTreeSet<u32>,
 }
@@ -24,14 +39,14 @@ impl LoopSites {
         iteration: u32,
         header: usize,
         latch: usize,
-        constructor: Option<usize>,
+        domain: LoopDomain,
         spans: BTreeSet<u32>,
         mutations: BTreeSet<u32>,
         blocks: usize,
     ) -> Result<Self, NativeCompileError> {
         if iteration > SITE_MASK
             || blocks.saturating_sub(1) > SITE_MASK as usize
-            || constructor.is_some_and(|s| s >= blocks)
+            || domain.constructor().is_some_and(|s| s as usize >= blocks)
         {
             return Err(invalid("bounded compact provenance ID exceeds 29 bits"));
         }
@@ -39,20 +54,26 @@ impl LoopSites {
             iteration,
             header,
             latch,
-            constructor: constructor.map(|s| s as u32),
+            domain,
             spans,
             mutations,
         })
     }
     pub(in crate::native_artifact::program::compact) fn borrows_destination(&self) -> bool {
-        self.constructor.is_none()
+        self.domain == LoopDomain::BorrowedPrefixTail
+    }
+    pub(super) fn constructor(&self) -> Option<u32> {
+        self.domain.constructor()
+    }
+    pub(in crate::native_artifact::program::compact) fn is_collection(&self) -> bool {
+        self.domain == LoopDomain::MaterializedCollection
     }
     pub(in crate::native_artifact::program::compact) fn operation(
         &self,
         site: usize,
     ) -> Option<SourceLoc> {
         let i = u32::try_from(site).ok()?;
-        if Some(i) == self.constructor {
+        if Some(i) == self.constructor() {
             Some(SourceLoc::new(SEED | i))
         } else if self.mutations.contains(&i) {
             Some(SourceLoc::new(PREFIX | i))
@@ -86,7 +107,7 @@ impl LoopSites {
         match bits & !SITE_MASK {
             PREFIX if self.mutations.contains(&site) => Origin::Prefix,
             SPAN if self.spans.contains(&site) => Origin::Span,
-            SEED if self.constructor == Some(site) => Origin::Seed,
+            SEED if self.constructor() == Some(site) => Origin::Seed,
             0 => inherited,
             _ if bits == u32::MAX => inherited,
             _ => Origin::None,

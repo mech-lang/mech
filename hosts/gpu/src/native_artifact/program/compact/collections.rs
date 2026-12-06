@@ -9,7 +9,9 @@ use super::{
     word_collections::Kernel,
 };
 use crate::native_artifact::codegen::common::ssa_words::Words;
-use crate::native_artifact::program::prepare::PreparedNativeProgram;
+use crate::native_artifact::program::prepare::{
+    PreparedNativeProgram, collection_progress::range_maximum,
+};
 use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, guard},
@@ -253,9 +255,7 @@ impl Collections {
                 guard(b, positive, error, INVALID);
                 // The source range's original representation bound is retained
                 // even though this checked cursor does not allocate its Matrix.
-                let maximum = isize::MAX as usize
-                    / std::mem::size_of::<mech_core::snapshot::ValueDataDraft>()
-                    - 2;
+                let maximum = range_maximum();
                 let fits = b
                     .ins()
                     .icmp_imm(IntCC::UnsignedLessThanOrEqual, count, maximum as i64);
@@ -409,17 +409,19 @@ impl Collections {
         initial: &BTreeMap<usize, Initial>,
         kernels: &[Kernel],
         reuse_pointwise_source: bool,
+        certified_cursor: bool,
         iteration: u32,
         body: Block,
         exit: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let cursor = self.cursor(iteration)?;
-        if let Some(proof) = prepared
-            .metadata()
-            .uniform_word_collections
-            .iter()
-            .find(|p| p.iteration() == iteration)
+        if !certified_cursor
+            && let Some(proof) = prepared
+                .metadata()
+                .uniform_word_collections
+                .iter()
+                .find(|p| p.iteration() == iteration)
         {
             let word = words.read(b, layout.slot(proof.word().get()));
             let start = b.use_var(cursor.start);
