@@ -1,0 +1,49 @@
+{
+  "adi": {
+    "previous": {
+      "object_sha256": "aa42e217181fafc91027f7ffec9975a595d62fe7e37335055b7f3749ceec030d",
+      "entry_code_bytes": 93040,
+      "entry_stack_bytes": 15424,
+      "entry_unsigned_divide_instructions": 22
+    },
+    "current": {
+      "object_sha256": "81770ecaa6728c0f03950070e24e7d14bcfb51249fb83470ff803e0b967a7fec",
+      "entry_code_bytes": 92900,
+      "entry_stack_bytes": 15408,
+      "entry_unsigned_divide_instructions": 16
+    },
+    "explicit_transposes_on_mini": {
+      "matrices": 60,
+      "cells": 24000,
+      "divides_per_cell_removed": 2
+    }
+  },
+  "gemver": {
+    "previous": {
+      "object_sha256": "6982d3986af5a6a660268334818b568f545473dd92b2d4d430332767e6c1e9a0",
+      "entry_code_bytes": 24472,
+      "entry_stack_bytes": 896,
+      "entry_unsigned_divide_instructions": 8
+    },
+    "current": {
+      "object_sha256": "aaf02a120c4d2223e72e7e8620c144a77a1110dea48eb47ca8418e6221dc27b4",
+      "entry_code_bytes": 24540,
+      "entry_stack_bytes": 912,
+      "entry_unsigned_divide_instructions": 4
+    }
+  },
+  "syr2k": {
+    "previous": {
+      "object_sha256": "386b9c678867c9daa5c3544410f15e68dcff8197dc8dd36a0b0fa6a0124432e4",
+      "entry_code_bytes": 18428,
+      "entry_stack_bytes": 1424,
+      "entry_unsigned_divide_instructions": 9
+    },
+    "current": {
+      "object_sha256": "4bc960032abf0c75e5b8a6b07e63cc192f03c70a0e28b915760a302dfa250b68",
+      "entry_code_bytes": 18500,
+      "entry_stack_bytes": 1440,
+      "entry_unsigned_divide_instructions": 5
+    }
+  }
+}

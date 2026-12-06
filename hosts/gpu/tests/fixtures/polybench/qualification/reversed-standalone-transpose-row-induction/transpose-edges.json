@@ -1,0 +1,242 @@
+{
+  "original": {
+    "previous": {
+      "object_sha256": "83be2ce16ce4210490f789790b171bbd32683734d01a2cdf92f61de5ab7e1f76",
+      "scopes": {
+        "system": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "bounded": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "denied": {
+          "successful": 8,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 103426 2",
+            "status 7x9 103426 2",
+            "status 9x7 103426 2",
+            "status 64x64 103426 2"
+          ],
+          "stdout_sha256": "b3a91ac816f46e76a05101a4e08eff628c0fbf94b77992fb3f43a830de92d1a0"
+        }
+      }
+    },
+    "current": {
+      "object_sha256": "3236649aa596e26217fbe6352383ce89b6dcd8cd70c6d4e1d99b2874acb7af88",
+      "scopes": {
+        "system": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "bounded": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "denied": {
+          "successful": 8,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 103426 2",
+            "status 7x9 103426 2",
+            "status 9x7 103426 2",
+            "status 64x64 103426 2"
+          ],
+          "stdout_sha256": "b3a91ac816f46e76a05101a4e08eff628c0fbf94b77992fb3f43a830de92d1a0"
+        }
+      }
+    }
+  },
+  "decoded": {
+    "previous": {
+      "object_sha256": "83be2ce16ce4210490f789790b171bbd32683734d01a2cdf92f61de5ab7e1f76",
+      "scopes": {
+        "system": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "bounded": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "denied": {
+          "successful": 8,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 103426 2",
+            "status 7x9 103426 2",
+            "status 9x7 103426 2",
+            "status 64x64 103426 2"
+          ],
+          "stdout_sha256": "b3a91ac816f46e76a05101a4e08eff628c0fbf94b77992fb3f43a830de92d1a0"
+        }
+      }
+    },
+    "current": {
+      "object_sha256": "3236649aa596e26217fbe6352383ce89b6dcd8cd70c6d4e1d99b2874acb7af88",
+      "scopes": {
+        "system": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "bounded": {
+          "successful": 12,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 0 0",
+            "status 7x9 0 0",
+            "status 9x7 0 0",
+            "status 64x64 0 0"
+          ],
+          "stdout_sha256": "e224cfe1521e49d794de8eb0a2ab51f30135c28aafb27a2aa3651ecc1570a336"
+        },
+        "denied": {
+          "successful": 8,
+          "statuses": [
+            "status 0x0 0 0",
+            "status 0x3 0 0",
+            "status 3x0 0 0",
+            "status 1x1 0 0",
+            "status 1x7 0 0",
+            "status 7x1 0 0",
+            "status 2x3 0 0",
+            "status 3x2 0 0",
+            "status 3x5 103426 2",
+            "status 7x9 103426 2",
+            "status 9x7 103426 2",
+            "status 64x64 103426 2"
+          ],
+          "stdout_sha256": "b3a91ac816f46e76a05101a4e08eff628c0fbf94b77992fb3f43a830de92d1a0"
+        }
+      }
+    }
+  }
+}

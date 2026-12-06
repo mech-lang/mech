@@ -720,15 +720,16 @@ pub(super) fn emit(
                 );
             }
         }
-        Computation::Transpose(input) => numeric_transpose::emit(
-            b,
-            input.data,
-            result[0],
-            count,
-            columns,
-            input.columns,
-            done,
-        ),
+        Computation::Transpose(input) => {
+            // An admitted product view already elides the normal transpose.
+            // Keep its checked materialization path in its existing layout.
+            let emit_transpose = if view.is_none() {
+                numeric_transpose::emit_rows
+            } else {
+                numeric_transpose::emit
+            };
+            emit_transpose(b, input.data, result[0], count, columns, input.columns, done);
+        }
         Computation::Unary(op, input) => {
             numeric_pointwise::emit_unary(b, op, input.data, result[0], count, columns, done)
         }
