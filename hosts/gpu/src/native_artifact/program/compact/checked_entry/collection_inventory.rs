@@ -85,7 +85,7 @@ pub(super) fn inspect(
     };
     let entry = match (cursor, layout) {
         (Ok(cursor), Some(layout)) => {
-            match extent::resolve(facts, layout, cursor, LayoutDomain::UnsignedRows) {
+            match extent::resolve(facts, layout, cursor, LayoutDomain::UnsignedRows, None) {
                 Ok(extent) => {
                     let [
                         domain,

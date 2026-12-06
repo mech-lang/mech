@@ -1,4 +1,4 @@
-//! Borrowed v6 tables and the checked work bound for collection compositions.
+//! Borrowed v6 and v7 tables and the checked work bound for collection compositions.
 use super::{
     CompactInput, CompactPortKind,
     collection_work::{Atom, Extent},
@@ -13,7 +13,8 @@ const BUILDER: usize = 32;
 pub(super) struct CompositionWork<'a> {
     loops: &'a [u8],
     builders: &'a [u8],
-    export: usize,
+    export: u64,
+    countdown: bool,
     pass: u64,
     allowance: u64,
 }
@@ -48,7 +49,8 @@ impl<'a> CompositionWork<'a> {
         Some(Self {
             loops: &bytes[PREFIX..split],
             builders: &bytes[split..end],
-            export: usize::try_from(word(bytes, 152)).ok()?,
+            export: word(bytes, 152),
+            countdown: word(bytes, 8) == 7,
             pass: word(bytes, 160),
             allowance: word(bytes, 168),
         })
@@ -96,16 +98,31 @@ impl<'a> CompositionWork<'a> {
     pub(super) fn validate(self, contract: CompactContract<'_>) -> Option<()> {
         let k = self.loop_count();
         let b = self.builder_count();
-        if !contract.uses_heap()
-            || !contract.output().admits_row()
-            || contract.append_site_count() != b as u64
-            || self.pass == 0
-        {
+        if !contract.uses_heap() || contract.append_site_count() != b as u64 || self.pass == 0 {
             return None;
         }
-        for i in 0..k {
+        let first_collection = usize::from(self.countdown);
+        if self.countdown {
+            let root = self.row(0);
+            if contract.output().kind != CompactPortKind::U64
+                || self.export != u64::MAX
+                || word(root, 0) != 0
+                || word(root, 8) != u64::MAX
+            {
+                return None;
+            }
+            decode_countdown(&root[16..], |tag, index| {
+                contract.valid_extent_port(tag, index)
+            })?;
+        } else if !contract.output().admits_row() || self.export >= b as u64 {
+            return None;
+        }
+        for i in first_collection..k {
             let row = self.row(i);
-            if word(row, 0) > i as u64 || word(row, 8) >= b as u64 {
+            if word(row, 0) > i as u64
+                || (self.countdown && word(row, 0) == 0)
+                || word(row, 8) >= b as u64
+            {
                 return None;
             }
             decode_extent(&row[16..], |tag, index| {
@@ -116,14 +133,17 @@ impl<'a> CompositionWork<'a> {
         let mut enclosing_depth = 0u64;
         for id in 0..b {
             let builder = self.builder(id)?;
-            if builder.first >= k || builder.last >= k {
+            if !(first_collection..k).contains(&builder.first)
+                || !(first_collection..k).contains(&builder.last)
+            {
                 return None;
             }
             let enclosing = self.parent(builder.first);
             if enclosing.is_some_and(|p| self.owner(p) == id) {
                 return None;
             }
-            if id == self.export && (enclosing.is_some() || builder.kind != contract.output().kind)
+            if id as u64 == self.export
+                && (enclosing.is_some() || builder.kind != contract.output().kind)
             {
                 return None;
             }
@@ -141,7 +161,7 @@ impl<'a> CompositionWork<'a> {
             enclosing_depth =
                 enclosing_depth.checked_add(self.ancestors(enclosing).count() as u64)?;
         }
-        if members != k || self.export >= b {
+        if members != k - first_collection {
             return None;
         }
         let depth = (0..k).try_fold(0u64, |sum, id| {
@@ -157,7 +177,18 @@ impl<'a> CompositionWork<'a> {
     pub(super) fn required(self, fixed: u64, inputs: &[CompactInput<'_>]) -> Option<u64> {
         // Binding already validated atom tags and port indices. Walk the
         // contract directly so each visit accesses its argument in constant time.
+        let countdown_visits = if self.countdown {
+            decode_countdown(&self.row(0)[16..], |_, _| true)
+                .expect("validated countdown seed")
+                .get(inputs)
+                .checked_add(1)?
+        } else {
+            0
+        };
         let visits = |id| {
+            if self.countdown && id == 0 {
+                return countdown_visits;
+            }
             decode_extent(&self.row(id)[16..], |_, _| true)
                 .expect("validated composition extent")
                 .visits(inputs)
@@ -209,23 +240,9 @@ pub(super) fn decode_extent(
     bytes: &[u8],
     valid_port: impl Fn(u64, usize) -> bool,
 ) -> Option<Extent> {
-    let atom = |tag, payload| {
-        if tag == 0 {
-            return Some(Atom::Literal(payload));
-        }
-        let index = usize::try_from(payload).ok()?;
-        if !valid_port(tag, index) {
-            return None;
-        }
-        match tag {
-            1 => Some(Atom::Input(index)),
-            2 => Some(Atom::Length(index)),
-            _ => None,
-        }
-    };
     let domain = word(bytes, 0);
-    let start = atom(word(bytes, 8), word(bytes, 16))?;
-    let end = atom(word(bytes, 24), word(bytes, 32))?;
+    let start = decode_atom(word(bytes, 8), word(bytes, 16), &valid_port)?;
+    let end = decode_atom(word(bytes, 24), word(bytes, 32), valid_port)?;
     match (domain, start, end, word(bytes, 40)) {
         (1, Atom::Length(port), Atom::Literal(0), 0) => Some(Extent::Row(port)),
         (2 | 3, start, end, maximum @ 1..) => Some(Extent::Range {
@@ -234,6 +251,28 @@ pub(super) fn decode_extent(
             inclusive: domain == 3,
             maximum,
         }),
+        _ => None,
+    }
+}
+
+fn decode_countdown(bytes: &[u8], valid_port: impl Fn(u64, usize) -> bool) -> Option<Atom> {
+    if word(bytes, 0) != 4 || word(bytes, 24) != 0 || word(bytes, 32) != 0 || word(bytes, 40) != 0 {
+        return None;
+    }
+    decode_atom(word(bytes, 8), word(bytes, 16), valid_port)
+}
+
+fn decode_atom(tag: u64, payload: u64, valid_port: impl Fn(u64, usize) -> bool) -> Option<Atom> {
+    if tag == 0 {
+        return Some(Atom::Literal(payload));
+    }
+    let index = usize::try_from(payload).ok()?;
+    if !valid_port(tag, index) {
+        return None;
+    }
+    match tag {
+        1 => Some(Atom::Input(index)),
+        2 => Some(Atom::Length(index)),
         _ => None,
     }
 }

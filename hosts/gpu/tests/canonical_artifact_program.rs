@@ -50,6 +50,12 @@ mod compact_checked_composition;
     any(target_os = "linux", target_os = "macos"),
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
+#[path = "support/compact_checked_countdown.rs"]
+mod compact_checked_countdown;
+#[cfg(all(
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
 #[path = "support/compact_checked_destinations.rs"]
 mod compact_checked_destinations;
 #[cfg(all(

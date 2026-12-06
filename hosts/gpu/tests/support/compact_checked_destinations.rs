@@ -409,6 +409,9 @@ fn linked_generic_and_stored_destinations() {
             host.run(&label);
             check_outputs(&host, &label, &schedule);
         }
+        if std::env::var_os("MECH_TEST_COMPACT_RETAINED_ONLY").is_some() {
+            return;
+        }
     }
     let mut originals = BTreeMap::new();
     for (i, form) in ["source", "bytecode"].into_iter().enumerate() {
