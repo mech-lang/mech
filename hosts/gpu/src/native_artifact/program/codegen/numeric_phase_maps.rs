@@ -373,6 +373,99 @@ fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCel
     Some((target, grid))
 }
 
+/// Each writer replaces the whole interior and reads only the other
+/// bank there. The omitted perimeter is a same-cell identity. This allows
+/// the initial producer to borrow the returned seed until its first write.
+#[derive(Clone, Copy, serde::Serialize)]
+pub(in crate::native_artifact) struct StencilSeeds {
+    pub returned: usize,
+    pub temporary: usize,
+    pub consumer: usize,
+    pub validate_at_exit: bool,
+}
+
+impl StencilSeeds {
+    pub(super) fn derive(
+        plan: &Plan,
+        frames: &mech_engine::native_artifact::NativeBufferFrames,
+        tail: &mech_engine::native_artifact::NativeTailLoop,
+        proof: &Proof,
+        returned: usize,
+        terminal: usize,
+        banks: &BankViews,
+    ) -> Option<Self> {
+        use crate::native_artifact::program::prepare::readonly_numeric::Operation;
+        if proof.arrays.len() != 2
+            || !proof.actions.iter().all(|(_, action)| matches!(action,
+                Operation::Map { .. } | Operation::Frame | Operation::Aggregate | Operation::ArrayCopy))
+        {
+            return None;
+        }
+        let maps = proof.actions.iter().filter_map(|&(site, ref action)| {
+            let Operation::Map { replacement } = action else { return None };
+            Some((site, replacement.as_ref()))
+        }).collect::<Vec<_>>();
+        let &[a, b] = maps.as_slice() else { return None };
+        let [producer, consumer] = if a.1.target == returned { [b, a] } else { [a, b] };
+        let temporary = producer.1.target;
+        if consumer.1.target != returned || temporary == returned {
+            return None;
+        }
+
+        let mut validate_at_exit = true;
+        for ((_, map), other) in [(producer, returned), (consumer, temporary)] {
+            let source = &map.source;
+            let [rows, columns] = source.extents;
+            if source.region.rectangle.is_none() || source.elements <= 128
+                || map.arrays.len() != source.region.matrices.len()
+            {
+                return None;
+            }
+            let (_, grid) = fixed_grid(plan, map)?;
+            let [interior] = grid.windows.as_slice() else { return None };
+            if interior.start != [2, 2] || interior.count != [columns.checked_sub(2)?, rows.checked_sub(2)?]
+                || interior.path.reads.iter().any(|read| map.arrays.get(read.matrix) != Some(&other))
+            {
+                return None;
+            }
+            let geometries = map.arrays.iter().zip(&source.region.matrices).map(|(&root, child)| {
+                banks.proved_geometry(plan, proof, root, child)
+                    .filter(|geometry| *geometry == [source.elements, rows, columns])
+            }).collect::<Option<Vec<_>>>()?;
+            validate_at_exit &= keeps_nonfinite_center(&interior.path)
+                && super::numeric_map_dots::cells::rectangular_rows_proved(&grid, &geometries);
+        }
+        super::numeric_map_dots::cells::prove_alternating(
+            plan, frames, tail, proof, terminal, [producer, consumer],
+        )?;
+        Some(Self { returned, temporary, consumer: consumer.0, validate_at_exit })
+    }
+}
+
+/// Nonfinite cells survive each sweep when the output at the same
+/// coordinate depends on them through operations that preserve a
+/// nonfinite operand. Every reached producer precedes a consumer, so
+/// the final bank witnesses every nonfinite intermediate map result.
+fn keeps_nonfinite_center(path: &crate::native_artifact::program::prepare::numeric_maps::dots::CellPath) -> bool {
+    use crate::native_artifact::program::prepare::numeric_maps::dots::{CellValue, Expr};
+    use mech_engine::native_artifact::NativeScalarOp::{F64Add, F64Mul, F64Neg, F64Sub};
+    let mut follows_center = Vec::<bool>::with_capacity(path.values.len());
+    for node in &path.values {
+        let follows = match *node {
+            CellValue::Constant(_) | CellValue::Capture(_) => false,
+            CellValue::Read(at) => matches!(path.reads[at].indices.as_slice(), [row, column]
+                if row.expr == Expr::Coordinate(1) && column.expr == Expr::Coordinate(0)),
+            CellValue::Unary(F64Neg, input) => follows_center[input],
+            CellValue::Binary(F64Add | F64Sub | F64Mul, [left, right]) => {
+                follows_center[left] || follows_center[right]
+            }
+            _ => return false,
+        };
+        follows_center.push(follows);
+    }
+    follows_center[path.result]
+}
+
 pub(super) struct FiniteRowPlan {
     steps: u64,
     captures: BTreeMap<usize, [u64; 3]>,
@@ -603,6 +696,7 @@ pub(super) fn emit_fixed_windows(
     banks: &BankViews,
     bounded: Option<Value>,
     registers: Option<&RegisterBank>,
+    stencil_source: Option<(usize, Value)>,
     done: Block,
     miss: Block,
 ) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
@@ -614,10 +708,17 @@ pub(super) fn emit_fixed_windows(
     let stable_captures = replacement.arrays.iter().copied().filter(|&array| {
         source.region.rectangle.is_some() && proof.arrays[array].immutable_capture()
     }).collect::<BTreeSet<_>>();
-    let (_, admitted) = child_views(
+    let (_, mut admitted) = child_views(
         b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices,
         Some(&stable_captures), Some(banks),
     )?;
+    if let Some((array, pointer)) = stencil_source {
+        for view in &mut admitted {
+            if replacement.arrays[view.index] == array {
+                view.use_pointer(pointer);
+            }
+        }
+    }
     let [rows, columns] = source.extents;
     if admitted.len() != source.region.matrices.len()
         || admitted[target].geometry != [source.elements, rows, columns]
@@ -648,13 +749,19 @@ pub(super) fn emit_fixed_windows(
         }
     }
     let captures = staged_captures(b, words, source);
-    let ordinary = grid.binding.map(|binding| {
+    let ordinary = grid.binding.and_then(|binding| {
         let exact = b.ins().icmp_imm(IntCC::Equal, captures[&binding], grid.columns as i64);
+        if stencil_source.is_some() {
+            // The unrestricted map could read a cell whose first writer
+            // has not run. A shape miss restarts from the intact source.
+            require(b, exact, miss);
+            return None;
+        }
         let selected = b.create_block();
         let ordinary = b.create_block();
         b.ins().brif(exact, selected, &[], ordinary, &[]);
         b.switch_to_block(selected);
-        ordinary
+        Some(ordinary)
     });
     // All staged banks are separate. The one equal view was proved to be
     // read only at the current cell even when the current bank alternates.

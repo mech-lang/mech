@@ -233,6 +233,32 @@ impl Route<'_, '_> {
     }
 }
 
+/// A phase can return before either writer. After the first writer it
+/// must reach the second before it revisits the first or returns.
+pub(in crate::native_artifact::program::codegen) fn prove_alternating(
+    plan: &Plan,
+    frames: &NativeBufferFrames,
+    tail: &NativeTailLoop,
+    proof: &Proof,
+    terminal: usize,
+    [(producer, first), (consumer, second)]: [(usize, &Replacement); 2],
+) -> Option<()> {
+    let entry_tag = proof.tagged.as_ref()?.prefix.as_ref()?.longest;
+    let facts = plan.facts();
+    let [p, c] = [u32::try_from(producer).ok()?, u32::try_from(consumer).ok()?];
+    let terminal = u32::try_from(terminal).ok()?;
+    let route = Route { facts: &facts, frames, tail, proof, writers: [p, c], terminal };
+    let start = route.boundaries(tail.header(), Some(entry_tag))?;
+    let allowed = BTreeSet::from([p, terminal]);
+    if !start.contains(&p) || !start.is_subset(&allowed)
+        || route.boundaries(first.source.after, None)? != BTreeSet::from([c])
+        || !route.boundaries(second.source.after, None)?.is_subset(&allowed)
+    {
+        return None;
+    }
+    Some(())
+}
+
 impl StencilPair {
     pub(in crate::native_artifact::program::codegen) fn derive(
         plan: &Plan,
@@ -249,19 +275,7 @@ impl StencilPair {
         }
         let first_kernel = Stencil::derive(a, first, second.target)?;
         let second_kernel = Stencil::derive(b, second, first.target)?;
-        let entry_tag = proof.tagged.as_ref()?.prefix.as_ref()?.longest;
-        let facts = plan.facts();
-        let [p, c] = [u32::try_from(producer).ok()?, u32::try_from(consumer).ok()?];
-        let terminal = u32::try_from(terminal).ok()?;
-        let route = Route { facts: &facts, frames, tail, proof, writers: [p, c], terminal };
-        let start = route.boundaries(tail.header(), Some(entry_tag))?;
-        let allowed = BTreeSet::from([p, terminal]);
-        if !start.contains(&p) || !start.is_subset(&allowed)
-            || route.boundaries(first.source.after, None)? != BTreeSet::from([c])
-            || !route.boundaries(second.source.after, None)?.is_subset(&allowed)
-        {
-            return None;
-        }
+        prove_alternating(plan, frames, tail, proof, terminal, [(producer, first), (consumer, second)])?;
         Some(Self {
             producer, consumer, returned: second.target, temporary: first.target,
             pairs: (a.columns as i32 - 2) / 2, first: first_kernel, second: second_kernel,

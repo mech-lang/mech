@@ -296,6 +296,7 @@ impl<'a> ShadowEntry<'a> {
                     fallback,
                     error,
                     phase.projection_seed.as_ref(),
+                    phase.stencil_seeds,
                 )?
             };
             let (input_words, output_words) = phase.packet_words();

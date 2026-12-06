@@ -336,6 +336,7 @@ impl ShadowPhase {
             initial_residual: None,
             residual_coverage: Some(complete),
             inherited_triangle: None,
+            stencil_inputs: None,
         };
         let mut offset = 0;
         for &base in terminal_banks {
@@ -372,6 +373,7 @@ impl ShadowPhase {
         fallback: Block,
         error: Block,
         seed: Option<&ProjectionSeed>,
+        stencil: Option<numeric_compact::StencilSeeds>,
     ) -> Result<Staged, NativeCompileError> {
         let complete = seed.and_then(|seed| seed.complete).map(|(counter, limit, columns)| {
             let counter = read(b, counter);
@@ -388,6 +390,7 @@ impl ShadowPhase {
             initial_residual: None,
             residual_coverage,
             inherited_triangle: None,
+            stencil_inputs: None,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
         // The exact direct handoff exports only this result bank. Other
@@ -412,13 +415,27 @@ impl ShadowPhase {
             b.switch_to_block(denied);
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
+            if let Some(stencil) = stencil {
+                staged.stencil_inputs = Some([stencil.returned, stencil.temporary].map(|array| {
+                    read(b, arrays[array].0)
+                }));
+            }
             for ((bank, len), [data, owner]) in pair.into_iter().zip(lengths).zip(backing) {
                 let base = arrays[bank.array].0;
                 let old = read(b, base);
-                staged.initialize(b, storage, bank, base, old, [data, len, owner], None, None);
+                if stencil.is_some() {
+                    copy_stencil_border(b, storage, data, old, bank.shape);
+                    let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+                    staged.views.extend((base..base + 6).zip([data, len, len, rows, columns, owner]));
+                } else {
+                    staged.initialize(b, storage, bank, base, old, [data, len, owner], None, None);
+                }
                 staged.owners.push(owner);
             }
             return Ok(staged);
+        }
+        if stencil.is_some() {
+            return Err(backend("stencil seeds require the paired private allocation"));
         }
         let mut group = banks.clone();
         if stack_except.is_none()
@@ -545,6 +562,7 @@ pub(super) struct Staged {
     pub initial_residual: Option<Value>,
     pub residual_coverage: Option<Value>,
     inherited_triangle: Option<InheritedTriangle>,
+    stencil_inputs: Option<[Value; 2]>,
 }
 
 impl Staged {
@@ -644,6 +662,10 @@ impl Staged {
         packet: cranelift_codegen::ir::StackSlot,
         start: usize,
     ) -> Result<(), NativeCompileError> {
+        if let Some([returned, temporary]) = self.stencil_inputs {
+            b.ins().stack_store(returned, packet, offset(start)?);
+            b.ins().stack_store(temporary, packet, offset(start + 1)?);
+        }
         if let Some(source) = self.initial_residual {
             b.ins().stack_store(source, packet, offset(start)?);
         }
@@ -695,6 +717,38 @@ fn inherited_seed_rows(seed: &ProjectionSeed, bank: Bank) -> Vec<i64> {
         .take(MAX_ROWS_HINTED)
         .map(|row| (row * pitch) as i64)
         .collect()
+}
+
+fn copy_stencil_border(
+    b: &mut FunctionBuilder<'_>,
+    storage: &Arrays,
+    output: Value,
+    input: Value,
+    [rows, columns]: [u64; 2],
+) {
+    let pitch = (columns * 8) as i64;
+    let last = (rows as i64 - 1) * pitch;
+    let bytes = b.ins().iconst(types::I64, pitch);
+    let bottom = b.ins().iadd_imm(input, last);
+    let destination = b.ins().iadd_imm(output, last);
+    storage.copy(b, output, input, bytes);
+    storage.copy(b, destination, bottom, bytes);
+
+    let row = b.create_block();
+    let done = b.create_block();
+    let at = b.append_block_param(row, types::I64);
+    b.ins().jump(row, &[bytes.into()]);
+    b.switch_to_block(row);
+    let source = b.ins().iadd(input, at);
+    let destination = b.ins().iadd(output, at);
+    for offset in [0, (pitch - 8) as i32] {
+        let bits = b.ins().load(types::I64, MemFlags::new(), source, offset);
+        b.ins().store(MemFlags::new(), bits, destination, offset);
+    }
+    let next = b.ins().iadd_imm(at, pitch);
+    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, last);
+    b.ins().brif(more, row, &[next.into()], done, &[]);
+    b.switch_to_block(done);
 }
 
 fn copy_first_column(

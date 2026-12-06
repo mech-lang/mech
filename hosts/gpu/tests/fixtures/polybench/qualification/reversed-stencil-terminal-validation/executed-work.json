@@ -1,0 +1,41 @@
+{
+  "previous": {
+    "object": "b2d97723c4d032a3f604dfe6b9445c090cffedbba5066fcb4b7630c57f4d5f4c",
+    "phase_body_bytes": 3592,
+    "phase_stack_bytes": 112,
+    "entry_stack_bytes": 3824,
+    "phase_input_packet_bytes": 40,
+    "prephase_memmove_sites": [
+      "000000010003c260",
+      "000000010003c278"
+    ],
+    "stencil_seeds": null,
+    "entry_magnitude_steps": 127,
+    "seed_bytes_copied": 14400,
+    "cells_in_entry_magnitude_scans": 1800,
+    "cells_in_terminal_nonfinite_scan": 0
+  },
+  "current": {
+    "object": "0ae2598f7ae75c5bce2925b2128493b34424017b7e0ebf2f2611397d57367115",
+    "phase_body_bytes": 1716,
+    "phase_stack_bytes": 112,
+    "entry_stack_bytes": 3840,
+    "phase_input_packet_bytes": 56,
+    "prephase_memmove_sites": [
+      "000000010003c1e0",
+      "000000010003c208",
+      "000000010003c258",
+      "000000010003c280"
+    ],
+    "stencil_seeds": {
+      "consumer": 90,
+      "returned": 0,
+      "temporary": 1,
+      "validate_at_exit": true
+    },
+    "entry_magnitude_steps": null,
+    "seed_bytes_copied": 1856,
+    "cells_in_entry_magnitude_scans": 0,
+    "cells_in_terminal_nonfinite_scan": 900
+  }
+}

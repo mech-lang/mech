@@ -184,12 +184,12 @@ impl FiniteMaps {
             let declined = b.ins().iconst(types::I8, 0);
             b.ins().brif(guard, scan, &[], ready, &[declined.into()]);
             b.switch_to_block(scan);
-            let finite = admit_rectangles(b, banks);
+            let finite = admit_rectangles(b, banks, LIMIT_BITS);
             b.ins().jump(ready, &[finite.into()]);
             b.switch_to_block(ready);
             admitted
         } else {
-            admit_rectangles(b, banks)
+            admit_rectangles(b, banks, LIMIT_BITS)
         };
         let amount = b.ins().iconst(types::I64, steps as i64);
         let zero = b.ins().iconst(types::I64, 0);
@@ -212,12 +212,18 @@ impl FiniteMaps {
 /// The high 32 magnitude bits suffice whenever they differ from the limit.
 /// Scan large banks in packed groups, comparing the full encoding on the
 /// uncommon equal-high-word path to keep the bound inclusive.
-fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Value {
+/// Scan the fully written result when each exact writer preserves
+/// nonfinite values through its same-coordinate dependency.
+pub(super) fn admit_finite_result(b: &mut FunctionBuilder<'_>, base: Value, cells: u64) -> Value {
+    admit_rectangles(b, &[(base, cells)], f64::MAX.to_bits())
+}
+
+fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)], limit_bits: u64) -> Value {
     const CELLS_PER_GROUP: u64 = 8;
     if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
         || !banks.iter().any(|&(_, cells)| cells >= 4 * CELLS_PER_GROUP)
     {
-        return admit(b, banks);
+        return admit_through(b, banks, limit_bits);
     }
 
     let flags = MemFlags::new();
@@ -294,8 +300,13 @@ fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Valu
         }
     }
 
-    let high_limit = b.ins().iconst(types::I32, (LIMIT_BITS >> 32) as i64);
+    let high_limit = b.ins().iconst(types::I32, (limit_bits >> 32) as i64);
     let limit = b.ins().splat(types::I32X4, high_limit);
+    if limit_bits as u32 == u32::MAX {
+        let exceeded = b.ins().icmp(IntCC::UnsignedGreaterThan, maximum, limit);
+        let any = b.ins().vany_true(exceeded);
+        return b.ins().icmp_imm(IntCC::Equal, any, 0);
+    }
     let at_limit = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, maximum, limit);
     let needs_check = b.ins().vany_true(at_limit);
     let check = b.create_block();
@@ -312,7 +323,7 @@ fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Valu
     b.set_cold_block(exact);
     b.ins().brif(declined, ready, &[no.into()], exact, &[]);
     b.switch_to_block(exact);
-    let bounded = admit(b, banks);
+    let bounded = admit_through(b, banks, limit_bits);
     b.ins().jump(ready, &[bounded.into()]);
     b.switch_to_block(ready);
     admitted
@@ -322,8 +333,12 @@ fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Valu
 /// admitted before calling the private phase. Check their raw magnitudes
 /// once before admitting the invariant for every subsequent iteration.
 pub(super) fn admit(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Value {
+    admit_through(b, banks, LIMIT_BITS)
+}
+
+fn admit_through(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)], limit_bits: u64) -> Value {
     let scalar_mask = b.ins().iconst(types::I64, i64::MAX);
-    let scalar_limit = b.ins().iconst(types::I64, LIMIT_BITS as i64);
+    let scalar_limit = b.ins().iconst(types::I64, limit_bits as i64);
     let packed_mask = b.ins().splat(types::I64X2, scalar_mask);
     let packed_limit = b.ins().splat(types::I64X2, scalar_limit);
     let zero = b.ins().iconst(types::I64, 0);

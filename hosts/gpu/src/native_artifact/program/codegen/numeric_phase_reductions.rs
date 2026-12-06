@@ -164,6 +164,10 @@ impl AdmittedView {
             .then_some(Self { index, ..self })
     }
 
+    pub(super) fn use_pointer(&mut self, pointer: Value) {
+        self.lanes[0] = pointer;
+    }
+
     pub(super) fn words(self) -> (Value, Value, Value, Value) {
         let [pointer, cells, rows, columns] = self.lanes;
         (pointer, cells, rows, columns)

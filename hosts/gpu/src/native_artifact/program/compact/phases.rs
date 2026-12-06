@@ -308,6 +308,7 @@ pub(super) struct Phase {
     observe: bool,
     private: Option<PrivatePhase>,
     projection_seed: Option<shadow_phase::ProjectionSeed>,
+    stencil_seeds: Option<numeric_compact::StencilSeeds>,
     heap_independent: bool,
     relative_error_origins: bool,
     histogram: Option<function::Histogram>,
@@ -855,7 +856,7 @@ impl Phase {
             shadow.stage(
                 module, b, |b, word| words.read(b, word), storage, &self.arrays,
                 shadow_replay.unwrap(), fallback, error,
-                self.projection_seed.as_ref(),
+                self.projection_seed.as_ref(), self.stencil_seeds,
             )
         }).transpose()?;
         if staged.is_some() {
@@ -2273,9 +2274,19 @@ pub(super) fn define<M: Module>(
         if let Some(seed) = &projection_seed {
             summary["projection_seed"] = serde_json::json!(seed);
         }
+        let stencil_seeds = general.as_ref().and_then(|body| body.stencil_seeds);
+        if let Some(seeds) = stencil_seeds {
+            summary["stencil_seeds"] = serde_json::json!(seeds);
+        }
+        if stencil_seeds.is_some()
+            && (vector.is_some() || no_growth.is_some() || packed_input.is_some()
+                || !compact_packet || projection_seed.is_some())
+        {
+            return Err(backend("stencil seeds require one shadow phase packet"));
+        }
         let input_words = input_words + projection_seed.as_ref().map_or(0, |seed| {
             1 + usize::from(seed.validates_residual)
-        });
+        }) + 2 * usize::from(stencil_seeds.is_some());
         let heap_independent = general.as_ref().is_some_and(|body| body.heap_independent);
         let seeded = general.and_then(|body| body.seeded);
         let (inputs, input_words) = if let Some(words) = packed_input {
@@ -2409,6 +2420,7 @@ pub(super) fn define<M: Module>(
             observe,
             private,
             projection_seed,
+            stencil_seeds,
             heap_independent,
             relative_error_origins,
             histogram,

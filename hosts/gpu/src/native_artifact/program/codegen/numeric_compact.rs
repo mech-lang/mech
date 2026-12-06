@@ -26,6 +26,7 @@ mod paired_cells;
 pub(in crate::native_artifact) use paired_cells::solve::CompleteSolve;
 
 pub(in crate::native_artifact) use super::numeric_map_dots::ReflectedPrefix;
+pub(in crate::native_artifact) use super::numeric_phase_maps::StencilSeeds;
 pub(in crate::native_artifact) use super::numeric_phase_reductions::row_dots::fixed_row_fold_spans;
 
 #[derive(serde::Serialize)]
@@ -91,6 +92,8 @@ pub(in crate::native_artifact) struct Report {
     pub rectangular_finite_budget: Option<u64>,
     #[serde(skip)]
     pub complete_columns: Option<CompleteColumns>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stencil_seeds: Option<StencilSeeds>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deferred_projection_residual: Option<(usize, u64)>,
     pub typed_stores: Vec<(usize, u8)>,
@@ -258,6 +261,27 @@ pub(in crate::native_artifact) fn emit(
         BTreeMap::new()
     };
 
+    let private_bank_views = shadow_phase
+        .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
+        .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
+    let stencil_seeds = shadow_phase.filter(|phase| {
+        controls.enabled(OptimizationPass::AffineMapCells)
+            && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+            && phase.projection.is_none() && phase.local_bytes == 0 && phase.banks.len() == 2
+            && row_prefixes.is_empty()
+    }).and_then(|phase| StencilSeeds::derive(
+        &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
+        proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
+    ));
+    let stencil_inputs = stencil_seeds.map(|seed| {
+        let at = native.entry.len() + native.capture_count();
+        let returned = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
+        let temporary = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
+        let current = b.declare_var(types::I64);
+        b.def_var(current, returned);
+        let owned = words.read(b, shadow + proof.view(seed.returned));
+        Ok::<_, NativeCompileError>((returned, temporary, current, owned))
+    }).transpose()?;
     let mut alternating = None;
     if let Some(phase) = shadow_phase {
         use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
@@ -288,7 +312,8 @@ pub(in crate::native_artifact) fn emit(
                     &program.metadata().plan, proof, replacement,
                     controls.enabled(OptimizationPass::CompoundMatrixMasks), same_cell,
                 ));
-            let retain = retain || row_prefixes.values().any(|row| row.array == bank.array);
+            let retain = retain || stencil_seeds.is_some()
+                || row_prefixes.values().any(|row| row.array == bank.array);
             let destination = if result && !retain {
                 let bytes = u32::try_from(bank.elements * 8)
                     .map_err(|_| backend("alternating map exceeds its bank"))?;
@@ -313,9 +338,6 @@ pub(in crate::native_artifact) fn emit(
             b.def_var(updated, zero);
             (bank, updated)
         });
-    let private_bank_views = shadow_phase
-        .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
-        .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
     let magnitude_phase = shadow_phase.filter(|phase| {
         phase.projection.is_none() && phase.local_bytes == 0
             && phase.banks.iter().all(|bank| bank.local_offset.is_none())
@@ -349,15 +371,23 @@ pub(in crate::native_artifact) fn emit(
         Some(VectorWindows::Register(bank)) => Some(bank),
         _ => None,
     };
+    let validate_stencil_at_exit = stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
     let rectangular_finite = magnitude_phase
-        .filter(|_| compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
+        .filter(|_| !validate_stencil_at_exit
+            && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
         .and_then(|phase| {
             let staged = phase.banks.iter().map(|bank| bank.array).collect();
             let plan = super::numeric_phase_maps::FiniteRowPlan::derive(
                 &program.metadata().plan, proof, private_bank_views.as_ref()?, &staged,
             )?;
             let banks = phase.banks.iter().map(|bank| {
-                (words.read(b, shadow + proof.view(bank.array)), bank.elements)
+                let source = match (stencil_seeds, stencil_inputs) {
+                    (Some(seed), Some((returned, temporary, _, _))) => {
+                        if bank.array == seed.returned { returned } else { temporary }
+                    }
+                    _ => words.read(b, shadow + proof.view(bank.array)),
+                };
+                (source, bank.elements)
             }).collect();
             let spare = alternating.map(|(array, _, bytes)| {
                 let home = proof.map_bank(array).expect("alternating private bank");
@@ -661,6 +691,7 @@ pub(in crate::native_artifact) fn emit(
         direct_private_maps: Vec::new(),
         rectangular_finite_budget: rectangular_finite.map(|budget| budget.steps),
         complete_columns,
+        stencil_seeds,
         deferred_projection_residual: deferred_projection.map(|(bank, _)| (bank.array, bank.elements)),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
@@ -989,7 +1020,11 @@ pub(in crate::native_artifact) fn emit(
                     super::numeric_phase_maps::guard_map_shape(
                         b, &words, &replacement.source, bailout,
                     );
-                    let magnitude = rectangular_finite.map(|budget| budget.visit(b)).or(bounded_fixed_maps);
+                    let magnitude = if validate_stencil_at_exit {
+                        Some(b.ins().iconst(types::I8, 1))
+                    } else {
+                        rectangular_finite.map(|budget| budget.visit(b)).or(bounded_fixed_maps)
+                    };
                     if let Some(row) = row_prefixes.get(&site).copied() {
                         let base = words.read(b, shadow + proof.view(row.array));
                         let pivot = words.read(b, row.pivot as usize);
@@ -1038,14 +1073,28 @@ pub(in crate::native_artifact) fn emit(
                         [group.producer, group.row_store, group.column_update].contains(&site)
                             || forwarded_column.is_some()
                     });
-                    if phase.projection.is_none()
+                    let stencil_source = stencil_seeds.zip(stencil_inputs).map(|(seed, (_, _, current, owned))| {
+                        let source = b.use_var(current);
+                        if site == seed.consumer {
+                            b.def_var(current, owned);
+                        }
+                        (seed.returned, source)
+                    });
+                    let fixed = if phase.projection.is_none()
                         && controls.enabled(OptimizationPass::AffineMapCells)
                         && let Some(banks) = &private_bank_views
-                        && let Some(fixed) = super::numeric_phase_maps::emit_fixed_windows(
-                            b, &words, shadow, proof, replacement, &program.metadata().plan,
-                            banks, magnitude, register_bank, target(replacement.source.after), bailout,
-                        )?
                     {
+                        super::numeric_phase_maps::emit_fixed_windows(
+                            b, &words, shadow, proof, replacement, &program.metadata().plan, banks,
+                            magnitude, register_bank, stencil_source, target(replacement.source.after), bailout,
+                        )?
+                    } else {
+                        None
+                    };
+                    if stencil_source.is_some() && fixed.is_none() {
+                        return Err(backend("first-write stencil lost its fixed windows"));
+                    }
+                    if let Some(fixed) = fixed {
                         use super::numeric_phase_maps::FixedWindowEmission;
                         let name = match fixed {
                             FixedWindowEmission::Guarded => "guarded-fixed-windows",
@@ -1723,6 +1772,20 @@ pub(in crate::native_artifact) fn emit(
             if let Some((array, owned, bytes)) = alternating {
                 let current = words.read(b, native.shadow + proof.view(array));
                 super::numeric_phase_maps::settle_alternating(b, current, owned, bytes)?;
+            }
+            if let Some((seed, (_, _, current, owned))) = stencil_seeds.zip(stencil_inputs) {
+                let current = b.use_var(current);
+                let elements = proof.map_banks.iter().find(|bank| bank.array == seed.returned)
+                    .expect("admitted stencil result").elements;
+                // With no written sweep, the original seed is still the
+                // current value. Complete its owned image before publishing.
+                super::numeric_phase_maps::settle_alternating(b, current, owned, (elements * 8) as u32)?;
+                if seed.validate_at_exit {
+                    let finite = super::numeric_phase_magnitude::admit_finite_result(b, owned, elements);
+                    let ready = b.create_block();
+                    b.ins().brif(finite, ready, &[], bailout, &[]);
+                    b.switch_to_block(ready);
+                }
             }
             native.handoff(b, &words, shadow.terminal)?
                 .ok_or_else(|| backend("staged array result lacks a terminal export"))?;
