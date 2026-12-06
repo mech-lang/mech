@@ -18,19 +18,22 @@ use definitions::DefinitionSet;
 mod scope_graph;
 
 pub(crate) trait ControlType: Eq {
-    fn is_bool(&self) -> bool;
+    fn scalar_kind(&self) -> Option<NativeScalarKind>;
+    fn is_bool(&self) -> bool {
+        self.scalar_kind() == Some(NativeScalarKind::Bool)
+    }
     fn definition(&self) -> Option<&mech_core::Schema> {
         None
     }
 }
 impl ControlType for super::NativeScalarType {
-    fn is_bool(&self) -> bool {
-        self.kind() == NativeScalarKind::Bool
+    fn scalar_kind(&self) -> Option<NativeScalarKind> {
+        Some(self.kind())
     }
 }
 impl ControlType for super::NativeProgramType {
-    fn is_bool(&self) -> bool {
-        self.scalar_kind() == Some(NativeScalarKind::Bool)
+    fn scalar_kind(&self) -> Option<NativeScalarKind> {
+        super::NativeProgramType::scalar_kind(self)
     }
     fn definition(&self) -> Option<&mech_core::Schema> {
         Some(self.definition())
@@ -751,6 +754,19 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
             } => {
                 plan.library(block.origin(), template, operands, *output)?;
             }
+            Action::RecursiveScalar { function, operands, output } => {
+                if function.arguments().len() != operands.len() {
+                    return Err(BAD.into());
+                }
+                for (&argument, &operand) in function.arguments().iter().zip(operands.iter()) {
+                    if ty(operand)?.scalar_kind() != Some(function.kinds()[argument.get() as usize]) {
+                        return Err(BAD.into());
+                    }
+                }
+                if ty(*output)?.scalar_kind() != Some(function.kinds()[function.result().get() as usize]) {
+                    return Err(BAD.into());
+                }
+            }
             Action::TextJoinFinish { collection } => {
                 let data = plan.collections().get(*collection as usize).ok_or(BAD)?;
                 let super::NativeCollectionResult::TextJoin(sink) = data.result() else {
@@ -1018,7 +1034,8 @@ fn check_scope(
             }
             Action::LibraryCall {
                 operands, output, ..
-            } => {
+            }
+            | Action::RecursiveScalar { operands, output, .. } => {
                 for &value in operands {
                     read(value, &known)?;
                 }

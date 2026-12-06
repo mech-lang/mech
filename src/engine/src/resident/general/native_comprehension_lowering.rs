@@ -11,7 +11,7 @@ use crate::{
     CollectionPattern, ComprehensionDeclaration, ComprehensionKind, ComprehensionStep,
     ComprehensionValue, ControlOperationBody,
 };
-use mech_core::{FloatWidth, IntegerWidth, SchemaBody};
+use mech_core::{CardinalitySpec, DimensionExpr, FloatWidth, IntegerWidth, Schema, SchemaBody};
 use std::collections::BTreeMap;
 
 fn unsupported(at: Origin, feature: &'static str) -> Error {
@@ -33,6 +33,16 @@ fn at(owner: Origin, block: u32, local: Option<u32>) -> Origin {
     }
 }
 pub(crate) fn element_supported(body: &SchemaBody) -> bool {
+    scalar_element_supported(body)
+        || matches!(body, SchemaBody::UnsignedInteger(IntegerWidth::W128))
+        || matches!(body, SchemaBody::Tuple(items)
+            if !items.is_empty() && items.iter().all(element_supported))
+        || matches!(body, SchemaBody::Enum { variants, .. }
+            if variants.iter().all(|variant|
+                variant.payload.as_ref().is_none_or(element_supported)))
+}
+
+fn scalar_element_supported(body: &SchemaBody) -> bool {
     matches!(
         body,
         SchemaBody::Bool
@@ -52,20 +62,33 @@ pub(crate) fn element_supported(body: &SchemaBody) -> bool {
 pub(crate) fn row_block_supported(schema: &mech_core::Schema) -> bool {
     matches!(schema.body(), SchemaBody::Matrix { element, dimensions }
         if dimensions.len() == 2
-            && element_supported(element))
+            && scalar_element_supported(element))
         && schema
             .dimension_parameters()
             .iter()
             .all(|parameter| parameter.lifetime() == mech_core::DimensionLifetime::Turn)
 }
 
-pub(crate) fn collection_kind_supported(kind: ComprehensionKind) -> bool {
-    matches!(
-        kind,
-        ComprehensionKind::Matrix
+pub(crate) fn collection_element(kind: ComprehensionKind, schema: &Schema) -> Option<&SchemaBody> {
+    match (kind, schema.body()) {
+        (ComprehensionKind::Set, SchemaBody::Set { element, cardinality })
+            if element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+                && matches!(
+                    (cardinality, schema.dimension_parameters()),
+                    (CardinalitySpec::Dynamic { upper_bound: None }, [])
+                        | (CardinalitySpec::Exact(DimensionExpr::Parameter(_)), [_])
+                ) =>
+        {
+            Some(element)
+        }
+        (
+            ComprehensionKind::Matrix
             | ComprehensionKind::MatrixPreserveShape
-            | ComprehensionKind::MatrixHorizontalBlocks { .. }
-    )
+            | ComprehensionKind::MatrixHorizontalBlocks { .. },
+            SchemaBody::Matrix { element, .. },
+        ) if element_supported(element) => Some(element),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -99,14 +122,10 @@ impl Builder<'_> {
         arguments: &[Value],
         output: Value,
     ) -> Result<(u32, u32), Error> {
-        if !self.allow_collections || !collection_kind_supported(declaration.kind) {
+        if !self.allow_collections
+            || collection_element(declaration.kind, self.ty(output).definition()).is_none()
+        {
             return Err(unsupported(owner, "native collection construction kind"));
-        }
-        let SchemaBody::Matrix { element, .. } = self.ty(output).definition().body() else {
-            return Err(invalid(owner));
-        };
-        if !element_supported(element) {
-            return Err(unsupported(owner, "native collected element kind"));
         }
         let collection = u32::try_from(self.collections.len()).map_err(|_| invalid(owner))?;
         self.collections.push(None);

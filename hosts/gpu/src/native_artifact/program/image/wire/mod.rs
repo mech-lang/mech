@@ -431,15 +431,15 @@ fn decode_inner<
         // fresh complete-use derivation, without repeating global validation.
         unsafe {
             native::program::prepare::matrix_map_keys::Layout::from_checked_object_plan(
-                &plan, raw_owners,
+                &facts, raw_owners,
             )
         }
     } else {
-        native::program::prepare::matrix_map_keys::Layout::derive(&plan, raw_owners)
+        native::program::prepare::matrix_map_keys::Layout::derive(&facts, raw_owners)
     }
     .map_err(str::to_owned)?;
     let borrowed_map_keys = native::program::prepare::borrowed_map_keys::Layout::derive(
-        &plan,
+        &facts,
         &buffer_frames,
         &matrix_map_keys,
     )
@@ -458,21 +458,21 @@ fn decode_inner<
     };
     let generic_dictionary = raw_owners
         .map(|owners| {
-            native::program::prepare::generic_dictionary::Layout::derive(&plan, owners, &utf8_reads)
+            native::program::prepare::generic_dictionary::Layout::derive(&facts, owners, &utf8_reads)
         })
         .transpose()
         .map_err(str::to_owned)?
         .unwrap_or_default();
     let dictionary_seed_frames = raw_owners
         .map(|owners| {
-            native::program::prepare::dictionary_seed_frames::Layout::derive(&plan, owners)
+            native::program::prepare::dictionary_seed_frames::Layout::derive(&facts, owners)
         })
         .transpose()
         .map_err(str::to_owned)?
         .unwrap_or_default();
     let borrowed_dictionary_values =
         native::program::prepare::borrowed_dictionary_values::Layout::derive(
-            &plan,
+            &facts,
             raw_owners,
             &borrowed_map_keys,
             &matrix_map_keys,
@@ -481,7 +481,7 @@ fn decode_inner<
         )
         .map_err(str::to_owned)?;
     let fixed_key_loops = native::program::prepare::fixed_key_loops::Layout::derive(
-        &plan,
+        &facts,
         raw_owners,
         &borrowed_dictionary_values,
         &matrix_map_keys,
@@ -529,7 +529,7 @@ fn decode_inner<
         let derived = map_owner_words
             .as_ref()
             .map(|owners| {
-                native::program::prepare::borrowed_record_map::Layout::derive(&plan, owners)
+                native::program::prepare::borrowed_record_map::Layout::derive(&facts, owners)
             })
             .transpose()
             .map_err(str::to_owned)?
@@ -765,7 +765,7 @@ fn decode_inner<
         let derived = map_owner_words
             .as_ref()
             .map(|owner| {
-                native::program::prepare::frozen_map::Layout::derive(&plan, owner, &closed_tails)
+                native::program::prepare::frozen_map::Layout::derive(&facts, owner, &closed_tails)
             })
             .transpose()
             .map_err(str::to_owned)?

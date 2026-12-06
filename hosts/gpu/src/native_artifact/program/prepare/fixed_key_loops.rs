@@ -3,7 +3,7 @@
 use super::{borrowed_dictionary_values, matrix_map_keys};
 use mech_engine::native_artifact::{
     NativeIterationAction as A, NativeMapOwnerWords, NativeMatchAction as S,
-    NativeProgramArtifactPlan as Plan,
+    NativeProgramFacts as Facts,
 };
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
 pub(in crate::native_artifact) struct Region {
@@ -28,11 +28,12 @@ impl Layout {
         self.regions.iter().find(|r| r.owner == owner)
     }
     pub(in crate::native_artifact) fn derive(
-        plan: &Plan,
+        facts: &Facts<'_>,
         owners: Option<&NativeMapOwnerWords>,
         banks: &borrowed_dictionary_values::Layout,
         cells: &matrix_map_keys::Layout,
     ) -> Result<Self, &'static str> {
+        let plan = facts.plan();
         let Some(owners) = owners else {
             return Ok(Self::default());
         };
@@ -42,8 +43,7 @@ impl Layout {
         if banks.regions.is_empty() {
             return Ok(Self::default());
         }
-        plan.validate_current_visits()?;
-        let facts = plan.facts();
+        facts.validate_current_visits()?;
         let mut out = Self::default();
         for bank in &banks.regions {
             let Some(owner) = owners.regions().get(bank.owner) else {
@@ -235,7 +235,7 @@ mod tests {
         let p = PreparedNativeProgram::prepare(a, &c, p).unwrap();
         let m = p.metadata();
         Layout::derive(
-            &m.plan,
+            &m.plan.facts(),
             m.map_owner_words.as_ref(),
             &m.borrowed_dictionary_values,
             &m.matrix_map_keys,

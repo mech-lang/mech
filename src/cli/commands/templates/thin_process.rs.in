@@ -1,0 +1,550 @@
+//! The generated host owns one stdin-to-stdout invocation.
+use alloc::string::String;
+
+const STDIN: i32 = 0;
+const STDOUT: i32 = 1;
+const STDERR: i32 = 2;
+
+pub(super) fn output(bytes: &[u8]) -> Result<(), String> {
+    platform::write_all(STDOUT, bytes)
+}
+
+pub(super) fn run() -> u8 {
+    match super::execute() {
+        Ok(()) => 0,
+        Err(error) => {
+            let _ = platform::write_all(STDERR, error.as_bytes());
+            let _ = platform::write_all(STDERR, b"\n");
+            1
+        }
+    }
+}
+
+pub(super) struct InputText {
+    pub(super) text: String,
+    pub(super) ascii: Option<bool>,
+}
+
+pub(super) fn text_line(text: &str) -> Result<(), String> {
+    let mut inline = [0u8; 256];
+    if text.len() < inline.len() {
+        inline[..text.len()].copy_from_slice(text.as_bytes());
+        inline[text.len()] = b'\n';
+        output(&inline[..=text.len()])
+    } else {
+        output(text.as_bytes())?;
+        output(b"\n")
+    }
+}
+
+pub(super) use platform::{read_bytes, read_input};
+
+#[cfg(mech_thin_inline_ranked_input)]
+pub(super) use platform::capture_bytes;
+
+#[cfg(mech_thin_inline_ranked_input)]
+pub(super) enum CapturedBytes {
+    Inline(usize),
+    Owned(alloc::vec::Vec<u8>),
+}
+
+#[cfg(mech_thin_macos_release)]
+mod platform {
+    use super::{InputText, STDERR, STDIN};
+    use alloc::{
+        alloc::{GlobalAlloc, Layout},
+        borrow::ToOwned,
+        string::String,
+        vec::Vec,
+    };
+    use core::{mem::MaybeUninit, panic::PanicInfo, ptr};
+    #[cfg(not(target_arch = "aarch64"))]
+    use core::ffi::CStr;
+
+    // Darwin malloc provides fundamental alignment. Smaller allocations
+    // can use size-class alignment, so also check the allocation size.
+    const MALLOC_ALIGN: usize = 16;
+
+    fn malloc_layout(layout: Layout) -> bool {
+        layout.align() <= MALLOC_ALIGN && layout.align() <= layout.size()
+    }
+
+    struct SystemAllocator;
+
+    #[global_allocator]
+    static ALLOCATOR: SystemAllocator = SystemAllocator;
+
+    unsafe impl GlobalAlloc for SystemAllocator {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            if malloc_layout(layout) {
+                return unsafe { allocator_api::malloc(layout.size()) }.cast();
+            }
+            let mut address = ptr::null_mut();
+            let alignment = layout.align().max(size_of::<*mut libc::c_void>());
+            #[cfg(target_arch = "aarch64")]
+            use deferred::posix_memalign;
+            #[cfg(not(target_arch = "aarch64"))]
+            use libc::posix_memalign;
+            if unsafe { posix_memalign(&mut address, alignment, layout.size()) } != 0 {
+                return ptr::null_mut();
+            }
+            address.cast()
+        }
+
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            if malloc_layout(layout) {
+                return unsafe { allocator_api::calloc(1, layout.size()) }.cast();
+            }
+            let address = unsafe { self.alloc(layout) };
+            if !address.is_null() {
+                unsafe { ptr::write_bytes(address, 0, layout.size()) };
+            }
+            address
+        }
+
+        unsafe fn dealloc(&self, address: *mut u8, _: Layout) {
+            unsafe { allocator_api::free(address.cast()) };
+        }
+
+        unsafe fn realloc(&self, address: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            if malloc_layout(layout) && layout.align() <= new_size {
+                return unsafe { allocator_api::realloc(address.cast(), new_size) }.cast();
+            }
+            let Ok(new_layout) = Layout::from_size_align(new_size, layout.align()) else {
+                return ptr::null_mut();
+            };
+            let new_address = unsafe { self.alloc(new_layout) };
+            if !new_address.is_null() {
+                unsafe {
+                    ptr::copy_nonoverlapping(address, new_address, new_size.min(layout.size()));
+                    self.dealloc(address, layout);
+                }
+            }
+            new_address
+        }
+    }
+
+    #[panic_handler]
+    fn panic(_: &PanicInfo<'_>) -> ! {
+        terminate(b"thin host panicked\n")
+    }
+
+    #[alloc_error_handler]
+    fn allocation_error(_: Layout) -> ! {
+        terminate(b"thin host allocation failed\n")
+    }
+
+    fn terminate(message: &[u8]) -> ! {
+        unsafe {
+            libc::write(STDERR, message.as_ptr().cast(), message.len());
+            #[cfg(target_arch = "aarch64")]
+            deferred::exit(1);
+            #[cfg(not(target_arch = "aarch64"))]
+            libc::_exit(1);
+        }
+    }
+
+    fn errno() -> libc::c_int {
+        // The C runtime provides an initialized, thread-local errno.
+        unsafe { *libc::__error() }
+    }
+
+    #[cold]
+    fn system_error(errno: libc::c_int) -> String {
+        #[cfg(target_arch = "aarch64")]
+        let error = unsafe { deferred::strerror(errno) };
+        #[cfg(not(target_arch = "aarch64"))]
+        let error = unsafe { libc::strerror(errno) };
+        if error.is_null() {
+            return "standard I/O failed".to_owned();
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            let bytes = unsafe { core::slice::from_raw_parts(error.cast(), deferred::strlen(error)) };
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        unsafe { CStr::from_ptr(error) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn read_chunk(spare: &mut [MaybeUninit<u8>]) -> Result<usize, String> {
+        loop {
+            let read = unsafe { libc::read(STDIN, spare.as_mut_ptr().cast(), spare.len()) };
+            if read >= 0 {
+                return Ok(read as usize);
+            }
+            let error = errno();
+            if error != libc::EINTR {
+                return Err(system_error(error));
+            }
+        }
+    }
+
+    fn read_prefixed(prefix: &[u8]) -> Result<Vec<u8>, String> {
+        let mut input = Vec::new();
+        // Start with capacity for a modest stream and still grow through EOF.
+        #[cfg(target_arch = "aarch64")]
+        let initial_capacity = 16 * 1024;
+        #[cfg(not(target_arch = "aarch64"))]
+        let initial_capacity = {
+            let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+            usize::try_from(page).ok().filter(|size| *size != 0).unwrap_or(4096)
+        };
+        input
+            .try_reserve_exact(initial_capacity.max(prefix.len().saturating_mul(2)))
+            .map_err(|_| "stdin is too large")?;
+        input.extend_from_slice(prefix);
+        loop {
+            if input.len() == input.capacity() {
+                input.try_reserve(1).map_err(|_| "stdin is too large")?;
+            }
+            let read = read_chunk(input.spare_capacity_mut())?;
+            if read == 0 {
+                return Ok(input);
+            }
+            // A successful read initializes exactly the returned prefix of spare.
+            unsafe { input.set_len(input.len() + read) };
+        }
+    }
+
+    pub(crate) fn read_bytes() -> Result<Vec<u8>, String> {
+        read_prefixed(&[])
+    }
+
+    #[cfg(mech_thin_inline_ranked_input)]
+    pub(crate) fn capture_bytes(
+        buffer: &mut [MaybeUninit<u8>],
+    ) -> Result<super::CapturedBytes, String> {
+        let mut length = 0;
+        while length < buffer.len() {
+            let read = read_chunk(&mut buffer[length..])?;
+            if read == 0 {
+                return Ok(super::CapturedBytes::Inline(length));
+            }
+            length += read;
+        }
+        // Each successful read initialized exactly the bytes it returned.
+        let prefix = unsafe { core::slice::from_raw_parts(buffer.as_ptr().cast(), length) };
+        read_prefixed(prefix).map(super::CapturedBytes::Owned)
+    }
+
+    pub(crate) fn read_input() -> Result<InputText, String> {
+        let input = read_bytes()?;
+        let ascii = input.is_ascii();
+        let text = if ascii {
+            // Every byte in ASCII is a complete UTF-8 code unit.
+            unsafe { String::from_utf8_unchecked(input) }
+        } else {
+            String::from_utf8(input).map_err(|_| "stdin is not valid UTF-8".to_owned())?
+        };
+        Ok(InputText {
+            text,
+            ascii: Some(ascii),
+        })
+    }
+
+    pub(super) fn write_all(fd: i32, mut bytes: &[u8]) -> Result<(), String> {
+        while !bytes.is_empty() {
+            let size = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
+            if size < 0 {
+                let error = errno();
+                if error == libc::EINTR {
+                    continue;
+                }
+                return Err(system_error(error));
+            }
+            if size == 0 {
+                return Err("could not write the complete output".to_owned());
+            }
+            bytes = &bytes[size as usize..];
+        }
+        Ok(())
+    }
+
+    #[cfg(any(mech_thin_inline_ranked_input, all(target_arch = "aarch64", mech_thin_byte_entry)))]
+    use deferred as allocator_api;
+    #[cfg(not(any(mech_thin_inline_ranked_input, all(target_arch = "aarch64", mech_thin_byte_entry))))]
+    use libc as allocator_api;
+
+    #[cfg(target_arch = "aarch64")]
+    mod deferred {
+        use core::{
+            ffi::{CStr, c_void},
+            mem,
+            sync::atomic::{AtomicPtr, Ordering},
+        };
+
+        #[cold]
+        fn discover(slot: &AtomicPtr<c_void>, name: &CStr) -> *mut c_void {
+            let symbol = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) };
+            if symbol.is_null() {
+                super::terminate(b"thin host could not resolve a platform function\n");
+            }
+            slot.store(symbol, Ordering::Relaxed);
+            symbol
+        }
+
+        // These are stable C APIs from libSystem. Resolve an uncommon
+        // operation once, when the standalone process first needs it.
+        macro_rules! deferred_function {
+            ($name:ident, $symbol:expr, ($($arg:ident : $arg_type:ty),*) -> $result:ty) => {
+                pub(super) unsafe fn $name($($arg: $arg_type),*) -> $result {
+                    static SLOT: AtomicPtr<c_void> = AtomicPtr::new(core::ptr::null_mut());
+                    let mut symbol = SLOT.load(Ordering::Relaxed);
+                    if symbol.is_null() {
+                        symbol = discover(&SLOT, $symbol);
+                    }
+                    let function: unsafe extern "C" fn($($arg_type),*) -> $result = unsafe { mem::transmute(symbol) };
+                    unsafe { function($($arg),*) }
+                }
+            };
+        }
+
+        pub(super) fn exit(status: libc::c_int) -> ! {
+            let addr = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"_exit".as_ptr()) };
+            if addr.is_null() {
+                // The platform exit function is unavailable. Trap here
+                // instead of entering the same termination path again.
+                unsafe { core::arch::asm!("brk #0", options(noreturn, nomem, nostack)) };
+            }
+            let exit: unsafe extern "C" fn(libc::c_int) -> ! = unsafe { mem::transmute(addr) };
+            unsafe { exit(status) }
+        }
+
+        deferred_function!(malloc, c"malloc", (size: usize) -> *mut c_void);
+        deferred_function!(calloc, c"calloc", (count: usize, size: usize) -> *mut c_void);
+        deferred_function!(realloc, c"realloc", (address: *mut c_void, size: usize) -> *mut c_void);
+        deferred_function!(free, c"free", (address: *mut c_void) -> ());
+        deferred_function!(posix_memalign, c"posix_memalign", (out: *mut *mut c_void, align: usize, size: usize) -> libc::c_int);
+        deferred_function!(strerror, c"strerror", (error: libc::c_int) -> *mut libc::c_char);
+        deferred_function!(strlen, c"strlen", (text: *const libc::c_char) -> usize);
+        deferred_function!(memcpy, c"memcpy", (dest: *mut c_void, source: *const c_void, size: usize) -> *mut c_void);
+    }
+
+    #[cfg(all(target_arch = "aarch64", mech_thin_byte_entry))]
+    mod borrowed {
+        use super::{STDERR, STDIN, errno};
+        use crate::{decimal_line, run_byte_entry};
+        use core::{mem::MaybeUninit, ptr, slice};
+
+        enum InputOutputError {
+            Message(&'static str),
+            System(libc::c_int),
+        }
+
+        struct HeapInput(*mut u8);
+
+        impl Drop for HeapInput {
+            fn drop(&mut self) {
+                if !self.0.is_null() {
+                    unsafe { super::deferred::free(self.0.cast()) };
+                }
+            }
+        }
+
+        #[cold]
+        fn extend(
+            heap: &mut HeapInput,
+            data: *const u8,
+            length: usize,
+            amount: usize,
+        ) -> Result<*mut u8, InputOutputError> {
+            // Realloc accepts null on the first growth and leaves the old
+            // allocation owned by the caller if it fails.
+            let next = unsafe { super::deferred::realloc(heap.0.cast(), amount) }.cast::<u8>();
+            if next.is_null() {
+                return Err(InputOutputError::Message("stdin is too large"));
+            }
+            if heap.0.is_null() {
+                // The initialized prefix still lives in the stack buffer.
+                unsafe {
+                    super::deferred::memcpy(next.cast(), data.cast(), length);
+                }
+            }
+            heap.0 = next;
+            Ok(next)
+        }
+
+        fn solve(input: &mut [u8]) -> Result<u64, &'static str> {
+            match run_byte_entry(input)? {
+                Some(word) => Ok(word),
+                #[cfg(mech_thin_byte_fallback)]
+                None => crate::retry_byte_entry(input),
+                #[cfg(not(mech_thin_byte_fallback))]
+                None => Err("thin byte entry did not return a word"),
+            }
+        }
+
+        fn input_word() -> Result<u64, InputOutputError> {
+            const INLINE_BYTES: usize = 2048;
+            // Small invocations can lend stdin directly without touching
+            // the heap. A full buffer grows and continues reading until EOF.
+            let mut local = MaybeUninit::<[u8; INLINE_BYTES]>::uninit();
+            let mut data = local.as_mut_ptr().cast::<u8>();
+            let mut heap = HeapInput(ptr::null_mut());
+            let mut length = 0;
+            let mut capacity = INLINE_BYTES;
+            loop {
+                if length == capacity {
+                    capacity = capacity
+                        .checked_mul(2)
+                        .filter(|&size| size <= isize::MAX as usize)
+                        .ok_or(InputOutputError::Message("stdin is too large"))?;
+                    data = extend(&mut heap, data, length, capacity)?;
+                }
+                let spare = unsafe { data.add(length) };
+                let amount = unsafe { libc::read(STDIN, spare.cast(), capacity - length) };
+                if amount == 0 {
+                    // Only successful reads advance the initialized length.
+                    let input = unsafe { slice::from_raw_parts_mut(data, length) };
+                    return solve(input).map_err(InputOutputError::Message);
+                }
+                if amount < 0 {
+                    let error = errno();
+                    if error == libc::EINTR {
+                        continue;
+                    }
+                    return Err(InputOutputError::System(error));
+                }
+                length += amount as usize;
+            }
+        }
+
+        fn write_raw(fd: i32, mut bytes: &[u8]) -> Result<(), InputOutputError> {
+            while !bytes.is_empty() {
+                let amount = unsafe { libc::write(fd, bytes.as_ptr().cast(), bytes.len()) };
+                if amount < 0 {
+                    let error = errno();
+                    if error == libc::EINTR {
+                        continue;
+                    }
+                    return Err(InputOutputError::System(error));
+                }
+                if amount == 0 {
+                    return Err(InputOutputError::Message("could not write the complete output"));
+                }
+                bytes = &bytes[amount as usize..];
+            }
+            Ok(())
+        }
+
+        #[cold]
+        fn report(error: InputOutputError) -> u8 {
+            match error {
+                InputOutputError::Message(text) => {
+                    let _ = write_raw(STDERR, text.as_bytes());
+                }
+                InputOutputError::System(errno) => {
+                    let reason = unsafe { super::deferred::strerror(errno) };
+                    if reason.is_null() {
+                        let _ = write_raw(STDERR, b"standard I/O failed");
+                    } else {
+                        let bytes = unsafe {
+                            slice::from_raw_parts(reason.cast(), super::deferred::strlen(reason))
+                        };
+                        for chunk in bytes.utf8_chunks() {
+                            if write_raw(STDERR, chunk.valid().as_bytes()).is_err() {
+                                break;
+                            }
+                            if !chunk.invalid().is_empty()
+                                && write_raw(STDERR, "\u{fffd}".as_bytes()).is_err()
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            let _ = write_raw(STDERR, b"\n");
+            1
+        }
+
+        pub(super) fn run() -> u8 {
+            let result = input_word().and_then(|word| {
+                write_raw(super::super::STDOUT, decimal_line(word, &mut [0; 21]))
+            });
+            match result {
+                Ok(()) => 0,
+                Err(error) => report(error),
+            }
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    extern "C" fn main() -> libc::c_int {
+        // Match Rust's command-line I/O behavior on a closed pipe.
+        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
+        #[cfg(all(target_arch = "aarch64", mech_thin_byte_entry))]
+        return borrowed::run().into();
+        #[cfg(not(all(target_arch = "aarch64", mech_thin_byte_entry)))]
+        super::run().into()
+    }
+}
+
+#[cfg(not(mech_thin_macos_release))]
+mod platform {
+    use super::InputText;
+    use alloc::string::{String, ToString};
+    use core::ffi::c_void;
+    use std::io::{self, Read, Write};
+
+    unsafe extern "C" {
+        #[link_name = "read"]
+        fn read_descriptor(fd: i32, dest: *mut c_void, len: usize) -> isize;
+
+        #[link_name = "write"]
+        fn write_descriptor(fd: i32, source: *const c_void, len: usize) -> isize;
+    }
+
+    fn descriptor_result(result: isize) -> io::Result<usize> {
+        if result < 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(result as usize)
+        }
+    }
+
+    struct Descriptor(i32);
+    impl Read for Descriptor {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            descriptor_result(unsafe {
+                read_descriptor(self.0, bytes.as_mut_ptr().cast(), bytes.len())
+            })
+        }
+    }
+
+    impl Write for Descriptor {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            descriptor_result(unsafe {
+                write_descriptor(self.0, bytes.as_ptr().cast(), bytes.len())
+            })
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    pub(crate) fn read_bytes() -> Result<alloc::vec::Vec<u8>, String> {
+        let mut bytes = alloc::vec::Vec::new();
+        Descriptor(super::STDIN)
+            .read_to_end(&mut bytes)
+            .map_err(|error| error.to_string())?;
+        Ok(bytes)
+    }
+
+    pub(crate) fn read_input() -> Result<InputText, String> {
+        let mut text = String::new();
+        Descriptor(super::STDIN)
+            .read_to_string(&mut text)
+            .map_err(|error| error.to_string())?;
+        Ok(InputText { text, ascii: None })
+    }
+
+    pub(super) fn write_all(fd: i32, bytes: &[u8]) -> Result<(), String> {
+        Descriptor(fd)
+            .write_all(bytes)
+            .map_err(|error| error.to_string())
+    }
+}

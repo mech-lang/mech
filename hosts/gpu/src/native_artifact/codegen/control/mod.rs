@@ -1514,6 +1514,9 @@ impl<'plan> CfgDefinition<'plan> {
                 return Err(backend("composed helper overlaps a native action"));
             }
             match block.action() {
+                NativeIterationAction::RecursiveScalar { .. } => {
+                    return Err(backend("managed scalar recursion requires call admission"));
+                }
                 _ if owner_handled => {}
                 _ if aggregate
                     && !matches!(
@@ -2270,7 +2273,10 @@ impl<'plan> CfgDefinition<'plan> {
             );
         }
         #[cfg(feature = "canonical-native-program")]
-        if controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::BitCounts) {
+        if report.cfg_cleanup.as_ref().is_some_and(|cleanup| cleanup.enabled)
+            && controls.enabled(crate::native_artifact::codegen::options::OptimizationPass::BitCounts)
+        {
+            // Look again only if cleanup could expose a new pattern.
             crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         }
         #[cfg(feature = "canonical-native-program")]
@@ -2281,8 +2287,9 @@ impl<'plan> CfgDefinition<'plan> {
                 &mut context.func,
             );
             report.scalar_selects += selected;
-            if selected > 0 {
-                // Raw CFG edits invalidate cached predecessor/dominance facts.
+            if selected > 0 && (context.cfg.is_valid() || context.domtree.is_valid()) {
+                // Refresh existing graphs for verification after raw CFG
+                // edits. Cranelift builds missing graphs during compilation.
                 context.compute_cfg();
                 context.compute_domtree();
             }

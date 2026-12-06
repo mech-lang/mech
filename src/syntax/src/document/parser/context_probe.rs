@@ -101,6 +101,7 @@ enum SubtitlePhase {
     Title {
         any: bool,
         qualified: bool,
+        plain: bool,
         previous_was_horizontal: bool,
     },
     TitleNewline,
@@ -164,6 +165,7 @@ impl SubtitleProbe {
                         self.phase = SubtitlePhase::Title {
                             any,
                             qualified: false,
+                            plain: view.peek_char().is_some_and(char::is_alphabetic),
                             previous_was_horizontal: false,
                         };
                         None
@@ -176,6 +178,7 @@ impl SubtitleProbe {
                         self.phase = SubtitlePhase::Title {
                             any: false,
                             qualified: true,
+                            plain: false,
                             previous_was_horizontal: false,
                         };
                     }
@@ -184,6 +187,7 @@ impl SubtitleProbe {
                 SubtitlePhase::Title {
                     any,
                     qualified,
+                    plain,
                     previous_was_horizontal,
                 } => {
                     if let Some(character) = character.filter(|ch| !matches!(ch, '\r' | '\n')) {
@@ -204,12 +208,22 @@ impl SubtitleProbe {
                         self.phase = SubtitlePhase::Title {
                             any: true,
                             qualified: qualified || annotation,
+                            plain: plain && !matches!(character, '=' | '<' | '>' | '|' | '[' | ']' | '{' | '}' | '@'),
                             previous_was_horizontal: is_horizontal_space(character),
                         };
                         None
                     } else if any && qualified {
                         self.phase = SubtitlePhase::TitleNewline;
                         None
+                    } else if any && plain {
+                        match view.following_line_first_byte() {
+                            Some(b'-') => {
+                                self.phase = SubtitlePhase::TitleNewline;
+                                None
+                            }
+                            None if !final_input => return Progress::NeedInput,
+                            _ => Some(false),
+                        }
                     } else {
                         Some(false)
                     }
@@ -343,7 +357,9 @@ mod tests {
             ("1. title\r\n---\r\nnext", true, None),
             ("calculation @compute\n---\n", true, None),
             ("calculation@compute\n---\n", false, None),
-            ("plain title\n---\n", false, None),
+            ("plain title\n---\n", true, None),
+            ("Part 2: Join the rows\r\n------\r\n", true, None),
+            ("x := 1\n---\n", false, None),
         ] {
             let expected = (subtitle, fence);
             let boundaries: Vec<_> = text

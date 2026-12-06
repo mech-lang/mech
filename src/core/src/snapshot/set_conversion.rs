@@ -3,7 +3,7 @@
 use super::error::{SnapshotPath, SnapshotPathSegment};
 use super::relations::{compare_key_data, normalized_key_data};
 use super::validation::{canonical_snapshot_data_draft, finalize_data};
-use super::{SnapshotValidationContext, SnapshotValueError, ValueData, ValueDataDraft};
+use super::{SnapshotValidationContext, SnapshotValueError, ValueDataDraft};
 use crate::{Schema, SchemaBody, SchemaTable, ShapeInstance};
 #[cfg(feature = "no_std")]
 use alloc::{boxed::Box, vec::Vec};
@@ -89,7 +89,7 @@ fn normalize_set_conversion_drafts_impl(
 
 /// Allocation-free heapsort with the comparison bound used by conversion
 /// admission. The caller supplies canonical ordering for the selected kind.
-pub(super) fn heap_sort<T, E>(
+pub fn heap_sort<T, E>(
     values: &mut [T],
     mut less: impl FnMut(&T, &T) -> Result<bool, E>,
 ) -> Result<(), E> {

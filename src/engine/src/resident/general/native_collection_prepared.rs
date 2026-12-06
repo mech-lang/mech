@@ -460,6 +460,9 @@ mod record_words;
 #[cfg(feature = "sequence_buffers")]
 #[path = "native_collection_scalar_power.rs"]
 mod scalar_power;
+#[cfg(feature = "convert")]
+#[path = "native_collection_scalar_text.rs"]
+mod scalar_text;
 #[path = "native_collection_string_map_entry.rs"]
 mod string_map_entry;
 #[cfg(feature = "sequence_buffers")]
@@ -473,6 +476,9 @@ mod unsigned_buffers;
 #[cfg(feature = "pure_text")]
 #[path = "native_collection_unsigned_lengths.rs"]
 mod unsigned_lengths;
+#[cfg(feature = "pure_text")]
+#[path = "native_collection_text_words.rs"]
+mod text_words;
 #[path = "native_collection_word_reads.rs"]
 mod word_reads;
 #[cfg(feature = "sequence_buffers")]
@@ -523,10 +529,15 @@ pub struct NativePreparedLibraryCall {
     lookup_work: u64,
     output_follows_input: bool,
     #[serde(skip)]
+    matrix_word_access: Option<word_reads::MatrixWordAccess>,
+    #[serde(skip)]
     cache_identity: Arc<()>,
     #[cfg(feature = "sequence_buffers")]
     #[serde(skip)]
     scalar_power: Option<Box<scalar_power::SourceCost>>,
+    #[cfg(feature = "convert")]
+    #[serde(skip)]
+    scalar_u64_text: Option<Box<scalar_text::SourceCost>>,
     #[cfg(feature = "sequence_buffers")]
     #[serde(skip)]
     frame_geometry: Option<Box<buffer_frames::FrameGeometry>>,
@@ -750,6 +761,7 @@ pub fn prepare_native_program_library_call_with_descriptors(
     let constructor_normalization =
         map_owner_constructors::normalization(&template, artifact.schemas());
     let call = NativePreparedLibraryCall {
+        matrix_word_access: word_reads::MatrixWordAccess::derive(&template),
         template,
         schemas,
         factory,
@@ -766,6 +778,8 @@ pub fn prepare_native_program_library_call_with_descriptors(
         cache_identity: Arc::new(()),
         #[cfg(feature = "sequence_buffers")]
         scalar_power: None,
+        #[cfg(feature = "convert")]
+        scalar_u64_text: None,
         #[cfg(feature = "sequence_buffers")]
         frame_geometry,
         #[cfg(feature = "sequence_buffers")]
@@ -781,10 +795,17 @@ pub fn prepare_native_program_library_call_with_descriptors(
     };
     #[cfg(feature = "sequence_buffers")]
     let call = call.with_scalar_power_cost();
+    #[cfg(feature = "convert")]
+    let call = call.with_scalar_u64_text_cost();
     Ok(call)
 }
 
 impl NativePreparedLibraryCall {
+    /// Work to create, validate, import and retire one native scalar argument.
+    pub fn scalar_argument_setup_work(scalar_bytes: u64) -> Option<u64> {
+        scalar_bytes.checked_mul(8)?.checked_add(128)
+    }
+
     pub fn template(&self) -> &NativeProgramLibraryTemplate {
         &self.template
     }

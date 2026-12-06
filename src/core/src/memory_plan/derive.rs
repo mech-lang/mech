@@ -73,7 +73,7 @@ pub fn plan_call_memory(
     let mut inputs = Vec::with_capacity(request.bound_call.inputs().len());
     let mut outputs = Vec::with_capacity(request.bound_call.outputs().len());
     let mut allocations = Vec::new();
-    let mut arena_offsets = BTreeMap::new();
+    let mut arena_offsets = ArenaOffsets::default();
 
     for (ordinal, (((descriptor, storage), witness), requirement)) in request
         .bound_call
@@ -1367,31 +1367,72 @@ fn arena_for_space(space: MemorySpace) -> MemoryArenaId {
 }
 
 #[cfg(feature = "functions")]
+const PAYLOAD_ARENA_BIT: u32 = 1 << 31;
+#[cfg(feature = "functions")]
+const CONSTRUCTION_ARENA_BIT: u32 = 1 << 30;
+
+#[cfg(feature = "functions")]
+#[derive(Default)]
+struct ArenaOffsets {
+    cpu: [u64; 6],
+    other: BTreeMap<MemoryArenaId, u64>,
+}
+
+#[cfg(feature = "functions")]
+impl ArenaOffsets {
+    /// Use the same numeric arena keys as the ordered map. The two CPU
+    /// spaces each have a fixed, payload and construction arena.
+    fn cpu_index(arena: MemoryArenaId) -> Option<usize> {
+        let raw = arena.get();
+        let base = raw & !(PAYLOAD_ARENA_BIT | CONSTRUCTION_ARENA_BIT);
+        if base > 1 {
+            return None;
+        }
+        let backing = match raw & (PAYLOAD_ARENA_BIT | CONSTRUCTION_ARENA_BIT) {
+            0 => 0,
+            PAYLOAD_ARENA_BIT => 2,
+            CONSTRUCTION_ARENA_BIT => 4,
+            _ => return None,
+        };
+        Some(backing + base as usize)
+    }
+}
+
+#[cfg(feature = "functions")]
 fn payload_arena_for_space(space: MemorySpace) -> MemoryArenaId {
     let base = arena_for_space(space).get();
-    MemoryArenaId::new(base | (1_u32 << 31))
+    MemoryArenaId::new(base | PAYLOAD_ARENA_BIT)
 }
 
 #[cfg(feature = "functions")]
 fn construction_arena_for_space(space: MemorySpace) -> MemoryArenaId {
     let base = arena_for_space(space).get();
-    MemoryArenaId::new(base | (1_u32 << 30))
+    MemoryArenaId::new(base | CONSTRUCTION_ARENA_BIT)
 }
 
 #[cfg(feature = "functions")]
 fn allocate_offset(
-    offsets: &mut BTreeMap<MemoryArenaId, u64>,
+    offsets: &mut ArenaOffsets,
     arena: MemoryArenaId,
     bytes: u64,
     alignment: u32,
 ) -> Result<ArenaPlacement, MemoryPlanError> {
-    let start = align_up(offsets.get(&arena).copied().unwrap_or(0), alignment)?;
+    let cpu = ArenaOffsets::cpu_index(arena).map(|index| &mut offsets.cpu[index]);
+    let previous = cpu
+        .as_deref()
+        .copied()
+        .unwrap_or_else(|| offsets.other.get(&arena).copied().unwrap_or(0));
+    let start = align_up(previous, alignment)?;
     let end = start
         .checked_add(bytes)
         .ok_or(MemoryPlanError::ArithmeticOverflow {
             field: "arena placement",
         })?;
-    offsets.insert(arena, end);
+    if let Some(cursor) = cpu {
+        *cursor = end;
+    } else {
+        offsets.other.insert(arena, end);
+    }
     Ok(ArenaPlacement {
         arena,
         offset: start,
@@ -1401,7 +1442,7 @@ fn allocate_offset(
 #[cfg(feature = "functions")]
 fn push_value_allocations(
     allocations: &mut Vec<AllocationPlan>,
-    offsets: &mut BTreeMap<MemoryArenaId, u64>,
+    offsets: &mut ArenaOffsets,
     object: MemoryObjectId,
     owner: MemoryObjectOwner,
     storage: &PhysicalStorageDescriptor,
@@ -1517,7 +1558,7 @@ fn derive_transactions(
     inputs: &[PortMemoryPlan],
     outputs: &[PortMemoryPlan],
     allocations: &mut Vec<AllocationPlan>,
-    offsets: &mut BTreeMap<MemoryArenaId, u64>,
+    offsets: &mut ArenaOffsets,
     next_object: &mut u32,
 ) -> Result<(Vec<TransactionRequirement>, u64), MemoryPlanError> {
     let mut transactions = Vec::with_capacity(outputs.len());
@@ -1644,7 +1685,7 @@ fn derive_scratch_allocations(
     inputs: &[PortMemoryPlan],
     outputs: &[PortMemoryPlan],
     allocations: &mut Vec<AllocationPlan>,
-    offsets: &mut BTreeMap<MemoryArenaId, u64>,
+    offsets: &mut ArenaOffsets,
     next_object: &mut u32,
 ) -> Result<u64, MemoryPlanError> {
     let mut ordinal = 0_usize;
@@ -2426,6 +2467,49 @@ pub fn resolve_current_call_memory(
     )
 }
 
+/// Current footprints borrowed from one call or from its exact node in a
+/// turn. Lookup and iteration use the same retained entries.
+#[cfg(feature = "functions")]
+#[derive(Clone, Copy)]
+pub enum CallFootprints<'a> {
+    Ports(&'a BTreeMap<(PortDirection, u16), CurrentMemoryFootprint>),
+    Node {
+        node: crate::NodeId,
+        entries: &'a BTreeMap<(crate::NodeId, PortDirection, u16), CurrentMemoryFootprint>,
+    },
+}
+
+#[cfg(feature = "functions")]
+impl CallFootprints<'_> {
+    fn get(self, direction: PortDirection, port: u16) -> Option<CurrentMemoryFootprint> {
+        match self {
+            Self::Ports(entries) => entries.get(&(direction, port)),
+            Self::Node { node, entries } => entries.get(&(node, direction, port)),
+        }
+        .copied()
+    }
+
+    fn visit(
+        self,
+        mut visit: impl FnMut(PortDirection, u16, CurrentMemoryFootprint) -> Result<(), MemoryPlanError>,
+    ) -> Result<(), MemoryPlanError> {
+        match self {
+            Self::Ports(entries) => {
+                for (&(direction, port), &footprint) in entries {
+                    visit(direction, port, footprint)?;
+                }
+            }
+            Self::Node { node, entries } => {
+                let range = (node, PortDirection::Input, 0)..=(node, PortDirection::Output, u16::MAX);
+                for (&(_, direction, port), &footprint) in entries.range(range) {
+                    visit(direction, port, footprint)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Runs the complete current-footprint derivation with the supplied output
 /// regions and target. Turn planning can resolve a deferred region and account
 /// for the node's shared budget after placement without copying the template.
@@ -2434,6 +2518,21 @@ pub fn resolve_current_call_memory_in_regions(
     call: &CallMemoryPlan,
     current: &crate::BoundCall,
     resolved: &BTreeMap<(PortDirection, u16), CurrentMemoryFootprint>,
+    published_outputs: Option<&[CurrentMemoryFootprint]>,
+    regions: &[RegionAccessPlan],
+    target: &TargetMemoryProfile,
+) -> Result<CallMemoryPlan, MemoryPlanError> {
+    resolve_call_memory_with_footprints(
+        call, current, CallFootprints::Ports(resolved), published_outputs, regions, target,
+    )
+}
+
+/// Derive the current call plan directly from the live footprint view.
+#[cfg(feature = "functions")]
+pub fn resolve_call_memory_with_footprints(
+    call: &CallMemoryPlan,
+    current: &crate::BoundCall,
+    footprints: CallFootprints<'_>,
     published_outputs: Option<&[CurrentMemoryFootprint]>,
     regions: &[RegionAccessPlan],
     target: &TargetMemoryProfile,
@@ -2459,27 +2558,7 @@ pub fn resolve_current_call_memory_in_regions(
             *witness = MemoryFootprintWitness::Known(footprint);
         }
     }
-    for deferred in &call.deferred_witnesses {
-        if deferred.stage != super::MemoryWitnessStage::Turn {
-            continue;
-        }
-        let footprint = resolved
-            .get(&(deferred.direction, deferred.port))
-            .copied()
-            .ok_or(MemoryPlanError::MissingFootprintWitness {
-                stage: super::MemoryWitnessStage::Turn,
-            })?;
-        let witnesses = match deferred.direction {
-            PortDirection::Input => &mut input_witnesses,
-            PortDirection::Output => &mut output_witnesses,
-        };
-        *witnesses
-            .get_mut(usize::from(deferred.port))
-            .ok_or(MemoryPlanError::DescriptorArityMismatch)? =
-            MemoryFootprintWitness::Known(footprint);
-    }
-
-    for (&(direction, port), &footprint) in resolved {
+    let mut install = |direction, port, footprint| {
         let witnesses = match direction {
             PortDirection::Input => &mut input_witnesses,
             PortDirection::Output => &mut output_witnesses,
@@ -2488,7 +2567,20 @@ pub fn resolve_current_call_memory_in_regions(
             .get_mut(usize::from(port))
             .ok_or(MemoryPlanError::DescriptorArityMismatch)? =
             MemoryFootprintWitness::Known(footprint);
+        Ok(())
+    };
+    for deferred in &call.deferred_witnesses {
+        if deferred.stage != super::MemoryWitnessStage::Turn {
+            continue;
+        }
+        let footprint = footprints
+            .get(deferred.direction, deferred.port)
+            .ok_or(MemoryPlanError::MissingFootprintWitness {
+                stage: super::MemoryWitnessStage::Turn,
+            })?;
+        install(deferred.direction, deferred.port, footprint)?;
     }
+    footprints.visit(install)?;
 
     plan_call_memory(CallMemoryPlanningRequest {
         bound_call: current,

@@ -12,6 +12,12 @@ mod cost;
 #[path = "set_conversion_stats.rs"]
 mod stats;
 
+#[cfg(feature = "pure_text")]
+#[path = "set_conversion_graphemes.rs"]
+mod graphemes;
+#[cfg(feature = "pure_text")]
+pub(crate) use graphemes::supports_grapheme_set_target;
+
 #[path = "set_conversion_closed.rs"]
 mod closed;
 #[cfg(all(test, any(feature = "full_source", feature = "full_compiler")))]
@@ -99,6 +105,20 @@ pub(crate) fn conversion_plan(
 pub(super) fn bind(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_set(request, false)
+}
+
+#[cfg(feature = "pure_text")]
+pub(super) fn bind_joined_graphemes(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_set(request, true)
+}
+
+fn bind_set(
+    request: &ResidentKernelBindRequest<'_>,
+    joined: bool,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     let [input] = request.inputs else {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     };
@@ -133,6 +153,13 @@ pub(super) fn bind(
         .schemas
         .get(request.output.schema_id)
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
+    #[cfg(feature = "pure_text")]
+    if source.body() == &SchemaBody::String {
+        return graphemes::bind(request, target, joined);
+    }
+    if joined {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
     let snapshot =
         input.kind == ResidentValueKind::Snapshot && input.shape == ResidentShape::SCALAR;
     let dense = matches!(source.body(), SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2)

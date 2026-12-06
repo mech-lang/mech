@@ -5,6 +5,9 @@ use mech_engine::native_artifact::{NativeIterationAction, NativeProgramArtifactP
 
 pub(in crate::native_artifact) mod binding;
 pub(in crate::native_artifact) mod decode;
+#[cfg(feature = "canonical-native-program-host-runtime")]
+pub(in crate::native_artifact) use decode::decode_compiled_grid_metadata;
+
 mod static_layouts;
 
 #[derive(Debug)]

@@ -1727,8 +1727,8 @@ pub(crate) fn is_control_value_schema(schema: &mech_core::Schema) -> bool {
         && !matches!(schema.body(), mech_core::SchemaBody::Dynamic)
 }
 
-// Fixed record/tuple elements carry no child-container dimensions. A matrix
-// of these values uses the same turn-local geometry as an unsigned buffer.
+// Fixed aggregate elements carry no child-container dimensions. A matrix of
+// these values uses the same turn-local geometry as an unsigned buffer.
 pub(crate) fn is_control_fixed_aggregate_element(body: &mech_core::SchemaBody) -> bool {
     use mech_core::SchemaBody as B;
     fn field(body: &B) -> bool {
@@ -1747,6 +1747,9 @@ pub(crate) fn is_control_fixed_aggregate_element(body: &mech_core::SchemaBody) -
     match body {
         B::Record(fields) => fields.iter().all(|entry| field(&entry.schema)),
         B::Tuple(fields) => fields.iter().all(field),
+        B::Enum { variants, .. } => variants
+            .iter()
+            .all(|variant| variant.payload.as_ref().is_none_or(field)),
         B::Option(payload) => is_builtin_control_scalar_body(payload),
         _ => false,
     }
@@ -1848,9 +1851,16 @@ pub(crate) fn is_control_pattern_schema(schema: &mech_core::Schema) -> bool {
             {
                 Some(true)
             }
+            B::Set { element, .. } if is_control_closed_component(element) => Some(true),
             B::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),
+            B::Enum { variants, .. } => variants
+                .iter()
+                .filter_map(|variant| variant.payload.as_ref())
+                .try_fold(false, |matrix, body| {
+                    carrier(body).map(|child| matrix || child)
+                }),
             B::Bool
             | B::Index
             | B::Id
@@ -1887,6 +1897,7 @@ pub(crate) fn is_control_result_schema(schema: &mech_core::Schema) -> bool {
                 element,
                 dimensions,
             } if dimensions.len() == 2 => matrix_result(element).map(|_| true),
+            SchemaBody::Set { element, .. } if is_control_closed_component(element) => Some(true),
             SchemaBody::Tuple(fields) => children(fields.iter()),
             SchemaBody::Record(fields) => children(fields.iter().map(|field| &field.schema)),
             SchemaBody::Option(body) => matrix_result(body),
@@ -1940,6 +1951,7 @@ pub(crate) fn is_control_capture_schema(schema: &mech_core::Schema) -> bool {
             {
                 Some(true)
             }
+            SchemaBody::Set { element, .. } if is_control_closed_component(element) => Some(true),
             SchemaBody::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),

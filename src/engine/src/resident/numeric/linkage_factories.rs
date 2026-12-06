@@ -925,6 +925,21 @@ factory!(
     NoAdditionalScratch,
     super::bind_sum_rows
 );
+#[cfg(any(
+    feature = "native-artifact",
+    not(any(
+        feature = "pure_text",
+        feature = "map_ops",
+        feature = "sequence_buffers"
+    ))
+))]
+factory!(
+    NUMERIC_STATS_SUM,
+    &["stats"],
+    "sum",
+    NoAdditionalScratch,
+    super::scalar_sum::bind
+);
 factory!(
     NUMERIC_EKF_TRIGONOMETRIC_STATE,
     &["ekf"],

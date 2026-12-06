@@ -82,10 +82,17 @@ struct CompositeTablePlan {
 mod closed_constructor_tests;
 
 #[derive(Clone, Debug)]
+struct EnumPackVariant {
+    ordinal: u32,
+    dynamic: bool,
+    normalization: mech_core::snapshot::CompositeBindingCost,
+}
+
+#[derive(Clone, Debug)]
 struct EnumPackPlan {
     ordinal: mech_core::ResidentPortLayout,
     payload: CompositeChildPlan,
-    accepted_ordinals: Box<[(u32, bool)]>,
+    accepted_ordinals: Box<[EnumPackVariant]>,
     output: mech_core::ResidentPortLayout,
     schemas: Arc<mech_core::SchemaTable>,
 }
@@ -160,13 +167,31 @@ fn port_matches_schema_body(
         .schemas
         .get(input.schema_id)
         .and_then(|schema| schema.closed_body(&input.shape_instance).ok())
-        .is_some_and(|schema| &schema == expected)
+        .is_some_and(|schema| super::structural_values::carrier_component_matches(expected, &schema))
+}
+
+// A live tuple's output slot has a lower-bound placeholder shape until a
+// child is available. Its initial constructor uses the same child witness
+// rule as subsequent per-turn constructor materialization.
+fn live_tuple_constructor_shape(
+    output: &mech_core::Schema,
+    layout: &mech_core::ResidentPortLayout,
+) -> bool {
+    !layout.activation_fixed_shape
+        && !output.dimension_parameters().is_empty()
+        && matches!(output.body(), SchemaBody::Tuple(_) | SchemaBody::Record(_))
 }
 
 fn composite_children_match_output_schema(request: &ResidentKernelBindRequest<'_>) -> bool {
     let Some(output) = request.schemas.get(request.output.schema_id) else {
         return false;
     };
+    if live_tuple_constructor_shape(output, &request.output) {
+        // The constructor below validates every child against a single
+        // inferred shape. Comparing two unrelated lower-bound placeholders
+        // here would reject compatible live children.
+        return true;
+    }
     let Ok(output) = output.closed_body(&request.output.shape_instance) else {
         return false;
     };
@@ -299,14 +324,25 @@ fn composite_pack_plan(request: &ResidentKernelBindRequest<'_>) -> Option<Compos
     };
     let (expected, table) = composite_child_schemas(output.body(), request.inputs.len())?;
     let children = plans(&expected)?;
+    let bindings = request
+        .inputs
+        .iter()
+        .map(|input| (input.schema_id, input.shape_instance.clone()))
+        .collect::<Vec<_>>();
+    let shape = if live_tuple_constructor_shape(output, &request.output) {
+        mech_core::snapshot::CompositeSnapshotConstructor::shape_for_children(
+            request.output.schema_id,
+            &bindings,
+            request.schemas,
+        )
+        .ok()?
+    } else {
+        request.output.shape_instance.clone()
+    };
     let constructor = mech_core::snapshot::CompositeSnapshotConstructor::bind(
         request.output.schema_id,
-        request.output.shape_instance.clone(),
-        &request
-            .inputs
-            .iter()
-            .map(|input| (input.schema_id, input.shape_instance.clone()))
-            .collect::<Vec<_>>(),
+        shape,
+        &bindings,
         Arc::new(request.schemas.clone()),
     )
     .ok()?;
@@ -483,22 +519,40 @@ pub(super) fn bind_enum_pack(
     let Some(output_schema) = request.schemas.get(request.output.schema_id) else {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     };
-    let Ok(output_body) = output_schema.closed_body(&request.output.shape_instance) else {
+    let SchemaBody::Enum { variants, .. } = output_schema.body() else {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     };
-    let SchemaBody::Enum { variants, .. } = output_body else {
-        return Err(ResidentKernelBindError::UnsupportedLayout);
-    };
+    let open = !output_schema.dimension_parameters().is_empty();
     let accepted_ordinals = variants
         .iter()
         .enumerate()
         .filter_map(|(index, variant)| {
             let expected = variant.payload.as_ref()?;
-            port_matches_schema_body(request, payload, expected).then_some((
-                u32::try_from(index).ok()?,
-                matches!(expected, SchemaBody::Dynamic)
+            let accepted = if open {
+                let shape = payload_schema.closed_body(&payload.shape_instance).ok()?;
+                mech_core::shape_for_schema_components(output_schema, &[(expected, shape)], None).is_ok()
+            } else {
+                port_matches_schema_body(request, payload, expected)
+            };
+            if !accepted {
+                return None;
+            }
+            let ordinal = u32::try_from(index).ok()?;
+            Some(EnumPackVariant {
+                ordinal,
+                dynamic: matches!(expected, SchemaBody::Dynamic)
                     && !matches!(payload_schema.body(), SchemaBody::Dynamic),
-            ))
+                normalization: if open {
+                    mech_core::snapshot::CompositeSnapshotConstructor::enum_payload_binding_cost(
+                        request.output.schema_id,
+                        ordinal,
+                        payload.schema_id,
+                        request.schemas,
+                    )?
+                } else {
+                    mech_core::snapshot::CompositeBindingCost::default()
+                },
+            })
         })
         .collect::<Vec<_>>();
     let input_is_matrix = matches!(payload_schema.body(), SchemaBody::Matrix { .. });
@@ -721,11 +775,14 @@ fn enum_pack(
     )
     .admit()?
     .into_plan();
-    let dynamic = plan
+    let variant = plan
         .accepted_ordinals
         .iter()
-        .find_map(|(accepted, dynamic)| (*accepted == ordinal).then_some(*dynamic))
+        .find(|variant| variant.ordinal == ordinal)
         .ok_or(ResidentKernelError::InvalidInput)?;
+    let dynamic = variant.dynamic;
+    let normalization = variant.normalization;
+    let normalization_bytes = checked_cost_usize(normalization.temporary_bytes)?;
     let payload_input = inputs.get(1).ok_or(ResidentKernelError::InvalidInput)?;
     let mut meter = super::budget::ResidentBudgetMeter::default();
     let mut payload_plan = plan.payload.clone();
@@ -785,6 +842,7 @@ fn enum_pack(
         meter.charge_comparison_work(equality_work)?;
     }
     meter.charge_compute_work(output_nodes)?;
+    meter.charge_compute_work(normalization.compute_work)?;
     if borrowed_inventory {
         meter.charge_compute_work(super::budget::checked_u64(payload_bytes)?)?;
     }
@@ -817,6 +875,7 @@ fn enum_pack(
             temporary_bytes: output_bytes
                 .checked_add(draft_bytes)
                 .and_then(|bytes| bytes.checked_add(expansion))
+                .and_then(|bytes| bytes.checked_add(normalization_bytes))
                 .ok_or(ResidentKernelError::InvalidShape)?,
             cloned_bytes: payload_bytes,
             container_bytes: root_bytes
@@ -824,6 +883,7 @@ fn enum_pack(
                 .ok_or(ResidentKernelError::InvalidShape)?,
             retained_nodes: measured.retained_nodes()
                 .checked_add(output_nodes)
+                .and_then(|nodes| nodes.checked_add(normalization.metadata_nodes))
                 .ok_or(ResidentKernelError::InvalidShape)?,
             ..super::budget::KernelCostEstimate::default()
         },
@@ -831,6 +891,35 @@ fn enum_pack(
     .admit()?
     .into_plan();
     let payload = enum_payload_draft(payload_input, plan, dynamic)?;
+    let schema = plan.schemas.get(plan.output.schema_id).ok_or(ResidentKernelError::InvalidOutput)?;
+    let shape = if schema.dimension_parameters().is_empty() {
+        plan.output.shape_instance.clone()
+    } else {
+        let SchemaBody::Enum { variants, .. } = schema.body() else {
+            return Err(ResidentKernelError::InvalidOutput);
+        };
+        let expected = variants
+            .get(ordinal as usize)
+            .and_then(|variant| variant.payload.as_ref())
+            .ok_or(ResidentKernelError::InvalidOutput)?;
+        let payload_schema = plan
+            .schemas
+            .get(plan.payload.source.schema_id)
+            .ok_or(ResidentKernelError::InvalidInput)?;
+        let current_shape = match payload_input {
+            ResidentValueRef::Snapshot([Some(value)]) => value.shape(),
+            _ => &plan.payload.source.shape_instance,
+        };
+        let current = payload_schema
+            .closed_body(current_shape)
+            .map_err(|_| ResidentKernelError::InvalidShape)?;
+        let shape = mech_core::shape_for_schema_components(schema, &[(expected, current)], None)
+            .map_err(|_| ResidentKernelError::InvalidShape)?;
+        if !mech_core::shape_change_allowed(schema, &plan.output.shape_instance, &shape) {
+            return Err(ResidentKernelError::InvalidShape);
+        }
+        shape
+    };
     let canonicalization_budget =
         mech_core::snapshot::SnapshotCanonicalizationBudget::new(finalization_work);
     let context =
@@ -838,12 +927,7 @@ fn enum_pack(
             .with_canonicalization_budget(&canonicalization_budget);
     let next = mech_core::ValueDraft {
         schema: plan.output.schema_id,
-        shape_values: plan
-            .output
-            .shape_instance
-            .parameter_values()
-            .to_vec()
-            .into_boxed_slice(),
+        shape_values: shape.parameter_values().to_vec().into_boxed_slice(),
         data: ValueDataDraft::Enum(EnumDraft {
             ordinal,
             payload: Some(Box::new(payload)),

@@ -9,7 +9,9 @@ use mech_engine::native_artifact::{
     NativeProgramReadRole as Read, NativeScalarOp, NativeStructuralObservation,
     NativeStructuralStep,
 };
-use mech_engine::resident::collection_reductions::{CountKeyKind, unrestricted_row};
+use mech_engine::resident::collection_reductions::{
+    AsciiMembershipPositions, CountKeyKind, WordComparison, unrestricted_row,
+};
 
 #[derive(Debug, Clone, Copy)]
 pub(in crate::native_artifact) struct Region {
@@ -24,6 +26,10 @@ pub(in crate::native_artifact) enum Operation {
     Count(CountKeyKind),
     Repeat(u64),
     PresentU64,
+    AsciiWordMap,
+    AsciiMembership { probes: V, include_last: bool },
+    GraphemeRow,
+    AdjacentWords(WordComparison),
     Gather,
     AdjacentChanges,
 }
@@ -47,7 +53,10 @@ pub(in crate::native_artifact) fn after(plan: &Plan, site: u32) -> Option<u32> {
     }
     None
 }
-pub(in crate::native_artifact) fn generator(plan: &Plan, id: u32) -> Option<(u32, &NativeCollectionLoop)> {
+pub(in crate::native_artifact) fn generator(
+    plan: &Plan,
+    id: u32,
+) -> Option<(u32, &NativeCollectionLoop)> {
     let c = plan.collections().get(id as usize)?;
     let &[iteration] = c.generators() else {
         return None;
@@ -68,11 +77,74 @@ pub(in crate::native_artifact) fn generator(plan: &Plan, id: u32) -> Option<(u32
     }
     Some((iteration, g))
 }
-/// Identity matrix comprehension over the canonical iteration order of a set or matrix.
+/// A String generator with exactly one canonical map lookup and U64 yield.
+pub(in crate::native_artifact) fn string_word_lookup(
+    plan: &Plan,
+    id: u32,
+    generator: &NativeCollectionLoop,
+) -> Option<(V, V)> {
+    let collection = &plan.collections()[id as usize];
+    let NativeCollectionSource::Value(text) = generator.source() else {
+        return None;
+    };
+    let lookup = after(plan, generator.body())?;
+    let A::LibraryCall {
+        template,
+        operands,
+        output,
+    } = plan.blocks()[lookup as usize].action()
+    else {
+        return None;
+    };
+    let [map, key] = operands.as_ref() else {
+        return None;
+    };
+    if template.primitive() != P::MapKeyAccess
+        || Some(*key) != generator.element()
+        || !CountKeyKind::U64.matches(template.output().body())
+        || after(plan, lookup)? != collection.push()
+        || !matches!(plan.blocks()[collection.push() as usize].action(),
+            A::CollectionPush { collection, value } if *collection == id && value == output)
+    {
+        return None;
+    }
+    Some((*text, *map))
+}
+
+fn ascii_word_map(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
+    use mech_core::SchemaBody;
+    let (iteration, g) = generator(plan, id)?;
+    let c = &plan.collections()[id as usize];
+    let (source, map) = string_word_lookup(plan, id, g)?;
+    let schema = |value: V| plan.values()[value.get() as usize].definition().body();
+    if after(plan, c.begin())? != g.initialize()
+        || schema(source) != &SchemaBody::String
+        || !matches!(schema(map), SchemaBody::Map { key, value, .. }
+            if key.as_ref() == &SchemaBody::String && CountKeyKind::U64.matches(value))
+        || !unrestricted_row(
+            plan.values()[c.output().get() as usize].definition(),
+            CountKeyKind::U64,
+        )
+        || !available_before(plan, facts, map, g.header())?
+    {
+        return None;
+    }
+    Some(Region {
+        header: g.header(),
+        iteration,
+        collection: id,
+        keys: map,
+        operation: Operation::AsciiWordMap,
+    })
+}
+
+/// Identity matrix comprehension over a canonical collection or String.
 pub(in crate::native_artifact) fn identity_source(plan: &Plan, id: u32) -> Option<V> {
     let c = plan.collections().get(id as usize)?;
     let (_, g) = generator(plan, id)?;
-    let NativeCollectionSource::Value(source) = g.source() else { return None; };
+    let NativeCollectionSource::Value(source) = g.source() else {
+        return None;
+    };
     let element = g.element()?;
     if after(plan, c.begin())? != g.initialize()
         || after(plan, g.body())? != c.push()
@@ -81,6 +153,32 @@ pub(in crate::native_artifact) fn identity_source(plan: &Plan, id: u32) -> Optio
         return None;
     }
     Some(*source)
+}
+
+fn grapheme_row(plan: &Plan, id: u32) -> Option<Region> {
+    let text = identity_source(plan, id)?;
+    let collection = &plan.collections()[id as usize];
+    let &[iteration] = collection.generators() else {
+        return None;
+    };
+    let NativeControlLoop::Collection(generator) = &plan.iterations()[iteration as usize] else {
+        return None;
+    };
+    if plan.values()[text.get() as usize].definition().body() != &mech_core::SchemaBody::String
+        || !unrestricted_row(
+            plan.values()[collection.output().get() as usize].definition(),
+            CountKeyKind::String,
+        )
+    {
+        return None;
+    }
+    Some(Region {
+        header: generator.header(),
+        iteration,
+        collection: id,
+        keys: text,
+        operation: Operation::GraphemeRow,
+    })
 }
 
 fn available_before(plan: &Plan, facts: &Facts<'_>, value: V, header: u32) -> Option<bool> {
@@ -231,7 +329,7 @@ fn match_outer(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
 
 // A matrix projection has a closed, single-generator CFG. Only a maintained
 // scalar access on a String row can be implemented as a borrowed slice lookup.
-fn string_read(plan: &Plan, site: u32, index: V) -> Option<(V, V)> {
+fn matrix_read(plan: &Plan, site: u32, index: V, kind: CountKeyKind) -> Option<(V, V)> {
     let A::LibraryCall {
         template,
         operands,
@@ -249,7 +347,7 @@ fn string_read(plan: &Plan, site: u32, index: V) -> Option<(V, V)> {
     let schema = plan.values()[matrix.get() as usize].definition();
     use mech_core::{DimensionExpr as D, SchemaBody as S};
     if !matches!(schema.body(), S::Matrix { element, dimensions }
-        if element.as_ref() == &S::String && matches!(dimensions.as_ref(), [D::Constant(1), _] | [_, D::Constant(1)]))
+        if kind.matches(element) && matches!(dimensions.as_ref(), [D::Constant(1), _] | [_, D::Constant(1)]))
     {
         return None;
     }
@@ -261,12 +359,243 @@ fn has_constant(plan: &Plan, value: V, expected: u64) -> bool {
             && matches!(c.constant().data(), mech_core::ValueData::U64(n) if *n == expected)
     })
 }
+fn filtered_edge(plan: &Plan, site: u32, value: V, latch: u32) -> Option<u32> {
+    let T::Scalar(End::Branch { condition, yes, no }) = plan.blocks()[site as usize].terminator()
+    else {
+        return None;
+    };
+    if condition != value || no != latch {
+        return None;
+    }
+    let block = plan.blocks().get(yes as usize)?;
+    if matches!(block.action(), A::Scalar(NativeMatchAction::None)) {
+        after(plan, yes)
+    } else {
+        Some(yes)
+    }
+}
+
+/// The same reduction used by the resident interpreter, proved here from
+/// the native CFG and genuine library and scalar templates.
+fn ascii_membership(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
+    use mech_core::{SchemaBody, ValueData};
+    let (iteration, g) = generator(plan, id)?;
+    let c = &plan.collections()[id as usize];
+    let NativeCollectionSource::U64Range(range) = g.source() else {
+        return None;
+    };
+    if range.template().primitive() != P::RangeInclusive
+        || !unrestricted_row(
+            plan.values()[c.output().get() as usize].definition(),
+            CountKeyKind::U64,
+        )
+    {
+        return None;
+    }
+    let init = if range.before_collection_begin() { g.initialize() } else { range.prepare() };
+    if after(plan, c.begin())? != init
+        || (!range.before_collection_begin() && after(plan, init)? != g.initialize())
+    {
+        return None;
+    }
+    let index = g.element()?;
+    let first = after(plan, g.body())?;
+    let [start, end] = *range.operands();
+    let pair = |operands: &[V], a, b| operands == [a, b] || operands == [b, a];
+    let (read, endpoint) = match plan.blocks()[first as usize].action() {
+        A::Scalar(NativeMatchAction::Primitive {
+            op: NativeScalarOp::U64Eq, operands, output,
+        }) if pair(operands, index, end) => (after(plan, first)?, Some(*output)),
+        _ => (first, None),
+    };
+    let A::LibraryCall { template, operands, output: selected } =
+        plan.blocks()[read as usize].action()
+    else {
+        return None;
+    };
+    let &[probes, position] = operands.as_ref() else {
+        return None;
+    };
+    let constant = |id| plan.constants().iter().find(|entry| entry.value() == id).map(|entry| entry.constant().data());
+    let ValueData::String(probe_text) = constant(probes)? else {
+        return None;
+    };
+    let ValueData::U64(start) = constant(start)? else {
+        return None;
+    };
+    if template.primitive() != P::StringScalarAccess
+        || template.output().body() != &SchemaBody::String
+        || position != index
+        || !AsciiMembershipPositions::supports_probes(probe_text)
+        || *start == 0
+        || *start > probe_text.len() as u64
+    {
+        return None;
+    }
+    let lookup = after(plan, read)?;
+    let A::LibraryCall { template, operands, output: found } =
+        plan.blocks()[lookup as usize].action()
+    else {
+        return None;
+    };
+    let &[candidate, keys] = operands.as_ref() else {
+        return None;
+    };
+    if candidate != *selected
+        || template.primitive() != P::SetContains
+        || template.output().body() != &SchemaBody::Bool
+        || !matches!(template.inputs().get(1)?.body(), SchemaBody::Set { element, .. }
+            if element.as_ref() == &SchemaBody::String)
+        || !available_before(plan, facts, keys, g.header())?
+        || facts.read_roles(*selected).ok()? != [Read::Action(lookup)]
+    {
+        return None;
+    }
+    let (filter, predicate) = if let Some(at_end) = endpoint {
+        let site = after(plan, lookup)?;
+        let A::Scalar(NativeMatchAction::Primitive {
+            op: NativeScalarOp::BoolOr, operands, output,
+        }) = plan.blocks()[site as usize].action()
+        else {
+            return None;
+        };
+        if !pair(operands, at_end, *found)
+            || facts.read_roles(at_end).ok()? != [Read::Action(site)]
+            || facts.read_roles(*found).ok()? != [Read::Action(site)]
+        {
+            return None;
+        }
+        (site, *output)
+    } else {
+        (lookup, *found)
+    };
+    if filtered_edge(plan, filter, predicate, g.latch())? != c.push()
+        || facts.read_roles(predicate).ok()? != [Read::Terminator(filter)]
+        || !matches!(plan.blocks()[c.push() as usize].action(),
+            A::CollectionPush { collection, value } if *collection == id && *value == index)
+        || facts.read_roles(index).ok()?.iter().any(|use_site|
+            !matches!(use_site, Read::Action(site) if *site == first || *site == read || *site == c.push()))
+    {
+        return None;
+    }
+    Some(Region {
+        header: g.header(),
+        iteration,
+        collection: id,
+        keys,
+        operation: Operation::AsciiMembership { probes, include_last: endpoint.is_some() },
+    })
+}
+
+fn adjacent_words(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
+    let (iteration, g) = generator(plan, id)?;
+    let c = &plan.collections()[id as usize];
+    let NativeCollectionSource::U64Range(range) = g.source() else {
+        return None;
+    };
+    if !matches!(
+        range.template().primitive(),
+        P::RangeInclusive | P::RangeExclusive
+    ) || !unrestricted_row(
+        plan.values()[c.output().get() as usize].definition(),
+        CountKeyKind::U64,
+    ) {
+        return None;
+    }
+    let first = if range.before_collection_begin() {
+        g.initialize()
+    } else {
+        range.prepare()
+    };
+    if after(plan, c.begin())? != first
+        || (!range.before_collection_begin() && after(plan, range.prepare())? != g.initialize())
+    {
+        return None;
+    }
+
+    let index = g.element()?;
+    let guard = after(plan, g.body())?;
+    let A::Scalar(NativeMatchAction::Primitive {
+        op: NativeScalarOp::U64Gt,
+        operands,
+        output,
+    }) = plan.blocks()[guard as usize].action()
+    else {
+        return None;
+    };
+    let [position, minimum] = operands.as_ref() else {
+        return None;
+    };
+    if *position != index || !has_constant(plan, *minimum, 1) {
+        return None;
+    }
+    let read = filtered_edge(plan, guard, *output, g.latch())?;
+    let (keys, current) = matrix_read(plan, read, index, CountKeyKind::U64)?;
+    let sub = after(plan, read)?;
+    let A::Scalar(NativeMatchAction::Primitive {
+        op: NativeScalarOp::U64Sub,
+        operands,
+        output: predecessor,
+    }) = plan.blocks()[sub as usize].action()
+    else {
+        return None;
+    };
+    let [position, delta] = operands.as_ref() else {
+        return None;
+    };
+    if *position != index || !has_constant(plan, *delta, 1) {
+        return None;
+    }
+    let previous_read = after(plan, sub)?;
+    let (other, previous) = matrix_read(plan, previous_read, *predecessor, CountKeyKind::U64)?;
+    let filter = after(plan, previous_read)?;
+    let A::Scalar(NativeMatchAction::Primitive {
+        op,
+        operands,
+        output: pred,
+    }) = plan.blocks()[filter as usize].action()
+    else {
+        return None;
+    };
+    let reversed = match operands.as_ref() {
+        [left, right] if *left == current && *right == previous => false,
+        [left, right] if *left == previous && *right == current => true,
+        _ => return None,
+    };
+    if other != keys
+        || filtered_edge(plan, filter, *pred, g.latch())? != c.push()
+        || !matches!(plan.blocks()[c.push() as usize].action(),
+            A::CollectionPush { collection, value } if *collection == id && *value == index)
+        || !available_before(plan, facts, keys, g.header())?
+    {
+        return None;
+    }
+    for (value, read) in [
+        (*output, Read::Terminator(guard)),
+        (*predecessor, Read::Action(previous_read)),
+        (current, Read::Action(filter)),
+        (previous, Read::Action(filter)),
+        (*pred, Read::Terminator(filter)),
+    ] {
+        if facts.read_roles(value).ok()? != [read] {
+            return None;
+        }
+    }
+    Some(Region {
+        header: g.header(),
+        iteration,
+        collection: id,
+        keys,
+        operation: Operation::AdjacentWords(WordComparison::from_scalar(*op, reversed)?),
+    })
+}
+
 fn projection(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
     let (iteration, g) = generator(plan, id)?;
     let c = &plan.collections()[id as usize];
     let index = g.element()?;
     let first = after(plan, g.body())?;
-    let (keys, current) = string_read(plan, first, index)?;
+    let (keys, current) = matrix_read(plan, first, index, CountKeyKind::String)?;
     let (operation, push, yielded) = match g.source() {
         NativeCollectionSource::Value(_) => {
             if after(plan, c.begin())? != g.initialize()
@@ -298,7 +627,8 @@ fn projection(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
                 return None;
             }
             let previous_read = after(plan, sub)?;
-            let (other, previous) = string_read(plan, previous_read, *previous_index)?;
+            let (other, previous) =
+                matrix_read(plan, previous_read, *previous_index, CountKeyKind::String)?;
             let predicate = after(plan, previous_read)?;
             let block = &plan.blocks()[predicate as usize];
             let A::LibraryCall {
@@ -332,7 +662,7 @@ fn projection(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
             let (push, value) = if selected == c.push() {
                 (selected, current)
             } else {
-                let (source, value) = string_read(plan, selected, index)?;
+                let (source, value) = matrix_read(plan, selected, index, CountKeyKind::String)?;
                 if source != keys || facts.read_roles(value).ok()? != [Read::Action(c.push())] {
                     return None;
                 }
@@ -449,7 +779,10 @@ fn present_u64(plan: &Plan, facts: &Facts<'_>, id: u32) -> Option<Region> {
     if *source != optional || !path.is_empty() || condition != *present || no != g.latch() {
         return None;
     }
-    let load = if matches!(plan.blocks()[yes as usize].action(), A::Scalar(NativeMatchAction::None)) {
+    let load = if matches!(
+        plan.blocks()[yes as usize].action(),
+        A::Scalar(NativeMatchAction::None)
+    ) {
         after(plan, yes)?
     } else {
         yes
@@ -494,7 +827,11 @@ pub(in crate::native_artifact) fn derive(plan: &Plan) -> Box<[Region]> {
         .filter_map(|i| {
             match_outer(plan, &facts, i as u32)
                 .or_else(|| present_u64(plan, &facts, i as u32))
+                .or_else(|| ascii_word_map(plan, &facts, i as u32))
+                .or_else(|| adjacent_words(plan, &facts, i as u32))
+                .or_else(|| ascii_membership(plan, &facts, i as u32))
                 .or_else(|| projection(plan, &facts, i as u32))
+                .or_else(|| grapheme_row(plan, i as u32))
                 .or_else(|| repeat(plan, &facts, i as u32))
         })
         .collect()

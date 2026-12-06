@@ -36,6 +36,8 @@ pub(crate) mod native_factory_linkage;
 pub(crate) mod native_semantics;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod numeric;
+#[cfg(feature = "native-artifact")]
+pub(crate) mod packed_text_rows;
 #[cfg(feature = "resident-artifact")]
 mod packed_word_matrix;
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
@@ -90,7 +92,8 @@ pub use general::{
 #[doc(hidden)]
 pub use general::{
     ActivatedInput, ActivatedInputSource, ActivatedPlan, ActivatedTurnStep,
-    ResidentActivationPreflight, ResidentStructuralProbe, preflight_activation,
+    PreparedResidentActivation, ResidentActivationPreflight, ResidentStructuralProbe,
+    preflight_activation, prepare_resident_activation,
 };
 
 #[cfg(all(

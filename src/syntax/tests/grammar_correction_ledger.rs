@@ -144,9 +144,12 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
             "correction {:?} has an empty required field",
             fields[0]
         );
+        if fields[0] == "ADDRESS-001" {
+            assert_eq!(fields[2], "reverted");
+        }
         if matches!(
             fields[0],
-            "IMPORT-001" | "MATCH-001" | "COUNT-001" | "ADDRESS-001" | "TITLE-001" | "LIST-001"
+            "IMPORT-001" | "MATCH-001" | "COUNT-001" | "ADDRESS-002" | "TITLE-001" | "LIST-001"
         ) {
             assert_eq!(fields[2], "applied");
             applied.insert(fields[0]);
@@ -156,12 +159,14 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
         "IMPORT-001",
         "MATCH-001",
         "COUNT-001",
-        "ADDRESS-001",
+        "ADDRESS-002",
         "TITLE-001",
         "LIST-001",
     ]);
     assert_eq!(applied, expected);
-    assert_eq!(ids, expected);
+    let mut historical = expected;
+    historical.insert("ADDRESS-001");
+    assert_eq!(ids, historical);
 
     let specification = fs::read_to_string(root.join("docs/design/specification.mec"))
         .expect("read canonical specification");
@@ -174,6 +179,6 @@ fn grammar_correction_ledger_is_well_formed_and_applied_to_the_canonical_grammar
     assert!(has_count_choice_and_stage(&specification));
     assert_eq!(
         canonical_rule_body(&specification, "identifier").as_deref(),
-        Some("(alpha-token|emoji),*(alpha-token|digit-token|underscore|identifier-symbol|emoji)")
+        Some("(alpha-token|emoji),*(alpha-token|digit-token|identifier-symbol|emoji)")
     );
 }

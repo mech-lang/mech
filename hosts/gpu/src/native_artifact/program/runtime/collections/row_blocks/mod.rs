@@ -362,7 +362,11 @@ impl data::CollectedValues {
                         }
                         data::Element::OptionalU64(_) => return Err(invalid("optional row-block output is unsupported")),
                         data::Element::Index(x) => ValueDataDraft::Index(x),
+                        data::Element::U128(_) => return Err(invalid("wide row-block output is unsupported")),
                         data::Element::Text(x) => ValueDataDraft::String(x.to_owned()),
+                        data::Element::Aggregate { .. } => {
+                            return Err(invalid("aggregate row-block output is unsupported"));
+                        }
                     };
                     self.push(data)?;
                 }
@@ -382,6 +386,7 @@ impl data::CollectedValues {
                     Self::U16(values) => values.swap(start, next),
                     Self::U32(values) => values.swap(start, next),
                     Self::U64(values) => values.swap(start, next),
+                    Self::U128(values) => values.swap(start, next),
                     Self::Bool(values) => values.swap(start, next),
                     Self::I64(values) => values.swap(start, next),
                     Self::F64(values) => values.swap(start, next),

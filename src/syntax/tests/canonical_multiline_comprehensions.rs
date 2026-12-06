@@ -157,6 +157,8 @@ fn malformed_multiline_tails_retain_comprehension_diagnostics() {
 #[test]
 fn batch_and_stream_agree_across_multiline_selection_and_recovery_cuts() {
     for text in [
+        "values := [i | i <- 1u64..=3u64\ni > 1u64\n]\n",
+        "f(x<bool>) => (out<bool>) :=\n  out := x? | true => true | false => false.\noutside := true\n",
         "values := [\n  i\n  | i <- 0u64..3u64,\n    i > 0u64\n]\n",
         "pieces := [\r\n  s[i..=i]\r\n  | i ← 1u64..=3u64\r\n]\r\n",
         "values := [\n  1u64 2u64\n  3u64 4u64\n]\n",
@@ -207,7 +209,7 @@ fn sequence_length_suffix_owns_the_adjacent_delimited_operand_across_input_cuts(
     ] {
         let expected = clean(text);
         assert_eq!(
-            count(&expected.syntax(), SyntaxKind::LengthProjection),
+            count(&expected.syntax(), SyntaxKind::ReceiverMember),
             1,
             "{text:?}"
         );
@@ -218,4 +220,61 @@ fn sequence_length_suffix_owns_the_adjacent_delimited_operand_across_input_cuts(
             support::equivalent_to(&expected, text, &support::finish(&mut stream, 17));
         }
     }
+}
+
+#[test]
+fn receiver_members_do_not_bind_underscore_names() {
+    for text in [
+        "wrap_count := 1u64\n",
+        "wrap_count<u64> := 1u64\n",
+        "wrap_ := 1u64\n",
+        "calculate_count(x<u64>) => (out<u64>) := out := x.\n",
+    ] {
+        let parsed = parse(text);
+        assert!(!parsed.is_strictly_clean(), "{text:?} should report a syntax error");
+        validate_lossless(&parsed.root, &parsed.source).unwrap();
+        assert_eq!(reconstruct_source(&parsed.root, &parsed.source).unwrap(), text);
+        for cut in 0..=text.len() {
+            let mut stream = DocumentStream::new(DocumentId(0x4d554c54), ParseConfig::default());
+            support::append(&mut stream, &text[..cut], 17);
+            support::append(&mut stream, &text[cut..], 17);
+            support::equivalent_to(&parsed, text, &support::finish(&mut stream, 17));
+        }
+    }
+
+    let text = "wrap-count := values_sort-indices(:desc)[1u64]\nlength := counts_keys_length\n";
+    let parsed = clean(text);
+    assert_eq!(count(&parsed.syntax(), SyntaxKind::ReceiverMember), 3);
+    assert_eq!(count(&parsed.syntax(), SyntaxKind::BracketSubscript), 1);
+    for cut in 0..=text.len() {
+        let mut stream = DocumentStream::new(DocumentId(0x4d554c54), ParseConfig::default());
+        support::append(&mut stream, &text[..cut], 17);
+        support::append(&mut stream, &text[cut..], 17);
+        support::equivalent_to(&parsed, text, &support::finish(&mut stream, 17));
+    }
+}
+
+#[test]
+fn newlines_separate_generator_let_and_guard_clauses() {
+    let matrix = "trees := [(x, y) |\n  row := rows[y]\n  width := row_length\n  x <- 1..=(width + 1)\n  y <- 1..=(height + 1)\n  y <= height\n  x <= width, row[x] == \"#\"\n]\n";
+    let parsed = clean(matrix);
+    assert_eq!(count(&parsed.syntax(), SyntaxKind::MatrixComprehension), 1);
+    assert_eq!(
+        count(&parsed.syntax(), SyntaxKind::ComprehensionQualifier),
+        7
+    );
+    assert_eq!(count(&parsed.syntax(), SyntaxKind::Generator), 2);
+    let crlf = "values := {i |\r\n  i <- 1u64..=3u64\r\n  i > 1u64\r\n}\r\n";
+    let parsed = clean(crlf);
+    assert_eq!(count(&parsed.syntax(), SyntaxKind::SetComprehension), 1);
+    assert_eq!(
+        count(&parsed.syntax(), SyntaxKind::ComprehensionQualifier),
+        2
+    );
+}
+
+#[test]
+fn a_guard_on_the_same_line_still_needs_a_comma() {
+    let parsed = parse("values := [i | i <- 1u64..=3u64 i > 1u64]\n");
+    assert!(!parsed.is_strictly_clean());
 }

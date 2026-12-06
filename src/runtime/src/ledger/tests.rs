@@ -574,3 +574,27 @@ fn pool_fill_never_grows_a_segment_implicitly() {
     );
     assert_eq!(segment.capacity(), 4);
 }
+
+#[cfg(feature = "resident-external")]
+#[test]
+fn discarded_record_preserves_append_order_and_releases_capacity() {
+    let mut ledger = RetainedTurnLedger::<Vec<u8>>::new(1, 8).unwrap();
+    let small = RecordEstimate { records: 1, bytes: 4 };
+    let too_small = ledger.reserve(small).unwrap();
+    assert!(ledger.prepare_discard(too_small, 8).is_err());
+
+    let mut permit = ledger.reserve(small).unwrap();
+    permit.cover_captured_bytes(8).unwrap();
+    let prepared = ledger.prepare_discard(permit, 8).unwrap();
+    assert_eq!(prepared.retained_bytes(), 8);
+    assert!(ledger.reserve(small).is_err());
+
+    assert_eq!(ledger.append_discarded(prepared).get(), 2);
+    assert!(ledger.is_empty());
+    assert_eq!(ledger.retained_bytes(), 0);
+
+    let permit = ledger.reserve(small).unwrap();
+    let record = ledger.prepare_append(permit, vec![0u8; 4]).unwrap();
+    assert_eq!(ledger.append(record).get(), 3);
+    assert_eq!(ledger.pop_front().unwrap().1, vec![0u8; 4]);
+}

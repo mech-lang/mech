@@ -647,7 +647,7 @@ mod tests {
         u64,
         u64,
     ) -> u64;
-    const SOURCE: &str = "a := left<[f64]>\nx := rows<[f64]>\ny := columns<[f64]>\n[[((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j]) | i <- 1u64..=last_row<u64>]' | j <- 1u64..=last_column<u64>]\n";
+    const SOURCE: &str = "a := left<[f64]>\nx := rows<[f64]>\ny := columns<[f64]>\n[[((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j]) | i <- 1u64..=last-row<u64>]' | j <- 1u64..=last-column<u64>]\n";
     fn function(source: &str) -> Function {
         let parsed = parse_canonical_document(
             TextSnapshot::new(DocumentId(0x4146434b), Revision(1), source).unwrap(),

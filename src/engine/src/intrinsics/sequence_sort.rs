@@ -269,25 +269,35 @@ fn validate_values(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
 
 pub(crate) enum SortValues<'a> {
     Canonical(SequenceView<'a>),
+    #[cfg(feature = "resident-artifact")]
     Floats(&'a [f64]),
+    #[cfg(feature = "resident-artifact")]
     Text(&'a [String]),
 }
 impl SortValues<'_> {
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::Canonical(v) => v.len(),
+            #[cfg(feature = "resident-artifact")]
             Self::Floats(v) => v.len(),
+            #[cfg(feature = "resident-artifact")]
             Self::Text(v) => v.len(),
         }
     }
     pub(crate) fn width(&self) -> MResult<usize> {
         match self {
             Self::Canonical(v) => table::column_width(*v),
+            #[cfg(feature = "resident-artifact")]
             Self::Floats(_) => Ok(1),
+            #[cfg(feature = "resident-artifact")]
             Self::Text(v) => Ok(v.iter().map(String::len).max().unwrap_or(0).max(1)),
         }
     }
     pub(crate) fn sort(&self, positions: &mut [u64], direction: Direction) {
+        if let Self::Canonical(SequenceView::U64(values) | SequenceView::Index(values)) = self {
+            sort_unsigned_values(positions, values, direction);
+            return;
+        }
         for (i, p) in positions.iter_mut().enumerate() {
             *p = i as u64 + 1;
         }
@@ -295,13 +305,101 @@ impl SortValues<'_> {
             let (i, j) = ((a - 1) as usize, (b - 1) as usize);
             let ordering = match self {
                 Self::Canonical(v) => table::compare(*v, i, j),
+                #[cfg(feature = "resident-artifact")]
                 Self::Floats(v) => table::float_order(v[i], v[j]),
+                #[cfg(feature = "resident-artifact")]
                 Self::Text(v) => v[i].cmp(&v[j]),
             };
             direction.apply(ordering).then_with(|| a.cmp(&b))
         });
     }
 }
+/// Reuse the output words for the key and original ordinal whenever the
+/// live key span fits. Its low bits make duplicate keys stable in both orders.
+fn sort_unsigned_values(positions: &mut [u64], values: &[u64], direction: Direction) {
+    debug_assert_eq!(positions.len(), values.len());
+    if positions.len() <= 1 {
+        positions.fill(1);
+        return;
+    }
+    if positions.len() >= 128 {
+        let (min, max) = values.iter().fold((u64::MAX, 0), |(min, max), &key| {
+            (min.min(key), max.max(key))
+        });
+        let ordinal_bits = u64::BITS - ((positions.len() - 1) as u64).leading_zeros();
+        let span = max - min;
+        if ordinal_bits < u64::BITS && span <= (u64::MAX >> ordinal_bits) {
+            let ordinal_mask = (1u64 << ordinal_bits) - 1;
+            if span == 0 {
+                for (ordinal, word) in positions.iter_mut().enumerate() {
+                    *word = ordinal as u64 + 1;
+                }
+                return;
+            }
+            for (ordinal, (word, &key)) in positions.iter_mut().zip(values).enumerate() {
+                let key = match direction {
+                    Direction::Ascending => key - min,
+                    Direction::Descending => max - key,
+                };
+                *word = (key << ordinal_bits) | ordinal as u64;
+            }
+            let upper = (span << ordinal_bits) | ordinal_mask;
+            radix_sort_words(positions, 1 << (u64::BITS - 1 - upper.leading_zeros()));
+            for word in positions {
+                *word = (*word & ordinal_mask) + 1;
+            }
+            return;
+        }
+    }
+
+    for (ordinal, word) in positions.iter_mut().enumerate() {
+        *word = ordinal as u64;
+    }
+    heap_sort(positions, |a, b| {
+        direction
+            .apply(values[a as usize].cmp(&values[b as usize]))
+            .then_with(|| a.cmp(&b))
+    });
+    for word in positions {
+        *word += 1;
+    }
+}
+
+/// A binary radix partition uses no buffer beside the output. Recur on the
+/// shorter side to bound stack depth. Each of at most 64 bit levels checks
+/// each word at most twice and swaps at most half of them. With a minimum
+/// width of 128 the existing sorting_work bound covers those visits, the
+/// small heaps, and the scans to pack and decode the result.
+fn radix_sort_words(mut words: &mut [u64], mut bit: u64) {
+    while words.len() > 16 {
+        if bit == 0 {
+            return;
+        }
+        let mut lower = 0;
+        let mut upper = words.len();
+        loop {
+            while lower < upper && words[lower] & bit == 0 {
+                lower += 1;
+            }
+            while lower < upper && words[upper - 1] & bit != 0 {
+                upper -= 1;
+            }
+            if lower == upper {
+                break;
+            }
+            words.swap(lower, upper - 1);
+            lower += 1;
+            upper -= 1;
+        }
+        bit >>= 1;
+        let (low, high) = words.split_at_mut(lower);
+        let (shorter, longer) = if low.len() <= high.len() { (low, high) } else { (high, low) };
+        radix_sort_words(shorter, bit);
+        words = longer;
+    }
+    heap_sort(words, |a, b| a.cmp(&b));
+}
+
 pub(crate) fn enum_direction(value: &Value) -> MResult<Direction> {
     let ValueData::Enum(order) = value.data() else {
         return Err(invalid("expected :asc or :desc"));
@@ -800,9 +898,8 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
         ),
         (TABLE_NAME, "table", vec![contract_for(2).clone()]),
     ] {
-        let operation = builder.insert_canonical_specializer_with_contracts(
+        let operation = builder.insert_maintained_specializer_with_contracts(
             name,
-            mech_core::maintained_source_type_declaration(name)?,
             contracts,
             std::sync::Arc::new(SourceOperation(name)),
         )?;
@@ -812,6 +909,13 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
             module: Some(module.into()),
             item: Some("sort-indices".into()),
             exposure: FunctionExposure::ModuleOnly,
+        })?;
+        builder.insert_export(FunctionExport {
+            operation,
+            canonical_name: name.into(),
+            module: None,
+            item: None,
+            exposure: FunctionExposure::Prelude,
         })?;
     }
     Ok(())
@@ -849,6 +953,41 @@ mod ordering_tests {
                     indices(&primary, keys, Direction::Descending, direction),
                     expected
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn unsigned_value_sort_preserves_stable_positions_in_both_orders() {
+        for length in [0, 1, 16, 127, 128, 129, 2_049] {
+            let repeated = (0..length)
+                .map(|index| u64::MAX - ((index * 97) % 19) as u64)
+                .collect::<Vec<_>>();
+            let full_width = (0..length)
+                .map(|index| match index % 5 {
+                    0 => 0,
+                    1 => u64::MAX,
+                    2 => 9_007_199_254_740_993,
+                    3 => 9_007_199_254_740_992,
+                    _ => 0,
+                })
+                .collect::<Vec<_>>();
+            let constant = vec![42; length];
+            let scattered = (0..length)
+                .map(|index| ((index * 215_167) as u64) & 0xffff)
+                .collect::<Vec<_>>();
+            for values in [&repeated, &full_width, &constant, &scattered] {
+                for direction in [Direction::Ascending, Direction::Descending] {
+                    let mut expected = (1..=length as u64).collect::<Vec<_>>();
+                    expected.sort_by(|a, b| {
+                        direction.apply(values[(*a - 1) as usize].cmp(&values[(*b - 1) as usize]))
+                    });
+                    for view in [SequenceView::U64(values), SequenceView::Index(values)] {
+                        let mut result = vec![0; length];
+                        SortValues::Canonical(view).sort(&mut result, direction);
+                        assert_eq!(result, expected, "{direction:?} over {length} keys");
+                    }
+                }
             }
         }
     }

@@ -13,6 +13,7 @@ mod packed_snapshot_output_tests;
 #[cfg(all(feature = "native-artifact", feature = "sequence_buffers"))]
 pub(in crate::resident) use packed_indexed_assign::canonical_index as canonical_matrix_index;
 mod promoted_assignment;
+pub(in crate::resident) mod scalar_sum;
 mod selected_string_footprint;
 #[cfg(all(feature = "native-artifact", feature = "pure_text"))]
 pub(in crate::resident) mod selected_string_matrix;
@@ -1025,6 +1026,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     {
         linkage_factories::NUMERIC_STATS_SUM_COLUMN.install(builder)?;
         linkage_factories::NUMERIC_STATS_SUM_ROW.install(builder)?;
+        linkage_factories::NUMERIC_STATS_SUM.install(builder)?;
     }
 
     linkage_factories::NUMERIC_EKF_TRIGONOMETRIC_STATE.install(builder)?;
@@ -19736,34 +19738,13 @@ impl CanonicalRational {
     }
 
     fn combine(self, right: Self, subtract: bool) -> Result<Self, ResidentKernelError> {
-        let divisor = rational_gcd(u128::from(self.denominator), u128::from(right.denominator));
-        let left_scale = u128::from(right.denominator) / divisor;
-        let right_scale = u128::from(self.denominator) / divisor;
-        let denominator = u128::from(self.denominator)
-            .checked_mul(left_scale)
-            .ok_or(ResidentKernelError::Arithmetic)?;
-        let (left_negative, left_magnitude) = self.sign_magnitude();
-        let (mut right_negative, right_magnitude) = right.sign_magnitude();
-        right_negative ^= subtract;
-        let left_magnitude = left_magnitude
-            .checked_mul(left_scale)
-            .ok_or(ResidentKernelError::Arithmetic)?;
-        let right_magnitude = right_magnitude
-            .checked_mul(right_scale)
-            .ok_or(ResidentKernelError::Arithmetic)?;
-        let (negative, magnitude) = if left_negative == right_negative {
-            (
-                left_negative,
-                left_magnitude
-                    .checked_add(right_magnitude)
-                    .ok_or(ResidentKernelError::Arithmetic)?,
-            )
-        } else if left_magnitude >= right_magnitude {
-            (left_negative, left_magnitude - right_magnitude)
-        } else {
-            (right_negative, right_magnitude - left_magnitude)
-        };
-        Self::from_sign_magnitude(negative, magnitude, denominator)
+        let (numerator, denominator) = mech_core::snapshot::checked_rational_combine(
+            (self.numerator, self.denominator),
+            (right.numerator, right.denominator),
+            subtract,
+        )
+        .ok_or(ResidentKernelError::Arithmetic)?;
+        Ok(Self { numerator, denominator })
     }
 
     fn checked_add(self, right: Self) -> Result<Self, ResidentKernelError> {
@@ -22542,7 +22523,7 @@ mod tests {
                 .insert((node, PortDirection::Output, 0), prior);
             facts.published_footprints.insert((node, 0), prior);
             let turn =
-                crate::memory_planner::plan_current_resident_turn(&program, node, &facts).unwrap();
+                crate::memory_planner::plan_current_resident_turn(&program, node, facts).unwrap();
             assert!(turn.call.is_some());
             assert!(
                 turn.budget_violations.is_empty(),

@@ -3,6 +3,82 @@
 use mech_core::snapshot::SequenceView;
 use mech_core::{Value, ValueData};
 
+/// A private row of one-based positions selected by a canonical String set.
+/// Each probe is a complete single-byte grapheme. The fixed-width mask
+/// preserves probe order, including repeated probes, without owning strings.
+pub struct AsciiMembershipPositions<'a> {
+    keys: &'a [mech_core::snapshot::CanonicalKeyValue],
+    probes: &'a [u8],
+    start: u64,
+    include_last: bool,
+}
+
+impl<'a> AsciiMembershipPositions<'a> {
+    pub fn supports_probes(probes: &str) -> bool {
+        probes.len() <= u64::BITS as usize
+            && crate::intrinsics::text_graphemes::is_ascii_without_crlf(probes)
+    }
+
+    pub fn new(
+        probes: &'a str,
+        set: &'a Value,
+        start: u64,
+        count: u64,
+        include_last: bool,
+    ) -> Option<Self> {
+        let ValueData::Set(set) = set.data() else {
+            return None;
+        };
+        if count == 0 || !Self::supports_probes(probes) {
+            return None;
+        }
+        let offset = usize::try_from(start.checked_sub(1)?).ok()?;
+        let end = offset.checked_add(usize::try_from(count).ok()?)?;
+        Some(Self {
+            keys: set.elements(),
+            probes: probes.as_bytes().get(offset..end)?,
+            start,
+            include_last,
+        })
+    }
+
+    pub fn comparison_work(&self) -> u64 {
+        // A lookup follows one binary-search path and compares at most one
+        // byte per key. The probe is ASCII even when the key is Unicode.
+        let depth = usize::BITS - self.keys.len().leading_zeros();
+        (self.probes.len() as u64) * u64::from(depth) * 16
+    }
+
+    pub fn compute_work(&self) -> u64 {
+        self.comparison_work() + 128 + (self.probes.len() as u64) * 16
+    }
+
+    pub fn mask(&self) -> Option<u64> {
+        let mut mask = 0;
+        for (i, probe) in self.probes.iter().enumerate() {
+            if super::set::contains_canonical_string(self.keys, core::slice::from_ref(probe))? {
+                mask |= 1u64 << i;
+            }
+        }
+        if self.include_last {
+            mask |= 1u64 << (self.probes.len() - 1);
+        }
+        Some(mask)
+    }
+
+    pub fn positions(&self, mut mask: u64) -> impl Iterator<Item = u64> {
+        let start = self.start;
+        core::iter::from_fn(move || {
+            if mask == 0 {
+                return None;
+            }
+            let next = mask.trailing_zeros();
+            mask &= mask - 1;
+            Some(start + u64::from(next))
+        })
+    }
+}
+
 /// Only an unrestricted row may have its filtered intermediate elided.
 /// Bounded dimensions can reject an otherwise valid count at finalization.
 pub fn unrestricted_row(schema: &mech_core::Schema, kind: CountKeyKind) -> bool {
@@ -268,6 +344,209 @@ impl<'a> OptionalU64s<'a> {
     }
 }
 
+/// A proved one-byte lookup from a canonical String-to-U64 map.
+pub struct AsciiWordProjection<'a> {
+    bytes: &'a [u8],
+    table: [u64; 128],
+}
+
+impl<'a> AsciiWordProjection<'a> {
+    pub const WORKSPACE_BYTES: u64 = core::mem::size_of::<Self>() as u64 + 128;
+
+    /// Whole scans, key comparisons and the table's fixed setup. Callers
+    /// admit this bound before examining the representation.
+    pub fn work(bytes: usize) -> Option<u64> {
+        u64::try_from(bytes).ok()?.checked_mul(8)?.checked_add(1024)
+    }
+
+    pub fn new(map: &Value, text: &'a str) -> Option<Self> {
+        let ValueData::Map(map) = map.data() else {
+            return None;
+        };
+        if map.entries().len() > 128
+            || !crate::intrinsics::text_graphemes::is_ascii_without_crlf(text)
+        {
+            return None;
+        }
+        let mut table = [0; 128];
+        let mut present = [false; 128];
+        for entry in map.entries() {
+            let (ValueData::String(key), ValueData::U64(word)) =
+                (entry.key().data(), entry.value())
+            else {
+                return None;
+            };
+            let &[byte] = key.as_bytes() else {
+                return None;
+            };
+            let slot = present.get_mut(usize::from(byte))?;
+            *slot = true;
+            table[usize::from(byte)] = *word;
+        }
+        let bytes = text.as_bytes();
+        if bytes.iter().any(|&byte| !present[usize::from(byte)]) {
+            return None;
+        }
+        Some(Self { bytes, table })
+    }
+
+    pub fn words(&self) -> impl ExactSizeIterator<Item = u64> + '_ {
+        self.bytes.iter().map(|&byte| self.table[usize::from(byte)])
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum WordComparison {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl WordComparison {
+    pub fn from_scalar(op: crate::native_scalar::NativeScalarOp, reversed: bool) -> Option<Self> {
+        use crate::native_scalar::NativeScalarOp::*;
+        Some(match (op, reversed) {
+            (U64Eq, _) => Self::Eq,
+            (U64Ne, _) => Self::Ne,
+            (U64Lt, false) | (U64Gt, true) => Self::Lt,
+            (U64Le, false) | (U64Ge, true) => Self::Le,
+            (U64Gt, false) | (U64Lt, true) => Self::Gt,
+            (U64Ge, false) | (U64Le, true) => Self::Ge,
+            _ => return None,
+        })
+    }
+
+    pub(super) fn test(self, current: u64, previous: u64) -> bool {
+        match self {
+            Self::Eq => current == previous,
+            Self::Ne => current != previous,
+            Self::Lt => current < previous,
+            Self::Le => current <= previous,
+            Self::Gt => current > previous,
+            Self::Ge => current >= previous,
+        }
+    }
+}
+
+pub(super) fn packed_word_vector(value: &Value) -> Option<&[u64]> {
+    let schemas = value.schemas()?;
+    let schema = value.validate_against(&schemas).ok()?;
+    let (rows, columns) =
+        super::numeric::snapshot_matrix_dimensions(value, schema.body()).ok()?;
+    if rows != 1 && columns != 1 {
+        return None;
+    }
+    let ValueData::Matrix(matrix) = value.data() else {
+        return None;
+    };
+    match matrix.elements() {
+        SequenceView::U64(words) => Some(words),
+        _ => None,
+    }
+}
+
+pub(super) struct IndexedWordSelection<'a> {
+    words: &'a [u64],
+    first: u64,
+    comparison: WordComparison,
+    against: u64,
+}
+
+impl<'a> IndexedWordSelection<'a> {
+    pub(super) fn new(
+        source: &'a Value,
+        first: u64,
+        count: u64,
+        comparison: WordComparison,
+        against: u64,
+    ) -> Option<Self> {
+        let from = first.checked_sub(1)?;
+        let to = from.checked_add(count)?;
+        if to > mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX {
+            return None;
+        }
+        let words = packed_word_vector(source)?
+            .get(usize::try_from(from).ok()?..usize::try_from(to).ok()?)?;
+        Some(Self {
+            words,
+            first,
+            comparison,
+            against,
+        })
+    }
+
+    /// Prepay counting the result and filling its exact admitted capacity.
+    pub(super) fn work(&self) -> Option<u64> {
+        u64::try_from(self.words.len()).ok()?.checked_mul(8)?.checked_add(64)
+    }
+
+    pub(super) fn matching(&self, yield_index: bool) -> impl Iterator<Item = u64> + '_ {
+        self.words.iter().enumerate().filter_map(move |(ordinal, &word)| {
+            self.comparison.test(word, self.against).then_some(if yield_index {
+                self.first + ordinal as u64
+            } else {
+                word
+            })
+        })
+    }
+}
+
+/// The exact ordinals of a packed U64 row or column that survive a proved
+/// `i > 1` guard and a comparison of elements at `i` and `i - 1`.
+pub struct AdjacentWordPositions<'a> {
+    words: &'a [u64],
+    first: u64,
+    comparison: WordComparison,
+}
+
+impl<'a> AdjacentWordPositions<'a> {
+    pub fn new(
+        keys: &'a Value,
+        start: u64,
+        count: u64,
+        comparison: WordComparison,
+    ) -> Option<Self> {
+        let words = packed_word_vector(keys)?;
+        let last = start.checked_add(count.checked_sub(1)?)?;
+        let first = start.max(2);
+        let words = if first > last {
+            &[]
+        } else {
+            if last > mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX {
+                return None;
+            }
+            words.get(usize::try_from(first - 2).ok()?..usize::try_from(last).ok()?)?
+        };
+        Some(Self {
+            words,
+            first,
+            comparison,
+        })
+    }
+
+    /// Fund both traversals before counting or filling the packed result.
+    pub fn work(&self) -> Option<u64> {
+        u64::try_from(self.words.len())
+            .ok()?
+            .checked_mul(8)?
+            .checked_add(64)
+    }
+
+    pub fn matching(&self) -> impl Iterator<Item = u64> + '_ {
+        self.words
+            .windows(2)
+            .enumerate()
+            .filter_map(move |(offset, pair)| {
+                self.comparison
+                    .test(pair[1], pair[0])
+                    .then_some(self.first + offset as u64)
+            })
+    }
+}
+
 pub fn strings(value: &Value) -> Option<&[Box<str>]> {
     match value.data() {
         ValueData::Matrix(matrix) => match matrix.elements() {
@@ -458,6 +737,19 @@ mod tests {
                     .unwrap()
             );
         }
+    }
+
+    #[test]
+    fn indexed_word_selection_retains_position_order_and_repeated_values() {
+        let words = [7, 3, 7, 10, 7, 3];
+        let selected = IndexedWordSelection {
+            words: &words[1..5],
+            first: 2,
+            comparison: WordComparison::Ne,
+            against: 10,
+        };
+        assert_eq!(selected.matching(true).collect::<Vec<_>>(), [2, 3, 5]);
+        assert_eq!(selected.matching(false).collect::<Vec<_>>(), [3, 7, 7]);
     }
 
     #[test]

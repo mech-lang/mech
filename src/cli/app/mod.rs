@@ -23,6 +23,13 @@ const ROOT_LOGO: &str = "Mech";
     any(feature = "build", feature = "bundle_web", feature = "formatter")
 ))]
 const FILESYSTEM_CAPABILITY_FLAGS_UNSUPPORTED: &str = "filesystem capability flags are only supported by `mech run`, bare run inputs, and `mech serve`";
+#[cfg(all(
+    feature = "run",
+    not(feature = "serve"),
+    any(feature = "build", feature = "bundle_web", feature = "formatter")
+))]
+const FILESYSTEM_CAPABILITY_FLAGS_UNSUPPORTED: &str =
+    "filesystem capability flags are only supported by `mech run` and bare run inputs";
 
 #[cfg(feature = "run")]
 pub(crate) fn terminate_process(code: i32) -> ! {
@@ -113,7 +120,10 @@ pub(crate) fn build_cli() -> Command {
     let cli_command = capabilities::add_filesystem_capability_args(cli_command);
     #[cfg(any(feature = "build", feature = "serve", feature = "run"))]
     let cli_command = config::add_config_args(cli_command);
-    #[cfg(all(feature = "bundle_web", not(feature = "serve")))]
+    #[cfg(all(
+        feature = "bundle_web",
+        not(any(feature = "build", feature = "serve", feature = "run"))
+    ))]
     let cli_command = crate::cli::commands::bundle_web::add_config_args(cli_command);
 
     cli_command
@@ -203,8 +213,19 @@ pub(crate) fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
         let config_matches = cli_matches
             .subcommand_matches("run")
             .unwrap_or(&cli_matches);
-        let options = crate::cli::run_options::prepare_run_options(args, config_matches)?;
-        let plan = crate::cli::runtime_plan::build_run_execution_plan(options)?;
+        let plan = std::thread::scope(|scope| {
+            // Catalog construction and CLI configuration use independent inputs.
+            let catalog = std::thread::Builder::new()
+                .spawn_scoped(scope, mech_stdlib::execution_source_catalog);
+            let plan = crate::cli::run_options::prepare_run_options(args, config_matches)
+                .and_then(crate::cli::runtime_plan::build_run_execution_plan);
+            if let Ok(catalog) = catalog {
+                let _ = catalog
+                    .join()
+                    .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
+            }
+            plan
+        })?;
         let outcome = crate::cli::commands::run::run(plan)?;
         if !matches!(outcome, CliOutcome::Success) {
             return Ok(outcome);
@@ -221,7 +242,7 @@ fn is_repl_invocation(cli_matches: &ArgMatches) -> bool {
 }
 
 #[cfg(all(
-    feature = "serve",
+    any(feature = "serve", feature = "run"),
     any(feature = "build", feature = "bundle_web", feature = "formatter")
 ))]
 fn reject_filesystem_capability_args(matches: &ArgMatches) -> MResult<()> {
@@ -237,7 +258,7 @@ fn reject_filesystem_capability_args(matches: &ArgMatches) -> MResult<()> {
 }
 
 #[cfg(all(
-    not(feature = "serve"),
+    not(any(feature = "serve", feature = "run")),
     any(feature = "build", feature = "bundle_web", feature = "formatter")
 ))]
 fn reject_filesystem_capability_args(_matches: &ArgMatches) -> MResult<()> {

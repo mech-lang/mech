@@ -8,13 +8,14 @@ use mech_engine::native_artifact::NativeScalarKind;
 
 // Collected scalars stay in their exact storage width, without an intermediate
 // draft array or per-element repacking. Canonical unsigned storage retains the
-// vector's spare capacity. Bool/I64/F64 use the existing boxed-slice constructors;
+// vector's spare capacity for U8 through U64. Bool, I64, F64, and U128 use boxed slices;
 // their possible shrinking copy is admitted before finalization.
 pub(super) enum CollectedValues {
     U8(Vec<u8>),
     U16(Vec<u16>),
     U32(Vec<u32>),
     U64(Vec<u64>),
+    U128(Vec<u128>),
     Bool(Vec<bool>),
     I64(Vec<i64>),
     F64(Vec<F64Bits>),
@@ -34,7 +35,8 @@ impl CollectedValues {
             Self::U16(v) => v.as_mut_ptr() as u64,
             Self::U32(v) => v.as_mut_ptr() as u64,
             Self::U64(v) => v.as_mut_ptr() as u64,
-            Self::Bool(_)
+            Self::U128(_)
+            | Self::Bool(_)
             | Self::I64(_)
             | Self::F64(_)
             | Self::ProjectedStrings(_)
@@ -67,7 +69,8 @@ impl CollectedValues {
                 Self::U16(v) => finish(v, count),
                 Self::U32(v) => finish(v, count),
                 Self::U64(v) => finish(v, count),
-                Self::Bool(_)
+                Self::U128(_)
+                | Self::Bool(_)
                 | Self::I64(_)
                 | Self::F64(_)
                 | Self::ProjectedStrings(_)
@@ -78,11 +81,15 @@ impl CollectedValues {
     pub(super) fn new(body: &mech_core::SchemaBody) -> Self {
         use mech_core::{FloatWidth, IntegerWidth as W, SchemaBody as B};
         match body {
+            B::Set { element, .. } if element.as_ref() == &B::UnsignedInteger(W::W64) => {
+                Self::U64(Vec::new())
+            }
             B::Matrix { element, .. } => match element.as_ref() {
                 B::UnsignedInteger(W::W8) => Self::U8(Vec::new()),
                 B::UnsignedInteger(W::W16) => Self::U16(Vec::new()),
                 B::UnsignedInteger(W::W32) => Self::U32(Vec::new()),
                 B::UnsignedInteger(W::W64) => Self::U64(Vec::new()),
+                B::UnsignedInteger(W::W128) => Self::U128(Vec::new()),
                 B::Bool => Self::Bool(Vec::new()),
                 B::SignedInteger(W::W64) => Self::I64(Vec::new()),
                 B::FloatingPoint(FloatWidth::W64) => Self::F64(Vec::new()),
@@ -97,6 +104,7 @@ impl CollectedValues {
             Self::U16(_) => Some(2),
             Self::U32(_) => Some(4),
             Self::U64(_) | Self::I64(_) | Self::F64(_) => Some(8),
+            Self::U128(_) => Some(16),
             Self::ProjectedStrings(_) | Self::Draft(_) => None,
         }
     }
@@ -106,6 +114,7 @@ impl CollectedValues {
             Self::U16(v) => v.len(),
             Self::U32(v) => v.len(),
             Self::U64(v) => v.len(),
+            Self::U128(v) => v.len(),
             Self::Bool(v) => v.len(),
             Self::I64(v) => v.len(),
             Self::F64(v) => v.len(),
@@ -119,6 +128,7 @@ impl CollectedValues {
             Self::U16(v) => v.capacity(),
             Self::U32(v) => v.capacity(),
             Self::U64(v) => v.capacity(),
+            Self::U128(v) => v.capacity(),
             Self::Bool(v) => v.capacity(),
             Self::I64(v) => v.capacity(),
             Self::F64(v) => v.capacity(),
@@ -164,7 +174,9 @@ impl CollectedValues {
                 self.backing_bytes(capacity, payload)?
             }
             // Canonical boxed slices retain only initialized elements.
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) => super::mul(count, self.element_bytes())?,
+            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::U128(_) => {
+                super::mul(count, self.element_bytes())?
+            }
             Self::Draft(_) => payload,
         };
         let metadata = if self.packed_width().is_some() {
@@ -184,10 +196,11 @@ impl CollectedValues {
             | Self::U32(_)
             | Self::U64(_)
             | Self::ProjectedStrings(_) => 0,
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) if self.capacity() == self.len() => 0,
+            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::U128(_)
+                if self.capacity() == self.len() => 0,
             // Vec::into_boxed_slice may move a bank with spare capacity. Fund
             // that complete copy even if this allocator can shrink in place.
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::Draft(_) => payload,
+            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::U128(_) | Self::Draft(_) => payload,
         }
     }
     pub(super) fn retained_nodes(&self) -> Result<u64, Error> {
@@ -206,7 +219,8 @@ impl CollectedValues {
             Self::U16(v) => v.as_mut_ptr() as u64,
             Self::U32(v) => v.as_mut_ptr() as u64,
             Self::U64(v) => v.as_mut_ptr() as u64,
-            Self::Bool(_)
+            Self::U128(_)
+            | Self::Bool(_)
             | Self::I64(_)
             | Self::F64(_)
             | Self::ProjectedStrings(_)
@@ -254,7 +268,7 @@ impl CollectedValues {
                 Self::Bool(v) => v.set_len(count),
                 Self::I64(v) => v.set_len(count),
                 Self::F64(v) => v.set_len(count),
-                Self::ProjectedStrings(_) | Self::Draft(_) => {
+                Self::U128(_) | Self::ProjectedStrings(_) | Self::Draft(_) => {
                     unreachable!("exact scalar kind checked")
                 }
             }
@@ -277,7 +291,8 @@ impl CollectedValues {
             Self::U16(v) => unsafe { v.set_len(count) },
             Self::U32(v) => unsafe { v.set_len(count) },
             Self::U64(v) => unsafe { v.set_len(count) },
-            Self::Bool(_)
+            Self::U128(_)
+            | Self::Bool(_)
             | Self::I64(_)
             | Self::F64(_)
             | Self::ProjectedStrings(_)
@@ -351,6 +366,7 @@ impl CollectedValues {
             Self::U16(v) => grow(v, capacity),
             Self::U32(v) => grow(v, capacity),
             Self::U64(v) => grow(v, capacity),
+            Self::U128(v) => grow(v, capacity),
             Self::Bool(v) => grow(v, capacity),
             Self::I64(v) => grow(v, capacity),
             Self::F64(v) => grow(v, capacity),
@@ -368,6 +384,7 @@ impl CollectedValues {
             (Self::U16(v), D::U16(x)) => v.push(x),
             (Self::U32(v), D::U32(x)) => v.push(x),
             (Self::U64(v), D::U64(x)) => v.push(x),
+            (Self::U128(v), D::U128(x)) => v.push(x),
             (Self::Bool(v), D::Bool(x)) => v.push(x),
             (Self::I64(v), D::I64(x)) => v.push(x),
             (Self::F64(v), D::F64(x)) => v.push(x),
@@ -407,6 +424,7 @@ impl CollectedValues {
                 UnsignedMatrixBuffer::U64(v),
                 schemas,
             ),
+            Self::U128(v) => Value::from_u128_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::Bool(v) => Value::from_bool_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::I64(v) => Value::from_i64_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::F64(v) => Value::from_f64_matrix(schema, shape, v.into_boxed_slice(), schemas),
@@ -435,16 +453,55 @@ pub(super) fn output_nodes(schema: &mech_core::SchemaBody, count: u64) -> Result
     let mech_core::SchemaBody::Matrix { element, .. } = schema else {
         return Err(invalid("collected output is not a matrix"));
     };
-    mech_core::snapshot::prospective_packed_matrix_node_count(element, count)
-        .ok_or_else(|| invalid("collected node footprint is not a supported packed matrix"))
+    if let Some(nodes) = mech_core::snapshot::prospective_packed_matrix_node_count(element, count) {
+        return Ok(nodes);
+    }
+    fn entry_nodes(body: &mech_core::SchemaBody) -> Result<u64, Error> {
+        use mech_core::SchemaBody as B;
+        match body {
+            B::Tuple(fields) => fields
+                .iter()
+                .try_fold(1, |nodes, field| super::add(nodes, entry_nodes(field)?)),
+            B::Enum { variants, .. } => {
+                // Every entry owns its tag and at most one variant's payload.
+                let payload_nodes = variants
+                    .iter()
+                    .filter_map(|variant| variant.payload.as_ref())
+                    .try_fold(0, |max, payload| Ok::<_, Error>(max.max(entry_nodes(payload)?)))?;
+                super::add(1, payload_nodes)
+            }
+            _ => Ok(1),
+        }
+    }
+    if !matches!(
+        element.as_ref(),
+        mech_core::SchemaBody::Tuple(_) | mech_core::SchemaBody::Enum { .. }
+    ) {
+        return Err(invalid("collected node footprint is not a supported matrix"));
+    }
+    super::add(3, super::mul(count, entry_nodes(element)?)?)
+}
+
+pub(super) fn aggregate_footprint(
+    schema: &mech_core::SchemaBody,
+    data: &ValueData,
+) -> Result<(u64, u64), Error> {
+    let footprint = mech_core::snapshot::canonical_data_retained_footprint(schema, data)
+        .map_err(|_| invalid("collected aggregate footprint overflow"))?;
+    // Fund the transient draft and its owned payload as well as the canonical
+    // element before materializing a selected field or variant.
+    let draft = super::mul(footprint.node_count, core::mem::size_of::<mech_core::ValueDataDraft>() as u64)?;
+    Ok((super::add(footprint.retained_bytes, draft)?, footprint.node_count.max(1)))
 }
 
 pub(in crate::native_artifact::program::runtime::collections) enum Element<'a> {
     Scalar(NativeScalarKind, u64),
     // Index keeps its canonical identity; it is not U64 arithmetic transport.
     Index(u64),
+    U128(u128),
     OptionalU64(Option<u64>),
     Text(&'a str),
+    Aggregate { data: &'a ValueData, bytes: u64 },
 }
 impl Element<'_> {
     pub(in crate::native_artifact::program::runtime::collections) fn bytes(&self) -> u64 {
@@ -454,10 +511,12 @@ impl Element<'_> {
             Self::Scalar(NativeScalarKind::U32, _) => 4,
             Self::Scalar(_, _) => 8,
             Self::Index(_) => 8,
+            Self::U128(_) => 16,
             Self::OptionalU64(n) => if n.is_some() {
                 core::mem::size_of::<ValueData>() as u64 + 8
             } else { 1 },
             Self::Text(text) => text.len() as u64,
+            Self::Aggregate { bytes, .. } => *bytes,
         }
     }
 }
@@ -480,6 +539,7 @@ fn scalar(value: &ValueData) -> Result<Element<'_>, Error> {
         ValueData::U16(value) => Element::Scalar(NativeScalarKind::U16, u64::from(*value)),
         ValueData::U32(value) => Element::Scalar(NativeScalarKind::U32, u64::from(*value)),
         ValueData::U64(value) => Element::Scalar(NativeScalarKind::U64, *value),
+        ValueData::U128(value) => Element::U128(*value),
         ValueData::I64(value) => Element::Scalar(NativeScalarKind::I64, *value as u64),
         ValueData::F64(value) => Element::Scalar(NativeScalarKind::F64, value.bits()),
         ValueData::String(value) => Element::Text(value),
@@ -491,6 +551,25 @@ fn scalar(value: &ValueData) -> Result<Element<'_>, Error> {
         _ => return Err(invalid("unsupported native generator element")),
     })
 }
+fn matrix_or_set_element<'a>(value: &Value, data: &'a ValueData) -> Result<Element<'a>, Error> {
+    if !matches!(data, ValueData::Tuple(_) | ValueData::Enum(_)) {
+        return scalar(data);
+    }
+    let owner = value
+        .schemas()
+        .ok_or_else(|| invalid("aggregate generator source schema"))?;
+    let schema = owner
+        .get(value.schema())
+        .ok_or_else(|| invalid("aggregate generator source schema"))?;
+    let element = match schema.body() {
+        mech_core::SchemaBody::Matrix { element, .. }
+        | mech_core::SchemaBody::Set { element, .. } => element,
+        _ => return Err(invalid("aggregate generator source must be a collection")),
+    };
+    let (bytes, _) = aggregate_footprint(element, data)?;
+    Ok(Element::Aggregate { data, bytes })
+}
+
 pub(in crate::native_artifact::program::runtime::collections) fn element(
     value: &Value,
     ordinal: u64,
@@ -543,6 +622,11 @@ pub(in crate::native_artifact::program::runtime::collections) fn element(
                     .get(index)
                     .ok_or_else(|| invalid("generator index"))?,
             ),
+            SequenceView::U128(values) => Element::U128(
+                *values
+                    .get(index)
+                    .ok_or_else(|| invalid("generator index"))?,
+            ),
             SequenceView::I64(values) => Element::Scalar(
                 NativeScalarKind::I64,
                 *values
@@ -566,14 +650,16 @@ pub(in crate::native_artifact::program::runtime::collections) fn element(
                     .get(index)
                     .ok_or_else(|| invalid("generator index"))?,
             ),
-            SequenceView::Values(values) => scalar(
+            SequenceView::Values(values) => matrix_or_set_element(
+                value,
                 values
                     .get(index)
                     .ok_or_else(|| invalid("generator index"))?,
             )?,
             _ => return Err(invalid("native generator storage kind differs")),
         },
-        ValueData::Set(set) => scalar(
+        ValueData::Set(set) => matrix_or_set_element(
+            value,
             set.elements()
                 .get(index)
                 .ok_or_else(|| invalid("generator index"))?

@@ -1,6 +1,8 @@
 //! Canonical managed-program owners.
 #[cfg(feature = "canonical-native-program-runtime")]
 pub(in crate::native_artifact) mod compiled_module;
+#[cfg(feature = "canonical-native-program-host-runtime")]
+pub(in crate::native_artifact) mod grid_kernel;
 #[cfg(feature = "canonical-native-program-runtime")]
 mod packed_liveness;
 #[cfg(feature = "canonical-native-program-runtime")]

@@ -57,9 +57,7 @@ impl GreenChildren {
             NodeFlags::NONE,
             core::slice::from_ref(&child),
         );
-        let (items, allocated) = self.items.appended(child);
-        self.items = items;
-        allocated
+        self.items.push(child)
     }
     pub(crate) fn text_len(&self) -> TextSize {
         self.text_len

@@ -16,6 +16,48 @@ fn simm7_scaled_zero(scale_ty: Type) -> SImm7Scaled {
 }
 
 #[test]
+fn test_aarch64_widening_lane_sum() {
+    use crate::Context;
+    use crate::cursor::{Cursor, FuncCursor};
+    use crate::ir::{AbiParam, Function, InstBuilder, Signature, UserFuncName};
+    use crate::isa::{self, CallConv};
+    use crate::settings;
+
+    let isa = isa::lookup("aarch64-apple-darwin".parse().unwrap())
+        .unwrap()
+        .finish(settings::Flags::new(settings::builder()))
+        .unwrap();
+    for mixed in [false, true] {
+        let mut signature = Signature::new(CallConv::AppleAarch64);
+        signature.params.extend([AbiParam::new(I16X8); 2]);
+        signature.returns.extend([AbiParam::new(I32), AbiParam::new(I64)]);
+        let mut function = Function::with_name_signature(UserFuncName::user(0, 0), signature);
+        let entry = function.dfg.make_block();
+        function.layout.append_block(entry);
+        let left = function.dfg.append_block_param(entry, I16X8);
+        let right = function.dfg.append_block_param(entry, I16X8);
+
+        let mut cursor = FuncCursor::new(&mut function);
+        cursor.goto_bottom(entry);
+        let low = cursor.ins().uwiden_low(left);
+        let high = cursor.ins().uwiden_high(if mixed { right } else { left });
+        let pairs = cursor.ins().iadd_pairwise(low, high);
+        let halves = cursor.ins().iadd_pairwise(pairs, pairs);
+        let total = cursor.ins().iadd_pairwise(halves, halves);
+        let sum = cursor.ins().extractlane(total, 0);
+        let extended = cursor.ins().uextend(I64, sum);
+        cursor.ins().return_(&[sum, extended]);
+
+        let mut context = Context::for_function(function);
+        context.set_disasm(true);
+        let code = context.compile(&*isa, &mut Default::default()).unwrap();
+        let disassembly = code.vcode.as_ref().unwrap();
+        assert_eq!(disassembly.contains("uaddlv "), !mixed);
+        assert_eq!(disassembly.contains("addp "), mixed);
+    }
+}
+
+#[test]
 fn test_aarch64_binemit() {
     let mut insns = Vec::<(Inst, &str, &str)>::new();
 
@@ -5407,6 +5449,17 @@ fn test_aarch64_binemit() {
         },
         "B2B8B14E",
         "addv s18, v5.4s",
+    ));
+
+    insns.push((
+        Inst::VecLanes {
+            op: VecLanesOp::Uaddlv,
+            rd: writable_vreg(18),
+            rn: vreg(5),
+            size: VectorSize::Size16x8,
+        },
+        "B238706E",
+        "uaddlv s18, v5.8h",
     ));
 
     insns.push((

@@ -169,6 +169,28 @@ impl Invocation<'_, '_, '_> {
             self.state.consumed = true;
             return bits(&result, NativeScalarKind::F64).map(Some);
         }
+        if call.supports_scalar_u64_text_word()
+            && let ([operand], [word]) = (operands, words)
+            && descriptor.metadata().plan.values()[operand.get() as usize].scalar_kind()
+                == Some(NativeScalarKind::U64)
+            && matches!(
+                self.state.call_caches.entry(site),
+                Some(crate::native_artifact::program::runtime::session::CallCacheEntry::Once)
+            )
+            && let Some(result) = call.try_scalar_u64_text_word(
+                *word,
+                descriptor.metadata().scalar_bytes,
+                self.state.control.work.limit(),
+                self.limits,
+                &self.state.library,
+            )
+        {
+            self.state
+                .arena
+                .put(output.get(), &result, &mut self.state.control.work)?;
+            self.state.consumed = true;
+            return Ok(None);
+        }
         for (index, &operand) in operands.iter().enumerate() {
             let value = if descriptor.metadata().plan.values()[operand.get() as usize]
                 .scalar_kind()

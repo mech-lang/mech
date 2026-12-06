@@ -94,7 +94,7 @@ fn frozen_map_proof_follows_complete_aliases_and_arbitrary_query_branches() {
     let mut proofs = Vec::new();
     for artifact in [original, decoded] {
         let (plan, owners, closed) = parts(&artifact);
-        let layout = Layout::derive(&plan, &owners, &closed).unwrap();
+        let layout = Layout::derive(&plan.facts(), &owners, &closed).unwrap();
         assert_eq!(layout.regions.len(), 1);
         let region = &layout.regions[0];
         assert_eq!(region.parent, None);
@@ -117,7 +117,7 @@ fn frozen_map_proof_follows_complete_aliases_and_arbitrary_query_branches() {
         let restored: Layout = serde_json::from_slice(&wire).unwrap();
         assert_eq!(
             restored,
-            Layout::derive(&plan, &owners, &closed).unwrap(),
+            Layout::derive(&plan.facts(), &owners, &closed).unwrap(),
             "wire data alone is not proof: rederive from the same checked plan"
         );
         proofs.push(layout);
@@ -132,7 +132,7 @@ fn frozen_map_proof_keeps_each_worker_visit_local() {
         "[lookup(text<string>, q) | q <- queries<[string]>]",
     );
     let (plan, owners, closed) = parts(&artifact(&source));
-    let layout = Layout::derive(&plan, &owners, &closed).unwrap();
+    let layout = Layout::derive(&plan.facts(), &owners, &closed).unwrap();
     assert_eq!(layout.regions.len(), 1);
     let region = &layout.regions[0];
     assert!(region.parent.is_some());
@@ -184,7 +184,7 @@ fn frozen_map_proof_rejects_any_unsupported_use_before_selecting_storage() {
             "the negative fixture must reach the prior packed-owner proof"
         );
         assert!(
-            Layout::derive(&plan, &owners, &closed)
+            Layout::derive(&plan.facts(), &owners, &closed)
                 .unwrap()
                 .regions
                 .is_empty(),
@@ -200,7 +200,7 @@ fn frozen_map_proof_rejects_hidden_escape_and_ambiguous_definition_inventory() {
         "lookup(text<string>, query<string>)",
     );
     let (plan, owners, closed) = parts(&artifact(&source));
-    let selected = Layout::derive(&plan, &owners, &closed).unwrap();
+    let selected = Layout::derive(&plan.facts(), &owners, &closed).unwrap();
     assert_eq!(selected.regions.len(), 1);
     let region = &selected.regions[0];
     let mut inventory = Inventory::derive(&plan).unwrap();

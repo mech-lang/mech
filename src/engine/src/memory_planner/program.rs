@@ -856,7 +856,7 @@ fn restrictive_budget_limits(
 #[cfg(feature = "resident-artifact")]
 pub(crate) fn attach_resident_call_memory_template(
     plan: &mut ProgramMemoryPlan,
-    template: &ProgramMemoryPlanTemplate,
+    mut template: ProgramMemoryPlanTemplate,
 ) -> Result<(), MemoryPlanError> {
     if template.call_nodes.len() != template.calls.len()
         || template.call_sites.len() != template.calls.len()
@@ -877,13 +877,14 @@ pub(crate) fn attach_resident_call_memory_template(
         .max()
         .map_or(Ok(0), checked_next_id)?;
     let mut call_allocations = Vec::new();
-    let mut calls = Vec::with_capacity(template.calls.len());
+    let planned_calls = std::mem::take(&mut template.calls);
+    let mut calls = Vec::with_capacity(planned_calls.len());
 
-    for ((&node, site), call) in template
+    for ((&node, site), mut call) in template
         .call_nodes
         .iter()
         .zip(&template.call_sites)
-        .zip(&template.calls)
+        .zip(planned_calls)
     {
         if site.node != node
             || site.input_sources.len() != call.inputs.len()
@@ -952,30 +953,21 @@ pub(crate) fn attach_resident_call_memory_template(
         let remapped_allocations = remap_call_allocations(
             node,
             template.node_points(node)?,
-            call,
+            &call,
             &object_map,
             &mut next_id,
         )?;
         for (local, allocation) in &remapped_allocations {
             insert_object_mapping(&mut object_map, *local, allocation.id)?;
         }
-        let mut remapped = call.clone();
-        for port in remapped
-            .inputs
-            .iter_mut()
-            .chain(remapped.outputs.iter_mut())
-        {
+        for port in call.inputs.iter_mut().chain(call.outputs.iter_mut()) {
             port.object = remap_object(&object_map, port.object)?;
         }
-        remapped.transactions = remapped
-            .transactions
-            .iter()
-            .copied()
-            .map(|transaction| remap_transaction(transaction, &object_map))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_boxed_slice();
+        for transaction in &mut call.transactions {
+            *transaction = remap_transaction(*transaction, &object_map)?;
+        }
         for (ordinal, slot) in site.output_slots.iter().enumerate() {
-            let transaction = remapped
+            let transaction = call
                 .transactions
                 .get(ordinal)
                 .copied()
@@ -990,7 +982,7 @@ pub(crate) fn attach_resident_call_memory_template(
                 value.transaction = transaction;
             }
         }
-        remapped.allocations = remapped_allocations
+        call.allocations = remapped_allocations
             .iter()
             .map(|(_, allocation)| allocation.clone())
             .collect::<Vec<_>>()
@@ -1000,7 +992,7 @@ pub(crate) fn attach_resident_call_memory_template(
                 .into_iter()
                 .map(|(_, allocation)| allocation),
         );
-        calls.push(remapped);
+        calls.push(call);
     }
 
     let mut call_arenas = place_allocations(&mut call_allocations)?;
@@ -1033,7 +1025,7 @@ pub(crate) fn attach_resident_call_memory_template(
     arenas.sort_by_key(|arena| arena.id);
     validate_global_object_namespace(&allocations, &calls)?;
 
-    plan.call_nodes = template.call_nodes.clone();
+    plan.call_nodes = template.call_nodes;
     plan.calls = calls.into_boxed_slice();
     plan.allocations = allocations.into_boxed_slice();
     plan.arenas = arenas.into_boxed_slice();
@@ -1440,13 +1432,40 @@ fn assign_reuse_groups(
 pub(crate) fn place_allocations(
     allocations: &mut [AllocationPlan],
 ) -> Result<Box<[ArenaPlan]>, MemoryPlanError> {
-    let mut spaces = allocations
-        .iter()
-        .map(|allocation| (allocation.space, allocation_backing(allocation)))
-        .collect::<BTreeSet<_>>()
+    const BACKINGS: [ArenaBackingKind; 3] = [
+        ArenaBackingKind::ContiguousBytes,
+        ArenaBackingKind::IndirectOwnedPayloads,
+        ArenaBackingKind::ReservationOnlyWorkspace,
+    ];
+    let bit = |backing| match backing {
+        ArenaBackingKind::ContiguousBytes => 1,
+        ArenaBackingKind::IndirectOwnedPayloads => 2,
+        ArenaBackingKind::ReservationOnlyWorkspace => 4,
+    };
+    let mut cpu = [0_u8; 2];
+    let mut devices = BTreeSet::new();
+    for allocation in allocations.iter() {
+        let backing = allocation_backing(allocation);
+        match allocation.space {
+            MemorySpace::Host => cpu[0] |= bit(backing),
+            MemorySpace::ResidentCpu => cpu[1] |= bit(backing),
+            space @ MemorySpace::Device { .. } => {
+                devices.insert((space, backing));
+            }
+        }
+    }
+    // Preserve the ordered (space, backing) arena identities. Only the
+    // device regions can require a dynamically sized key set.
+    let spaces = [MemorySpace::Host, MemorySpace::ResidentCpu]
         .into_iter()
-        .collect::<Vec<_>>();
-    spaces.sort();
+        .zip(cpu)
+        .flat_map(|(space, mask)| {
+            BACKINGS
+                .into_iter()
+                .filter(move |&backing| mask & bit(backing) != 0)
+                .map(move |backing| (space, backing))
+        })
+        .chain(devices);
     let mut arenas = Vec::new();
     for (raw_arena, (space, backing)) in spaces.into_iter().enumerate() {
         let arena = MemoryArenaId::new(
@@ -1762,37 +1781,25 @@ fn aggregate_budget_violations(
 fn closed_interval_peak(
     intervals: &[(MemoryPlanPoint, MemoryPlanPoint, u64)],
 ) -> Result<u64, MemoryPlanError> {
-    let mut starts = BTreeMap::<MemoryPlanPoint, u64>::new();
-    let mut ends = BTreeMap::<MemoryPlanPoint, u64>::new();
-    let mut points = BTreeSet::new();
+    let mut events = BTreeMap::<MemoryPlanPoint, (u64, u64)>::new();
     for (first, last, bytes) in intervals {
         if last < first {
             return Err(MemoryPlanError::LifetimeOrderInvalid);
         }
-        *starts.entry(*first).or_default() = checked_add(
-            starts.get(first).copied().unwrap_or(0),
-            *bytes,
-            "lifetime start bytes",
-        )?;
-        *ends.entry(*last).or_default() = checked_add(
-            ends.get(last).copied().unwrap_or(0),
-            *bytes,
-            "lifetime end bytes",
-        )?;
-        points.insert(*first);
-        points.insert(*last);
+        let (starts, _) = events.entry(*first).or_default();
+        *starts = checked_add(*starts, *bytes, "lifetime start bytes")?;
+        let (_, ends) = events.entry(*last).or_default();
+        *ends = checked_add(*ends, *bytes, "lifetime end bytes")?;
     }
     let mut live = 0_u64;
     let mut peak = 0_u64;
-    for point in points {
-        live = checked_add(
-            live,
-            starts.get(&point).copied().unwrap_or(0),
-            "live lifetime bytes",
-        )?;
+    for (starts, ends) in events.into_values() {
+        // The intervals include both endpoints. Starts at this point count
+        // toward the peak before storage ending at this point is released.
+        live = checked_add(live, starts, "live lifetime bytes")?;
         peak = peak.max(live);
         live = live
-            .checked_sub(ends.get(&point).copied().unwrap_or(0))
+            .checked_sub(ends)
             .ok_or(MemoryPlanError::LifetimeOrderInvalid)?;
     }
     Ok(peak)

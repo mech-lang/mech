@@ -18,6 +18,9 @@ pub use crate::resident::general::native_match_lowering::{
 };
 pub use control::*;
 
+mod scalar_recursion;
+pub use scalar_recursion::{NativeScalarRecursion, NativeScalarSelfCall};
+
 mod iteration;
 pub use crate::resident::general::native_match_lowering::{
     NativeIterationArtifactPlan, lower_scalar_iteration_artifact,
@@ -29,6 +32,12 @@ pub use collection::*;
 
 mod collection_validation;
 mod fusion_semantics;
+#[cfg(feature = "pure_text")]
+mod grid_count;
+#[cfg(feature = "pure_text")]
+pub use grid_count::{NativeRotatedSquareCount, NativeSquareCount};
+pub use crate::resident::packed_text_rows::{pack_ascii_word, rotated_workspace_words};
+
 pub use fusion_semantics::{
     NativeProgramDefinition, NativeProgramFacts, NativeProgramProducerRole, NativeProgramReadRole,
     NativeUniformWordCollection,

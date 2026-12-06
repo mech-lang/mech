@@ -586,12 +586,17 @@ fn recovered_kind_set_keeps_literal_and_n_suffixes_in_direct_and_shared_paths() 
     }
 }
 
-// 3996556056: use a Unicode scalar-range annotation and an ASCII set annotation
-// to isolate the lookahead colon from ASCII `>` comparison-operator selection.
+// 3996556056
 #[test]
 fn mapping_lookahead_ignores_colons_inside_both_angle_annotation_families() {
     for rule in [rules::RECORD, rules::STRUCTURE, rules::EXPRESSION] {
-        for tail in ["b⟨u8:1..2⟩", "b<{u8}:N>", "b<{u8}:N⟩", "b⟨{u8}:N>"] {
+        for tail in [
+            "b<u8:1..2>",
+            "b⟨u8:1..2⟩",
+            "b<{u8}:N>",
+            "b<{u8}:N⟩",
+            "b⟨{u8}:N>",
+        ] {
             let text = format!("{{a: 1, {tail}}}");
             let parsed = parse(rule, &text);
             let record = only(&parsed.syntax(), SyntaxKind::Record);

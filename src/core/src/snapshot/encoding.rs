@@ -230,6 +230,25 @@ pub fn prospective_string_value_footprint(
     element_count: u64,
     payload_bytes: u64,
 ) -> Result<ValueFootprint, ValueFootprintError> {
+    let mut footprint = prospective_string_data_footprint(matrix, element_count, payload_bytes)?;
+    let shape_bytes = checked_bytes(shape_parameter_count, core::mem::size_of::<u64>())?;
+    footprint.retained_bytes = footprint
+        .retained_bytes
+        .checked_add(checked_size_of::<Value>()?)
+        .and_then(|bytes| bytes.checked_add(shape_bytes))
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    footprint.node_count = footprint
+        .node_count
+        .checked_add(1)
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    Ok(footprint)
+}
+
+fn prospective_string_data_footprint(
+    matrix: bool,
+    element_count: u64,
+    payload_bytes: u64,
+) -> Result<ValueFootprint, ValueFootprintError> {
     if !matrix && element_count != 1 {
         return Err(ValueFootprintError::ArithmeticOverflow);
     }
@@ -237,7 +256,6 @@ pub fn prospective_string_value_footprint(
         .checked_mul(8)
         .and_then(|prefixes| prefixes.checked_add(payload_bytes))
         .ok_or(ValueFootprintError::ArithmeticOverflow)?;
-    let shape_bytes = checked_bytes(shape_parameter_count, core::mem::size_of::<u64>())?;
     let containers = if matrix {
         element_count
             .checked_mul(checked_size_of::<Box<str>>()?)
@@ -245,18 +263,16 @@ pub fn prospective_string_value_footprint(
     } else {
         0
     };
-    let data_bytes = checked_size_of::<ValueData>()?;
-    let retained_bytes = checked_size_of::<Value>()?
-        .checked_add(shape_bytes)
-        .and_then(|bytes| bytes.checked_add(data_bytes))
-        .and_then(|bytes| bytes.checked_add(containers))
+    let retained_bytes = checked_size_of::<ValueData>()?
+        .checked_add(containers)
         .and_then(|bytes| bytes.checked_add(payload_bytes))
         .ok_or(ValueFootprintError::ArithmeticOverflow)?;
     let node_count = if matrix {
-        prospective_packed_matrix_node_count(&SchemaBody::String, element_count)
+        element_count
+            .checked_add(2)
             .ok_or(ValueFootprintError::ArithmeticOverflow)?
     } else {
-        2
+        1
     };
     Ok(ValueFootprint {
         encoded_bytes: encoded,
@@ -359,27 +375,11 @@ impl Value {
         let schema = self.validate_against(schemas)?;
         if let SchemaBody::Matrix { element, .. } = schema.body()
             && element.as_ref() == &SchemaBody::String
-            && let ValueData::Matrix(matrix) = self.data()
-            && let SequenceStorage::String(strings) = &matrix.elements
+            && let Some(data) = self.packed_string_matrix_data_footprint()?
         {
-            // Finalized packed strings own exact boxed payloads. Their one
-            // checked length sum determines both encoded and retained sizes;
-            // no second encoding or retained-payload traversal is necessary.
-            let payload = strings.iter().try_fold(0_u64, |total, text| {
-                total
-                    .checked_add(
-                        u64::try_from(text.len())
-                            .map_err(|_| ValueFootprintError::ArithmeticOverflow)?,
-                    )
-                    .ok_or(ValueFootprintError::ArithmeticOverflow)
-            })?;
-            let mut footprint = prospective_string_value_footprint(
-                self.shape().parameter_values().len(),
-                true,
-                u64::try_from(strings.len())
-                    .map_err(|_| ValueFootprintError::ArithmeticOverflow)?,
-                payload,
-            )?;
+            let mut footprint =
+                retained_root_footprint(self.shape(), data.retained_bytes, data.node_count)?;
+            footprint.encoded_bytes = data.encoded_bytes;
             // The former encoding-length sink saturates in usize before its
             // checked conversion to u64, including on 32-bit hosts.
             footprint.encoded_bytes = footprint
@@ -392,6 +392,18 @@ impl Value {
         let mut footprint = self.retained_storage_for_schema(schema)?;
         footprint.encoded_bytes = encoded_bytes;
         Ok(footprint)
+    }
+
+    /// Exact data-only footprint of this immutable packed String matrix.
+    /// Callers are responsible for schema validation and scan admission. The
+    /// first call reads the string lengths and subsequent calls reuse the sum.
+    #[doc(hidden)]
+    pub fn packed_string_matrix_data_footprint(
+        &self,
+    ) -> Result<Option<ValueFootprint>, ValueFootprintError> {
+        self.packed_string_matrix_counts()?
+            .map(|(count, bytes)| prospective_string_data_footprint(true, count, bytes))
+            .transpose()
     }
 
     /// Byte and node accounting for the retained value alone. Encoding size

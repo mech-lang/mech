@@ -98,7 +98,12 @@ mod program;
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::compiled_module::NativeProgramModule;
 #[cfg(feature = "canonical-native-program")]
-pub use crate::native_artifact::program::thin::{ThinProgramObject, emit_thin_program_object_with_limits};
+pub use crate::native_artifact::program::thin::{
+    ThinByteEntry, ThinProgramObject, emit_thin_program_object_with_limits,
+};
+#[cfg(all(feature = "canonical-native-program", feature = "canonical-native-program-host-runtime"))]
+pub use crate::native_artifact::program::thin::HostedGridJit;
+
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::linked::LinkedProgramArtifact;
 

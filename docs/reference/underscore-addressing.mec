@@ -1,13 +1,11 @@
 # Underscore Addressing
 
-An underscore may follow an identifier's first character. Exact names always
-win: defining 'counts_keys' makes it an ordinary variable, not an address.
-The existing empty literal '_' and numeric separators such as '1_000' retain
-their meanings.
+An underscore introduces a receiver member in an expression. A binding
+name uses a hyphen as a separator. The empty literal '_' and numeric
+separators such as '1_000' keep their meanings.
 
-For an otherwise unresolved read, 'receiver_item' can select one visible,
-pure, unary source-catalog operation named 'item' whose ordinary type scheme
-accepts 'receiver':
+A bare member such as 'receiver_item' selects one visible, pure, unary
+source-catalog operation named 'item' whose type scheme accepts 'receiver':
 
     +> map
     +> sequence
@@ -57,10 +55,10 @@ The current standard catalog exposes 'sequence/length'; this syntax does not
 invent a missing 'matrix/length' or 'table/size' implementation.
 
 Resolution respects imported operation visibility, concrete receiver types and
-the catalog's existing kind, dimension, conversion and contract checks. Every
-underscore split with a known receiver is considered. If two operations or
-two splits are applicable, compilation reports their explicit qualified calls
-instead of choosing a namespace or the longest receiver name.
+the catalog's existing kind, dimension, conversion and contract checks.
+Several members may follow a receiver in source order, as in
+'counts_keys_length'. If two operations are applicable to one member, the
+compiler reports their explicit qualified names.
 
 Compiler resolution and future dot-style completion share the public
 'FunctionEnvironment::receiver_members' metadata query. It reads the selected
@@ -96,15 +94,7 @@ not call document functions implicitly. The editor's actual completion UI is
 future work; this feature supplies its shared engine query rather than another
 semantic registry.
 
-Explicit local/state names and declared external input names take precedence.
-An occurrence annotation on an unresolved complete name still declares that
-exact external input; annotate a result definition to constrain an address.
-Names with no recognized receiver/item pair remain ordinary identifiers.
-Implicit receivers are not created, and Dynamic receivers need concrete kind
-annotations.
-
-This first form is unary read sugar only. 'receiver_item(arguments)' remains
-ordinary function-call syntax: it does not insert an implicit first argument,
-bind a method value, or change named-argument rules. Use an explicit call when
-additional arguments are needed. Chained projections can use intermediate
-bindings, as in 'keys' above.
+A receiver may be a local, a declared input, or a computed expression.
+A dynamic receiver needs a concrete kind before a catalog member can be
+selected. An adjacent selector applies to the member's result, as in
+'counts_keys[1u64]'.

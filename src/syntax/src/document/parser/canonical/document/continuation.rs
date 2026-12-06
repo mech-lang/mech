@@ -37,13 +37,105 @@ struct Repetition<'g> {
     checkpoint: ParserCheckpoint,
     initial: GrammarState,
 }
-#[derive(Clone, Copy)]
+// Only the plain subtitle arm begins with this alphabetic lookahead.
+fn skip_plain_subtitle(
+    parser: &Parser<'_>,
+    item: &GrammarExpression,
+    final_input: bool,
+) -> bool {
+    if !matches!(item, GrammarExpression::Peek(GrammarExpression::Sequence(
+        [GrammarExpression::Rule(rules::ALPHA_TOKEN), ..]
+    ))) || parser.current_rule() != Some(rules::UL_SUBTITLE)
+    {
+        return false;
+    }
+    let view = parser.cursor().context_view();
+    !view.is_line_start()
+        || match view.following_line_first_byte() {
+            Some(byte) => byte != b'-',
+            None => final_input,
+        }
+}
+
+// An invariant's exclamation must occur on the same physical line as its
+// identifier. The call frame covers this bounded prefix check. Visit retained
+// chunks so edited documents and contiguous input use the same parser work.
+fn sealed_prefix_excludes_invariant(parser: &Parser<'_>) -> bool {
+    const MAX_PREFIX_BYTES: u32 = 64;
+    let cursor = parser.cursor();
+    let mut offset = cursor.offset();
+    let consume_end = cursor.end();
+    let probe_end = offset + TextSize(consume_end.0.saturating_sub(offset.0).min(MAX_PREFIX_BYTES));
+    while offset < probe_end {
+        let Some(chunk) = parser.source().chunk_at(offset) else {
+            return false;
+        };
+        let end = chunk.range.end.min(probe_end);
+        let start_in_chunk = (offset - chunk.range.start).to_usize();
+        let end_in_chunk = (end - chunk.range.start).to_usize();
+        for &byte in &chunk.text.as_bytes()[start_in_chunk..end_in_chunk] {
+            match byte {
+                b'!' => return false,
+                b'\n' | b'\r' => return true,
+                _ => {}
+            }
+        }
+        offset = end;
+    }
+    probe_end == consume_end
+}
+
+struct FunctionMatchPeriod {
+    end: ParserCheckpoint,
+    statement_start: TextSize,
+    committed: bool,
+}
+
+// An expression can already own the period required by the named function.
+fn ends_with_period(parser: &Parser<'_>, start: TextSize) -> bool {
+    let end = parser.offset();
+    end > start
+        && parser.source().byte_at(end - TextSize(1)) == Some(b'.')
+        && (0..parser.state.events.len()).rev().find_map(|index| {
+            match parser.state.events.get(index)? {
+                Event::Token { kind, range, .. } => {
+                    Some(*kind == SyntaxKind::Period && range.end == end)
+                }
+                Event::Finish | Event::Tombstone => None,
+                _ => Some(false),
+            }
+        }) == Some(true)
+}
+
+fn dedented_after_match(parser: &Parser<'_>, period: &FunctionMatchPeriod) -> bool {
+    let lines = parser.source().line_index();
+    let body_line = lines.line_of(period.statement_start);
+    let next = parser.offset();
+    let next_line = lines.line_of(next);
+    let Some(body_start) = lines.line_start(body_line) else {
+        return false;
+    };
+    let Some(next_start) = lines.line_start(next_line) else {
+        return false;
+    };
+    // A match can also be an intermediate statement. On subsequent indented
+    // lines, keep looking for an explicit terminator.
+    next_line > body_line
+        && next - next_start < period.statement_start - body_start
+        && parser
+            .source()
+            .text(TextRange::new(body_start, period.statement_start))
+            .is_ok_and(|prefix| prefix.chars().all(super::super::super::terminal::is_horizontal_space))
+}
+
 struct Separated<'g> {
     separator: &'g GrammarExpression,
     item: &'g GrammarExpression,
     committed: bool,
     checkpoint: ParserCheckpoint,
     initial: GrammarState,
+    statement_start: TextSize,
+    function_period: Option<Box<FunctionMatchPeriod>>,
 }
 
 struct RuleExit<'g> {
@@ -119,7 +211,7 @@ enum Frame<'g> {
     Optional(ParserCheckpoint, GrammarState),
     Lookahead(ParserCheckpoint, GrammarState, bool, bool),
     Repetition(Repetition<'g>),
-    FirstSeparated(&'g GrammarExpression, &'g GrammarExpression),
+    FirstSeparated(&'g GrammarExpression, &'g GrammarExpression, TextSize),
     Separator(Separated<'g>),
     SeparatedItem(Separated<'g>, bool),
 }
@@ -165,6 +257,7 @@ pub(crate) struct Continuation<'g> {
     pub child_work: u64,
     pub peak_frames: usize,
     definition_poll: u64,
+    function_period: Option<Box<FunctionMatchPeriod>>,
 }
 
 impl<'g> Continuation<'g> {
@@ -178,6 +271,7 @@ impl<'g> Continuation<'g> {
             child_work: 0,
             peak_frames: 1,
             definition_poll: 0,
+            function_period: None,
         }
     }
     pub fn for_rule(specification: &'g DocumentRule) -> Self {
@@ -192,8 +286,17 @@ impl<'g> Continuation<'g> {
         continuation
     }
 
-    fn enter_rule(&mut self, parser: &mut Parser<'_>, specification: &'g DocumentRule) {
-        if !document_rule_enabled(specification) {
+    fn enter_rule(
+        &mut self,
+        parser: &mut Parser<'_>,
+        specification: &'g DocumentRule,
+        final_input: bool,
+    ) {
+        if !document_rule_enabled(specification)
+            || specification.rule == rules::INVARIANT_DEFINE
+                && final_input
+                && sealed_prefix_excludes_invariant(parser)
+        {
             self.result = Attempt::NoMatch;
             return;
         }
@@ -292,8 +395,23 @@ impl<'g> Continuation<'g> {
     fn separated(&mut self, parser: &Parser<'_>, mut frame: Separated<'g>) {
         frame.checkpoint = parser.checkpoint();
         frame.initial = self.state;
+        if parser.current_rule() == Some(rules::FUNCTION_DEFINE_STATEMENTS)
+            && ends_with_period(parser, frame.statement_start)
+        {
+            frame.function_period = Some(Box::new(FunctionMatchPeriod {
+                end: frame.checkpoint,
+                statement_start: frame.statement_start,
+                committed: frame.committed,
+            }));
+        }
+        let separator = frame.separator;
         self.push(Frame::Separator(frame));
-        self.push(Frame::Expression(frame.separator));
+        self.push(Frame::Expression(separator));
+    }
+
+    fn finish_separated(&mut self, frame: Separated<'g>) {
+        self.function_period = frame.function_period;
+        self.result = Self::aggregate(frame.committed);
     }
     fn aggregate(committed: bool) -> Attempt {
         if committed {
@@ -742,7 +860,7 @@ impl<'g> Continuation<'g> {
                             self.push(Frame::CallRule(rule));
                             return Progress::NeedInput;
                         }
-                        self.enter_rule(parser, specification);
+                        self.enter_rule(parser, specification, final_input);
                     } else if recursive_core::continuation_supports(rule) {
                         self.delegate(Child::Precedence(recursive_core::Continuation::new(rule)));
                     } else if imports::supports(rule) {
@@ -1100,6 +1218,17 @@ impl<'g> Continuation<'g> {
                     body.complete(parser, SyntaxKind::MechCode);
                 }
                 Frame::Sequence(mut frame) => {
+                    if self.function_period.is_some()
+                        && parser.current_rule() == Some(rules::FUNCTION_DEFINE_STATEMENTS)
+                        && matches!(frame.items[frame.index], GrammarExpression::Rule(rules::PERIOD))
+                    {
+                        let period = self.function_period.take().expect("shared function period");
+                        if self.result == Attempt::NoMatch && !parser.is_halted() {
+                            parser.rewind(period.end);
+                            self.result = Self::aggregate(period.committed);
+                            continue;
+                        }
+                    }
                     let item = &frame.items[frame.index];
                     match self.result {
                         Attempt::Matched => {
@@ -1267,7 +1396,7 @@ impl<'g> Continuation<'g> {
                         }
                     }
                 }
-                Frame::FirstSeparated(separator, item) => {
+                Frame::FirstSeparated(separator, item, statement_start) => {
                     if self.result.accepted() {
                         self.separated(
                             parser,
@@ -1277,34 +1406,42 @@ impl<'g> Continuation<'g> {
                                 committed: self.result == Attempt::Committed,
                                 checkpoint: parser.checkpoint(),
                                 initial: self.state,
+                                statement_start,
+                                function_period: None,
                             },
                         );
                     } else {
                         self.result = Attempt::NoMatch;
                     }
                 }
-                Frame::Separator(frame) => {
-                    if self.result.accepted() {
+                Frame::Separator(mut frame) => {
+                    if self.result.accepted()
+                        && !frame.function_period.as_ref().is_some_and(|period| {
+                            period.end == frame.checkpoint && dedented_after_match(parser, period)
+                        })
+                    {
+                        frame.statement_start = parser.offset();
+                        let item = frame.item;
                         self.push(Frame::SeparatedItem(
                             frame,
                             self.result == Attempt::Committed,
                         ));
-                        self.push(Frame::Expression(frame.item));
+                        self.push(Frame::Expression(item));
                     } else {
                         parser.rewind(frame.checkpoint);
                         self.state = frame.initial;
-                        self.result = Self::aggregate(frame.committed);
+                        self.finish_separated(frame);
                     }
                 }
                 Frame::SeparatedItem(mut frame, separator_committed) => {
                     if !self.result.accepted() {
                         parser.rewind(frame.checkpoint);
                         self.state = frame.initial;
-                        self.result = Self::aggregate(frame.committed);
+                        self.finish_separated(frame);
                     } else {
                         frame.committed |= separator_committed || self.result == Attempt::Committed;
                         if parser.offset() == frame.checkpoint.cursor.offset || parser.is_halted() {
-                            self.result = Self::aggregate(frame.committed);
+                            self.finish_separated(frame);
                         } else {
                             self.separated(parser, frame);
                         }
@@ -1373,6 +1510,20 @@ impl<'g> Continuation<'g> {
                 );
             }
             GrammarExpression::Choice(items) | GrammarExpression::BestChoice(items) => {
+                let best = matches!(expression, GrammarExpression::BestChoice(_));
+                let items = match items {
+                    [_, _, plain]
+                        if !best
+                            && skip_plain_subtitle(
+                                parser,
+                                plain,
+                                input_final || !parser.state.cursor_frontier,
+                            ) =>
+                    {
+                        &items[..2]
+                    }
+                    _ => items,
+                };
                 if items.is_empty() {
                     self.result = Attempt::NoMatch;
                     return;
@@ -1383,7 +1534,7 @@ impl<'g> Continuation<'g> {
                     checkpoint: parser.checkpoint(),
                     initial: self.state,
                 };
-                if matches!(expression, GrammarExpression::BestChoice(_)) {
+                if best {
                     parser.rewind(frame.checkpoint);
                     let definition =
                         self.record_structural_choice(parser, &items[0], input_final, allowance);
@@ -1423,7 +1574,7 @@ impl<'g> Continuation<'g> {
                 );
             }
             GrammarExpression::Separated { separator, item } => {
-                self.push(Frame::FirstSeparated(separator, item));
+                self.push(Frame::FirstSeparated(separator, item, parser.offset()));
                 self.push(Frame::Expression(item));
             }
         }

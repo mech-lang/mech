@@ -1,6 +1,6 @@
 //! Select typed operations along the root CFG. A collection may replace a
 //! source subgraph only when its complete single-generator/reduction proof holds.
-use super::{Arg, Helper as H, Step};
+use super::{Arg, Helper as H, Step, TextSource};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -16,7 +16,7 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionSource, NativeControlLoop,
     NativeIterationAction as A, NativeIterationTerminator as T, NativeMatchAction as Scalar,
     NativeMatchTerminator as End, NativeMatchValue as V, NativeProgramArtifactPlan as Plan,
-    NativeScalarOp as Op,
+    NativeRotatedSquareCount, NativeScalarOp as Op, NativeSquareCount,
 };
 use mech_engine::resident::collection_reductions::{CountKeyKind, unrestricted_row};
 
@@ -34,12 +34,18 @@ enum Value {
     Constant(usize),
     Scalar(Arg),
     Text(Arg),
+    DecimalOutput(Arg),
     Lines(Arg),
+    JoinedLines(Arg),
     StringMap(Arc<[(Box<str>, u64)]>),
     Options(Arg),
+    Graphemes(TextSource),
+    GraphemeSet(TextSource),
     Set(Arg),
     Vector(Arg, Element, Option<u64>),
     LengthOnly(Arg),
+    PackedTreeGrid(Arg),
+    FirstOnly(Arg),
     Table(Arg, Vec<u64>),
     Key(u64, bool),
     Keys(Vec<(u64, bool)>),
@@ -82,7 +88,25 @@ fn vector(schema: &Schema, element: &S, length: Option<u64>, column: bool) -> bo
         }
 }
 
+pub(super) fn is_open_u64_row(schema: &Schema) -> bool {
+    vector(schema, &u64_body(), None, false)
+}
+
+pub(super) fn only_length_is_used(plan: &Plan, output: V) -> bool {
+    collection::length_consumer(plan, output)
+}
+
 impl Lower<'_> {
+    pub(super) fn square_count(&mut self, proof: &NativeSquareCount) -> Option<Value> {
+        let Value::Lines(text) = self.get(proof.rows()).ok()? else {
+            return None;
+        };
+        Some(Value::LengthOnly(self.step(Step::SquareCount {
+            text,
+            needle: proof.needle(),
+        })))
+    }
+
     fn get(&self, slot: V) -> Result<Value> {
         self.values
             .get(slot.get() as usize)
@@ -168,11 +192,22 @@ impl Lower<'_> {
         };
         let v = match (op, args.as_slice(), schema.body()) {
             (P::TextLines, [Value::Text(s)], _) if vector(schema, &S::String, None, false) => {
-                Value::Lines(self.call(H::Lines, &[*s]))
+                Value::Lines(*s)
             }
-            (P::TextJoin, [Value::Lines(lines), separator], S::String) => {
-                let separator = self.text(separator).ok_or_else(unsupported)?;
-                Value::Text(self.call(H::JoinText, &[*lines, separator]))
+            (P::TextJoin | P::TextJoinLines, [source, separator], S::String) => {
+                let source = match (op, source) {
+                    (P::TextJoin, Value::Lines(text)) => *text,
+                    (P::TextJoinLines, source) => self.text(source).ok_or_else(unsupported)?,
+                    _ => return Err(unsupported()),
+                };
+                if matches!(self.constant(separator), Some(ValueData::String(s)) if s.is_empty())
+                    && collection::can_use_joined_view(self.plan, output)
+                {
+                    Value::JoinedLines(source)
+                } else {
+                    let separator = self.text(separator).ok_or_else(unsupported)?;
+                    Value::Text(self.call(H::JoinText, &[source, separator]))
+                }
             }
             (P::StringConcat, [left, right], S::String) => {
                 let left = self.text(left).ok_or_else(unsupported)?;
@@ -215,7 +250,7 @@ impl Lower<'_> {
             (P::OptionalU64Conversion, [Value::Lines(lines)], _)
                 if vector(schema, &S::Option(Box::new(u64_body())), None, false) =>
             {
-                Value::Options(self.call(H::Optional, &[*lines]))
+                Value::Options(*lines)
             }
             (
                 P::MatrixToSetConversion,
@@ -226,6 +261,31 @@ impl Lower<'_> {
                 },
             ) if element.as_ref() == &u64_body() && varying(schema, n) => {
                 Value::Set(self.call(H::Unique, &[*seq]))
+            }
+            (
+                P::MatrixToSetConversion,
+                [Value::Graphemes(text)],
+                S::Set {
+                    element,
+                    cardinality: CardinalitySpec::Exact(n),
+                },
+            ) if element.as_ref() == &S::String && varying(schema, n) => Value::GraphemeSet(*text),
+            (
+                primitive @ (P::GraphemeSetConversion | P::JoinedGraphemeSetConversion),
+                [input],
+                S::Set {
+                    element,
+                    cardinality: CardinalitySpec::Exact(n),
+                },
+            ) if element.as_ref() == &S::String && varying(schema, n) => {
+                let text = match (primitive, input) {
+                    (_, Value::JoinedLines(lines)) => TextSource::JoinedLines(*lines),
+                    (P::JoinedGraphemeSetConversion, input) => {
+                        TextSource::JoinedLines(self.text(input).ok_or_else(unsupported)?)
+                    }
+                    (_, input) => TextSource::Text(self.text(input).ok_or_else(unsupported)?),
+                };
+                Value::GraphemeSet(text)
             }
             (P::CompositePack(2), [id, direction], S::Tuple(_)) => {
                 let (Some(ValueData::Id(field)), Some(ValueData::Enum(dir))) =
@@ -262,11 +322,37 @@ impl Lower<'_> {
                         .collect::<Result<_>>()?,
                 )
             }
+            (P::JoinedLength, [value], body)
+                if *body == u64_body() && schema.dimension_parameters().is_empty() =>
+            {
+                let source = self.text(value).ok_or_else(unsupported)?;
+                Value::Scalar(self.call(H::JoinedTextLength, &[source]))
+            }
+            (P::JoinedFirstPosition, [source, order], body)
+                if *body == u64_body() && schema.dimension_parameters().is_empty() =>
+            {
+                let Some(ValueData::String(order)) = self.constant(order) else {
+                    return Err(unsupported());
+                };
+                let probes = mech_engine::intrinsics::text_graphemes::joined_position_probes(order)
+                    .ok_or_else(unsupported)?.into();
+                let text = self.text(source).ok_or_else(unsupported)?;
+                Value::Scalar(self.step(Step::JoinedFirstPosition { text, probes }))
+            }
             (P::SequenceLength, [value], body)
                 if *body == u64_body() && schema.dimension_parameters().is_empty() =>
             {
                 let length = if let Some(ValueData::Matrix(matrix)) = self.constant(value) {
                     Arg::Literal(matrix.elements().len() as u64)
+                } else if let Some(ValueData::String(text)) = self.constant(value)
+                    && text.is_ascii()
+                {
+                    let pairs = text
+                        .as_bytes()
+                        .windows(2)
+                        .filter(|pair| *pair == b"\r\n")
+                        .count();
+                    Arg::Literal((text.len() - pairs) as u64)
                 } else {
                     match value {
                         Value::LengthOnly(length) => *length,
@@ -274,6 +360,7 @@ impl Lower<'_> {
                         Value::Lines(lines) | Value::Options(lines) => {
                             self.call(H::LineLength, &[*lines])
                         }
+                        Value::JoinedLines(lines) => self.call(H::JoinedTextLength, &[*lines]),
                         _ => {
                             let text = self.text(value).ok_or_else(unsupported)?;
                             self.call(H::TextLength, &[text])
@@ -422,7 +509,7 @@ impl Lower<'_> {
                     })
                     .collect::<Result<Vec<_>>>()?;
                 Value::Vector(
-                    self.step(Step::Sort(*table, criteria)),
+                    self.step(Step::Sort(*table, criteria, None)),
                     Element::Index,
                     None,
                 )
@@ -448,6 +535,11 @@ impl Lower<'_> {
             {
                 Value::Vector(self.call(H::Gather, &[*source, *indices]), *kind, *length)
             }
+            (P::MatrixScalarAccess, [Value::FirstOnly(summary), index], body)
+                if *body == u64_body() && self.ordinal(index) == Some(1) =>
+            {
+                Value::Scalar(self.step(Step::SelectedFirst(*summary)))
+            }
             (P::MatrixScalarAccess, [Value::Vector(words, Element::U64, _), index], body)
                 if *body == u64_body()
                     && mech_core::is_positional_selector_schema(
@@ -468,7 +560,18 @@ impl Lower<'_> {
             }
             (P::ScalarTextConversion, [v], S::String) => {
                 let word = self.unsigned(v).ok_or_else(unsupported)?;
-                Value::Text(self.call(H::Text, &[word]))
+                if self.plan.facts().read_roles(output).is_ok_and(|roles| {
+                    roles.iter().all(|role| {
+                        matches!(
+                            role,
+                            mech_engine::native_artifact::NativeProgramReadRole::Effect(_)
+                        )
+                    })
+                }) {
+                    Value::DecimalOutput(word)
+                } else {
+                    Value::Text(self.call(H::Text, &[word]))
+                }
             }
             _ => return Err(unsupported()),
         };
@@ -476,7 +579,7 @@ impl Lower<'_> {
     }
 }
 
-pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
+pub(super) fn stdin_observation(plan: &Plan) -> Result<V> {
     let [input] = plan.observations() else {
         return Err(backend("thin programs require one stdin text observation"));
     };
@@ -519,6 +622,11 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
             "unsupported thin program inputs, effects or resources",
         ));
     }
+    Ok(input.value())
+}
+
+pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
+    let input = stdin_observation(plan)?;
     let mut lower = Lower {
         plan,
         values: vec![None; plan.values().len()],
@@ -530,8 +638,24 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
     let regions = collection_reductions::derive(plan);
     let facts = plan.facts();
     let mut joined_projections = BTreeMap::new();
+    let mut square_counts = BTreeMap::new();
+    let mut tree_grids = BTreeMap::new();
+    let mut rotated_counts = BTreeMap::new();
     let mut elided_steps = vec![false; plan.blocks().len()];
     for id in 0..plan.collections().len() as u32 {
+        if let Some(count) = NativeSquareCount::prove(plan, &facts, id) {
+            if let Some(site) = count.elided_height() {
+                elided_steps[site as usize] = true;
+            }
+            square_counts.insert(id, count);
+        }
+        if let Some(count) = NativeRotatedSquareCount::prove(plan, &facts, id) {
+            if let Some(site) = count.elided_height() {
+                elided_steps[site as usize] = true;
+            }
+            tree_grids.insert(count.coordinates(), (count.rows(), count.needle()));
+            rotated_counts.insert(id, count.keys());
+        }
         if let Some(projection) = collection::joined_ascii_projection(plan, &facts, id) {
             for step in projection.steps.into_iter().flatten() {
                 elided_steps[step as usize] = true;
@@ -548,7 +672,7 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
         }
         if at == plan.activation_boundary().unwrap_or(plan.entry()) {
             let text = lower.call(H::Stdin, &[]);
-            lower.set(input.value(), Value::Text(text));
+            lower.set(input, Value::Text(text));
         }
         let mut end = block.terminator();
         match block.action() {
@@ -583,18 +707,58 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
             }
             A::CollectionBegin { collection } => {
                 let c = &plan.collections()[*collection as usize];
+                let schema = plan.values()[c.output().get() as usize].definition();
+                let graphemes = unrestricted_row(schema, CountKeyKind::String);
                 if at != c.begin()
                     || c.parent().is_some()
                     || c.parent_collection().is_some()
-                    || !unrestricted_row(
-                        plan.values()[c.output().get() as usize].definition(),
-                        CountKeyKind::U64,
-                    )
+                    || !(graphemes || unrestricted_row(schema, CountKeyKind::U64))
                 {
                     return Err(backend("unsupported thin collection shape"));
                 }
                 let words = |handle| Value::Vector(handle, Element::U64, None);
-                let value = if let Some(r) = regions.iter().find(|r| r.collection == *collection) {
+                let value = if let Some(&(rows, needle)) = tree_grids.get(collection) {
+                    let Value::Lines(text) = lower.get(rows)? else {
+                        return Err(backend("rotated square coordinates need text lines"));
+                    };
+                    Value::PackedTreeGrid(lower.step(Step::PackShiftedRows { text, needle }))
+                } else if let Some(&keys) = rotated_counts.get(collection) {
+                    let Value::PackedTreeGrid(grid) = lower.get(keys)? else {
+                        return Err(backend("rotated square count needs packed rows"));
+                    };
+                    Value::LengthOnly(lower.step(Step::RotatedSquareCount(grid)))
+                } else if graphemes {
+                    let source = collection_reductions::identity_source(plan, *collection)
+                        .ok_or_else(|| backend("unsupported thin grapheme collection"))?;
+                    let input = lower.get(source)?;
+                    let text = match input {
+                        Value::JoinedLines(lines) => TextSource::JoinedLines(lines),
+                        _ => TextSource::Text(lower.text(&input).ok_or_else(|| {
+                            backend("thin grapheme collection requires a String")
+                        })?),
+                    };
+                    Value::Graphemes(text)
+                } else if let Some(value) = square_counts
+                    .get(collection)
+                    .and_then(|proof| lower.square_count(proof))
+                {
+                    value
+                } else if let Some(value) = regions.iter().find_map(|r| {
+                    (r.collection == *collection)
+                        .then(|| lower.adjacent_count(r))
+                        .flatten()
+                }) {
+                    value
+                } else if let Some(r) = regions.iter().find(|r| {
+                    r.collection == *collection
+                        && !matches!(
+                            r.operation,
+                            Operation::AsciiWordMap
+                                | Operation::AsciiMembership { .. }
+                                | Operation::AdjacentWords(_)
+                                | Operation::GraphemeRow
+                        )
+                }) {
                     let handle = match (r.operation, lower.get(r.keys)?) {
                         (Operation::PresentU64, Value::Options(source)) => {
                             lower.call(H::Present, &[source])
@@ -656,10 +820,14 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
     // queued immutable payloads together after a successful entry return.
     for output in plan.effects() {
         let value = lower.get(output.value())?;
-        let line = lower
-            .text(&value)
-            .ok_or_else(|| backend("thin stdout requires text"))?;
-        lower.call(H::Stdout, &[line]);
+        if let Value::DecimalOutput(word) = value {
+            lower.call(H::StdoutWord, &[word]);
+        } else {
+            let line = lower
+                .text(&value)
+                .ok_or_else(|| backend("thin stdout requires text"))?;
+            lower.call(H::Stdout, &[line]);
+        }
     }
     Ok(lower.steps)
 }

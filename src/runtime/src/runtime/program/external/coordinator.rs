@@ -1,6 +1,6 @@
 use mech_core::{
     CellSlotId, ExternalInteraction, InstanceEpoch, MResult, MechError, MechErrorKind,
-    ProgramRevision, ReactiveInstanceId, ResidentValueKind, TransactionalEffectProtocol, Value,
+    NodeId, ProgramRevision, ReactiveInstanceId, ResidentValueKind, TransactionalEffectProtocol, Value,
     ValueHash,
 };
 use mech_engine::{
@@ -30,6 +30,7 @@ use crate::{
 
 #[cfg(feature = "resident-routing")]
 use super::retained_input_value_bytes;
+use super::input_facts::{LiveInputBatch, LiveInputFact};
 use super::{
     BoundResidentEffect, BoundResidentExternalPlan, CapturedInputBatch, CapturedInputFact,
     ResidentExternalAuthority, ResidentExternalTurnMode, ResidentOutboxPayload,
@@ -120,6 +121,11 @@ pub struct ResidentExternalStructuralProbe {
     pub effects_delivered_for_rejected_turns: usize,
     pub scene_effects_prepared: usize,
     pub scene_effects_delivered: usize,
+}
+
+enum PreparedLiveReceipt {
+    Retained(PreparedLedgerAppend<ResidentTurnRecord>),
+    Volatile(PreparedLedgerAppend<()>),
 }
 
 enum RetainedDeliveryFailure {
@@ -960,9 +966,8 @@ impl ResidentExternalCoordinator {
         observation: &super::BoundResidentObservation,
         value: &Value,
     ) -> MResult<Value> {
-        let target = self
-            .instance()
-            .plan
+        let plan = &self.instance().plan;
+        let target = plan
             .slots
             .iter()
             .find(|slot| slot.artifact_id == observation.input.artifact_slot)
@@ -984,12 +989,32 @@ impl ResidentExternalCoordinator {
         let source_schemas = value
             .schemas()
             .ok_or_else(|| invalid_value("observation value has no schema owner".to_owned()))?;
-        value.validate_against(&source_schemas).map_err(|error| {
+        let source_schema = value.validate_against(&source_schemas).map_err(|error| {
             invalid_value(format!("observation snapshot is invalid: {error:?}"))
         })?;
-        let source_schema = source_schemas
-            .get(value.schema())
-            .ok_or_else(|| invalid_value("observation value schema is unavailable".to_owned()))?;
+        // Closed Strings with the exact current schema and shape need no
+        // dimension solve. Use the activation's existing schema owner.
+        if schema.body() == &mech_core::SchemaBody::String
+            && schema.dimension_parameters().is_empty()
+            && source_schema.key() == schema.key()
+            && value.shape() == &target.shape
+            && plan
+                .schemas()
+                .get(target.schema)
+                .is_some_and(|entry| entry.key() == schema.key())
+        {
+            return value
+                .rebind_with_context(
+                    target.schema,
+                    &target.shape,
+                    &plan.snapshot_validation_context(),
+                )
+                .map_err(|error| {
+                    invalid_value(format!(
+                        "observation payload does not match its declared schema: {error:?}"
+                    ))
+                });
+        }
         let actual_body = source_schema.closed_body(value.shape())?;
         let shape =
             mech_core::shape_for_schema_components(schema, &[(schema.body(), actual_body)], None)
@@ -1104,7 +1129,7 @@ impl ResidentExternalCoordinator {
             before_epoch,
         } = admission;
 
-        let batch = if let Some(input_permit) = input_permit {
+        let (batch, input_evidence) = if let Some(input_permit) = input_permit {
             let batch = match self.capture_with_providers(host_updates, mode) {
                 Ok(batch) => batch,
                 Err(failure) => {
@@ -1116,7 +1141,7 @@ impl ResidentExternalCoordinator {
                                 .facts
                                 .iter()
                                 .enumerate()
-                                .map(|(ordinal, fact)| (ordinal, fact.retained_bytes())),
+                                .map(|(ordinal, fact)| (ordinal, fact.retained_bytes)),
                             self.latest_live_input_byte_limit,
                         ) {
                             Ok(retained_bytes) => retained_bytes,
@@ -1135,23 +1160,25 @@ impl ResidentExternalCoordinator {
                                 );
                             }
                         };
-                        if let Err(error) = self.append_input_batch(input_permit, prefix.clone()) {
-                            drop(outbox_permit);
-                            return self.append_rejected(
-                                receipt_permit,
-                                turn,
-                                transaction,
-                                TurnEvidence::default(),
-                                before_epoch,
-                                mode,
-                                TurnFailurePhase::Recording,
-                                error,
-                            );
-                        }
-                        self.advance_input_identity(&prefix)?;
-                        self.remember_live_inputs(&prefix);
+                        let evidence = match self.append_live_input(input_permit, &prefix) {
+                            Ok(evidence) => evidence,
+                            Err(error) => {
+                                drop(outbox_permit);
+                                return self.append_rejected(
+                                    receipt_permit,
+                                    turn,
+                                    transaction,
+                                    TurnEvidence::default(),
+                                    before_epoch,
+                                    mode,
+                                    TurnFailurePhase::Recording,
+                                    error,
+                                );
+                            }
+                        };
+                        self.install_live_inputs(&prefix)?;
                         debug_assert_eq!(self.latest_live_input_retained_bytes, retained_bytes);
-                        TurnEvidence::from_input(&prefix)
+                        evidence
                     } else {
                         drop(input_permit);
                         TurnEvidence::default()
@@ -1169,25 +1196,27 @@ impl ResidentExternalCoordinator {
                     );
                 }
             };
-            if let Err(error) = self.append_input_batch(input_permit, batch.clone()) {
-                drop(outbox_permit);
-                return self.append_rejected(
-                    receipt_permit,
-                    turn,
-                    transaction,
-                    TurnEvidence::default(),
-                    before_epoch,
-                    mode,
-                    TurnFailurePhase::Recording,
-                    error,
-                );
-            }
-            self.advance_input_identity(&batch)?;
-            self.remember_live_inputs(&batch);
+            let evidence = match self.append_live_input(input_permit, &batch) {
+                Ok(evidence) => evidence,
+                Err(error) => {
+                    drop(outbox_permit);
+                    return self.append_rejected(
+                        receipt_permit,
+                        turn,
+                        transaction,
+                        TurnEvidence::default(),
+                        before_epoch,
+                        mode,
+                        TurnFailurePhase::Recording,
+                        error,
+                    );
+                }
+            };
+            self.install_live_inputs(&batch)?;
             if consumes_pending_inputs {
                 self.clear_pending_live_inputs();
             }
-            Some(batch)
+            (Some(batch), evidence)
         } else {
             if host_updates.is_some_and(|updates| !updates.is_empty()) {
                 drop(outbox_permit);
@@ -1202,15 +1231,17 @@ impl ResidentExternalCoordinator {
                     invalid_value("input-free resident turn received host updates".to_owned()),
                 );
             }
-            None
+            (None, TurnEvidence::default())
         };
-        let input_evidence = batch
-            .as_ref()
-            .map(TurnEvidence::from_input)
-            .unwrap_or_default();
 
-        let inputs = self.captured_turn_inputs(batch.as_ref());
-        let activation_triggers = captured_activation_triggers(batch.as_ref());
+        let facts = batch.iter().flat_map(|batch| &batch.facts);
+        let inputs = self.turn_inputs_from(
+            facts.clone().map(|fact| (fact.node, fact.slot, &fact.value)),
+        );
+        let activation_triggers = facts
+            .filter(|fact| fact.trigger)
+            .map(|fact| fact.slot)
+            .collect::<Vec<_>>();
         let mut instance = self.instance.take().expect("resident instance is present");
         let result = (|| {
             let prepared =
@@ -1256,22 +1287,31 @@ impl ResidentExternalCoordinator {
         &self,
         batch: Option<&'a CapturedInputBatch>,
     ) -> Vec<CapturedValueInput<'a>> {
-        batch
-            .iter()
-            .flat_map(|batch| batch.facts.iter())
-            .map(|fact| CapturedValueInput {
+        self.turn_inputs_from(
+            batch
+                .iter()
+                .flat_map(|batch| batch.facts.iter())
+                .map(|fact| (fact.node, fact.slot, &fact.value)),
+        )
+    }
+
+    fn turn_inputs_from<'a>(
+        &self,
+        facts: impl Iterator<Item = (NodeId, CellSlotId, &'a Value)>,
+    ) -> Vec<CapturedValueInput<'a>> {
+        facts
+            .map(|(node, slot, value)| CapturedValueInput {
                 slot: self
                     .bound
                     .observations()
                     .iter()
                     .find(|observation| {
-                        observation.node == fact.node
-                            && observation.input.artifact_slot == fact.slot
+                        observation.node == node && observation.input.artifact_slot == slot
                     })
                     .expect("captured input matches its bound observation")
                     .input
                     .slot,
-                value: &fact.value,
+                value,
             })
             .collect()
     }
@@ -1899,7 +1939,7 @@ impl ResidentExternalCoordinator {
         let rejected_evidence = input_evidence.with_effects(&materialized)?;
         self.observe_prepared_turn(prepared_turn.structural_probe());
         let summary = prepared_turn.summary();
-        let receipt = self.accepted_record(turn, transaction, rejected_evidence, summary, mode)?;
+        let header = accepted_header(turn, transaction, rejected_evidence.input_range);
         let mut journal = RuntimeEffectJournal::new();
         if let Err(failure) = self.prepare_provider_effects(&materialized, &mut journal) {
             prepared_turn.abort();
@@ -1988,7 +2028,9 @@ impl ResidentExternalCoordinator {
             );
         }
 
-        let prepared_receipt = match self.receipt_ledger.prepare_append(receipt_permit, receipt) {
+        let prepared_receipt = match self.prepare_live_receipt(receipt_permit, header, || {
+            self.accepted_receipt_body(rejected_evidence, summary, mode)
+        }) {
             Ok(prepared) => prepared,
             Err(error) => {
                 let mut cleanup = journal.compensate_applied_reverse();
@@ -2013,7 +2055,7 @@ impl ResidentExternalCoordinator {
         };
         self.publish_prepared(turn, prepared_turn)?;
         self.remember_published_inputs();
-        let receipt_sequence = self.append_receipt(prepared_receipt);
+        let receipt_sequence = self.append_live_receipt(prepared_receipt);
         if let Some(prepared) = prepared_outbox {
             self.outbox.append(prepared);
             self.structural_probe.outbox_batch_append_count = self
@@ -2052,10 +2094,11 @@ impl ResidentExternalCoordinator {
         &self,
         host_updates: Option<&[crate::RuntimeHostInputUpdate]>,
         mode: ResidentExternalTurnMode,
-    ) -> Result<CapturedInputBatch, CaptureFailure> {
-        let mut facts: Vec<CapturedInputFact> = Vec::with_capacity(self.bound.observations().len());
+    ) -> Result<LiveInputBatch, CaptureFailure> {
+        let mut facts: Vec<LiveInputFact> = Vec::with_capacity(self.bound.observations().len());
+        let retain_history = self.durability == ResidentDurabilityPolicy::Retained;
         for (ordinal, observation) in self.bound.observations().iter().enumerate() {
-            let fact = (|| -> MResult<CapturedInputFact> {
+            let fact = (|| -> MResult<LiveInputFact> {
                 let sequence_value = self
                     .next_input
                     .checked_add(ordinal as u64)
@@ -2160,16 +2203,16 @@ impl ResidentExternalCoordinator {
                         .turn_trigger_inputs
                         .contains(&observation.input.artifact_slot)
                     && (host_updates.is_none() || packet_value.is_some());
-                CapturedInputFact::new_with_trigger(
+                LiveInputFact::new(
                     sequence,
                     observation.requirement,
                     observation.node,
                     observation.input.artifact_slot,
                     observation.input.schema_key,
-                    value.shape().clone(),
                     value,
                     trigger,
                     self.artifact.schemas(),
+                    retain_history,
                 )
             })();
             match fact {
@@ -2177,7 +2220,7 @@ impl ResidentExternalCoordinator {
                 Err(error) => return Err(CaptureFailure::with_prefix(facts, error)),
             }
         }
-        CapturedInputBatch::new(facts).map_err(CaptureFailure::without_prefix)
+        LiveInputBatch::new(facts).map_err(CaptureFailure::without_prefix)
     }
 
     fn validate_replay_batch(&self, batch: CapturedInputBatch) -> MResult<CapturedInputBatch> {
@@ -2593,35 +2636,38 @@ impl ResidentExternalCoordinator {
         mode: ResidentExternalTurnMode,
     ) -> MResult<ResidentTurnRecord> {
         Ok(OwnedTurnRecord {
-            header: TurnRecordHeader {
-                turn_id: turn,
-                transaction_id: transaction,
-                input_range: evidence.input_range,
-                status: TurnRecordStatus::Accepted,
-                failure: None,
-            },
-            body: ResidentTurnReceiptV1 {
-                version: ResidentTurnReceiptV1::VERSION,
-                instance: summary.instance,
-                program_revision: summary.program_revision,
-                plan_generation: self.plan_generation,
-                layout_generation: self.layout_generation,
-                input_batch_hash: evidence.input_batch_hash,
-                mode,
-                before_epoch: summary.before_epoch,
-                after_epoch: Some(summary.after_epoch),
-                state_hash: summary.state_hash,
-                touched_slots: u32::from(summary.touched_slots),
-                changed_slots: u32::from(summary.changed_slots),
-                executed_nodes: u32::from(summary.dirty_nodes),
-                effect_count: evidence.effect_count,
-                outbox_effect_count: evidence.outbox_effect_count,
-                transactional_effect_count: evidence.transactional_effect_count,
-                effect_batch_hash: evidence.effect_batch_hash,
-                effect_ids_hash: evidence.effect_ids_hash,
-                idempotency_keys_hash: evidence.idempotency_keys_hash,
-            },
+            header: accepted_header(turn, transaction, evidence.input_range),
+            body: self.accepted_receipt_body(evidence, summary, mode),
         })
+    }
+
+    fn accepted_receipt_body(
+        &self,
+        evidence: TurnEvidence,
+        summary: ResidentTurnSummary,
+        mode: ResidentExternalTurnMode,
+    ) -> ResidentTurnReceiptV1 {
+        ResidentTurnReceiptV1 {
+            version: ResidentTurnReceiptV1::VERSION,
+            instance: summary.instance,
+            program_revision: summary.program_revision,
+            plan_generation: self.plan_generation,
+            layout_generation: self.layout_generation,
+            input_batch_hash: evidence.recorded_input_hash(),
+            mode,
+            before_epoch: summary.before_epoch,
+            after_epoch: Some(summary.after_epoch),
+            state_hash: summary.state_hash,
+            touched_slots: u32::from(summary.touched_slots),
+            changed_slots: u32::from(summary.changed_slots),
+            executed_nodes: u32::from(summary.dirty_nodes),
+            effect_count: evidence.effect_count,
+            outbox_effect_count: evidence.outbox_effect_count,
+            transactional_effect_count: evidence.transactional_effect_count,
+            effect_batch_hash: evidence.effect_batch_hash,
+            effect_ids_hash: evidence.effect_ids_hash,
+            idempotency_keys_hash: evidence.idempotency_keys_hash,
+        }
     }
 
     #[cfg(all(test, feature = "semantic-compiler"))]
@@ -2656,38 +2702,35 @@ impl ResidentExternalCoordinator {
             kind: error.kind_name(),
             message,
         };
-        let record = OwnedTurnRecord {
-            header: TurnRecordHeader {
-                turn_id: turn,
-                transaction_id: transaction,
-                input_range: evidence.input_range,
-                status: TurnRecordStatus::Rejected,
-                failure: Some(failure.clone()),
-            },
-            body: ResidentTurnReceiptV1 {
-                version: ResidentTurnReceiptV1::VERSION,
-                instance: self.instance_id,
-                program_revision: self.program_revision,
-                plan_generation: self.plan_generation,
-                layout_generation: self.layout_generation,
-                input_batch_hash: evidence.input_batch_hash,
-                mode,
-                before_epoch,
-                after_epoch: None,
-                state_hash: self.published_state_hash,
-                touched_slots: 0,
-                changed_slots: 0,
-                executed_nodes: 0,
-                effect_count: evidence.effect_count,
-                outbox_effect_count: evidence.outbox_effect_count,
-                transactional_effect_count: evidence.transactional_effect_count,
-                effect_batch_hash: evidence.effect_batch_hash,
-                effect_ids_hash: evidence.effect_ids_hash,
-                idempotency_keys_hash: evidence.idempotency_keys_hash,
-            },
+        let header = TurnRecordHeader {
+            turn_id: turn,
+            transaction_id: transaction,
+            input_range: evidence.input_range,
+            status: TurnRecordStatus::Rejected,
+            failure: Some(failure.clone()),
         };
-        let prepared = self.receipt_ledger.prepare_append(permit, record)?;
-        let receipt_sequence = self.append_receipt(prepared);
+        let prepared = self.prepare_live_receipt(permit, header, || ResidentTurnReceiptV1 {
+            version: ResidentTurnReceiptV1::VERSION,
+            instance: self.instance_id,
+            program_revision: self.program_revision,
+            plan_generation: self.plan_generation,
+            layout_generation: self.layout_generation,
+            input_batch_hash: evidence.recorded_input_hash(),
+            mode,
+            before_epoch,
+            after_epoch: None,
+            state_hash: self.published_state_hash,
+            touched_slots: 0,
+            changed_slots: 0,
+            executed_nodes: 0,
+            effect_count: evidence.effect_count,
+            outbox_effect_count: evidence.outbox_effect_count,
+            transactional_effect_count: evidence.transactional_effect_count,
+            effect_batch_hash: evidence.effect_batch_hash,
+            effect_ids_hash: evidence.effect_ids_hash,
+            idempotency_keys_hash: evidence.idempotency_keys_hash,
+        })?;
+        let receipt_sequence = self.append_live_receipt(prepared);
         self.last_rejected_turn = Some(turn);
         Ok(ResidentExternalTurnOutcome::Rejected {
             turn,
@@ -2735,15 +2778,51 @@ impl ResidentExternalCoordinator {
         ))
     }
 
-    fn append_input_batch(
+    fn append_live_input(
         &mut self,
         mut permit: LedgerPermit,
-        batch: CapturedInputBatch,
-    ) -> MResult<()> {
-        permit.cover_captured_bytes(batch.retained_bytes())?;
-        let prepared = self.input_ledger.prepare_append(permit, batch)?;
-        self.append_prepared_input(prepared);
-        Ok(())
+        batch: &LiveInputBatch,
+    ) -> MResult<TurnEvidence> {
+        permit.cover_captured_bytes(batch.retained_bytes)?;
+        if self.durability == ResidentDurabilityPolicy::Volatile {
+            let prepared = self.input_ledger.prepare_discard(permit, batch.retained_bytes)?;
+            self.input_ledger.append_discarded(prepared);
+            Ok(TurnEvidence {
+                input_range: Some(batch.range),
+                ..TurnEvidence::default()
+            })
+        } else {
+            let recorded = batch.recorded()?;
+            let evidence = TurnEvidence::from_input(&recorded);
+            let prepared = self.input_ledger.prepare_append(permit, recorded)?;
+            self.append_prepared_input(prepared);
+            Ok(evidence)
+        }
+    }
+
+    fn prepare_live_receipt(
+        &self,
+        permit: LedgerPermit,
+        header: TurnRecordHeader,
+        body: impl FnOnce() -> ResidentTurnReceiptV1,
+    ) -> MResult<PreparedLiveReceipt> {
+        if self.durability == ResidentDurabilityPolicy::Volatile {
+            let bytes = header.checked_record_bytes(ResidentTurnReceiptV1::RETAINED_BYTES)?;
+            self.receipt_ledger
+                .prepare_discard(permit, bytes)
+                .map(PreparedLiveReceipt::Volatile)
+        } else {
+            self.receipt_ledger
+                .prepare_append(permit, OwnedTurnRecord { header, body: body() })
+                .map(PreparedLiveReceipt::Retained)
+        }
+    }
+
+    fn append_live_receipt(&mut self, prepared: PreparedLiveReceipt) -> LedgerSequence {
+        match prepared {
+            PreparedLiveReceipt::Retained(prepared) => self.append_receipt(prepared),
+            PreparedLiveReceipt::Volatile(prepared) => self.receipt_ledger.append_discarded(prepared),
+        }
     }
 
     fn append_prepared_input(&mut self, prepared: PreparedLedgerAppend<CapturedInputBatch>) {
@@ -2848,9 +2927,8 @@ impl ResidentExternalCoordinator {
         Ok(turn)
     }
 
-    fn advance_input_identity(&mut self, batch: &CapturedInputBatch) -> MResult<()> {
-        self.next_input = batch
-            .range
+    fn advance_input_identity(&mut self, range: InputSequenceRange) -> MResult<()> {
+        self.next_input = range
             .last()
             .get()
             .checked_add(1)
@@ -2872,16 +2950,29 @@ impl ResidentExternalCoordinator {
         );
     }
 
+    fn install_live_inputs(&mut self, batch: &LiveInputBatch) -> MResult<()> {
+        self.advance_input_identity(batch.range)?;
+        self.remember_input_values(
+            batch.facts.iter().map(|fact| (&fact.value, fact.retained_bytes)),
+        );
+        Ok(())
+    }
+
     fn remember_live_inputs(&mut self, batch: &CapturedInputBatch) {
-        debug_assert!(batch.facts.len() <= self.latest_live_inputs.len());
-        for (ordinal, fact) in batch.facts.iter().enumerate() {
+        self.remember_input_values(
+            batch.facts.iter().map(|fact| (&fact.value, fact.retained_bytes())),
+        );
+    }
+
+    fn remember_input_values<'a>(&mut self, facts: impl Iterator<Item = (&'a Value, usize)>) {
+        for (ordinal, (value, retained_bytes)) in facts.enumerate() {
             self.latest_live_input_retained_bytes = self
                 .latest_live_input_retained_bytes
                 .checked_sub(self.latest_live_input_bytes[ordinal])
-                .and_then(|bytes| bytes.checked_add(fact.retained_bytes()))
+                .and_then(|bytes| bytes.checked_add(retained_bytes))
                 .expect("validated live input byte accounting");
-            self.latest_live_inputs[ordinal] = Some(fact.value.clone());
-            self.latest_live_input_bytes[ordinal] = fact.retained_bytes();
+            self.latest_live_inputs[ordinal] = Some(value.clone());
+            self.latest_live_input_bytes[ordinal] = retained_bytes;
         }
         debug_assert!(
             self.latest_live_input_retained_bytes <= self.latest_live_input_byte_limit,
@@ -2954,6 +3045,20 @@ fn observations_share_host_payload(
         && left.input.shape == right.input.shape
 }
 
+fn accepted_header(
+    turn: TurnId,
+    transaction: TransactionId,
+    input_range: Option<InputSequenceRange>,
+) -> TurnRecordHeader {
+    TurnRecordHeader {
+        turn_id: turn,
+        transaction_id: transaction,
+        input_range,
+        status: TurnRecordStatus::Accepted,
+        failure: None,
+    }
+}
+
 fn captured_activation_triggers(batch: Option<&CapturedInputBatch>) -> Vec<CellSlotId> {
     batch
         .iter()
@@ -2999,7 +3104,7 @@ struct MaterializedEffect {
 #[derive(Clone, Copy, Debug, Default)]
 struct TurnEvidence {
     input_range: Option<InputSequenceRange>,
-    input_batch_hash: [u8; 32],
+    input_batch_hash: Option<[u8; 32]>,
     effect_count: u32,
     outbox_effect_count: u32,
     transactional_effect_count: u32,
@@ -3012,8 +3117,16 @@ impl TurnEvidence {
     fn from_input(batch: &CapturedInputBatch) -> Self {
         Self {
             input_range: Some(batch.range),
-            input_batch_hash: batch.batch_hash,
+            input_batch_hash: Some(batch.batch_hash),
             ..Self::default()
+        }
+    }
+
+    fn recorded_input_hash(self) -> [u8; 32] {
+        if self.input_range.is_some() {
+            self.input_batch_hash.expect("retained receipt has its input hash")
+        } else {
+            [0; 32]
         }
     }
 
@@ -3057,7 +3170,7 @@ impl TurnEvidence {
 }
 
 struct CaptureFailure {
-    captured_prefix: Option<CapturedInputBatch>,
+    captured_prefix: Option<LiveInputBatch>,
     error: MechError,
 }
 
@@ -3069,11 +3182,11 @@ impl CaptureFailure {
         }
     }
 
-    fn with_prefix(facts: Vec<CapturedInputFact>, error: MechError) -> Self {
+    fn with_prefix(facts: Vec<LiveInputFact>, error: MechError) -> Self {
         if facts.is_empty() {
             return Self::without_prefix(error);
         }
-        match CapturedInputBatch::new(facts) {
+        match LiveInputBatch::new(facts) {
             Ok(batch) => Self {
                 captured_prefix: Some(batch),
                 error,
@@ -3125,10 +3238,10 @@ fn materialize_effects(
             .value_hash(&value_schemas)
             .map_err(|error| invalid_value(format!("effect payload hash failed: {error:?}")))?;
         let retained_bytes = value
-            .canonical_payload_bytes(&value_schemas)
+            .canonical_payload_len(&value_schemas)
             .map_err(|error| invalid_value(format!("effect payload encoding failed: {error:?}")))?
-            .len()
-            + core::mem::size_of::<ResidentOutboxPayload>();
+            .checked_add(core::mem::size_of::<ResidentOutboxPayload>())
+            .ok_or_else(|| invalid_value("effect payload byte accounting overflows".to_owned()))?;
         let requirement = artifact
             .requirements()
             .get(binding.requirement)

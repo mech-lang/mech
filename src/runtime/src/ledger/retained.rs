@@ -87,6 +87,38 @@ impl<R> RetainedTurnLedger<R> {
         Some(entry)
     }
 
+
+    /// Bind the same capacity and sequence as an append whose history is
+    /// released at commit, without constructing the record payload.
+    #[cfg(feature = "resident-external")]
+    pub(crate) fn prepare_discard(
+        &self,
+        permit: LedgerPermit,
+        bytes: usize,
+    ) -> MResult<PreparedLedgerAppend<()>> {
+        let (controller, reservation) =
+            super::prepare_reservation(&self.controller, permit, 1, bytes)?;
+        Ok(PreparedLedgerAppend {
+            controller,
+            reservation: Some(reservation),
+            record: Some(()),
+        })
+    }
+
+    #[cfg(feature = "resident-external")]
+    pub(crate) fn append_discarded(
+        &mut self,
+        prepared: PreparedLedgerAppend<()>,
+    ) -> LedgerSequence {
+        let reservation = prepared.reservation();
+        self.controller
+            .commit_prepared(prepared.controller(), reservation);
+        let (_, ()) = prepared.into_parts();
+        self.controller
+            .release_retained(reservation.records, reservation.bytes);
+        reservation.sequence
+    }
+
     #[cfg(any(test, feature = "runtime_bench_probes"))]
     pub fn drain(&mut self) -> RetainedLedgerDrain<'_, R> {
         RetainedLedgerDrain { ledger: self }

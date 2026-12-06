@@ -1,8 +1,5 @@
-use std::collections::BTreeSet;
-
 use mech_core::{
-    ApplicationRequirement, MResult, MechError, MechErrorKind,
-    canonical_application_requirement_bytes,
+    ApplicationRequirement, MResult, MechError, MechErrorKind, compare_application_requirements,
 };
 use mech_engine::ApplicationRequirementTable;
 #[cfg(feature = "resident-routing")]
@@ -26,13 +23,18 @@ pub(crate) struct ResidentAdmissionGrant {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ResidentAdmissionProof {
     grants: Box<[ResidentAdmissionGrant]>,
-    requirements: BTreeSet<Vec<u8>>,
 }
 
 impl ResidentExternalAuthority for ResidentAdmissionProof {
     fn authorize(&self, requirement: &ApplicationRequirement) -> MResult<()> {
-        let canonical = canonical_application_requirement_bytes(requirement)?;
-        if self.requirements.contains(&canonical) {
+        // Grants preserve the validated requirement table's canonical order.
+        if self
+            .grants
+            .binary_search_by(|grant| {
+                compare_application_requirements(&grant.requirement, requirement)
+            })
+            .is_ok()
+        {
             Ok(())
         } else {
             Err(MechError::new(
@@ -104,7 +106,6 @@ impl MechRuntime {
     ) -> MResult<ResidentAdmissionProof> {
         let context = self.runtime_context()?;
         let mut grants = Vec::with_capacity(table.len());
-        let mut requirements = BTreeSet::new();
         for (_, requirement) in table.iter() {
             let ApplicationRequirement::Resource(resource) = requirement else {
                 return Err(route_failure(
@@ -141,7 +142,6 @@ impl MechRuntime {
                     "finite-use capabilities cannot authorize a resident session",
                 ));
             }
-            requirements.insert(canonical_application_requirement_bytes(requirement)?);
             grants.push(ResidentAdmissionGrant {
                 requirement: requirement.clone(),
                 request,
@@ -151,7 +151,6 @@ impl MechRuntime {
         }
         let grant_set = ResidentAdmissionProof {
             grants: grants.into_boxed_slice(),
-            requirements,
         };
         grant_set.revalidate(self)?;
         Ok(grant_set)

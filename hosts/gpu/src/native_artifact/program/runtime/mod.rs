@@ -105,7 +105,7 @@ pub struct NativeProgramExecutionLimits {
     pub execution: NativeExecutionLimits,
     pub library: MemoryBudgetLimits,
 }
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct NativeProgramExecutionReport {
     pub work: u64,
     pub comparison_work: u64,
@@ -149,7 +149,7 @@ pub struct NativeProgramExecutionReport {
     /// Exact generated compute debits committed by those worker loans.
     pub parallel_numeric_work: u64,
 }
-fn invalid(reason: &'static str) -> NativeProgramExecutionError {
+pub(in crate::native_artifact) fn invalid(reason: &'static str) -> NativeProgramExecutionError {
     NativeExecutionError::Descriptor { reason }.into()
 }
 fn amount(count: usize, scale: u64, base: u64) -> Result<u64, NativeProgramExecutionError> {
@@ -198,7 +198,7 @@ pub(in crate::native_artifact) fn execute<F: FnMut(*mut Frame) -> u64>(
 }
 
 #[cfg(feature = "canonical-native-program-host-runtime")]
-fn verify_hosted_plan(
+pub(in crate::native_artifact) fn verify_hosted_plan(
     descriptor: &NativeProgramDescriptor,
     revision: mech_core::ProgramRevision,
     bound: &mech_runtime::CanonicalNativeResourcePlan,
@@ -249,7 +249,7 @@ fn verify_hosted_plan(
 }
 
 #[cfg(feature = "canonical-native-program-host-runtime")]
-fn verify_hosted_turn(
+pub(in crate::native_artifact) fn verify_hosted_turn(
     descriptor: &NativeProgramDescriptor,
     turn: &mech_runtime::CanonicalNativeResourceTurn<'_>,
 ) -> Result<(), NativeProgramExecutionError> {

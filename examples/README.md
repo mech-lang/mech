@@ -12,6 +12,17 @@ Read about progress on our [blog](https://mech-lang.org/blog/), follow us on Twi
 - aspirational - These programs don't yet work, but they will eventually once missing features are implemented.
 - working - These programs are functional and demonstrate features that are implemented so far.
 
+## Standalone CLI and hosted JIT
+
+The standalone build includes the standard language, runtime, and CLI build tools.
+It omits the file watcher used by `mech serve`.
+
+```sh
+RUSTFLAGS="-D warnings -A unused-imports" \
+  cargo build --release --no-default-features \
+    --features standard-standalone,cranelift_build --bin mech --example hosted_jit
+```
+
 ## License
 
 Apache 2.0

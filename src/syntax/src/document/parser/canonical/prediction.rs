@@ -25,7 +25,7 @@ pub(super) struct Plan {
     literal_scans: u64,
 }
 impl Plan {
-    fn none() -> Self {
+    const fn none() -> Self {
         Self {
             mask: 0,
             work: 0,
@@ -36,44 +36,71 @@ impl Plan {
             literal_scans: 0,
         }
     }
-    fn sequence(
+    const fn sequence(
         parts: &[Self],
         own_work: u64,
         own_rewinds: u64,
         own_markers: usize,
         own_depth: usize,
     ) -> Self {
-        Self {
-            mask: parts
-                .iter()
-                .fold(ASCII_HEADS, |mask, part| mask & part.mask),
-            work: own_work + parts.iter().map(|part| part.work).sum::<u64>(),
-            rewinds: own_rewinds + parts.iter().map(|part| part.rewinds).sum::<u64>(),
-            marker_depth: own_markers
-                + parts
-                    .iter()
-                    .map(|part| part.marker_depth)
-                    .max()
-                    .unwrap_or(0),
-            rule_depth: own_depth + parts.iter().map(|part| part.rule_depth).max().unwrap_or(0),
-            whitespace_visits: parts.iter().map(|part| part.whitespace_visits).sum(),
-            literal_scans: parts.iter().map(|part| part.literal_scans).sum(),
+        let mut result = Self {
+            mask: ASCII_HEADS,
+            work: own_work,
+            rewinds: own_rewinds,
+            marker_depth: own_markers,
+            rule_depth: own_depth,
+            whitespace_visits: 0,
+            literal_scans: 0,
+        };
+        let mut index = 0;
+        while index < parts.len() {
+            let part = &parts[index];
+            result.mask &= part.mask;
+            result.work += part.work;
+            result.rewinds += part.rewinds;
+            result.marker_depth = peak(result.marker_depth, own_markers + part.marker_depth);
+            result.rule_depth = peak(result.rule_depth, own_depth + part.rule_depth);
+            result.whitespace_visits += part.whitespace_visits;
+            result.literal_scans += part.literal_scans;
+            index += 1;
         }
+        result
     }
 }
 
+const fn peak(left: usize, right: usize) -> usize {
+    if left > right { left } else { right }
+}
+
+// Rule summaries describe only the immutable canonical grammar. Input-specific
+// recognition and work ledgers stay with each parser.
+static BASE_PLANS: [Plan; base::NON_FIXED_RULES.len()] = {
+    let mut plans = [Plan::none(); base::NON_FIXED_RULES.len()];
+    let mut index = 0;
+    while index < plans.len() {
+        plans[index] = base_plan(base::NON_FIXED_RULES[index]);
+        index += 1;
+    }
+    plans
+};
+
+static OPERATOR_PLANS: [Plan; OPERATOR_COUNT * 2] = {
+    let mut plans = [Plan::none(); OPERATOR_COUNT * 2];
+    let mut index = 0;
+    while index < OPERATOR_COUNT {
+        let rule = EXPRESSION_OPERATOR_RULES[index];
+        plans[index] = operator(rule, 0, false);
+        plans[index + OPERATOR_COUNT] = operator(rule, 0, true);
+        index += 1;
+    }
+    plans
+};
+
+#[derive(Default)]
 pub(super) struct OperatorCache {
-    plans: [Option<Plan>; OPERATOR_COUNT * 2],
     tokens: Option<Option<[(u64, u64); 2]>>,
 }
-impl OperatorCache {
-    fn new() -> Self {
-        Self {
-            plans: [None; OPERATOR_COUNT * 2],
-            tokens: None,
-        }
-    }
-}
+
 fn token_costs() -> Option<[(u64, u64); 2]> {
     Some([whitespace_token(b' ')?, whitespace_token(b'\t')?])
 }
@@ -98,13 +125,13 @@ pub(super) fn predict_operator(p: &mut Parser<'_>, rule: RuleId, allowance: u64)
         .iter()
         .position(|candidate| *candidate == rule)?
         + OPERATOR_COUNT * usize::from(has_prefix);
-    let cache = p
-        .state
-        .operator_storage
-        .prediction
-        .get_or_insert_with(|| alloc::boxed::Box::new(OperatorCache::new()));
-    let plan = *cache.plans[index].get_or_insert_with(|| operator(rule, 0, has_prefix));
+    let plan = &OPERATOR_PLANS[index];
     let costs = if has_prefix {
+        let cache = p
+            .state
+            .operator_storage
+            .prediction
+            .get_or_insert_with(|| alloc::boxed::Box::new(OperatorCache::default()));
         *cache.tokens.get_or_insert_with(token_costs)
     } else {
         Some([(0, 0); 2])
@@ -214,7 +241,7 @@ fn whitespace_token(byte: u8) -> Option<(u64, u64)> {
 
 // Final-input literals reject a differing leading byte before either Unicode
 // cursor runs. Keep prediction work equal to that actual one-read failure.
-fn literal(text: &'static str) -> Plan {
+const fn literal(text: &'static str) -> Plan {
     let first = text.as_bytes()[0];
     Plan {
         mask: if first.is_ascii() {
@@ -243,7 +270,7 @@ fn matched_literal_work(text: &'static str) -> Option<u64> {
     }
 }
 
-fn fixed(rule: RuleId) -> Plan {
+const fn fixed(rule: RuleId) -> Plan {
     let Some(spec) = super::terminal_spec::fixed_terminal_spec(rule) else {
         return Plan::none();
     };
@@ -256,11 +283,11 @@ fn fixed(rule: RuleId) -> Plan {
     }
 }
 
-fn whitespace(rule: RuleId) -> Plan {
+const fn whitespace(rule: RuleId) -> Plan {
     base_plan(rule)
 }
 
-fn operator(rule: RuleId, nesting: usize, has_prefix: bool) -> Plan {
+const fn operator(rule: RuleId, nesting: usize, has_prefix: bool) -> Plan {
     if nesting >= EXPRESSION_OPERATOR_RULES.len() {
         return Plan::none();
     }
@@ -279,15 +306,17 @@ fn operator(rule: RuleId, nesting: usize, has_prefix: bool) -> Plan {
                 whitespace_visits: 0,
                 literal_scans: 0,
             };
-            for rule in alternatives {
-                let child = operator(*rule, nesting + 1, has_prefix);
+            let mut index = 0;
+            while index < alternatives.len() {
+                let child = operator(alternatives[index], nesting + 1, has_prefix);
                 out.mask &= child.mask;
                 out.work += child.work + 1;
                 out.rewinds += child.rewinds;
                 out.literal_scans += child.literal_scans;
                 out.whitespace_visits += child.whitespace_visits;
-                out.marker_depth = out.marker_depth.max(child.marker_depth + 1);
-                out.rule_depth = out.rule_depth.max(child.rule_depth + 1);
+                out.marker_depth = peak(out.marker_depth, child.marker_depth + 1);
+                out.rule_depth = peak(out.rule_depth, child.rule_depth + 1);
+                index += 1;
             }
             out
         }
@@ -311,12 +340,12 @@ fn operator(rule: RuleId, nesting: usize, has_prefix: bool) -> Plan {
             };
             if let Some(rule) = spacing {
                 let child = whitespace(if has_prefix { rules::WS0E } else { rule });
-                out.whitespace_visits = u64::from(has_prefix);
+                out.whitespace_visits = has_prefix as u64;
                 out.mask &= child.mask;
                 out.work += child.work + 1;
                 out.rewinds += child.rewinds;
                 out.literal_scans += child.literal_scans;
-                out.rule_depth = out.rule_depth.max(child.rule_depth + 1);
+                out.rule_depth = peak(out.rule_depth, child.rule_depth + 1);
                 if !has_prefix && matches!(rule, rules::WS1E | rules::SPACE_TAB1) {
                     return out;
                 }
@@ -330,7 +359,8 @@ fn operator(rule: RuleId, nesting: usize, has_prefix: bool) -> Plan {
             let (child, extra) = match guard {
                 OperatorGuard::None => (None, 2),
                 OperatorGuard::NotCommentSigil => {
-                    let literal_scans = statements::COMMENT_SIGIL_LITERALS.map(literal);
+                    let [dash, slash] = statements::COMMENT_SIGIL_LITERALS;
+                    let literal_scans = [literal(dash), literal(slash)];
                     (Some(Plan::sequence(&literal_scans, 4, 1, 0, 1)), 3)
                 }
                 OperatorGuard::NotMatrixMultiply => (
@@ -346,12 +376,13 @@ fn operator(rule: RuleId, nesting: usize, has_prefix: bool) -> Plan {
                 out.work += child.work;
                 out.rewinds += child.rewinds + 1;
                 out.literal_scans += child.literal_scans;
-                out.marker_depth = out.marker_depth.max(child.marker_depth + 1);
-                out.rule_depth = out.rule_depth.max(child.rule_depth + 1);
+                out.marker_depth = peak(out.marker_depth, child.marker_depth + 1);
+                out.rule_depth = peak(out.rule_depth, child.rule_depth + 1);
             }
             out.work += 1;
-            for atom in alternatives {
-                let child = match atom {
+            let mut index = 0;
+            while index < alternatives.len() {
+                let child = match &alternatives[index] {
                     OperatorAtom::CanonicalRule(rule) => fixed(*rule),
                     OperatorAtom::Text(text) => Plan::sequence(&[literal(text)], 3, 1, 0, 1),
                 };
@@ -359,7 +390,8 @@ fn operator(rule: RuleId, nesting: usize, has_prefix: bool) -> Plan {
                 out.work += child.work + 2;
                 out.rewinds += child.rewinds;
                 out.literal_scans += child.literal_scans;
-                out.rule_depth = out.rule_depth.max(child.rule_depth + 1);
+                out.rule_depth = peak(out.rule_depth, child.rule_depth + 1);
+                index += 1;
             }
             out
         }
@@ -371,7 +403,6 @@ pub(super) fn predict_base(
     rule: RuleId,
     index: usize,
     allowance: u64,
-    cache: &mut Option<alloc::boxed::Box<base::recognition::Storage>>,
 ) -> Option<(bool, u64)> {
     #[cfg(test)]
     if p.state.disable_rejections_for_test {
@@ -384,9 +415,7 @@ pub(super) fn predict_base(
     if !(b' '..=b'~').contains(&byte) {
         return None;
     }
-    let cache =
-        cache.get_or_insert_with(|| alloc::boxed::Box::new(base::recognition::Storage::default()));
-    let plan = *cache[index].get_or_insert_with(|| base_plan(rule));
+    let plan = &BASE_PLANS[index];
     if plan.mask & (1_u128 << byte) == 0 || plan.work > allowance {
         return None;
     }
@@ -436,10 +465,15 @@ pub(super) fn predict_base(
         plan.work,
     ))
 }
-fn classified(classify: fn(char) -> bool) -> Plan {
-    let mask = (b' '..=b'~')
-        .filter(|byte| !classify(*byte as char))
-        .fold(0, |mask, byte| mask | (1_u128 << byte));
+const fn classified(class: base::CharacterClass) -> Plan {
+    let mut mask = 0;
+    let mut byte = b' ';
+    while byte <= b'~' {
+        if !class.accepts_ascii(byte) {
+            mask |= 1_u128 << byte;
+        }
+        byte += 1;
+    }
     Plan {
         mask,
         work: 3,
@@ -450,7 +484,7 @@ fn classified(classify: fn(char) -> bool) -> Plan {
         literal_scans: 0,
     }
 }
-fn alternatives(
+const fn alternatives(
     rules: &[RuleId],
     work: u64,
     rewinds: u64,
@@ -466,18 +500,20 @@ fn alternatives(
         whitespace_visits: 0,
         literal_scans: 0,
     };
-    for rule in rules {
-        let child = base_plan(*rule);
+    let mut index = 0;
+    while index < rules.len() {
+        let child = base_plan(rules[index]);
         out.mask &= child.mask;
         out.work += child.work + 1;
         out.rewinds += child.rewinds;
-        out.marker_depth = out.marker_depth.max(marker_depth + child.marker_depth);
-        out.rule_depth = out.rule_depth.max(rule_depth + child.rule_depth);
+        out.marker_depth = peak(out.marker_depth, marker_depth + child.marker_depth);
+        out.rule_depth = peak(out.rule_depth, rule_depth + child.rule_depth);
         out.literal_scans += child.literal_scans;
+        index += 1;
     }
     out
 }
-fn base_plan(rule: RuleId) -> Plan {
+const fn base_plan(rule: RuleId) -> Plan {
     if super::terminal_spec::fixed_terminal_spec(rule).is_some() {
         return fixed(rule);
     }
@@ -491,7 +527,7 @@ fn base_plan(rule: RuleId) -> Plan {
         base::Spec::Repeat { required, choices } => Plan::sequence(
             &[alternatives(choices, 0, 0, 0, 0)],
             3,
-            u64::from(required),
+            required as u64,
             0,
             1,
         ),

@@ -20,9 +20,8 @@ pub(crate) struct NativeScalarSemantics {
     op: NativeScalarOp,
 }
 impl NativeScalarSemantics {
-    // The optional adapter and its backend-independent seal tests consume
-    // this private read-only view. Resident-only production keeps it absent.
-    #[cfg(any(test, feature = "native-artifact"))]
+    // Only the checked scalar lowerer and proved resident reductions read this seal.
+    #[cfg(any(test, feature = "native-artifact", feature = "pure_text"))]
     pub(crate) fn op(self) -> NativeScalarOp {
         self.op
     }
@@ -69,12 +68,19 @@ fn scalar_port(
         NativeScalarKind::I64 => SchemaBody::SignedInteger(IntegerWidth::W64),
         NativeScalarKind::F64 => SchemaBody::FloatingPoint(mech_core::FloatWidth::W64),
     };
+    // Immutable input ordinals are available to selector-aware binders.
+    // The certified scalar executors read the value through the typed port.
+    let immutable_ordinal = port.activation_fixed_shape
+        && matches!(
+            port.resolved_selector,
+            Some(mech_core::ResidentResolvedSelector::Ordinal(_))
+        );
     entry.key() == port.schema_key
         && entry.schema().body() == &expected
         && entry.schema().dimension_parameters().is_empty()
         && port.shape == ResidentShape::SCALAR
         && port.shape_instance.parameter_values().is_empty()
-        && port.resolved_selector.is_none()
+        && (port.resolved_selector.is_none() || immutable_ordinal)
         && port.kind
             == match kind {
                 NativeScalarKind::Bool => ResidentValueKind::Bool,
@@ -155,6 +161,7 @@ fn scalar_request(
         && output.construction == (OutputConstruction::FullWrite { shape })
         && output.alias == AliasPolicy::NoAlias
         && output.change_detection == change
+        && request.output.resolved_selector.is_none()
         && request
             .inputs
             .iter()
@@ -511,6 +518,32 @@ mod tests {
             assert_eq!(validated_scalar(&sealed).map(|s| s.op()), Some(op));
             assert_eq!(validated_scalar(&sealed.clone()).map(|s| s.op()), Some(op));
             assert_eq!(sealed.parameters(), kernel.parameters());
+        }
+    }
+
+    #[test]
+    fn immutable_literal_ordinals_keep_scalar_certification() {
+        use NativeScalarOp::{U64Gt, U64Sub};
+        use mech_core::ResidentResolvedSelector::Ordinal;
+
+        let catalog = catalog();
+        for (module, name, op) in [("compare", "gt", U64Gt), ("math", "sub", U64Sub)] {
+            let mut binding = Binding::scalar(op);
+            binding.inputs[1].resolved_selector = Some(Ordinal(0));
+            let candidate = binding.bind(&catalog, module, name);
+            let sealed = bind_call(
+                candidate.clone(),
+                &binding.request(),
+                binding.call(module, name),
+            );
+            assert_eq!(
+                validated_scalar(&sealed).map(|scalar| scalar.op()),
+                Some(op)
+            );
+
+            binding.inputs[1].resolved_selector = Some(Ordinal(1));
+            let mismatched = bind_call(candidate, &binding.request(), binding.call(module, name));
+            assert!(validated_scalar(&mismatched).is_none());
         }
     }
 

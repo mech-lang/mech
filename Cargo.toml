@@ -26,12 +26,17 @@ required-features = ["cranelift_build", "standard_compiler", "cli_core"]
 [profile.release]
 debug = false
 
+[profile.release.package.mech]
+# Reduce load-time symbol metadata for the executable package.
+strip = "symbols"
+
 # Build the compiler with cross-crate optimization without changing runtime
 # consumers of the ordinary release profile.
 [profile.compiler]
 inherits = "release"
 lto = "thin"
 codegen-units = 1
+strip = "symbols"
 
 [profile.test]
 # The exhaustive native-factory matrix otherwise produces multi-gigabyte
@@ -85,6 +90,11 @@ default = ["distribution-standard"]
 
 distribution-standard = [
       "standard_compiler", "standard-hosts", "standard-cli", "standard-language",
+      ]
+# Standard language and hosts for standalone execution and build tools.
+standard-standalone = [
+      "standard_compiler", "standard-hosts", "standard-language",
+      "build", "formatter", "bundle_web", "run",
       ]
 distribution-full = [
       "full_compiler", "full-hosts", "full-cli", "full-language",

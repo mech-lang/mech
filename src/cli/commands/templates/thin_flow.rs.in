@@ -1,0 +1,826 @@
+//! Typed buffer and borrowed UTF-8 operations for the linked control graph.
+use super::{Context, Handle, OutputLine, Value, decimal_line, decimal_word, fill_unique_words, positional};
+use alloc::{alloc::{Layout, alloc_zeroed}, string::String, vec::Vec};
+use core::mem;
+use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
+
+pub(super) fn span(ctx: &Context, owner: Handle, start: u64, length: u64) -> Option<&str> {
+    let start = usize::try_from(start).ok()?;
+    let length = usize::try_from(length).ok()?;
+    ctx.text(owner)?.get(start..start.checked_add(length)?)
+}
+
+fn failed(ctx: &mut Context, reason: &str) -> u64 {
+    ctx.fail(reason);
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_text_bytes(ctx: &Context, owner: Handle) -> u64 {
+    ctx.text(owner).map_or(u64::MAX, |text| text.len() as u64)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_text_len(ctx: &Context, owner: Handle, start: u64, bytes: u64) -> u64 {
+    span(ctx, owner, start, bytes).map_or(u64::MAX, |text| {
+        if text.is_ascii() && !text.as_bytes().contains(&b'\r') {
+            bytes
+        } else {
+            text.graphemes(true).count() as u64
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_parse_u64(
+    ctx: &Context,
+    owner: Handle,
+    start: u64,
+    bytes: u64,
+    output: *mut u64,
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, bytes) else {
+        return u64::MAX;
+    };
+    let parsed = decimal_word(text);
+    // SAFETY: the linked entry provides one aligned scratch word.
+    unsafe { output.write(parsed.unwrap_or(0)) };
+    u64::from(parsed.is_some())
+}
+
+/// Returns the first separator's byte offset, one sentinel for a missing
+/// separator and another for an invalid span. Both views belong to the host.
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_split_once(
+    ctx: &Context,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    separator: Handle,
+    separator_start: u64,
+    separator_length: u64,
+) -> u64 {
+    let (Some(text), Some(separator)) = (
+        span(ctx, owner, start, length),
+        span(ctx, separator, separator_start, separator_length),
+    ) else {
+        return u64::MAX;
+    };
+    text.find(separator).map_or(u64::MAX - 1, |offset| offset as u64)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_equal(
+    ctx: &Context,
+    left: Handle,
+    left_start: u64,
+    left_len: u64,
+    right: Handle,
+    right_start: u64,
+    right_len: u64,
+) -> u64 {
+    match (
+        span(ctx, left, left_start, left_len),
+        span(ctx, right, right_start, right_len),
+    ) {
+        (Some(left), Some(right)) => u64::from(left == right),
+        _ => u64::MAX,
+    }
+}
+
+fn concatenate(
+    ctx: &Context,
+    left: [u64; 3],
+    right: [u64; 3],
+    text: &mut String,
+) -> Result<(), &'static str> {
+    let left = span(ctx, left[0], left[1], left[2]).ok_or("invalid left thin text span")?;
+    let right = span(ctx, right[0], right[1], right[2]).ok_or("invalid right thin text span")?;
+    let count = left.len().checked_add(right.len()).ok_or("concatenated thin text is too large")?;
+    text.clear();
+    text.try_reserve_exact(count).map_err(|_| "concatenated thin text allocation failed")?;
+    text.push_str(left);
+    text.push_str(right);
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_concat(
+    ctx: &mut Context,
+    left: Handle,
+    left_start: u64,
+    left_len: u64,
+    right: Handle,
+    right_start: u64,
+    right_len: u64,
+) -> Handle {
+    let mut text = String::new();
+    if let Err(error) = concatenate(
+        ctx, [left, left_start, left_len], [right, right_start, right_len], &mut text,
+    ) {
+        return ctx.fail(error);
+    }
+    ctx.insert(Value::Text(text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_empty_text(ctx: &mut Context) -> Handle {
+    ctx.insert(Value::Text(String::new()))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_concat_into(
+    ctx: &mut Context,
+    target: Handle,
+    left: Handle,
+    left_start: u64,
+    left_len: u64,
+    right: Handle,
+    right_start: u64,
+    right_len: u64,
+) -> u64 {
+    if target == left || target == right {
+        return failed(ctx, "thin text buffer aliases its input");
+    }
+    replace_text(ctx, target, |ctx, text| {
+        concatenate(ctx, [left, left_start, left_len], [right, right_start, right_len], text)
+    })
+}
+
+fn replace_text(
+    ctx: &mut Context,
+    target: Handle,
+    transform: impl FnOnce(&Context, &mut String) -> Result<(), &'static str>,
+) -> u64 {
+    let Some(index) = Context::index(target) else {
+        return failed(ctx, "missing thin text buffer");
+    };
+    let Some(Value::Text(buffer)) = ctx.values.get_mut(index) else {
+        return failed(ctx, "invalid thin text buffer");
+    };
+    let mut text = mem::take(buffer);
+    text.clear();
+    let result = transform(ctx, &mut text);
+    *ctx.values.get_mut(index).expect("a borrowed context does not remove text slots") = Value::Text(text);
+    match result {
+        Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
+}
+
+fn store_text(source: &str, output: &mut String) -> Result<(), &'static str> {
+    output.try_reserve_exact(source.len()).map_err(|_| "thin text is too large")?;
+    output.push_str(source);
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_copy_text(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    if target == owner {
+        return failed(ctx, "thin text buffer aliases its input");
+    }
+    replace_text(ctx, target, |ctx, text| {
+        store_text(span(ctx, owner, start, length).ok_or("invalid thin text span")?, text)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_format_u64(ctx: &mut Context, target: Handle, word: u64) -> u64 {
+    let mut bytes = [0; 21];
+    let digits = decimal_line(word, &mut bytes);
+    let digits = core::str::from_utf8(&digits[..digits.len() - 1]).expect("decimal is ASCII");
+    replace_text(ctx, target, |_, text| store_text(digits, text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_split_words(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    if target == owner {
+        return failed(ctx, "thin text buffer aliases its input");
+    }
+    replace_text(ctx, target, |ctx, output| {
+        let input = span(ctx, owner, start, length).ok_or("invalid thin text span")?;
+        // A whitespace-delimited word contains no line ending. The packed
+        // line view represents the same row, including the empty-input case.
+        output.try_reserve_exact(input.len()).map_err(|_| "thin text is too large")?;
+        for (index, word) in input.split_whitespace().enumerate() {
+            if index != 0 {
+                output.push('\n');
+            }
+            output.push_str(word);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_replace(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    from: Handle,
+    from_start: u64,
+    from_length: u64,
+    to: Handle,
+    to_start: u64,
+    to_length: u64,
+) -> u64 {
+    if [owner, from, to].contains(&target) {
+        return failed(ctx, "thin text buffer aliases its input");
+    }
+    replace_text(ctx, target, |ctx, output| {
+        let input = span(ctx, owner, start, length).ok_or("invalid thin replacement source")?;
+        let from = span(ctx, from, from_start, from_length).ok_or("invalid thin replacement pattern")?;
+        let to = span(ctx, to, to_start, to_length).ok_or("invalid thin replacement text")?;
+        let parts = input.split(from);
+        let (count, bytes) = parts.clone().try_fold((0usize, 0usize), |(count, bytes), part| {
+            Some((count.checked_add(1)?, bytes.checked_add(part.len())?))
+        }).ok_or("thin text is too large")?;
+        let bytes = to.len().checked_mul(count.saturating_sub(1))
+            .and_then(|separators| bytes.checked_add(separators)).ok_or("thin text is too large")?;
+        output.try_reserve_exact(bytes).map_err(|_| "thin text is too large")?;
+        for (index, part) in parts.enumerate() {
+            if index != 0 {
+                output.push_str(to);
+            }
+            output.push_str(part);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_format_radix(
+    ctx: &mut Context,
+    target: Handle,
+    value: u64,
+    radix: u64,
+) -> u64 {
+    let mut bytes = [0; 64];
+    let Some(digits) = super::text_radix::digits(value, radix, &mut bytes) else {
+        return failed(ctx, "radix must be between 2 and 36");
+    };
+    replace_text(ctx, target, |_, text| store_text(digits, text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_line_count(ctx: &Context, owner: Handle, start: u64, length: u64) -> u64 {
+    span(ctx, owner, start, length).map_or(u64::MAX, |text| text.lines().count() as u64)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_line_at(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64, ordinal: i64,
+    output: *mut [u64; 3],
+) -> u64 {
+    let selected = span(ctx, owner, start, length).and_then(|text| {
+        let mut lines = text.lines();
+        let line = if ordinal < 0 {
+            let position = positional::relative_positional_index(ordinal, lines.clone().count()).ok()?;
+            lines.nth(position)?
+        } else {
+            let position = usize::try_from(ordinal.checked_sub(1)?).ok()?;
+            lines.nth(position)?
+        };
+        let offset = (line.as_ptr() as usize).checked_sub(text.as_ptr() as usize)?;
+        Some([owner, start.checked_add(offset as u64)?, line.len() as u64])
+    });
+    let Some(selected) = selected else {
+        return failed(ctx, "thin text row position is out of range");
+    };
+    // The linked entry supplies three aligned output words for the borrowed span.
+    unsafe { output.write(selected) };
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_ascii_key(
+    ctx: &Context,
+    owner: Handle,
+    start: u64,
+    bytes: u64,
+) -> u64 {
+    match span(ctx, owner, start, bytes).map(str::as_bytes) {
+        Some([key]) if key.is_ascii() => u64::from(*key),
+        _ => 256,
+    }
+}
+
+fn grapheme_slice(text: &str, first: i64, last: i64) -> Option<(usize, usize)> {
+    let extent = if first < 0 || last < 0 {
+        text.graphemes(true).count()
+    } else {
+        // Portable positive ordinals can be validated before segmentation.
+        usize::MAX
+    };
+    let first = positional::relative_positional_index(first, extent).ok()?;
+    let last = positional::relative_positional_index(last, extent).ok()?;
+    if first > last {
+        return None;
+    }
+    // Include one byte past the last grapheme in the ASCII proof. A
+    // following non-ASCII combining mark could otherwise extend the span.
+    let probe = &text.as_bytes()[..last.saturating_add(2).min(text.len())];
+    if last < text.len() && probe.is_ascii() && !probe.contains(&b'\r') {
+        return Some((first, last - first + 1));
+    }
+    let mut graphemes = text.grapheme_indices(true);
+    let (start, head) = graphemes.nth(first)?;
+    let (end, tail) = if first == last {
+        (start, head)
+    } else {
+        graphemes.nth(last - first - 1)?
+    };
+    Some((start, end + tail.len() - start))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_string_slice(
+    ctx: &mut Context,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    first: i64,
+    last: i64,
+    output: *mut [u64; 2],
+) -> u64 {
+    let Some((offset, selected)) = span(ctx, owner, start, length)
+        .and_then(|text| grapheme_slice(text, first, last))
+    else {
+        return failed(ctx, "thin text position is out of range");
+    };
+    // SAFETY: the linked entry provides two aligned scratch words.
+    unsafe { output.write([start + offset as u64, selected as u64]) };
+    0
+}
+
+// The linked entry provides three aligned output words.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_text_element(
+    ctx: &mut Context,
+    owner: Handle,
+    first: u64,
+    cursor: u64,
+    limit: u64,
+    lines: u64,
+    output: *mut [u64; 3],
+) -> u64 {
+    let Some(text) = limit
+        .checked_sub(first)
+        .and_then(|len| span(ctx, owner, first, len))
+    else {
+        return failed(ctx, "invalid thin text span");
+    };
+    let Some(position) = cursor
+        .checked_sub(first)
+        .and_then(|n| usize::try_from(n).ok())
+    else {
+        return failed(ctx, "invalid thin text cursor");
+    };
+    let Some(rest) = text.get(position..).filter(|rest| !rest.is_empty()) else {
+        return failed(ctx, "thin text cursor is past the final element");
+    };
+    let (bytes, advance) = if lines != 0 {
+        match rest.find('\n') {
+            Some(newline) => {
+                let content = newline - usize::from(rest[..newline].ends_with('\r'));
+                (content, newline + 1)
+            }
+            None => (rest.len(), rest.len()),
+        }
+    } else if let Some(width) = ascii_prefix_width(rest.as_bytes()) {
+        (width, width)
+    } else {
+        let mut grapheme = GraphemeCursor::new(position, text.len(), true);
+        let Ok(Some(end)) = grapheme.next_boundary(text, 0) else {
+            return failed(ctx, "invalid thin grapheme boundary");
+        };
+        (end - position, end - position)
+    };
+    unsafe {
+        output.write([owner, cursor, bytes as u64]);
+    }
+    // Zero is reserved for failure. A successful element always advances.
+    cursor + advance as u64
+}
+
+fn ascii_prefix_width(bytes: &[u8]) -> Option<usize> {
+    match *bytes {
+        [b'\r', b'\n', ..] => Some(2),
+        [first, second, ..] if first.is_ascii() && second.is_ascii() => Some(1),
+        [byte] if byte.is_ascii() => Some(1),
+        // An ASCII base letter can join a following non-ASCII mark.
+        _ => None,
+    }
+}
+
+/// The generated entry supplies the literal map's (present, value) table.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_map_ascii_words(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    table: *const [[u64; 2]; 128],
+) -> u64 {
+    if target == owner || table.is_null() {
+        return failed(ctx, "invalid thin map projection buffer");
+    }
+    // SAFETY: the compiler emits an aligned 128-entry table in read-only data.
+    let table = unsafe { &*table };
+    replace_words(ctx, target, |ctx, output| {
+        let text = span(ctx, owner, start, length).ok_or("invalid thin text span")?;
+        let bytes = text.as_bytes();
+        output
+            .try_reserve_exact(bytes.len())
+            .map_err(|_| "thin collection is too large")?;
+        for (i, &key) in bytes.iter().enumerate() {
+            let Some(&[1, value]) = table.get(usize::from(key)) else {
+                return Err("thin native entry failed");
+            };
+            if key == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
+                return Err("thin native entry failed");
+            }
+            output.push(value);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_push(ctx: &mut Context, buffer: Handle, value: u64) -> u64 {
+    let Some(Value::Words(words)) = Context::index(buffer).and_then(|i| ctx.values.get_mut(i))
+    else {
+        return failed(ctx, "invalid thin collection buffer");
+    };
+    if words.try_reserve(1).is_err() {
+        return failed(ctx, "thin collection is too large");
+    }
+    words.push(value);
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_fill_words(
+    ctx: &mut Context, buffer: Handle, length: u64, value: u64,
+) -> u64 {
+    let Ok(length) = usize::try_from(length) else {
+        return failed(ctx, "thin uniform row is too large");
+    };
+    let Some(Value::Words(words)) = Context::index(buffer).and_then(|i| ctx.values.get_mut(i))
+    else {
+        return failed(ctx, "invalid thin uniform row buffer");
+    };
+    if value == 0 && length != 0 && words.capacity() == 0 {
+        let Ok(layout) = Layout::array::<u64>(length) else {
+            return failed(ctx, "thin uniform row is too large");
+        };
+        // The allocator can supply fresh zeroed pages without a separate fill.
+        // SAFETY: the layout describes a nonempty array within Vec's size limit.
+        let address = unsafe { alloc_zeroed(layout) }.cast::<u64>();
+        if address.is_null() {
+            return failed(ctx, "thin uniform row is too large");
+        }
+        // SAFETY: the global allocator returned exactly this layout, and
+        // zeroed bytes are valid initialized u64 elements.
+        *words = unsafe { Vec::from_raw_parts(address, length, length) };
+        return 0;
+    }
+    words.clear();
+    if words.try_reserve_exact(length).is_err() {
+        return failed(ctx, "thin uniform row is too large");
+    }
+    words.resize(length, value);
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_deduplicate_words(ctx: &mut Context, buffer: Handle) -> u64 {
+    let Some(Value::Words(words)) = Context::index(buffer).and_then(|i| ctx.values.get_mut(i))
+    else {
+        return failed(ctx, "invalid thin set buffer");
+    };
+    if !deduplicate_dense_words(words) {
+        words.sort_unstable();
+        words.dedup();
+    }
+    0
+}
+
+// This path keeps the same canonical order. Restrict it to ranges dense enough
+// to pay for a fixed-size bitmap, even when the actual keys start high in U64.
+fn deduplicate_dense_words(words: &mut Vec<u64>) -> bool {
+    const BLOCKS: usize = 256;
+    if words.len() < 64 {
+        return false;
+    }
+
+    let mut first = u64::MAX;
+    let mut last = 0;
+    for &key in words.iter() {
+        first = first.min(key);
+        last = last.max(key);
+    }
+    let span = last - first;
+    if span >= (BLOCKS * u64::BITS as usize) as u64
+        || span >= (words.len() as u64).saturating_mul(16)
+    {
+        return false;
+    }
+
+    let mut bits = [0u64; BLOCKS];
+    for &key in words.iter() {
+        let offset = (key - first) as usize;
+        bits[offset / u64::BITS as usize] |= 1 << (offset % u64::BITS as usize);
+    }
+    let mut count = 0;
+    for (block, &bits) in bits[..=span as usize / u64::BITS as usize].iter().enumerate() {
+        let base = first + (block * u64::BITS as usize) as u64;
+        let mut bits = bits;
+        while bits != 0 {
+            words[count] = base + u64::from(bits.trailing_zeros());
+            count += 1;
+            bits &= bits - 1;
+        }
+    }
+    words.truncate(count);
+    true
+}
+
+fn write_words(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    transform: impl FnOnce(&Context, &[u64], &mut Vec<u64>) -> Result<(), &'static str>,
+) -> u64 {
+    if target == source {
+        return failed(ctx, "thin word output aliases its input");
+    }
+    replace_words(ctx, target, |ctx, output| {
+        let source = ctx.words(source).ok_or("invalid thin word input")?;
+        transform(ctx, source, output)
+    })
+}
+
+fn replace_words(
+    ctx: &mut Context,
+    target: Handle,
+    transform: impl FnOnce(&Context, &mut Vec<u64>) -> Result<(), &'static str>,
+) -> u64 {
+    let Some(index) = Context::index(target) else {
+        return failed(ctx, "invalid thin word output");
+    };
+    let Some(Value::Words(target)) = ctx.values.get_mut(index) else {
+        return failed(ctx, "invalid thin word output");
+    };
+    let mut words = mem::take(target);
+    words.clear();
+    let result = transform(ctx, &mut words);
+    if let Some(Value::Words(target)) = ctx.values.get_mut(index) {
+        *target = words;
+    }
+    match result {
+        Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_copy_words(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    write_words(ctx, target, source, |_, input, output| {
+        output
+            .try_reserve_exact(input.len())
+            .map_err(|_| "thin carrier is too large")?;
+        output.extend_from_slice(input);
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_unique_words(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+) -> u64 {
+    write_words(ctx, target, source, |_, input, output| {
+        fill_unique_words(input, output)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_merge_sets(
+    ctx: &mut Context,
+    target: Handle,
+    left: Handle,
+    right: Handle,
+    union: u64,
+) -> u64 {
+    if target == right {
+        return failed(ctx, "thin word output aliases its input");
+    }
+    write_words(ctx, target, left, |ctx, left, output| {
+        let right = ctx.words(right).ok_or("invalid thin set operand")?;
+        let union = union != 0;
+        let upper = left
+            .len()
+            .checked_add(if union { right.len() } else { 0 })
+            .ok_or("thin set is too large")?;
+        output
+            .try_reserve_exact(upper)
+            .map_err(|_| "thin set is too large")?;
+
+        // Both operands have canonical unsigned order and unique elements.
+        let mut right = right;
+        for &value in left {
+            while let Some((&next, tail)) = right.split_first() {
+                if next >= value {
+                    break;
+                }
+                if union {
+                    output.push(next);
+                }
+                right = tail;
+            }
+            if let Some((&next, tail)) = right.split_first()
+                && next == value
+            {
+                right = tail;
+                if !union {
+                    continue;
+                }
+            }
+            output.push(value);
+        }
+        if union {
+            output.extend_from_slice(right);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_sort(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    descending: u64,
+) -> u64 {
+    write_words(ctx, target, source, |_, source, indices| {
+        indices
+            .try_reserve_exact(source.len())
+            .map_err(|_| "thin sort result is too large")?;
+        indices.extend(1..=source.len() as u64);
+        indices.sort_unstable_by(|&a, &b| {
+            let order = source[a as usize - 1].cmp(&source[b as usize - 1]);
+            let order = if descending == 0 {
+                order
+            } else {
+                order.reverse()
+            };
+            order.then_with(|| a.cmp(&b))
+        });
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_gather(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    selector: Handle,
+) -> u64 {
+    if target == selector {
+        return failed(ctx, "thin word output aliases its selector");
+    }
+    write_words(ctx, target, source, |ctx, source, output| {
+        let positions = ctx
+            .words(selector)
+            .ok_or("invalid thin collection selector")?;
+        output
+            .try_reserve_exact(positions.len())
+            .map_err(|_| "thin gather result is too large")?;
+        for &position in positions {
+            if position > positional::PORTABLE_SELECTOR_INDEX_MAX {
+                return Err("position exceeds the portable index range");
+            }
+            let value = Context::index(position)
+                .and_then(|i| source.get(i))
+                .ok_or("position outside the collection")?;
+            output.push(*value);
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_stdout(
+    ctx: &mut Context,
+    owner: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    if span(ctx, owner, start, length).is_none() {
+        return failed(ctx, "stdout/line requires a valid text span");
+    }
+    ctx.pending_lines.push(OutputLine::Span {
+        owner,
+        start,
+        length,
+    });
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_widen_u64(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    write_words(ctx, target, source, |_, input, output| {
+        let count = input.len().checked_mul(2).ok_or("thin U128 row is too large")?;
+        output.try_reserve_exact(count).map_err(|_| "thin U128 row is too large")?;
+        output.extend(input.iter().flat_map(|&value| [value, 0]));
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_text_u128(ctx: &mut Context, low: u64, high: u64) -> Handle {
+    let mut value = (u128::from(high) << 64) | u128::from(low);
+    let mut digits = [0; 39];
+    let mut start = digits.len();
+    loop {
+        start -= 1;
+        digits[start] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            let text = core::str::from_utf8(&digits[start..]).expect("decimal is ASCII");
+            return ctx.insert(Value::Text(text.into()));
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_range(
+    ctx: &mut Context,
+    target: Handle,
+    first: u64,
+    step: u64,
+    last: u64,
+    inclusive: u64,
+) -> u64 {
+    let Some(distance) = last.checked_sub(first) else {
+        return failed(ctx, "thin range end precedes its start");
+    };
+    let distance = if inclusive != 0 {
+        Some(distance)
+    } else {
+        distance.checked_sub(1)
+    };
+    let count = distance
+        .and_then(|distance| distance.checked_div(step))
+        .and_then(|count| count.checked_add(1))
+        .and_then(|count| usize::try_from(count).ok());
+    let Some(count) = count else {
+        return failed(ctx, "expected a nonempty representable thin range");
+    };
+    let Some(Value::Words(words)) = Context::index(target).and_then(|i| ctx.values.get_mut(i))
+    else {
+        return failed(ctx, "invalid thin range buffer");
+    };
+    words.clear();
+    if words.try_reserve_exact(count).is_err() {
+        return failed(ctx, "thin range is too large");
+    }
+    words.extend((0..count).map(|ordinal| first + ordinal as u64 * step));
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_join(
+    ctx: &mut Context,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    separator: Handle,
+) -> Handle {
+    let (Some(text), Some(separator)) = (span(ctx, owner, start, length), ctx.text(separator))
+    else {
+        return ctx.fail("join requires valid thin text");
+    };
+    match super::text::join_lines(text, separator) {
+        Some(joined) => ctx.insert(Value::Text(joined)),
+        None => ctx.fail("joined thin text is too large"),
+    }
+}

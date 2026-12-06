@@ -113,9 +113,8 @@ impl CanonicalFunctionSpecializer for Source {
 }
 #[cfg(feature = "semantic-compiler")]
 pub(super) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    let operation = builder.insert_canonical_specializer_with_contracts(
+    let operation = builder.insert_maintained_specializer_with_contracts(
         "map/new",
-        mech_core::maintained_source_type_declaration("map/new")?,
         vec![CONTRACT.clone()],
         std::sync::Arc::new(Source),
     )?;

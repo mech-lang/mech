@@ -937,7 +937,7 @@ mod tests {
         let initial = crate::memory_planner::plan_current_resident_turn(
             &program,
             node,
-            &crate::memory_planner::TurnMemoryFacts::default(),
+            crate::memory_planner::TurnMemoryFacts::default(),
         )
         .unwrap();
         assert!(initial.budget_violations.is_empty());

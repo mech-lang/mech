@@ -77,26 +77,30 @@ impl SemanticBuilder {
         error: &impl Fn(&'static str, String) -> SourceSemanticError,
         compile: impl FnOnce(&mut Self) -> Result<PendingValue, SourceSemanticError>,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let argument_schema: SchemaDraft = if let [argument] = arguments {
-            self.schema_draft_of(*argument)?.into_owned()
-        } else {
-            let mut dimensions = Vec::new();
-            let fields = arguments
-                .iter()
-                .map(|value| {
-                    function_argument_shape::embed(
-                        self.schema_draft_of(*value)?.as_ref(),
-                        &mut dimensions,
-                        SourceSemanticAnchor::for_node(call),
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            SchemaDraft {
-                dimension_parameters: dimensions.into_boxed_slice(),
-                body: SchemaBody::Tuple(fields.into_boxed_slice()),
-            }
-        };
         let recursive = calls_function(body, name)?;
+        let open_carrier = recursive && parameters
+            .iter()
+            .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
+        let argument_fields = parameters
+            .iter()
+            .zip(arguments)
+            .map(|((_, declared), argument)| {
+                if recursive && function_argument_shape::keeps_recursive_declaration(declared) {
+                    Ok(declared.clone())
+                } else {
+                    Ok(self.schema_draft_of(*argument)?.into_owned())
+                }
+            })
+            .collect::<Result<Vec<_>, SourceSemanticError>>()?;
+        let packed = arguments.len() != 1 || open_carrier;
+        let argument_schema = if packed {
+            function_argument_shape::tuple(
+                argument_fields.iter().cloned(),
+                SourceSemanticAnchor::for_node(call),
+            )?
+        } else {
+            argument_fields[0].clone()
+        };
         let supported_carrier = argument_schema
             .finalize_ref()
             .is_ok_and(|schema| crate::is_control_pattern_schema(&schema));
@@ -126,8 +130,8 @@ impl SemanticBuilder {
         }
         let mut scrutinee = if capture_arguments {
             self.constant(BuiltinSchema::Bool, ValueDataDraft::Bool(true))
-        } else if let [argument] = arguments {
-            *argument
+        } else if !packed {
+            arguments[0]
         } else {
             self.emit_with_schema_draft(
                 "core/composite-pack",
@@ -151,9 +155,7 @@ impl SemanticBuilder {
             crate::CollectionPattern<SchemaDraft, crate::MatchPatternValue<usize>>,
         > = Vec::new();
         if !capture_arguments {
-            for (local, ((parameter, _), argument)) in parameters.iter().zip(arguments).enumerate()
-            {
-                let schema = self.schema_draft_of(*argument)?;
+            for (local, ((parameter, _), schema)) in parameters.iter().zip(argument_fields).enumerate() {
                 let index = u32::try_from(self.nodes.len()).map_err(|_| {
                     error(
                         "source-semantics/unsupported-function-body",
@@ -170,7 +172,7 @@ impl SemanticBuilder {
                     body: PendingNodeBody::CollectionBinding,
                     inferable_projection: false,
                     inputs: Vec::new(),
-                    schema: schema.clone(),
+                    schema: schema.clone().into(),
                     exposes_output: true,
                     state: None,
                     semantic: SourceSemanticNode {
@@ -187,14 +189,14 @@ impl SemanticBuilder {
                 bindings.insert(index, local);
                 fields.push(crate::CollectionPattern::Bind {
                     local,
-                    schema: schema.into(),
+                    schema,
                 });
             }
         }
         let mut pattern = if capture_arguments {
             crate::MatchPattern::Wildcard
         } else {
-            crate::MatchPattern::Structural(if fields.len() == 1 {
+            crate::MatchPattern::Structural(if !packed {
                 fields.pop().unwrap()
             } else {
                 crate::CollectionPattern::Tuple(fields.into_boxed_slice())

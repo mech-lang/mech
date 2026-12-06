@@ -473,3 +473,244 @@ fn host_free_build_preserves_configured_runtime_settings() {
 
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(all(
+    feature = "cranelift_build",
+    feature = "standard_source",
+    any(target_os = "linux", target_os = "macos"),
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+))]
+#[test]
+#[ignore = "explicit public CLI thin build and standalone execution"]
+fn public_thin_host_fuses_decimal_histogram_and_private_rank_ends() {
+    use std::collections::BTreeMap;
+    use std::fs;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let config = root.join("run.mcfg");
+    fs::write(
+        &config,
+        r#"config := {run: {grants: [
+  {target: "cli/stdin" operations: ["read"] paths: ["text"]}
+  {target: "cli/stdout" operations: ["write"] paths: ["line"]}
+]}}"#,
+    )
+    .unwrap();
+    let program = r#"+> text
++> @input := cli/stdin
++> @output := cli/stdout
+
+keys<[u64?]> := text/lines(@input/text)
+ids := [id | id<u64> <- keys]
+distinct<{u64}> := ids
+bins<[u64]> := distinct
+counts := [sequence/length([id | id <- ids, id == bin]) | bin <- bins]
+inventory := | count<u64> id<u64> | counts bins |
+order := inventory_sort-indices([(.count, :desc), (.id, :asc)])
+ranked := bins[order]
+head := ranked[1..=3]
+tail := ranked[-1..=-3]
+first := head[1]
+second := head[2]
+third := head[3]
+last := tail[1]
+penultimate := tail[2]
+antepenultimate := tail[3]
+@output/line <- first<string>
+@output/line <- second<string>
+@output/line <- third<string>
+@output/line <- last<string>
+@output/line <- penultimate<string>
+@output/line <- antepenultimate<string>
+"#;
+
+    let prefix = program.split_once("ranked := bins[order]").unwrap().0;
+    let selected_index_program = format!(
+        "{prefix}{}",
+        r#"head := bins[order[1..=3]]
+first := head[1]
+second := head[2]
+third := head[3]
+@output/line <- first<string>
+@output/line <- second<string>
+@output/line <- third<string>
+"#
+    );
+
+    let dense = "003\n003\n010\n905\n905\n902\n902\n033\n901\n904\n999\n904";
+    let batch = format!("{dense}\n{dense}\n{dense}\n");
+    let inline_capacity = "001\n002\n003\n004\n".repeat(1024);
+    let payloads = [
+        inline_capacity[..inline_capacity.len() - 1].to_owned(),
+        inline_capacity.clone(),
+        format!("{inline_capacity}0"),
+        dense.to_string(),
+        batch.clone(),
+        batch.replace("905\n", "90:\n"),
+        batch.trim_end().to_owned(),
+        dense.replace('\n', "\r\n") + "\r\n",
+        dense.replace("\n901\n", "\n0:1\n"),
+        dense.to_owned() + "\r\n18446744073709551615\n18446744073709551616\n é\n",
+        format!("{dense}\n{}905\n", "007\n".repeat(80)),
+        "000\r\n999\r\n000\r\n001\r\n000".to_string(),
+        "003\n009\n004".to_string(),
+        "003\n009".to_string(),
+    ];
+
+    for (name, extra, max_stack_bytes) in [
+        ("private", "", None),
+        ("selected-index", "", None),
+        ("small-stack", "", Some(1024)),
+        ("counter-sized-stack", "", Some(4096)),
+        (
+            "shared-head",
+            "head-count := head_length\n@output/line <- head-count<string>\n",
+            None,
+        ),
+        (
+            "shared-counts",
+            "bin-count := counts_length\n@output/line <- bin-count<string>\n",
+            None,
+        ),
+        (
+            "observed",
+            "id-count := ids_length\nrank-count := ranked_length\n\
+             @output/line <- id-count<string>\n@output/line <- rank-count<string>\n",
+            None,
+        ),
+    ] {
+        let source = root.join(format!("{name}.mec"));
+        let selected_index = name == "selected-index";
+        let source_code = if selected_index {
+            selected_index_program.as_str()
+        } else {
+            program
+        };
+        fs::write(&source, source_code.to_owned() + extra).unwrap();
+        let executable = root.join(name);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mech"));
+        command
+            .current_dir(root)
+            .args(["build", "--backend", "cranelift", "--host", "thin"])
+            .args([
+                "--profile",
+                "release",
+                "--keep-project",
+                "--offline",
+                "--workspace-root",
+            ])
+            .arg(env!("CARGO_MANIFEST_DIR"))
+            .arg("--config")
+            .arg(&config)
+            .arg("--out")
+            .arg(&executable);
+        if let Some(max_stack_bytes) = max_stack_bytes {
+            let limits = root.join(format!("{name}.json"));
+            fs::write(
+                &limits,
+                serde_json::json!({
+                    "max_definition_table_bytes": 67_108_864,
+                    "max_nodes": 4096,
+                    "max_inputs": 4096,
+                    "max_outputs": 4096,
+                    "max_code_bytes": 16_777_216,
+                    "max_stack_bytes": max_stack_bytes,
+                })
+                .to_string(),
+            )
+            .unwrap();
+            command.arg("--native-compile-limits").arg(limits);
+        }
+        let build = command.arg(&source).output().unwrap();
+        assert!(
+            build.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let object = fs::read(executable.with_extension("project").join("program.o")).unwrap();
+        let imports = |symbol: &[u8]| object.windows(symbol.len()).any(|bytes| bytes == symbol);
+        let specialized = matches!(name, "private" | "shared-head" | "selected-index")
+            || max_stack_bytes.is_some();
+        if specialized || name == "shared-counts" {
+            assert_eq!(imports(b"calloc"), max_stack_bytes.is_some());
+            assert_eq!(
+                imports(b"memset"),
+                max_stack_bytes.is_none() && !cfg!(target_arch = "aarch64")
+            );
+        }
+        assert_eq!(imports(b"mech_thin_ranked_histogram"), specialized);
+        assert_eq!(imports(b"mech_thin_word_slice"), specialized);
+        assert_eq!(
+            imports(b"mech_thin_gather"),
+            !matches!(name, "private" | "selected-index") && max_stack_bytes.is_none()
+        );
+        assert_eq!(
+            imports(b"mech_thin_decimal_histogram"),
+            name == "shared-counts"
+        );
+        assert_eq!(imports(b"mech_thin_sort_ends"), name == "shared-counts");
+        assert_eq!(imports(b"mech_thin_stdin_bytes"), name != "observed");
+
+        // On the fused path even a failed packed scan still reports invalid
+        // UTF-8 from stdin before publishing any results.
+        let mut invalid = batch.as_bytes().to_vec();
+        invalid[5] = 0xff;
+        let bad_input = root.join("invalid-stdin");
+        fs::write(&bad_input, invalid).unwrap();
+        let rejected = Command::new(&executable)
+            .env_clear()
+            .current_dir(root)
+            .stdin(fs::File::open(&bad_input).unwrap())
+            .output()
+            .unwrap();
+        assert!(!rejected.status.success());
+        assert!(rejected.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&rejected.stderr).contains("UTF-8"));
+
+        for (index, payload) in payloads.iter().enumerate() {
+            let mut histogram = BTreeMap::new();
+            for id in payload.lines().filter_map(|line| line.parse::<u64>().ok()) {
+                *histogram.entry(id).or_insert(0u64) += 1;
+            }
+            let total = histogram.values().sum::<u64>();
+            let mut ranking: Vec<_> = histogram.into_iter().collect();
+            ranking.sort_unstable_by_key(|&(id, count)| (std::cmp::Reverse(count), id));
+            let input = root.join("stdin");
+            fs::write(&input, payload).unwrap();
+            let run = Command::new(&executable)
+                .env_clear()
+                .current_dir(root)
+                .stdin(fs::File::open(&input).unwrap())
+                .output()
+                .unwrap();
+            if ranking.len() < 3 {
+                assert!(!run.status.success());
+                assert!(run.stdout.is_empty());
+                continue;
+            }
+            assert!(
+                run.status.success(),
+                "{name} input {index}: {}",
+                String::from_utf8_lossy(&run.stderr)
+            );
+            let mut expected = String::new();
+            let trailing = if selected_index { 0 } else { 3 };
+            for (id, _) in ranking
+                .iter()
+                .take(3)
+                .chain(ranking.iter().rev().take(trailing))
+            {
+                expected.push_str(&format!("{id}\n"));
+            }
+            if name == "observed" {
+                expected.push_str(&format!("{total}\n{}\n", ranking.len()));
+            } else if name == "shared-counts" {
+                expected.push_str(&format!("{}\n", ranking.len()));
+            } else if name == "shared-head" {
+                expected.push_str("3\n");
+            }
+            assert_eq!(run.stdout, expected.as_bytes(), "{name} input {index}");
+        }
+    }
+}

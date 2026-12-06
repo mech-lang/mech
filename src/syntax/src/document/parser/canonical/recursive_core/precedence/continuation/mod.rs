@@ -17,8 +17,8 @@ mod match_arm;
 mod matrix_row;
 mod parenthesis;
 mod pattern;
-mod length;
 mod postfix;
+mod receiver;
 mod record;
 mod table;
 mod table_row;
@@ -150,7 +150,8 @@ enum Frame {
     Fsm(Box<fsm::Phase>),
     Expression(Box<expression::Phase>),
     Postfix(Box<postfix::Phase>),
-    Length(Box<length::Probe>),
+    ReceiverNext(receiver::Owner, bool),
+    Receiver(Box<receiver::Phase>),
     Primitive(Box<primitives::Continuation>),
     Closer(Box<Closer<'static>>),
     Range(bool),
@@ -223,6 +224,7 @@ enum Frame {
 }
 pub(crate) struct Continuation {
     frames: Vec<Frame>,
+    kind_range_nesting: Option<u32>,
     result: Attempt,
     facts: FactAttempt<ExpressionForm>,
     definition_operator: bool,
@@ -238,6 +240,7 @@ impl Continuation {
         assert!(supports(rule), "canonical recursive owner");
         Self {
             frames: alloc::vec![Frame::Call(rule)],
+            kind_range_nesting: None,
             result: Attempt::NoMatch,
             facts: FactAttempt::NoMatch,
             definition_operator: false,
@@ -249,9 +252,15 @@ impl Continuation {
             work: 0,
         }
     }
+    pub(crate) fn kind_range(nesting: u32) -> Self {
+        let mut continuation = Self::new(rules::RANGE_EXPRESSION);
+        continuation.kind_range_nesting = Some(nesting);
+        continuation
+    }
     pub(crate) fn annotation(recover: bool) -> Self {
         Self {
             frames: alloc::vec![Frame::Annotation(recover)],
+            kind_range_nesting: None,
             result: Attempt::NoMatch,
             facts: FactAttempt::NoMatch,
             definition_operator: false,
@@ -307,6 +316,7 @@ impl Continuation {
     pub(in super::super) fn operator(index: usize) -> Self {
         Self {
             frames: alloc::vec![Frame::Operator(index, 0)],
+            kind_range_nesting: None,
             result: Attempt::NoMatch,
             facts: FactAttempt::NoMatch,
             definition_operator: false,
@@ -1004,10 +1014,17 @@ impl Continuation {
                     }
                 }
                 Frame::Operator(index, choice) => {
+                    let rule = LEVELS[index].operators[choice];
+                    let mut operator = operators::Continuation::new(rule);
+                    if rule == rules::COMPARISON_OPERATOR
+                        && self
+                            .kind_range_nesting
+                            .is_some_and(|depth| depth == parser.nesting())
+                    {
+                        operator = operator.before_kind_closer();
+                    }
                     self.push(Frame::OperatorNext(index, choice));
-                    self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                        LEVELS[index].operators[choice],
-                    ))));
+                    self.push(Frame::LeafOperator(Box::new(operator)));
                 }
                 Frame::OperatorNext(index, choice) => {
                     if self.result == Attempt::NoMatch && choice + 1 < LEVELS[index].operators.len()
@@ -1244,13 +1261,23 @@ impl Continuation {
                     }
                 }
                 Frame::FactorSuffix(node, committed) => {
-                    self.length_postfix(
-                        parser,
-                        length::Owner::Factor(node),
+                    self.push(Frame::ReceiverNext(
+                        receiver::Owner::Factor(node),
                         committed || self.result == Attempt::Committed,
-                    );
+                    ));
                 }
-                Frame::Length(probe) => self.length_frame(parser, probe),
+                Frame::ReceiverNext(owner, committed) => {
+                    if let Some(progress) =
+                        self.receiver_next(parser, owner, committed, final_input)
+                    {
+                        return progress;
+                    }
+                }
+                Frame::Receiver(phase) => {
+                    if let Some(progress) = self.receiver_frame(parser, phase, final_input) {
+                        return progress;
+                    }
+                }
                 Frame::Unary(not) => {
                     self.transaction(
                         parser,
@@ -1519,7 +1546,7 @@ impl Continuation {
                     if self.result == Attempt::Committed {
                         self.result = seed.commit(parser);
                     } else {
-                        self.length_postfix(parser, length::Owner::Seed(seed), committed);
+                        self.push(Frame::ReceiverNext(receiver::Owner::Seed(seed), committed));
                     }
                 }
                 Frame::SeedLevel(seed, index, committed) => {

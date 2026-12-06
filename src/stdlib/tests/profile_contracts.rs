@@ -15,9 +15,9 @@ const EXPECTED_SOURCE_ENABLED_RUNTIME_FACTORIES: usize = 9_731;
 const EXPECTED_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST: &str =
     "ab6547f38932ef29a675a3aef0e6c11a6db59e7fc712adc2f4a51bb85b961793";
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
-const EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES: usize = 1_428;
+const EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES: usize = 1_430;
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
-const EXPECTED_STANDARD_SOURCE_SPECIALIZERS: usize = 76;
+const EXPECTED_STANDARD_SOURCE_SPECIALIZERS: usize = 77;
 #[cfg(all(feature = "standard_compiler", not(feature = "full_compiler")))]
 const EXPECTED_STANDARD_COMPILER_RUNTIME_SURFACE_DIGEST: &str =
     "a5c6a86ad547f744aeb16abb17ccd4a2faa54509d58b69e7fc1715e165a49bde";
@@ -34,15 +34,15 @@ const EXPECTED_FULL_COMPILER_RUNTIME_SURFACE_DIGEST: &str =
 #[cfg(feature = "full_runtime")]
 const EXPECTED_EXTENDED_RUNTIME_FACTORIES: usize = 122_096;
 #[cfg(feature = "full_source")]
-const EXPECTED_NAMED_SPECIALIZERS: usize = 132;
+const EXPECTED_NAMED_SPECIALIZERS: usize = 134;
 #[cfg(feature = "full_source")]
 const EXPECTED_INTRINSIC_SPECIALIZERS: usize = 13;
 #[cfg(feature = "full_source")]
-const EXPECTED_PRELUDE_EXPORTS: usize = 52;
+const EXPECTED_PRELUDE_EXPORTS: usize = 55;
 #[cfg(feature = "full_source")]
-const EXPECTED_MODULE_EXPORTS: usize = 63;
+const EXPECTED_MODULE_EXPORTS: usize = 65;
 #[cfg(feature = "full_source")]
-const EXPECTED_ALL_EXPORTS: usize = 133;
+const EXPECTED_ALL_EXPORTS: usize = 138;
 #[cfg(feature = "full_runtime")]
 const EXPECTED_RUNTIME_SURFACE_FILE_SHA256: &str =
     "bcd742d6c4857b06d538f087c7024fd4d82fbf9d292699c0619868b967b073da";
@@ -63,6 +63,15 @@ const EXPECTED_PRE_BITS_FULL_COMPILER_RUNTIME_SURFACE_DIGEST: &str =
     "212841acea6678f2aa5699b4da758e581955e4045bf3470cd766d1ec43561374";
 
 static CATALOG_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+// These factories were added after the frozen runtime and distribution
+// surfaces. Their signatures and contracts are checked below.
+#[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
+const SORT_AND_SUM_FACTORY_ADDITIONS: [&str; 3] = [
+    "SequenceValueSortIndices",
+    "table/sort-indices",
+    "stats/sum",
+];
 
 #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
 const BITS_FACTORIES: [(&str, usize); 11] = [
@@ -125,7 +134,10 @@ fn pre_bits_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
     assert_bits_factories(catalog);
     let mut entries = catalog
         .runtime_entries()
-        .filter(|entry| !is_bits_factory(&entry.name))
+        .filter(|entry| {
+            !is_bits_factory(&entry.name)
+                && !SORT_AND_SUM_FACTORY_ADDITIONS.contains(&entry.name.as_str())
+        })
         .map(|entry| format!("{}\t{}\n", id_hex(entry.id.raw()), entry.name))
         .collect::<Vec<_>>();
     entries.sort();
@@ -217,10 +229,8 @@ fn canonical_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
 }
 
 /// Preserve every historical profile digest as an independent compatibility
-/// check. Only the four exact text/number additions, the six exact map
-/// additions, and the three exact ordinary sort/text additions, independently
-/// checked below, are removed from the historical projection; current fixtures
-/// include every addition too.
+/// check. The additions excluded from this projection have their signatures,
+/// bindings, and contracts checked separately.
 #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
 fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
     use mech_core::{
@@ -231,6 +241,13 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
         RuntimeFunctionSignature, RuntimeOperationBinding, ShapeRule,
     };
     let additions = [
+        (
+            "stats/sum",
+            "stats/sum",
+            1,
+            false,
+            RuntimeFunctionSignature::unary(Value::AnyValue, Value::AnyValue),
+        ),
         (
             "number/parse-u64",
             "number/parse-u64",
@@ -275,6 +292,7 @@ fn retained_runtime_surface_digest(catalog: &FunctionCatalog) -> String {
         assert_eq!(
             entry.id.raw(),
             match *factory {
+                "stats/sum" => 0x0038_afd7_239f_5160,
                 "number/parse-u64" => 0x0037_5c52_4331_ece1,
                 "NumberFormatScalarCanonical" => 0x0098_6ef1_0109_4a31,
                 "NumberFormatMatrixCanonical" => 0x0041_7c7a_5c2d_07f0,
@@ -604,7 +622,7 @@ fn assert_map_source_exports(catalog: &FunctionCatalog) {
 }
 
 #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
-fn assert_collection_text_runtime_additions(catalog: &FunctionCatalog) -> [&'static str; 3] {
+fn assert_collection_text_runtime_additions(catalog: &FunctionCatalog) -> [&'static str; 5] {
     use mech_core::{
         ExecutionTarget, FunctionValueRepresentation as Value, ImplementationMemoryClass,
         OperationId, RuntimeFunctionId, RuntimeFunctionSignature, RuntimeOperationBinding,
@@ -612,6 +630,7 @@ fn assert_collection_text_runtime_additions(catalog: &FunctionCatalog) -> [&'sta
     };
     let additions = [
         (
+            "sequence/sort-indices",
             "sequence/sort-indices",
             4,
             false,
@@ -626,6 +645,25 @@ fn assert_collection_text_runtime_additions(catalog: &FunctionCatalog) -> [&'sta
             ),
         ),
         (
+            "SequenceValueSortIndices",
+            "sequence/sort-indices",
+            2,
+            false,
+            "install_sequence_value_sort_indices",
+            "sequence_sort",
+            RuntimeFunctionSignature::binary(Value::AnyValue, Value::AnyValue, Value::AnyValue),
+        ),
+        (
+            "table/sort-indices",
+            "table/sort-indices",
+            2,
+            false,
+            "install_table_sort_indices",
+            "sequence_sort",
+            RuntimeFunctionSignature::binary(Value::AnyValue, Value::AnyValue, Value::AnyValue),
+        ),
+        (
+            "text/lines",
             "text/lines",
             1,
             false,
@@ -635,6 +673,7 @@ fn assert_collection_text_runtime_additions(catalog: &FunctionCatalog) -> [&'sta
         ),
         (
             "text/join",
+            "text/join",
             2,
             true,
             "install_text_join",
@@ -642,13 +681,14 @@ fn assert_collection_text_runtime_additions(catalog: &FunctionCatalog) -> [&'sta
             RuntimeFunctionSignature::binary(Value::AnyValue, Value::AnyValue, Value::AnyValue),
         ),
     ];
-    for (name, arity, scalar, installer, feature, signature) in additions {
-        let operation = OperationId::from_name(name);
+    let factory_names = additions.each_ref().map(|entry| entry.0);
+    for (name, operation, arity, scalar, installer, feature, signature) in additions {
+        let operation = OperationId::from_name(operation);
         let entry = catalog
             .runtime_entry(RuntimeFunctionId::from_name(name))
             .unwrap_or_else(|| panic!("profile omitted ordinary factory {name}"));
         assert_eq!(entry.name, name);
-        assert_eq!(entry.id.raw(), operation.raw());
+        assert_eq!(entry.id, RuntimeFunctionId::from_name(name));
         assert_eq!(entry.signature(), signature);
         assert!(
             matches!(entry.operation_binding(), RuntimeOperationBinding::Fixed(ids)
@@ -691,7 +731,7 @@ fn assert_collection_text_runtime_additions(catalog: &FunctionCatalog) -> [&'sta
         #[cfg(not(feature = "native-plan"))]
         let _ = (installer, feature);
     }
-    ["sequence/sort-indices", "text/lines", "text/join"]
+    factory_names
 }
 
 #[cfg(any(feature = "full_runtime", feature = "standard_compiler"))]
@@ -756,7 +796,10 @@ fn assert_collection_text_source_exports(catalog: &FunctionCatalog) {
         assert_eq!(export.operation, operation);
         assert_eq!(export.canonical_name, name);
         assert_eq!(export.exposure, FunctionExposure::ModuleOnly);
-        assert_eq!(catalog.exports_for_operation(operation).len(), 1);
+        assert_eq!(
+            catalog.exports_for_operation(operation).len(),
+            if module == "sequence" { 2 } else { 1 }
+        );
         assert_eq!(
             catalog.source_operation_contract(&name, arity, !scalar),
             Some(&collection_text_operation_contract(arity, scalar))
@@ -786,8 +829,8 @@ fn assert_pure_text_source_exports(catalog: &FunctionCatalog) {
         assert_eq!(export.exposure, FunctionExposure::ModuleOnly);
         assert_eq!(
             catalog.exports_for_operation(operation).len(),
-            1,
-            "{name} gained another exposure"
+            if module == "sequence" { 2 } else { 1 },
+            "{name} has unexpected exposures"
         );
     }
 }
@@ -800,7 +843,7 @@ fn assert_standard_compiler_surface(catalog: &FunctionCatalog) {
     assert_collection_text_source_exports(catalog);
     assert_eq!(
         catalog.runtime_factory_count(),
-        EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES + BITS_FACTORIES.len()
+        EXPECTED_STANDARD_COMPILER_RUNTIME_FACTORIES + BITS_FACTORIES.len() + 1
     );
     assert_eq!(
         retained_runtime_surface_digest(catalog),
@@ -808,7 +851,7 @@ fn assert_standard_compiler_surface(catalog: &FunctionCatalog) {
     );
     assert_eq!(
         catalog.specializer_count(),
-        EXPECTED_STANDARD_SOURCE_SPECIALIZERS + BITS_FACTORIES.len()
+        EXPECTED_STANDARD_SOURCE_SPECIALIZERS + BITS_FACTORIES.len() + 1
     );
 }
 
@@ -870,6 +913,7 @@ fn distribution_size_report_catalog_counts() {
                 .runtime_entries()
                 .filter(|entry| {
                     !is_bits_factory(&entry.name)
+                        && !SORT_AND_SUM_FACTORY_ADDITIONS.contains(&entry.name.as_str())
                         && !matches!(
                             entry.name.as_str(),
                             "map/new" | "map/insert" | "map/contains-key"
@@ -877,7 +921,10 @@ fn distribution_size_report_catalog_counts() {
                 })
                 .map(|entry| format!("{}\t{}\n", id_hex(entry.id.raw()), entry.name))
                 .collect::<Vec<_>>();
-            assert_eq!(runtime_factory_count - retained.len(), 14);
+            assert_eq!(
+                runtime_factory_count - retained.len(),
+                BITS_FACTORIES.len() + 3 + SORT_AND_SUM_FACTORY_ADDITIONS.len()
+            );
             let expected_count = std::env::var("MECH_EXPECT_PRE_WORD_MAP_RUNTIME_FACTORY_COUNT")
                 .unwrap()
                 .parse::<usize>()
@@ -894,7 +941,11 @@ fn distribution_size_report_catalog_counts() {
                     .unwrap()
                     .parse::<usize>()
                     .unwrap();
-            assert_eq!(catalog.specializer_count(), expected_source + 14);
+            // Table sorting and scalar summation each add one source entry.
+            assert_eq!(
+                catalog.specializer_count(),
+                expected_source + BITS_FACTORIES.len() + 3 + 2
+            );
         }
 
         if let Ok(expected) = std::env::var("MECH_EXPECT_RUNTIME_FACTORY_COUNT") {
@@ -962,7 +1013,10 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
     assert_map_runtime_additions(catalog);
     assert_collection_text_runtime_additions(catalog);
     assert_bits_factories(catalog);
-    let count = catalog.runtime_factory_count() - BITS_FACTORIES.len();
+    let count = catalog.runtime_factory_count()
+        - BITS_FACTORIES.len()
+        - SORT_AND_SUM_FACTORY_ADDITIONS.len();
+    let retained = retained_runtime_surface_digest(catalog);
     #[cfg(feature = "full_source")]
     if count == EXPECTED_SOURCE_ENABLED_RUNTIME_FACTORIES {
         assert_eq!(
@@ -970,7 +1024,7 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
             EXPECTED_PRE_BITS_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST
         );
         assert_eq!(
-            retained_runtime_surface_digest(catalog),
+            retained,
             EXPECTED_SOURCE_ENABLED_RUNTIME_SURFACE_DIGEST,
             "source-enabled runtime catalog diverged from its frozen contract",
         );
@@ -978,7 +1032,7 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
     }
     if count == EXPECTED_EXTENDED_RUNTIME_FACTORIES {
         assert_eq!(
-            retained_runtime_surface_digest(catalog),
+            retained,
             EXPECTED_EXTENDED_RUNTIME_SURFACE_DIGEST,
             "extended runtime catalog diverged from the exhaustive all-features contract",
         );
@@ -999,6 +1053,7 @@ fn assert_runtime_surface(catalog: &FunctionCatalog) {
         .runtime_entries()
         .filter(|entry| {
             !is_bits_factory(&entry.name)
+                && !SORT_AND_SUM_FACTORY_ADDITIONS.contains(&entry.name.as_str())
                 && !matches!(
                     entry.name.as_str(),
                     "map/new" | "map/insert" | "map/contains-key"
@@ -1026,7 +1081,7 @@ fn assert_source_runtime_surface(
 ) {
     assert_eq!(
         catalog.runtime_factory_count(),
-        expected_count + BITS_FACTORIES.len()
+        expected_count + BITS_FACTORIES.len() + SORT_AND_SUM_FACTORY_ADDITIONS.len()
     );
     #[cfg(feature = "full_compiler")]
     assert_eq!(

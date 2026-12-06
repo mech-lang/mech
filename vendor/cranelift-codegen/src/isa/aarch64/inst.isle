@@ -1771,6 +1771,8 @@
   (enum
     ;; Integer addition across a vector
     (Addv)
+    ;; Unsigned widening addition across a vector
+    (Uaddlv)
     ;; Unsigned minimum across a vector
     (Uminv)
 ))

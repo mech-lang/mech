@@ -1,5 +1,7 @@
 //! Stable lexicographic indices over named, typed table columns.
-use super::{Direction, heap_sort, invalid, matrix_element, sorting_work};
+#[cfg(feature = "resident-artifact")]
+use super::sorting_work;
+use super::{Direction, heap_sort, invalid, matrix_element};
 use crate::*;
 use core::cmp::Ordering;
 use mech_core::snapshot::SequenceView;
@@ -27,6 +29,7 @@ pub(crate) fn row_count(descriptor: &ResolvedValueDescriptor) -> MResult<u64> {
 pub(crate) struct Columns<'a> {
     keys: Vec<(SequenceView<'a>, Direction)>,
     rows: usize,
+    #[cfg(feature = "resident-artifact")]
     maximum_width: usize,
 }
 
@@ -92,10 +95,12 @@ impl<'a> Columns<'a> {
         Ok(Self {
             keys,
             rows: n,
+            #[cfg(feature = "resident-artifact")]
             maximum_width,
         })
     }
 
+    #[cfg(feature = "resident-artifact")]
     pub(crate) fn work(&self) -> MResult<u64> {
         sorting_work(self.rows, self.maximum_width)
     }

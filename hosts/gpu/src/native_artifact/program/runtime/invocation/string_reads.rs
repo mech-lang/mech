@@ -1,4 +1,4 @@
-//! Selected String-matrix scalar projection; the source loop stays generated.
+//! Selected text projections and predicates; control flow stays generated.
 use super::{Error, Invocation, invalid};
 use mech_core::{MemoryObjectOwner, ResourceDemand, ValueData};
 use mech_engine::native_artifact::{
@@ -6,6 +6,52 @@ use mech_engine::native_artifact::{
 };
 
 impl Invocation<'_, '_, '_> {
+    pub(super) fn joined_text_word(
+        &mut self,
+        site: usize,
+        words: &[u64],
+    ) -> Result<Option<u64>, Error> {
+        let metadata = self.descriptor.metadata();
+        let block = &metadata.plan.blocks()[site];
+        let Action::LibraryCall {
+            operands, output, ..
+        } = block.action()
+        else {
+            return Err(invalid("text query outside its selected library call"));
+        };
+        let call = metadata.calls[site]
+            .as_ref()
+            .ok_or_else(|| invalid("text query lacks selected factory"))?;
+        if !matches!(words, [0] | [0, 0])
+            || operands.iter().any(|value| {
+                metadata.plan.values()[value.get() as usize]
+                    .scalar_kind()
+                    .is_some()
+            })
+            || metadata.plan.values()[output.get() as usize].scalar_kind()
+                != Some(NativeScalarKind::U64)
+        {
+            return Err(invalid("text query native transport differs"));
+        }
+        if self.has_uninventoried_private_owners() {
+            return Ok(None);
+        }
+        let coexistence = self.selected_join_coexistence(None)?;
+        let arena = &self.state.arena;
+        let work = &mut self.state.control.work;
+        let source = arena.borrow_current(operands[0].get(), work)?;
+        let order = operands
+            .get(1)
+            .map(|value| arena.borrow_current(value.get(), work))
+            .transpose()?;
+        call.joined_text_word(source, order, self.limits, &self.state.library, coexistence)
+            .map(Some)
+            .map_err(|error| Error::Library {
+                origin: block.origin(),
+                error,
+            })
+    }
+
     /// Selected scalar String predicates consume two admitted arena owners and
     /// produce a native Bool word. No dynamic call binding or Bool snapshot is needed.
     pub(super) fn string_comparison(

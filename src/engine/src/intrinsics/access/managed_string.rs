@@ -704,7 +704,7 @@ mod tests {
         assert!(function.instance().solve_result().is_err());
         assert_string(function.output(), "é");
         assert_eq!(function.output().published_version(), version);
-        for invalid in [f64::NAN, f64::INFINITY, -1.0, 0.0, 4_294_967_296.0] {
+        for invalid in [f64::NAN, f64::INFINITY, -4.0, 0.0, 4_294_967_296.0] {
             let selector = ValueCell::from_schema_data(
                 SchemaBody::FloatingPoint(FloatWidth::W64),
                 ValueDataDraft::F64(F64Bits::from_f64(invalid)),
@@ -716,14 +716,16 @@ mod tests {
             assert!(function.instance().solve_result().is_err());
             assert_string(function.output(), "");
         }
-        let selector = ValueCell::from_schema_data(
-            SchemaBody::FloatingPoint(FloatWidth::W64),
-            ValueDataDraft::F64(F64Bits::from_f64(2.9)),
-        )
-        .unwrap();
-        let function = managed_scalar_access(text("ABC"), selector);
-        function.instance().solve_result().unwrap();
-        assert_string(function.output(), "B");
+        for (index, expected) in [(2.9, "B"), (-1.0, "C")] {
+            let selector = ValueCell::from_schema_data(
+                SchemaBody::FloatingPoint(FloatWidth::W64),
+                ValueDataDraft::F64(F64Bits::from_f64(index)),
+            )
+            .unwrap();
+            let function = managed_scalar_access(text("ABC"), selector);
+            function.instance().solve_result().unwrap();
+            assert_string(function.output(), expected);
+        }
     }
 
     #[test]

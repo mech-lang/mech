@@ -277,6 +277,7 @@ fn visit_role_reads<'a>(
         let usage = NativeProgramReadRole::Action(site as u32);
         match action?.as_ref() {
             Action::LibraryCall { operands, .. }
+            | Action::RecursiveScalar { operands, .. }
             | Action::Scalar(Scalar::Primitive { operands, .. }) => {
                 for &value in operands {
                     read(value, usage)?;

@@ -1,0 +1,116 @@
+//! Transport unbounded unsigned matrices through control using their word
+//! buffer. Only operations that depend on the flat element extent consume
+//! these buffers until a separate shape witness is available.
+use super::{D, Result, S, Schema, U64, U128, backend, wide, word_set, words};
+use mech_core::{CardinalitySpec, DimensionLifetime};
+
+pub(super) fn open_words(body: &S) -> bool {
+    matches!(body, S::Matrix { element, dimensions }
+        if matches!(element.as_ref(), &U64 | &U128)
+            && matches!(dimensions.as_ref(), [D::Parameter(rows), D::Parameter(columns)]
+                        if rows != columns))
+}
+
+fn contains_open_words(body: &S) -> bool {
+    match body {
+        S::Tuple(fields) => fields.iter().any(contains_open_words),
+        S::Enum { variants, .. } => variants
+            .iter()
+            .filter_map(|variant| variant.payload.as_ref())
+            .any(contains_open_words),
+        S::Matrix { element, .. } => open_words(body) || contains_open_words(element),
+        S::Option(payload) => contains_open_words(payload),
+        _ => false,
+    }
+}
+
+pub(super) fn validate_schema(schema: &Schema) -> Result<()> {
+    if !contains_open_words(schema.body()) {
+        return Ok(());
+    }
+    let mut used = vec![false; schema.dimension_parameters().len()];
+    let unconstrained = schema.dimension_parameters().iter().all(|parameter| {
+        parameter.lifetime() == DimensionLifetime::Turn
+            && parameter.lower_bound() == &D::Constant(0)
+            && parameter.upper_bound().is_none()
+    });
+    if !unconstrained
+        || !independent_axes(schema.body(), &mut used)
+        || used.iter().any(|used| !used)
+    {
+        return Err(backend(
+            "thin open word matrices need independent turn dimensions",
+        ));
+    }
+    Ok(())
+}
+
+fn independent_axes(body: &S, used: &mut [bool]) -> bool {
+    match body {
+        S::Tuple(fields) => fields.iter().all(|field| independent_axes(field, used)),
+        S::Enum { variants, .. } => variants
+            .iter()
+            .filter_map(|variant| variant.payload.as_ref())
+            .all(|field| independent_axes(field, used)),
+        S::Matrix {
+            element,
+            dimensions,
+        } => {
+            !contains_open_words(element)
+                && (open_words(body) || words(body) || wide::is_word_row(body, &U128))
+                && dimensions.iter().all(|axis| use_axis(axis, used))
+        }
+        S::Set { cardinality, .. } if word_set(body) => match cardinality {
+            CardinalitySpec::Exact(count) => use_axis(count, used),
+            CardinalitySpec::Dynamic { upper_bound: None } => true,
+            _ => false,
+        },
+        S::String
+        | S::Bool
+        | S::Index
+        | S::UnsignedInteger(_)
+        | S::SignedInteger(_)
+        | S::FloatingPoint(_) => true,
+        S::Option(item) => independent_axes(item, used),
+        _ => false,
+    }
+}
+
+fn use_axis(axis: &D, used: &mut [bool]) -> bool {
+    match axis {
+        D::Constant(_) => true,
+        D::Parameter(id) => used
+            .get_mut(id.get() as usize)
+            .is_some_and(|used| !std::mem::replace(used, true)),
+        _ => false,
+    }
+}
+
+pub(super) fn validate_move(actual: &S, expected: &S) -> Result<()> {
+    if permits_move(actual, expected) {
+        Ok(())
+    } else {
+        Err(backend(
+            "thin word transport cannot establish the required matrix shape",
+        ))
+    }
+}
+
+fn permits_move(actual: &S, expected: &S) -> bool {
+    if actual == expected || !(contains_open_words(actual) || contains_open_words(expected)) {
+        return true;
+    }
+    if open_words(expected)
+        && let S::Matrix { element, .. } = expected
+    {
+        return wide::is_flat_word_matrix(actual, element);
+    }
+    match (actual, expected) {
+        (S::Tuple(actual), S::Tuple(expected)) => {
+            actual.len() == expected.len()
+                && actual.iter().zip(expected).all(|(a, b)| permits_move(a, b))
+        }
+        (S::Option(actual), S::Option(expected)) => permits_move(actual, expected),
+        _ => false,
+    }
+}

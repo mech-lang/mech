@@ -345,6 +345,18 @@ impl ProgramCompiler {
         self.view().compile_canonical_roots(requests, options)
     }
 
+    /// Compile the same ordered roots for immediate execution without also
+    /// allocating and serializing a durable bytecode product.
+    pub fn compile_canonical_roots_artifact(
+        &mut self,
+        requests: &[SourceRequest],
+        options: ModuleBuildOptions<'_>,
+    ) -> MResult<ProgramArtifactCompilationProduct> {
+        self.view()
+            .compile_canonical_roots_parts(requests, options)
+            .map(|(artifact, _)| ProgramArtifactCompilationProduct::from_artifact(artifact))
+    }
+
     /// Resolve a canonical graph and publish its live interactive root symbols.
     pub fn compile_canonical_interactive_root(
         &mut self,
@@ -1201,6 +1213,16 @@ impl<'a> ProgramCompilerView<'a> {
         requests: &[SourceRequest],
         options: ModuleBuildOptions<'_>,
     ) -> MResult<ProgramCompilationProduct> {
+        let (artifact, dependencies) = self.compile_canonical_roots_parts(requests, options)?;
+        ProgramCompilationProduct::from_canonical_artifact(artifact)
+            .map(|product| product.with_source_dependencies(dependencies))
+    }
+
+    fn compile_canonical_roots_parts(
+        &self,
+        requests: &[SourceRequest],
+        options: ModuleBuildOptions<'_>,
+    ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         use crate::resolver::{CanonicalResolvedImport, SourceScope, canonical_import_values};
         use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};
         if requests.is_empty() {
@@ -1244,10 +1266,7 @@ impl<'a> ProgramCompilerView<'a> {
                         resolved.pop().expect("one resolved root checked"),
                         options,
                     )?;
-                    return ProgramCompilationProduct::from_canonical_artifact(
-                        mixed.compute.artifact,
-                    )
-                    .map(|product| product.with_source_dependencies(mixed.source_dependencies));
+                    return Ok((mixed.compute.artifact, mixed.source_dependencies));
                 }
                 #[cfg(not(feature = "compute"))]
                 return self.compile_canonical_compute_metadata_root(
@@ -1370,7 +1389,6 @@ impl<'a> ProgramCompilerView<'a> {
         let mut documents = Vec::new();
         let mut import_uses = Vec::new();
         let mut reads = BTreeMap::new();
-        let mut values = BTreeMap::new();
         for ordinal in order {
             let root = &resolved[ordinal];
             let document = root.source_document().expect("validated retained root");
@@ -1442,13 +1460,10 @@ impl<'a> ProgramCompilerView<'a> {
             import_uses.push((ordinal, imports.clone()));
             let imports = canonical_import_values(index, &SourceScope::Program, &imports)
                 .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            let (schemas, resource_reads, writes, planned) =
+            let (schemas, resource_reads, writes, _) =
                 self.canonical_document_resources(index, &document.document())?;
             for (name, request) in resource_reads {
                 reads.insert(format!("root:{ordinal}/{name}"), request);
-            }
-            for (name, value) in planned {
-                values.insert(format!("root:{ordinal}/{name}"), value);
             }
             documents.push(CanonicalOrderedDocument {
                 document: document.document(),
@@ -1463,7 +1478,7 @@ impl<'a> ProgramCompilerView<'a> {
             });
             self.canonical_graph_module_identity(root, &detached, &mut context)?;
         }
-        let mut program = CanonicalSourceFrontend
+        let program = CanonicalSourceFrontend
             .with_imported_enum_qualifiers(context.enum_qualifiers()?)
             .compile_ordered_documents_with_catalog_schema_drafts(
                 &documents,
@@ -1491,24 +1506,16 @@ impl<'a> ProgramCompilerView<'a> {
             )
             .map_err(|error| canonical_compilation_error(error.to_string()))?;
         }
-        self.validate_canonical_planning_candidate(&program, &values)?;
-        for (name, request) in reads {
-            if program
-                .program()
-                .inputs
-                .iter()
-                .any(|input| input.name == name)
-            {
-                program = program
-                    .bind_resource_input(&name, request)
-                    .map_err(|error| canonical_compilation_error(error.to_string()))?;
-            }
-        }
+        self.validate_canonical_planning_step_limit(&program)?;
+        let preflight_writes = Self::has_canonical_resource_write(&program);
+        let (program, planned_read_prefix) = bind_canonical_live_reads(program, reads)?;
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
         )?;
-        ProgramCompilationProduct::from_canonical_artifact(artifact)
-            .map(|product| product.with_source_dependencies(context.source_dependencies))
+        if preflight_writes {
+            self.preflight_canonical_artifact(&artifact, planned_read_prefix)?;
+        }
+        Ok((artifact, context.source_dependencies))
     }
 
     /// Preserve the named section in bytecode even when backend planning is
@@ -1519,7 +1526,7 @@ impl<'a> ProgramCompilerView<'a> {
         &self,
         resolved: ResolvedSource,
         options: ModuleBuildOptions<'_>,
-    ) -> MResult<ProgramCompilationProduct> {
+    ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         let document = resolved
             .source_document()
             .ok_or_else(|| canonical_compilation_error("mixed root has no retained document"))?;
@@ -1624,8 +1631,7 @@ impl<'a> ProgramCompilerView<'a> {
         let artifact = compute.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
         )?;
-        ProgramCompilationProduct::from_canonical_artifact(artifact)
-            .map(|product| product.with_source_dependencies(context.source_dependencies))
+        Ok((artifact, context.source_dependencies))
     }
 
     fn compile_canonical_root(

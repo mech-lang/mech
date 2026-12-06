@@ -19,30 +19,30 @@ impl RuntimeResourceRegistry {
     fn text_capture_provider(
         &self,
         request: &RuntimeResourceReadRequest,
-    ) -> MResult<(&RuntimeResourceProviderEntry, String)> {
-        let scheme = resource_uri_scheme(&request.base_uri)?.to_string();
-        let entry = self
-            .provider_entry_for(&scheme, &request.base_uri)
+    ) -> MResult<&RuntimeResourceProviderEntry> {
+        let scheme = resource_uri_scheme(&request.base_uri)?;
+        self.provider_entry_for(scheme, &request.base_uri)
             .ok_or_else(|| {
                 MechError::new(
                     RuntimeResourceProviderNotFound {
-                        scheme: scheme.clone(),
+                        scheme: scheme.to_owned(),
                         uri: request.base_uri.clone(),
                     },
                     None,
                 )
-            })?;
-        Ok((entry, format!("resource provider `{scheme}`")))
+            })
     }
 
     pub(crate) fn supports_single_use_text_capture(
         &self,
         request: &RuntimeResourceReadRequest,
     ) -> MResult<bool> {
-        let (entry, label) = self.text_capture_provider(request)?;
-        invoke_extension_value(label, "supports_single_use_text_capture", || {
-            entry.provider.supports_single_use_text_capture(request)
-        })
+        let entry = self.text_capture_provider(request)?;
+        invoke_extension_value(
+            format_args!("resource provider `{}`", entry.scheme),
+            "supports_single_use_text_capture",
+            || entry.provider.supports_single_use_text_capture(request),
+        )
     }
 
     /// The outer error is capture/contract failure; the inner error is the
@@ -55,7 +55,7 @@ impl RuntimeResourceRegistry {
         buffer: RuntimeTextCaptureBuffer,
         consumer: &mut dyn FnMut(Utf8Fragment<'_>) -> MResult<()>,
     ) -> MResult<Result<RuntimeTextCaptureSummary, ConsumerFailure<MechError>>> {
-        let (entry, label) = self.text_capture_provider(&request)?;
+        let entry = self.text_capture_provider(&request)?;
         let finish = |result| match result {
             Ok(summary) => Ok(Ok(summary)),
             Err(DeferredCaptureFailure::Panic(payload)) => Ok(Err(ConsumerFailure::Panic(payload))),
@@ -80,7 +80,7 @@ impl RuntimeResourceRegistry {
                     RuntimeTextCaptureError::Consumer(_) => unreachable!("consumer handled above"),
                 };
                 Err(invoke_extension_value(
-                    label.clone(),
+                    format_args!("resource provider `{}`", entry.scheme),
                     "text_capture_error",
                     || entry.provider.text_capture_error(&request, error),
                 )?)
@@ -101,29 +101,35 @@ impl RuntimeResourceRegistry {
                 buffer.capture_fragments_deferred(Cursor::new(text.as_bytes()), consumer),
             );
         }
-        if !invoke_extension_value(label.clone(), "supports_single_use_text_capture", || {
-            entry.provider.supports_single_use_text_capture(&request)
-        })? {
+        if !invoke_extension_value(
+            format_args!("resource provider `{}`", entry.scheme),
+            "supports_single_use_text_capture",
+            || entry.provider.supports_single_use_text_capture(&request),
+        )? {
             return Err(invalid("provider no longer offers dedicated text capture"));
         }
         let mut buffer = Some(buffer);
         let mut result = None;
         let mut calls = 0usize;
-        let provider = invoke_extension(label.clone(), "with_single_use_text_reader", || {
-            entry
-                .provider
-                .with_single_use_text_reader(request.clone(), &mut |reader| {
-                    calls += 1;
-                    let Some(buffer) = buffer.take() else {
-                        return Err(invalid("provider replayed a one-shot text reader"));
-                    };
-                    result = Some(buffer.capture_fragments_deferred(reader, &mut *consumer));
-                    // Do not unwind a native consumer panic through provider locks.
-                    // Finish the reader loan first; propagate it below only if the
-                    // complete capture succeeded. No provider retry is permitted.
-                    Ok(())
-                })
-        });
+        let provider = invoke_extension(
+            format_args!("resource provider `{}`", entry.scheme),
+            "with_single_use_text_reader",
+            || {
+                entry
+                    .provider
+                    .with_single_use_text_reader(request.clone(), &mut |reader| {
+                        calls += 1;
+                        let Some(buffer) = buffer.take() else {
+                            return Err(invalid("provider replayed a one-shot text reader"));
+                        };
+                        result = Some(buffer.capture_fragments_deferred(reader, &mut *consumer));
+                        // Do not unwind a native consumer panic through provider locks.
+                        // Finish the reader loan first; propagate it below only if the
+                        // complete capture succeeded. No provider retry is permitted.
+                        Ok(())
+                    })
+            },
+        );
         let source_failed = matches!(
             result,
             Some(Err(DeferredCaptureFailure::Error(

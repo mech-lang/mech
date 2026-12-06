@@ -2663,11 +2663,13 @@ impl Inst {
                 format!("{op} {rd}, {rn}{suffix}")
             }
             &Inst::VecLanes { op, rd, rn, size } => {
-                let op = match op {
-                    VecLanesOp::Uminv => "uminv",
-                    VecLanesOp::Addv => "addv",
+                let lane = size.lane_size();
+                let (op, result_size) = match op {
+                    VecLanesOp::Uminv => ("uminv", lane),
+                    VecLanesOp::Addv => ("addv", lane),
+                    VecLanesOp::Uaddlv => ("uaddlv", lane.widen()),
                 };
-                let rd = pretty_print_vreg_scalar(rd.to_reg(), size.lane_size());
+                let rd = pretty_print_vreg_scalar(rd.to_reg(), result_size);
                 let rn = pretty_print_vreg_vector(rn, size);
                 format!("{op} {rd}, {rn}")
             }

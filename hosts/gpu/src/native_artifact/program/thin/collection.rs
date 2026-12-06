@@ -2,17 +2,21 @@
 //! entry owns the control flow and the host owns only text and buffer storage.
 use super::{
     Arg, Element, Lower, Step, Value,
-    collection_reductions::{after, generator},
+    collection_reductions::{
+        Operation, Region, after, generator, identity_source, string_word_lookup,
+    },
     u64_body, vector,
 };
-use crate::native_artifact::program::thin::{JoinedLines, LoopArg, LoopStep, WordRange};
+use crate::native_artifact::program::thin::{
+    JoinedLines, LoopArg, LoopStep, RangeResult, RangeRow, TextSource, WordRange,
+};
 use mech_core::{SchemaBody, ValueData};
 use mech_engine::native_artifact::NativeProgramFacts;
 use mech_engine::native_artifact::{
     NativeCollectionLoop, NativeCollectionPrimitive as P, NativeCollectionSource,
     NativeIterationAction as A, NativeIterationTerminator as T, NativeMatchAction as Scalar,
     NativeMatchTerminator as End, NativeMatchValue as V, NativeProgramArtifactPlan as Plan,
-    NativeProgramReadRole as Read, NativeScalarKind,
+    NativeProgramReadRole as Read, NativeScalarKind, NativeScalarOp,
 };
 use std::collections::BTreeMap;
 
@@ -70,35 +74,34 @@ pub(super) fn length_consumer(plan: &Plan, producer: V) -> bool {
     )
 }
 
+fn first_consumer(plan: &Plan, producer: V) -> bool {
+    let facts = plan.facts();
+    let Ok([Read::Action(consumer)]) = facts.read_roles(producer) else {
+        return false;
+    };
+    let A::LibraryCall {
+        template, operands, ..
+    } = plan.blocks()[*consumer as usize].action()
+    else {
+        return false;
+    };
+    let [words, index] = operands.as_ref() else {
+        return false;
+    };
+    template.primitive() == P::MatrixScalarAccess
+        && template.output().body() == &u64_body()
+        && *words == producer
+        && plan.constants().iter().any(|constant| {
+            constant.value() == *index
+                && mech_core::canonical_positional_ordinal(constant.constant().data()) == Ok(1)
+        })
+}
+
 fn map_projection(plan: &Plan, id: u32) -> Option<(u32, V, V)> {
     let (iteration, generator) = generator(plan, id)?;
-    let collection = &plan.collections()[id as usize];
-    let NativeCollectionSource::Value(text) = generator.source() else {
-        return None;
-    };
     simple_setup(plan, id, iteration, generator, None)?;
-    let lookup = after(plan, generator.body())?;
-    let A::LibraryCall {
-        template,
-        operands,
-        output,
-    } = plan.blocks()[lookup as usize].action()
-    else {
-        return None;
-    };
-    let [map, key] = operands.as_ref() else {
-        return None;
-    };
-    if template.primitive() != P::MapKeyAccess
-        || Some(*key) != generator.element()
-        || template.output().body() != &u64_body()
-        || after(plan, lookup)? != collection.push()
-        || !matches!(plan.blocks()[collection.push() as usize].action(),
-            A::CollectionPush { collection, value } if *collection == id && value == output)
-    {
-        return None;
-    }
-    Some((iteration, *text, *map))
+    let (text, map) = string_word_lookup(plan, id, generator)?;
+    Some((iteration, text, map))
 }
 
 pub(super) struct AsciiProjection {
@@ -198,26 +201,32 @@ pub(super) fn joined_ascii_projection(
     } else {
         (None, (site, operation, operands), "", false)
     };
-    let (join, P::TextJoin, [lines, separator]) = join else {
+    let (join, primitive, [input, separator]) = join else {
         return None;
     };
-    if literal_string(plan, facts, *separator)? != ""
-        || facts.read_roles(*lines).ok()? != [Read::Action(join)]
-        || !vector(
-            plan.values()[lines.get() as usize].definition(),
-            &SchemaBody::String,
-            None,
-            false,
-        )
-    {
+    if !literal_string(plan, facts, *separator)?.is_empty() {
         return None;
     }
-    let (lines, P::TextLines, [source]) = library_definition(plan, facts, *lines)? else {
-        return None;
+    let (lines, source) = match primitive {
+        P::TextJoin if facts.read_roles(*input).ok()? == [Read::Action(join)]
+            && vector(
+                plan.values()[input.get() as usize].definition(),
+                &SchemaBody::String,
+                None,
+                false,
+            ) =>
+        {
+            let (lines, P::TextLines, [source]) = library_definition(plan, facts, *input)? else {
+                return None;
+            };
+            (Some(lines), *source)
+        }
+        P::TextJoinLines => (None, *input),
+        _ => return None,
     };
     Some(AsciiProjection {
-        source: *source,
-        steps: [Some(lines), Some(join), concat],
+        source,
+        steps: [lines, Some(join), concat],
         joined: JoinedLines {
             affix: affix.into(),
             append,
@@ -225,7 +234,69 @@ pub(super) fn joined_ascii_projection(
     })
 }
 
+/// Keep an empty-separator join as a view when every use accepts its logical
+/// graphemes or length. Shared text values still use the ordinary join.
+pub(super) fn can_use_joined_view(plan: &Plan, value: V) -> bool {
+    plan.facts().read_roles(value).is_ok_and(|uses| {
+        uses.iter().all(|role| match *role {
+            Read::Action(site) => matches!(
+                plan.blocks()[site as usize].action(),
+                A::LibraryCall { template, operands, .. }
+                    if matches!(template.primitive(), P::SequenceLength | P::GraphemeSetConversion)
+                        && operands.as_ref() == [value]
+            ),
+            Read::CollectionSource(iteration) => {
+                let Some(mech_engine::native_artifact::NativeControlLoop::Collection(g)) =
+                    plan.iterations().get(iteration as usize)
+                else {
+                    return false;
+                };
+                identity_source(plan, g.collection()) == Some(value)
+            }
+            _ => false,
+        })
+    })
+}
+
 impl Lower<'_> {
+    pub(super) fn adjacent_count(&mut self, region: &Region) -> Option<Value> {
+        let Operation::AdjacentWords(comparison) = region.operation else {
+            return None;
+        };
+        let plan = self.plan;
+        let collection = &plan.collections()[region.collection as usize];
+        if !length_consumer(plan, collection.output()) {
+            return None;
+        }
+        let (_, generator) = generator(plan, region.collection)?;
+        let NativeCollectionSource::U64Range(range) = generator.source() else {
+            return None;
+        };
+        let [first, length] = *range.operands();
+        if range.template().primitive() != P::RangeInclusive
+            || range.before_collection_begin()
+            || self.unsigned(&self.get(first).ok()?)? != Arg::Literal(1)
+        {
+            return None;
+        }
+        let (_, P::SequenceLength, [source]) = library_definition(plan, &plan.facts(), length)?
+        else {
+            return None;
+        };
+        if *source != region.keys {
+            return None;
+        }
+        let Value::Vector(words, Element::U64, _) = self.get(*source).ok()? else {
+            return None;
+        };
+        let length = self.unsigned(&self.get(length).ok()?)?;
+        Some(Value::LengthOnly(self.step(Step::AdjacentCount {
+            words,
+            length,
+            comparison,
+        })))
+    }
+
     pub(super) fn map_graphemes(
         &mut self,
         id: u32,
@@ -268,6 +339,16 @@ impl Lower<'_> {
         let last = self.unsigned(&self.get(last).ok()?)?;
         let mut locals = BTreeMap::from([(generator.element()?.get(), LoopArg::Ordinal)]);
         let mut rows = Vec::new();
+        let mut capture_row = |words| {
+            rows.iter()
+                .position(|row| row == &words)
+                .unwrap_or_else(|| {
+                    rows.push(words);
+                    rows.len() - 1
+                })
+        };
+        let facts = plan.facts();
+        let mut grapheme_selector = None;
         let mut steps = Vec::new();
         let mut at = generator.body();
         for _ in 0..plan.blocks().len() {
@@ -321,34 +402,122 @@ impl Lower<'_> {
                         return None;
                     };
                     let index = arg(*index)?;
-                    let row = rows
-                        .iter()
-                        .position(|&row| row == words)
-                        .unwrap_or_else(|| {
-                            rows.push(words);
-                            rows.len() - 1
-                        });
+                    let row = capture_row(RangeRow::Words(words));
                     Some((*output, LoopStep::Read { row, index }))
+                }
+                A::LibraryCall {
+                    template,
+                    operands,
+                    output,
+                } if template.primitive() == P::StringScalarAccess
+                    && template.output().body() == &SchemaBody::String =>
+                {
+                    let [text, index] = operands.as_ref() else {
+                        return None;
+                    };
+                    if plan.values()[index.get() as usize].scalar_kind()
+                        != Some(NativeScalarKind::U64)
+                    {
+                        return None;
+                    }
+                    // The combined read must check the same index on the same path.
+                    let [Read::Action(consumer)] = facts.read_roles(*output).ok()? else {
+                        return None;
+                    };
+                    if after(plan, at)? != *consumer
+                        || !matches!(plan.blocks()[*consumer as usize].action(),
+                            A::LibraryCall { template, operands, .. }
+                                if matches!(template.primitive(), P::SetContains | P::SetNotContains)
+                                    && operands.first() == Some(output))
+                    {
+                        return None;
+                    }
+                    let index = arg(*index)?;
+                    let text = self.get(*text).ok()?;
+                    grapheme_selector = Some((*output, text, index));
+                    None
+                }
+                A::LibraryCall {
+                    template,
+                    operands,
+                    output,
+                } if matches!(template.primitive(), P::SetContains | P::SetNotContains)
+                    && template.output().body() == &SchemaBody::Bool =>
+                {
+                    let [member, set] = operands.as_ref() else {
+                        return None;
+                    };
+                    let negated = template.primitive() == P::SetNotContains;
+                    let operation = match self.get(*set).ok()? {
+                        Value::Set(words)
+                            if plan.values()[member.get() as usize].scalar_kind()
+                                == Some(NativeScalarKind::U64) =>
+                        {
+                            LoopStep::SetContains {
+                                row: capture_row(RangeRow::Words(words)),
+                                member: arg(*member)?,
+                                negated,
+                            }
+                        }
+                        Value::GraphemeSet(text) => {
+                            let (selected, probes, index) = grapheme_selector.take()?;
+                            if selected != *member {
+                                return None;
+                            }
+                            let row = if let TextSource::JoinedLines(source) = text
+                                && let Some(ValueData::String(literal)) = self.constant(&probes)
+                                && literal.len() < u64::BITS as usize
+                                && literal.is_ascii()
+                                && !literal.as_bytes().contains(&b'\r')
+                            {
+                                RangeRow::JoinedAsciiBits {
+                                    source,
+                                    probes: literal.as_bytes().to_vec().into_boxed_slice(),
+                                }
+                            } else {
+                                let probes = self.text(&probes)?;
+                                RangeRow::GraphemeMembership { text, probes }
+                            };
+                            let row = capture_row(row);
+                            let read = LoopStep::Read { row, index };
+                            if negated {
+                                let flag = LoopArg::Local(steps.len());
+                                steps.push(read);
+                                LoopStep::Scalar(NativeScalarOp::BoolNot, vec![flag])
+                            } else {
+                                read
+                            }
+                        }
+                        _ => return None,
+                    };
+                    Some((*output, operation))
                 }
                 A::CollectionPush {
                     collection: owner,
                     value,
                 } if *owner == id && at == collection.push() => {
                     let yielded = arg(*value)?;
-                    let count_only = length_consumer(plan, collection.output());
-                    let result = self.step(Step::FilterRange(WordRange {
+                    let output = collection.output();
+                    let result = if length_consumer(plan, output) {
+                        RangeResult::Length
+                    } else if first_consumer(plan, output) {
+                        RangeResult::First
+                    } else {
+                        RangeResult::All
+                    };
+                    let handle = self.step(Step::FilterRange(WordRange {
                         first,
                         last,
                         inclusive,
-                        count_only,
+                        result,
                         rows,
                         steps,
                         yielded,
                     }));
-                    return Some(if count_only {
-                        Value::LengthOnly(result)
-                    } else {
-                        Value::Vector(result, Element::U64, None)
+                    return Some(match result {
+                        RangeResult::Length => Value::LengthOnly(handle),
+                        RangeResult::First => Value::FirstOnly(handle),
+                        RangeResult::All => Value::Vector(handle, Element::U64, None),
                     });
                 }
                 _ => return None,

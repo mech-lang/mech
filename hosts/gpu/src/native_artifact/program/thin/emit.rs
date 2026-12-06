@@ -5,7 +5,7 @@ use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{
     Context,
     ir::{
-        AbiParam, Block, FuncRef, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value,
+        AbiParam, Block, FuncRef, InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value,
         condcodes::IntCC, types,
     },
 };
@@ -15,25 +15,56 @@ use cranelift_object::ObjectModule;
 use mech_engine::native_artifact::NativeScalarOp;
 use std::collections::BTreeMap;
 
+#[path = "emit_borrowed.rs"]
+pub(super) mod borrowed;
+#[path = "decimal_histogram.rs"]
+pub(super) mod decimal_histogram;
 #[path = "dense.rs"]
 mod dense;
+#[path = "emit_flow.rs"]
+mod flow;
+#[path = "emit_mapped_adjacent.rs"]
+mod mapped_adjacent;
+#[path = "recursive_scalar.rs"]
+pub(super) mod recursive_scalar;
 #[path = "emit_range.rs"]
 mod range;
+#[path = "emit_square_count.rs"]
+mod square_count;
 type Result<T> = std::result::Result<T, NativeCompileError>;
 
-struct Body<'a, 'f> {
+struct Body<'a, 'f, M> {
     b: FunctionBuilder<'f>,
-    module: &'a mut ObjectModule,
+    module: &'a mut M,
     imports: BTreeMap<Helper, FuncRef>,
     values: Vec<Value>,
     value_slots: usize,
     output_lines: usize,
-    ctx: Value,
+    ctx: Option<Value>,
     failure: Block,
     overflow: Block,
+    packed_grid: Option<FuncId>,
+    decimal_counters: Option<StackSlot>,
 }
 
-impl Body<'_, '_> {
+impl<M: cranelift_module::Module> Body<'_, '_, M> {
+    fn call_packed_grid(&mut self, grid: Arg) -> Result<Value> {
+        let entry = self
+            .packed_grid
+            .ok_or_else(|| backend("packed grid kernel is missing"))?;
+        let grid = self.arg(grid);
+        let slot =
+            self.b
+                .create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 8, 3));
+        let output = self.b.ins().stack_addr(types::I64, slot, 0);
+        let reference = self.module.declare_func_in_func(entry, self.b.func);
+        let call = self.b.ins().call(reference, &[grid, output]);
+        let status = self.b.inst_results(call)[0];
+        let failed = self.b.ins().icmp_imm(IntCC::NotEqual, status, 0);
+        self.reject(failed, self.overflow);
+        Ok(self.b.ins().stack_load(types::I64, slot, 0))
+    }
+
     fn arg(&mut self, arg: Arg) -> Value {
         match arg {
             Arg::Register(i) => self.values[i],
@@ -57,14 +88,19 @@ impl Body<'_, '_> {
             .map_err(backend)?;
         Ok(self.module.declare_func_in_func(id, self.b.func))
     }
+    fn host_context(&self) -> Result<Value> {
+        self.ctx.ok_or_else(|| backend("thin helper needs a host context"))
+    }
+
     fn raw(&mut self, helper: Helper, args: &[Value]) -> Result<Value> {
+        let context = self.host_context()?;
         let (symbol, arity) = helper.abi();
         debug_assert_eq!(args.len(), arity);
         let func = if let Some(&func) = self.imports.get(&helper) {
             func
         } else {
             let result = match helper {
-                Helper::At | Helper::Stdout | Helper::Truncate => types::I32,
+                Helper::At | Helper::Stdout | Helper::StdoutWord | Helper::Truncate => types::I32,
                 _ => types::I64,
             };
             let func = self.c_import(symbol, arity + 1, Some(result))?;
@@ -72,20 +108,23 @@ impl Body<'_, '_> {
             func
         };
         let mut params = Vec::with_capacity(args.len() + 1);
-        params.push(self.ctx);
+        params.push(context);
         params.extend_from_slice(args);
         // The admitted straight-line program calls these helpers at most once
         // per emitted site. Its native loops do not insert any host values.
         match helper {
             Helper::Stdin
-            | Helper::Lines
+            | Helper::StdinBytes
             | Helper::LiteralText
             | Helper::JoinText
             | Helper::ConcatText
             | Helper::MapGraphemes
             | Helper::MapAscii
             | Helper::MapAsciiLines
-            | Helper::Optional
+            | Helper::GraphemeMembership
+            | Helper::JoinedGraphemeMembership
+            | Helper::PackRows
+            | Helper::PackShiftedRows
             | Helper::Present
             | Helper::Unique
             | Helper::Range
@@ -93,13 +132,22 @@ impl Body<'_, '_> {
             | Helper::Gather
             | Helper::Table
             | Helper::Sort
+            | Helper::SortEnds
+            | Helper::RankedHistogram
             | Helper::Text
             | Helper::Zeroed => self.value_slots += 1,
-            Helper::Stdout => self.output_lines += 1,
+            Helper::DecimalHistogram => self.value_slots += 2,
+            Helper::Stdout | Helper::StdoutWord => self.output_lines += 1,
             Helper::At
             | Helper::Length
             | Helper::TextLength
+            | Helper::JoinedTextLength
+            | Helper::JoinedAsciiBits
+            | Helper::JoinedFirstPosition
+            | Helper::JoinedTextMetrics
             | Helper::LineLength
+            | Helper::TextBytes
+            | Helper::WordSlice
             | Helper::Data
             | Helper::DataMut
             | Helper::Truncate => {}
@@ -192,6 +240,18 @@ impl Body<'_, '_> {
             &[input, keys, key_bytes, table, table_words],
         )
     }
+    fn joined_text_metrics(&mut self, text: Arg, probes: &[u8]) -> Result<(Value, Value)> {
+        let text = self.arg(text);
+        let count = self.arg(Arg::Literal(probes.len() as u64));
+        let probes = self.static_data(probes.to_vec(), 1)?;
+        let slot = self.b.create_sized_stack_slot(StackSlotData::new(
+            StackSlotKind::ExplicitSlot, 8, 3));
+        let out = self.b.ins().stack_addr(types::I64, slot, 0);
+        let position = self.handle(Helper::JoinedTextMetrics, &[text, probes, count, out])?;
+        let length = self.b.ins().stack_load(types::I64, slot, 0);
+        Ok((position, length))
+    }
+
     fn array(&mut self, items: &[Value]) -> Result<(Value, Value)> {
         let count = i32::try_from(items.len()).map_err(backend)?;
         let bytes = count
@@ -313,13 +373,16 @@ impl Body<'_, '_> {
         match step {
             Step::Call(helper, args) => {
                 let args = args.iter().map(|&a| self.arg(a)).collect::<Vec<_>>();
-                if *helper == Helper::Stdout {
+                if matches!(helper, Helper::Stdout | Helper::StdoutWord) {
                     let status = self.raw(*helper, &args)?;
                     self.reject(status, self.failure);
                     Ok(status)
                 } else if matches!(
                     helper,
-                    Helper::Length | Helper::TextLength | Helper::LineLength
+                    Helper::Length
+                        | Helper::TextLength
+                        | Helper::JoinedTextLength
+                        | Helper::LineLength
                 ) {
                     self.raw(*helper, &args)
                 } else {
@@ -369,7 +432,37 @@ impl Body<'_, '_> {
             Step::MapGraphemes { text, map, joined } => {
                 self.map_graphemes(*text, map, joined.as_ref())
             }
+            Step::MappedAdjacent { text, map, joined, table, comparison } => {
+                self.mapped_adjacent(*text, map, joined, table, *comparison)
+            }
             Step::FilterRange(range) => self.word_range(range),
+            Step::JoinedFirstPosition { text, probes } => {
+                let text = self.arg(*text);
+                let length = self.arg(Arg::Literal(probes.len() as u64));
+                let address = self.static_data(probes.to_vec(), 1)?;
+                self.handle(Helper::JoinedFirstPosition, &[text, address, length])
+            }
+            Step::SquareCount { text, needle } => self.square_count(*text, *needle),
+            Step::PackShiftedRows { text, needle } => {
+                self.pack_rows(*text, *needle, Helper::PackShiftedRows)
+            }
+            Step::RotatedSquareCount(grid) => self.call_packed_grid(*grid),
+            Step::SelectedFirst(summary) => {
+                let ptr = self.arg(*summary);
+                let count = self.b.ins().load(types::I64, MemFlags::trusted(), ptr, 0);
+                let empty = self.b.ins().icmp_imm(IntCC::Equal, count, 0);
+                self.reject(empty, self.failure);
+                Ok(self.b.ins().load(types::I64, MemFlags::trusted(), ptr, 8))
+            }
+            Step::AdjacentCount {
+                words,
+                length,
+                comparison,
+            } => {
+                let words = self.arg(*words);
+                let length = self.arg(*length);
+                self.adjacent_words(words, length, *comparison).map(|(count, _)| count)
+            }
             Step::U64Range(first, last) => {
                 let first = self.arg(*first);
                 let last = self.arg(*last);
@@ -392,14 +485,33 @@ impl Body<'_, '_> {
                 let (ptr, len) = self.array(&handles)?;
                 self.handle(Helper::Table, &[ptr, len])
             }
-            Step::Sort(table, keys) => {
+            Step::Sort(table, keys, ends) => {
                 let table = self.arg(*table);
                 let words = keys
                     .iter()
                     .map(|&k| self.arg(Arg::Literal(k)))
                     .collect::<Vec<_>>();
                 let (ptr, len) = self.array(&words)?;
-                self.handle(Helper::Sort, &[table, ptr, len])
+                if let Some(ends) = ends {
+                    let first = self.arg(Arg::Literal(ends.first));
+                    let last = self.arg(Arg::Literal(ends.last));
+                    self.handle(Helper::SortEnds, &[table, ptr, len, first, last])
+                } else {
+                    self.handle(Helper::Sort, &[table, ptr, len])
+                }
+            }
+            Step::WordSlice { words, first, last } => {
+                let words = self.arg(*words);
+                let first = self.b.ins().iconst(types::I64, *first);
+                let last = self.b.ins().iconst(types::I64, *last);
+                self.handle(Helper::WordSlice, &[words, first, last])
+            }
+            Step::LoadWord { slice, byte_offset } => {
+                let base = self.arg(*slice);
+                Ok(self
+                    .b
+                    .ins()
+                    .load(types::I64, MemFlags::new(), base, *byte_offset))
             }
             Step::At(words, i) => {
                 let words = self.arg(*words);
@@ -419,6 +531,12 @@ impl Body<'_, '_> {
                 let probes = self.arg(*probes);
                 self.counts(keys, probes)
             }
+            Step::DecimalHistogram { text, ranks } => self.decimal_histogram(*text, *ranks),
+            Step::Alias(value) => Ok(self.arg(*value)),
+            Step::HistogramColumn { histogram, offset } => {
+                let first_column = self.arg(*histogram);
+                Ok(self.b.ins().iadd_imm(first_column, i64::from(*offset)))
+            }
             Step::Arithmetic(op, a, b) => {
                 let a = self.arg(*a);
                 let b = self.arg(*b);
@@ -435,10 +553,24 @@ impl Body<'_, '_> {
     }
 }
 
+pub(super) enum Program<'a> {
+    Linear {
+        steps: &'a [Step],
+        inline_histogram: bool,
+    },
+    Control(
+        &'a mech_engine::native_artifact::NativeProgramArtifactPlan,
+        mech_engine::native_artifact::NativeMatchValue,
+        u64,
+        &'a [Option<FuncId>],
+    ),
+}
+
 pub(super) fn define(
     module: &mut ObjectModule,
     ctx: &mut Context,
-    steps: &[Step],
+    program: Program<'_>,
+    packed_grid: Option<FuncId>,
 ) -> Result<(FuncId, usize, usize)> {
     if module.target_config().pointer_type() != types::I64 {
         return Err(backend("thin entry requires 64-bit pointers"));
@@ -460,20 +592,54 @@ pub(super) fn define(
     b.append_block_params_for_function_params(entry);
     b.switch_to_block(entry);
     let context = b.block_params(entry)[0];
+    // The histogram helper consumes its counters before returning a result
+    // handle. Sequential histogram sites can use the same private slot.
+    let decimal_counters = matches!(
+        &program,
+        Program::Linear { inline_histogram: true, .. }
+    ).then(|| {
+        b.create_sized_stack_slot(StackSlotData::new(
+            StackSlotKind::ExplicitSlot,
+            decimal_histogram::COUNTER_BYTES,
+            4,
+        ))
+    });
     let mut body = Body {
         b,
         module,
         imports: BTreeMap::new(),
-        values: Vec::with_capacity(steps.len()),
+        values: Vec::new(),
         value_slots: 0,
         output_lines: 0,
-        ctx: context,
+        ctx: Some(context),
         failure,
         overflow,
+        packed_grid,
+        decimal_counters,
     };
-    for step in steps {
-        let value = body.step(step)?;
-        body.values.push(value);
+    match program {
+        Program::Linear { steps, .. } => {
+            body.values.reserve_exact(steps.len());
+            let mut steps = steps.iter().peekable();
+            while let Some(step) = steps.next() {
+                if let Step::JoinedFirstPosition { text, probes } = step
+                    && matches!(steps.peek(), Some(Step::Call(Helper::JoinedTextLength, args))
+                        if args.as_slice() == [*text])
+                {
+                    // Both adjacent observations are private views of the
+                    // same joined text. Preserve their register numbers.
+                    let (position, length) = body.joined_text_metrics(*text, probes)?;
+                    body.values.extend([position, length]);
+                    steps.next();
+                } else {
+                    let value = body.step(step)?;
+                    body.values.push(value);
+                }
+            }
+        }
+        Program::Control(plan, input, max_stack_bytes, recursive_entries) => {
+            flow::emit(&mut body, plan, input, max_stack_bytes, recursive_entries)?
+        }
     }
     let mut b = body.b;
     let ok = b.ins().iconst(types::I32, 0);
@@ -486,4 +652,61 @@ pub(super) fn define(
     b.seal_all_blocks();
     b.finalize();
     Ok((id, body.value_slots, body.output_lines))
+}
+
+/// Emit a checked packed entry for a host that owns the validated input and
+/// output transaction. Its only memory accesses are in the pinned buffers.
+pub(super) fn define_grid<M: Module>(
+    module: &mut M,
+    ctx: &mut Context,
+    rotated: bool,
+) -> Result<FuncId> {
+    ctx.func
+        .signature
+        .params
+        .resize(2, AbiParam::new(types::I64));
+    ctx.func.signature.returns.push(AbiParam::new(types::I64));
+    let name = if rotated { "mech_rotated_grid" } else { "mech_aligned_grid" };
+    let id = module
+        .declare_function(name, Linkage::Local, &ctx.func.signature)
+        .map_err(backend)?;
+    let mut builder_ctx = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut ctx.func, &mut builder_ctx);
+    let entry = b.create_block();
+    let overflow = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let [grid, output] = b.block_params(entry) else {
+        unreachable!()
+    };
+    let (grid, output) = (*grid, *output);
+    let mut body = Body {
+        b,
+        module,
+        imports: BTreeMap::new(),
+        values: vec![grid],
+        value_slots: 0,
+        output_lines: 0,
+        ctx: Some(grid),
+        failure: overflow,
+        overflow,
+        packed_grid: None,
+        decimal_counters: None,
+    };
+    let grid = Arg::Register(0);
+    let answer = if rotated {
+        body.rotated_square_count(grid)
+    } else {
+        body.aligned_packed_count(grid)
+    };
+    let mut b = body.b;
+    b.ins().store(MemFlags::trusted(), answer, output, 0);
+    let ok = b.ins().iconst(types::I64, 0);
+    b.ins().return_(&[ok]);
+    b.switch_to_block(overflow);
+    let bad = b.ins().iconst(types::I64, 1);
+    b.ins().return_(&[bad]);
+    b.seal_all_blocks();
+    b.finalize();
+    Ok(id)
 }

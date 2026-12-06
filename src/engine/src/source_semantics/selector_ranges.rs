@@ -36,7 +36,7 @@ impl SemanticBuilder {
                     SubscriptValueSyntax::Range(value) => {
                         let range =
                             self.required(value.range(), value.syntax(), "a subscript range")?;
-                        let (bounds, terminal) = self.range_bounds(&range)?;
+                        let (bounds, terminal) = self.range_bounds(&range, false)?;
                         if self.relative_range_candidate(&bounds)?
                             && let Some(base) = matrix_base(self)?
                         {

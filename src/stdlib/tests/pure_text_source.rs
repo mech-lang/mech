@@ -70,6 +70,7 @@ fn ordinary_pure_text_operations_have_real_exports_contracts_and_native_linkage(
     for (module, item, arity, providers) in [
         ("number", "parse-u64", 1, 1),
         ("number", "format", 2, 2),
+        ("number", "format-radix", 2, 1),
         ("sequence", "length", 1, 1),
     ] {
         let name = format!("{module}/{item}");
@@ -482,5 +483,23 @@ fn ordinary_live_format_precision_errors_preserve_the_previous_output() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn format_radix_renders_unsigned_words_as_text() {
+    for (value, radix, expected) in [
+        (0, 2, "0"),
+        (123, 8, "173"),
+        (u64::MAX, 16, "ffffffffffffffff"),
+        (u64::MAX, 36, "3w5e11264sgsf"),
+    ] {
+        check(
+            &format!("+> number\nnumber/format-radix({value}u64, {radix}u64)\n"),
+            |data| {
+                let ValueData::String(text) = data else { panic!("{data:?}") };
+                assert_eq!(text.as_ref(), expected);
+            },
+        );
     }
 }

@@ -1,8 +1,8 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use mech_core::{
-    AllocationPlan, ArenaPlan, CurrentMemoryFootprint, MemoryBudgetLimits, MemoryBudgetViolation,
+    AllocationPlan, ArenaPlan, CallFootprints, CurrentMemoryFootprint, MemoryBudgetLimits, MemoryBudgetViolation,
     MemoryObjectOwner, MemoryPlanError, NodeId, PortDirection, RegionAccessPlan, ResourceDemand,
     TransactionRequirement,
 };
@@ -48,15 +48,16 @@ pub fn plan_turn_memory(
     node: NodeId,
     facts: &TurnMemoryFacts,
 ) -> Result<TurnMemoryPlan, MemoryPlanError> {
+    plan_turn_memory_with_facts(plan, node, Cow::Borrowed(facts))
+}
+
+fn plan_turn_memory_with_facts(
+    plan: &ProgramMemoryPlan,
+    node: NodeId,
+    facts: Cow<'_, TurnMemoryFacts>,
+) -> Result<TurnMemoryPlan, MemoryPlanError> {
     derive_turn_memory(
-        TurnPlanSource {
-            values: &plan.values,
-            call: plan.call_for_node(node),
-            allocations: &plan.allocations,
-            budget_limits: plan.budget_limits,
-            budget_violations: &plan.budget_violations,
-            scratch_node: None,
-        },
+        TurnPlanSource::program(plan, node),
         node,
         facts,
     )
@@ -92,7 +93,7 @@ pub(crate) fn plan_single_call_turn_memory(
             scratch_node: Some(node),
         },
         node,
-        facts,
+        Cow::Borrowed(facts),
     )
 }
 
@@ -107,19 +108,37 @@ struct TurnPlanSource<'a> {
     budget_violations: &'a [MemoryBudgetViolation],
     scratch_node: Option<NodeId>,
 }
-impl TurnPlanSource<'_> {
-    fn scoped_owner(&self, owner: &MemoryObjectOwner) -> MemoryObjectOwner {
-        let mut owner = owner.clone();
-        if let (Some(node), MemoryObjectOwner::NodeScratch { node: target, .. }) =
-            (self.scratch_node, &mut owner)
-        {
-            *target = node;
+impl<'a> TurnPlanSource<'a> {
+    fn program(plan: &'a ProgramMemoryPlan, node: NodeId) -> Self {
+        Self {
+            values: &plan.values,
+            call: plan.call_for_node(node),
+            allocations: &plan.allocations,
+            budget_limits: plan.budget_limits,
+            budget_violations: &plan.budget_violations,
+            scratch_node: None,
         }
-        owner
+    }
+
+    fn scoped_owner<'owner>(&self, owner: &'owner MemoryObjectOwner) -> Cow<'owner, MemoryObjectOwner> {
+        if let (Some(node), MemoryObjectOwner::NodeScratch { ordinal, .. }) =
+            (self.scratch_node, owner)
+        {
+            Cow::Owned(MemoryObjectOwner::NodeScratch {
+                node,
+                ordinal: *ordinal,
+            })
+        } else {
+            Cow::Borrowed(owner)
+        }
     }
     fn scoped_allocation(&self, allocation: &AllocationPlan) -> AllocationPlan {
         let mut allocation = allocation.clone();
-        allocation.owner = self.scoped_owner(&allocation.owner);
+        if let (Some(node), MemoryObjectOwner::NodeScratch { node: owner, .. }) =
+            (self.scratch_node, &mut allocation.owner)
+        {
+            *owner = node;
+        }
         allocation
     }
 }
@@ -127,74 +146,111 @@ impl TurnPlanSource<'_> {
 fn derive_turn_memory(
     plan: TurnPlanSource<'_>,
     node: NodeId,
-    facts: &TurnMemoryFacts,
+    facts: Cow<'_, TurnMemoryFacts>,
 ) -> Result<TurnMemoryPlan, MemoryPlanError> {
     let value_transactions = plan
         .values
         .iter()
-        .filter(|value| {
-            value.transaction != TransactionRequirement::None
-                && matches!(
-                    value.class,
-                    super::PlannedValueClass::State | super::PlannedValueClass::PublishedOutput
-                )
-                && value.producer == Some(node)
-        })
+        .filter(|value| value_transaction_node(value) == Some(node))
         .map(|value| value.transaction)
         .collect::<Vec<_>>();
+    let allocations = select_turn_allocations(&plan, node, &value_transactions);
+    derive_selected_turn_memory(plan, node, facts, allocations, value_transactions)
+}
+
+fn value_transaction_node(value: &super::ValueMemoryPlan) -> Option<NodeId> {
+    if value.transaction != TransactionRequirement::None
+        && matches!(
+            value.class,
+            super::PlannedValueClass::State | super::PlannedValueClass::PublishedOutput
+        )
+    {
+        value.producer
+    } else {
+        None
+    }
+}
+
+fn select_turn_allocations(
+    plan: &TurnPlanSource<'_>,
+    node: NodeId,
+    value_transactions: &[TransactionRequirement],
+) -> Vec<AllocationPlan> {
     let call_transactions = plan
         .call
         .map(|call| call.transactions.as_ref())
         .unwrap_or_default();
-    let transaction_objects = value_transactions
+    let mut transaction_objects = value_transactions
         .iter()
         .chain(call_transactions)
         .filter_map(|transaction| transaction_stage(*transaction))
-        .collect::<BTreeSet<_>>();
-    let transaction_owners = plan
-        .allocations
-        .iter()
-        .filter(|allocation| transaction_objects.contains(&allocation.id))
-        .map(|allocation| plan.scoped_owner(&allocation.owner))
-        .collect::<BTreeSet<_>>();
-    let port_objects = plan
+        .collect::<Vec<_>>();
+    transaction_objects.sort_unstable();
+    let mut port_objects = plan
         .call
         .into_iter()
         .flat_map(|call| call.inputs.iter().chain(call.outputs.iter()))
         .map(|port| port.object)
-        .collect::<BTreeSet<_>>();
-    let port_owners = plan
-        .allocations
-        .iter()
-        .filter(|a| port_objects.contains(&a.id))
-        .map(|a| plan.scoped_owner(&a.owner))
-        .collect::<BTreeSet<_>>();
-    let mut allocations = plan
-        .allocations
+        .collect::<Vec<_>>();
+    port_objects.sort_unstable();
+
+    // Each call refers to only a small part of the whole program. Sort its
+    // local IDs for membership checks and collect both owner lists in one pass
+    // without building separate allocation trees for every operation.
+    let mut port_owners = Vec::with_capacity(port_objects.len());
+    let mut transaction_owners = Vec::with_capacity(transaction_objects.len());
+    let dense_owner = |object: &mech_core::MemoryObjectId| {
+        let allocation = plan.allocations.get(object.get() as usize)?;
+        (allocation.id == *object).then(|| plan.scoped_owner(&allocation.owner))
+    };
+    // Program allocations normally have dense IDs. Check every requested ID
+    // against its actual slot and keep the scan for projected/sparse layouts.
+    port_owners.extend(port_objects.iter().map_while(dense_owner));
+    transaction_owners.extend(transaction_objects.iter().map_while(dense_owner));
+    if port_owners.len() != port_objects.len()
+        || transaction_owners.len() != transaction_objects.len()
+    {
+        port_owners.clear();
+        transaction_owners.clear();
+        for allocation in plan.allocations {
+            if port_objects.binary_search(&allocation.id).is_ok() {
+                port_owners.push(plan.scoped_owner(&allocation.owner));
+            }
+            if transaction_objects.binary_search(&allocation.id).is_ok() {
+                transaction_owners.push(plan.scoped_owner(&allocation.owner));
+            }
+        }
+    }
+    port_owners.sort_unstable();
+    transaction_owners.sort_unstable();
+    plan.allocations
         .iter()
         .filter(|allocation| {
-            owner_node(&plan.scoped_owner(&allocation.owner)) == Some(node)
-                || port_objects.contains(&allocation.id)
+            let owner = plan.scoped_owner(&allocation.owner);
+            owner_node(&owner) == Some(node)
+                || port_objects.binary_search(&allocation.id).is_ok()
                 || (allocation.role == mech_core::AllocationRole::VariablePayload
-                    && port_owners.contains(&plan.scoped_owner(&allocation.owner)))
-                || transaction_objects.contains(&allocation.id)
+                    && port_owners.binary_search(&owner).is_ok())
+                || transaction_objects.binary_search(&allocation.id).is_ok()
                 || (allocation.role == mech_core::AllocationRole::TransactionStage
-                    && transaction_owners.contains(&plan.scoped_owner(&allocation.owner)))
+                    && transaction_owners.binary_search(&owner).is_ok())
         })
         .map(|allocation| plan.scoped_allocation(allocation))
-        .collect::<Vec<_>>();
+        .collect()
+}
+
+fn derive_selected_turn_memory(
+    plan: TurnPlanSource<'_>,
+    node: NodeId,
+    facts: Cow<'_, TurnMemoryFacts>,
+    mut allocations: Vec<AllocationPlan>,
+    value_transactions: Vec<TransactionRequirement>,
+) -> Result<TurnMemoryPlan, MemoryPlanError> {
     let mut transactions = Vec::new();
     let mut demand = facts.additional_demand;
     let mut output_bytes = 0_u64;
     let mut turn_call = None;
     if let Some(call) = plan.call {
-        let resolved = facts
-            .resolved_footprints
-            .iter()
-            .filter_map(|(&(fact_node, direction, port), &footprint)| {
-                (fact_node == node).then_some(((direction, port), footprint))
-            })
-            .collect::<BTreeMap<_, _>>();
         let mut regions = Cow::Borrowed(call.output_regions.as_ref());
         for (ordinal, region) in call.output_regions.iter().enumerate() {
             if let Some(actual) = facts.resolved_regions.get(&(node, ordinal as u16))
@@ -203,24 +259,10 @@ fn derive_turn_memory(
                 regions.to_mut()[ordinal] = actual.clone();
             }
         }
-        let published = (0..call.outputs.len())
-            .map(|ordinal| {
-                facts
-                    .published_footprints
-                    .get(&(node, ordinal as u16))
-                    .copied()
-                    .or_else(|| {
-                        resolved
-                            .get(&(PortDirection::Output, ordinal as u16))
-                            .copied()
-                    })
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<_>>();
-        let resolved_call = derive_turn_call(call, &regions, &resolved, Some(&published))?;
-        refresh_turn_allocations(&mut allocations, call, &resolved_call, node, facts)?;
+        let resolved_call = derive_node_turn_call(call, &regions, node, &facts)?;
+        refresh_turn_allocations(&mut allocations, call, &resolved_call, node, &facts)?;
         demand = checked_demand_add(demand, resolved_call.demand)?;
-        transactions.extend_from_slice(call_transactions);
+        transactions.extend_from_slice(&call.transactions);
         for deferred in &call.deferred_witnesses {
             if deferred.stage != mech_core::MemoryWitnessStage::Turn {
                 continue;
@@ -303,11 +345,16 @@ fn derive_turn_memory(
             observed.persistent_bytes,
         )?;
     }
-    let arenas = place_allocations(&mut allocations)?;
+    let arenas = if allocations.is_empty() {
+        Box::new([])
+    } else {
+        let arenas = place_allocations(&mut allocations)?;
+        demand.turn_peak_bytes = demand.turn_peak_bytes.max(turn_storage_peak(&allocations)?);
+        arenas
+    };
     if let Some(call) = &mut turn_call {
         call.allocations = allocations.clone().into_boxed_slice();
     }
-    demand.turn_peak_bytes = demand.turn_peak_bytes.max(turn_storage_peak(&allocations)?);
     let mut budget_violations = plan
         .budget_violations
         .iter()
@@ -333,7 +380,7 @@ fn derive_turn_memory(
         #[cfg(feature = "resident-artifact")]
         resident_text_index_baseline: (0, 0),
         node,
-        facts: facts.clone(),
+        facts: facts.into_owned(),
         call: turn_call,
         allocations: allocations.into_boxed_slice(),
         arenas,
@@ -350,11 +397,13 @@ fn derive_turn_memory(
 /// layouts or making a materialization permit. The meter only accumulates
 /// traversal work and temporary/clone/node demand; publication facts must be
 /// supplied separately at final admission through `apply_observed_turn_demand`.
+/// Return the storage pair used to reconcile late text-index growth.
 #[cfg(feature = "resident-artifact")]
+#[inline]
 pub(crate) fn check_turn_planning_progress(
     plan: &TurnMemoryPlan,
     progress: ResourceDemand,
-) -> Result<(), MemoryPlanError> {
+) -> Result<(u64, u64), MemoryPlanError> {
     if progress.persistent_bytes != 0 || progress.output_elements != 0 {
         return Err(MemoryPlanError::DescriptorMismatch);
     }
@@ -362,7 +411,7 @@ pub(crate) fn check_turn_planning_progress(
         plan.demand,
         checked_demand_add(progress, plan.facts.additional_demand)?,
     );
-    if let Some(violation) = mech_core::evaluate_call_memory_budget(
+    if let Some(violation) = mech_core::first_call_memory_budget_violation(
         MemoryObjectOwner::NodeOutput {
             node: plan.node,
             port: 0,
@@ -371,36 +420,33 @@ pub(crate) fn check_turn_planning_progress(
         plan.output_bytes,
         plan.storage_buffer_bytes,
         plan.budget_limits,
-    )
-    .first()
-    {
+    ) {
         return Err(MemoryPlanError::TargetLimitExceeded {
-            violation: violation.clone(),
+            violation,
         });
     }
-    Ok(())
+    Ok((demand.turn_peak_bytes, demand.retained_nodes))
 }
 
-/// Admit a fresh concrete estimate against an unchanged fixed-width plan.
-/// Only invariant footprints may avoid derivation. Changed cardinality,
-/// payload, regions, or transaction extents take the complete planning path.
-/// Work is still checked on every admission, even when the backing is reused.
+/// Reuse the current turn's placement when the check adds demand without
+/// changing output facts. A publication can reuse the placement when the
+/// previous fixed footprint and the full staging capacity still fit.
 #[cfg(feature = "resident-artifact")]
 pub(crate) fn try_admit_fixed_turn_memory(
     plan: &TurnMemoryPlan,
     observed: ResourceDemand,
     final_output: Option<CurrentMemoryFootprint>,
 ) -> Result<Option<ResourceDemand>, MemoryPlanError> {
-    let Some(call) = plan.call.as_ref() else {
-        return Ok(None);
-    };
-    if !has_invariant_resident_memory_facts(call) || !plan.budget_violations.is_empty() {
-        return Ok(None);
-    }
-    if call.outputs.len() != 1 {
+    if !plan.budget_violations.is_empty() {
         return Ok(None);
     }
     if observed.persistent_bytes != 0 || observed.output_elements != 0 || final_output.is_some() {
+        let Some(call) = plan.call.as_ref() else {
+            return Ok(None);
+        };
+        if call.outputs.len() != 1 || !has_invariant_resident_memory_facts(call) {
+            return Ok(None);
+        }
         let Some(previous) =
             plan.facts
                 .resolved_footprints
@@ -429,25 +475,30 @@ pub(crate) fn try_admit_fixed_turn_memory(
         }
     }
     let observed = checked_demand_add(observed, plan.facts.additional_demand)?;
-    let mut current = 0_u64;
-    let mut capacity = 0_u64;
-    for stage in plan
+    if observed.persistent_bytes > plan.output_bytes {
+        return Ok(None);
+    }
+    let staging = plan
         .allocations
         .iter()
-        .filter(|allocation| allocation.role == mech_core::AllocationRole::TransactionStage)
-    {
-        current = current
-            .checked_add(stage.current_bytes)
-            .ok_or(MemoryPlanError::TargetAddressOverflow)?;
-        capacity = capacity
-            .checked_add(stage.capacity_bytes)
-            .ok_or(MemoryPlanError::TargetAddressOverflow)?;
-    }
+        .filter(|allocation| is_transaction_stage_allocation(allocation))
+        .try_fold((0_u64, 0_u64), |(current, capacity), stage| {
+            if stage.current_bytes > stage.capacity_bytes {
+                return None;
+            }
+            Some((
+                current.checked_add(stage.current_bytes)?,
+                capacity.checked_add(stage.capacity_bytes)?,
+            ))
+        });
+    let Some((current, capacity)) = staging else {
+        return Ok(None);
+    };
     if observed.persistent_bytes > current || observed.persistent_bytes > capacity {
         return Ok(None);
     }
     let demand = demand_max(plan.demand, observed);
-    if let Some(violation) = mech_core::evaluate_call_memory_budget(
+    if let Some(violation) = mech_core::first_call_memory_budget_violation(
         MemoryObjectOwner::NodeOutput {
             node: plan.node,
             port: 0,
@@ -456,11 +507,9 @@ pub(crate) fn try_admit_fixed_turn_memory(
         plan.output_bytes.max(observed.persistent_bytes),
         plan.storage_buffer_bytes,
         plan.budget_limits,
-    )
-    .first()
-    {
+    ) {
         return Err(MemoryPlanError::TargetLimitExceeded {
-            violation: violation.clone(),
+            violation,
         });
     }
     Ok(Some(demand))
@@ -582,30 +631,8 @@ pub(crate) fn apply_observed_turn_demand(
             plan.facts
                 .resolved_footprints
                 .insert((plan.node, PortDirection::Output, 0), candidate);
-            let resolved: BTreeMap<(PortDirection, u16), CurrentMemoryFootprint> = plan
-                .facts
-                .resolved_footprints
-                .iter()
-                .filter_map(|(&(node, direction, port), &f)| {
-                    (node == plan.node).then_some(((direction, port), f))
-                })
-                .collect();
-            let published = (0..call.outputs.len())
-                .map(|ordinal| {
-                    plan.facts
-                        .published_footprints
-                        .get(&(plan.node, ordinal as u16))
-                        .copied()
-                        .or_else(|| {
-                            resolved
-                                .get(&(PortDirection::Output, ordinal as u16))
-                                .copied()
-                        })
-                        .unwrap_or_default()
-                })
-                .collect::<Vec<_>>();
             let complete =
-                derive_turn_call(call, &call.output_regions, &resolved, Some(&published))?;
+                derive_node_turn_call(call, &call.output_regions, plan.node, &plan.facts)?;
             refresh_turn_allocations(
                 &mut plan.allocations,
                 call,
@@ -659,32 +686,355 @@ pub(crate) fn apply_observed_turn_demand(
     Ok(plan)
 }
 
+/// Positions of immutable allocation families in an activated Resident plan.
+/// Current regions, payloads, work and publication are still derived on each
+/// invocation. A backed index is optional when its metadata cannot fit.
+#[cfg(feature = "resident-artifact")]
+#[derive(Debug)]
+pub(crate) struct ResidentTurnMemoryIndex {
+    node_allocations: Box<[u32]>,
+    payload_allocations: Box<[u32]>,
+    stage_allocations: Box<[u32]>,
+    values_with_transactions: Box<[u32]>,
+    _reservation: mech_core::ManagedMemoryReservation,
+    _nodes: mech_core::ManagedNodeReservation,
+}
+
+#[cfg(feature = "resident-artifact")]
+impl ResidentTurnMemoryIndex {
+    pub(crate) fn new(
+        plan: &ProgramMemoryPlan,
+        budget: Option<mech_core::ManagedMemoryBudget>,
+    ) -> Option<Self> {
+        // Optional resident metadata must leave a finite caller account's
+        // capacity available to the program's later inputs and publications.
+        if budget.as_ref().is_some_and(|budget| {
+            budget.limit_bytes() != u64::MAX || budget.limit_nodes() != u64::MAX
+        }) {
+            return None;
+        }
+        u32::try_from(plan.allocations.len()).ok()?;
+        u32::try_from(plan.values.len()).ok()?;
+        for (position, allocation) in plan.allocations.iter().enumerate() {
+            if allocation.id.get() as usize != position {
+                return None;
+            }
+        }
+
+        let allocations = |include: fn(&AllocationPlan) -> bool| {
+            plan.allocations
+                .iter()
+                .enumerate()
+                .filter_map(move |(at, allocation)| include(allocation).then_some(at as u32))
+        };
+        let node_positions = allocations(|allocation| owner_node(&allocation.owner).is_some());
+        let payload_positions =
+            allocations(|allocation| allocation.role == mech_core::AllocationRole::VariablePayload);
+        let stage_positions = allocations(|allocation| {
+            allocation.role == mech_core::AllocationRole::TransactionStage
+        });
+        let transactions = plan
+            .values
+            .iter()
+            .enumerate()
+            .filter_map(|(at, value)| value_transaction_node(value).map(|_| at as u32));
+        let counts = [
+            node_positions.clone().count(),
+            payload_positions.clone().count(),
+            stage_positions.clone().count(),
+            transactions.clone().count(),
+        ];
+        let entries = counts.into_iter().try_fold(0_usize, usize::checked_add)?;
+        let bytes = u64::try_from(entries.checked_mul(core::mem::size_of::<u32>())?).ok()?;
+        let nodes = counts.into_iter().filter(|&entries| entries != 0).count() as u64;
+        let peak = checked_demand_add(
+            plan.peak,
+            ResourceDemand {
+                persistent_bytes: bytes,
+                retained_nodes: nodes,
+                ..ResourceDemand::default()
+            },
+        )
+        .ok()?;
+        let site = plan.call_nodes.first().copied()?;
+        if !mech_core::evaluate_aggregate_memory_budget(
+            MemoryObjectOwner::NodeScratch {
+                node: site,
+                ordinal: u16::MAX,
+            },
+            peak,
+            0,
+            plan.budget_limits,
+        )
+        .is_empty()
+        {
+            return None;
+        }
+        let budget = budget.unwrap_or_else(|| mech_core::ManagedMemoryBudget::new(u64::MAX));
+        let reservation = budget.reserve_capacity(bytes).ok()?;
+        let nodes = budget.reserve_nodes(nodes).ok()?;
+        let [node_count, payload_count, stage_count, value_count] = counts;
+        let mut node_allocations = resident_index_positions(node_count, node_positions)?;
+        let mut payload_allocations = resident_index_positions(payload_count, payload_positions)?;
+        let mut stage_allocations = resident_index_positions(stage_count, stage_positions)?;
+        let mut values_with_transactions = resident_index_positions(value_count, transactions)?;
+        node_allocations
+            .sort_unstable_by_key(|&at| owner_node(&plan.allocations[at as usize].owner));
+        let by_owner = |a: &u32, b: &u32| {
+            plan.allocations[*a as usize]
+                .owner
+                .cmp(&plan.allocations[*b as usize].owner)
+        };
+        payload_allocations.sort_unstable_by(by_owner);
+        stage_allocations.sort_unstable_by(by_owner);
+        values_with_transactions
+            .sort_unstable_by_key(|&at| (value_transaction_node(&plan.values[at as usize]), at));
+        Some(Self {
+            node_allocations,
+            payload_allocations,
+            stage_allocations,
+            values_with_transactions,
+            _reservation: reservation,
+            _nodes: nodes,
+        })
+    }
+
+    fn value_transactions(
+        &self,
+        plan: &TurnPlanSource<'_>,
+        node: NodeId,
+    ) -> Vec<TransactionRequirement> {
+        matching_turn_positions(&self.values_with_transactions, |at| {
+            value_transaction_node(&plan.values[at]).cmp(&Some(node))
+        })
+        .iter()
+        .map(|&at| plan.values[at as usize].transaction)
+        .collect()
+    }
+
+    fn select(
+        &self,
+        plan: &TurnPlanSource<'_>,
+        node: NodeId,
+        value_transactions: &[TransactionRequirement],
+    ) -> Vec<AllocationPlan> {
+        let mut positions = matching_turn_positions(&self.node_allocations, |at| {
+            owner_node(&plan.allocations[at].owner).cmp(&Some(node))
+        })
+        .to_vec();
+        let mut add_family = |object: mech_core::MemoryObjectId, family: &[u32]| {
+            let Some(allocation) = plan.allocations.get(object.get() as usize) else {
+                return;
+            };
+            positions.push(object.get());
+            positions.extend_from_slice(matching_turn_positions(family, |at| {
+                plan.allocations[at].owner.cmp(&allocation.owner)
+            }));
+        };
+        if let Some(call) = plan.call {
+            for port in call.inputs.iter().chain(call.outputs.iter()) {
+                add_family(port.object, &self.payload_allocations);
+            }
+        }
+        for transaction in value_transactions.iter().chain(
+            plan.call
+                .into_iter()
+                .flat_map(|call| call.transactions.iter()),
+        ) {
+            if let Some(object) = transaction_stage(*transaction) {
+                add_family(object, &self.stage_allocations);
+            }
+        }
+        positions.sort_unstable();
+        positions.dedup();
+        positions
+            .into_iter()
+            .map(|at| plan.allocations[at as usize].clone())
+            .collect()
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+fn resident_index_positions(
+    count: usize,
+    positions: impl Iterator<Item = u32>,
+) -> Option<Box<[u32]>> {
+    let mut result = Vec::new();
+    result.try_reserve_exact(count).ok()?;
+    if result.capacity() != count {
+        return None;
+    }
+    result.extend(positions);
+    Some(result.into_boxed_slice())
+}
+
+#[cfg(feature = "resident-artifact")]
+fn matching_turn_positions(
+    positions: &[u32],
+    compare: impl Fn(usize) -> core::cmp::Ordering,
+) -> &[u32] {
+    let start = positions.partition_point(|&at| compare(at as usize).is_lt());
+    let rest = &positions[start..];
+    let length = rest.partition_point(|&at| compare(at as usize).is_eq());
+    &rest[..length]
+}
+
 /// The runtime must supply live borrowed facts. No footprint can be recovered
 /// from an activation allocation plan after a value has changed.
 #[cfg(feature = "resident-artifact")]
 pub(crate) fn plan_current_resident_turn(
     plan: &ProgramMemoryPlan,
     node: NodeId,
-    facts: &TurnMemoryFacts,
+    facts: TurnMemoryFacts,
 ) -> Result<TurnMemoryPlan, MemoryPlanError> {
-    let (bytes, nodes) = crate::resident::text_index::live_demand();
-    if (bytes, nodes) == (0, 0) {
-        return plan_turn_memory(plan, node, facts);
+    plan_indexed_resident_turn(plan, None, node, facts)
+}
+
+#[cfg(feature = "resident-artifact")]
+pub(crate) fn plan_indexed_resident_turn(
+    plan: &ProgramMemoryPlan,
+    index: Option<&ResidentTurnMemoryIndex>,
+    node: NodeId,
+    mut facts: TurnMemoryFacts,
+) -> Result<TurnMemoryPlan, MemoryPlanError> {
+    let text_baseline = add_resident_text_index_demand(&mut facts.additional_demand)?;
+    plan_resident_turn_with_text(plan, index, node, facts, text_baseline)
+}
+
+/// Match one retained layout against every currently measured fact, including
+/// the text-index baseline. Only layout is reused; the active kernel must
+/// still admit its work and publication.
+#[cfg(feature = "resident-artifact")]
+pub(crate) fn plan_repeated_resident_turn(
+    plan: &ProgramMemoryPlan,
+    index: &ResidentTurnMemoryIndex,
+    node: NodeId,
+    mut facts: TurnMemoryFacts,
+    cached: &mut Option<std::sync::Arc<TurnMemoryPlan>>,
+) -> Result<std::sync::Arc<TurnMemoryPlan>, MemoryPlanError> {
+    let text_baseline = add_resident_text_index_demand(&mut facts.additional_demand)?;
+    if let Some(previous) = cached
+        && previous.node == node
+        && previous.resident_text_index_baseline == text_baseline
+        && previous.facts == facts
+    {
+        return Ok(previous.clone());
     }
-    let mut facts = facts.clone();
-    facts.additional_demand.turn_peak_bytes = facts
-        .additional_demand
+    *cached = None;
+    let current = std::sync::Arc::new(plan_resident_turn_with_text(
+        plan, Some(index), node, facts, text_baseline,
+    )?);
+    if current.budget_violations.is_empty() && current.allocations.len() <= 12 {
+        *cached = Some(current.clone());
+    }
+    Ok(current)
+}
+
+#[cfg(feature = "resident-artifact")]
+fn plan_resident_turn_with_text(
+    plan: &ProgramMemoryPlan,
+    index: Option<&ResidentTurnMemoryIndex>,
+    node: NodeId,
+    facts: TurnMemoryFacts,
+    text_baseline: (u64, u64),
+) -> Result<TurnMemoryPlan, MemoryPlanError> {
+    let mut current = if let Some(index) = index {
+        let source = TurnPlanSource::program(plan, node);
+        let transactions = index.value_transactions(&source, node);
+        let allocations = index.select(&source, node, &transactions);
+        derive_selected_turn_memory(source, node, Cow::Owned(facts), allocations, transactions)?
+    } else {
+        plan_turn_memory_with_facts(plan, node, Cow::Owned(facts))?
+    };
+    current.resident_text_index_baseline = text_baseline;
+    Ok(current)
+}
+
+/// The activation plan already resolved these ports, regions and placements.
+/// Lexical and text-index storage can increase the current call's live demand
+/// without changing any of that geometry.
+#[cfg(feature = "resident-artifact")]
+pub(crate) fn plan_fixed_resident_turn(
+    fixed: &TurnMemoryPlan,
+    live_bytes: u64,
+    live_nodes: u64,
+) -> Result<TurnMemoryPlan, MemoryPlanError> {
+    let call = fixed.call.as_ref().ok_or(MemoryPlanError::DescriptorMismatch)?;
+    debug_assert!(fixed.facts.observed_demand.is_none());
+    debug_assert_eq!(fixed.resident_text_index_baseline, (0, 0));
+    debug_assert!(fixed.budget_violations.is_empty());
+    let mut additional = fixed.facts.additional_demand;
+    add_resident_live_storage(&mut additional, live_bytes, live_nodes)?;
+    let text_baseline = add_resident_text_index_demand(&mut additional)?;
+    // Retain the placement's peak as a floor. Surrounding live storage is
+    // additive to the original call demand, before that floor is applied.
+    let current = checked_demand_add(call.demand, additional)?;
+    let mut plan = fixed.clone();
+    plan.demand.turn_peak_bytes = fixed.demand.turn_peak_bytes.max(current.turn_peak_bytes);
+    plan.demand.retained_nodes = current.retained_nodes;
+    plan.facts.additional_demand = additional;
+    plan.resident_text_index_baseline = text_baseline;
+    plan.budget_violations = mech_core::evaluate_call_memory_budget(
+        MemoryObjectOwner::NodeOutput { node: plan.node, port: 0 },
+        plan.demand,
+        plan.output_bytes,
+        plan.storage_buffer_bytes,
+        plan.budget_limits,
+    );
+    Ok(plan)
+}
+
+#[cfg(feature = "resident-artifact")]
+pub(crate) fn add_resident_live_storage(
+    demand: &mut ResourceDemand,
+    bytes: u64,
+    nodes: u64,
+) -> Result<(), MemoryPlanError> {
+    demand.turn_peak_bytes = demand
         .turn_peak_bytes
         .checked_add(bytes)
         .ok_or(MemoryPlanError::TargetAddressOverflow)?;
-    facts.additional_demand.retained_nodes = facts
-        .additional_demand
+    demand.retained_nodes = demand
         .retained_nodes
         .checked_add(nodes)
         .ok_or(MemoryPlanError::TargetAddressOverflow)?;
-    let mut current = plan_turn_memory(plan, node, &facts)?;
-    current.resident_text_index_baseline = (bytes, nodes);
-    Ok(current)
+    Ok(())
+}
+
+#[cfg(feature = "resident-artifact")]
+fn add_resident_text_index_demand(
+    demand: &mut ResourceDemand,
+) -> Result<(u64, u64), MemoryPlanError> {
+    let (bytes, nodes) = crate::resident::text_index::live_demand();
+    add_resident_live_storage(demand, bytes, nodes)?;
+    Ok((bytes, nodes))
+}
+
+fn derive_node_turn_call(
+    template: &mech_core::CallMemoryPlan,
+    regions: &[RegionAccessPlan],
+    node: NodeId,
+    facts: &TurnMemoryFacts,
+) -> Result<mech_core::CallMemoryPlan, MemoryPlanError> {
+    let footprints = CallFootprints::Node {
+        node,
+        entries: &facts.resolved_footprints,
+    };
+    let published = |ordinal: usize| {
+        let ordinal = ordinal as u16;
+        facts.published_footprints.get(&(node, ordinal))
+            .or_else(|| facts.resolved_footprints.get(&(node, PortDirection::Output, ordinal)))
+            .copied()
+            .unwrap_or_default()
+    };
+    match template.outputs.len() {
+        0 => derive_turn_call(template, regions, footprints, Some(&[])),
+        1 => derive_turn_call(template, regions, footprints, Some(&[published(0)])),
+        count => {
+            let published = (0..count).map(published).collect::<Vec<_>>();
+            derive_turn_call(template, regions, footprints, Some(&published))
+        }
+    }
 }
 
 /// Re-run the complete call derivation with both the live candidate and the
@@ -693,7 +1043,7 @@ pub(crate) fn plan_current_resident_turn(
 fn derive_turn_call(
     template: &mech_core::CallMemoryPlan,
     regions: &[RegionAccessPlan],
-    resolved: &BTreeMap<(PortDirection, u16), CurrentMemoryFootprint>,
+    resolved: CallFootprints<'_>,
     published: Option<&[CurrentMemoryFootprint]>,
 ) -> Result<mech_core::CallMemoryPlan, MemoryPlanError> {
     // The node's limits are enforced on its complete demand after placement.
@@ -701,7 +1051,7 @@ fn derive_turn_call(
         limits: MemoryBudgetLimits::default(),
         ..template.target.clone()
     };
-    let mut call = mech_core::resolve_current_call_memory_in_regions(
+    let mut call = mech_core::resolve_call_memory_with_footprints(
         template,
         &template.bound_call,
         resolved,
@@ -805,36 +1155,76 @@ fn refresh_turn_allocations(
 }
 
 fn turn_storage_peak(allocations: &[AllocationPlan]) -> Result<u64, MemoryPlanError> {
-    let mut events = BTreeMap::<mech_core::MemoryPlanPoint, (u64, u64)>::new();
-    for allocation in allocations {
-        let (first, last) = match allocation.lifetime {
-            mech_core::MemoryLifetime::Turn { first, last }
-            | mech_core::MemoryLifetime::Transaction { first, last }
-            | mech_core::MemoryLifetime::Transfer { first, last } => (first, last),
-            _ => continue,
-        };
-        let start = events.entry(first).or_default();
-        start.0 = start
-            .0
-            .checked_add(allocation.capacity_bytes)
-            .ok_or(MemoryPlanError::TargetAddressOverflow)?;
-        let end = events.entry(last).or_default();
-        end.1 = end
-            .1
-            .checked_add(allocation.capacity_bytes)
-            .ok_or(MemoryPlanError::TargetAddressOverflow)?;
-    }
-    let (mut live, mut peak) = (0_u64, 0_u64);
-    for (starts, ends) in events.into_values() {
-        live = live
-            .checked_add(starts)
-            .ok_or(MemoryPlanError::TargetAddressOverflow)?;
+    use mech_core::{MemoryLifetime, MemoryPlanPoint};
+
+    // Small calls usually share a handful of lifetime endpoints. The inline
+    // table avoids allocating a B-tree node on each such turn.
+    const INLINE_ALLOCATIONS: usize = 8;
+    let intervals = allocations.iter().filter_map(|allocation| {
+        match allocation.lifetime {
+            MemoryLifetime::Turn { first, last }
+            | MemoryLifetime::Transaction { first, last }
+            | MemoryLifetime::Transfer { first, last } => {
+                Some((first, last, allocation.capacity_bytes))
+            }
+            _ => None,
+        }
+    });
+    let mut live = 0_u64;
+    let mut peak = 0_u64;
+    let mut observe = |(starts, ends)| -> Result<(), MemoryPlanError> {
+        // Lifetimes include both endpoints. New allocations are live before
+        // allocations with the same last point are released.
+        live = add_turn_storage(live, starts)?;
         peak = peak.max(live);
         live = live
             .checked_sub(ends)
             .ok_or(MemoryPlanError::LifetimeOrderInvalid)?;
+        Ok(())
+    };
+    if allocations.len() <= INLINE_ALLOCATIONS {
+        let mut events = [(MemoryPlanPoint::new(0), (0, 0)); 2 * INLINE_ALLOCATIONS];
+        let mut len = 0;
+        let mut record = |point, bytes, is_start| -> Result<(), MemoryPlanError> {
+            let index = match events[..len].binary_search_by_key(&point, |&(point, _)| point) {
+                Ok(index) => index,
+                Err(index) => {
+                    events.copy_within(index..len, index + 1);
+                    events[index] = (point, (0, 0));
+                    len += 1;
+                    index
+                }
+            };
+            let (starts, ends) = &mut events[index].1;
+            let total = if is_start { starts } else { ends };
+            *total = add_turn_storage(*total, bytes)?;
+            Ok(())
+        };
+        for (first, last, bytes) in intervals {
+            record(first, bytes, true)?;
+            record(last, bytes, false)?;
+        }
+        for &(_, event) in &events[..len] {
+            observe(event)?;
+        }
+    } else {
+        let mut events = BTreeMap::<MemoryPlanPoint, (u64, u64)>::new();
+        for (first, last, bytes) in intervals {
+            let (starts, _) = events.entry(first).or_default();
+            *starts = add_turn_storage(*starts, bytes)?;
+            let (_, ends) = events.entry(last).or_default();
+            *ends = add_turn_storage(*ends, bytes)?;
+        }
+        for event in events.into_values() {
+            observe(event)?;
+        }
     }
     Ok(peak)
+}
+
+fn add_turn_storage(left: u64, right: u64) -> Result<u64, MemoryPlanError> {
+    left.checked_add(right)
+        .ok_or(MemoryPlanError::TargetAddressOverflow)
 }
 
 fn demand_max(left: ResourceDemand, right: ResourceDemand) -> ResourceDemand {
@@ -909,6 +1299,12 @@ fn grow_transaction_family(
     Ok(())
 }
 
+fn is_transaction_stage_allocation(allocation: &AllocationPlan) -> bool {
+    allocation.role == mech_core::AllocationRole::TransactionStage
+        || (allocation.role == mech_core::AllocationRole::VariablePayload
+            && matches!(allocation.lifetime, mech_core::MemoryLifetime::Transaction { .. }))
+}
+
 fn grow_transaction_stage_total(
     allocations: &mut [AllocationPlan],
     current_bytes: u64,
@@ -917,14 +1313,7 @@ fn grow_transaction_stage_total(
     let indices = allocations
         .iter()
         .enumerate()
-        .filter(|(_, allocation)| {
-            allocation.role == mech_core::AllocationRole::TransactionStage
-                || (allocation.role == mech_core::AllocationRole::VariablePayload
-                    && matches!(
-                        allocation.lifetime,
-                        mech_core::MemoryLifetime::Transaction { .. }
-                    ))
-        })
+        .filter(|(_, allocation)| is_transaction_stage_allocation(allocation))
         .map(|(index, _)| index)
         .collect::<Vec<_>>();
     if indices.is_empty() && (current_bytes != 0 || capacity_bytes != 0) {

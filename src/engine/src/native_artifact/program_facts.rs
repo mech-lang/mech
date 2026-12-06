@@ -242,7 +242,8 @@ impl<'p> NativeProgramFacts<'p> {
                         Scalar::Copy { output, .. } | Scalar::Primitive { output, .. },
                     )
                     | Action::Structural { output, .. }
-                    | Action::LibraryCall { output, .. } => *output,
+                    | Action::LibraryCall { output, .. }
+                    | Action::RecursiveScalar { output, .. } => *output,
                     _ => continue,
                 };
                 outputs.insert(output.get(), output);
@@ -404,7 +405,8 @@ fn definitions(plan: &Plan) -> Result<Vec<Vec<NativeProgramDefinition>>, &'stati
             Action::Scalar(Scalar::Primitive { output, .. } | Scalar::Copy { output, .. }) => {
                 add(*output, site, scope, Role::Scalar)?
             }
-            Action::LibraryCall { output, .. } => add(*output, site, scope, Role::Library)?,
+            Action::LibraryCall { output, .. }
+            | Action::RecursiveScalar { output, .. } => add(*output, site, scope, Role::Library)?,
             Action::Structural { output, .. } => add(*output, site, scope, Role::Structural)?,
             Action::CollectionBegin { collection } => add(
                 plan.collections()[*collection as usize].output(),
@@ -472,6 +474,7 @@ fn parallel_reads(
     read: &mut impl FnMut(Value) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
     match action {
+        Action::RecursiveScalar { .. } => return Err("parallel body contains scalar recursion"),
         Action::LibraryCall {
             template, operands, ..
         } => {

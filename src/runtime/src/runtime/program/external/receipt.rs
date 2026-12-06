@@ -50,13 +50,14 @@ pub struct ResidentTurnReceiptV1 {
 
 impl ResidentTurnReceiptV1 {
     pub const VERSION: u16 = 1;
+    pub(super) const RETAINED_BYTES: usize = core::mem::size_of::<Self>();
 }
 
 impl Sealed for ResidentTurnReceiptV1 {}
 
 impl AccountedRecord for ResidentTurnReceiptV1 {
     fn retained_bytes(&self) -> usize {
-        core::mem::size_of::<Self>()
+        Self::RETAINED_BYTES
     }
 }
 

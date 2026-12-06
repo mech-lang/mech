@@ -1,5 +1,5 @@
 //! Canonical comment owners retain sigil probes and physical text across input.
-use super::super::literal_scan::{LiteralProgress, LiteralScan};
+use super::super::literal_scan::{LiteralProgress, LiteralScan, sealed_prefix_misses};
 use super::super::rule::rules;
 use super::super::{Parser, checkpoint::ParserCheckpoint, marker::Marker};
 use super::base;
@@ -55,8 +55,30 @@ impl Continuation {
     fn base(&mut self, rule: RuleId) {
         self.push(Frame::Base(base::continuation::Continuation::new(rule)));
     }
-    fn probe(&mut self, parser: &Parser<'_>, literal: &'static str, final_input: bool) {
+    fn probe(
+        &mut self,
+        parser: &Parser<'_>,
+        literal: &'static str,
+        final_input: bool,
+        allowance: &mut u64,
+    ) {
+        let start = parser.offset();
         if parser.offset() > parser.cursor().end() {
+            self.matched = false;
+            return;
+        }
+        if final_input
+            && *allowance != 0
+            && sealed_prefix_misses(
+                parser.source(),
+                literal,
+                start,
+                parser.cursor().end(),
+                parser.cursor().context_end(),
+            )
+        {
+            *allowance -= 1;
+            self.work += 1;
             self.matched = false;
             return;
         }
@@ -103,7 +125,7 @@ impl Continuation {
                         self.push(Frame::Leading(parser.start()));
                     } else {
                         self.push(Frame::SigilProbe(false));
-                        self.probe(parser, COMMENT_SIGIL_LITERALS[0], final_input);
+                        self.probe(parser, COMMENT_SIGIL_LITERALS[0], final_input, allowance);
                     }
                 }
                 Frame::Exit(checkpoint, promote_halt) => {
@@ -195,7 +217,7 @@ impl Continuation {
                         self.base(rule);
                     } else if !slash {
                         self.push(Frame::SigilProbe(true));
-                        self.probe(parser, COMMENT_SIGIL_LITERALS[1], final_input);
+                        self.probe(parser, COMMENT_SIGIL_LITERALS[1], final_input, allowance);
                     } else {
                         self.result = Attempt::NoMatch;
                     }

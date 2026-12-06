@@ -69,32 +69,6 @@ struct Entry {
     tail: GraphemeScan,
 }
 
-// Retain prediction and recognition state behind the existing storage pointer.
-// Active continuations and the outer parser frame enums keep their old sizes.
-pub(in super::super) struct Storage {
-    plans: [Option<super::super::prediction::Plan>; super::NON_FIXED_RULES.len()],
-    pub(super) memo: Cache,
-}
-impl Default for Storage {
-    fn default() -> Self {
-        Self {
-            plans: [None; super::NON_FIXED_RULES.len()],
-            memo: Cache::default(),
-        }
-    }
-}
-impl core::ops::Deref for Storage {
-    type Target = [Option<super::super::prediction::Plan>; super::NON_FIXED_RULES.len()];
-    fn deref(&self) -> &Self::Target {
-        &self.plans
-    }
-}
-impl core::ops::DerefMut for Storage {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.plans
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Cache {
     plans: Vec<(RuleId, Option<SyntaxKind>)>,
@@ -482,9 +456,8 @@ mod tests {
         }
         p.state
             .base_storage
-            .prediction
-            .get_or_insert_with(|| alloc::boxed::Box::new(Storage::default()))
-            .memo
+            .recognition
+            .get_or_insert_with(|| alloc::boxed::Box::new(Cache::default()))
             .disabled = disabled;
         let wrapper = p.start();
         let checkpoint = p.checkpoint();
@@ -528,9 +501,9 @@ mod tests {
         let hits = p
             .state
             .base_storage
-            .prediction
+            .recognition
             .as_ref()
-            .map_or(0, |state| state.memo.hits);
+            .map_or(0, |state| state.hits);
         wrapper.complete(&mut p, SyntaxKind::Document);
         let output = p.finish();
         let parsed =

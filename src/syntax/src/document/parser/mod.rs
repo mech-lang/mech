@@ -7,7 +7,7 @@ use crate::document::{
     Diagnostic, DiagnosticAnchor, DiagnosticCode, DiagnosticPhase, DiagnosticStore, DiagnosticTags,
     FoundSyntax, GreenBuilder, GreenNode, IdGenerator, NodeFlags, ParseStats, ParserContextId,
     RecoveryAction, RestartEntry, RestartIndex, RestartMode, RuleId, Severity, SyntaxKind,
-    SyntaxSnapshot, TextRange, TextSize, TextSnapshot, TokenFlags,
+    SyntaxSnapshot, TextRange, TextSize, TextSnapshot, TokenFlags, is_strictly_clean_tree,
 };
 
 pub mod canonical;
@@ -722,7 +722,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn nesting(&self) -> u32 {
         self.state.nesting
     }
@@ -911,6 +910,49 @@ pub fn parse_canonical_document(source: TextSnapshot, config: ParseConfig) -> Sy
     parse_canonical_document_with_ids(source, config, &mut ids)
 }
 
+/// The result of a complete canonical source parse before building lookup
+/// tables for syntax pointers and incremental restart points.
+#[doc(hidden)]
+#[derive(Clone, Debug)]
+pub struct ParsedDocumentTree {
+    source: TextSnapshot,
+    root: Arc<GreenNode>,
+    diagnostics: DiagnosticStore,
+    stats: ParseStats,
+}
+
+impl ParsedDocumentTree {
+    pub fn source(&self) -> &TextSnapshot {
+        &self.source
+    }
+
+    pub fn root(&self) -> &Arc<GreenNode> {
+        &self.root
+    }
+
+    pub fn diagnostics(&self) -> &DiagnosticStore {
+        &self.diagnostics
+    }
+
+    pub fn is_strictly_clean(&self) -> bool {
+        is_strictly_clean_tree(&self.root, &self.diagnostics, self.stats)
+    }
+
+    pub fn into_snapshot(self) -> SyntaxSnapshot {
+        let mut snapshot = SyntaxSnapshot::new(self.source, self.root, self.diagnostics);
+        snapshot.stats = self.stats;
+        snapshot.stats.new_node_count = snapshot.nodes.node_count() as u64;
+        snapshot.restarts = build_restart_index(&snapshot);
+        snapshot
+    }
+}
+
+#[doc(hidden)]
+pub fn parse_canonical_document_tree(source: TextSnapshot, config: ParseConfig) -> ParsedDocumentTree {
+    let mut ids = IdGenerator::new();
+    parse_canonical_document_tree_with_ids(source, config, &mut ids)
+}
+
 fn parse_canonical_grammar_with_ids(
     source: TextSnapshot,
     config: ParseConfig,
@@ -928,6 +970,14 @@ pub(crate) fn parse_canonical_document_with_ids(
     config: ParseConfig,
     ids: &mut IdGenerator,
 ) -> SyntaxSnapshot {
+    parse_canonical_document_tree_with_ids(source, config, ids).into_snapshot()
+}
+
+fn parse_canonical_document_tree_with_ids(
+    source: TextSnapshot,
+    config: ParseConfig,
+    ids: &mut IdGenerator,
+) -> ParsedDocumentTree {
     let mut parser = Parser::new(&source, LexicalMode::CanonicalSourceFragment, config, ids);
     // Completed nodes remain reusable across speculative alternatives. The
     // one-shot cache avoids materializing trees for discarded markers.
@@ -939,7 +989,7 @@ pub(crate) fn parse_canonical_document_with_ids(
     parser.set_resource_rule(rules::PARSE);
     canonical::document::parse_document_root(&mut parser);
     let output = parser.finish();
-    finish_snapshot(source, output, ids, SyntaxKind::Document)
+    finish_tree(source, output, ids, SyntaxKind::Document)
 }
 
 fn canonical_fragment_rule(kind: SyntaxKind) -> Option<RuleId> {
@@ -960,6 +1010,15 @@ fn finish_snapshot(
     ids: &mut IdGenerator,
     fallback_kind: SyntaxKind,
 ) -> SyntaxSnapshot {
+    finish_tree(source, output, ids, fallback_kind).into_snapshot()
+}
+
+fn finish_tree(
+    source: TextSnapshot,
+    output: ParserOutput,
+    ids: &mut IdGenerator,
+    fallback_kind: SyntaxKind,
+) -> ParsedDocumentTree {
     let sink_result = sink(&output.events, &source, ids)
         .unwrap_or_else(|_| fallback_tree(&source, ids, fallback_kind));
 
@@ -997,11 +1056,12 @@ fn finish_snapshot(
         diagnostics.push(pending.diagnostic);
     }
 
-    let mut snapshot = SyntaxSnapshot::new(source, sink_result.root, diagnostics);
-    snapshot.stats = output.stats;
-    snapshot.stats.new_node_count = snapshot.nodes.node_count() as u64;
-    snapshot.restarts = build_restart_index(&snapshot);
-    snapshot
+    ParsedDocumentTree {
+        source,
+        root: sink_result.root,
+        diagnostics,
+        stats: output.stats,
+    }
 }
 
 fn fallback_tree(

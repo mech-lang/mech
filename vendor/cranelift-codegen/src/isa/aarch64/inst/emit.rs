@@ -2155,6 +2155,7 @@ impl Inst {
                 let (u, opcode) = match op {
                     VecLanesOp::Uminv => (0b1, 0b11010),
                     VecLanesOp::Addv => (0b0, 0b11011),
+                    VecLanesOp::Uaddlv => (0b1, 0b00011),
                 };
                 sink.put4(enc_vec_lanes(q, u, size, opcode, rd, rn));
             }

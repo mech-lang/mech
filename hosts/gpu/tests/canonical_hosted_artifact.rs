@@ -29,9 +29,20 @@ fn assert_compiled_hosted_launcher(
         .expect("compiled module symbol in generated Object metadata");
     assert!(main.contains(&format!("#[link_name = {symbol:?}]")));
     assert!(main.contains("static LINKED_MODULE: NativeProgramModule;"));
+    let profile: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(project.root().join("factory-profile.json")).unwrap(),
+    )
+    .unwrap();
+    let binding = if profile["mode"] == "artifact-selected" {
+        assert!(!main.contains("fn catalog()"));
+        "BuildOwnedHostedBinding::from_compiled_module_with_factories("
+    } else {
+        assert!(main.contains("install_intrinsic_resident("));
+        "BuildOwnedHostedBinding::from_compiled_module("
+    };
     let binding = main
-        .find("BuildOwnedHostedBinding::from_compiled_module(")
-        .expect("compiled module binding in generated launcher");
+        .find(binding)
+        .expect("compiled module binding matches the pinned factory profile");
     let launch = main
         .find(dispatch)
         .expect("hosted dispatch in generated launcher");

@@ -22,10 +22,13 @@ Both forms are values within formulas and function arguments. For example,
 `"é" ∈ {part | part <- text}` tests membership directly; the braces own the
 comprehension independently of the surrounding set operator.
 
+A comma or a line break separates clauses.
+
 Common clause forms:
 
-- Generator: `pattern <- source`
-- Predicate: `condition`
+- Generator `pattern <- source`
+- Local definition `name := expression`
+- Predicate `condition`
 
 2. Semantics
 -------------------------------------------------------------------------------
@@ -33,7 +36,11 @@ Common clause forms:
 - Generators introduce variables and iterate values from a source collection.
 - A scalar `<string>` source yields one `<string>` per grapheme. For example, `[part | part <- "Aé🧑‍🚀"]` yields `"A"`, `"é"`, and `"🧑‍🚀"`. A matrix of Strings yields whole matrix elements.
 - Predicates filter candidate bindings.
-- Later clauses can use variables introduced by earlier clauses.
+- A clause can use a variable introduced later. A binding already in scope
+  takes precedence over a later binding of the same name.
+- Forward references schedule producers before their uses. A predicate whose
+  inputs are ready can reject a candidate before a deferred lookup. Predicates
+  run in their written order.
 - Reused variables across generators naturally express join-like relationships.
 - Set comprehensions remove duplicate values. Matrix comprehensions preserve generator order and duplicates.
 

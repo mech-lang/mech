@@ -455,23 +455,15 @@ impl<'a> Verifier<'a> {
         Ok(())
     }
 
-    /// Check that the given block can be encoded as a BB, by checking that only
-    /// branching instructions are ending the block.
-    fn encodable_as_bb(&self, block: Block, errors: &mut VerifierErrors) -> VerifierStepResult {
-        match self.func.is_block_basic(block) {
-            Ok(()) => Ok(()),
-            Err((inst, message)) => errors.fatal((inst, self.context(inst), message)),
-        }
-    }
-
     fn block_integrity(
         &self,
         block: Block,
         inst: Inst,
+        opcode: Opcode,
+        is_last_inst: bool,
         errors: &mut VerifierErrors,
     ) -> VerifierStepResult {
-        let is_terminator = self.func.dfg.insts[inst].opcode().is_terminator();
-        let is_last_inst = self.func.layout.last_inst(block) == Some(inst);
+        let is_terminator = opcode.is_terminator();
 
         if is_terminator && !is_last_inst {
             // Terminating instructions only occur at the end of blocks.
@@ -495,7 +487,10 @@ impl<'a> Verifier<'a> {
             ));
         }
 
-        // Parameters belong to the correct block.
+        Ok(())
+    }
+
+    fn verify_parameter_owners(&self, block: Block, errors: &mut VerifierErrors) -> VerifierStepResult {
         for &arg in self.func.dfg.block_params(block) {
             match self.func.dfg.value_def(arg) {
                 ValueDef::Param(arg_block, _) => {
@@ -512,7 +507,13 @@ impl<'a> Verifier<'a> {
         Ok(())
     }
 
-    fn instruction_integrity(&self, inst: Inst, errors: &mut VerifierErrors) -> VerifierStepResult {
+    fn instruction_integrity(
+        &self,
+        inst: Inst,
+        block: Block,
+        reachable: bool,
+        errors: &mut VerifierErrors,
+    ) -> VerifierStepResult {
         let inst_data = &self.func.dfg.insts[inst];
         let dfg = &self.func.dfg;
 
@@ -537,28 +538,20 @@ impl<'a> Verifier<'a> {
             ));
         }
 
-        self.verify_entity_references(inst, errors)
+        self.verify_entity_references(inst, block, reachable, errors)
     }
 
     fn verify_entity_references(
         &self,
         inst: Inst,
+        block: Block,
+        reachable: bool,
         errors: &mut VerifierErrors,
     ) -> VerifierStepResult {
         use crate::ir::instructions::InstructionData::*;
 
         for arg in self.func.dfg.inst_values(inst) {
-            self.verify_inst_arg(inst, arg, errors)?;
-
-            // All used values must be attached to something.
-            let original = self.func.dfg.resolve_aliases(arg);
-            if !self.func.dfg.value_is_attached(original) {
-                errors.report((
-                    inst,
-                    self.context(inst),
-                    format!("argument {arg} -> {original} is not attached"),
-                ));
-            }
+            self.verify_inst_arg(inst, block, reachable, arg, errors)?;
         }
 
         for &res in self.func.dfg.inst_results(inst) {
@@ -1012,22 +1005,19 @@ impl<'a> Verifier<'a> {
     fn verify_inst_arg(
         &self,
         loc_inst: Inst,
+        loc_block: Block,
+        is_reachable: bool,
         v: Value,
         errors: &mut VerifierErrors,
     ) -> VerifierStepResult {
         self.verify_value(loc_inst, v, errors)?;
 
         let dfg = &self.func.dfg;
-        let loc_block = self
-            .func
-            .layout
-            .inst_block(loc_inst)
-            .expect("Instruction not in layout.");
-        let is_reachable = self.expected_domtree.is_reachable(loc_block);
+        let (original, definition) = dfg.resolve_value_def(v);
 
-        // SSA form
-        match dfg.value_def(v) {
-            ValueDef::Result(def_inst, _) => {
+        // Resolve SSA ownership once for dominance and attachment.
+        let attached = match definition {
+            ValueDef::Result(def_inst, ordinal) => {
                 // Value is defined by an instruction that exists.
                 if !dfg.inst_is_valid(def_inst) {
                     return errors.fatal((
@@ -1037,19 +1027,23 @@ impl<'a> Verifier<'a> {
                     ));
                 }
                 // Defining instruction is inserted in a block.
-                if self.func.layout.inst_block(def_inst) == None {
+                let layout = &self.func.layout;
+                let Some(def_block) = layout.inst_block(def_inst) else {
                     return errors.fatal((
                         loc_inst,
                         self.context(loc_inst),
                         format!("{v} is defined by {def_inst} which has no block"),
                     ));
-                }
-                // Defining instruction dominates the instruction that uses the value.
+                };
+                // Both instruction blocks are already known. The same-block
+                // case checks instruction order instead of block dominance.
                 if is_reachable {
-                    if !self
-                        .expected_domtree
-                        .dominates(def_inst, loc_inst, &self.func.layout)
-                    {
+                    let dominates = if def_block == loc_block {
+                        layout.pp_cmp(def_inst, loc_inst).is_le()
+                    } else {
+                        self.expected_domtree.block_dominates(def_block, loc_block)
+                    };
+                    if !dominates {
                         return errors.fatal((
                             loc_inst,
                             self.context(loc_inst),
@@ -1064,8 +1058,9 @@ impl<'a> Verifier<'a> {
                         ));
                     }
                 }
+                dfg.inst_results(def_inst).get(ordinal) == Some(&original)
             }
-            ValueDef::Param(block, _) => {
+            ValueDef::Param(block, ordinal) => {
                 // Value is defined by an existing block.
                 if !dfg.block_is_valid(block) {
                     return errors.fatal((
@@ -1082,20 +1077,24 @@ impl<'a> Verifier<'a> {
                         format!("{v} is defined by {block} which is not in the layout"),
                     ));
                 }
-                let user_block = self.func.layout.inst_block(loc_inst).expect("Expected instruction to be in a block as we're traversing code already in layout");
                 // The defining block dominates the instruction using this value.
-                if is_reachable && !self.expected_domtree.block_dominates(block, user_block) {
+                if is_reachable && !self.expected_domtree.block_dominates(block, loc_block) {
                     return errors.fatal((
                         loc_inst,
                         self.context(loc_inst),
                         format!("uses value arg from non-dominating {block}"),
                     ));
                 }
+                dfg.block_params(block).get(ordinal) == Some(&original)
             }
-            ValueDef::Union(_, _) => {
-                // Nothing: union nodes themselves have no location,
-                // so we cannot check any dominance properties.
-            }
+            ValueDef::Union(_, _) => false,
+        };
+        if !attached {
+            errors.report((
+                loc_inst,
+                self.context(loc_inst),
+                format!("argument {v} -> {original} is not attached"),
+            ));
         }
         Ok(())
     }
@@ -1348,10 +1347,11 @@ impl<'a> Verifier<'a> {
         ctrl_type: Type,
         errors: &mut VerifierErrors,
     ) -> VerifierStepResult {
-        let mut i = 0;
-        for &result in self.func.dfg.inst_results(inst) {
-            let result_type = self.func.dfg.value_type(result);
-            let expected_type = self.func.dfg.compute_result_type(inst, i, ctrl_type);
+        let dfg = &self.func.dfg;
+        let mut expected = dfg.inst_result_types(inst, ctrl_type);
+        for (i, &result) in dfg.inst_results(inst).iter().enumerate() {
+            let result_type = dfg.value_type(result);
+            let expected_type = expected.next();
             if let Some(expected_type) = expected_type {
                 if result_type != expected_type {
                     errors.report((
@@ -1369,11 +1369,10 @@ impl<'a> Verifier<'a> {
                     "has more result values than expected",
                 ));
             }
-            i += 1;
         }
 
         // There aren't any more result types left.
-        if self.func.dfg.compute_result_type(inst, i, ctrl_type) != None {
+        if expected.next().is_some() {
             return errors.nonfatal((
                 inst,
                 self.context(inst),
@@ -2145,21 +2144,36 @@ impl<'a> Verifier<'a> {
         self.typecheck_function_signature(errors)?;
         self.verify_signatures(errors)?;
 
-        for block in self.func.layout.blocks() {
-            if self.func.layout.first_inst(block).is_none() {
+        let layout = &self.func.layout;
+        for block in layout.blocks() {
+            let Some(first) = layout.first_inst(block) else {
                 return errors.fatal((block, format!("{block} cannot be empty")));
-            }
-            for inst in self.func.layout.block_insts(block) {
+            };
+            let last = layout.last_inst(block).expect("nonempty block");
+            let reachable = self.expected_domtree.is_reachable(block);
+            let mut early_branch = None;
+            for inst in layout.block_insts(block) {
                 crate::trace!("verifying {inst:?}: {}", self.func.dfg.display_inst(inst));
-                self.block_integrity(block, inst, errors)?;
-                self.instruction_integrity(inst, errors)?;
+                let opcode = self.func.dfg.insts[inst].opcode();
+                self.block_integrity(block, inst, opcode, inst == last, errors)?;
+                if inst == first {
+                    self.verify_parameter_owners(block, errors)?;
+                }
+                if early_branch.is_none() && inst != last && opcode.is_branch() {
+                    early_branch = layout.next_inst(inst);
+                }
+                self.instruction_integrity(inst, block, reachable, errors)?;
                 self.typecheck(inst, errors)?;
                 self.immediate_constraints(inst, errors)?;
                 self.iconst_bounds(inst, errors)?;
                 self.debug_tags(inst, errors)?;
             }
 
-            self.encodable_as_bb(block, errors)?;
+            // Keep the basic-block check after instruction checks, using the
+            // branch found above instead of scanning the whole block again.
+            if let Some(inst) = early_branch {
+                return errors.fatal((inst, self.context(inst), "post-terminator instruction"));
+            }
         }
 
         if !errors.is_empty() {
@@ -2238,6 +2252,28 @@ mod tests {
         let _ = verifier.run(&mut errors);
 
         assert_err_with_msg!(errors, "instruction format");
+    }
+
+    #[test]
+    fn rejects_parameter_attached_to_the_wrong_block() {
+        let mut func = Function::new();
+        let entry = func.dfg.make_block();
+        let malformed = func.dfg.make_block();
+        let owner = func.dfg.make_block();
+        func.dfg.append_block_param(owner, types::I64);
+        func.dfg.blocks[malformed] = func.dfg.blocks[owner].clone();
+        for block in [entry, malformed] {
+            func.layout.append_block(block);
+            let ret = func.dfg.make_inst(InstructionData::MultiAry {
+                opcode: Opcode::Return,
+                args: Default::default(),
+            });
+            func.layout.append_inst(ret, block);
+        }
+
+        let flags = &settings::Flags::new(settings::builder());
+        let errors = super::verify_function(&func, flags).unwrap_err();
+        assert_err_with_msg!(errors, "does not belong");
     }
 
     fn test_iconst_bounds(immediate: i64, ctrl_typevar: Type) -> VerifierErrors {

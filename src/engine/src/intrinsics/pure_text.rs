@@ -883,7 +883,6 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
         (Operation::Length, "sequence", "length"),
     ] {
         let name = operation.name();
-        let declaration = mech_core::maintained_source_type_declaration(name)?;
         let contracts = if matches!(operation, Operation::Format) {
             vec![
                 operation.contract(false).clone(),
@@ -892,9 +891,8 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
         } else {
             vec![operation.contract(false).clone()]
         };
-        let id = builder.insert_canonical_specializer_with_contracts(
+        let id = builder.insert_maintained_specializer_with_contracts(
             name,
-            declaration,
             contracts,
             std::sync::Arc::new(SourceOperation(operation)),
         )?;
@@ -905,6 +903,15 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
             item: Some(item.to_owned()),
             exposure: FunctionExposure::ModuleOnly,
         })?;
+        if matches!(operation, Operation::Length) {
+            builder.insert_export(FunctionExport {
+                operation: id,
+                canonical_name: name.to_owned(),
+                module: None,
+                item: None,
+                exposure: FunctionExposure::Prelude,
+            })?;
+        }
     }
     Ok(())
 }

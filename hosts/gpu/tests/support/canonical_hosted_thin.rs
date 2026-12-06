@@ -1,6 +1,8 @@
-use super::artifacts;
+use super::{artifacts, execute, limits, runtime};
+use mech_core::ManagedMemoryBudget;
 use mech_gpu::native_artifact::{
-    NativeCompileError, NativeCompileLimits, emit_thin_program_object_with_limits,
+    JitProgramArtifact, NativeCompileError, NativeCompileLimits,
+    emit_thin_program_object_with_limits,
 };
 
 const INVENTORY: &str = "\
@@ -39,7 +41,7 @@ fn standalone_accepts_typed_count_sort_and_checked_arithmetic_on_original_and_de
             )
             .unwrap();
             assert!(!object.object.is_empty());
-            assert_eq!((object.value_slots, object.output_lines), (12, 1));
+            assert_eq!((object.value_slots, object.output_lines), (2, 1));
             let limit = NativeCompileLimits {
                 max_code_bytes: 0,
                 ..Default::default()
@@ -67,6 +69,130 @@ fn standalone_sizes_its_slots_from_the_emitted_program() {
         )
         .unwrap();
         assert_eq!((object.value_slots, object.output_lines), (1, 1));
+    }
+}
+
+#[test]
+fn standalone_emits_refined_integer_membership() {
+    let source = r#"+> @input := cli/stdin
++> @output := cli/stdout
+
+⟨display⟩ := ⟨u64:0..=9999⟩
+text := @input/text
+n := text_length
+inside := n ∈ ⟨display⟩
+outside := n ∉ ⟨display⟩
+message := (inside, outside)?
+  | (true, false) => "inside"
+  | (false, true) => "outside"
+  | * => "disagree".
+@output/line <- message
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn native_collects_rows_of_enums_with_payloads() {
+    let source = r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+<entry> := :data<(string,string)> | :skip
+entry-for(label<string>) => entry<entry> :=
+  entry := label? | "skip" => :skip | * => :data((label, "r")).
+matches(entry<entry>) => found<bool> :=
+  found := entry? | :data((left, right)) => left == right | :skip => false.
+entries := [entry-for(label) | label <- lines(@input/text)]
+count := [1 | entry <- entries, matches(entry)]_length
+@output/line <- count<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+
+    let (variants, catalog) = artifacts(&source.replace("@output/line", "@output/text"));
+    for artifact in variants {
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        let memory = ManagedMemoryBudget::new(16 * 1024 * 1024);
+        for (input, expected) in [(b"skip\nb\nr\nr\n".as_slice(), "2"), (b"", "0")] {
+            let (mut runtime, trace) = runtime(input, true);
+            execute(&mut runtime, &artifact, &jit, limits(), &memory).unwrap();
+            assert_eq!(trace.lock().unwrap().output, expected);
+            assert_eq!(memory.used_bytes(), 0);
+            runtime.shutdown().unwrap();
+        }
+    }
+}
+
+#[test]
+fn native_matches_optional_string_pairs_and_checks_decimal_parsing_with_recursive_sets() {
+    let split = r#"+> text/*
++> @input := cli/stdin
++> @output := cli/stdout
+
+parts := split-once(@input/text, "→")
+message := parts?
+  | pair<(string,string)> => pair.1 + "|" + pair.2
+  | _ => "missing".
+@output/line <- message
+"#;
+    let sets = r#"+> number/parse-u64
++> @input := cli/stdin
++> @output := cli/stdout
+
+descend(seen<{u64}>, n<u64>) => total<u64> :=
+  next := {i | i <- n..=n}
+  all := seen ∪ next
+  total := (n == 0)?
+    | true => all_size
+    | false => descend(all, n - 1).
+
+seed<{u64}> := {}
+n := parse-u64(@input/text)
+answer := descend(seed, n)
+@output/line <- answer<string>
+"#;
+    let split_cases: &[(&[u8], &str)] = &[("é→b→c".as_bytes(), "é|b→c"),
+        ("→β".as_bytes(), "|β"), (b"missing", "missing")];
+    let set_cases: &[(&[u8], &str)] = &[(b"0", "1"), (b"4", "5"), (b"17", "18")];
+    for (source, cases) in [(split, split_cases), (sets, set_cases)] {
+        let (variants, catalog) = artifacts(source);
+        for artifact in variants {
+            let object = emit_thin_program_object_with_limits(
+                &artifact, &catalog, NativeCompileLimits::default(),
+            ).unwrap();
+            assert_eq!(object.output_lines, 1);
+        }
+        let (variants, catalog) = artifacts(&source.replace("@output/line", "@output/text"));
+        for artifact in variants {
+            let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+            let memory = ManagedMemoryBudget::new(16 * 1024 * 1024);
+            for &(input, expected) in cases {
+                let (mut host, trace) = runtime(input, true);
+                execute(&mut host, &artifact, &jit, limits(), &memory).unwrap();
+                assert_eq!(trace.lock().unwrap().output, expected);
+                assert_eq!(memory.used_bytes(), 0);
+                host.shutdown().unwrap();
+            }
+        }
     }
 }
 
@@ -110,7 +236,7 @@ fn standalone_emits_dynamic_ranges_and_each_ordered_stdout_line() {
             NativeCompileLimits::default(),
         )
         .unwrap();
-        assert_eq!((object.value_slots, object.output_lines), (15, 2));
+        assert_eq!((object.value_slots, object.output_lines), (10, 2));
     }
 }
 
@@ -130,6 +256,366 @@ fn standalone_emits_relative_selectors_and_reserves_both_effects() {
             )
             .unwrap();
             assert_eq!(object.output_lines, 2);
+        }
+    }
+}
+
+#[test]
+fn standalone_preserves_flat_length_through_an_open_matrix_state() {
+    let source = r#"+> @input := cli/stdin
++> @output := cli/stdout
+#Length(values<[u64]>) => <u64>
+  | :Read(values<[u64]>)
+  | :Done(answer<u64>).
+#Length(values) -> :Read(values)
+  :Read(values) -> :Done(values_length)
+  :Done(answer) => answer.
+values<[u64]> := [1 | character <- @input/text]
+answer := #Length(values)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_emits_fixed_word_rows_and_columns() {
+    let source = r#"+> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+#Length(values<[u64]>) => <u64>
+  | :Read(values<[u64]>)
+  | :Done(answer<u64>).
+#Length(values) -> :Read(values)
+  :Read(values) -> :Done(values_length)
+  :Done(answer) => answer.
+
+input := @input/text
+n := input_length
+values := [n (n + 7u64)]
+columns := [n; (n + 8u64)]
+row-size := #Length(values)
+column-size := #Length(columns)
+row-total := sum(values)
+column-total := sum(columns)
+@output/line <- row-size<string>
+@output/line <- row-total<string>
+@output/line <- column-size<string>
+@output/line <- column-total<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 4);
+    }
+}
+
+#[test]
+fn standalone_widens_and_sums_an_open_matrix_state() {
+    let source = r#"+> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+total(values<[u64]>) => answer<u128> :=
+  wide<[u128]> := values
+  answer := sum(wide).
+
+#Total(values<[u64]>) => <u128>
+  | :Read(values<[u64]>)
+  | :Done(answer<u128>).
+
+#Total(values) -> :Read(values)
+  :Read(values) -> :Done(total(values))
+  :Done(answer) => answer.
+
+values := [18446744073709551615u64 | character <- @input/text]
+answer := #Total(values)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_compiles_scalar_recursion_with_operations_after_the_call() {
+    let source = r#"+> @input := cli/stdin
++> @output := cli/stdout
+octal-digits(value<u64>) => digits<u64> :=
+  digits := (value < 8)? | true => value | false => octal-digits(value / 8) * 10 + value % 8.
+input := @input/text
+value := octal-digits(input_length)
+@output/line <- value<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_emits_word_set_algebra_and_sequence_conversion() {
+    let source = r#"+> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+input := @input/text
+n := input_length
+indices := 1..=(n + 1)
+odd<{u64}> := [i | i <- indices, i <= n, i % 2 == 1]
+prefix<{u64}> := [i | i <- indices, i <= n, i <= 2]
+merged := odd ∪ prefix
+values<[u64]> := merged ∖ prefix
+answer := sum(values)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_transports_word_carriers_between_visits() {
+    let source = r#"+> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+#Rotate(turns<u64>) => <u64>
+  | :Seed
+  | :Visit(left<[u64]>, right<[u64]>, count<u64>)
+  | :Finish(total<u64>).
+
+#Rotate(turns) -> :Seed
+  :Seed -> :Visit([0u64], [7u64], 0)
+  :Visit(left, right, count)
+    | count == turns -> :Finish(100 * sum(left) + sum(right))
+    | * -> :Visit([x + count + 1 | x <- right], left, count + 1)
+  :Finish(total) => total.
+
+input := @input/text
+answer := #Rotate(input_length)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_formats_and_retains_text_in_tail_calls() {
+    let sources = [
+        r#"+> @input := cli/stdin
++> @output := cli/stdout
+
+replace-all(digits<string>, from<string>, to<string>, pos<u64>, output<string>) => replaced<string> :=
+    last := pos + from_length - 1
+    matches := (last <= digits_length)?
+      | true => digits[pos..=last] == from
+      | false => false.
+    replaced := (pos <= digits_length, matches)?
+      | (false, *) => output
+      | (true, true) => replace-all(digits, from, to, last + 1, output + to)
+      | (true, false) => replace-all(digits, from, to, pos + 1, output + digits[pos]).
+
+
+input := @input/text
+replacement := replace-all(input, "a", "bc", 1, "")
+@output/line <- replacement
+"#,
+        r#"+> @input := cli/stdin
++> @output := cli/stdout
+
+digits(value<u64>) => size<u64> :=
+  display := value<string>
+  size := display_length.
+
+#Count(last<u64>) => <u64>
+  | :Add(value<u64>, total<u64>).
+
+#Count(last) -> :Add(last, 0)
+  :Add(value, total)
+    | value == 0 => total
+    | * -> :Add(value - 1, total + digits(value)).
+
+input := @input/text
+answer := #Count(input_length)
+@output/line <- answer<string>
+"#,
+    ];
+    for source in sources {
+        let (variants, catalog) = artifacts(source);
+        for artifact in variants {
+            let object = emit_thin_program_object_with_limits(
+                &artifact,
+                &catalog,
+                NativeCompileLimits::default(),
+            )
+            .unwrap();
+            assert!(!object.object.is_empty());
+            assert_eq!(object.output_lines, 1);
+        }
+    }
+}
+
+#[test]
+fn standalone_emits_standard_text_transformations() {
+    let source = r#"+> text/*
++> number/format-radix
++> @input := cli/stdin
++> @output := cli/stdout
+words := split(@input/text)
+count := words_length
+value := format-radix(count, 16)
+result := replace(value, "a", "A")
+@output/line <- result
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+
+#[test]
+fn standalone_emits_resizable_recursive_word_sequences_and_direct_sets() {
+    let source = r#"+> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+grow(values<[u64]>, goal<u64>) => size<u64> :=
+  size := (values_length >= goal)?
+    | true => values_length
+    | * => grow([i | i <- 1..=(values_length + 1)], goal).
+
+text := @input/text
+start<[u64]> := [0]
+size := grow(start, text_length)
+keys := {i % 3 | i <- 1..=size}
+values<[u64]> := keys
+answer := sum(values)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact,
+            &catalog,
+            NativeCompileLimits::default(),
+        )
+        .unwrap();
+        assert!(!object.object.is_empty());
+        assert_eq!(object.output_lines, 1);
+    }
+}
+
+#[test]
+fn standalone_emits_nested_indexed_updates_and_copies_observable_aliases() {
+    let nested = r#"+> number/parse-u64
++> @input := cli/stdin
++> @output := cli/stdout
+
+<workspace> := <[u64]:1,4>
+inner(row<workspace>, at<u64>) => result<workspace> :=
+  ~next := row
+  next[at] = row[at] + 1u64
+  result := (at < 4)?
+    | true => inner(next, at + 1u64)
+    | false => next.
+
+outer(row<workspace>, turns<u64>) => result<u64> :=
+  next := inner(row, 1u64)
+  result := (turns > 0)?
+    | true => outer(next, turns - 1u64)
+    | false => next[1u64] + next[4u64].
+
+seed<workspace> := [0u64 2u64 0u64 3u64]
+answer := outer(seed, parse-u64(@input/text))
+@output/line <- answer<string>
+"#;
+    let aliased = r#"+> number/parse-u64
++> @input := cli/stdin
++> @output := cli/stdout
+
+<workspace> := <[u64]:1,8>
+walk(row<workspace>, i<u64>, n<u64>) => answer<u64> :=
+  a := row[1u64]
+  b := row[2u64]
+  ~next := row
+  next[1u64] = a + 1
+  next[2u64] = b + a
+  old := row[1u64]
+  answer := (i < n)?
+    | true => walk(next, i + 1, n)
+    | false => old + b.
+
+seed<workspace> := [0u64 0u64 0u64 0u64 0u64 0u64 0u64 0u64]
+n := parse-u64(@input/text)
+answer := walk(seed, 0, n)
+@output/line <- answer<string>
+"#;
+    for source in [nested, aliased] {
+        let (variants, catalog) = artifacts(source);
+        for artifact in variants {
+            let object = emit_thin_program_object_with_limits(
+                &artifact,
+                &catalog,
+                NativeCompileLimits::default(),
+            ).unwrap();
+            assert!(!object.object.is_empty());
+            assert_eq!(object.output_lines, 1);
         }
     }
 }

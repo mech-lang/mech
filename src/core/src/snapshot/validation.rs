@@ -1,3 +1,4 @@
+use super::encoding::ValueFootprintError;
 use super::sequence::SequenceStorage;
 use super::{
     CanonicalKeyValue, DynamicValue, EnumDraft, EnumValue, MapEntryDraft, MapValue, MatrixValue,
@@ -598,6 +599,7 @@ struct FrozenSnapshotData {
     // inline cell is included in every concrete owner/weak-shell admission.
     // Sharing/importing a root shares the fact, not resource authority.
     string_ascii_without_crlf: SharedOwnershipCell<bool>,
+    packed_string_matrix_bytes: SharedOwnershipCell<u64>,
     // The cached pair is (schema/shape prefix, completed token).
     // This receipt fingerprint is not validation, ownership or capability
     // authority. Retain its exact deterministic algorithm, but walk payloads
@@ -764,6 +766,34 @@ impl Value {
             });
             raw & 0x80 == 0 && (cr == 0 || !text.as_bytes().windows(2).any(|p| p == b"\r\n"))
         }))
+    }
+
+    /// Exact element and UTF-8 byte counts of immutable packed String data.
+    /// The first caller scans only the lengths. The inline fact shares the same
+    /// lifetime as the payload, including across imports and schema rebindings.
+    pub(super) fn packed_string_matrix_counts(
+        &self,
+    ) -> Result<Option<(u64, u64)>, ValueFootprintError> {
+        let ValueData::Matrix(matrix) = self.data() else {
+            return Ok(None);
+        };
+        let SequenceStorage::String(strings) = &matrix.elements else {
+            return Ok(None);
+        };
+        let count = u64::try_from(strings.len())
+            .map_err(|_| ValueFootprintError::ArithmeticOverflow)?;
+        if let Some(&bytes) = self.root.data.packed_string_matrix_bytes.get() {
+            return Ok(Some((count, bytes)));
+        }
+        let bytes = strings.iter().try_fold(0_u64, |total, text| {
+            let bytes = u64::try_from(text.len())
+                .map_err(|_| ValueFootprintError::ArithmeticOverflow)?;
+            total
+                .checked_add(bytes)
+                .ok_or(ValueFootprintError::ArithmeticOverflow)
+        })?;
+        let _ = self.root.data.packed_string_matrix_bytes.set(bytes);
+        Ok(Some((count, bytes)))
     }
 
     /// Creates an opaque weak identity without allocating or retaining payload.
@@ -2916,6 +2946,7 @@ fn new_frozen_value(
         data: Arc::new(FrozenSnapshotData {
             data,
             string_ascii_without_crlf: SharedOwnershipCell::new(),
+            packed_string_matrix_bytes: SharedOwnershipCell::new(),
             resident_token: SharedOwnershipCell::new(),
             shape: Arc::clone(&shape),
             ownership: SharedOwnershipCell::new(),
@@ -2965,6 +2996,7 @@ fn prepared_snapshot_storage(
     let data = context.try_arc(FrozenSnapshotData {
         data,
         string_ascii_without_crlf: SharedOwnershipCell::new(),
+        packed_string_matrix_bytes: SharedOwnershipCell::new(),
         resident_token: SharedOwnershipCell::new(),
         shape: shape.clone(),
         ownership: SharedOwnershipCell::new(),
@@ -3444,6 +3476,23 @@ impl CompositeSnapshotConstructor {
         });
         super::composite_cost::binding_cost(output, components)
     }
+    /// Shape-independent allocation and work bound for resolving an enum
+    /// variant against its current payload.
+    pub fn enum_payload_binding_cost(
+        output: SchemaId,
+        ordinal: u32,
+        payload: SchemaId,
+        schemas: &SchemaTable,
+    ) -> Option<super::CompositeBindingCost> {
+        let output = schemas.get(output)?;
+        let SchemaBody::Enum { variants, .. } = output.body() else {
+            return None;
+        };
+        let expected = variants.get(ordinal as usize)?.payload.as_ref()?;
+        let payload = schemas.get(payload)?;
+        super::composite_cost::binding_cost(output, [Some((expected, payload))])
+    }
+
     /// Derives the aggregate's shape from the canonical child schemas in
     /// constructor order. Each child shape belongs to its own parameter arena.
     pub fn shape_for_children(
@@ -3541,7 +3590,9 @@ impl CompositeSnapshotConstructor {
                     .ok_or(SnapshotValueError::UnknownSnapshotSchema { schema: *schema })?;
                 let dynamic = matches!(expected, SchemaBody::Dynamic);
                 let actual = entry.schema().closed_body(shape).map_err(|_| mismatch())?;
-                if !dynamic && &actual != expected {
+                if !dynamic && &actual != expected
+                    && !crate::type_system::resolved_value::accepts_unbounded_set_component(expected, &actual)
+                {
                     return Err(mismatch());
                 }
                 Ok((entry.key(), shape.clone(), dynamic))

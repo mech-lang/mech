@@ -1,6 +1,7 @@
 //! Shared same-Object launcher; production is capability-secured.
 //! No source parsing, JIT, resident graph execution or source-native fallback.
 use crate::native_artifact::launch::{policy::LibraryLimits, program::BuildOwnedHostedBinding};
+use crate::native_artifact::program::grid_kernel::{PackedGridKernel, PackedGridSession};
 use crate::native_artifact::{NativeExecutionLimits, NativeProgramExecutionLimits};
 use mech_core::{ManagedMemoryBudget, ManagedMemoryReservation, Value};
 use mech_runtime::{
@@ -331,11 +332,6 @@ fn run<P: LaunchPolicy>(
         .ok_or("input acquisition cap overflows")?;
     let memory = ManagedMemoryBudget::new(launch.memory_bytes);
     let mut payload_arguments = bounded_arguments(arguments, launch.input_text_bytes, &memory)?;
-    let catalog = crate::native_artifact::launch::scalar::metadata_catalog(binding.code.catalog)?;
-    let linked = binding.code.bind(&catalog).map_err(diagnostic)?;
-    if !linked.descriptor().plan().inputs().is_empty() {
-        return Err("hosted application has unbound ordinary turn inputs".into());
-    }
     let library = launch.library.limits().map_err(diagnostic)?;
     let limits = NativeProgramExecutionLimits {
         execution: NativeExecutionLimits {
@@ -345,8 +341,39 @@ fn run<P: LaunchPolicy>(
         },
         library,
     };
-    let count = linked.descriptor().plan().transport_output_count();
-    let effect_count = linked.descriptor().plan().effects().len();
+    let grid = if PackedGridKernel::supports_limits(limits, &memory) {
+        binding.code.packed_grid().map_err(diagnostic)?
+    } else {
+        None
+    };
+    let linked = if grid.is_none() {
+        let catalog = binding.code.build_catalog()?;
+        let linked = binding.code.bind(&catalog).map_err(diagnostic)?;
+        if !linked.descriptor().plan().inputs().is_empty() {
+            return Err("hosted application has unbound ordinary turn inputs".into());
+        }
+        Some(linked)
+    } else {
+        None
+    };
+    let (program_revision, schemas, requirement_count, observation_count, effect_count, count) =
+        if let Some(grid) = &grid {
+            (grid.revision, grid.schemas.clone(), 2, 1, 1, 0)
+        } else {
+            let descriptor = linked
+                .as_ref()
+                .expect("ordinary hosted binding")
+                .descriptor();
+            let plan = descriptor.plan();
+            (
+                plan.program_revision(),
+                descriptor.metadata().schemas.clone(),
+                plan.resource_requirements().len(),
+                plan.observations().len(),
+                plan.effects().len(),
+                plan.transport_output_count(),
+            )
+        };
     // Host-local result carrier counts are bounded before allocation. Native
     // Value payloads/imports remain admitted by the native memory/work account.
     // Provider raw snapshots/cache have their separate acquisition byte cap.
@@ -402,15 +429,13 @@ fn run<P: LaunchPolicy>(
     // source/bytecode/Object and native descriptor. Its canonical revision and
     // schemas are checked below. No program graph is decoded at startup; fresh
     // runtime authority and port caps remain mandatory on every invocation.
-    let program_revision = linked.descriptor().plan().program_revision();
     let resource_metadata = unsafe {
-        CanonicalNativeResourceMetadata::decode_build_owned_image(
+        CanonicalNativeResourceMetadata::decode_build_owned_image_with_shared_schemas(
             binding.resource_image,
             program_revision,
-            linked.descriptor().schemas().clone(),
+            schemas,
         )
     };
-    drop(catalog);
     let execution = resource_metadata
         .map_err(|error| CanonicalNativeResourceRunError::BeforeCommit {
             phase: "admission",
@@ -418,18 +443,44 @@ fn run<P: LaunchPolicy>(
             cleanup: None,
         })
         .and_then(|resource_metadata| {
+            let resource_limits = CanonicalNativeResourceLimits {
+                max_ports: launch.max_ports,
+                max_input_text_bytes: launch.input_text_bytes,
+                max_output_text_bytes: launch.output_text_bytes,
+            };
+            if let Some(grid) = &grid {
+                return runtime.with_prepared_canonical_native_resources_phased(
+                    &resource_metadata,
+                    resource_limits,
+                    |admission| {
+                        PackedGridSession::prepare(
+                            grid,
+                            resource_metadata.plan(),
+                            admission,
+                            &memory,
+                        )
+                        .map_err(|error| mech_core::MechError::new(error, None))
+                    },
+                    |session, turn| {
+                        let (report, payload, word_tests) = session
+                            .finish(turn)
+                            .map_err(|error| mech_core::MechError::new(error, None))?;
+                        effect_values.push(payload);
+                        Ok(CanonicalNativeResourceCompletion {
+                            result: (report, false, Some(word_tests)),
+                            effects: effect_values.into_boxed_slice(),
+                        })
+                    },
+                );
+            }
+
             runtime.with_prepared_canonical_native_resources_phased_text(
                 &resource_metadata,
-                CanonicalNativeResourceLimits {
-                    max_ports: launch.max_ports,
-                    max_input_text_bytes: launch.input_text_bytes,
-                    max_output_text_bytes: launch.output_text_bytes,
-                },
-                // Same checked Object entry/state/work/memory survives the boundary:
-                // canonical admission -> generated closed activation -> provider
-                // capture -> native resume. No parser, evaluator or callee graph.
+                resource_limits,
                 |admission| {
                     linked
+                        .as_ref()
+                        .expect("ordinary hosted binding")
                         .prepare_hosted(admission, limits, &memory)
                         .and_then(|session| {
                             session.with_text_capture(launch.input_text_bytes, 64 * 1024)
@@ -456,7 +507,7 @@ fn run<P: LaunchPolicy>(
                         })?);
                     }
                     Ok(CanonicalNativeResourceCompletion {
-                        result: (report, captured_lines),
+                        result: (report, captured_lines, None),
                         effects: effect_values.into_boxed_slice(),
                     })
                 },
@@ -471,7 +522,7 @@ fn run<P: LaunchPolicy>(
         && route.resident_rejected_turns == 0;
     let shutdown = runtime.shutdown().map_err(diagnostic);
     let execution = execution.map_err(diagnostic);
-    let (native, captured_lines) = match (execution, shutdown) {
+    let (native, captured_lines, word_tests) = match (execution, shutdown) {
         (Ok(native), Ok(())) => native,
         (Err(error), Ok(())) | (Ok(_), Err(error)) => return Err(error),
         (Err(error), Err(cleanup)) => return Err(format!("{error}; shutdown: {cleanup}")),
@@ -480,7 +531,7 @@ fn run<P: LaunchPolicy>(
         return Err("native shell unexpectedly activated a resident body".into());
     }
     if report != "-" {
-        let document = serde_json::json!({
+        let mut document = serde_json::json!({
             "schema": "mech.canonical-hosted-native-execution.v1",
             "route": binding.route,
             "policy": policy.name(),
@@ -492,8 +543,8 @@ fn run<P: LaunchPolicy>(
             "source_parser": false,
             "jit": false,
             "resident_body_evaluation": false,
-            "requirements": linked.descriptor().plan().resource_requirements().len(),
-            "observations": linked.descriptor().plan().observations().len(),
+            "requirements": requirement_count,
+            "observations": observation_count,
             "effects": effect_count,
             "native_work": native.work,
             "native_comparison_work": native.comparison_work,
@@ -523,6 +574,7 @@ fn run<P: LaunchPolicy>(
             "shutdown": "completed",
             "scope": "complete original canonical artifact; shared CLI capability/provider/transaction services; argv snapshot has an aggregate acquisition cap and same-account reservation; OS/Rust argv acquisition and stdin provider cache bytes are outside the managed account"
         });
+        document["native_packed_grid_word_tests"] = serde_json::json!(word_tests);
         write_new(
             Path::new(&report),
             &serde_json::to_vec_pretty(&document).unwrap(),

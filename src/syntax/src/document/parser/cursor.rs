@@ -347,6 +347,12 @@ impl<'a> ContextView<'a> {
         })
     }
 
+    pub(crate) fn following_line_first_byte(self) -> Option<u8> {
+        let lines = self.source.line_index();
+        let next = lines.line_start(lines.line_of(self.offset).checked_add(1)?)?;
+        self.at_relative((next - self.offset).0)?.byte_at(0)
+    }
+
     pub fn remaining(self) -> TextSize {
         self.end - self.offset
     }

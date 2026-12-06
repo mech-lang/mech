@@ -11,7 +11,7 @@ use mech_engine::{
     BindingDeclaration, ProgramArtifact, decode_program_artifact_bytecode_v1,
     resident::{
         ActivationFacts, ResidentActivationOptions, ResidentExternalAdmission,
-        ResidentIntegrityMode, activate_with_options, preflight_resident_target,
+        ResidentIntegrityMode, prepare_resident_activation,
     },
 };
 
@@ -444,11 +444,11 @@ impl MechRuntime {
             (ActivationFacts::default(), None)
         };
 
-        let preflight = preflight_resident_target(
+        let prepared_activation = prepare_resident_activation(
             &artifact,
             &self.function_catalog,
             &activation_facts,
-            activation_options.clone(),
+            activation_options,
         )
         .map_err(|error| {
             route_failure(
@@ -459,7 +459,7 @@ impl MechRuntime {
                 ),
             )
         })?;
-        if !external && !preflight.plan.inputs.is_empty() {
+        if !external && !prepared_activation.plan().inputs.is_empty() {
             let names = artifact
                 .inputs()
                 .iter()
@@ -476,7 +476,7 @@ impl MechRuntime {
 
         if let Some(authority) = authority.as_ref() {
             crate::bind_external_requirements(
-                &preflight.plan,
+                prepared_activation.plan(),
                 &artifact,
                 &self.resources,
                 authority,
@@ -507,14 +507,9 @@ impl MechRuntime {
         }
 
         let instance_id = self.allocate_resident_instance()?;
-        let mut instance = activate_with_options(
-            instance_id,
-            &artifact,
-            &self.function_catalog,
-            &activation_facts,
-            activation_options,
-        )
-        .map_err(|error| activation_failure_for_artifact(&artifact, error))?;
+        let mut instance = prepared_activation
+            .realize(instance_id)
+            .map_err(|error| activation_failure_for_artifact(&artifact, error))?;
 
         let requirement_count = artifact.requirements().len();
         let observation_count = instance.plan.inputs.len();
@@ -856,7 +851,11 @@ pub(super) fn plan_resident_activation_facts(
     resources: &crate::RuntimeResourceRegistry,
     artifact: &ProgramArtifact,
 ) -> MResult<ActivationFacts> {
-    let mut facts = ActivationFacts::default();
+    let mut facts = if artifact.requirements().is_empty() {
+        ActivationFacts::default()
+    } else {
+        ActivationFacts::for_resource_values()
+    };
     for node in artifact.nodes() {
         let Some(requirement) = node
             .as_operation()

@@ -15,6 +15,7 @@ fn maintained_catalog_has_no_open_or_unclassified_memory_implementation() {
             | ImplementationMemoryClass::ExternalMarshalling
             | ImplementationMemoryClass::MatrixSolve
             | ImplementationMemoryClass::CanonicalFinalize
+            | ImplementationMemoryClass::PackedMatrixFinalize
             | ImplementationMemoryClass::PackedStringMatrixOrCanonicalFinalize
             | ImplementationMemoryClass::PackedUnsignedMatrixUpdateOrCanonicalFinalize
             | ImplementationMemoryClass::CanonicalSortUnique => {}
@@ -47,7 +48,7 @@ fn managed_runtime_family(entry: &mech_core::RuntimeFunctionEntry) -> Option<&'s
     };
 
     let name = entry.name.as_str();
-    if is_word_operation(name) {
+    if is_word_operation(name) || name == "stats/sum" {
         return Some("F01");
     }
     if name.starts_with("Access")
@@ -106,6 +107,8 @@ fn managed_runtime_family(entry: &mech_core::RuntimeFunctionEntry) -> Option<&'s
                 | "map/keys"
                 | "map/values"
                 | "sequence/sort-indices"
+                | "SequenceValueSortIndices"
+                | "table/sort-indices"
                 | "matrix/comprehension"
                 | "matrix/horzcat"
                 | "matrix/vertcat"
@@ -361,24 +364,27 @@ fn ordinary_map_additions_have_exact_aggregate_families_and_memory_classes() {
 
 #[cfg(any(feature = "standard_compiler", feature = "full_compiler"))]
 #[test]
-fn ordinary_sort_text_and_word_additions_have_exact_families_and_memory_classes() {
+fn ordinary_sort_sum_text_and_word_additions_have_exact_families_and_memory_classes() {
     assert_eq!(managed_source_family("bits/future-operation", false), None);
     let catalog = mech_stdlib::source_catalog();
-    for (name, family, arity) in [
-        ("sequence/sort-indices", "F06", 4),
-        ("text/lines", "F03", 1),
-        ("text/join", "F03", 2),
-        ("bits/and", "F01", 2),
-        ("bits/or", "F01", 2),
-        ("bits/xor", "F01", 2),
-        ("bits/not", "F01", 1),
-        ("bits/shift-left-wrap", "F01", 2),
-        ("bits/shift-right-wrap", "F01", 2),
-        ("bits/leading-zeros", "F01", 1),
-        ("bits/trailing-zeros", "F01", 1),
-        ("bits/wrapping-add", "F01", 2),
-        ("bits/wrapping-sub", "F01", 2),
-        ("bits/wrapping-mul", "F01", 2),
+    for (name, factory, family, arity) in [
+        ("sequence/sort-indices", "sequence/sort-indices", "F06", 4),
+        ("sequence/sort-indices", "SequenceValueSortIndices", "F06", 2),
+        ("table/sort-indices", "table/sort-indices", "F06", 2),
+        ("stats/sum", "stats/sum", "F01", 1),
+        ("text/lines", "text/lines", "F03", 1),
+        ("text/join", "text/join", "F03", 2),
+        ("bits/and", "bits/and", "F01", 2),
+        ("bits/or", "bits/or", "F01", 2),
+        ("bits/xor", "bits/xor", "F01", 2),
+        ("bits/not", "bits/not", "F01", 1),
+        ("bits/shift-left-wrap", "bits/shift-left-wrap", "F01", 2),
+        ("bits/shift-right-wrap", "bits/shift-right-wrap", "F01", 2),
+        ("bits/leading-zeros", "bits/leading-zeros", "F01", 1),
+        ("bits/trailing-zeros", "bits/trailing-zeros", "F01", 1),
+        ("bits/wrapping-add", "bits/wrapping-add", "F01", 2),
+        ("bits/wrapping-sub", "bits/wrapping-sub", "F01", 2),
+        ("bits/wrapping-mul", "bits/wrapping-mul", "F01", 2),
     ] {
         let operation = OperationId::from_name(name);
         let entries = catalog
@@ -387,12 +393,16 @@ fn ordinary_sort_text_and_word_additions_have_exact_families_and_memory_classes(
                 ExecutionTarget::DirectRuntime,
             )
             .collect::<Vec<_>>();
-        let [entry] = entries.as_slice() else {
-            panic!("expected one ordinary factory {name}")
+        let expected_bindings = if name == "sequence/sort-indices" { 2 } else { 1 };
+        assert_eq!(entries.len(), expected_bindings, "{name}");
+        let entry = entries
+            .into_iter()
+            .find(|entry| entry.name == factory)
+            .unwrap_or_else(|| panic!("missing ordinary factory {factory} for {name}"));
+        use mech_core::{
+            FunctionValueRepresentation as Value, RuntimeFunctionId, RuntimeFunctionSignature,
         };
-        assert_eq!(entry.name, name);
-        assert_eq!(entry.id.raw(), operation.raw());
-        use mech_core::{FunctionValueRepresentation as Value, RuntimeFunctionSignature};
+        assert_eq!(entry.id, RuntimeFunctionId::from_name(factory));
         let signature = match arity {
             1 => RuntimeFunctionSignature::unary(Value::AnyValue, Value::AnyValue),
             2 => {
@@ -417,7 +427,14 @@ fn ordinary_sort_text_and_word_additions_have_exact_families_and_memory_classes(
         let (module, item) = name.split_once('/').unwrap();
         let export = catalog.module_export(module, item).unwrap();
         assert_eq!(export.exposure, mech_core::FunctionExposure::ModuleOnly);
-        assert_eq!(catalog.exports_for_operation(operation).len(), 1);
+        let exports = catalog.exports_for_operation(operation);
+        let also_in_prelude = matches!(name, "sequence/sort-indices" | "table/sort-indices");
+        assert_eq!(exports.len(), 1 + usize::from(also_in_prelude), "{name}");
+        assert_eq!(
+            exports.iter().any(|export| export.exposure == mech_core::FunctionExposure::Prelude),
+            also_in_prelude,
+            "{name}"
+        );
     }
 }
 

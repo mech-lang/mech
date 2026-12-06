@@ -179,7 +179,10 @@ pub mod __mech_native {
     #[cfg(feature = "table")]
     pub use crate::intrinsics::table_ops::__mech_native::*;
     #[cfg(feature = "pure_text")]
-    pub use crate::intrinsics::text_ops::{install_text_join, install_text_lines};
+    pub use crate::intrinsics::text_ops::{
+        install_number_format_radix, install_text_join, install_text_lines, install_text_replace,
+        install_text_split, install_text_split_once,
+    };
     #[cfg(feature = "matrix_vertcat")]
     pub use crate::intrinsics::vertcat::__mech_native::*;
 }

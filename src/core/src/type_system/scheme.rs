@@ -1093,6 +1093,19 @@ fn set_comprehension_schemes() -> Result<Vec<KindScheme>, SemanticModelError> {
     ])
 }
 
+fn reduction_all() -> Result<KindScheme, SemanticModelError> {
+    make(
+        1,
+        2,
+        vec![matrix(kind(0), dim(0), dim(1))],
+        vec![kind(0)],
+        vec![KindConstraint::Satisfies {
+            kind: kind(0),
+            predicate: BuiltinKindPredicate::Number,
+        }],
+    )
+}
+
 pub fn reduction_axis(column: bool) -> Result<KindScheme, SemanticModelError> {
     let output = if column {
         matrix(kind(0), dim(0), DimensionExpr::Constant(1))
@@ -1977,6 +1990,13 @@ pub fn maintained_source_schemes(
             BuiltinScalarKind::U64.kind_expr(),
         )?],
         "number/format" => number_format()?,
+        "number/format-radix" => vec![make(
+            0,
+            0,
+            vec![BuiltinScalarKind::U64.kind_expr(); 2],
+            vec![BuiltinScalarKind::String.kind_expr()],
+            Vec::new(),
+        )?],
         "sequence/length" => sequence_length()?,
         name @ ("sequence/with-capacity"
         | "sequence/reserve"
@@ -1985,7 +2005,19 @@ pub fn maintained_source_schemes(
         | "sequence/append-sublist"
         | "sequence/clear") => sequence_buffer(name)?,
         "sequence/sort-indices" => vec![sequence_value_indices()?, sequence_sort_indices()?],
-        "text/lines" => vec![text_lines()?],
+        "text/lines" | "text/split" => vec![text_lines()?],
+        "text/split-once" => {
+            let text = BuiltinScalarKind::String.kind_expr();
+            let pair = KindExpr::Tuple(vec![text.clone(), text.clone()].into_boxed_slice());
+            vec![exact_binary(text.clone(), text, KindExpr::Option(Box::new(pair)))?]
+        }
+        "text/replace" => vec![make(
+            0,
+            0,
+            vec![BuiltinScalarKind::String.kind_expr(); 3],
+            vec![BuiltinScalarKind::String.kind_expr()],
+            Vec::new(),
+        )?],
         "text/join" => vec![text_join()?],
         "map/new" => vec![new_map()?],
         "map/insert" => vec![insert_map()?],
@@ -1993,6 +2025,7 @@ pub fn maintained_source_schemes(
         "map/histogram" => vec![string_histogram()?],
         "map/keys" => vec![string_count_projection(true)?],
         "map/values" => vec![string_count_projection(false)?],
+        "stats/sum" => vec![reduction_all()?],
         "stats/sum/column" => vec![reduction_axis(true)?],
         "stats/sum/row" => vec![reduction_axis(false)?],
         "combinatorics/n-choose-k" => n_choose_k_schemes()?,

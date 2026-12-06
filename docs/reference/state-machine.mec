@@ -32,6 +32,7 @@ Notes:
   are often required.
 - A state arm can be a direct transition (`->`) or guarded branches.
 - Terminal states return with `=>`.
+- Sequence state payloads can change length on each transition.
 
 1. Traffic light
 -------------------------------------------------------------------------------

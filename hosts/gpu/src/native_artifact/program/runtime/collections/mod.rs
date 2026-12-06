@@ -796,12 +796,24 @@ impl State {
                     (Some(kind), data::Element::Scalar(actual, word)) if kind == actual => {
                         Some(word)
                     }
-                    (None, element @ (data::Element::Text(_) | data::Element::Index(_) | data::Element::OptionalU64(_))) => {
+                    (
+                        None,
+                        element @ (data::Element::Text(_)
+                            | data::Element::Index(_)
+                            | data::Element::U128(_)
+                            | data::Element::OptionalU64(_)
+                            | data::Element::Aggregate { .. }),
+                    ) => {
                         let ty = &plan.values()[output.get() as usize];
                         let valid = matches!(
                             (&element, ty.definition().body()),
                             (data::Element::Text(_), mech_core::SchemaBody::String)
                                 | (data::Element::Index(_), mech_core::SchemaBody::Index)
+                                | (data::Element::U128(_), mech_core::SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W128))
+                                | (data::Element::Aggregate { data: ValueData::Tuple(_), .. },
+                                    mech_core::SchemaBody::Tuple(_))
+                                | (data::Element::Aggregate { data: ValueData::Enum(_), .. },
+                                    mech_core::SchemaBody::Enum { .. })
                         );
                         let valid = valid || matches!((&element, ty.definition().body()),
                             (data::Element::OptionalU64(_), mech_core::SchemaBody::Option(inner))
@@ -822,9 +834,17 @@ impl State {
                         let data = match element {
                             data::Element::Text(text) => ValueDataDraft::String(text.to_owned()),
                             data::Element::Index(index) => ValueDataDraft::Index(index),
+                            data::Element::U128(value) => ValueDataDraft::U128(value),
                             data::Element::OptionalU64(n) => ValueDataDraft::Option(mech_core::snapshot::OptionDraft {
                                 present: n.is_some(), value: n.map(|n| Box::new(ValueDataDraft::U64(n))),
                             }),
+                            data::Element::Aggregate { data, .. } =>
+                                mech_core::snapshot::canonical_snapshot_data_draft_with_context(
+                                    ty.definition().body(),
+                                    data,
+                                    &SnapshotValidationContext::with_shared_schemas(&descriptor.metadata().schemas),
+                                )
+                                .map_err(Error::Snapshot)?,
                             _ => unreachable!("exact managed element variants selected above"),
                         };
                         let value = ValueDraft {
@@ -916,13 +936,17 @@ impl State {
                 } else {
                     None
                 };
-                let payload = match (ty.scalar_kind(), owned.as_ref().map(Value::data)) {
-                    (Some(NativeScalarKind::Bool | NativeScalarKind::U8), _) => 1,
-                    (Some(NativeScalarKind::U16), _) => 2,
-                    (Some(NativeScalarKind::U32), _) => 4,
-                    (Some(_), _) => 8,
-                    (None, Some(ValueData::Index(_))) => 8,
-                    (None, Some(ValueData::String(text))) => text.len() as u64,
+                let (payload, draft_nodes) = match (ty.scalar_kind(), owned.as_ref().map(Value::data)) {
+                    (Some(NativeScalarKind::Bool | NativeScalarKind::U8), _) => (1, 0),
+                    (Some(NativeScalarKind::U16), _) => (2, 0),
+                    (Some(NativeScalarKind::U32), _) => (4, 0),
+                    (Some(_), _) => (8, 0),
+                    (None, Some(ValueData::Index(_))) => (8, 1),
+                    (None, Some(ValueData::U128(_))) => (16, 0),
+                    (None, Some(ValueData::String(text))) => (text.len() as u64, 1),
+                    (None, Some(data @ (ValueData::Tuple(_) | ValueData::Enum(_)))) => {
+                        data::aggregate_footprint(ty.definition().body(), data)?
+                    }
                     _ => return Err(invalid("unsupported collected value kind")),
                 };
                 let alias_work = if owned.is_some() {
@@ -972,42 +996,45 @@ impl State {
                 let extra = backing
                     .checked_sub(builder.reservation.capacity_bytes())
                     .ok_or_else(|| invalid("collection capacity moved backwards"))?;
-                check(
-                    origin,
-                    Dimension::OutputElements,
-                    count as u64,
-                    ctx.limits().max_output_elements,
-                )?;
-                check(
-                    origin,
-                    Dimension::OutputBytes,
-                    builder.values.output_bytes(
-                        payload_bytes,
+                // Set candidates are temporary until duplicate keys have been removed.
+                if plan.collections()[*collection as usize].kind() != ComprehensionKind::Set {
+                    check(
+                        origin,
+                        Dimension::OutputElements,
                         count as u64,
-                        capacity,
-                        plan.values()
-                            [plan.collections()[*collection as usize].output().get() as usize]
-                            .definition()
-                            .dimension_parameters()
-                            .len(),
-                    )?,
-                    ctx.limits().max_output_bytes,
-                )?;
-                check(
-                    origin,
-                    Dimension::RetainedNodes,
-                    add(
-                        data::output_nodes(
+                        ctx.limits().max_output_elements,
+                    )?;
+                    check(
+                        origin,
+                        Dimension::OutputBytes,
+                        builder.values.output_bytes(
+                            payload_bytes,
+                            count as u64,
+                            capacity,
                             plan.values()
                                 [plan.collections()[*collection as usize].output().get() as usize]
                                 .definition()
-                                .body(),
-                            count as u64,
+                                .dimension_parameters()
+                                .len(),
                         )?,
-                        query_scalar_nodes,
-                    )?,
-                    ctx.limits().max_retained_nodes,
-                )?;
+                        ctx.limits().max_output_bytes,
+                    )?;
+                    check(
+                        origin,
+                        Dimension::RetainedNodes,
+                        add(
+                            data::output_nodes(
+                                plan.values()
+                                    [plan.collections()[*collection as usize].output().get() as usize]
+                                    .definition()
+                                    .body(),
+                                count as u64,
+                            )?,
+                            query_scalar_nodes,
+                        )?,
+                        ctx.limits().max_retained_nodes,
+                    )?;
+                }
                 check(
                     origin,
                     Dimension::TemporaryBytes,
@@ -1030,8 +1057,7 @@ impl State {
                 // The pending draft and replacement carrier coexist with the
                 // original builder until every fallible allocation succeeds.
                 let memory = ctx.library().memory_budget();
-                let pending_node =
-                    memory.reserve_nodes(u64::from(builder.values.packed_width().is_none()))?;
+                let pending_node = memory.reserve_nodes(draft_nodes)?;
                 let _replacement_node = memory.reserve_nodes(u64::from(growing))?;
                 let _growth = (growth_scratch != 0)
                     .then(|| memory.reserve_capacity(growth_scratch))
@@ -1124,6 +1150,9 @@ impl State {
     ) -> Result<(), Error> {
         let descriptor = ctx.descriptor();
         let definition = &descriptor.metadata().plan.collections()[id as usize];
+        if definition.kind() == ComprehensionKind::Set {
+            return self.finish_word_set(ctx, id);
+        }
         let output = &descriptor.metadata().plan.values()[definition.output().get() as usize];
         let block_extents = self.finish_block_order(ctx, id)?;
         let builder = self.builder(id)?;
@@ -1223,6 +1252,90 @@ impl State {
                 std::sync::Arc::clone(&descriptor.metadata().schemas),
             )?
             .into_memory_budget(&mut reservation)?;
+        ctx.arena_put(definition.output().get(), &value)?;
+        let builder = self.builders[id as usize].take().unwrap();
+        self.live_bytes = self
+            .live_bytes
+            .checked_sub(builder.reservation.capacity_bytes())
+            .ok_or_else(|| invalid("collection workspace accounting"))?;
+        self.current = definition.parent_collection();
+        Ok(())
+    }
+
+    fn finish_word_set(
+        &mut self,
+        ctx: &mut CollectionExecution<'_, '_, '_, '_>,
+        id: u32,
+    ) -> Result<(), Error> {
+        use mech_core::snapshot::{
+            CanonicalKeyValue, SnapshotValidationContext, build_u64_set_snapshot,
+        };
+
+        let metadata = ctx.descriptor().metadata();
+        let definition = &metadata.plan.collections()[id as usize];
+        let origin = definition.origin();
+        let output = &metadata.plan.values()[definition.output().get() as usize];
+        let mech_core::SchemaBody::Set { element, .. } = output.definition().body() else {
+            return Err(invalid("collected set schema differs"));
+        };
+        let data::CollectedValues::U64(words) = &self.builder(id)?.values else {
+            return Err(invalid("collected set requires unsigned words"));
+        };
+        let count = words.len();
+        let (comparison, _) = mech_core::conversion_sort_comparison_units(element, element, count, 0)
+            .ok_or_else(|| invalid("collected set comparison work overflow"))?;
+        let scratch_bytes = mul(count as u64, size_of::<u64>() as u64)?;
+        let keys = mul(count as u64, size_of::<CanonicalKeyValue>() as u64)?;
+        let capacity = add(add(scratch_bytes, mul(keys, 2)?)?, metadata.scalar_bytes)?;
+        let compute = add(mul(capacity, 16)?, 256)?;
+        check(
+            origin,
+            Dimension::TemporaryBytes,
+            add(self.live_bytes, capacity)?,
+            ctx.limits().max_temporary_bytes,
+        )?;
+        ctx.library()
+            .charge(0, comparison)
+            .map_err(|error| Error::Collection { origin, error })?;
+        self.account(ctx, id, add(scratch_bytes, keys)?, compute)?;
+
+        let mut reservation = ctx.library().memory_budget().reserve_capacity(capacity)?;
+        let data::CollectedValues::U64(words) = &self.builder(id)?.values else {
+            return Err(invalid("collected set requires unsigned words"));
+        };
+        let value = build_u64_set_snapshot(
+            output.schema(),
+            words,
+            &SnapshotValidationContext::with_shared_schemas(&metadata.schemas),
+        )
+        .map_err(Error::Snapshot)?
+            .ok_or_else(|| invalid("unsupported collected set shape"))?;
+        let ValueData::Set(set) = value.data() else {
+            return Err(invalid("collected set construction produced another kind"));
+        };
+        let footprint = value
+            .retained_footprint(&metadata.schemas)
+            .map_err(|_| invalid("collected set footprint overflow"))?;
+        check(
+            origin,
+            Dimension::OutputElements,
+            set.elements().len() as u64,
+            ctx.limits().max_output_elements,
+        )?;
+        check(
+            origin,
+            Dimension::OutputBytes,
+            footprint.retained_bytes,
+            ctx.limits().max_output_bytes,
+        )?;
+        check(
+            origin,
+            Dimension::RetainedNodes,
+            add(self.retained_nodes()?, footprint.node_count)?,
+            ctx.limits().max_retained_nodes,
+        )?;
+        let _publication_nodes = ctx.library().memory_budget().reserve_nodes(footprint.node_count)?;
+        let value = value.into_memory_budget(&mut reservation)?;
         ctx.arena_put(definition.output().get(), &value)?;
         let builder = self.builders[id as usize].take().unwrap();
         self.live_bytes = self

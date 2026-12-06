@@ -15,10 +15,12 @@ name(arg1<kind1>, arg2<kind2>, ...) => <return-kind>
   └ pattern-n => expression-n.
 ```
 
-A statement body names its outputs, starts with `:=`, and ends with `.`:
+A statement body names its outputs, starts with `:=`, and ends with `.`.
+Write a single named output directly after `=>`. Use parentheses for a list of named outputs.
+If the final statement is a bare match, its period also ends the function.
 
 ```mech:disabled
-double(x<u64>) => (output<u64>) :=
+double(x<u64>) => output<u64> :=
   output := x + x.
 ```
 
@@ -74,10 +76,12 @@ factorial(10u64)
 Recursive statement bodies can end in a conditional tail call:
 
 ```mech:ex 3.2.1
-triangular(n<u64>, total<u64>) => (result<u64>) :=
+triangular(n<u64>, total<u64>) => result<u64> :=
   more := n > 0u64
   left := (more? | true => n - 1u64 | false => 0u64)
-  result := (more? | true => triangular(left, total + n) | false => total).
+  result := more?
+    | true => triangular(left, total + n)
+    | false => total.
 
 triangular(10u64, 0u64)
 ```
@@ -127,7 +131,7 @@ uses the function's declared input and output kinds; a checked error prevents
 publication of a partial result.
 
 ```
-double(x<u64>) => (out<u64>) :=
+double(x<u64>) => out<u64> :=
   out := x + x.
 
 double([1u64 2u64; 3u64 4u64])

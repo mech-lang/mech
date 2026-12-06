@@ -58,7 +58,7 @@ pub struct ActivatedComprehensionNode {
     /// descendants of this lexical invocation. Reuse never crosses an entry.
     pub(crate) invariant_text_sources: Box<[ResidentReadLocation]>,
     #[cfg(feature = "pure_text")]
-    pub(crate) collection_reduction: Option<super::collection_reductions::Reduction>,
+    pub(crate) collection_reduction: Option<super::collection_reductions::SelectedReduction>,
     pub yield_value: ResidentReadLocation,
     pub yield_schema: SchemaId,
 }
@@ -944,9 +944,7 @@ pub(super) fn bind_inner(
                                 schema_reads: Box::new([]),
                                 invariant_text_sources: Box::new([]),
                                 #[cfg(feature = "pure_text")]
-                                collection_reduction: super::collection_reductions::select(
-                                    nested, catalog, artifact,
-                                ),
+                                collection_reduction: None,
                                 yield_value: ResidentReadLocation::Scratch(output.region),
                                 yield_schema: output.schema,
                             },
@@ -976,6 +974,14 @@ pub(super) fn bind_inner(
                         {
                             return Err(unsupported());
                         }
+                        #[cfg(feature = "pure_text")]
+                        let reduction = super::collection_reductions::select(
+                            nested,
+                            catalog,
+                            artifact,
+                            &nested_steps,
+                            steps,
+                        );
                         let ActivatedTurnStep::Comprehension(prepared) =
                             &mut steps[index.get() as usize]
                         else {
@@ -983,6 +989,10 @@ pub(super) fn bind_inner(
                         };
                         let prepared = std::sync::Arc::get_mut(prepared)
                             .expect("unpublished nested collection plan");
+                        #[cfg(feature = "pure_text")]
+                        {
+                            prepared.collection_reduction = reduction;
+                        }
                         prepared.steps = nested_steps;
                         prepared.locals = nested_locals;
                         prepared.schema_reads = nested_schema_reads;
@@ -1135,7 +1145,13 @@ pub(super) fn bind_inner(
                         0
                     } else if matches!(
                         name.as_str(),
-                        "matrix/horzcat" | "matrix/vertcat" | "access/scalar"
+                        "matrix/horzcat"
+                            | "matrix/vertcat"
+                            | "access/scalar"
+                            | "range/exclusive"
+                            | "range/inclusive"
+                            | "range/exclusive-increment"
+                            | "range/inclusive-increment"
                     ) && output.region.kind != ResidentValueKind::Snapshot
                         && input_layouts.iter().all(|port| {
                             matches!(
@@ -1146,7 +1162,13 @@ pub(super) fn bind_inner(
                             )
                         })
                     {
-                        elements.checked_mul(64).ok_or_else(unsupported)?
+                        // A dense range can have many more output cells than
+                        // input cells, while still carrying a fixed geometry.
+                        let output_elements = output.region.shape.len().ok_or_else(unsupported)?;
+                        elements
+                            .max(output_elements as u64)
+                            .checked_mul(64)
+                            .ok_or_else(unsupported)?
                     } else if name == "set/define"
                         && input_layouts.iter().all(|port| {
                             primitive(artifact.schemas().get(port.schema_id).unwrap().body())

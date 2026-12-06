@@ -48,9 +48,12 @@ pub enum NativeCollectionPrimitive {
     MapKeyAccess,
     SetContains,
     SetNotContains,
+    SetUnion,
+    SetDifference,
     StringEqual,
     StringNotEqual,
     StringConcat,
+    Sum,
     SumColumns,
     SumRows,
     #[cfg(feature = "sequence_sort")]
@@ -76,10 +79,24 @@ pub enum NativeCollectionPrimitive {
     UnsignedWordConversion,
     #[cfg(feature = "convert")]
     MatrixToSetConversion,
+    #[cfg(all(
+        feature = "convert",
+        feature = "pure_text",
+        feature = "native-artifact"
+    ))]
+    GraphemeSetConversion,
     #[cfg(feature = "pure_text")]
     TextLines,
     #[cfg(feature = "pure_text")]
+    TextSplit,
+    #[cfg(feature = "pure_text")]
+    TextReplace,
+    #[cfg(feature = "pure_text")]
+    NumberFormatRadix,
+    #[cfg(feature = "pure_text")]
     TextJoin,
+    #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
+    TextJoinLines,
     #[cfg(feature = "pure_text")]
     SequenceLength,
     #[cfg(feature = "pure_text")]
@@ -98,14 +115,23 @@ pub enum NativeCollectionPrimitive {
     StringMapValues,
     #[cfg(feature = "pure_text")]
     NumberParseU64,
-    #[cfg(feature = "convert")]
+    #[cfg(all(feature = "convert", feature = "native-artifact"))]
     OptionalU64Conversion,
     #[cfg(feature = "sequence_sort")]
     TableSortIndices,
-    #[cfg(feature = "sequence_sort")]
+    #[cfg(all(feature = "sequence_sort", feature = "native-artifact"))]
     SequenceValueSortIndices,
-    #[cfg(feature = "convert")]
+    #[cfg(all(feature = "convert", feature = "native-artifact"))]
     ScalarTextConversion,
+    #[cfg(feature = "pure_text")]
+    JoinedLength,
+    #[cfg(feature = "pure_text")]
+    JoinedFirstPosition,
+    #[cfg(all(feature = "convert", feature = "pure_text"))]
+    JoinedGraphemeSetConversion,
+    #[cfg(feature = "pure_text")]
+    TextSplitOnce,
+    SetSize,
 }
 
 // The complete catalog and the selected linked catalog install the same
@@ -243,6 +269,30 @@ pub mod linkage_factories {
         NativeCollectionPrimitive::MatrixToSetConversion
     );
     factory!(
+        SET_UNION,
+        &["set"],
+        "union",
+        ImplementationMemoryClass::CanonicalSortUnique,
+        super::super::set::bind_union,
+        NativeCollectionPrimitive::SetUnion
+    );
+    factory!(
+        SET_DIFFERENCE,
+        &["set"],
+        "difference",
+        ImplementationMemoryClass::CanonicalSortUnique,
+        super::super::set::bind_difference,
+        NativeCollectionPrimitive::SetDifference
+    );
+    factory!(
+        SET_SIZE,
+        &["set"],
+        "size",
+        NoAdditionalScratch,
+        super::super::set::bind_size,
+        NativeCollectionPrimitive::SetSize
+    );
+    factory!(
         SET_ELEMENT_OF,
         &["set"],
         "element-of",
@@ -281,6 +331,14 @@ pub mod linkage_factories {
         NoAdditionalScratch,
         super::super::text::bind_concat,
         NativeCollectionPrimitive::StringConcat
+    );
+    factory!(
+        STATS_SUM,
+        &["stats"],
+        "sum",
+        NoAdditionalScratch,
+        super::super::numeric::scalar_sum::bind,
+        NativeCollectionPrimitive::Sum
     );
     factory!(
         STATS_SUM_COLUMN,
@@ -324,12 +382,59 @@ pub mod linkage_factories {
     );
     #[cfg(feature = "pure_text")]
     factory!(
+        TEXT_SPLIT, &["text"], "split", NoAdditionalScratch,
+        super::super::text_ops::bind_split, NativeCollectionPrimitive::TextSplit
+    );
+    #[cfg(feature = "pure_text")]
+    factory!(
+        TEXT_SPLIT_ONCE, &["text"], "split-once", CanonicalFinalize,
+        super::super::text_ops::bind_split_once, NativeCollectionPrimitive::TextSplitOnce
+    );
+    #[cfg(feature = "pure_text")]
+    factory!(
+        TEXT_REPLACE, &["text"], "replace", CanonicalFinalize,
+        super::super::text_ops::bind_replace, NativeCollectionPrimitive::TextReplace
+    );
+    #[cfg(feature = "pure_text")]
+    factory!(
+        NUMBER_FORMAT_RADIX, &["number"], "format-radix", CanonicalFinalize,
+        super::super::text_ops::bind_format_radix, NativeCollectionPrimitive::NumberFormatRadix
+    );
+    #[cfg(feature = "pure_text")]
+    factory!(
         TEXT_JOIN,
         &["text"],
         "join",
         CanonicalFinalize,
         super::super::text_ops::bind_join,
         NativeCollectionPrimitive::TextJoin
+    );
+    #[cfg(feature = "pure_text")]
+    factory!(
+        JOINED_LENGTH,
+        &["text"],
+        "joined-length",
+        CanonicalFinalize,
+        super::super::pure_text::bind_joined_length,
+        NativeCollectionPrimitive::JoinedLength
+    );
+    #[cfg(feature = "pure_text")]
+    factory!(
+        JOINED_FIRST_POSITION,
+        &["text"],
+        "joined-first-position",
+        CanonicalFinalize,
+        super::super::pure_text::bind_joined_first_position,
+        NativeCollectionPrimitive::JoinedFirstPosition
+    );
+    #[cfg(all(feature = "convert", feature = "pure_text"))]
+    factory!(
+        @features JOINED_GRAPHEME_SET, &["pure_text", "convert"],
+        &["convert"],
+        "joined-graphemes",
+        ImplementationMemoryClass::CanonicalSortUnique,
+        super::super::set_conversion::bind_joined_graphemes,
+        NativeCollectionPrimitive::JoinedGraphemeSetConversion
     );
     #[cfg(feature = "pure_text")]
     factory!(
@@ -466,10 +571,16 @@ pub(super) fn register_conversion(builder: &mut FunctionCatalogBuilder) -> MResu
 
 #[cfg(feature = "convert")]
 pub(super) fn register_set_conversion(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    CONVERT_SET.install(builder)
+    CONVERT_SET.install(builder)?;
+    #[cfg(feature = "pure_text")]
+    JOINED_GRAPHEME_SET.install(builder)?;
+    Ok(())
 }
 
-pub(super) fn register_set_membership(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
+pub(super) fn register_set_operations(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
+    SET_UNION.install(builder)?;
+    SET_DIFFERENCE.install(builder)?;
+    SET_SIZE.install(builder)?;
     SET_ELEMENT_OF.install(builder)?;
     SET_NOT_ELEMENT_OF.install(builder)
 }
@@ -484,8 +595,8 @@ pub(super) fn register_string_concat(builder: &mut FunctionCatalogBuilder) -> MR
 }
 
 pub(super) fn register_sums(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    STATS_SUM_COLUMN.install(builder)?;
-    STATS_SUM_ROW.install(builder)
+    STATS_SUM.install(builder)?;
+    STATS_SUM_COLUMN.install(builder)?;    STATS_SUM_ROW.install(builder)
 }
 
 #[cfg(feature = "sequence_sort")]
@@ -520,13 +631,28 @@ pub(in crate::resident) fn make_entry(
     #[cfg(not(feature = "native-artifact"))]
     let _ = (primitive, linkage);
     #[cfg(all(feature = "pure_text", not(feature = "native-artifact")))]
-    let entry = if matches!(
+    let text_set = {
+        #[cfg(feature = "convert")]
+        {
+            matches!(primitive, NativeCollectionPrimitive::MatrixToSetConversion
+                | NativeCollectionPrimitive::JoinedGraphemeSetConversion)
+        }
+        #[cfg(not(feature = "convert"))]
+        { false }
+    };
+    #[cfg(all(feature = "pure_text", not(feature = "native-artifact")))]
+    let entry = if text_set || matches!(
         primitive,
         NativeCollectionPrimitive::StringEqual
             | NativeCollectionPrimitive::StringNotEqual
             | NativeCollectionPrimitive::RangeInclusive
             | NativeCollectionPrimitive::StringScalarAccess
+            | NativeCollectionPrimitive::SetContains
             | NativeCollectionPrimitive::SequenceLength
+            | NativeCollectionPrimitive::JoinedLength
+            | NativeCollectionPrimitive::JoinedFirstPosition
+            | NativeCollectionPrimitive::TextLines
+            | NativeCollectionPrimitive::TextJoin
             | NativeCollectionPrimitive::MatrixSubtract
     ) {
         entry.with_lowering_witness(Arc::new(FactoryWitness { primitive }))
@@ -543,7 +669,13 @@ pub(super) fn register_text(builder: &mut FunctionCatalogBuilder) -> MResult<()>
     // The compact lines constructor has no generic repacking workspace; its
     // leaf still admits the complete real container, payload and shape scratch.
     TEXT_LINES.install(builder)?;
-    TEXT_JOIN.install(builder)
+    TEXT_SPLIT.install(builder)?;
+    TEXT_SPLIT_ONCE.install(builder)?;
+    TEXT_REPLACE.install(builder)?;
+    NUMBER_FORMAT_RADIX.install(builder)?;
+    TEXT_JOIN.install(builder)?;
+    JOINED_LENGTH.install(builder)?;
+    JOINED_FIRST_POSITION.install(builder)
 }
 
 #[cfg(feature = "pure_text")]

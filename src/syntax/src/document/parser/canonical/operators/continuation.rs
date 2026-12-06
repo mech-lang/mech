@@ -50,6 +50,7 @@ pub(crate) struct Continuation {
     initial: Option<RuleId>,
     storage: FrameStorage,
     active: bool,
+    before_kind_closer: bool,
     result: Attempt,
     matched: bool,
     pub work: u64,
@@ -61,10 +62,15 @@ impl Continuation {
             initial: Some(rule),
             storage: FrameStorage::default(),
             active: false,
+            before_kind_closer: false,
             result: Attempt::NoMatch,
             matched: false,
             work: 0,
         }
+    }
+    pub(crate) fn before_kind_closer(mut self) -> Self {
+        self.before_kind_closer = true;
+        self
     }
     fn literal(&mut self, scan: LiteralScan<'static>) {
         if let Some(slot) = &mut self.storage.scanner {
@@ -209,26 +215,38 @@ impl Continuation {
                         self.push(Frame::Guard(leaf));
                     }
                 }
-                Frame::Guard(leaf) => match leaf.guard {
-                    OperatorGuard::None => {
-                        self.matched = true;
-                        self.push(Frame::GuardAllowed(leaf));
-                    }
-                    guard => {
-                        self.push(Frame::GuardResult(leaf, parser.checkpoint()));
-                        match guard {
-                            OperatorGuard::NotCommentSigil => self.push(Frame::Comment(
-                                statements::Continuation::new(rules::COMMENT_SIGIL),
-                            )),
-                            OperatorGuard::NotMatrixMultiply => {
-                                self.call_bool(rules::MATRIX_MULTIPLY)
-                            }
-                            OperatorGuard::NotXor => self.call_bool(rules::XOR),
-                            OperatorGuard::NotGeneratorArrow => self.base(rules::GENERATOR_ARROW),
-                            OperatorGuard::None => unreachable!("unguarded leaf handled above"),
+                Frame::Guard(leaf) => {
+                    if self.before_kind_closer {
+                        if !final_input && parser.is_eof() {
+                            self.push(Frame::Guard(leaf));
+                            return Progress::NeedInput;
+                        }
+                        if parser.cursor().byte() == Some(b'>') {
+                            self.matched = false;
+                            continue;
                         }
                     }
-                },
+                    match leaf.guard {
+                        OperatorGuard::None => {
+                            self.matched = true;
+                            self.push(Frame::GuardAllowed(leaf));
+                        }
+                        guard => {
+                            self.push(Frame::GuardResult(leaf, parser.checkpoint()));
+                            match guard {
+                                OperatorGuard::NotCommentSigil => self.push(Frame::Comment(
+                                    statements::Continuation::new(rules::COMMENT_SIGIL),
+                                )),
+                                OperatorGuard::NotMatrixMultiply => {
+                                    self.call_bool(rules::MATRIX_MULTIPLY)
+                                }
+                                OperatorGuard::NotXor => self.call_bool(rules::XOR),
+                                OperatorGuard::NotGeneratorArrow => self.base(rules::GENERATOR_ARROW),
+                                OperatorGuard::None => unreachable!("unguarded leaf handled above"),
+                            }
+                        }
+                    }
+                }
                 Frame::GuardResult(leaf, checkpoint) => {
                     parser.rewind(checkpoint);
                     self.matched = !self.matched;

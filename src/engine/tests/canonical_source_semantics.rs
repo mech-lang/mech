@@ -110,6 +110,15 @@ fn execute_document<'a>(
     source: &str,
     turns: impl IntoIterator<Item = (Vec<ResidentValueRef<'a>>, ValueDataDraft)>,
 ) {
+    execute_document_with_output_parameters(source, turns, None);
+}
+
+#[cfg(feature = "resident-artifact")]
+fn execute_document_with_output_parameters<'a>(
+    source: &str,
+    turns: impl IntoIterator<Item = (Vec<ResidentValueRef<'a>>, ValueDataDraft)>,
+    expected_parameters: Option<&[u64]>,
+) {
     let compiled = CanonicalSourceFrontend
         .compile_document_with_nominal_origin(&document(source), &nominal_origin())
         .unwrap_or_else(|error| panic!("canonical document did not compile: {error:?}"));
@@ -148,10 +157,141 @@ fn execute_document<'a>(
             instance.turn(&captured).unwrap();
             let output = instance.copied_output(0).unwrap();
             assert_eq!(output.schema_key(), instance.plan.outputs[0].schema_key);
-            assert_eq!(output.shape(), &instance.plan.outputs[0].shape);
+            let parameters = expected_parameters
+                .unwrap_or_else(|| instance.plan.outputs[0].shape.parameter_values());
+            assert_eq!(output.shape().parameter_values(), parameters, "{source}");
             assert_eq!(output.canonical_data_draft().unwrap(), expected);
         }
     }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn sequence_annotations_collect_runtime_sized_set_algebra_results() {
+    for (operator, right, expected) in [
+        ("∖", "[2u64 4u64]", vec![1, 3]),
+        ("∖", "[1u64 2u64 3u64]", vec![]),
+        ("∪", "[2u64 4u64]", vec![1, 2, 3, 4]),
+        ("∩", "[2u64 4u64]", vec![2]),
+    ] {
+        let source = format!(
+            "left<{{u64}}> := [3u64 1u64 2u64 1u64]\nright<{{u64}}> := {right}\n\
+             result<[u64]> := left {operator} right\nresult\n"
+        );
+        let expected_parameters = [expected.len() as u64];
+        let expected = ValueDataDraft::Matrix(
+            expected.into_iter().map(ValueDataDraft::U64).collect(),
+        );
+        execute_document_with_output_parameters(
+            &source,
+            [(Vec::new(), expected)],
+            Some(&expected_parameters),
+        );
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn unsigned_matrix_operators_contextualize_bare_integers() {
+    for expression in ["6 * xs", "xs * 6"] {
+        let source = format!("xs := [1u64 2u64]\n{expression}\n");
+        execute_document(
+            &source,
+            [(
+                Vec::new(),
+                ValueDataDraft::Matrix(Box::new([
+                    ValueDataDraft::U64(6),
+                    ValueDataDraft::U64(12),
+                ])),
+            )],
+        );
+    }
+    execute_document(
+        "xs := [0u64 1u64]\nxs == 0\n",
+        [(
+            Vec::new(),
+            ValueDataDraft::Matrix(Box::new([
+                ValueDataDraft::Bool(true),
+                ValueDataDraft::Bool(false),
+            ])),
+        )],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn logical_selection_uses_population_as_its_extent() {
+    for (mask, expected) in [
+        ("[true; false; true]", vec![1, 3]),
+        ("[false; false; false]", vec![]),
+        ("xs > 1u64", vec![2, 3]),
+    ] {
+        let source = format!(
+            "n := 2u64 + 1u64\nxs := 1u64..=n\nxs[{mask}]\n"
+        );
+        let expected_parameters = [expected.len() as u64];
+        let expected = ValueDataDraft::Matrix(
+            expected.into_iter().map(ValueDataDraft::U64).collect(),
+        );
+        execute_document_with_output_parameters(
+            &source,
+            [(Vec::new(), expected)],
+            Some(&expected_parameters),
+        );
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn comprehensions_can_generate_directly_from_floating_point_ranges() {
+    for (range, expected) in [
+        ("1..3", vec![1.0, 2.0]),
+        ("1..=3", vec![1.0, 2.0, 3.0]),
+        ("1.0..0.5..2.0", vec![1.0, 1.5]),
+        ("1.0..0.5..=2.0", vec![1.0, 1.5, 2.0]),
+    ] {
+        let source = format!("[i | i <- {range}]\n");
+        let expected = ValueDataDraft::Matrix(
+            expected
+                .into_iter()
+                .map(mech_core::snapshot::F64Bits::from_f64)
+                .map(ValueDataDraft::F64)
+                .collect(),
+        );
+        execute_document(&source, [(Vec::new(), expected)]);
+    }
+    execute_document(
+        "([i | i <- 1..=3])[1]\n",
+        [(Vec::new(), ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_f64(1.0)))],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn unsigned_set_comprehensions_deduplicate_exact_keys() {
+    let values = "[9007199254740993u64 2u64 9007199254740992u64 2u64 0u64]";
+    let elements = [2, 9_007_199_254_740_992, 9_007_199_254_740_993];
+    execute_document(
+        &format!("{{id | id <- {values}, id > 0u64}}\n"),
+        [(
+            Vec::new(),
+            ValueDataDraft::Set(elements.into_iter().map(ValueDataDraft::U64).collect()),
+        )],
+    );
+    execute_document(
+        "{id | id <- [1u64 3u64], id == 2u64}\n",
+        [(Vec::new(), ValueDataDraft::Set(Box::new([])))],
+    );
+    execute_document(
+        &format!(
+            "collect(xs<[u64]>) => output<{{u64}}> :=\n  \
+             output := {{id | id <- xs, id > 0u64}}.\ncollect({values})\n"
+        ),
+        [(
+            Vec::new(),
+            ValueDataDraft::Set(elements.into_iter().map(ValueDataDraft::U64).collect()),
+        )],
+    );
 }
 
 #[test]
@@ -884,6 +1024,80 @@ fn declared_annotations_in_comprehension_binding_prepasses_use_the_document_envi
         .unwrap()
         .compile_artifact()
         .unwrap();
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn forward_comprehension_clauses_bind_and_guard_before_lookup() {
+    execute_document(
+        r###"
+rows := ["##" "#"]
+height := 2u64
+widths := [2u64 1u64]
+cells := [x |
+  row := rows[y]
+  width := widths[y]
+  x <- 1..=(width + 1)
+  y <- 1..=(height + 1)
+  y <= height
+  x <= width
+  row[x] == "#"
+]
+cells[1] + cells[2] + cells[3]
+"###,
+        [(Vec::new(), ValueDataDraft::U64(4))],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn comprehension_forward_bindings_keep_an_existing_outer_value_visible() {
+    execute_document(
+        "x := 7u64\nvalues := [1u64 2u64]\nresult := [capture | capture := x, x <- values]\nresult[1] + result[2]\n",
+        [(Vec::new(), ValueDataDraft::U64(14))],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn nested_forward_bindings_do_not_create_enclosing_dependencies() {
+    execute_document(
+        "counts := [2u64 1u64]\n\
+         out := [limit | word <- [letter | letter <- 1..=limit, limit <- counts], limit := word + 1]\n\
+         out[1] + out[2] + out[3]\n",
+        [(Vec::new(), ValueDataDraft::U64(7))],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn nested_forward_bindings_keep_an_enclosing_capture_visible() {
+    execute_document(
+        "counts := [2u64 1u64]\n\
+         out := [word | limit := max, word <- [letter | letter <- 1..=limit, limit <- counts], max <- [3u64]]\n\
+         out[5] + out[6]\n",
+        [(Vec::new(), ValueDataDraft::U64(6))],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn nested_generator_source_can_capture_an_enclosing_name_it_binds() {
+    execute_document(
+        "counts := [2u64 1u64]\n\
+         out := [word | word <- [x | x <- x], x := counts]\n\
+         out[1] + out[2]\n",
+        [(Vec::new(), ValueDataDraft::U64(3))],
+    );
+}
+
+#[test]
+fn comprehension_reports_a_forward_dependency_cycle() {
+    let error = CanonicalSourceFrontend
+        .compile_document(&document("result := [x | x <- y, y <- x]\nresult\n"))
+        .err()
+        .expect("a cycle cannot produce the first generator source");
+    assert_eq!(error.code, "source-semantics/cyclic-comprehension-qualifiers");
 }
 
 #[test]
@@ -4078,6 +4292,66 @@ fn declared_fsm_guards_and_multi_value_states_use_one_control_owner() {
 
 #[cfg(feature = "resident-artifact")]
 #[test]
+fn declared_fsm_carries_sequences_whose_lengths_change() {
+    let source = r#"#Grow(steps<u64>, last<u64>) => <u64>
+  | :Grow(values<[u64]>, remaining<u64>)
+  | :Read(values<[u64]>).
+#Grow(steps, last) -> :Grow([0u64], steps)
+  :Grow(values, remaining)
+    | remaining > 0u64 -> :Grow([value + i | value <- values, i <- 1u64..=2u64], remaining - 1u64)
+    | remaining == 0u64 -> :Read(values)
+  :Read(values) => values[last].
+#Grow(steps<u64>, last<u64>)
+"#;
+    let compiled = CanonicalSourceFrontend
+        .compile_document_with_nominal_origin(
+            &document(&source.replace("#Grow(steps<u64>, last<u64>)\n", "#Grow(3u64, 8u64)\n")),
+            &nominal_origin(),
+        )
+        .unwrap();
+    let artifact = compiled.compile_artifact().unwrap();
+    assert!(artifact.schemas().entries().any(|entry| {
+        matches!(entry.schema().body(), SchemaBody::Enum { variants, .. }
+            if variants.iter().any(|variant| {
+                variant.name == "Grow"
+                    && matches!(variant.payload.as_ref(), Some(SchemaBody::Tuple(fields))
+                        if matches!(fields.first(), Some(SchemaBody::Matrix { element, .. })
+                            if element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)))
+            }))
+    }), "the state must retain the declared sequence kind");
+    for (steps, last, expected) in [(0, 1, 0), (1, 2, 2), (3, 8, 6)] {
+        execute_document(
+            &source.replace(
+                "#Grow(steps<u64>, last<u64>)\n",
+                &format!("#Grow({steps}u64, {last}u64)\n"),
+            ),
+            [(vec![], ValueDataDraft::U64(expected))],
+        );
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn string_literal_matches_a_tuple_component_by_contents() {
+    let source = r#"selected := (command<string>, 1u64)?
+  | ("oct", *) => 1u64
+  | * => 0u64.
+selected
+"#;
+    let exact = ["oct".to_owned()];
+    let different = ["octal".to_owned()];
+    execute_document(
+        source,
+        [
+            (vec![ResidentValueRef::String(&exact)], ValueDataDraft::U64(1)),
+            (vec![ResidentValueRef::String(&different)], ValueDataDraft::U64(0)),
+            (vec![ResidentValueRef::String(&exact)], ValueDataDraft::U64(1)),
+        ],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
 fn declared_fsm_lowers_structured_state_and_output_values_recursively() {
     let source = "#Pair(left<u64>, right<u64>) => <(u64,u64)>\n  | :Start(left<u64>, right<u64>)\n  | :Later(pair<(u64,u64)>).\n#Pair(left, right) -> :Start(left, right)\n  :Start(left, right) -> :Later((left, right))\n  :Later((left, right)) => (left, right).\n#Pair(20u64, 22u64)\n";
     execute_document(
@@ -6164,6 +6438,117 @@ fn fixed_integer_intervals_keep_identity_and_check_boundaries() {
 
 #[cfg(feature = "resident-artifact")]
 #[test]
+fn turn_shaped_enum_rows_can_be_captured_by_a_match() {
+    let source = "\
+<entry> := :mark<u64> | :skip
+entry-for(i<u64>) => event<entry> :=
+  event := (i > 1)? | true => :mark(i) | false => :skip.
+marked(event<entry>) => yes<bool> :=
+  yes := event? | :mark(value) => value > 1 | :skip => false.
+n<u64> := input<f64>
+entries := [entry-for(i) | i <- 1..=n]
+answer := (n >= 2)?
+  | true => marked(entries[2])
+  | false => false.
+answer
+";
+    execute_document(
+        source,
+        [
+            (vec![ResidentValueRef::F64(&[1.0])], ValueDataDraft::Bool(false)),
+            (vec![ResidentValueRef::F64(&[3.0])], ValueDataDraft::Bool(true)),
+        ],
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn fixed_integer_interval_membership_checks_live_endpoints() {
+    fn check(
+        source: &str,
+        cases: impl IntoIterator<Item = (ValueDataDraft, bool)>,
+        invert: bool,
+    ) {
+        let artifact = CanonicalSourceFrontend
+            .compile_document_with_nominal_origin(&document(source), &nominal_origin())
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let context = mech_core::snapshot::SnapshotValidationContext::new(artifact.schemas());
+        let turns: Vec<_> = cases
+            .into_iter()
+            .map(|(data, member)| {
+                let input = mech_core::ValueDraft {
+                    schema: artifact.inputs()[0].schema,
+                    shape_values: Box::new([]),
+                    data,
+                }
+                .finalize(&context)
+                .unwrap();
+                ([Some(input)], member)
+            })
+            .collect();
+        execute_document(
+            source,
+            turns.iter().map(|(input, member)| {
+                (
+                    vec![ResidentValueRef::Snapshot(input)],
+                    ValueDataDraft::Bool(*member != invert),
+                )
+            }),
+        );
+    }
+
+    for (operator, invert) in [("∈", false), ("∉", true)] {
+        check(
+            &format!("⟨display⟩ := ⟨u64:0..=9999⟩\nvalue<u64> {operator} ⟨display⟩\n"),
+            [(0, true), (9999, true), (10000, false), (u64::MAX, false), (1, true)]
+                .into_iter()
+                .map(|(value, member)| (ValueDataDraft::U64(value), member)),
+            invert,
+        );
+        check(
+            &format!("value<i64> {operator} ⟨i64:-2..2⟩\n"),
+            [(-3, false), (-2, true), (1, true), (2, false)]
+                .into_iter()
+                .map(|(value, member)| (ValueDataDraft::I64(value), member)),
+            invert,
+        );
+        check(
+            &format!(
+                "value<u128> {operator} ⟨u128:18446744073709551616..=18446744073709551617⟩\n"
+            ),
+            [(1u128 << 64) - 1, 1u128 << 64, (1u128 << 64) + 1, (1u128 << 64) + 2]
+                .into_iter()
+                .map(ValueDataDraft::U128)
+                .zip([false, true, true, false]),
+            invert,
+        );
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn fixed_integer_interval_membership_checks_constant_and_kind_identity() {
+    for (source, expected) in [
+        ("9999 ∈ ⟨u64:0..=9999⟩\n", true),
+        ("10_000 ∉ ⟨u64:0..=9999⟩\n", true),
+        ("-3 ∈ ⟨i64:-2..2⟩\n", false),
+        ("-2 ∈ ⟨i64:-2..2⟩\n", true),
+        ("1u8 ∈ ⟨u64:0..=9999⟩\n", false),
+        ("1⟨u8:1..=9⟩ ∈ ⟨u8:1..=9⟩\n", true),
+        (
+            "interval := ⟨u128:18446744073709551616..=18446744073709551616⟩\n\
+             18446744073709551616 ∈ interval\n",
+            true,
+        ),
+    ] {
+        execute_document(source, [(Vec::new(), ValueDataDraft::Bool(expected))]);
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
 fn fixed_integer_interval_ordering_binds_and_executes_exact_kinds() {
     fn assert_bool_matrix_schema(source: &str, rows: u64, columns: u64) {
         let compiled = CanonicalSourceFrontend
@@ -6699,6 +7084,78 @@ fn reviewed_source_kind_edges_match_operation_and_literal_contracts() {
         converted.constants().get(id).unwrap().data(),
         ValueData::I16(1)
     ));
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn bare_ranges_use_unsigned_filter_context() {
+    for filter in ["k <= limit", "limit >= k"] {
+        execute_document_with_output_parameters(
+            &format!("limit := 3u64\n[k | k <- 1..=32, {filter}]\n"),
+            [(
+                Vec::new(),
+                ValueDataDraft::Matrix(
+                    [1, 2, 3].into_iter().map(ValueDataDraft::U64).collect(),
+                ),
+            )],
+            Some(&[3]),
+        );
+    }
+
+    let source = "[k | k <- 1..=3, k > 1]";
+    let compiled = CanonicalSourceFrontend
+        .compile_expression(&expression(source))
+        .unwrap();
+    let body = compiled.schemas().get(compiled.program().outputs[0].schema).unwrap().body();
+    assert!(matches!(body, SchemaBody::Matrix { element, .. }
+        if matches!(element.as_ref(), SchemaBody::FloatingPoint(_))));
+    assert_eq!(
+        CanonicalSourceFrontend
+            .compile_document(&document("limit := 3u64\n[k | k <- 1..=4.5, k <= limit]\n"))
+            .err()
+            .expect("the fractional range does not fit the unsigned constraint")
+            .code,
+        "source-semantics/incompatible-comparison-kinds"
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn bare_match_results_use_unsigned_peer_in_either_arm_order() {
+    for arms in [
+        "| true => 18446744073709551615 | false => 0u64",
+        "| false => 0u64 | true => 18446744073709551615",
+    ] {
+        execute_document(
+            &format!("flag<bool> ? {arms}\n"),
+            [
+                (vec![ResidentValueRef::Bool(&[1])], ValueDataDraft::U64(u64::MAX)),
+                (vec![ResidentValueRef::Bool(&[0])], ValueDataDraft::U64(0)),
+            ],
+        );
+    }
+    assert_eq!(
+        CanonicalSourceFrontend
+            .compile_expression(&expression("flag<bool> ? | true => 0.0 | false => 0u64"))
+            .err()
+            .expect("a floating-point spelling does not take the integer kind")
+            .code,
+        "source-semantics/incompatible-match-result-kind"
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn set_comprehension_accepts_selected_scalars_with_unused_source_axes() {
+    execute_document(
+        "values := [i | i <- 1..=4u64, i < 4]\n{values[i] | i <- 1..=3u64}\n",
+        [(
+            Vec::new(),
+            ValueDataDraft::Set(
+                [1, 2, 3].into_iter().map(ValueDataDraft::U64).collect(),
+            ),
+        )],
+    );
 }
 
 #[test]

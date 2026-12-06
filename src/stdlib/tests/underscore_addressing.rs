@@ -88,10 +88,22 @@ fn ordinary_catalog_projections_share_explicit_call_nodes_and_execution() {
             "map/values(counts)",
         ),
         (
-            "+> sequence\ntext := \"αβ\"\n",
+            "text := \"αβ\"\n",
             "text_length",
             "sequence/length(text)",
         ),
+        (
+            "values := [40u64 9u64 2u64]\n",
+            "values_sort-indices(:desc)",
+            "sequence/sort-indices(values, :desc)",
+        ),
+        (
+            "counts := [2u64 9u64 7u64]\nids := [8u64 3u64 1u64]\n\
+inventory := | count<u64> id<u64> | counts ids |\n",
+            "inventory_sort-indices([(.count, :desc), (.id, :asc)])",
+            "table/sort-indices(inventory, [(.count, :desc), (.id, :asc)])",
+        ),
+        #[cfg(feature = "set_size")]
         (
             "values := {1u64, 2u64}\n",
             "values_size",
@@ -113,6 +125,17 @@ fn ordinary_catalog_projections_share_explicit_call_nodes_and_execution() {
 }
 
 #[test]
+fn sequence_length_constrains_a_bare_range_in_a_filter() {
+    let (_, values) = execute(
+        "known := [7u64 9u64]\n\
+         probes := [known[k] | k <- 1..=32, k <= known_length]\n\
+         probes[1] + probes[2]\n",
+        mech_stdlib::source_catalog(),
+    );
+    assert!(values.iter().all(|value| matches!(value.data(), ValueData::U64(16))));
+}
+
+#[test]
 fn addressed_results_support_existing_selection_and_function_locals() {
     let catalog = mech_stdlib::source_catalog();
     for source in [
@@ -128,28 +151,22 @@ fn addressed_results_support_existing_selection_and_function_locals() {
 }
 
 #[test]
-fn exact_underscore_names_and_unknown_suffixes_remain_ordinary_names() {
+fn receiver_members_reserve_underscore_while_hyphenated_bindings_work() {
     let catalog = mech_stdlib::source_catalog();
-    for source in [
-        "+> map\ncounts := {\"a\": 1u64}\ncounts_keys := 7u64\ncounts_keys\n",
-        "counts_keys(x<u64>) => (out<u64>) := out := x.\ncounts_keys(7u64)\n",
-        "user_data := 7u64\nuser_data\n",
-        "+> map\ncounts := {\"a\": 1u64}\n~counts_keys := 7u64\ncounts_keys\n",
-    ] {
-        let (artifact, values) = execute(source, catalog.clone());
-        assert!(!operations(&artifact).contains(&"map/keys".to_owned()));
-        for value in values {
-            assert!(matches!(value.data(), ValueData::U64(7)));
-        }
-    }
-    for source in [
-        "+> map\ncounts := {\"a\": 1u64}\ncounts_keys<u64>\n",
-        "unknown_suffix<u64>\n",
-    ] {
-        let (artifact, _) = compile(source, catalog.clone()).unwrap();
-        assert_eq!(artifact.inputs().len(), 1);
-        assert!(!operations(&artifact).contains(&"map/keys".to_owned()));
-    }
+    let (artifact, values) = execute(
+        "+> map\ncounts := {\"a\": 1u64}\ncounts-keys := 7u64\ncounts-keys\n",
+        catalog.clone(),
+    );
+    assert!(!operations(&artifact).contains(&"map/keys".to_owned()));
+    assert!(values.iter().all(|value| matches!(value.data(), ValueData::U64(7))));
+
+    let (artifact, values) = execute(
+        "+> map\ncounts := {\"a\": 1}\ncounts_values_length\n",
+        catalog,
+    );
+    assert!(operations(&artifact).contains(&"map/values".to_owned()));
+    assert!(operations(&artifact).contains(&"sequence/length".to_owned()));
+    assert!(values.iter().all(|value| matches!(value.data(), ValueData::U64(1))));
 }
 
 struct SourceOnlyProbe;
@@ -236,37 +253,8 @@ fn generic_catalog_items_use_types_and_report_ambiguity() {
     )
     .unwrap_err();
     assert_eq!(error.code, "source-semantics/ambiguous-underscore-address");
-    assert!(error.message.contains("measure/tokens(text)"));
-    assert!(error.message.contains("metrics/tokens(text)"));
-
-    let (artifact, values) = execute(
-        "+> measure\n+> metrics\ntext := \"abc\"\ntext_tokens := 9u64\ntext_tokens\n",
-        ambiguous,
-    );
-    assert!(
-        !operations(&artifact)
-            .iter()
-            .any(|name| name.ends_with("/tokens"))
-    );
-    for value in values {
-        assert!(matches!(value.data(), ValueData::U64(9)));
-    }
-}
-
-#[test]
-fn every_known_base_split_is_considered_instead_of_guessing_the_longest() {
-    let catalog = custom_catalog(&[
-        ("measure/tokens", "sequence/length"),
-        ("metrics/word_tokens", "sequence/length"),
-    ]);
-    let error = compile(
-        "+> measure\n+> metrics\ntext := \"a\"\ntext_word := \"bb\"\ntext_word_tokens\n",
-        catalog,
-    )
-    .unwrap_err();
-    assert_eq!(error.code, "source-semantics/ambiguous-underscore-address");
-    assert!(error.message.contains("measure/tokens(text_word)"));
-    assert!(error.message.contains("metrics/word_tokens(text)"));
+    assert!(error.message.contains("measure/tokens"));
+    assert!(error.message.contains("metrics/tokens"));
 }
 
 #[test]
@@ -653,6 +641,7 @@ fn receiver_member_scope_excludes_exact_callable_shadows_not_other_aliases() {
     }
 }
 
+#[cfg(feature = "set_size")]
 #[test]
 fn underscore_projection_respects_ordinary_exact_document_function_precedence() {
     let catalog = mech_stdlib::source_catalog();
@@ -853,7 +842,7 @@ fn sequence_length_suffix_uses_the_canonical_call_without_an_import() {
         }));
     }
     let (artifact, values) = execute(
-        "values := [1u64 2u64]\nvalues_length := 99u64\nvalues_length\n",
+        "values := [1u64 2u64]\nvalues-length := 99u64\nvalues-length\n",
         catalog,
     );
     assert!(!operations(&artifact).contains(&"sequence/length".to_owned()));
@@ -862,4 +851,29 @@ fn sequence_length_suffix_uses_the_canonical_call_without_an_import() {
             .iter()
             .all(|value| matches!(value.data(), ValueData::U64(99)))
     );
+}
+
+#[test]
+fn decimal_map_values_and_unsigned_length_context_work_without_suffixes() {
+    let source = r#"+> text/*
+offsets := {"r": 0, "o": 1, "y": 2, "g": 3, "b": 4, "v": 5}
+program := "r" + join(lines("obbvb"), "")
+waypoints := [offsets{color} | color <- program]
+n := waypoints_length
+wrap-count := [i | i <- 1..=n, i > 1, waypoints[i] <= waypoints[i - 1]]_length
+distance := 6 * wrap-count + waypoints[-1]
+distance
+"#;
+    let catalog = mech_stdlib::source_catalog();
+    let (_, values) = execute(source, catalog.clone());
+    assert!(values.iter().all(|value| matches!(value.data(), ValueData::U64(16))));
+
+    let error = compile(
+        "n := [1u64 2u64]_length\n1.0..=n\n",
+        catalog.clone(),
+    ).unwrap_err();
+    assert_eq!(error.code, "source-semantics/numeric-promotion-failed");
+
+    let (_, values) = execute("1\n", catalog);
+    assert!(values.iter().all(|value| matches!(value.data(), ValueData::F64(_))));
 }

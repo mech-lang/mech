@@ -85,7 +85,7 @@ impl Layout {
         fixed_keys: &super::fixed_key_loops::Layout,
     ) -> Result<Self, &'static str> {
         let plan = facts.plan();
-        let discovery = super::numeric_tree::Discovery::new(plan)?;
+        let discovery = super::numeric_tree::Discovery::new(facts)?;
         let mut layout = Self {
             sites: vec![None; plan.blocks().len()],
             initializers: vec![None; plan.blocks().len()],

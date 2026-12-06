@@ -14,6 +14,7 @@ impl Invocation<'_, '_, '_> {
             LibraryCallRoute::StringComparison => {
                 Ok(self.string_comparison(site, words)?.map(Some))
             }
+            LibraryCallRoute::JoinedTextWord => Ok(self.joined_text_word(site, words)?.map(Some)),
             LibraryCallRoute::NumericComposite => {
                 Ok(self.numeric_composite_call(site, words)?.then_some(None))
             }

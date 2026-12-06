@@ -42,10 +42,10 @@ impl Invocation<'_, '_, '_> {
         let source = self
             .state
             .arena
-            .copy_current(operands[0].get(), &mut self.state.control.work)?;
+            .borrow_current(operands[0].get(), &mut self.state.control.work)?;
         let word = call
             .scalar_matrix_element(
-                &source,
+                source,
                 &words[1..],
                 self.limits,
                 &self.state.library,
@@ -95,15 +95,15 @@ impl Invocation<'_, '_, '_> {
         let source = self
             .state
             .arena
-            .copy_current(operands[0].get(), &mut self.state.control.work)?;
+            .borrow_current(operands[0].get(), &mut self.state.control.work)?;
         let selector = self
             .state
             .arena
-            .copy_current(operands[1].get(), &mut self.state.control.work)?;
+            .borrow_current(operands[1].get(), &mut self.state.control.work)?;
         let word = call
             .record_scalar_field(
-                &source,
-                &selector,
+                source,
+                selector,
                 self.limits,
                 &self.state.library,
                 coexistence,
@@ -170,9 +170,9 @@ impl Invocation<'_, '_, '_> {
         let source = self
             .state
             .arena
-            .copy_current(operands[0].get(), &mut self.state.control.work)?;
+            .borrow_current(operands[0].get(), &mut self.state.control.work)?;
         let word = call
-            .matrix_length(&source, self.limits, &self.state.library, coexistence)
+            .matrix_length(source, self.limits, &self.state.library, coexistence)
             .map_err(|error| Error::Library {
                 origin: descriptor.metadata().plan.blocks()[site].origin(),
                 error,
@@ -221,10 +221,10 @@ impl Invocation<'_, '_, '_> {
         let source = self
             .state
             .arena
-            .copy_current(operands[0].get(), &mut self.state.control.work)?;
+            .borrow_current(operands[0].get(), &mut self.state.control.work)?;
         let word = call
             .unsigned_matrix_element(
-                &source,
+                source,
                 words[1],
                 self.limits,
                 &self.state.library,

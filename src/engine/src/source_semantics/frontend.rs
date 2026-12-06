@@ -39,6 +39,9 @@ mod lexical_invariants;
 mod comprehension;
 use comprehension::{PendingComprehension, resolve_comprehension};
 
+#[path = "comprehension_order.rs"]
+mod comprehension_order;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -54,6 +57,10 @@ mod output_projection;
 
 #[path = "underscore_addressing.rs"]
 mod underscore_addressing;
+
+#[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+#[path = "joined_text_consumers.rs"]
+mod joined_text_consumers;
 
 use mech_core::snapshot::{
     Complex32Bits, Complex64Bits, EnumDraft, F32Bits, F64Bits, OptionDraft, ReifiedKind,
@@ -71,11 +78,12 @@ use mech_core::{
     execute_conversion_draft, plan_explicit_cast, plan_numeric_promotion,
 };
 use mech_syntax::document::{
-    AnyCallArgumentSyntax, AstNode, CanonicalOperator, ComprehensionQualifierValueSyntax,
+    AnyCallArgumentSyntax, ArgumentListSyntax, AstNode, CanonicalOperator, ComprehensionQualifierValueSyntax,
     DocumentId, DocumentScopeId, DocumentSyntax, ExpressionBodySyntax, ExpressionSyntax,
     FactorSyntax, FactorValueSyntax, FormulaSyntax, FsmPipeSyntax, FsmStageSyntax,
     IntegerLiteralSyntax, KindAnnotationSyntax, KindSyntax, KindValueSyntax, LiteralSyntax,
-    LiteralValueSyntax, MapSyntax, MatrixComprehensionSyntax, MatrixSyntax, NodeFlags,
+    LiteralValueSyntax, MapSyntax, MatrixComprehensionSyntax, MatrixSyntax, MemberSuffixSyntax, NodeFlags,
+    ReceiverMemberSyntax,
     OperatorSyntax, PatternSyntax, PatternValueSyntax, RangeExpressionSyntax, RecordSyntax,
     RecursiveSyntaxNode, Revision, SetComprehensionSyntax, SetSyntax, SliceStemSyntax, SliceSyntax,
     StructureSyntax, StructureValueSyntax, SubscriptItemSyntax, SubscriptValueSyntax, SyntaxKind,
@@ -2958,10 +2966,15 @@ struct PendingMatch {
     arms: Vec<PendingMatchArm>,
 }
 
-fn pattern_has_enum_test<S, V>(pattern: &crate::CollectionPattern<S, V>) -> bool {
+fn pattern_has_native_predicate<S, V>(
+    pattern: &crate::CollectionPattern<S, V>,
+    is_string_equal: &impl Fn(&V) -> bool,
+) -> bool {
     match pattern {
         crate::CollectionPattern::Enum { .. } => true,
-        crate::CollectionPattern::Tuple(items) => items.iter().any(pattern_has_enum_test),
+        crate::CollectionPattern::Tuple(items) => items
+            .iter()
+            .any(|item| pattern_has_native_predicate(item, is_string_equal)),
         crate::CollectionPattern::Array {
             prefix,
             rest,
@@ -2970,10 +2983,9 @@ fn pattern_has_enum_test<S, V>(pattern: &crate::CollectionPattern<S, V>) -> bool
             .iter()
             .chain(rest.as_deref())
             .chain(suffix.iter())
-            .any(pattern_has_enum_test),
-        crate::CollectionPattern::Wildcard
-        | crate::CollectionPattern::Bind { .. }
-        | crate::CollectionPattern::Equal(_) => false,
+            .any(|item| pattern_has_native_predicate(item, is_string_equal)),
+        crate::CollectionPattern::Equal(value) => is_string_equal(value),
+        crate::CollectionPattern::Wildcard | crate::CollectionPattern::Bind { .. } => false,
     }
 }
 
@@ -2991,7 +3003,21 @@ impl PendingMatch {
                 crate::MatchPattern::Literal(index) => constants
                     .get(*index)
                     .is_some_and(|constant| constant.schema.body == SchemaBody::String),
-                crate::MatchPattern::Structural(pattern) => pattern_has_enum_test(pattern),
+                crate::MatchPattern::Structural(pattern) => {
+                    pattern_has_native_predicate(pattern, &|value| match value {
+                        crate::MatchPatternValue::Literal(index) => constants
+                            .get(*index)
+                            .is_some_and(|constant| constant.schema.body == SchemaBody::String),
+                        crate::MatchPatternValue::Binding(local) => {
+                            let mut string = false;
+                            pattern.bindings(&mut |binding, schema| {
+                                string |= binding == *local && schema.body == SchemaBody::String;
+                            });
+                            string
+                        }
+                        crate::MatchPatternValue::Input(_) => false,
+                    })
+                }
                 crate::MatchPattern::Wildcard | crate::MatchPattern::Bind => false,
             };
             if predicate {
@@ -4075,6 +4101,7 @@ impl SemanticBuilder {
         qualifiers: Vec<mech_syntax::document::ComprehensionQualifierSyntax>,
         bindings: &BTreeSet<String>,
     ) -> Result<(), SourceSemanticError> {
+        let qualifiers = comprehension_order::schedule(qualifiers, |name| bindings.contains(name))?;
         let mut bindings = bindings.clone();
         for qualifier in qualifiers {
             let qualifier = self.required(
@@ -4287,7 +4314,7 @@ impl SemanticBuilder {
             ExpressionBodySyntax::MatrixComprehension(value) => {
                 self.matrix_comprehension(value, expected)
             }
-            ExpressionBodySyntax::Range(range) => self.range(range),
+            ExpressionBodySyntax::Range(range) => self.range(range, false),
             ExpressionBodySyntax::Formula(formula) => self.formula_with_expected(formula, expected),
         }
     }
@@ -4370,10 +4397,53 @@ impl SemanticBuilder {
         let first = self.required(operands.next(), syntax, "a left operand")?;
         let mut value =
             self.formula_with_expected(&first, if operators.is_empty() { expected } else { None })?;
+        let mut left_literal = Some(first.syntax());
         for (operator, rhs) in operators.into_iter().zip(operands) {
+            use CanonicalOperator::*;
             let operator = self.operator(&operator)?;
-            let rhs = self.formula(&rhs)?;
-            value = self.emit_operator(operator, value, rhs, syntax)?;
+            let mut right = self.formula(&rhs)?;
+            if matches!(
+                operator,
+                Add | Subtract | Multiply | Divide | Modulus | Power
+                    | EqualTo | NotEqual | GreaterThan | GreaterThanEqual | LessThan | LessThanEqual
+            ) {
+                let left_kind = self.schema_draft_of(value)?;
+                let right_kind = self.schema_draft_of(right)?;
+                let u64_operand = |kind: &SchemaBody| {
+                    let element = match kind {
+                        SchemaBody::Matrix { element, .. } => element.as_ref(),
+                        scalar => scalar,
+                    };
+                    matches!(element, SchemaBody::UnsignedInteger(IntegerWidth::W64))
+                };
+                match (&left_kind.body, &right_kind.body) {
+                    (SchemaBody::FloatingPoint(FloatWidth::W64), other) if u64_operand(other) => {
+                        if let Some(integer) = left_literal.and_then(bare_unsigned_decimal) {
+                            value = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer));
+                        }
+                    }
+                    (other, SchemaBody::FloatingPoint(FloatWidth::W64)) if u64_operand(other) => {
+                        if let Some(integer) = bare_unsigned_decimal(rhs.syntax()) {
+                            right = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            value = if matches!(operator, ElementOf | NotElementOf)
+                && let Some(interval) = self.constant_integer_interval(right)
+            {
+                self.emit_integer_interval_membership(
+                    value,
+                    left_literal,
+                    interval,
+                    operator == NotElementOf,
+                    syntax,
+                )?
+            } else {
+                self.emit_operator(operator, value, right, syntax)?
+            };
+            left_literal = None;
         }
         Ok(value)
     }
@@ -4477,6 +4547,94 @@ impl SemanticBuilder {
         Ok(result)
     }
 
+    fn constant_integer_interval(&self, value: PendingValue) -> Option<IntegerInterval> {
+        let PendingValue::Constant(index) = value else {
+            return None;
+        };
+        match &self.constants[index].data {
+            ValueDataDraft::Type(ReifiedTypeDraft::Kind {
+                kind: KindExpr::IntegerInterval(interval),
+                ..
+            }) => Some(*interval),
+            _ => None,
+        }
+    }
+
+    fn emit_integer_interval_membership(
+        &mut self,
+        value: PendingValue,
+        literal: Option<&SyntaxNode>,
+        interval: IntegerInterval,
+        negated: bool,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        use CanonicalOperator::*;
+
+        let base = interval.base_body();
+        let base_schema =
+            builtin_schema_for_body(&base).expect("integer interval has a builtin base");
+        let actual = self.schema_draft_of(value)?;
+        let member = if let Some(literal) = literal.and_then(bare_decimal) {
+            Some(
+                scalar_data(base_schema, &literal)
+                    .is_some_and(|data| integer_interval_contains_draft(interval, &data)),
+            )
+        } else if actual.body == SchemaBody::IntegerInterval(interval) {
+            Some(true)
+        } else if actual.body != base {
+            Some(false)
+        } else if let PendingValue::Constant(index) = value {
+            Some(integer_interval_contains_draft(
+                interval,
+                &self.constants[index].data,
+            ))
+        } else {
+            None
+        };
+        if let Some(member) = member {
+            return Ok(self.constant(
+                BuiltinSchema::Bool,
+                ValueDataDraft::Bool(member != negated),
+            ));
+        }
+
+        let (lower, upper, inclusive) = match interval {
+            IntegerInterval::Unsigned {
+                lower,
+                upper,
+                upper_inclusive,
+                ..
+            } => (
+                (lower != 0).then(|| lower.to_string()),
+                upper.to_string(),
+                upper_inclusive,
+            ),
+            IntegerInterval::Signed {
+                lower,
+                upper,
+                upper_inclusive,
+                ..
+            } => (Some(lower.to_string()), upper.to_string(), upper_inclusive),
+        };
+        let endpoint =
+            |text: &str| scalar_data(base_schema, text).expect("validated integer endpoint");
+        let upper = self.constant(base_schema, endpoint(&upper));
+        let upper_comparison = match (inclusive, negated) {
+            (true, false) => LessThanEqual,
+            (true, true) => GreaterThan,
+            (false, false) => LessThan,
+            (false, true) => GreaterThanEqual,
+        };
+        let upper = self.emit_operator(upper_comparison, value, upper, syntax)?;
+        let Some(lower) = lower else {
+            return Ok(upper);
+        };
+        let lower = self.constant(base_schema, endpoint(&lower));
+        let lower_comparison = if negated { LessThan } else { GreaterThanEqual };
+        let lower = self.emit_operator(lower_comparison, value, lower, syntax)?;
+        self.emit_operator(if negated { Or } else { And }, lower, upper, syntax)
+    }
+
     fn conform_dynamic_to_schema(
         &mut self,
         value: PendingValue,
@@ -4576,8 +4734,8 @@ impl SemanticBuilder {
         expected: Option<ExpectedSchema<'_>>,
     ) -> Result<PendingValue, SourceSemanticError> {
         // A postfix operation's result kind does not constrain its receiver.
-        let length = factor.length_projection();
-        let expected = if factor.transpose().is_none() && length.is_none() {
+        let mut suffixes = factor.member_suffixes().peekable();
+        let expected = if factor.transpose().is_none() && suffixes.peek().is_none() {
             expected
         } else {
             None
@@ -4616,8 +4774,17 @@ impl SemanticBuilder {
                 )
             };
         }
-        if let Some(length) = length {
-            result = self.length_projection(result, length.syntax())?;
+        for suffix in suffixes {
+            match suffix {
+                MemberSuffixSyntax::Member(member) => {
+                    result = self.receiver_member(result, &member)?;
+                }
+                MemberSuffixSyntax::Selectors(selectors) => {
+                    for item in selectors.items() {
+                        result = self.select(result, &item)?;
+                    }
+                }
+            }
         }
         Ok(result)
     }
@@ -4748,163 +4915,14 @@ impl SemanticBuilder {
                     value.syntax(),
                     "a function argument list",
                 )?;
-                let mut values = Vec::new();
-                let mut names = Vec::new();
-                for argument in arguments.arguments() {
-                    match argument {
-                        AnyCallArgumentSyntax::Positional(argument) => {
-                            let value = self.required(
-                                argument.value(),
-                                argument.syntax(),
-                                "an argument value",
-                            )?;
-                            values.push(value);
-                            names.push(String::new());
-                        }
-                        AnyCallArgumentSyntax::Bound(argument) => {
-                            let name = self.required(
-                                argument.name(),
-                                argument.syntax(),
-                                "a bound argument name",
-                            )?;
-                            let value = self.required(
-                                argument.value(),
-                                argument.syntax(),
-                                "a bound argument value",
-                            )?;
-                            names.push(node_text(name.syntax())?);
-                            values.push(value);
-                        }
-                    }
-                }
-                let mut receiver = None;
                 let declaration = if self.local_functions.contains_key(&function_name) {
                     None
                 } else {
-                    match self.named_call_declaration(&function_name, function.syntax()) {
-                        Ok(declaration) => Some(declaration),
-                        Err(error) => {
-                            let Some((base, name, declaration)) = self.underscore_call(&function_name, names.len() + 1, function.syntax())? else { return Err(error); };
-                            receiver = Some(base);
-                            names.insert(0, String::new());
-                            Some((name, declaration))
-                        }
-                    }
+                    Some(self.named_call_declaration(&function_name, function.syntax())?)
                 };
-                let mut declaration = declaration;
-                if let Some((_, meta)) = &mut declaration && meta.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices) && names.len() == 4 {
-                    meta.parameter_names = Some(["primary","primary-order","secondary","secondary-order"].into_iter().map(String::from).collect());
-                }
-                let contexts = declaration.as_ref().map_or_else(
-                    || vec![None; values.len()],
-                    |(_, declaration)| {
-                        declared_call_argument_contexts(
-                            declaration,
-                            &names,
-                            SourceSemanticAnchor::for_node(value.syntax()),
-                        )
-                    },
-                );
-                // Lower in source order, applying only metadata shared by all
-                // arity-compatible overloads. Named inputs are reordered below
-                // after their producing operations have retained that order.
-                let mut inputs = values
-                    .iter()
-                    .zip(contexts.iter().skip(usize::from(receiver.is_some())))
-                    .map(|(value, context)| {
-                        self.expression_with_expected(
-                            value,
-                            context.as_ref().map(ExpectedSchema::CallArgument),
-                        )
-                        .map(|value| value.0)
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                if let Some(base) = receiver { inputs.insert(0, base); }
-                if let Some((function_name, declaration)) = declaration {
-                    if names.iter().any(|name| !name.is_empty()) {
-                        let parameters = declaration.parameter_names.as_ref().ok_or_else(|| {
-                            SourceSemanticError {
-                                code: "source-semantics/named-arguments-unavailable",
-                                message: format!(
-                                    "function {function_name} does not declare parameter names"
-                                ),
-                                anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                            }
-                        })?;
-                        let mut bound = vec![None; parameters.len()];
-                        for (name, input) in names.iter().zip(inputs) {
-                            let ordinal = if name.is_empty() {
-                                bound.iter().position(Option::is_none).ok_or_else(|| {
-                                    SourceSemanticError {
-                                        code: "source-semantics/too-many-call-arguments",
-                                        message: format!(
-                                            "function {function_name} has no unbound parameter"
-                                        ),
-                                        anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                                    }
-                                })?
-                            } else {
-                                parameters
-                                    .iter()
-                                    .position(|parameter| parameter == name)
-                                    .ok_or_else(|| SourceSemanticError {
-                                        code: "source-semantics/unknown-call-argument",
-                                        message: format!(
-                                            "function {function_name} has no parameter named {name}"
-                                        ),
-                                        anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                                    })?
-                            };
-                            if bound[ordinal].replace(input).is_some() {
-                                return Err(SourceSemanticError {
-                                    code: "source-semantics/duplicate-call-argument",
-                                    message: format!(
-                                        "parameter {} is bound more than once",
-                                        parameters[ordinal]
-                                    ),
-                                    anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                                });
-                            }
-                        }
-                        inputs =
-                            bound
-                                .into_iter()
-                                .collect::<Option<Vec<_>>>()
-                                .ok_or_else(|| SourceSemanticError {
-                                    code: "source-semantics/missing-call-argument",
-                                    message: format!(
-                                        "function {function_name} has an unbound parameter"
-                                    ),
-                                    anchor: SourceSemanticAnchor::for_node(value.syntax()),
-                                })?;
-                    }
-                    let detail = Some(format!("{function_name}({})", names.join(",")));
-                    // Nullary generic constructors infer their result kinds
-                    // from the lexical annotation, since they have no inputs.
-                    let expected_output = if inputs.is_empty() {
-                        expected.map(|context| context.schema().clone())
-                    } else {
-                        None
-                    };
-                    let (inputs, output) = self.resolve_declared_call_context(
-                        &function_name,
-                        inputs,
-                        value.syntax(),
-                        declaration,
-                        None,
-                        expected_output,
-                    )?;
-                    self.emit_with_schema_draft(
-                        &function_name,
-                        inputs,
-                        output,
-                        value.syntax(),
-                        "call",
-                        detail,
-                    )
-                } else {
-                    self.inline_document_function(&function_name, inputs, &names, value.syntax())?
-                }
+                self.invoke_source_call(
+                    &function_name, declaration, None, Some(&arguments), value.syntax(), expected,
+                )?
             }
             FactorValueSyntax::MatrixComprehension(value) => {
                 self.matrix_comprehension(&value, expected)?
@@ -4913,6 +4931,238 @@ impl SemanticBuilder {
             FactorValueSyntax::Slice(value) => self.slice(&value)?,
             FactorValueSyntax::Variable(value) => self.variable(&value)?,
         })
+    }
+
+    fn invoke_source_call(
+        &mut self,
+        function_name: &str,
+        declaration: Option<(String, mech_core::FunctionTypeDeclaration)>,
+        receiver: Option<PendingValue>,
+        arguments: Option<&ArgumentListSyntax>,
+        syntax: &SyntaxNode,
+        expected: Option<ExpectedSchema<'_>>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let mut values = Vec::new();
+        let mut names = Vec::new();
+        if receiver.is_some() {
+            names.push(String::new());
+        }
+        for argument in arguments.into_iter().flat_map(ArgumentListSyntax::arguments) {
+            match argument {
+                AnyCallArgumentSyntax::Positional(argument) => {
+                    let value = self.required(
+                        argument.value(),
+                        argument.syntax(),
+                        "an argument value",
+                    )?;
+                    values.push(value);
+                    names.push(String::new());
+                }
+                AnyCallArgumentSyntax::Bound(argument) => {
+                    let name = self.required(
+                        argument.name(),
+                        argument.syntax(),
+                        "a bound argument name",
+                    )?;
+                    let value = self.required(
+                        argument.value(),
+                        argument.syntax(),
+                        "a bound argument value",
+                    )?;
+                    names.push(node_text(name.syntax())?);
+                    values.push(value);
+                }
+            }
+        }
+        let mut declaration = declaration;
+        if let Some((_, meta)) = &mut declaration && meta.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices) && names.len() == 4 {
+            meta.parameter_names = Some(["primary","primary-order","secondary","secondary-order"].into_iter().map(String::from).collect());
+        }
+        let contexts = declaration.as_ref().map_or_else(
+            || vec![None; values.len()],
+            |(_, declaration)| {
+                declared_call_argument_contexts(
+                    declaration,
+                    &names,
+                    SourceSemanticAnchor::for_node(syntax),
+                )
+            },
+        );
+        // Lower in source order, applying only metadata shared by all
+        // arity-compatible overloads. Named inputs are reordered below
+        // after their producing operations have retained that order.
+        #[cfg(feature = "pure_text")]
+        #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+        let argument_nodes = self.nodes.len();
+        let mut inputs = values
+            .iter()
+            .zip(contexts.iter().skip(usize::from(receiver.is_some())))
+            .map(|(value, context)| {
+                self.expression_with_expected(
+                    value,
+                    context.as_ref().map(ExpectedSchema::CallArgument),
+                )
+                .map(|value| value.0)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if let Some(base) = receiver { inputs.insert(0, base); }
+        if let Some((function_name, declaration)) = declaration {
+            if names.iter().any(|name| !name.is_empty()) {
+                let parameters = declaration.parameter_names.as_ref().ok_or_else(|| {
+                    SourceSemanticError {
+                        code: "source-semantics/named-arguments-unavailable",
+                        message: format!(
+                            "function {function_name} does not declare parameter names"
+                        ),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    }
+                })?;
+                let mut bound = vec![None; parameters.len()];
+                for (name, input) in names.iter().zip(inputs) {
+                    let ordinal = if name.is_empty() {
+                        bound.iter().position(Option::is_none).ok_or_else(|| {
+                            SourceSemanticError {
+                                code: "source-semantics/too-many-call-arguments",
+                                message: format!(
+                                    "function {function_name} has no unbound parameter"
+                                ),
+                                anchor: SourceSemanticAnchor::for_node(syntax),
+                            }
+                        })?
+                    } else {
+                        parameters
+                            .iter()
+                            .position(|parameter| parameter == name)
+                            .ok_or_else(|| SourceSemanticError {
+                                code: "source-semantics/unknown-call-argument",
+                                message: format!(
+                                    "function {function_name} has no parameter named {name}"
+                                ),
+                                anchor: SourceSemanticAnchor::for_node(syntax),
+                            })?
+                    };
+                    if bound[ordinal].replace(input).is_some() {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/duplicate-call-argument",
+                            message: format!(
+                                "parameter {} is bound more than once",
+                                parameters[ordinal]
+                            ),
+                            anchor: SourceSemanticAnchor::for_node(syntax),
+                        });
+                    }
+                }
+                inputs =
+                    bound
+                        .into_iter()
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or_else(|| SourceSemanticError {
+                            code: "source-semantics/missing-call-argument",
+                            message: format!(
+                                "function {function_name} has an unbound parameter"
+                            ),
+                            anchor: SourceSemanticAnchor::for_node(syntax),
+                        })?;
+            }
+            let detail = Some(format!("{function_name}({})", names.join(",")));
+            // Nullary generic constructors infer their result kinds
+            // from the lexical annotation, since they have no inputs.
+            let expected_output = if inputs.is_empty() {
+                expected.map(|context| context.schema().clone())
+            } else {
+                None
+            };
+            let (inputs, output) = self.resolve_declared_call_context(
+                &function_name,
+                inputs,
+                syntax,
+                declaration,
+                None,
+                expected_output,
+            )?;
+            #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+            let inputs = if function_name == "text/join" && output.body == SchemaBody::String {
+                self.fuse_private_text_lines(argument_nodes, inputs)
+            } else {
+                inputs
+            };
+            Ok(self.emit_with_schema_draft(
+                &function_name,
+                inputs,
+                output,
+                syntax,
+                "call",
+                detail,
+            ))
+        } else {
+            self.inline_document_function(function_name, inputs, &names, syntax)
+        }
+    }
+
+    // Both declarations have been resolved by the ordinary call path. Only
+    // remove a private producer just emitted for this argument list. A named
+    // matrix or a matrix used by another argument retains its original value.
+    #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+    fn fuse_private_text_lines(
+        &mut self,
+        argument_nodes: usize,
+        mut inputs: Vec<PendingValue>,
+    ) -> Vec<PendingValue> {
+        use crate::resident::native_collection_semantics::{NativeCollectionPrimitive as P, primitive};
+
+        let [PendingValue::Node(lines_node), separator] = inputs.as_slice() else {
+            return inputs;
+        };
+        let index = *lines_node as usize;
+        if index < argument_nodes
+            || self.nodes.len() != index + 1
+            || *separator == PendingValue::Node(*lines_node)
+        {
+            return inputs;
+        }
+        let lines = &self.nodes[index];
+        let PendingNodeBody::Operation {
+            operation,
+            contract: Some(contract),
+            requirement: None,
+        } = &lines.body else {
+            return inputs;
+        };
+        let [source] = lines.inputs.as_slice() else {
+            return inputs;
+        };
+        let SchemaBody::Matrix { element, dimensions } = &lines.schema.body else {
+            return inputs;
+        };
+        let ([DimensionExpr::Constant(1), DimensionExpr::Parameter(columns)], [axis]) =
+            (dimensions.as_ref(), lines.schema.dimension_parameters.as_ref())
+        else {
+            return inputs;
+        };
+        if lines.state.is_some()
+            || element.as_ref() != &SchemaBody::String
+            || axis.id != *columns
+            || axis.lifetime != mech_core::DimensionLifetime::Turn
+            || axis.lower_bound != DimensionExpr::Constant(0)
+            || axis.upper_bound.is_some()
+        {
+            return inputs;
+        }
+        let Some(catalog) = self.function_catalog.as_ref() else {
+            return inputs;
+        };
+        if operation.module_path.as_ref() != ["text"]
+            || operation.operation_name != "lines"
+            || contract.interaction != mech_core::ExternalInteraction::Pure
+            || self.schema_draft(*source).ok().is_none_or(|schema| schema.body != SchemaBody::String)
+            || catalog.resident_factory(&operation.module_path, "lines").and_then(primitive) != Some(P::TextLines)
+            || catalog.resident_factory(&operation.module_path, "join").and_then(primitive) != Some(P::TextJoin)
+        {
+            return inputs;
+        }
+        inputs[0] = *source;
+        self.nodes.pop();
+        inputs
     }
 
     fn resolve_maintained_call(
@@ -5152,14 +5402,16 @@ impl SemanticBuilder {
     fn range(
         &mut self,
         range: &RangeExpressionSyntax,
+        infer_unsigned_literals: bool,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let (values, terminal) = self.range_bounds(range)?;
+        let (values, terminal) = self.range_bounds(range, infer_unsigned_literals)?;
         self.ordinary_range(range, values, terminal)
     }
 
     fn range_bounds(
         &mut self,
         range: &RangeExpressionSyntax,
+        infer_unsigned_literals: bool,
     ) -> Result<(Vec<PendingValue>, CanonicalOperator), SourceSemanticError> {
         let bounds = range.bounds();
         let operators = range.operators();
@@ -5170,10 +5422,31 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(range.syntax()),
             });
         }
-        let values = bounds
+        let mut values = bounds
             .iter()
-            .map(|bound| self.formula(bound))
+            .map(|bound| {
+                if infer_unsigned_literals
+                    && let Some(integer) = bare_unsigned_decimal(bound.syntax())
+                {
+                    Ok(self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer)))
+                } else {
+                    self.formula(bound)
+                }
+            })
             .collect::<Result<Vec<_>, _>>()?;
+        let kinds = values
+            .iter()
+            .map(|value| self.schema_of(*value))
+            .collect::<Result<Vec<_>, _>>()?;
+        if !infer_unsigned_literals && kinds.contains(&Some(BuiltinSchema::U64)) {
+            for ((value, bound), kind) in values.iter_mut().zip(bounds).zip(kinds) {
+                if kind == Some(BuiltinSchema::F64)
+                    && let Some(integer) = bare_unsigned_decimal(bound.syntax())
+                {
+                    *value = self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer));
+                }
+            }
+        }
         let terminal = self.operator(operators.last().expect("validated range operator"))?;
         Ok((values, terminal))
     }
@@ -5318,7 +5591,6 @@ impl SemanticBuilder {
 
     fn variable(&mut self, variable: &VariableSyntax) -> Result<PendingValue, SourceSemanticError> {
         let stem = self.required(variable.stem(), variable.syntax(), "a variable stem")?;
-        let identifier_stem = matches!(&stem, VariableStemSyntax::Identifier(_));
         let (name, syntax) = match stem {
             VariableStemSyntax::Identifier(value) => {
                 (node_text(value.syntax())?, value.syntax().clone())
@@ -5340,17 +5612,6 @@ impl SemanticBuilder {
                     variable.syntax(),
                     "source-semantics/incompatible-local-kind",
                     "local value does not satisfy its occurrence annotation",
-                )
-            });
-        }
-        if identifier_stem && let Some(value) = self.underscore_address(&name, variable.syntax())? {
-            return annotation.map_or(Ok(value), |expected| {
-                self.conform_schema_draft(
-                    value,
-                    &expected,
-                    variable.syntax(),
-                    "source-semantics/incompatible-local-kind",
-                    "addressed value does not satisfy its occurrence annotation",
                 )
             });
         }
@@ -5481,6 +5742,8 @@ impl SemanticBuilder {
             .expression_with_expected(&expression, expected.as_ref().map(ExpectedSchema::Value))?
             .0;
         if let Some(expected) = expected {
+            #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
+            let unconverted = value;
             value = self.conform_schema_draft(
                 value,
                 &expected,
@@ -5488,6 +5751,10 @@ impl SemanticBuilder {
                 "source-semantics/incompatible-definition-kind",
                 "definition value does not satisfy the declared kind",
             )?;
+            #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
+            {
+                value = self.fuse_private_grapheme_set(initializer_nodes, unconverted, value);
+            }
         }
         value.resolved()?;
         let local_mutable =
@@ -5576,6 +5843,14 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         let numeric_context = call_numeric_context(contextual);
         let contextual = contextual.map(ExpectedSchema::schema);
+        if literal.annotation().is_none()
+            && contextual.is_some_and(|schema| {
+                builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64)
+            })
+            && let Some(integer) = bare_unsigned_decimal(literal.syntax())
+        {
+            return Ok(self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer)));
+        }
         // Source empty has no runtime schema. An explicit optional annotation
         // may resolve it here; otherwise its source anchor travels in compiler IR.
         if let Some(LiteralValueSyntax::Empty(value)) = literal.value() {
@@ -6008,6 +6283,17 @@ impl SemanticBuilder {
         annotation: Option<BuiltinSchema>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let (kind_expr, dimensions) = annotation_kind_expr(kind, &self.declared_kinds)?;
+        if matches!(&kind_expr, KindExpr::IntegerInterval(_)) {
+            return self.exact_literal_constant(
+                annotation,
+                SchemaBody::ReifiedType,
+                ValueDataDraft::Type(ReifiedTypeDraft::Kind {
+                    kind: kind_expr,
+                    dimension_parameters: dimensions,
+                }),
+                kind.syntax(),
+            );
+        }
         let paths = BuiltinKindPaths::build(SourceSemanticAnchor::for_node(kind.syntax()))?;
         let reified =
             ReifiedKind::from_closed_kind(&kind_expr, &dimensions, &paths).map_err(|error| {
@@ -6793,8 +7079,15 @@ impl SemanticBuilder {
                 _ => None,
             })
             .map_or((None, None), |(key, value)| (Some(key), Some(value)));
+        let declarations = map.entries();
+        let value_context = value_context.or_else(|| {
+            (!declarations.is_empty() && declarations.iter().all(|entry| {
+                entry.value().is_some_and(|value| bare_unsigned_decimal(value.syntax()).is_some())
+            }))
+            .then(|| builtin_schema_draft(BuiltinSchema::U64))
+        });
         let mut entries = Vec::new();
-        for entry in map.entries() {
+        for entry in declarations {
             let key = self.required(entry.key(), entry.syntax(), "a map key")?;
             let value = self.required(entry.value(), entry.syntax(), "a map value")?;
             entries.push((
@@ -7507,13 +7800,10 @@ impl SemanticBuilder {
                         }
                         _ => (DimensionExpr::Constant(1), !logical),
                     };
-                    // A logical selector's extent bounds its population; it does
-                    // not determine how many source elements are selected.
+                    // A mask addresses the full source axis, but its result
+                    // only witnesses how many elements passed. Keep a closed
+                    // bound and let the access kernel check the live geometry.
                     let count = if logical {
-                        // Valid matrix masks must match the selected source
-                        // axis (or its linear cardinality). Bound population
-                        // by that geometry, not an otherwise unobserved mask
-                        // extent parameter from a lexical control result.
                         let upper_bound = match &body {
                             SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2 => {
                                 if selectors.len() == 1 {
@@ -7530,7 +7820,7 @@ impl SemanticBuilder {
                             origin: DimensionParameterOrigin::Inferred,
                             lifetime: DimensionLifetime::Turn,
                             lower_bound: DimensionExpr::Constant(0),
-                            upper_bound: Some(upper_bound),
+                            upper_bound: mech_core::normalize_dimension(&upper_bound, 0).ok(),
                         });
                         DimensionExpr::Parameter(id)
                     } else {
@@ -7857,11 +8147,6 @@ impl SemanticBuilder {
         let name = node_text(node)?;
         if let Some(value) = self.bindings.get(&name).copied() {
             return self.read_document_binding(value, node);
-        }
-        if node.kind() == SyntaxKind::Identifier
-            && let Some(value) = self.underscore_address(&name, node)?
-        {
-            return Ok(value);
         }
         self.require_function_local_binding(&name, node)?;
         if let Some(index) = self.input_by_name.get(&name) {
@@ -8448,7 +8733,10 @@ impl SemanticBuilder {
         self.publish(&name, Some(lexical_name.to_owned()), source, syntax);
     }
 
-    fn finish(self) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+    #[allow(unused_mut)]
+    fn finish(mut self) -> Result<CanonicalSourceProgram, SourceSemanticError> {
+        #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+        self.fuse_joined_text_consumers();
         // Only resolved values cross the immutable program boundary, including
         // unused bindings and non-output dependencies retained by the builder.
         for value in self
@@ -9877,6 +10165,21 @@ fn integer_literal_suffix(
     Ok(Some(schema))
 }
 
+/// Read the spelling of a bare decimal, before any floating-point rounding.
+fn bare_unsigned_decimal(syntax: &SyntaxNode) -> Option<u64> {
+    bare_decimal(syntax)?.parse().ok()
+}
+
+fn bare_decimal(syntax: &SyntaxNode) -> Option<String> {
+    let source = syntax.text().ok()?;
+    let source = source.trim();
+    let digits = source.strip_prefix('-').unwrap_or(source);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit() || byte == b'_') {
+        return None;
+    }
+    Some(source.replace('_', ""))
+}
+
 fn canonical_number_source(
     number: &mech_syntax::document::NumberSyntax,
 ) -> Result<String, SourceSemanticError> {
@@ -10897,6 +11200,7 @@ impl SemanticBuilder {
         };
         let mut result_schema = None::<SchemaDraft>;
         let mut result_schema_identity = None::<mech_core::Schema>;
+        let mut unsigned_literals = Vec::new();
         for arm in arms {
             if activation && coverage.is_complete() {
                 return Err(SourceSemanticError {
@@ -11119,6 +11423,15 @@ impl SemanticBuilder {
                     matches!(&arm.body, SourceMatchBody::Expression(result) if is_unannotated_number(result))
                         && arm.pattern.as_ref().is_some_and(|p| matches!(p.value(), Some(PatternValueSyntax::Expression(e)) if is_absence_pattern(&e)))
                 });
+                let bare_unsigned_result = match &arm.body {
+                    SourceMatchBody::Expression(result) if expected_result.is_none() => {
+                        bare_unsigned_decimal(result.syntax())
+                    }
+                    _ => None,
+                };
+                let unsigned_result_hint = bare_unsigned_result
+                    .and(result_schema.as_ref())
+                    .filter(|schema| builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64));
                 let (mut body, mut schema) = match &arm.body {
                     SourceMatchBody::Expression(result) => self.control_block(
                         result,
@@ -11127,7 +11440,7 @@ impl SemanticBuilder {
                         scrutinee,
                         &mut inputs,
                         &mut captures,
-                        expected_result.or(absent_literal_hint),
+                        expected_result.or(absent_literal_hint).or(unsigned_result_hint),
                     )?,
                     SourceMatchBody::Activation {
                         items,
@@ -11184,6 +11497,28 @@ impl SemanticBuilder {
                         result?
                     }
                 };
+                // Bare decimals default to F64 until an exact U64 result supplies a kind.
+                // Retype only literal results, using their source spelling even above 2^53.
+                if builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64)
+                    && !unsigned_literals.is_empty()
+                    && unsigned_literals.len() == lowered.len()
+                {
+                    for (prior, integer) in lowered.iter_mut().zip(unsigned_literals.drain(..)) {
+                        let PendingValue::Constant(index) =
+                            self.constant(BuiltinSchema::U64, ValueDataDraft::U64(integer))
+                        else {
+                            unreachable!("unsigned literal must be a constant");
+                        };
+                        prior.body.yield_value = PendingControlValue::Constant(index);
+                    }
+                    result_schema = Some(schema.clone());
+                    result_schema_identity = None;
+                } else if let Some(integer) = bare_unsigned_result
+                    && matches!(schema.body, SchemaBody::FloatingPoint(FloatWidth::W64))
+                    && matches!(body.yield_value, PendingControlValue::Constant(_))
+                {
+                    unsigned_literals.push(integer);
+                }
                 // Selection drafts can retain unused source-axis declarations.
                 // Match results require the exact canonical schema later used
                 // by the artifact, rather than an identical draft environment.

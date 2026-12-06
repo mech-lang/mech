@@ -1,9 +1,10 @@
-//! A preadmitted U64 reduction at the fresh outer header. The normal
+//! Preadmitted collection reductions at the fresh outer header. The normal
 //! collection finish owns final geometry, publication and the capability sink.
 use super::*;
 use crate::native_artifact::program::prepare::collection_reductions::{Operation, Region};
 use mech_engine::resident::collection_reductions::{
-    self as counts, CountInputs, CountWork, Selection,
+    self as counts, AdjacentWordPositions, AsciiMembershipPositions, AsciiWordProjection,
+    CountInputs, CountWork, Selection,
 };
 
 impl State {
@@ -42,12 +43,116 @@ impl State {
             }
             self.account(ctx, id, 0, mul(remaining, 2)?)?;
             let accepted = elements.present().count();
-            self.fill_packed_words(ctx, id, accepted, |output| {
+            self.fill_packed_words(ctx, id, accepted, 0, |output| {
                 output.extend(elements.present());
             })?;
             return Ok(true);
         }
+        if matches!(region.operation, Operation::GraphemeRow) {
+            let SourceBacking::Value(source) = &backing else {
+                return Ok(false);
+            };
+            let ValueData::String(text) = source.data() else {
+                return Ok(false);
+            };
+            let bytes = u64::try_from(text.len()).map_err(|_| invalid("String payload overflow"))?;
+            // The generator already established the grapheme count. Charge
+            // for traversing the same immutable input again before copying.
+            self.account(ctx, id, 0, add(mul(bytes, 64)?, 64)?)?;
+            return self.fill_projected_strings(ctx, id, remaining, bytes, |strings| {
+                if mech_engine::intrinsics::text_graphemes::is_ascii_without_crlf(text) {
+                    for index in 0..text.len() {
+                        push_projected_string(strings, &text[index..index + 1])?;
+                    }
+                } else {
+                    for grapheme in grapheme::Graphemes::from_usvs(text).iter() {
+                        push_projected_string(strings, grapheme.as_str())?;
+                    }
+                }
+                Ok(())
+            });
+        }
         let keys_owner = ctx.arena_copy_current(region.keys.get())?;
+        if matches!(region.operation, Operation::AsciiWordMap) {
+            let SourceBacking::Value(source) = &backing else {
+                return Ok(false);
+            };
+            let ValueData::String(text) = source.data() else {
+                return Ok(false);
+            };
+            if u64::try_from(text.len()).ok() != Some(remaining) {
+                return Ok(false);
+            }
+            let origin = ctx.descriptor().metadata().plan.collections()[id as usize].origin();
+            let extra = AsciiWordProjection::WORKSPACE_BYTES;
+            check(
+                origin,
+                Dimension::TemporaryBytes,
+                add(self.live_bytes, extra)?,
+                ctx.limits().max_temporary_bytes,
+            )?;
+            let work = AsciiWordProjection::work(text.len())
+                .ok_or_else(|| invalid("ASCII lookup work exceeds u64"))?;
+            self.account(ctx, id, 0, work)?;
+            ctx.library()
+                .charge(work, work)
+                .map_err(|error| Error::Collection { origin, error })?;
+            let _workspace = ctx.library().memory_budget().reserve_capacity(extra)?;
+            let Some(projection) = AsciiWordProjection::new(&keys_owner, text) else {
+                return Ok(false);
+            };
+            let words = projection.words();
+            self.fill_packed_words(ctx, id, words.len(), extra, |output| output.extend(words))?;
+            return Ok(true);
+        }
+        if let Operation::AsciiMembership { probes, include_last } = region.operation {
+            let SourceBacking::U64Range { start } = backing else {
+                return Ok(false);
+            };
+            let probes = ctx.arena_copy_current(probes.get())?;
+            let ValueData::String(probes) = probes.data() else {
+                return Ok(false);
+            };
+            let Some(selected) = AsciiMembershipPositions::new(
+                probes, &keys_owner, start, remaining, include_last,
+            ) else {
+                return Ok(false);
+            };
+            let work = selected.compute_work();
+            self.account(ctx, id, 0, work)?;
+            let origin = ctx.descriptor().metadata().plan.collections()[id as usize].origin();
+            ctx.library()
+                .charge(work, selected.comparison_work())
+                .map_err(|error| Error::Collection { origin, error })?;
+            let mask = selected.mask().ok_or_else(|| invalid("invalid String set keys"))?;
+            self.fill_packed_words(ctx, id, mask.count_ones() as usize, 0, |output| {
+                output.extend(selected.positions(mask));
+            })?;
+            return Ok(true);
+        }
+        if let Operation::AdjacentWords(comparison) = region.operation {
+            let SourceBacking::U64Range { start } = backing else {
+                return Ok(false);
+            };
+            let Some(positions) =
+                AdjacentWordPositions::new(&keys_owner, start, remaining, comparison)
+            else {
+                return Ok(false);
+            };
+            let origin = ctx.descriptor().metadata().plan.collections()[id as usize].origin();
+            let work = positions
+                .work()
+                .ok_or_else(|| invalid("adjacent filter work exceeds u64"))?;
+            self.account(ctx, id, 0, work)?;
+            ctx.library()
+                .charge(work, work)
+                .map_err(|error| Error::Collection { origin, error })?;
+            let count = positions.matching().count();
+            self.fill_packed_words(ctx, id, count, 0, |output| {
+                output.extend(positions.matching())
+            })?;
+            return Ok(true);
+        }
         if matches!(
             region.operation,
             Operation::Gather | Operation::AdjacentChanges
@@ -119,7 +224,7 @@ impl State {
             }
             _ => unreachable!("remaining collection reductions were handled before counting"),
         };
-        self.fill_packed_words(ctx, id, probe_count, |output| {
+        self.fill_packed_words(ctx, id, probe_count, 0, |output| {
             let repeated = match region.operation {
                 Operation::Repeat(word) => word,
                 _ => 0,
@@ -137,6 +242,7 @@ impl State {
         ctx: &mut CollectionExecution<'_, '_, '_, '_>,
         id: u32,
         len: usize,
+        scratch_bytes: u64,
         fill: impl FnOnce(&mut Vec<u64>),
     ) -> Result<(), Error> {
         let descriptor = ctx.descriptor();
@@ -180,7 +286,7 @@ impl State {
         check(
             origin,
             Dimension::TemporaryBytes,
-            live,
+            add(live, scratch_bytes)?,
             limits.max_temporary_bytes,
         )?;
         check(
@@ -217,10 +323,7 @@ impl State {
         iterations: u64,
     ) -> Result<bool, Error> {
         let id = region.collection;
-        let descriptor = ctx.descriptor();
-        let def = &descriptor.metadata().plan.collections()[id as usize];
-        let origin = def.origin();
-        let output = &descriptor.metadata().plan.values()[def.output().get() as usize];
+        let origin = ctx.descriptor().metadata().plan.collections()[id as usize].origin();
         self.account(ctx, id, 0, add(mul(iterations, 8)?, keys.len() as u64)?)?;
         if matches!(selection, Selection::Changes) {
             let longest = counts::maximum_key_bytes(keys, &[]);
@@ -239,6 +342,24 @@ impl State {
         })? {
             return Ok(false);
         }
+        self.fill_projected_strings(ctx, id, count, payload, |strings| {
+            selection.visit(keys, |text| push_projected_string(strings, text))?;
+            Ok(())
+        })
+    }
+
+    fn fill_projected_strings(
+        &mut self,
+        ctx: &mut CollectionExecution<'_, '_, '_, '_>,
+        id: u32,
+        count: u64,
+        payload: u64,
+        populate: impl FnOnce(&mut Vec<Box<str>>) -> Result<(), Error>,
+    ) -> Result<bool, Error> {
+        let descriptor = ctx.descriptor();
+        let def = &descriptor.metadata().plan.collections()[id as usize];
+        let origin = def.origin();
+        let output = &descriptor.metadata().plan.values()[def.output().get() as usize];
         let size = usize::try_from(count)
             .map_err(|_| invalid("String projection exceeds address space"))?;
         let nodes = add(
@@ -302,24 +423,29 @@ impl State {
             size,
             "String projection exceeds admitted capacity",
         )?;
-        selection.visit(keys, |text| {
-            if strings.len() == size {
-                return Err(invalid("String projection exceeds admitted length"));
-            }
-            let mut copy = String::new();
-            copy.try_reserve_exact(text.len())
-                .map_err(|_| invalid("String projection allocation failed"))?;
-            if copy.capacity() != text.len() {
-                return Err(invalid("String projection capacity exceeds admission"));
-            }
-            copy.push_str(text);
-            strings.push(copy.into_boxed_str());
-            Ok::<(), Error>(())
-        })?;
+        populate(&mut strings)?;
+        if strings.len() != size {
+            return Err(invalid("String projection differs from its admitted length"));
+        }
         builder.values = data::CollectedValues::ProjectedStrings(strings.into_boxed_slice());
         builder.nodes.merge(nodes)?;
         builder.payload_bytes = payload;
         self.live_bytes = live;
         Ok(true)
     }
+}
+
+fn push_projected_string(strings: &mut Vec<Box<str>>, text: &str) -> Result<(), Error> {
+    if strings.len() == strings.capacity() {
+        return Err(invalid("String projection exceeds admitted length"));
+    }
+    let mut copy = String::new();
+    copy.try_reserve_exact(text.len())
+        .map_err(|_| invalid("String projection allocation failed"))?;
+    if copy.capacity() != text.len() {
+        return Err(invalid("String projection capacity exceeds admission"));
+    }
+    copy.push_str(text);
+    strings.push(copy.into_boxed_str());
+    Ok(())
 }

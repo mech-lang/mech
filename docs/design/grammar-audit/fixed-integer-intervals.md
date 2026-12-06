@@ -5,6 +5,10 @@ Fixed integer intervals are the supported constrained scalar form. A kind such a
 `..` excludes the upper endpoint and `..=` includes it. Equal endpoints are
 valid only with `..=`. Descending and empty intervals are invalid.
 
+Both `<u8:1..10>` and `⟨u8:1..10⟩` delimit the kind. The parser treats an
+ASCII `>` at the top level of a kind constraint as its closing delimiter.
+Grouped expressions inside a bound follow the ordinary comparison grammar.
+
 This contract does not include arbitrary
 scalar predicates, dynamic bounds, stepped membership, implicit interval
 subtyping, or arithmetic result-bound inference; those need separate contracts.
@@ -35,6 +39,12 @@ are separately checked against their exact integer bounds under retained
 storage authority before publication; initialization and shape alone are not
 membership evidence. An out-of-range value must fail without publishing a
 partial state change.
+
+A fixed interval known at source admission can be the right operand of
+`∈` or `∉`. Membership tests values of its exact base kind against the
+endpoints. A value of the interval kind itself is already a member, and
+bare decimal literals use the interval's base kind. The result is a
+boolean and the operand keeps its original kind.
 
 The following paired outcomes are the minimum acceptance evidence: lower and
 last admitted value succeed; the value below lower and the excluded upper fail;

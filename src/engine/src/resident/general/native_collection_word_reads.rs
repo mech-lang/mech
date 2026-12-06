@@ -1,7 +1,7 @@
 //! A selected scalar-word read from a genuine immutable canonical matrix.
 //! No selector/result Value, temporary vector, or runtime call plan is built.
 use super::{InvokeError, NativePreparedLibraryCall, finite_limits};
-use crate::native_artifact::NativeScalarKind as Kind;
+use crate::native_artifact::{NativeProgramLibraryTemplate, NativeScalarKind as Kind};
 use crate::{
     native_artifact::NativeCollectionPrimitive as Primitive,
     resident::budget::{
@@ -9,9 +9,59 @@ use crate::{
     },
 };
 use mech_core::{
-    IntegerWidth, MemoryBudgetLimits, ResourceDemand, SchemaBody, Value, ValueData,
+    DimensionExpr, MemoryBudgetLimits, ResourceDemand, SchemaBody, Value, ValueData,
     snapshot::{F64Bits, SequenceView},
 };
+
+/// Immutable schema facts for the original selected read. The actual source
+/// identity, bounds and work limits are checked by each invocation.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct MatrixWordAccess {
+    element: Kind,
+    selector: Kind,
+    linear: bool,
+    vector: bool,
+}
+
+impl MatrixWordAccess {
+    pub(super) fn derive(template: &NativeProgramLibraryTemplate) -> Option<Self> {
+        let inputs = template.inputs();
+        let linear = match (template.primitive(), inputs.len()) {
+            (Primitive::MatrixScalarAccess, 2) => true,
+            (Primitive::MatrixCellAccess, 3) => false,
+            _ => return None,
+        };
+        let selector = Kind::from_schema_body(inputs[1].body())?;
+        if !matches!(selector, Kind::U64 | Kind::F64) {
+            return None;
+        }
+        let SchemaBody::Matrix { element, dimensions } = inputs[0].body() else {
+            return None;
+        };
+        let [rows, columns] = dimensions.as_ref() else {
+            return None;
+        };
+        if template.output().body() != element.as_ref()
+            || !template.output().dimension_parameters().is_empty()
+            || !inputs[1..].iter().all(|input| {
+                Kind::from_schema_body(input.body()) == Some(selector)
+                    && input.dimension_parameters().is_empty()
+            })
+        {
+            return None;
+        }
+        Some(Self {
+            element: Kind::from_schema_body(element)?,
+            selector,
+            linear,
+            vector: *rows == DimensionExpr::Constant(1) || *columns == DimensionExpr::Constant(1),
+        })
+    }
+
+    fn unsigned_linear(self) -> bool {
+        self.linear && self.selector == Kind::U64 && self.element.unsigned_maximum().is_some()
+    }
+}
 
 impl NativePreparedLibraryCall {
     /// Exact typed reads reuse the admitted scalar-word boundary. No canonical
@@ -25,32 +75,7 @@ impl NativePreparedLibraryCall {
     /// The U64-only query above is also used for specializations that consume
     /// integer ordinals directly.
     pub fn scalar_matrix_access_kinds(&self) -> Option<(Kind, Kind)> {
-        let inputs = self.template.inputs();
-        let matrix = inputs.first()?;
-        let selector = Kind::from_schema_body(inputs.get(1)?.body())?;
-        if !matches!(selector, Kind::U64 | Kind::F64) {
-            return None;
-        }
-        let SchemaBody::Matrix {
-            element,
-            dimensions,
-        } = matrix.body()
-        else {
-            return None;
-        };
-        let kind = Kind::from_schema_body(element)?;
-        (dimensions.len() == 2
-            && self.template.output().body() == element.as_ref()
-            && self.template.output().dimension_parameters().is_empty()
-            && matches!(
-                (self.template.primitive(), inputs.len()),
-                (Primitive::MatrixScalarAccess, 2) | (Primitive::MatrixCellAccess, 3)
-            )
-            && inputs[1..].iter().all(|input| {
-                Kind::from_schema_body(input.body()) == Some(selector)
-                    && input.dimension_parameters().is_empty()
-            }))
-        .then_some((kind, selector))
+        self.matrix_word_access.map(|access| (access.element, access.selector))
     }
 
     /// Selected rank-two transpose for exact plain native scalar storage.
@@ -108,18 +133,14 @@ impl NativePreparedLibraryCall {
         coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
-        if !self.supports_f64_matrix_element() || indices.len() + 1 != self.template.inputs().len()
-        {
+        let access = self
+            .matrix_word_access
+            .filter(|access| access.element == Kind::F64 && access.selector == Kind::U64)
+            .ok_or(InvokeError::InvalidInput)?;
+        if indices.len() + 1 != self.template.inputs().len() {
             return Err(InvokeError::InvalidInput);
         }
-        self.matrix_element_word(
-            source,
-            indices,
-            (Kind::F64, Kind::U64),
-            limits,
-            work,
-            coexistence,
-        )
+        self.matrix_element_word(source, indices, access, limits, work, coexistence)
     }
 
     /// Read a scalar using words of the selected positional operand kind.
@@ -132,52 +153,22 @@ impl NativePreparedLibraryCall {
         coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
-        let kinds = self
-            .scalar_matrix_access_kinds()
-            .ok_or(InvokeError::InvalidInput)?;
+        let access = self.matrix_word_access.ok_or(InvokeError::InvalidInput)?;
         if indices.len() + 1 != self.template.inputs().len() {
             return Err(InvokeError::InvalidInput);
         }
-        self.matrix_element_word(source, indices, kinds, limits, work, coexistence)
-    }
-
-    fn unsigned_matrix_element_width(&self) -> Option<IntegerWidth> {
-        let [matrix, selector] = self.template.inputs() else {
-            return None;
-        };
-        let SchemaBody::Matrix {
-            element,
-            dimensions,
-        } = matrix.body()
-        else {
-            return None;
-        };
-        let SchemaBody::UnsignedInteger(width) = element.as_ref() else {
-            return None;
-        };
-        if !matches!(
-            width,
-            IntegerWidth::W8 | IntegerWidth::W16 | IntegerWidth::W32 | IntegerWidth::W64
-        ) || dimensions.len() != 2
-            || self.template.primitive() != Primitive::MatrixScalarAccess
-            || selector.body() != &SchemaBody::UnsignedInteger(IntegerWidth::W64)
-            || !selector.dimension_parameters().is_empty()
-            || self.template.output().body() != element.as_ref()
-            || !self.template.output().dimension_parameters().is_empty()
-        {
-            return None;
-        }
-        Some(*width)
+        self.matrix_element_word(source, indices, access, limits, work, coexistence)
     }
 
     /// Only the privately witnessed maintained linear scalar access qualifies.
     pub fn supports_unsigned_matrix_element(&self) -> bool {
-        self.unsigned_matrix_element_width().is_some()
+        self.matrix_word_access.is_some_and(MatrixWordAccess::unsigned_linear)
     }
 
     /// Compatibility with the original exact U64 projection contract.
     pub fn supports_u64_matrix_element(&self) -> bool {
-        self.unsigned_matrix_element_width() == Some(IntegerWidth::W64)
+        self.matrix_word_access
+            .is_some_and(|access| access.unsigned_linear() && access.element == Kind::U64)
     }
 
     pub fn u64_matrix_element(
@@ -189,10 +180,11 @@ impl NativePreparedLibraryCall {
         coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
-        if !self.supports_u64_matrix_element() {
-            return Err(InvokeError::InvalidInput);
-        }
-        self.unsigned_matrix_element(source, index, limits, work, coexistence)
+        let access = self
+            .matrix_word_access
+            .filter(|access| access.unsigned_linear() && access.element == Kind::U64)
+            .ok_or(InvokeError::InvalidInput)?;
+        self.matrix_element_word(source, &[index], access, limits, work, coexistence)
     }
 
     /// Return the scalar word into already admitted native storage. The caller
@@ -207,44 +199,31 @@ impl NativePreparedLibraryCall {
         coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
-        let width = self
-            .unsigned_matrix_element_width()
+        let access = self
+            .matrix_word_access
+            .filter(|access| access.unsigned_linear())
             .ok_or(InvokeError::InvalidInput)?;
-        let kind = match width {
-            IntegerWidth::W8 => Kind::U8,
-            IntegerWidth::W16 => Kind::U16,
-            IntegerWidth::W32 => Kind::U32,
-            IntegerWidth::W64 => Kind::U64,
-            _ => return Err(InvokeError::InvalidInput),
-        };
-        self.matrix_element_word(
-            source,
-            &[index],
-            (kind, Kind::U64),
-            limits,
-            work,
-            coexistence,
-        )
+        self.matrix_element_word(source, &[index], access, limits, work, coexistence)
     }
 
     fn matrix_element_word(
         &self,
         source: &Value,
         indices: &[u64],
-        (kind, selector): (Kind, Kind),
+        access: MatrixWordAccess,
         limits: MemoryBudgetLimits,
         work: &NativeLibraryWorkBudget,
         mut coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
         let index_at = |word, available| {
-            let value = if selector == Kind::F64 {
+            let value = if access.selector == Kind::F64 {
                 ValueData::F64(F64Bits::from_bits(word))
             } else {
                 ValueData::U64(word)
             };
             crate::resident::numeric::access_index(&value, available)
         };
-        let output_bytes = match kind {
+        let output_bytes = match access.element {
             Kind::Bool | Kind::U8 => 1,
             Kind::U16 => 2,
             Kind::U32 => 4,
@@ -280,8 +259,7 @@ impl NativePreparedLibraryCall {
                     ));
                 }
                 let context = NativeProjectionIndexContext::new(work, limits, coexistence);
-                context.check_capacity(0, 0)?;
-                context.charge(self.lookup_work, 0)?;
+                context.charge_with_capacity_check(self.lookup_work, 0)?;
                 let mech_core::ResolvedOperationContract::Declared(contract) =
                     self.template.contract()
                 else {
@@ -315,8 +293,7 @@ impl NativePreparedLibraryCall {
                         .checked_add(indices.len() as u64 + 1)
                         .ok_or(InvokeError::InvalidInput)?,
                 )?;
-                context.check_capacity(0, 0)?;
-                context.charge(128, 0)?;
+                context.charge_with_capacity_check(128, 0)?;
                 let ValueData::Matrix(matrix) = source.data() else {
                     return Err(InvokeError::InvalidInput);
                 };
@@ -326,14 +303,16 @@ impl NativePreparedLibraryCall {
                 let ordinal = match indices {
                     [index] => {
                         let ordinal = index_at(*index, cells.len())?;
-                        let (rows, columns) = crate::resident::numeric::snapshot_matrix_dimensions(
-                            source,
-                            self.template.inputs()[0].body(),
-                        )?;
-                        // Linear selection is column-major; canonical cells are row-major.
-                        if rows == 1 || columns == 1 {
+                        // The exact validated schema has a single row or
+                        // column here, and its finalized cells are already in
+                        // linear order. Other matrices need their current axes.
+                        if access.vector {
                             ordinal
                         } else {
+                            let (rows, columns) = crate::resident::numeric::snapshot_matrix_dimensions(
+                                source,
+                                self.template.inputs()[0].body(),
+                            )?;
                             (ordinal % rows) * columns + ordinal / rows
                         }
                     }
@@ -351,7 +330,7 @@ impl NativePreparedLibraryCall {
                     }
                     _ => return Err(InvokeError::InvalidInput),
                 };
-                match (kind, cells) {
+                match (access.element, cells) {
                     (Kind::U8, SequenceView::U8(values)) => values
                         .get(ordinal)
                         .copied()

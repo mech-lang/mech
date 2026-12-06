@@ -394,7 +394,7 @@ impl KindContinuation {
                 Frame::ScalarColon(node, checkpoint) => {
                     if self.result == Attempt::Matched {
                         self.push(Frame::ScalarRange(node, checkpoint));
-                        self.push(Frame::Core(Box::new(Core::new(rules::RANGE_EXPRESSION))));
+                        self.push(Frame::Core(Box::new(Core::kind_range(parser.nesting()))));
                     } else {
                         node.complete(parser, SyntaxKind::KindScalar);
                         self.result = Attempt::Matched;

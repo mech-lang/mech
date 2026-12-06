@@ -57,7 +57,7 @@ fn borrowed_record_map_images_rederive_and_hash_complete_current_source_recipes(
         let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
         let descriptor = jit.descriptor();
         let owners = descriptor.metadata().map_owner_words.as_ref().unwrap();
-        let derived = Layout::derive(descriptor.plan(), owners).unwrap();
+        let derived = Layout::derive(&descriptor.plan().facts(), owners).unwrap();
         assert_eq!(derived, descriptor.metadata().borrowed_record_maps);
         assert!(!derived.regions.is_empty(), "fixture must select the view");
         assert_eq!(*descriptor.typed_ir_sha256(), hash(descriptor, &derived));

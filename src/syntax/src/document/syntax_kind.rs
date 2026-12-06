@@ -522,7 +522,7 @@ define_syntax_kinds! {
   ApplicationStage => node,
   ApplicationOperator => node,
   FunctionDefineExpression => node,
-  LengthProjection => node,
+  ReceiverMember => node,
 }
 
 #[cfg(test)]

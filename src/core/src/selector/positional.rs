@@ -31,7 +31,7 @@ pub(super) fn float_ordinal(value: f64) -> Result<u64, CanonicalSelectorError> {
     if value > PORTABLE_SELECTOR_INDEX_MAX as f64 {
         return Err(CanonicalSelectorError::OutOfRange);
     }
-    checked_ordinal(value.trunc() as u128)
+    checked_ordinal(value as u128)
 }
 
 fn positional_ordinal_to_index(

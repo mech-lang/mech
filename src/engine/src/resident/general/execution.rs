@@ -152,13 +152,6 @@ fn tail_jump_cost(
     })
 }
 
-// This is a host-stack safety ceiling, not the language's recursion budget.
-// Every call is independently admitted through the cumulative resident work
-// and frame-memory budget below. Keeping the emergency ceiling modest ensures
-// an adversarial call cannot reach the Rust stack limit before admission can
-// report a recoverable turn failure.
-const MAX_RESIDENT_RECURSION_DEPTH: usize = 24;
-
 // Only a final selected value may forward this context. It is execution-local:
 // no artifact role, operation spelling or caller-provided flag proves tailness.
 #[derive(Clone, Copy)]
@@ -514,6 +507,19 @@ impl Drop for PreparedResidentTurn<'_> {
 }
 
 impl ReactiveInstance {
+    fn plan_current_turn(
+        &self,
+        node: NodeId,
+        facts: crate::memory_planner::TurnMemoryFacts,
+    ) -> Result<crate::memory_planner::TurnMemoryPlan, MemoryPlanError> {
+        crate::memory_planner::plan_indexed_resident_turn(
+            &self.plan.memory_plan,
+            self.workspace.turn_memory_index.as_ref(),
+            node,
+            facts,
+        )
+    }
+
     /// Resolve invariant lane footprints during activation, before the first
     /// turn. No kernel executes and no state transition is warmed up here.
     pub(super) fn prepare_fixed_turn_plans(&mut self) -> Result<(), ResidentActivationError> {
@@ -575,10 +581,11 @@ impl ReactiveInstance {
             self.memory_budget(),
         );
         let index = node_index.get() as usize;
+        let cached = self.workspace.fixed_turn_plans[index].clone();
         if live_bytes == 0
             && live_nodes == 0
             && !super::super::text_index::has_index_scope()
-            && let Some(cached) = self.workspace.fixed_turn_plans[index].clone()
+            && let Some(cached) = cached
         {
             // Reuse the certified base plan, not a materialization permit.
             // The kernel still admits its concrete work and scratch demand.
@@ -609,10 +616,6 @@ impl ReactiveInstance {
             .memory_plan
             .call_for_node(node.memory_node)
             .ok_or_else(fail)?;
-        let base = match node.construction {
-            OutputConstruction::ReadModifyWrite { base_input, .. } => Some(base_input as usize),
-            _ => None,
-        };
         let region = node.write.region;
         let storage = node.write.storage;
         let candidate = if storage == ResidentStorageClass::State {
@@ -662,54 +665,81 @@ impl ReactiveInstance {
                 .admit_auxiliary(container)
                 .map_err(|error| ResidentExecutionError::MemoryRuntime { error })?;
         }
-        let mut reads = self.plan.reads[node.reads.start as usize..node.reads.end as usize].iter();
-        let inputs = (0..call.inputs.len())
-            .map(|ordinal| {
-                let location = if Some(ordinal) == base {
-                    node.rmw_base.unwrap_or(output_location)
-                } else {
-                    *reads.next().ok_or_else(fail)?
-                };
-                self.read_location(location, working_epoch).ok_or_else(fail)
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut facts =
-            super::live::facts(call, node.memory_node, &inputs, current, &self.plan.schemas)
-                .map_err(|_| fail())?;
-        facts.additional_demand.turn_peak_bytes = facts
-            .additional_demand
-            .turn_peak_bytes
-            .checked_add(live_bytes)
-            .ok_or_else(fail)?;
-        facts.additional_demand.retained_nodes = facts
-            .additional_demand
-            .retained_nodes
-            .checked_add(live_nodes)
-            .ok_or_else(fail)?;
-        let turn_plan = crate::memory_planner::plan_current_resident_turn(
-            &self.plan.memory_plan,
-            node.memory_node,
-            &facts,
-        )
-        .map_err(|error| ResidentExecutionError::Kernel {
+        let planning_error = |error| ResidentExecutionError::Kernel {
             node: artifact_node,
             error: budget::memory_plan_kernel_error(error),
-        })?;
+        };
+        let cacheable = cached.is_none()
+            && live_bytes == 0
+            && live_nodes == 0
+            && !super::super::text_index::has_index_scope()
+            && super::live::has_invariant_memory_facts(call);
+        let (turn_plan, has_canonical_input) = if let Some(cached) = cached {
+            (
+                std::sync::Arc::new(
+                    crate::memory_planner::plan_fixed_resident_turn(&cached, live_bytes, live_nodes)
+                        .map_err(planning_error)?,
+                ),
+                false,
+            )
+        } else {
+            let base = match node.construction {
+                OutputConstruction::ReadModifyWrite { base_input, .. } => Some(base_input as usize),
+                _ => None,
+            };
+            let mut reads = self.plan.reads[node.reads.start as usize..node.reads.end as usize].iter();
+            let inputs = (0..call.inputs.len())
+                .map(|ordinal| {
+                    let location = if Some(ordinal) == base {
+                        node.rmw_base.unwrap_or(output_location)
+                    } else {
+                        *reads.next().ok_or_else(fail)?
+                    };
+                    self.read_location(location, working_epoch).ok_or_else(fail)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut facts =
+                super::live::facts(call, node.memory_node, &inputs, current, &self.plan.schemas)
+                    .map_err(|_| fail())?;
+            crate::memory_planner::add_resident_live_storage(
+                &mut facts.additional_demand,
+                live_bytes,
+                live_nodes,
+            )
+            .map_err(planning_error)?;
+            let has_canonical_input = inputs
+                .iter()
+                .any(|input| input.kind() == ResidentValueKind::Snapshot);
+            let site = node.memory_node;
+            let turn_plan = if let (Some(plans), Some(memory_index)) = (
+                &mut self.workspace.repeated_turn_plans,
+                &self.workspace.turn_memory_index,
+            ) && storage == ResidentStorageClass::Scratch
+                && !cacheable
+                && call.inputs.len() <= 4
+            {
+                let slot = index % plans.len();
+                crate::memory_planner::plan_repeated_resident_turn(
+                    &self.plan.memory_plan,
+                    memory_index,
+                    site,
+                    facts,
+                    &mut plans[slot],
+                )
+                .map_err(planning_error)?
+            } else {
+                std::sync::Arc::new(
+                    self.plan_current_turn(site, facts).map_err(planning_error)?,
+                )
+            };
+            (turn_plan, has_canonical_input)
+        };
         if let Some(violation) = turn_plan.budget_violations.first() {
             return Err(ResidentExecutionError::Kernel {
                 node: artifact_node,
                 error: budget::resource_budget_error(violation),
             });
         }
-        let cacheable = live_bytes == 0
-            && live_nodes == 0
-            && !super::super::text_index::has_index_scope()
-            && super::live::has_invariant_memory_facts(call);
-        let has_canonical_input = inputs
-            .iter()
-            .any(|input| input.kind() == ResidentValueKind::Snapshot);
-        drop(inputs);
-        let turn_plan = std::sync::Arc::new(turn_plan);
         if cacheable {
             self.workspace.fixed_turn_plans[index] = Some(turn_plan.clone());
             // The same invariant proof that permits steady-state reuse also
@@ -2327,6 +2357,9 @@ impl ReactiveInstance {
     }
 
     fn step_depends_on_unpublished_continuation(&self, current_index: usize) -> bool {
+        if !self.plan.has_suspending_matches {
+            return false;
+        }
         self.plan.steps.iter().enumerate().any(|(index, _)| {
             index != current_index
                 && self.unpublished_continuation(index)
@@ -2758,6 +2791,35 @@ impl ReactiveInstance {
             // unpublished match region, especially when it writes state.
             return Ok(false);
         }
+        #[cfg(all(feature = "pure_text", feature = "native-artifact"))]
+        if let Some(route) = self.plan.grid_lengths.get(&(node_index.get() as usize)).copied() {
+            if route.supports(self, working_epoch)? {
+                let Some(kernel) = route.kernel() else {
+                    // Only the length call observes these private rows.
+                    return Ok(true);
+                };
+                let changed = budget::with_control_work_budget(|| {
+                    self.execute_kernel_with_live_demand(
+                        kernel, before_epoch, working_epoch, probe, live_bytes, live_nodes,
+                    )
+                })?;
+                set_bit(
+                    &mut self.workspace.initialized_output_bits,
+                    node_index.get() as usize,
+                );
+                return Ok(changed);
+            }
+            if route.kernel().is_none() {
+                // A fallback can reproduce an older materialized row after
+                // intervening packed turns. Refresh its private consumer
+                // even when that older row happens to compare equal.
+                budget::charge_planning_step()?;
+                self.execute_comprehension_with_live_demand(
+                    node_index, before_epoch, working_epoch, probe, live_bytes, live_nodes,
+                )?;
+                return Ok(true);
+            }
+        }
         if !matches!(
             self.plan.steps[node_index.get() as usize],
             ActivatedTurnStep::Kernel(_)
@@ -3098,21 +3160,19 @@ impl ReactiveInstance {
             return Ok(MatchOutcome::Complete(false));
         }
         let node = matched.artifact_node;
-        let resuming = self.ready_continuations.front().copied() == Some(node_index)
-            && self.continuations[node_index.get() as usize].is_some();
         let continuation = matched.continuation;
+        let resuming = continuation
+            && self.ready_continuations.front().copied() == Some(node_index)
+            && self.continuations[node_index.get() as usize].is_some();
         let mut facts = crate::memory_planner::TurnMemoryFacts::default();
         facts.additional_demand.turn_peak_bytes = live_bytes;
         facts.additional_demand.retained_nodes = live_nodes;
-        let turn_plan = crate::memory_planner::plan_current_resident_turn(
-            &self.plan.memory_plan,
-            matched.budget_node,
-            &facts,
-        )
-        .map_err(|error| ResidentExecutionError::Kernel {
-            node,
-            error: budget::memory_plan_kernel_error(error),
-        })?;
+        let turn_plan = self
+            .plan_current_turn(matched.budget_node, facts)
+            .map_err(|error| ResidentExecutionError::Kernel {
+                node,
+                error: budget::memory_plan_kernel_error(error),
+            })?;
         if let Some(violation) = turn_plan.budget_violations.first() {
             return Err(ResidentExecutionError::Kernel {
                 node,
@@ -3120,17 +3180,17 @@ impl ReactiveInstance {
             });
         }
         let turn_plan = std::sync::Arc::new(turn_plan);
-        let (continuation_bytes, continuation_nodes, continuation_work) =
+        let (continuation_bytes, continuation_nodes, continuation_work) = if continuation {
             budget::with_resident_turn_plan(turn_plan.clone(), || {
                 let mut meter = budget::ResidentBudgetMeter::default();
-                let (bytes, nodes) = if continuation {
-                    self.live_continuation_footprint(&mut meter)
-                        .map_err(|error| ResidentExecutionError::Kernel { node, error })?
-                } else {
-                    (0, 0)
-                };
+                let (bytes, nodes) = self
+                    .live_continuation_footprint(&mut meter)
+                    .map_err(|error| ResidentExecutionError::Kernel { node, error })?;
                 Ok::<_, ResidentExecutionError>((bytes, nodes, meter.estimate().compute_work()))
-            })?;
+            })?
+        } else {
+            (0, 0, 0)
+        };
         let body_live_bytes =
             live_bytes
                 .checked_add(continuation_bytes)
@@ -3161,6 +3221,8 @@ impl ReactiveInstance {
                 .continuation_capture_frames
                 .push(saved.captures);
         }
+        let first_turn = (forwarded_tail.is_none() && (continuation_bytes, continuation_nodes) == (0, 0))
+            .then(|| turn_plan.clone());
         let result = budget::with_resident_turn_plan(turn_plan, || {
             let result = budget::with_control_work_budget(|| {
                 if let Some(tail) = forwarded_tail {
@@ -3191,6 +3253,7 @@ impl ReactiveInstance {
                         body_live_bytes,
                         body_live_nodes,
                         continuation_work,
+                        first_turn,
                     )
                     .map(MatchOutcome::Complete)
                 }
@@ -3232,11 +3295,17 @@ impl ReactiveInstance {
         body_live_bytes: u64,
         body_live_nodes: u64,
         continuation_work: u64,
+        first_turn: Option<std::sync::Arc<crate::memory_planner::TurnMemoryPlan>>,
     ) -> Result<bool, ResidentExecutionError> {
         let resume_state = self.workspace.active_resume_state.take();
+        let has_enclosing_cache = self.workspace.repeated_turn_plans.is_some();
         let result = (|| {
             let mut current: Option<OwnedTailJump> = None;
             let mut carrier_schema_proof = None;
+            // Reuse the caller's exact first frame and retain one measured plan
+            // for subsequent jumps. A change in live bytes or text-index
+            // storage replans before executing under a fresh admission scope.
+            let mut tail_turn_plan = first_turn.map(|plan| ((body_live_bytes, body_live_nodes), plan));
             loop {
                 let (carrier_bytes, carrier_nodes) = current
                     .as_ref()
@@ -3262,20 +3331,32 @@ impl ReactiveInstance {
                 // The next invocation owns one carrier, not an accumulating
                 // frame stack. The old carrier and live locals were included
                 // in admission before the next carrier was copied.
-                let mut facts = crate::memory_planner::TurnMemoryFacts::default();
-                facts.additional_demand.turn_peak_bytes = iteration_bytes;
-                facts.additional_demand.retained_nodes = iteration_nodes;
-                let plan = crate::memory_planner::plan_current_resident_turn(
-                    &self.plan.memory_plan,
-                    budget_node,
-                    &facts,
-                )
-                .map_err(|error| ResidentExecutionError::MemoryPlan { node: owner, error })?;
+                let prepare = || {
+                    let mut facts = crate::memory_planner::TurnMemoryFacts::default();
+                    facts.additional_demand.turn_peak_bytes = iteration_bytes;
+                    facts.additional_demand.retained_nodes = iteration_nodes;
+                    self.plan_current_turn(budget_node, facts)
+                        .map(std::sync::Arc::new)
+                        .map_err(|error| ResidentExecutionError::MemoryPlan { node: owner, error })
+                };
+                let plan = match tail_turn_plan.take() {
+                    Some(((bytes, nodes), plan))
+                        if (bytes, nodes) == (iteration_bytes, iteration_nodes)
+                            && super::super::text_index::live_demand()
+                                == plan.resident_text_index_baseline =>
+                    {
+                        plan
+                    }
+                    _ => prepare()?,
+                };
                 if let Some(violation) = plan.budget_violations.first() {
                     return Err(ResidentExecutionError::ResourceAdmission {
                         node: owner,
                         violation: violation.clone(),
                     });
+                }
+                if current.is_some() {
+                    tail_turn_plan = Some(((iteration_bytes, iteration_nodes), plan.clone()));
                 }
                 let outcome = budget::with_resident_turn_plan(plan, || {
                     self.execute_match_expression_with_state(
@@ -3295,6 +3376,19 @@ impl ReactiveInstance {
                 match outcome {
                     MatchOutcome::Complete(changed) => return Ok(changed),
                     MatchOutcome::TailJump(next) => {
+                        if current.is_none()
+                            && self.workspace.repeated_turn_plans.is_none()
+                            && self.workspace.turn_memory_index.is_some()
+                        {
+                            let limits = budget::ResidentExecutionLimits::current();
+                            if limits.temporary_bytes == u64::MAX && limits.retained_nodes == u64::MAX
+                            {
+                                // The optional layout cache is small and exists
+                                // only under unrestricted memory admission.
+                                self.workspace.repeated_turn_plans =
+                                    Some(Box::new(Default::default()));
+                            }
+                        }
                         let ActivatedTurnStep::Match(root) =
                             &self.plan.steps[node_index.get() as usize]
                         else {
@@ -3312,6 +3406,9 @@ impl ReactiveInstance {
             }
         })();
         self.workspace.active_resume_state = resume_state;
+        if !has_enclosing_cache {
+            self.workspace.repeated_turn_plans = None;
+        }
         result
     }
 
@@ -3556,7 +3653,7 @@ impl ReactiveInstance {
                     let matched = self.match_structural_pattern_item(
                         node,
                         &pattern,
-                        item,
+                        std::borrow::Cow::Borrowed(item),
                         source_shape_values,
                         *canonical_finalization_work,
                         working_epoch,
@@ -3693,12 +3790,9 @@ impl ReactiveInstance {
                 facts.additional_demand.turn_peak_bytes = body_live_bytes;
                 facts.additional_demand.retained_nodes = body_live_nodes;
                 facts.additional_demand.work.compute = continuation_work;
-                let publication_plan = crate::memory_planner::plan_current_resident_turn(
-                    &self.plan.memory_plan,
-                    budget_node,
-                    &facts,
-                )
-                .map_err(|error| ResidentExecutionError::MemoryPlan { node, error })?;
+                let publication_plan = self
+                    .plan_current_turn(budget_node, facts)
+                    .map_err(|error| ResidentExecutionError::MemoryPlan { node, error })?;
                 if let Some(violation) = publication_plan.budget_violations.first() {
                     return Err(ResidentExecutionError::ResourceAdmission {
                         node,
@@ -3744,12 +3838,9 @@ impl ReactiveInstance {
                 .checked_add(publication_locals.node_count)
                 .ok_or_else(|| kernel_fail(ResidentKernelError::InvalidShape))?;
             facts.additional_demand.work.compute = continuation_work;
-            let publication_plan = crate::memory_planner::plan_current_resident_turn(
-                &self.plan.memory_plan,
-                budget_node,
-                &facts,
-            )
-            .map_err(|error| kernel_fail(budget::memory_plan_kernel_error(error)))?;
+            let publication_plan = self
+                .plan_current_turn(budget_node, facts)
+                .map_err(|error| kernel_fail(budget::memory_plan_kernel_error(error)))?;
             if let Some(violation) = publication_plan.budget_violations.first() {
                 return Err(kernel_fail(budget::resource_budget_error(violation)));
             }
@@ -4199,7 +4290,7 @@ impl ReactiveInstance {
             error,
         };
         let depth = self.workspace.recursive_scrutinees.len();
-        if depth >= MAX_RESIDENT_RECURSION_DEPTH
+        if depth >= super::MAX_RESIDENT_RECURSION_DEPTH
             || call.write.storage != ResidentStorageClass::Scratch
         {
             return Err(fail(ResidentKernelError::InvalidShape));
@@ -4340,12 +4431,9 @@ impl ReactiveInstance {
         let mut facts = crate::memory_planner::TurnMemoryFacts::default();
         facts.additional_demand.turn_peak_bytes = child_live_bytes;
         facts.additional_demand.retained_nodes = child_live_nodes;
-        let child_plan = crate::memory_planner::plan_current_resident_turn(
-            &self.plan.memory_plan,
-            budget_node,
-            &facts,
-        )
-        .map_err(|error| fail(budget::memory_plan_kernel_error(error)))?;
+        let child_plan = self
+            .plan_current_turn(budget_node, facts)
+            .map_err(|error| fail(budget::memory_plan_kernel_error(error)))?;
         if let Some(violation) = child_plan.budget_violations.first() {
             return Err(fail(budget::resource_budget_error(violation)));
         }
@@ -4367,7 +4455,8 @@ impl ReactiveInstance {
                 target: call.target,
                 argument: call.argument,
             });
-        let invoked = budget::with_resident_turn_plan(child_plan, || {
+        let child_plan = std::sync::Arc::new(child_plan);
+        let invoked = budget::with_resident_turn_plan(child_plan.clone(), || {
             self.execute_match_expression(
                 call.target,
                 before_epoch,
@@ -4376,6 +4465,7 @@ impl ReactiveInstance {
                 child_live_bytes,
                 child_live_nodes,
                 0,
+                Some(child_plan),
             )
         });
         self.workspace.recursive_scrutinees.pop();
@@ -4492,7 +4582,7 @@ impl ReactiveInstance {
             super::ActivatedPatternBinding,
             super::ActivatedPatternValue,
         >,
-        item: &comprehension_execution::PatternItem,
+        item: std::borrow::Cow<'_, comprehension_execution::PatternItem>,
         source_shape_values: &[u64],
         canonical_finalization_work: u64,
         working: InstanceEpoch,
@@ -4505,7 +4595,7 @@ impl ReactiveInstance {
             } => self.bind_match_pattern_item(
                 node,
                 *binding,
-                item.clone(),
+                item.into_owned(),
                 source_shape_values,
                 canonical_finalization_work,
             ),
@@ -4535,12 +4625,12 @@ impl ReactiveInstance {
                 if actual != *ordinal {
                     return Ok(false);
                 }
-                match (payload.as_deref(), value_payload.as_ref()) {
+                match (payload.as_deref(), value_payload) {
                     (None, None) => Ok(true),
                     (Some(pattern), Some(child)) => self.match_structural_pattern_item(
                         node,
                         pattern,
-                        child,
+                        std::borrow::Cow::Owned(child),
                         source_shape_values,
                         canonical_finalization_work,
                         working,
@@ -4561,7 +4651,7 @@ impl ReactiveInstance {
                     if !self.match_structural_pattern_item(
                         node,
                         pattern,
-                        &child,
+                        std::borrow::Cow::Owned(child),
                         source_shape_values,
                         canonical_finalization_work,
                         working,
@@ -4595,7 +4685,7 @@ impl ReactiveInstance {
                     if !self.match_structural_pattern_item(
                         node,
                         pattern,
-                        &child,
+                        std::borrow::Cow::Owned(child),
                         source_shape_values,
                         canonical_finalization_work,
                         working,
@@ -4615,7 +4705,7 @@ impl ReactiveInstance {
                     if !self.match_structural_pattern_item(
                         node,
                         rest,
-                        &middle,
+                        std::borrow::Cow::Owned(middle),
                         source_shape_values,
                         canonical_finalization_work,
                         working,
@@ -4634,7 +4724,7 @@ impl ReactiveInstance {
                     if !self.match_structural_pattern_item(
                         node,
                         pattern,
-                        &child,
+                        std::borrow::Cow::Owned(child),
                         source_shape_values,
                         canonical_finalization_work,
                         working,
@@ -4667,6 +4757,13 @@ impl ReactiveInstance {
             }
             Some(dense)
         }
+        if binding.region.kind == ResidentValueKind::Snapshot
+            && let Some(value) = item.packed_binding(binding.schema, &self.plan.schemas).map_err(fail)?
+        {
+            self.write_match_snapshot_binding(binding.region, value)?;
+            return Ok(true);
+        }
+
         let Some(comprehension_execution::PatternBindingItem {
             shape_values,
             data,
@@ -4829,31 +4926,37 @@ impl ReactiveInstance {
                     &canonical_budget,
                 )
                 .map_err(|_| fail(ResidentKernelError::InvalidOutput))?;
-                let scope = self
-                    .workspace
-                    .scratch
-                    .prepare_payload_write(binding.region)
-                    .map_err(|error| ResidentExecutionError::MemoryRuntime { error })?;
-                if let Some(scope) = &scope {
-                    scope
-                        .admit_value(&next)
-                        .map_err(|error| ResidentExecutionError::MemoryRuntime { error })?;
-                    scope.start();
-                }
-                let ResidentValueMut::Snapshot([target]) =
-                    self.workspace.scratch.write(binding.region)
-                else {
-                    unreachable!("binding kind was validated")
-                };
-                *target = Some(next);
-                self.workspace
-                    .scratch
-                    .finish_payload_write(binding.region, scope)
-                    .map_err(|error| ResidentExecutionError::MemoryRuntime { error })?;
+                self.write_match_snapshot_binding(binding.region, next)?;
             }
             _ => return Err(fail(ResidentKernelError::InvalidOutput)),
         }
         Ok(true)
+    }
+
+    fn write_match_snapshot_binding(
+        &mut self,
+        region: ResidentRegion,
+        value: mech_core::Value,
+    ) -> Result<(), ResidentExecutionError> {
+        let scope = self
+            .workspace
+            .scratch
+            .prepare_payload_write(region)
+            .map_err(|error| ResidentExecutionError::MemoryRuntime { error })?;
+        if let Some(scope) = &scope {
+            scope
+                .admit_value(&value)
+                .map_err(|error| ResidentExecutionError::MemoryRuntime { error })?;
+            scope.start();
+        }
+        let ResidentValueMut::Snapshot([target]) = self.workspace.scratch.write(region) else {
+            unreachable!("binding kind was validated")
+        };
+        *target = Some(value);
+        self.workspace
+            .scratch
+            .finish_payload_write(region, scope)
+            .map_err(|error| ResidentExecutionError::MemoryRuntime { error })
     }
 
     fn stage_external(
@@ -5302,7 +5405,7 @@ impl ReactiveInstance {
         }
     }
 
-    fn read_location(
+    pub(super) fn read_location(
         &self,
         location: ResidentReadLocation,
         epoch: InstanceEpoch,
@@ -6914,7 +7017,7 @@ mod tests {
         let base = crate::memory_planner::plan_current_resident_turn(
             &instance.plan.memory_plan,
             node,
-            &crate::memory_planner::TurnMemoryFacts::default(),
+            crate::memory_planner::TurnMemoryFacts::default(),
         )
         .unwrap();
         assert!(base.budget_violations.is_empty());
@@ -7492,6 +7595,81 @@ mod tests {
 
     #[cfg(feature = "source")]
     #[test]
+    fn fixed_nested_turn_plan_matches_fresh_plan_with_live_storage() {
+        let instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
+        let fixed = instance
+            .workspace
+            .fixed_turn_plans
+            .iter()
+            .flatten()
+            .next()
+            .expect("the nested arithmetic operation has a fixed turn plan");
+        for (bytes, nodes, limit) in [
+            (1, 1, None),
+            (256, 17, None),
+            (
+                mech_core::RESIDENT_MAX_BYTES,
+                1,
+                Some(mech_core::MemoryBudgetDimension::TemporaryBytes),
+            ),
+            (
+                1,
+                mech_core::RESIDENT_MAX_RETAINED_NODES + 1,
+                Some(mech_core::MemoryBudgetDimension::RetainedNodes),
+            ),
+        ] {
+            let mut live_facts = fixed.facts.clone();
+            live_facts.additional_demand.turn_peak_bytes += bytes;
+            live_facts.additional_demand.retained_nodes += nodes;
+            let fresh = crate::memory_planner::plan_current_resident_turn(
+                &instance.plan.memory_plan,
+                fixed.node,
+                live_facts,
+            )
+            .unwrap();
+            let reused =
+                crate::memory_planner::plan_fixed_resident_turn(fixed, bytes, nodes).unwrap();
+            assert_eq!(reused, fresh);
+            assert_eq!(
+                reused.budget_violations.first().map(|violation| violation.dimension),
+                limit,
+            );
+        }
+    }
+
+    #[cfg(feature = "source")]
+    #[test]
+    fn indexed_turn_planning_matches_full_plan_selection_in_nested_control() {
+        let instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
+        assert!(instance.workspace.turn_memory_index.is_some());
+        let bounded = mech_core::ManagedMemoryBudget::new(128);
+        assert!(crate::memory_planner::ResidentTurnMemoryIndex::new(
+            &instance.plan.memory_plan,
+            Some(bounded.clone()),
+        )
+        .is_none());
+        assert_eq!((bounded.used_bytes(), bounded.retained_nodes()), (0, 0));
+
+        let mut count = 0;
+        for fixed in instance.workspace.fixed_turn_plans.iter().flatten() {
+            count += 1;
+            let mut facts = fixed.facts.clone();
+            facts.additional_demand.turn_peak_bytes = 32;
+            facts.additional_demand.retained_nodes = 3;
+            let full = crate::memory_planner::plan_current_resident_turn(
+                &instance.plan.memory_plan,
+                fixed.node,
+                facts.clone(),
+            )
+            .unwrap();
+            let indexed = instance.plan_current_turn(fixed.node, facts).unwrap();
+            assert_eq!(indexed, full);
+        }
+        assert!(count > 0);
+    }
+
+    #[cfg(feature = "source")]
+    #[test]
     fn nested_comprehension_operation_plan_counts_live_enclosing_arena() {
         let mut instance = source_instance("[(x + 1) | x <- signal<[f64]:1,1>]");
         let slot = instance.plan.inputs[0].slot;
@@ -7685,7 +7863,7 @@ mod tests {
             crate::memory_planner::plan_current_resident_turn(
                 &instance.plan.memory_plan,
                 budget_node,
-                &facts,
+                facts,
             )
             .is_ok_and(|plan| plan.budget_violations.is_empty())
         };
@@ -7710,6 +7888,7 @@ mod tests {
             low,
             0,
             0,
+            None,
         );
         assert!(matches!(
             result,
@@ -7904,6 +8083,7 @@ mod tests {
             mech_core::RESIDENT_MAX_BYTES,
             0,
             0,
+            None,
         );
         assert!(matches!(
             result,
@@ -8122,6 +8302,7 @@ mod tests {
                 0,
                 0,
                 0,
+                None,
             )
             .unwrap();
 

@@ -478,7 +478,8 @@ fn expression_root_certification_is_exact_and_dependency_closed() {
         .flat_map(|row| row.supporting_external.iter().cloned())
         .collect::<BTreeSet<_>>();
     assert_eq!(external, reported_external);
-    assert_eq!(external.len(), 75);
+    assert_eq!(external.len(), 76);
+    assert!(external.contains("underscore"));
 }
 
 #[test]

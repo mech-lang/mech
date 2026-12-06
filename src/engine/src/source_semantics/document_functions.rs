@@ -556,27 +556,32 @@ impl SemanticBuilder {
                     )
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let argument = if let [argument] = arguments.as_slice() {
-                *argument
+            let statement_body = matches!(body, DocumentFunctionBody::Statements(_));
+            let open_carrier = statement_body && parameters
+                .iter()
+                .any(|(_, schema)| function_argument_shape::keeps_recursive_declaration(schema));
+            let argument = if arguments.len() == 1 && !open_carrier {
+                arguments[0]
             } else {
-                let mut dimensions = Vec::new();
-                let elements = arguments
+                let fields = parameters
                     .iter()
-                    .map(|argument| {
-                        function_argument_shape::embed(
-                            self.schema_draft_of(*argument)?.as_ref(),
-                            &mut dimensions,
-                            SourceSemanticAnchor::for_node(call),
-                        )
+                    .zip(&arguments)
+                    .map(|((_, declared), argument)| {
+                        if statement_body && function_argument_shape::keeps_recursive_declaration(declared) {
+                            Ok(declared.clone())
+                        } else {
+                            Ok(self.schema_draft_of(*argument)?.into_owned())
+                        }
                     })
-                    .collect::<Result<Vec<_>, _>>()?;
+                    .collect::<Result<Vec<_>, SourceSemanticError>>()?;
+                let carrier = function_argument_shape::tuple(
+                    fields,
+                    SourceSemanticAnchor::for_node(call),
+                )?;
                 self.emit_with_schema_draft(
                     "core/composite-pack",
                     arguments,
-                    SchemaDraft {
-                        dimension_parameters: dimensions.into_boxed_slice(),
-                        body: SchemaBody::Tuple(elements.into_boxed_slice()),
-                    },
+                    carrier,
                     call,
                     "function-arguments",
                     Some(name.to_owned()),

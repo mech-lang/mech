@@ -99,7 +99,7 @@ impl ProgramCompilerView<'_> {
             .chain(&collector.dependencies)
             .any(|source| {
                 source.canonical_uri == canonical_uri
-                    && std::ptr::eq(source.document.snapshot(), document.snapshot())
+                    && source.document.shares_parse_with(document)
                     && source.document.nominal_origin() == document.nominal_origin()
                     && source.document.nominal_package_id() == document.nominal_package_id()
             })

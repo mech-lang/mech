@@ -219,9 +219,13 @@ impl NativeCollectionPrimitive {
             Self::MatrixCellReplace => "core/assign/indexed-rectangle",
             Self::SetContains => "set/element-of",
             Self::SetNotContains => "set/not-element-of",
+            Self::SetSize => "set/size",
+            Self::SetUnion => "set/union",
+            Self::SetDifference => "set/difference",
             Self::StringEqual => "compare/eq",
             Self::StringNotEqual => "compare/neq",
             Self::StringConcat => "string/concat",
+            Self::Sum => "stats/sum",
             Self::SumColumns => "stats/sum/column",
             Self::SumRows => "stats/sum/row",
             #[cfg(feature = "sequence_sort")]
@@ -247,10 +251,26 @@ impl NativeCollectionPrimitive {
             Self::MatrixConversion | Self::UnsignedWordConversion | Self::OptionalU64Conversion | Self::ScalarTextConversion => "convert/kind",
             #[cfg(feature = "convert")]
             Self::MatrixToSetConversion => "convert/set",
+            #[cfg(all(feature = "convert", feature = "pure_text"))]
+            Self::GraphemeSetConversion => "convert/set",
+            #[cfg(all(feature = "convert", feature = "pure_text"))]
+            Self::JoinedGraphemeSetConversion => "convert/joined-graphemes",
+            #[cfg(feature = "pure_text")]
+            Self::JoinedLength => "text/joined-length",
+            #[cfg(feature = "pure_text")]
+            Self::JoinedFirstPosition => "text/joined-first-position",
             #[cfg(feature = "pure_text")]
             Self::TextLines => "text/lines",
             #[cfg(feature = "pure_text")]
-            Self::TextJoin => "text/join",
+            Self::TextSplit => "text/split",
+            #[cfg(feature = "pure_text")]
+            Self::TextSplitOnce => "text/split-once",
+            #[cfg(feature = "pure_text")]
+            Self::TextReplace => "text/replace",
+            #[cfg(feature = "pure_text")]
+            Self::NumberFormatRadix => "number/format-radix",
+            #[cfg(feature = "pure_text")]
+            Self::TextJoin | Self::TextJoinLines => "text/join",
             #[cfg(feature = "pure_text")]
             Self::SequenceLength => "sequence/length",
             #[cfg(feature = "pure_text")]
@@ -304,6 +324,8 @@ impl NativeCollectionPrimitive {
             | Self::MapKeyAccess
             | Self::SetContains
             | Self::SetNotContains
+            | Self::SetUnion
+            | Self::SetDifference
             | Self::StringEqual
             | Self::StringNotEqual
             | Self::StringConcat
@@ -316,7 +338,10 @@ impl NativeCollectionPrimitive {
             | Self::MatrixRangeAccess
             | Self::StringRangeAccess => 2,
             #[cfg(feature = "pure_text")]
-            Self::TextJoin | Self::NumberFormat => 2,
+            Self::TextJoin | Self::TextJoinLines | Self::JoinedFirstPosition | Self::NumberFormat
+                | Self::NumberFormatRadix | Self::TextSplitOnce => 2,
+            #[cfg(feature = "pure_text")]
+            Self::TextReplace => 3,
             #[cfg(feature = "sequence_buffers")]
             Self::SequenceWithCapacity | Self::SequenceReserve | Self::SequenceAppend => 2,
             _ => 1,
@@ -467,8 +492,7 @@ fn is_count_map(body: &SchemaBody) -> bool {
     crate::intrinsics::map_ops::is_count_map(body)
 }
 
-// Canonical carriers may combine scalar fields with ordinary maps and word
-// buffers. Tuple/record constructors resolve dynamic child dimensions at bind.
+// Canonical carriers may combine scalar fields, sets, maps and word buffers. Tuple/record constructors resolve dynamic child dimensions at bind.
 // This only selects the existing composite/enum constructors: their binders
 // still validate exact child schemas and admit recursive payload copies.
 fn is_native_state_carrier(body: &SchemaBody) -> bool {
@@ -478,6 +502,7 @@ fn is_native_state_carrier(body: &SchemaBody) -> bool {
             SchemaBody::Map { key, value, .. } => {
                 is_shallow_atomic(key) && is_shallow_atomic(value)
             }
+            SchemaBody::Set { element, .. } => is_shallow_atomic(element),
             SchemaBody::Enum { variants, .. } => variants.iter().all(|v| v.payload.is_none()),
             SchemaBody::Tuple(items) => items.iter().all(is_native_state_carrier),
             SchemaBody::Record(fields) => fields
@@ -485,6 +510,61 @@ fn is_native_state_carrier(body: &SchemaBody) -> bool {
                 .all(|field| is_native_state_carrier(&field.schema)),
             _ => false,
         }
+}
+
+fn set_algebra_schemas(
+    primitive: NativeCollectionPrimitive,
+    inputs: &[Schema],
+    output: &Schema,
+) -> bool {
+    use mech_core::{
+        DimensionParameterDeclaration, DimensionParameterId, DimensionParameterOrigin,
+        ResolvedType, TypeConstraintEnvironment, TypeConstraintOrigin, set_difference, set_union,
+    };
+
+    let resolve = |schema: &Schema| {
+        let parameters = schema
+            .dimension_parameters()
+            .iter()
+            .enumerate()
+            .map(|(index, parameter)| DimensionParameterDeclaration {
+                id: DimensionParameterId::new(index as u32),
+                origin: DimensionParameterOrigin::Explicit,
+                lifetime: parameter.lifetime(),
+                lower_bound: parameter.lower_bound().clone(),
+                upper_bound: parameter.upper_bound().cloned(),
+            })
+            .collect::<Vec<_>>();
+        ResolvedType::from_schema_body(schema.body(), &parameters)
+    };
+    let [left, right] = inputs else { return false };
+    let SchemaBody::Set { element, .. } = output.body() else { return false };
+    if ![left, right].iter().all(|input| {
+        matches!(input.body(), SchemaBody::Set { element: item, .. } if item == element)
+    }) {
+        return false;
+    }
+    let Ok(scheme) = (match primitive {
+        NativeCollectionPrimitive::SetUnion => set_union(),
+        NativeCollectionPrimitive::SetDifference => set_difference(),
+        _ => return false,
+    }) else {
+        return false;
+    };
+    let (Ok(left), Ok(right), Ok(output)) = (resolve(left), resolve(right), resolve(output))
+    else {
+        return false;
+    };
+    let inputs = [left, right];
+    let environment = TypeConstraintEnvironment::new(TypeConstraintOrigin::new(primitive.name(), None));
+    environment.solve_scheme(&scheme, &inputs, None).is_ok_and(|selected| {
+        selected.outputs.as_ref() == [output]
+            && selected
+                .conversions
+                .iter()
+                .zip(&inputs)
+                .all(|(conversion, input)| &conversion.target == input)
+    })
 }
 
 fn validate_schemas(
@@ -622,12 +702,11 @@ fn validate_schemas(
                 && inputs[1].body() == key.as_ref() && inputs[2].body() == value.as_ref()),
         NativeCollectionPrimitive::EnumPack => {
             first == &SchemaBody::Index
-                && inputs
-                    .iter()
-                    .all(|input| input.dimension_parameters().is_empty())
+                && inputs[0].dimension_parameters().is_empty()
                 && is_native_state_carrier(inputs[1].body())
                 && matches!(output, SchemaBody::Enum { variants, .. } if variants.iter()
-                    .any(|variant| variant.payload.as_ref() == Some(inputs[1].body())))
+                    .any(|variant| variant.payload.as_ref().is_some_and(|expected|
+                        crate::native_artifact::structural_values::carrier_component_matches(expected, inputs[1].body()))))
         }
         NativeCollectionPrimitive::StringAllAccess => {
             first == &SchemaBody::String && output == &SchemaBody::String
@@ -647,6 +726,12 @@ fn validate_schemas(
         #[cfg(feature = "convert")]
         NativeCollectionPrimitive::MatrixToSetConversion => {
             crate::resident::set_conversion::conversion_plan(&inputs[0], declared_output).is_ok()
+        }
+        #[cfg(all(feature = "convert", feature = "pure_text"))]
+        NativeCollectionPrimitive::GraphemeSetConversion
+        | NativeCollectionPrimitive::JoinedGraphemeSetConversion => {
+            first == &SchemaBody::String
+                && crate::resident::set_conversion::supports_grapheme_set_target(declared_output)
         }
         NativeCollectionPrimitive::TupleScalarProjection => {
             mech_core::is_positional_selector_schema(inputs[1].body())
@@ -721,6 +806,10 @@ fn validate_schemas(
                 && output == &SchemaBody::Bool
                 && matches!(inputs[1].body(), SchemaBody::Set { element, .. } if element.as_ref() == first)
         }
+        NativeCollectionPrimitive::SetSize => matches!(first, SchemaBody::Set { .. }) && is_u64(output),
+        NativeCollectionPrimitive::SetUnion | NativeCollectionPrimitive::SetDifference => {
+            set_algebra_schemas(primitive, inputs, declared_output)
+        }
         NativeCollectionPrimitive::StringEqual | NativeCollectionPrimitive::StringNotEqual => {
             first == &SchemaBody::String
                 && inputs[1].body() == &SchemaBody::String
@@ -730,6 +819,12 @@ fn validate_schemas(
             first == &SchemaBody::String
                 && inputs[1].body() == &SchemaBody::String
                 && output == &SchemaBody::String
+        }
+        NativeCollectionPrimitive::Sum => {
+            declared_output.dimension_parameters().is_empty()
+                && matches!(first, SchemaBody::Matrix { element, dimensions }
+                    if dimensions.len() == 2 && element.as_ref() == output
+                        && mech_core::snapshot::numeric_sum_element(element))
         }
         NativeCollectionPrimitive::SumColumns | NativeCollectionPrimitive::SumRows => {
             match (first, output) {
@@ -809,12 +904,39 @@ fn validate_schemas(
             first == &SchemaBody::String && output == &SchemaBody::String && selector_supported
         }
         #[cfg(feature = "pure_text")]
-        NativeCollectionPrimitive::TextLines => {
+        NativeCollectionPrimitive::JoinedLength => first == &SchemaBody::String && is_u64(output),
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::JoinedFirstPosition => {
+            first == &SchemaBody::String && inputs[1].body() == first && is_u64(output)
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextLines | NativeCollectionPrimitive::TextSplit => {
             first == &SchemaBody::String && is_string_matrix(output, true)
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextSplitOnce => {
+            inputs.iter().all(|input| input.body() == &SchemaBody::String)
+                && crate::intrinsics::text_ops::is_optional_string_pair(output)
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextReplace => {
+            inputs.iter().all(|input| input.body() == &SchemaBody::String)
+                && output == &SchemaBody::String
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::NumberFormatRadix => {
+            inputs.iter().all(|input| is_u64(input.body()))
+                && output == &SchemaBody::String
         }
         #[cfg(feature = "pure_text")]
         NativeCollectionPrimitive::TextJoin => {
             is_string_matrix(first, false)
+                && inputs[1].body() == &SchemaBody::String
+                && output == &SchemaBody::String
+        }
+        #[cfg(feature = "pure_text")]
+        NativeCollectionPrimitive::TextJoinLines => {
+            first == &SchemaBody::String
                 && inputs[1].body() == &SchemaBody::String
                 && output == &SchemaBody::String
         }

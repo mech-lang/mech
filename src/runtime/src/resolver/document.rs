@@ -3,9 +3,10 @@
 use std::sync::{Arc, OnceLock};
 
 use mech_syntax::document::{
-    AstNode, DocumentScopeId, DocumentSession, DocumentStream, DocumentSyntax, ParseConfig,
-    Revision, SourceError, StreamError, StreamState, SyntaxSnapshot, TextSnapshot,
-    parser::parse_canonical_document,
+    AstNode, DiagnosticStore, DocumentScopeId, DocumentSession, DocumentStream, DocumentSyntax,
+    GreenNode, ParseConfig, Revision, SourceError, StreamError, StreamState, SyntaxNode,
+    SyntaxSnapshot, TextSnapshot,
+    parser::{ParsedDocumentTree, parse_canonical_document_tree},
 };
 
 use super::{CanonicalDocumentIndex, CanonicalSourceIndexError};
@@ -20,7 +21,7 @@ use super::{CanonicalDocumentIndex, CanonicalSourceIndexError};
 /// not a second tree field or a parser selector on the shipping source record.
 #[derive(Clone, Debug)]
 pub struct SourceDocument {
-    snapshot: Arc<SyntaxSnapshot>,
+    syntax: SourceDocumentSyntax,
     // Nominal metadata can change on a shared revision. Resolver facts depend
     // only on its immutable syntax, including its source ranges and diagnostics.
     index: Arc<OnceLock<Result<Arc<CanonicalDocumentIndex>, SourceDocumentIndexError>>>,
@@ -28,15 +29,27 @@ pub struct SourceDocument {
     nominal_package_id: Option<String>,
 }
 
+#[derive(Clone, Debug)]
+enum SourceDocumentSyntax {
+    Tree(Arc<ParsedSourceDocument>),
+    Indexed(Arc<SyntaxSnapshot>),
+}
+
+#[derive(Debug)]
+struct ParsedSourceDocument {
+    tree: ParsedDocumentTree,
+    snapshot: OnceLock<SyntaxSnapshot>,
+}
+
 impl PartialEq for SourceDocument {
     fn eq(&self, other: &Self) -> bool {
         self.nominal_origin == other.nominal_origin
             && self.nominal_package_id == other.nominal_package_id
-            && (Arc::ptr_eq(&self.snapshot, &other.snapshot)
-                || (self.snapshot.document == other.snapshot.document
-                    && self.snapshot.revision == other.snapshot.revision
-                    && self.snapshot.diagnostics == other.snapshot.diagnostics
-                    && same_syntax_identity(&self.snapshot.root, &other.snapshot.root)
+            && (self.shares_parse_with(other)
+                || (self.source().document() == other.source().document()
+                    && self.source().revision() == other.source().revision()
+                    && self.diagnostics() == other.diagnostics()
+                    && same_syntax_identity(self.root(), other.root())
                     && self.source().to_contiguous_string()
                         == other.source().to_contiguous_string()))
     }
@@ -45,10 +58,7 @@ impl PartialEq for SourceDocument {
 // Compare the complete ordered graph: scope/result ownership uses IDs, and a
 // fresh parse may preserve every structural hash while changing those owners.
 // An explicit stack also handles deeply nested retained input without recursion.
-fn same_syntax_identity(
-    left: &Arc<mech_syntax::document::GreenNode>,
-    right: &Arc<mech_syntax::document::GreenNode>,
-) -> bool {
+fn same_syntax_identity(left: &Arc<GreenNode>, right: &Arc<GreenNode>) -> bool {
     use mech_syntax::document::GreenElement;
     let mut pending = vec![(left, right)];
     while let Some((left, right)) = pending.pop() {
@@ -236,7 +246,10 @@ impl SourceDocument {
     /// source is retained so infallible builders can report it at later admission.
     pub fn parse(source: TextSnapshot, config: ParseConfig) -> Self {
         Self {
-            snapshot: Arc::new(parse_canonical_document(source, config)),
+            syntax: SourceDocumentSyntax::Tree(Arc::new(ParsedSourceDocument {
+                tree: parse_canonical_document_tree(source, config),
+                snapshot: OnceLock::new(),
+            })),
             index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,
@@ -252,7 +265,7 @@ impl SourceDocument {
     pub fn from_finished_stream(stream: &mut DocumentStream) -> Result<Self, StreamError> {
         match stream.state() {
             StreamState::Finished => Ok(Self {
-                snapshot: stream.materialize()?,
+                syntax: SourceDocumentSyntax::Indexed(stream.materialize()?),
                 index: Default::default(),
                 nominal_origin: None,
                 nominal_package_id: None,
@@ -267,28 +280,66 @@ impl SourceDocument {
     /// This does not accept a streaming preview or an arbitrary SyntaxSnapshot.
     pub fn from_session(session: &DocumentSession) -> Self {
         Self {
-            snapshot: Arc::new(session.snapshot().clone()),
+            syntax: SourceDocumentSyntax::Indexed(Arc::new(session.snapshot().clone())),
             index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,
         }
     }
 
+    /// Materialize the node and restart indexes when the complete snapshot is needed.
     pub fn snapshot(&self) -> &SyntaxSnapshot {
-        &self.snapshot
+        match &self.syntax {
+            SourceDocumentSyntax::Tree(parsed) => parsed
+                .snapshot
+                .get_or_init(|| parsed.tree.clone().into_snapshot()),
+            SourceDocumentSyntax::Indexed(snapshot) => snapshot,
+        }
     }
 
     pub fn source(&self) -> &TextSnapshot {
-        &self.snapshot.source
+        match &self.syntax {
+            SourceDocumentSyntax::Tree(parsed) => parsed.tree.source(),
+            SourceDocumentSyntax::Indexed(snapshot) => &snapshot.source,
+        }
+    }
+
+    fn root(&self) -> &Arc<GreenNode> {
+        match &self.syntax {
+            SourceDocumentSyntax::Tree(parsed) => parsed.tree.root(),
+            SourceDocumentSyntax::Indexed(snapshot) => &snapshot.root,
+        }
+    }
+
+    fn diagnostics(&self) -> &DiagnosticStore {
+        match &self.syntax {
+            SourceDocumentSyntax::Tree(parsed) => parsed.tree.diagnostics(),
+            SourceDocumentSyntax::Indexed(snapshot) => &snapshot.diagnostics,
+        }
+    }
+
+    pub(crate) fn shares_parse_with(&self, other: &Self) -> bool {
+        match (&self.syntax, &other.syntax) {
+            (SourceDocumentSyntax::Tree(left), SourceDocumentSyntax::Tree(right)) => {
+                Arc::ptr_eq(left, right)
+            }
+            (SourceDocumentSyntax::Indexed(left), SourceDocumentSyntax::Indexed(right)) => {
+                Arc::ptr_eq(left, right)
+            }
+            _ => false,
+        }
     }
 
     pub fn document(&self) -> DocumentSyntax {
-        DocumentSyntax::cast(self.snapshot.syntax())
+        DocumentSyntax::cast(SyntaxNode::new_root(self.root().clone(), self.source().clone()))
             .expect("canonical document parser owns the document root")
     }
 
     pub fn is_strictly_clean(&self) -> bool {
-        self.snapshot.is_strictly_clean()
+        match &self.syntax {
+            SourceDocumentSyntax::Tree(parsed) => parsed.tree.is_strictly_clean(),
+            SourceDocumentSyntax::Indexed(snapshot) => snapshot.is_strictly_clean(),
+        }
     }
 
     /// Project all local owners only after strict admission. A failed document
@@ -306,18 +357,18 @@ impl SourceDocument {
 
     fn build_index(&self) -> Result<CanonicalDocumentIndex, SourceDocumentIndexError> {
         if !self.is_strictly_clean() {
+            let snapshot = self.snapshot();
             return Err(SourceDocumentIndexError::Syntax(
                 CanonicalSourceIndexError {
-                    document: self.snapshot.document,
-                    revision: self.snapshot.revision,
-                    range: self
-                        .snapshot
+                    document: snapshot.document,
+                    revision: snapshot.revision,
+                    range: snapshot
                         .diagnostics
                         .iter()
                         .find_map(|diagnostic| {
                             diagnostic
                                 .primary
-                                .resolve(self.source().revision(), &self.snapshot.nodes)
+                                .resolve(snapshot.revision, &snapshot.nodes)
                         })
                         .unwrap_or_else(|| self.source().full_range()),
                     message: "cannot index an invalid retained source document",
@@ -354,16 +405,17 @@ impl SourceDocument {
             };
             let details = (!self.is_strictly_clean())
                 .then(|| {
+                    let snapshot = self.snapshot();
                     let mut details = String::new();
-                    for diagnostic in self.snapshot.diagnostics.iter() {
+                    for diagnostic in snapshot.diagnostics.iter() {
                         details.push_str(&mech_syntax::document::render_plain(
                             diagnostic,
                             self.source(),
-                            &self.snapshot.nodes,
+                            &snapshot.nodes,
                         ));
                         if let Some(range) = diagnostic
                             .primary
-                            .resolve(self.source().revision(), &self.snapshot.nodes)
+                            .resolve(snapshot.revision, &snapshot.nodes)
                         {
                             details.push_str(&format!(
                                 "  source bytes {}..{}\n",
@@ -396,7 +448,50 @@ impl SourceDocument {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mech_syntax::document::{GreenElement, GreenNode};
+    use mech_syntax::document::{GreenElement, parse_canonical_document};
+
+    #[test]
+    fn finite_sources_share_one_snapshot_built_on_demand() {
+        let default_fuel = ParseConfig::default().limits.fuel;
+        for (text, fuel, clean) in [
+            ("answer := (1 + 2)
+", default_fuel, true),
+            ("answer := (1 + )
+", default_fuel, false),
+            ("answer := (1 + 2)
+", 0, false),
+        ] {
+            let mut config = ParseConfig::default();
+            config.limits.fuel = fuel;
+            let document =
+                SourceDocument::parse_resolved("memory:deferred", Revision(2), text, config)
+                    .unwrap();
+            let copy = document.clone();
+            let SourceDocumentSyntax::Tree(parsed) = &document.syntax else {
+                panic!("finite sources retain a deferred snapshot");
+            };
+            assert!(document.shares_parse_with(&copy));
+            assert_eq!(document.is_strictly_clean(), clean);
+            assert_eq!(
+                document.document().syntax().source().revision(),
+                Revision(2)
+            );
+            if clean {
+                document.index().unwrap();
+            }
+            assert!(parsed.snapshot.get().is_none());
+
+            let expected = parse_canonical_document(document.source().clone(), config);
+            let snapshot = document.snapshot();
+            assert!(std::ptr::eq(snapshot, copy.snapshot()));
+            assert_eq!(snapshot.diagnostics, expected.diagnostics);
+            assert_eq!(snapshot.stats, expected.stats);
+            assert!(snapshot.nodes.nodes().eq(expected.nodes.nodes()));
+            assert_eq!(snapshot.nodes.token_count(), expected.nodes.token_count());
+            assert_eq!(snapshot.restarts.as_slice(), expected.restarts.as_slice());
+            assert!(same_syntax_identity(&snapshot.root, &expected.root));
+        }
+    }
 
     #[test]
     fn index_belongs_to_one_immutable_revision() {
@@ -507,17 +602,20 @@ mod tests {
         )
         .unwrap();
         for token in [false, true] {
-            let mut changed = original.clone();
-            let snapshot = Arc::make_mut(&mut changed.snapshot);
+            let mut snapshot = original.snapshot().clone();
             assert!(change_descendant_identity(
                 Arc::make_mut(&mut snapshot.root),
                 token
             ));
-            assert_eq!(original.snapshot.root.id, changed.snapshot.root.id);
+            assert_eq!(original.root().id, snapshot.root.id);
             assert_eq!(
-                original.snapshot.root.structural_hash,
-                changed.snapshot.root.structural_hash
+                original.root().structural_hash,
+                snapshot.root.structural_hash
             );
+            let changed = SourceDocument {
+                syntax: SourceDocumentSyntax::Indexed(Arc::new(snapshot)),
+                ..original.clone()
+            };
             assert_ne!(original, changed);
         }
     }

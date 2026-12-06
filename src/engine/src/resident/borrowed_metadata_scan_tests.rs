@@ -100,17 +100,22 @@ fn whole_metadata_scan_matches_incremental_closed_analysis_at_every_boundary() {
                 for limit in [0, 1, 63, 64, 65, 127, 128, 129, work - 1, work, work + 1] {
                     let mut old = ResidentBudgetMeter::for_closed_analysis(limit, 0);
                     let mut new = old;
-                    assert_eq!(
-                        measure_proven_borrowed_canonical_data_footprint(
-                            &mut new,
-                            body,
-                            value.data(),
-                            retain
-                        ),
-                        incremental(&mut old, body, value.data(), retain),
-                        "compact={compact}, retain={retain}, limit={limit}"
-                    );
-                    assert_eq!(new, old, "denial must retain the identical paid prefix");
+                    let expected = incremental(&mut old, body, value.data(), retain);
+                    for root in [None, Some(&value), Some(&value)] {
+                        assert_eq!(
+                            measure_proven_borrowed_canonical_footprint(
+                                &mut new,
+                                body,
+                                value.data(),
+                                retain,
+                                root,
+                            ),
+                            expected,
+                            "compact={compact}, retain={retain}, limit={limit}"
+                        );
+                        assert_eq!(new, old, "denial must retain the identical paid prefix");
+                        new = ResidentBudgetMeter::for_closed_analysis(limit, 0);
+                    }
                 }
                 assert_eq!(
                     expected.encoded_bytes,

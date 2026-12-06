@@ -39,6 +39,29 @@ fn has_pair(text: &str) -> bool {
     text.as_bytes().windows(2).any(|pair| pair == b"\r\n")
 }
 
+/// Count the bytes left after joining lines without a separator when all of
+/// the input is ASCII. LF and the CR immediately before it are the only bytes
+/// the join removes. A non-ASCII byte requires the canonical grapheme path.
+#[cfg(any(feature = "resident-artifact", test))]
+#[inline]
+pub(crate) fn joined_ascii_length(text: &str) -> Option<usize> {
+    // Short inputs keep the inline scan. A complete vector batch amortizes
+    // entering the separate vector loop.
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    if text.len() >= 16 * joined_ascii_neon::BATCH_VECTORS {
+        return joined_ascii_neon::count(text.as_bytes());
+    }
+    text.is_ascii().then(|| text.lines().map(str::len).sum())
+}
+
+#[cfg(all(
+    any(feature = "resident-artifact", test),
+    target_arch = "aarch64",
+    target_feature = "neon"
+))]
+#[path = "joined_ascii_neon.rs"]
+mod joined_ascii_neon;
+
 #[cfg(test)]
 #[path = "text_ascii_tests.rs"]
 mod tests;

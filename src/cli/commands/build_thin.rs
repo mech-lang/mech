@@ -1,11 +1,17 @@
 //! Compile-time binding and packaging for the standalone Cranelift host.
 use super::*;
+use mech_gpu::native_artifact::ThinByteEntry;
 use mech_runtime::{MechConfigDocument, run_resource_grant_path_allows};
 use sha2::{Digest, Sha256};
 
 const MAIN: &str = include_str!("templates/thin_main.rs.in");
+const FLOW: &str = include_str!("templates/thin_flow.rs.in");
 const TEXT: &str = include_str!("templates/thin_text.rs.in");
+const PROCESS: &str = include_str!("templates/thin_process.rs.in");
+const PACKED_TEXT_ROWS: &str = include_str!("../../engine/src/resident/packed_text_rows.rs");
+const JOINED_ASCII_NEON: &str = include_str!("../../engine/src/intrinsics/joined_ascii_neon.rs");
 const POSITIONAL: &str = include_str!("../../core/src/selector/positional.rs");
+const TEXT_RADIX: &str = include_str!("../../engine/src/intrinsics/text_radix.rs");
 const BUILD: &str = include_str!("templates/thin_build.rs.in");
 
 fn bind_requirement(
@@ -126,6 +132,26 @@ pub(super) fn generate(
     let object =
         mech_gpu::native_artifact::emit_thin_program_object_with_limits(artifact, catalog, limits)
             .map_err(native_error)?;
+    // The Darwin host enters through libc and links core and alloc. Aborting
+    // on a panic avoids an unwinder in that standalone process.
+    let (platform, panic) = if cfg!(target_os = "macos") {
+        (
+            r#"[target.'cfg(target_os = "macos")'.dependencies]
+libc = { version = "=0.2.189", default-features = false }
+
+"#,
+            "panic = \"abort\"\n",
+        )
+    } else {
+        ("", "")
+    };
+    // Apple Silicon release hosts fit their support code in fewer executable
+    // pages at opt-level 2. The linked Cranelift program is already compiled.
+    let host_optimization = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        "opt-level = 2\n"
+    } else {
+        ""
+    };
     let manifest = format!(
         r#"[package]
 name = "{name}"
@@ -141,26 +167,36 @@ unicode-segmentation = "=1.13.3"
 [build-dependencies]
 sha2 = "0.10"
 
-[profile.release]
-strip = "symbols"
+{platform}[profile.release]
+{panic}strip = "symbols"
 lto = "fat"
 codegen-units = 1
-"#
+{host_optimization}"#
     );
     let main = format!(
         "{MAIN}\nconst VALUE_SLOTS: usize = {};\nconst OUTPUT_LINES: usize = {};\n",
         object.value_slots, object.output_lines
     );
+    let entry = if object.byte_entry.is_some() {
+        "mech_standalone_byte_entry"
+    } else {
+        "mech_standalone_entry"
+    };
     let binding_record = serde_json::to_vec_pretty(&json!({
         "schema":"mech.canonical-thin-host-bindings.v1",
-        "entry":"mech_standalone_entry", "program_revision":revision(artifact), "resources":bindings,
+        "entry":entry, "program_revision":revision(artifact), "resources":bindings,
         "memory_layout":{"value_slots":object.value_slots, "output_lines":object.output_lines},
     })).map_err(native_error)?;
     let inputs = [
         ("program.o", object.object.as_slice()),
         ("src/main.rs", main.as_bytes()),
         ("src/text.rs", TEXT.as_bytes()),
+        ("src/flow.rs", FLOW.as_bytes()),
+        ("src/process.rs", PROCESS.as_bytes()),
         ("src/positional.rs", POSITIONAL.as_bytes()),
+        ("src/text_radix.rs", TEXT_RADIX.as_bytes()),
+        ("src/packed_text_rows.rs", PACKED_TEXT_ROWS.as_bytes()),
+        ("src/joined_ascii_neon.rs", JOINED_ASCII_NEON.as_bytes()),
         ("Cargo.toml", manifest.as_bytes()),
         ("thin-bindings.json", binding_record.as_slice()),
         ("source-provenance.json", provenance),
@@ -178,7 +214,11 @@ codegen-units = 1
     }
     fs::write(
         directory.join("build.rs"),
-        BUILD.replace("@INPUT_PINS@", &pins),
+        BUILD
+            .replace("@INPUT_PINS@", &pins)
+            .replace("@BYTE_ENTRY@", if object.byte_entry.is_some() { "true" } else { "false" })
+            .replace("@BYTE_FALLBACK@", if object.byte_entry == Some(ThinByteEntry::CanMiss) { "true" } else { "false" })
+            .replace("@INLINE_RANKED_INPUT@", if object.inline_ranked_input { "true" } else { "false" }),
     )?;
     Ok(())
 }

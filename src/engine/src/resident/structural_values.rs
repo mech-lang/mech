@@ -1,5 +1,5 @@
 //! Symbolic compatibility for independently shaped aggregate components.
-use mech_core::SchemaBody;
+use mech_core::{CardinalitySpec, DimensionExpr, SchemaBody};
 
 /// A shallow unsigned buffer. Its dimensions are resolved by the maintained
 /// constructor against the current child's own shape, never another schema's
@@ -24,9 +24,9 @@ pub(crate) fn carrier_matrix(body: &SchemaBody) -> bool {
 }
 
 /// Symbolic component compatibility for tuple/record construction. Matrix
-/// dimensions can belong to different parameter arenas; the selected live
-/// binder must close both schemas and validate the actual extents. Constants
-/// still agree statically. Other component families keep their exact witness.
+/// extents and Set cardinalities can belong to different parameter arenas.
+/// The live binder closes them using their own witnesses and checks their
+/// current values. Constant extents still agree statically.
 pub(crate) fn carrier_component_matches(expected: &SchemaBody, actual: &SchemaBody) -> bool {
     if expected == actual {
         return true;
@@ -42,13 +42,20 @@ pub(crate) fn carrier_component_matches(expected: &SchemaBody, actual: &SchemaBo
                 dimensions: bd,
             },
         ) if carrier_matrix(expected) && carrier_matrix(actual) && a == b => {
-            ad.iter().zip(bd).all(|(a, b)| match (a, b) {
-                (mech_core::DimensionExpr::Constant(a), mech_core::DimensionExpr::Constant(b)) => {
-                    a == b
-                }
-                _ => true,
-            })
+            ad.iter().zip(bd).all(|(a, b)| compatible_extent(a, b))
         }
+        (
+            SchemaBody::Set { element: a, cardinality: ac },
+            SchemaBody::Set { element: b, cardinality: bc },
+        ) if a == b => match (ac, bc) {
+            (CardinalitySpec::Exact(a), CardinalitySpec::Exact(b))
+            | (
+                CardinalitySpec::Dynamic { upper_bound: Some(a) },
+                CardinalitySpec::Dynamic { upper_bound: Some(b) },
+            ) => compatible_extent(a, b),
+            (CardinalitySpec::Dynamic { upper_bound: None }, _) => true,
+            _ => false,
+        },
         (SchemaBody::Tuple(a), SchemaBody::Tuple(b)) => {
             a.len() == b.len()
                 && a.iter()
@@ -62,6 +69,13 @@ pub(crate) fn carrier_component_matches(expected: &SchemaBody, actual: &SchemaBo
                 })
         }
         _ => false,
+    }
+}
+
+fn compatible_extent(a: &DimensionExpr, b: &DimensionExpr) -> bool {
+    match (a, b) {
+        (DimensionExpr::Constant(a), DimensionExpr::Constant(b)) => a == b,
+        _ => true,
     }
 }
 

@@ -844,17 +844,31 @@ pub fn shape_for_schema_components(
         dimension_witness_mismatch(dimension, extent, shape.parameter_values())?;
     }
     for (expected, actual) in components {
-        if !matches!(expected, SchemaBody::Dynamic)
-            && crate::cell_binding::close_schema_body(expected, &shape)
-                .map_err(|_| invalid_rule("invalid component shape"))?
-                != *actual
-        {
+        if matches!(expected, SchemaBody::Dynamic) {
+            continue;
+        }
+        let expected = crate::cell_binding::close_schema_body(expected, &shape)
+            .map_err(|_| invalid_rule("invalid component shape"))?;
+        if expected != *actual && !accepts_unbounded_set_component(&expected, actual) {
             return Err(invalid_rule(
                 "component schema does not match its declared output",
             ));
         }
     }
     Ok(shape)
+}
+
+// An unbounded Set field retains the canonical elements of a compatible
+// child. The child's particular cardinality or upper bound is not a field
+// constraint, and it cannot stand in for an extent elsewhere in the tuple.
+pub(crate) fn accepts_unbounded_set_component(expected: &SchemaBody, actual: &SchemaBody) -> bool {
+    matches!((expected, actual), (
+        SchemaBody::Set {
+            element: expected,
+            cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+        },
+        SchemaBody::Set { element: actual, .. },
+    ) if expected == actual)
 }
 
 fn collect_schema_extent_witnesses<'a>(
@@ -938,7 +952,9 @@ fn collect_schema_extent_witnesses<'a>(
                 cardinality: actual_cardinality,
             },
         ) => {
-            extent(cardinality, actual_cardinality, witnesses)?;
+            if !matches!(cardinality, CardinalitySpec::Dynamic { upper_bound: None }) {
+                extent(cardinality, actual_cardinality, witnesses)?;
+            }
             collect_schema_extent_witnesses(expected, actual, witnesses)?;
         }
         (

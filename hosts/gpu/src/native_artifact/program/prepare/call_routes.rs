@@ -21,6 +21,7 @@ pub(in crate::native_artifact) enum LibraryCallRoute {
     UnsignedMatrixReplace,
     ScalarMatrixReplace,
     StringComparison,
+    JoinedTextWord,
 }
 
 pub(in crate::native_artifact) fn derive(
@@ -74,6 +75,8 @@ pub(in crate::native_artifact) fn derive(
                 LibraryCallRoute::ScalarMatrixElement
             } else if call.supports_string_matrix_element() {
                 LibraryCallRoute::StringMatrixElement
+            } else if call.supports_joined_text_word() {
+                LibraryCallRoute::JoinedTextWord
             } else if matches!(
                 call.template().primitive(),
                 NativeCollectionPrimitive::StringEqual | NativeCollectionPrimitive::StringNotEqual

@@ -1,6 +1,6 @@
 use super::derive_turn_call;
 use mech_core::{
-    AccessMode, AliasPolicy, BoundCall, CallMemoryPlan, CallMemoryPlanningRequest,
+    AccessMode, AliasPolicy, BoundCall, CallFootprints, CallMemoryPlan, CallMemoryPlanningRequest,
     ChangeDetectionPolicy, CurrentMemoryFootprint, DeliveryMode, ExecutionTarget,
     ExternalInteraction, ImplementationMemoryClass, InputPortLayout, InputPortPolicy,
     MemoryBudgetLimits, MemoryFootprintWitness, MemoryLifetime, MemoryPlanError,
@@ -99,7 +99,7 @@ fn borrowed_turn_template_preserves_limits_and_uses_each_current_payload() {
             ((PortDirection::Output, 0), footprint(&call, bytes)),
         ]);
         let result =
-            derive_turn_call(&call, &call.output_regions, &resolved, Some(&published)).unwrap();
+            derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
         assert_eq!(result.inputs[0].value.payload.current_bytes, bytes + 1);
         assert_eq!(result.outputs[0].value.payload.current_bytes, bytes);
         assert_eq!(result.target, original.target);
@@ -116,7 +116,7 @@ fn borrowed_turn_template_preserves_limits_after_rejections_and_retries() {
         ((PortDirection::Input, 0), footprint(&call, 11)),
         ((PortDirection::Output, 0), footprint(&call, 13)),
     ]);
-    assert!(derive_turn_call(&call, &call.output_regions, &resolved, Some(&published)).is_ok());
+    assert!(derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).is_ok());
     for (facts, outputs, expected) in [
         (
             BTreeMap::new(),
@@ -132,15 +132,59 @@ fn borrowed_turn_template_preserves_limits_after_rejections_and_retries() {
         ),
     ] {
         assert_eq!(
-            derive_turn_call(&call, &call.output_regions, &facts, Some(outputs)),
+            derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&facts), Some(outputs)),
             Err(expected)
         );
         assert_eq!(call, original);
         let recovered =
-            derive_turn_call(&call, &call.output_regions, &resolved, Some(&published)).unwrap();
+            derive_turn_call(&call, &call.output_regions, CallFootprints::Ports(&resolved), Some(&published)).unwrap();
         assert_eq!(recovered.outputs[0].value.payload.current_bytes, 13);
         assert_eq!(recovered.target, original.target);
         assert_eq!(call, original);
+    }
+}
+
+#[test]
+fn projected_turn_footprints_use_only_the_exact_node_and_report_the_same_errors() {
+    let call = template();
+    let published = [footprint(&call, 7)];
+    for node in [mech_core::NodeId(0), mech_core::NodeId(u32::MAX)] {
+        let other_node = mech_core::NodeId(51);
+        let cases = [
+            BTreeMap::from([
+                ((PortDirection::Input, 0), footprint(&call, 17)),
+                ((PortDirection::Output, 0), footprint(&call, 19)),
+            ]),
+            BTreeMap::from([((PortDirection::Output, 0), footprint(&call, 12))]),
+            BTreeMap::from([
+                ((PortDirection::Input, 0), footprint(&call, 17)),
+                ((PortDirection::Output, 0), footprint(&call, 19)),
+                ((PortDirection::Output, u16::MAX), footprint(&call, 0)),
+            ]),
+        ];
+        for resolved in cases {
+            let mut entries = BTreeMap::from([
+                ((other_node, PortDirection::Input, 0), footprint(&call, 99)),
+                ((other_node, PortDirection::Output, u16::MAX), footprint(&call, 0)),
+            ]);
+            entries.extend(resolved.iter().map(|(&(direction, port), &footprint)| {
+                ((node, direction, port), footprint)
+            }));
+            assert_eq!(
+                derive_turn_call(
+                    &call,
+                    &call.output_regions,
+                    CallFootprints::Node { node, entries: &entries },
+                    Some(&published),
+                ),
+                derive_turn_call(
+                    &call,
+                    &call.output_regions,
+                    CallFootprints::Ports(&resolved),
+                    Some(&published),
+                ),
+            );
+        }
     }
 }
 
@@ -354,6 +398,48 @@ fn observed_plan() -> (super::TurnMemoryPlan, CallMemoryPlan) {
 
 #[cfg(feature = "resident-artifact")]
 #[test]
+fn work_only_admission_reuses_a_live_variable_payload_layout() {
+    use mech_core::{MemoryBudgetDimension, ResourceDemand};
+
+    let (original, mut template) = observed_plan();
+    template.target.limits = MemoryBudgetLimits::default();
+    let mut plan =
+        super::plan_single_call_turn_memory(&template, original.node, &original.facts).unwrap();
+    assert!(!super::has_invariant_resident_memory_facts(plan.call.as_ref().unwrap()));
+
+    let peak = plan.demand.turn_peak_bytes + 128;
+    plan.budget_limits.max_temporary_bytes = Some(peak);
+    for amount in [peak, peak + 1] {
+        let cost = ResourceDemand {
+            turn_peak_bytes: amount,
+            ..ResourceDemand::default()
+        };
+        let exact = super::apply_observed_turn_demand(plan.clone(), cost, None).unwrap();
+        assert_eq!(exact.allocations, plan.allocations);
+        assert_eq!(exact.arenas, plan.arenas);
+        assert_eq!(exact.facts.published_footprints, plan.facts.published_footprints);
+        match super::try_admit_fixed_turn_memory(&plan, cost, None) {
+            Ok(Some(demand)) if amount == peak => assert_eq!(demand, exact.demand),
+            Err(MemoryPlanError::TargetLimitExceeded { violation }) if amount > peak => {
+                assert_eq!(violation.dimension, MemoryBudgetDimension::TemporaryBytes);
+                assert_eq!(exact.budget_violations.first(), Some(&violation));
+            }
+            result => panic!("unexpected work-only admission: {result:?}"),
+        }
+    }
+    assert_eq!(
+        super::try_admit_fixed_turn_memory(
+            &plan,
+            ResourceDemand::default(),
+            Some(footprint(&template, 17)),
+        )
+        .unwrap(),
+        None
+    );
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
 fn observed_owned_call_refines_current_outputs_and_keeps_published_finite_facts() {
     let (plan, template) = observed_plan();
     let retained_template = template.clone();
@@ -453,4 +539,95 @@ fn observed_owned_call_preserves_overflow_before_resolution_and_allows_retry() {
         13
     );
     assert_eq!(template, retained_template);
+}
+
+#[test]
+fn small_turn_storage_has_the_same_closed_lifetimes_as_the_general_sweep() {
+    use mech_core::MemoryPlanPoint;
+
+    let call = template();
+    let with_lifetime = |first, last, bytes| {
+        let mut allocation = call.allocations[0].clone();
+        allocation.lifetime = MemoryLifetime::Turn {
+            first: MemoryPlanPoint::new(first),
+            last: MemoryPlanPoint::new(last),
+        };
+        allocation.capacity_bytes = bytes;
+        allocation
+    };
+    let mut allocations = vec![
+        with_lifetime(1, 2, 8),
+        with_lifetime(2, 3, 16),
+        with_lifetime(2, 2, 4),
+        with_lifetime(4, 4, 2),
+    ];
+    assert_eq!(super::turn_storage_peak(&allocations), Ok(28));
+
+    // Enough unrelated allocations to exercise the tree without moving the peak.
+    allocations.resize(9, with_lifetime(6, 7, 0));
+    assert_eq!(super::turn_storage_peak(&allocations), Ok(28));
+
+    for (first, last, bytes, error) in [
+        (2, 2, u64::MAX, MemoryPlanError::TargetAddressOverflow),
+        (0, 0, u64::MAX, MemoryPlanError::TargetAddressOverflow),
+        (9, 8, 1, MemoryPlanError::LifetimeOrderInvalid),
+    ] {
+        let mut input = vec![with_lifetime(first, last, bytes), with_lifetime(0, 2, 1)];
+        assert_eq!(super::turn_storage_peak(&input), Err(error.clone()));
+        input.resize(9, with_lifetime(6, 7, 0));
+        assert_eq!(super::turn_storage_peak(&input), Err(error));
+    }
+}
+
+#[cfg(feature = "resident-artifact")]
+#[test]
+fn repeated_turn_plans_require_current_input_and_publication_footprints() {
+    use std::sync::Arc;
+
+    let (turn, mut call) = observed_plan();
+    let node = turn.node;
+    call.target.limits = MemoryBudgetLimits::default();
+    for allocation in &mut call.allocations {
+        if let mech_core::MemoryObjectOwner::NodeScratch { node: owner, .. } = &mut allocation.owner
+        {
+            *owner = node;
+        }
+    }
+    let program = super::ProgramMemoryPlan {
+        call_nodes: Box::new([node]),
+        allocations: call.allocations.clone(),
+        calls: Box::new([call.clone()]),
+        ..Default::default()
+    };
+    let index = super::ResidentTurnMemoryIndex::new(&program, None).unwrap();
+    let mut cache = None;
+    let mut last = None;
+    for (input, published, live_bytes, reused) in [
+        (11, 7, 0, false),
+        (11, 7, 0, true),
+        (17, 7, 0, false),
+        (17, 9, 0, false),
+        (17, 9, 31, false),
+        (17, 9, 31, true),
+    ] {
+        let mut facts = turn.facts.clone();
+        facts.resolved_footprints.insert(
+            (node, PortDirection::Input, 0),
+            footprint(&call, input),
+        );
+        facts
+            .published_footprints
+            .insert((node, 0), footprint(&call, published));
+        facts.additional_demand.turn_peak_bytes = live_bytes;
+        let expected =
+            super::plan_indexed_resident_turn(&program, Some(&index), node, facts.clone()).unwrap();
+        let actual = super::plan_repeated_resident_turn(&program, &index, node, facts, &mut cache)
+            .unwrap();
+        assert_eq!(*actual, expected);
+        assert_eq!(
+            last.as_ref().is_some_and(|last| Arc::ptr_eq(last, &actual)),
+            reused,
+        );
+        last = Some(actual);
+    }
 }

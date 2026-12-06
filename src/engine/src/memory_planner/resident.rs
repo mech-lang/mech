@@ -366,15 +366,13 @@ pub fn finalize_resident_current_footprints(
     plan: &mut ProgramMemoryPlan,
     footprints: &BTreeMap<MemoryObjectOwner, mech_core::CurrentMemoryFootprint>,
 ) -> Result<(), MemoryPlanError> {
+    let allocation_by_id = resident_allocation_lookup(&plan.allocations);
     for value in &mut plan.values {
-        let owner = plan
-            .allocations
-            .iter()
-            .find(|allocation| allocation.id == value.object)
-            .map(|allocation| allocation.owner.clone())
-            .ok_or(MemoryPlanError::DescriptorMismatch)?;
+        let owner = &allocation_by_id(value.object)
+            .ok_or(MemoryPlanError::DescriptorMismatch)?
+            .owner;
         let footprint = footprints
-            .get(&owner)
+            .get(owner)
             .ok_or(MemoryPlanError::DescriptorMismatch)?;
         if footprint.logical_elements != value.layout.current_elements {
             return Err(MemoryPlanError::DescriptorMismatch);
@@ -452,6 +450,22 @@ pub fn finalize_resident_current_footprints(
     Ok(())
 }
 
+fn resident_allocation_lookup<'a>(
+    allocations: &'a [AllocationPlan],
+) -> impl Fn(MemoryObjectId) -> Option<&'a AllocationPlan> + Copy {
+    let dense = allocations
+        .iter()
+        .enumerate()
+        .all(|(index, allocation)| index == allocation.id.get() as usize);
+    move |id| {
+        if dense {
+            allocations.get(id.get() as usize)
+        } else {
+            allocations.iter().find(|allocation| allocation.id == id)
+        }
+    }
+}
+
 fn resident_budget_violations(
     allocations: &[AllocationPlan],
     values: &[ValueMemoryPlan],
@@ -460,7 +474,17 @@ fn resident_budget_violations(
     limits: mech_core::MemoryBudgetLimits,
 ) -> Result<Box<[mech_core::MemoryBudgetViolation]>, MemoryPlanError> {
     let mut violations = Vec::new();
+    let mut output_bytes_by_owner = BTreeMap::<_, Option<u64>>::new();
     for allocation in allocations {
+        if matches!(
+            allocation.role,
+            AllocationRole::FixedStorage | AllocationRole::VariablePayload
+        ) {
+            let bytes = output_bytes_by_owner
+                .entry(&allocation.owner)
+                .or_insert(Some(0));
+            *bytes = bytes.and_then(|total| total.checked_add(allocation.capacity_bytes));
+        }
         violations.extend(mech_core::evaluate_aggregate_memory_budget(
             allocation.owner.clone(),
             allocation_demand(allocation),
@@ -472,30 +496,20 @@ fn resident_budget_violations(
     // and literal constants participate in aggregate memory admission, but
     // only values with a producing call carry that call's output limits.
     // Retain producer identity even for activation-folded constants.
+    let allocation_by_id = resident_allocation_lookup(allocations);
     for value in values.iter().filter(|value| value.producer.is_some()) {
-        let owner = &allocations
-            .iter()
-            .find(|allocation| allocation.id == value.object)
+        let owner = &allocation_by_id(value.object)
             .ok_or(MemoryPlanError::DescriptorMismatch)?
             .owner;
         let footprint = footprints_by_owner
             .get(owner)
             .ok_or(MemoryPlanError::DescriptorMismatch)?;
-        let output_bytes = allocations
-            .iter()
-            .filter(|allocation| {
-                &allocation.owner == owner
-                    && matches!(
-                        allocation.role,
-                        AllocationRole::FixedStorage | AllocationRole::VariablePayload
-                    )
-            })
-            .try_fold(0_u64, |total, allocation| {
-                total.checked_add(allocation.capacity_bytes).ok_or(
-                    MemoryPlanError::ArithmeticOverflow {
-                        field: "resident published output bytes",
-                    },
-                )
+        let output_bytes = output_bytes_by_owner
+            .get(owner)
+            .copied()
+            .unwrap_or(Some(0))
+            .ok_or(MemoryPlanError::ArithmeticOverflow {
+                field: "resident published output bytes",
             })?;
         violations.extend(mech_core::evaluate_call_memory_budget(
             owner.clone(),

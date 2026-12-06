@@ -181,15 +181,30 @@ pub fn maintained_operation_contract(
         "map/histogram" | "map/keys" | "map/values" if input_count == 1 => {
             Some(full(ShapeRule::Declared))
         }
-        "text/lines" if input_count == 1 => Some(full(ShapeRule::Declared)),
-        "text/join" if input_count == 2 => Some(declaration(
+        "text/lines" | "text/split" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "text/split-once" if input_count == 2 => Some(full(ShapeRule::Declared)),
+        "text/join" | "number/format-radix" if input_count == 2 => Some(declaration(
             fixed(),
             OutputConstruction::FullWrite {
                 shape: ShapeRule::Declared,
             },
             ChangeDetectionPolicy::ExactScalar,
         )),
-        "number/parse-u64" | "sequence/length" if input_count == 1 => Some(declaration(
+        "text/replace" if input_count == 3 => Some(declaration(
+            fixed(),
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::Declared,
+            },
+            ChangeDetectionPolicy::ExactScalar,
+        )),
+        "number/parse-u64" | "sequence/length" | "text/joined-length" if input_count == 1 => Some(declaration(
+            fixed(),
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::Declared,
+            },
+            ChangeDetectionPolicy::ExactScalar,
+        )),
+        "text/joined-first-position" if input_count == 2 => Some(declaration(
             fixed(),
             OutputConstruction::FullWrite {
                 shape: ShapeRule::Declared,
@@ -269,6 +284,11 @@ pub fn maintained_operation_contract(
             ChangeDetectionPolicy::ExactScalar,
         )),
         "set/insert" | "set/remove" if input_count == 2 => Some(full(ShapeRule::Declared)),
+        "stats/sum" if input_count == 1 && !matrix_output => Some(declaration(
+            fixed(),
+            OutputConstruction::FullWrite { shape: ShapeRule::Declared },
+            ChangeDetectionPolicy::ExactScalar,
+        )),
         "stats/sum/column" | "stats/sum/row" if input_count == 1 => Some(full(ShapeRule::Declared)),
         "combinatorics/n-choose-k" if input_count == 2 => Some(declaration(
             fixed(),
@@ -357,7 +377,7 @@ pub fn maintained_operation_contract(
             ))
         }
         "option/some" => Some(full(ShapeRule::Declared)),
-        "convert/set" if input_count == 1 => Some(full(ShapeRule::Declared)),
+        "convert/set" | "convert/joined-graphemes" if input_count == 1 => Some(full(ShapeRule::Declared)),
         "convert/kind" | "core/assign" => Some(full(ShapeRule::SameAsInput { input: 0 })),
         "matrix/matmul" | "matrix/dot" => Some(declaration(
             fixed(),

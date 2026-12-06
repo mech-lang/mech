@@ -187,7 +187,43 @@ fn preflight_snapshot_conversion(
     let schemas = kernel
         .snapshot_schemas()
         .ok_or(ResidentKernelError::InvalidInput)?;
-    let mut meter = super::budget::ResidentBudgetMeter::default();
+    let cost = snapshot_conversion_cost(
+        value,
+        values.first().and_then(Option::as_ref),
+        schemas,
+        output_elements,
+        target_schema,
+        super::budget::ResidentBudgetMeter::default(),
+    )?;
+    super::budget::PreparedKernel::new((), cost).admit()?.into_plan();
+    Ok(())
+}
+
+/// Measure the same scalar-to-String preflight against the immutable source
+/// layout and the widest U64 spelling. This is a cost proof, not execution.
+#[cfg(feature = "native-artifact")]
+pub(super) fn u64_text_cost(
+    value: &mech_core::Value,
+    schemas: &mech_core::SchemaTable,
+) -> Result<super::budget::KernelCostEstimate, ResidentKernelError> {
+    snapshot_conversion_cost(
+        value,
+        None,
+        schemas,
+        1,
+        &SchemaBody::String,
+        super::budget::ResidentBudgetMeter::for_closed_analysis(u64::MAX, u64::MAX),
+    )
+}
+
+fn snapshot_conversion_cost(
+    value: &mech_core::Value,
+    current: Option<&mech_core::Value>,
+    schemas: &mech_core::SchemaTable,
+    output_elements: usize,
+    target_schema: &SchemaBody,
+    mut meter: super::budget::ResidentBudgetMeter,
+) -> Result<super::budget::KernelCostEstimate, ResidentKernelError> {
     let mut input_footprint = match value.data() {
         mech_core::ValueData::Matrix(matrix)
             if !matches!(
@@ -226,9 +262,7 @@ fn preflight_snapshot_conversion(
         input_footprint.node_count =
             super::budget::checked_cost_sum(&[input_footprint.node_count, boxed])?;
     }
-    let current_footprint = values
-        .first()
-        .and_then(|value| value.as_ref())
+    let current_footprint = current
         .map(|value| super::budget::measure_canonical_value_footprint(&mut meter, value, schemas))
         .transpose()?;
     let output_elements_u64 = super::budget::checked_u64(output_elements)?;
@@ -258,7 +292,7 @@ fn preflight_snapshot_conversion(
         _ => None,
     };
     let output_payload = if target_element == &SchemaBody::String {
-        super::budget::checked_u64(projected_string_payload(input)?)?
+        super::budget::checked_u64(projected_snapshot_string_payload(value)?)?
     } else if let Some(width) = fixed_width {
         output_elements_u64
             .checked_mul(width)
@@ -310,7 +344,7 @@ fn preflight_snapshot_conversion(
         0
     };
     let measured = meter.estimate();
-    let cost = super::budget::resident_cost! {
+    Ok(super::budget::resident_cost! {
         comparison_work: measured.comparison_work()
             .checked_add(publication_work)
             .ok_or(ResidentKernelError::InvalidShape)?,
@@ -331,11 +365,7 @@ fn preflight_snapshot_conversion(
             .and_then(|nodes| nodes.checked_add(candidate_nodes))
             .ok_or(ResidentKernelError::InvalidShape)?,
         ..super::budget::KernelCostEstimate::default()
-    };
-    super::budget::PreparedKernel::new((), cost)
-        .admit()?
-        .into_plan();
-    Ok(())
+    })
 }
 
 fn preflight_string_conversion(
@@ -1797,7 +1827,17 @@ mod tests {
         let mut output = [Some(previous)];
         let kernel = BoundResidentKernel::new(execute_kind_conversion, Box::new([]))
             .with_snapshot_schemas(schemas);
-        let oversized = ["x".repeat(super::super::budget::MAX_RESIDENT_OUTPUT_BYTES as usize)];
+        use core::mem::size_of;
+
+        let limit = super::super::budget::MAX_RESIDENT_OUTPUT_BYTES;
+        let oversized = ["x".repeat(limit as usize)];
+        // The rejected payload includes its String, Option and publication
+        // storage. Derive their sizes from the actual target representation.
+        let envelope = size_of::<String>()
+            + 2 * size_of::<mech_core::ValueData>()
+            + size_of::<mech_core::ValueDataDraft>()
+            + size_of::<mech_core::ValueDraft>()
+            + size_of::<mech_core::Value>();
         assert_eq!(
             preflight_present_option(
                 &kernel,
@@ -1807,8 +1847,8 @@ mod tests {
             Err(ResidentKernelError::ResourceLimit {
                 phase: mech_core::ResidentResourcePhase::Admission,
                 dimension: mech_core::MemoryBudgetDimension::OutputBytes,
-                required: 16777568,
-                limit: 16777216
+                required: limit + envelope as u64,
+                limit,
             })
         );
         assert!(matches!(

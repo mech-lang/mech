@@ -10,7 +10,7 @@ call-arg	functions	SCC-0001	83	true	expression	none	none
 call-arg-with-binding	functions	SCC-0001	83	true	expression	none	colon|identifier|whitespace0
 comprehension-qualifier	expressions	SCC-0001	83	true	expression|generator|variable-define	none	none
 expression	expressions	SCC-0001	83	true	application-expression|match-arm	none	period|question|whitespace0
-factor	expressions	SCC-0001	83	true	function-call|literal|matrix-comprehension|negate-factor|not-factor|parenthetical-term|set-comprehension|slice|structure|var	none	transpose
+factor	expressions	SCC-0001	83	true	argument-list|function-call|literal|matrix-comprehension|negate-factor|not-factor|parenthetical-term|set-comprehension|slice|structure|subscript|var	none	identifier|transpose|underscore
 fancy-table	structures	SCC-0001	83	true	fancy-table-header|table-row2	none	new-line|row-separator|table-separator|table-top
 fancy-table-header	structures	SCC-0001	83	true	field	none	table-separator|whitespace0
 field	structures	SCC-0001	83	true	kind-annotation	none	identifier

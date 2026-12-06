@@ -21,6 +21,63 @@ pub(in crate::native_artifact::program::image) fn serialize_schemas<S: Serialize
     serializer.collect_seq(schemas.entries().map(|entry| entry.schema()))
 }
 
+/// The packed kernel does not call any generic operations or visit a CFG.
+/// Restore only its shared resource schemas and the linked ABI/type identity.
+#[cfg(feature = "canonical-native-program-host-runtime")]
+pub(in crate::native_artifact) unsafe fn decode_compiled_grid_metadata(
+    image: &'static [u8],
+    binding: &'static [u8; super::binding::NATIVE_PROGRAM_IMAGE_BINDING_BYTES],
+    identity: &'static [u8; super::identity::NATIVE_PROGRAM_LINK_IDENTITY_BYTES],
+) -> Result<(mech_core::ProgramRevision, SchemaTable), String> {
+    use mech_engine::native_artifact::{
+        BuildOwnedImageReader, BuildOwnedImageRecord, decode_native_schema_record,
+    };
+    use serde::Deserialize;
+    #[derive(Deserialize)]
+    struct Image<'a> {
+        format: &'a str,
+        version: u32,
+        #[serde(borrow)]
+        descriptor: Descriptor<'a>,
+    }
+    #[derive(Deserialize)]
+    struct Descriptor<'a> {
+        plan: Plan,
+        #[serde(borrow)]
+        schemas: BuildOwnedImageRecord<'a>,
+        stack: u64,
+        code: u64,
+        identity: [u8; 32],
+    }
+    #[derive(Deserialize)]
+    struct Plan {
+        revision: mech_core::ProgramRevision,
+    }
+
+    // SAFETY: the private compiled-module caller confined all data to exact
+    // immutable relocations from the SAME checked Object.
+    let verified = unsafe { super::binding::from_compiled_module(image, binding)? };
+    let mut reader =
+        BuildOwnedImageReader::from_image(verified.bytes()).map_err(|e| e.to_string())?;
+    let img = Image::deserialize(&mut reader).map_err(|e| e.to_string())?;
+    reader.end().map_err(|e| e.to_string())?;
+    let d = img.descriptor;
+    let revision = d.plan.revision;
+    if img.format != "mech.build-owned-native-descriptor"
+        || img.version != 11
+        || !super::identity::NativeProgramObjectIdentity::verify_packed_host_header(
+            identity,
+            revision,
+            &d.identity,
+            d.stack,
+            d.code,
+        )
+    {
+        return Err("compiled grid metadata differs from its linked ABI/type identity".into());
+    }
+    Ok((revision, decode_native_schema_record(d.schemas)?))
+}
+
 impl NativeProgramDescriptor {
     /// # Safety
     /// Both slices must be immutable data reached by genuine same-Object

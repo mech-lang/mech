@@ -923,6 +923,31 @@ impl NativeProgramObjectIdentity {
             ),
         })
     }
+    #[cfg(feature = "canonical-native-program-host-runtime")]
+    pub(in crate::native_artifact) fn verify_packed_host_header(
+        identity: &[u8; NATIVE_PROGRAM_LINK_IDENTITY_BYTES],
+        revision: mech_core::ProgramRevision,
+        typed_ir: &[u8; 32],
+        stack_bytes: u64,
+        code_bytes: u64,
+    ) -> bool {
+        let Some(target) = crate::native_artifact::identity::host_target_tag() else {
+            return false;
+        };
+        &identity[..16] == MAGIC
+            && identity[16..24] == NATIVE_PROGRAM_TYPED_IR_VERSION.to_le_bytes()
+            && identity[24..32] == crate::native_artifact::program::protocol::abi::VERSION.to_le_bytes()
+            && identity[32..40] == NATIVE_PROGRAM_WORK_POLICY_VERSION.to_le_bytes()
+            && &identity[40..72] == revision.as_bytes()
+            && &identity[72..104] == typed_ir
+            && identity[104..112] == target
+            && identity[112..120] == stack_bytes.to_le_bytes()
+            && identity[120..128] == code_bytes.to_le_bytes()
+            && identity[128..136] == 1_u64.to_le_bytes()
+            && identity[184..192] ==
+                (core::mem::size_of::<crate::native_artifact::program::protocol::abi::Frame>() as u64).to_le_bytes()
+    }
+
     pub fn bytes(&self) -> &[u8; NATIVE_PROGRAM_LINK_IDENTITY_BYTES] {
         &self.bytes
     }
@@ -1129,6 +1154,44 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
         origin(&mut hash, block.origin());
         optional_index(&mut hash, block.iteration());
         match block.action() {
+            NativeIterationAction::RecursiveScalar { function, operands, output } => {
+                hash.update([17]);
+                word(&mut hash, output.get() as u64);
+                word(&mut hash, operands.len() as u64);
+                for v in operands {
+                    word(&mut hash, v.get() as u64);
+                }
+                word(&mut hash, function.scrutinee() as u64);
+                word(&mut hash, function.entry() as u64);
+                word(&mut hash, function.result().get() as u64);
+                word(&mut hash, function.recursion_limit() as u64);
+                word(&mut hash, function.arguments().len() as u64);
+                for v in function.arguments() {
+                    word(&mut hash, v.get() as u64);
+                }
+                word(&mut hash, function.kinds().len() as u64);
+                for &kind in function.kinds() {
+                    hash.update([scalar_kind(kind)]);
+                }
+                word(&mut hash, function.constants().len() as u64);
+                for constant in function.constants() {
+                    word(&mut hash, constant.value().get() as u64);
+                    word(&mut hash, constant.scalar().to_bits());
+                }
+                word(&mut hash, function.blocks().len() as u64);
+                for (site, block) in function.blocks().iter().enumerate() {
+                    origin(&mut hash, block.origin());
+                    scalar_action(&mut hash, block.action());
+                    scalar_terminator(&mut hash, block.terminator());
+                    if let Some(call) = function.call(site) {
+                        hash.update([1]);
+                        word(&mut hash, call.argument.get() as u64);
+                        word(&mut hash, call.result.get() as u64);
+                    } else {
+                        hash.update([0]);
+                    }
+                }
+            }
             NativeIterationAction::PrepareStringSpanSelector { collection } => {
                 hash.update([14]);
                 word(&mut hash, u64::from(*collection));

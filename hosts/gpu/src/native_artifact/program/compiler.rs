@@ -1,4 +1,5 @@
 //! ABI16 facade over the SAME canonical iteration CFG definition pass.
+use super::compiled_module::PackedGridSpec;
 use super::compilation_report::{
     Measurements, NativeCompilationReport, NativeCompilerConfiguration,
 };
@@ -268,11 +269,16 @@ pub struct NativeProgramObject {
     native_metadata: Vec<u8>,
     native_metadata_symbol: String,
     compiled_module_symbol: String,
+    has_packed_grid: bool,
     native_metadata_binding: super::image::binding::NativeProgramImageBinding,
     codegen: crate::native_artifact::codegen::control::CodegenReport,
     compilation_configuration: serde_json::Value,
 }
 impl NativeProgramObject {
+    #[cfg(feature = "canonical-native-program-host")]
+    pub(super) fn has_packed_grid(&self) -> bool {
+        self.has_packed_grid
+    }
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -357,7 +363,8 @@ impl NativeProgramObject {
         metadata["image_binding_symbol"] = serde_json::json!(self.image_binding.symbol());
         metadata["native_metadata_symbol"] = serde_json::json!(self.native_metadata_symbol);
         metadata["compiled_module_symbol"] = serde_json::json!(self.compiled_module_symbol);
-        metadata["compiled_module_version"] = serde_json::json!(1);
+        metadata["compiled_module_version"] = serde_json::json!(2);
+        metadata["compiled_packed_grid"] = serde_json::json!(self.has_packed_grid);
         metadata["native_metadata_bytes"] = serde_json::json!(self.native_metadata.len());
         metadata["native_metadata_binding_symbol"] =
             serde_json::json!(self.native_metadata_binding.symbol());
@@ -394,7 +401,8 @@ impl NativeProgramObject {
             serde_json::json!(&self.codegen.numeric_output_regions);
         metadata["compiled_pointwise_expressions"] =
             serde_json::json!(&self.codegen.pointwise_expressions);
-        metadata["compiled_reduction_broadcasts"] = serde_json::json!(&self.codegen.reduction_broadcasts);
+        metadata["compiled_reduction_broadcasts"] =
+            serde_json::json!(&self.codegen.reduction_broadcasts);
         metadata["compiled_reduction_producers"] =
             serde_json::json!(&self.codegen.reduction_producers);
         metadata["compiled_numeric_map_regions"] =
@@ -420,7 +428,7 @@ impl NativeProgramObject {
             Some(serde_json::json!({"iteration":iteration,"header":tail.header(),"parent":tail.parent(),"scalar_carrier_words":prepared.scalar_aggregates.slot(tail.carrier()),"native_initializer":prepared.scalar_aggregates.action(tail.initialize() as usize).is_some(),"proof_eligible":result.is_ok(),"selected":prepared.closed_tails.regions.iter().any(|region| region.iteration as usize == iteration && region.captures.is_some()),"rejection":result.err()}))
         }).collect::<Vec<_>>());
         let tree_discovery =
-            crate::native_artifact::program::prepare::numeric_tree::Discovery::new(&prepared.plan);
+            crate::native_artifact::program::prepare::numeric_tree::Discovery::new(&prepared.plan.facts());
         metadata["numeric_tree_candidates"] = serde_json::json!(prepared.plan.iterations().iter().enumerate().filter_map(|(iteration, control)| {
             let mech_engine::native_artifact::NativeControlLoop::Tail(tail) = control else { return None };
             let result = tree_discovery.as_ref().map_err(|error| *error).and_then(|discovery| discovery.discover(tail))
@@ -478,6 +486,33 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
     options: &crate::native_artifact::codegen::options::OptimizationOptions,
     inputs: &CompilationInputs,
 ) -> Result<NativeProgramObject, NativeCompileError> {
+    emit_program_object_impl(artifact, catalog, limits, options, inputs, false)
+}
+
+#[cfg(feature = "canonical-native-program-host")]
+pub(super) fn emit_hosted_program_object(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    limits: NativeCompileLimits,
+) -> Result<NativeProgramObject, NativeCompileError> {
+    emit_program_object_impl(
+        artifact,
+        catalog,
+        limits,
+        &crate::native_artifact::codegen::options::OptimizationOptions::default(),
+        &CompilationInputs::legacy(),
+        true,
+    )
+}
+
+fn emit_program_object_impl(
+    artifact: &ProgramArtifact,
+    catalog: &FunctionCatalog,
+    limits: NativeCompileLimits,
+    options: &crate::native_artifact::codegen::options::OptimizationOptions,
+    inputs: &CompilationInputs,
+    _hosted: bool,
+) -> Result<NativeProgramObject, NativeCompileError> {
     host_supported()?;
     let options = options.with_inputs(inputs)?;
     let plan = lower_native_program_artifact_with_definition_table_limit(
@@ -489,6 +524,10 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
     let (mut module, _) =
         codegen_backend::object_with_isa("mech_canonical_program", PROGRAM_CODEGEN_FLAGS, inputs)?;
     preflight(&plan, &module, limits)?;
+    #[cfg(feature = "canonical-native-program-host")]
+    let grid = (_hosted && super::thin::has_grid_candidate(artifact))
+        .then(|| super::thin::fused_grid_marker(&plan))
+        .flatten();
     let prepared = PreparedNativeProgram::prepare_with_inputs(artifact, catalog, plan, inputs)
         .map_err(backend)?;
     let (entry, stack, code, codegen) = crate::native_artifact::codegen::control::define_cfg(
@@ -500,6 +539,20 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
         &options,
         inputs,
     )?;
+    #[cfg(feature = "canonical-native-program-host")]
+    let packed_grid = grid
+        .map(|spec| {
+            super::thin::define_grid(&mut module, limits, spec.is_rotated())
+                .map(|(id, stack, bytes)| ((id, spec), stack, bytes))
+        })
+        .transpose()?;
+    #[cfg(not(feature = "canonical-native-program-host"))]
+    let packed_grid: Option<((cranelift_module::FuncId, PackedGridSpec), u64, u64)> = None;
+    let stack = packed_grid.map_or(stack, |(_, packed_stack, _)| stack.max(packed_stack));
+    let code = code
+        .checked_add(packed_grid.map_or(0, |(_, _, bytes)| bytes))
+        .ok_or_else(|| backend("packed grid code size overflows"))?;
+    crate::native_artifact::compiler::limit("code bytes", code, limits.max_code_bytes)?;
     let configuration = serde_json::json!({
         "generator_f64_homes": options.generator_f64_homes().name(),
         "captured_inputs": inputs.report_identity(),
@@ -518,6 +571,7 @@ pub(in crate::native_artifact) fn emit_program_object_with_inputs(
         },
         codegen,
         configuration,
+        packed_grid.map(|(entry, _, _)| entry),
     )
 }
 
@@ -528,6 +582,7 @@ fn finish_program_object(
     footprint: NativeCodeFootprint,
     codegen: crate::native_artifact::codegen::control::CodegenReport,
     compilation_configuration: serde_json::Value,
+    packed_grid: Option<(cranelift_module::FuncId, PackedGridSpec)>,
 ) -> Result<NativeProgramObject, NativeCompileError> {
     let descriptor = NativeProgramDescriptor::from_prepared(prepared, footprint);
     let identity = NativeProgramObjectIdentity::from_descriptor(&descriptor).map_err(backend)?;
@@ -581,7 +636,7 @@ fn finish_program_object(
         module.define_data(id, &data).map_err(backend)?;
         native_ids.push(id);
     }
-    let compiled_module_symbol = format!("{}_compiled_module_v1", identity.symbol());
+    let compiled_module_symbol = format!("{}_compiled_module_v2", identity.symbol());
     super::compiled_module::define(
         &mut module,
         &compiled_module_symbol,
@@ -590,6 +645,7 @@ fn finish_program_object(
         identity_id,
         native_ids[1],
         entry,
+        packed_grid,
     )?;
     Ok(NativeProgramObject {
         bytes: module.finish().emit().map_err(backend)?,
@@ -599,6 +655,7 @@ fn finish_program_object(
         native_metadata,
         native_metadata_symbol,
         compiled_module_symbol,
+        has_packed_grid: packed_grid.is_some(),
         native_metadata_binding,
         codegen,
         compilation_configuration,

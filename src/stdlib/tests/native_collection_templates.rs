@@ -1269,6 +1269,590 @@ fn call_for_values(
     }
 }
 
+
+#[test]
+fn ascii_membership_preserves_positions_and_declines_ambiguous_graphemes() {
+    use mech_core::{
+        DimensionExpr, SchemaBody, SchemaDraft, SchemaTableBuilder,
+        snapshot::{SnapshotValidationContext, ValueDataDraft, ValueDraft},
+    };
+    use mech_engine::resident::collection_reductions::AsciiMembershipPositions;
+
+    let schema = SchemaDraft {
+        dimension_parameters: Box::new([]),
+        body: SchemaBody::Set {
+            element: Box::new(SchemaBody::String),
+            cardinality: DimensionExpr::Constant(3).into(),
+        },
+    }
+    .finalize()
+    .unwrap();
+    let mut builder = SchemaTableBuilder::new();
+    let handle = builder.insert(schema).unwrap();
+    let schemas = builder.finish().unwrap();
+    let set = ValueDraft {
+        schema: schemas.resolve(handle).unwrap(),
+        shape_values: Box::new([]),
+        data: ValueDataDraft::Set(Box::new([
+            ValueDataDraft::String("é".into()),
+            ValueDataDraft::String("xy".into()),
+            ValueDataDraft::String("a".into()),
+        ])),
+    }
+    .finalize(&SnapshotValidationContext::new(&schemas.table))
+    .unwrap();
+
+    let full_width = format!("a{}a", "x".repeat(62));
+    for (probes, start, count, include_last, expected) in [
+        (full_width.as_str(), 1, 64, false, vec![1, 64]),
+        ("xabx", 2, 3, false, vec![2]),
+        ("xabx", 2, 3, true, vec![2, 4]),
+    ] {
+        let plan = AsciiMembershipPositions::new(probes, &set, start, count, include_last).unwrap();
+        let mask = plan.mask().unwrap();
+        assert_eq!(plan.positions(mask).collect::<Vec<_>>(), expected);
+    }
+    for (probes, start, count) in [("a", 0, 1), ("a", 1, 2), ("a", 1, 0), ("é", 1, 1), ("a\r\n", 1, 3)] {
+        assert!(AsciiMembershipPositions::new(probes, &set, start, count, false).is_none());
+    }
+}
+
+#[test]
+fn private_empty_join_feeds_length_and_set_directly() {
+    let source = r#"+> text/*
+joined := join(lines(input<string>), "")
+keys<{string}> := [key | key <- joined]
+size := joined_length
+"#;
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(&format!("{source}\n(size, keys)\n")) {
+        let calls = operations(&artifact);
+        assert!(calls.iter().all(|(_, name)| name != "text/join"));
+        for (name, primitive) in [
+            ("text/joined-length", NativeCollectionPrimitive::JoinedLength),
+            ("convert/joined-graphemes", NativeCollectionPrimitive::JoinedGraphemeSetConversion),
+        ] {
+            let (node, _) = calls.iter().find(|(_, called)| called == name).unwrap();
+            let template = native_collection_operation_template(&artifact, *node, &catalog).unwrap();
+            assert_eq!(template.primitive(), primitive);
+            assert_eq!(template.inputs()[0].body(), &mech_core::SchemaBody::String);
+        }
+    }
+
+    let visible = format!("{source}\n(joined, size, keys)\n");
+    let with_separator = format!("{}\n(size, keys)\n", source.replace(r#", "")"#, r#", "-")"#));
+    for source in [visible, with_separator] {
+        for artifact in artifacts(&source) {
+            let calls = operations(&artifact);
+            assert!(calls.iter().any(|(_, name)| name == "text/join"));
+            assert!(calls.iter().all(|(_, name)| {
+                name != "text/joined-length" && name != "convert/joined-graphemes"
+            }));
+        }
+    }
+}
+
+#[test]
+fn resident_resource_text_borrows_only_for_complete_compatible_uses() {
+    use mech_core::{ExecutionResourceRequest, ResourceDelivery, ResourceIntent};
+    use mech_core::ResidentValueKind::{Snapshot, String as DenseString};
+    use mech_engine::resident::{
+        ActivationFacts, ResidentActivationOptions, ResidentExternalAdmission, preflight_activation,
+    };
+
+    const ROOT: &str = "+> text/*\nraw := input<string>\n";
+    let catalog = mech_stdlib::source_catalog();
+    let options = ResidentActivationOptions {
+        external: ResidentExternalAdmission::StructuralOnly,
+        ..ResidentActivationOptions::default()
+    };
+    for (body, expected) in [
+        ("size := raw_length\nsize\n", Snapshot),
+        ("rows := lines(raw)\nrows_length\n", Snapshot),
+        ("size := raw_length\n(size, raw)\n", DenseString),
+        ("size := raw_length\n(size, raw + \"x\")\n", DenseString),
+    ] {
+        let source = format!("{ROOT}{body}");
+        let parsed = parse_canonical_document(
+            TextSnapshot::new(DocumentId(0x5354494e), Revision(1), source.as_str()).unwrap(),
+            ParseConfig::default(),
+        );
+        assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
+        let original = CanonicalSourceFrontend
+            .compile_document_with_catalog(
+                &DocumentSyntax::cast(parsed.syntax()).unwrap(),
+                catalog.clone(),
+            )
+            .unwrap()
+            .bind_resource_input(
+                "input",
+                ExecutionResourceRequest {
+                    base_uri: "cli://cli/stdin".into(),
+                    path: "text".into(),
+                    context_name: "stdin".into(),
+                    operation: "read".into(),
+                    intent: ResourceIntent::Read,
+                    delivery: ResourceDelivery::Live,
+                },
+            )
+            .unwrap()
+            .compile_artifact()
+            .unwrap();
+        let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+        for artifact in [original, decoded] {
+            for (facts, kind) in [
+                (ActivationFacts::for_resource_values(), expected),
+                (ActivationFacts::default(), DenseString),
+            ] {
+                let preflight =
+                    preflight_activation(&artifact, &catalog, &facts, options.clone()).unwrap();
+                assert_eq!(preflight.plan.inputs.len(), 1);
+                assert_eq!(preflight.plan.inputs[0].region.kind, kind, "{body}");
+            }
+        }
+    }
+}
+
+#[test]
+fn joined_length_word_matches_the_bounded_canonical_query() {
+    use mech_core::{ManagedMemoryBudget, ResourceDemand, ValueData, ValueDataDraft};
+    use mech_engine::native_artifact::{
+        NativeIterationAction, NativeLibraryWorkBudget, lower_native_program_artifact,
+    };
+
+    const LENGTH: &str = "text/joined-length";
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in
+        artifacts("+> text/*\njoined := join(lines(input<string>), \"\")\njoined_length\n")
+    {
+        let memory = ManagedMemoryBudget::new(64 << 20);
+        let work = NativeLibraryWorkBudget::new(1_000_000_000, 1_000_000, &memory).unwrap();
+        let limits = mech_core::TargetMemoryProfile::current_resident_cpu()
+            .unwrap()
+            .limits;
+        let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+        let template = plan
+            .blocks()
+            .iter()
+            .find_map(|block| match block.action() {
+                NativeIterationAction::LibraryCall { template, .. }
+                    if template.primitive() == NativeCollectionPrimitive::JoinedLength =>
+                {
+                    Some(template)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let call = prepare_native_program_library_call(&artifact, template, &catalog).unwrap();
+        for (text, expected) in [
+            ("", 0),
+            ("a\r\nb\n", 2),
+            ("\r", 1),
+            ("\r\n", 0),
+            ("a\r\n\u{301}b", 2),
+            ("🧑\n\u{200d}🚀\nb", 2),
+            ("é\n🇺\r\n🇸", 2),
+        ] {
+            let value = admit_value(
+                scalar_value(
+                    &artifact,
+                    input_schema(&artifact, LENGTH, 0),
+                    ValueDataDraft::String(text.to_owned()),
+                ),
+                &memory,
+            );
+            let held = memory.used_bytes();
+            assert_eq!(
+                call.joined_text_word(&value, None, limits, &work, ResourceDemand::default()),
+                Ok(expected)
+            );
+            assert_eq!(memory.used_bytes(), held);
+            let mut output = None;
+            call.invoke_current(&[Some(value)], &mut output, limits, &work)
+                .unwrap();
+            assert!(
+                matches!(output.as_ref().unwrap().data(), ValueData::U64(value) if *value == expected)
+            );
+        }
+    }
+}
+
+#[test]
+fn private_membership_head_search_preserves_priority_and_joined_graphemes() {
+    use mech_core::{
+        MemoryBudgetDimension, MemoryPlanError, ResidentKernelError, ResourceDemand, ValueData,
+        ValueDataDraft,
+    };
+    use mech_engine::native_artifact::{NativeCollectionInvocationError, NativeLibraryWorkBudget};
+
+    const BINDINGS: &str = r#"+> text/*
+order := "aaby"
+end := order_length
+joined := join(lines(source<string>), "")
+keys<{string}> := [key | key <- joined]
+positions := [i | i <- 1..=end, (i == end) ∨ (order[i] ∈ keys)]
+first := positions[1]
+"#;
+    const SEARCH: &str = "text/joined-first-position";
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(&format!("{BINDINGS}\n(first, end)\n")) {
+        let calls = operations(&artifact);
+        assert!(
+            calls.iter().all(|(_, name)| {
+                !matches!(
+                    name.as_str(),
+                    "convert/joined-graphemes" | "sequence/length" | "access/scalar"
+                )
+            }),
+            "{calls:?}"
+        );
+        let (node, _) = calls
+            .iter()
+            .find(|(_, name)| name == SEARCH)
+            .expect("selected search");
+        let template = native_collection_operation_template(&artifact, *node, &catalog).unwrap();
+        assert_eq!(
+            template.primitive(),
+            NativeCollectionPrimitive::JoinedFirstPosition
+        );
+
+        let memory = mech_core::ManagedMemoryBudget::new(64 * 1024 * 1024);
+        let work = NativeLibraryWorkBudget::new(1_000_000_000, 1_000_000, &memory).unwrap();
+        let limits = mech_core::TargetMemoryProfile::current_resident_cpu()
+            .unwrap()
+            .limits;
+        let arguments = |source: &str| {
+            [source, "aaby"]
+                .into_iter()
+                .enumerate()
+                .map(|(ordinal, text)| {
+                    Some(admit_value(
+                        scalar_value(
+                            &artifact,
+                            input_schema(&artifact, SEARCH, ordinal),
+                            ValueDataDraft::String(text.to_owned()),
+                        ),
+                        &memory,
+                    ))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut output = None;
+        let bound = call_for_values(&artifact, SEARCH, &arguments(""), &output, limits);
+        let prepared =
+            prepare_native_program_library_call(&artifact, bound.template(), &catalog).unwrap();
+        for (source, expected) in [
+            ("", 4),
+            ("y", 4),
+            ("bba", 1),
+            ("b\r\na\n", 1),
+            ("a\r\n\u{301}b", 3),
+            ("\u{600}a", 4),
+            ("a\0", 1),
+            ("ébaX", 1),
+            ("a\n\u{301}\naX", 1),
+            ("é\r\n\u{301}y", 4),
+            ("a\r\u{301}b", 1),
+            ("\u{600}a\nb", 3),
+        ] {
+            let inputs = arguments(source);
+            let held = memory.used_bytes();
+            assert_eq!(
+                prepared.joined_text_word(
+                    inputs[0].as_ref().unwrap(),
+                    inputs[1].as_ref(),
+                    limits,
+                    &work,
+                    ResourceDemand::default()
+                ),
+                Ok(expected),
+                "{source:?}",
+            );
+            assert_eq!(memory.used_bytes(), held);
+            prepared
+                .invoke_current(&inputs, &mut output, limits, &work)
+                .unwrap();
+            assert!(
+                matches!(output.as_ref().unwrap().data(), ValueData::U64(value) if *value == expected),
+                "{source:?}"
+            );
+        }
+        let previous = output.clone().unwrap();
+        let mut limited = limits;
+        limited.max_compute_work = Some(64);
+        let error = prepared
+            .invoke_current(&arguments(&"b".repeat(1024)), &mut output, limited, &work)
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                NativeCollectionInvocationError::Kernel(ResidentKernelError::ResourceLimit {
+                    dimension: MemoryBudgetDimension::ComputeWork,
+                    ..
+                })
+            ),
+            "{error:?}"
+        );
+        assert!(output.as_ref().unwrap().shares_frozen_storage(&previous));
+
+        let inputs = arguments("a\r\n\u{301}b");
+        let input = inputs[0].as_ref().unwrap();
+        let order = inputs[1].as_ref();
+        let held = memory.used_bytes();
+        assert!(matches!(
+            prepared.joined_text_word(input, order, limited, &work, ResourceDemand::default()),
+            Err(NativeCollectionInvocationError::Kernel(
+                ResidentKernelError::ResourceLimit {
+                    dimension: MemoryBudgetDimension::ComputeWork,
+                    ..
+                }
+            ))
+        ));
+        assert!(matches!(
+            prepared.joined_text_word(
+                input, order, mech_core::MemoryBudgetLimits { max_cloned_bytes: Some(0), ..limits },
+                &work, ResourceDemand::default(),
+            ),
+            Err(NativeCollectionInvocationError::Plan(MemoryPlanError::TargetLimitExceeded { violation }))
+                if violation.dimension == MemoryBudgetDimension::ClonedBytes
+        ));
+        let foreign = mech_core::ManagedMemoryBudget::new(64 << 20);
+        let foreign_work = NativeLibraryWorkBudget::new(1_000_000, 10_000, &foreign).unwrap();
+        assert_eq!(
+            prepared.joined_text_word(
+                input,
+                order,
+                limits,
+                &foreign_work,
+                ResourceDemand::default()
+            ),
+            Err(NativeCollectionInvocationError::UnadmittedValue),
+        );
+        assert_eq!(memory.used_bytes(), held);
+    }
+
+    for source in [
+        format!("{BINDINGS}\n(first, positions)\n"),
+        format!("{BINDINGS}\n(first, keys)\n"),
+        format!(
+            "{}\nfirst\n",
+            BINDINGS.replace("positions[1]", "positions[2]")
+        ),
+        format!("{}\nfirst\n", BINDINGS.replace("(i == end) ∨ ", "")),
+    ] {
+        for artifact in artifacts(&source) {
+            assert!(
+                operations(&artifact).iter().all(|(_, name)| name != SEARCH),
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn resident_rotated_grid_publishes_only_the_scalar_length() {
+    use mech_core::{ReactiveInstanceId, ResidentValueRef, ValueData};
+    use mech_engine::resident::{
+        ActivatedTurnStep, ActivationFacts, CapturedSignalInput, ResidentExecutionLimits,
+        ResidentWorkLimits, activate,
+    };
+
+    let source = include_str!("../../../hosts/gpu/tests/fixtures/native/rotated-grid.mec")
+        .replace("+> @input := cli/stdin\n", "")
+        .replace("+> @output := cli/stdout\n", "")
+        .replace("@input/text", "fixture<string>")
+        .replace("@output/line <- squares<string>", "squares");
+    let catalog = mech_stdlib::source_catalog();
+    let limits = ResidentExecutionLimits {
+        output_elements: 4_150,
+        ..ResidentExecutionLimits::DEFAULT
+    };
+    let has_packed_length = |steps: &[ActivatedTurnStep]| {
+        steps.iter().any(|step| {
+            matches!(step, ActivatedTurnStep::Kernel(node)
+                if node.kernel.bound_call().and_then(|call| call.resident_operation())
+                    .is_some_and(|op| op.operation_name == "rotated-grid-length"))
+        })
+    };
+    for artifact in artifacts(&source) {
+        let mut instance = limits.with(|| activate(
+            ReactiveInstanceId::new(0x47524944, 1),
+            &artifact, &catalog, &ActivationFacts::default(),
+        )).unwrap();
+        assert!(has_packed_length(&instance.plan.steps));
+        let dense = format!("{}\n", "x".repeat(67)).repeat(70);
+        let dense_count = (1..67).map(|span| span * (70 - span) * (67 - span)).sum::<u64>();
+        let tall = "xxx\n".repeat(4107);
+        for (input, expected) in [
+            ("", 0),
+            ("xx\r\nxx", 1),
+            (".x\nx.x\n.x", 1),
+            (dense.as_str(), dense_count),
+            ("éx\nx🧑‍🚀x\n.x", 1),
+            ("xx\nx\nx", 0),
+            (tall.as_str(), 16422),
+            (dense.as_str(), dense_count),
+        ] {
+            let payload = [input.to_owned()];
+            let slot = instance.plan.inputs[0].slot;
+            limits.with(|| instance.turn(&[CapturedSignalInput {
+                slot,
+                value: ResidentValueRef::String(&payload),
+            }])).unwrap();
+            assert!(matches!(instance.copied_output(0).unwrap().data(),
+                ValueData::U64(actual) if *actual == expected), "{input:?}");
+        }
+
+        let sparse_limits = ResidentExecutionLimits {
+            temporary_bytes: 450_000,
+            work: ResidentWorkLimits {
+                compute: 3_000_000,
+                ..limits.work
+            },
+            ..limits
+        };
+        let mut sparse_instance = sparse_limits
+            .with(|| activate(
+                ReactiveInstanceId::new(0x47524944, 2),
+                &artifact, &catalog, &ActivationFacts::default(),
+            ))
+            .unwrap();
+        let mut sparse = String::with_capacity(256 * 257);
+        for y in 0..256 {
+            for x in 0..256 {
+                sparse.push(if [0, 100, 255].contains(&x) && [0, 100, 255].contains(&y) {
+                    'x'
+                } else {
+                    '.'
+                });
+            }
+            sparse.push('\n');
+        }
+        let payload = [sparse];
+        let slot = sparse_instance.plan.inputs[0].slot;
+        sparse_limits.with(|| sparse_instance.turn(&[CapturedSignalInput {
+            slot,
+            value: ResidentValueRef::String(&payload),
+        }])).unwrap();
+        assert!(matches!(sparse_instance.copied_output(0).unwrap().data(), ValueData::U64(3)));
+    }
+
+    for artifact in artifacts(&source.replace("\nsquares\n", "\n(squares, trees)\n")) {
+        let instance = activate(
+            ReactiveInstanceId::new(0x47524944, 1),
+            &artifact, &catalog, &ActivationFacts::default(),
+        ).unwrap();
+        assert!(!has_packed_length(&instance.plan.steps));
+    }
+}
+
+#[test]
+fn joined_lines_elide_only_the_private_matrix_and_preserve_text_and_limits() {
+    use mech_core::{MemoryBudgetDimension, ResidentKernelError, ValueData, ValueDataDraft};
+    use mech_engine::native_artifact::{NativeCollectionInvocationError, NativeLibraryWorkBudget};
+
+    let line_join =
+        "+> text\njoined := text/join(text/lines(source<string>), separator<string>)\njoined\n";
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts(line_join) {
+        let operations = operations(&artifact);
+        assert_eq!(
+            operations.len(),
+            1,
+            "the private lines have no separate slot"
+        );
+        let [(node, name)] = operations.as_slice() else {
+            unreachable!()
+        };
+        assert_eq!(name, "text/join");
+        let template = native_collection_operation_template(&artifact, *node, &catalog).unwrap();
+        assert_eq!(
+            template.primitive(),
+            NativeCollectionPrimitive::TextJoinLines
+        );
+
+        let memory = mech_core::ManagedMemoryBudget::new(64 * 1024 * 1024);
+        let work = NativeLibraryWorkBudget::new(1_000_000_000, 1_000_000, &memory).unwrap();
+        let mut limits = mech_core::TargetMemoryProfile::current_resident_cpu()
+            .unwrap()
+            .limits;
+        limits.max_compute_work = Some(128 * 1024 * 1024);
+        limits.max_temporary_bytes = Some(32 * 1024 * 1024);
+        let arguments = |text: &str, separator: &str| {
+            [text, separator]
+                .map(|text| ValueDataDraft::String(text.to_owned()))
+                .into_iter()
+                .enumerate()
+                .map(|(ordinal, data)| {
+                    Some(admit_value(
+                        scalar_value(
+                            &artifact,
+                            input_schema(&artifact, "text/join", ordinal),
+                            data,
+                        ),
+                        &memory,
+                    ))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut output = None;
+        let initial = arguments("", "|");
+        let bound = call_for_values(&artifact, "text/join", &initial, &output, limits);
+        let prepared =
+            prepare_native_program_library_call(&artifact, bound.template(), &catalog).unwrap();
+        for (text, separator) in [
+            ("", "|"),
+            ("\n\n", "|"),
+            ("a\r\n猫\r\n", "🧑‍🚀"),
+            ("e\n\u{301}\n", ""),
+            ("a\rb\nc\r", "/"),
+            ("plain line", "|"),
+        ] {
+            let args = arguments(text, separator);
+            prepared
+                .invoke_current(&args, &mut output, limits, &work)
+                .unwrap();
+            let expected = text.lines().collect::<Vec<_>>().join(separator);
+            assert!(
+                matches!(output.as_ref().unwrap().data(), ValueData::String(text) if text.as_ref() == expected)
+            );
+        }
+
+        let previous = output.clone().unwrap();
+        let large = "x".repeat(16_384);
+        let args = arguments("a\nb", &large);
+        let mut limited = limits;
+        limited.max_output_bytes = Some(1024);
+        let error = prepared
+            .invoke_current(&args, &mut output, limited, &work)
+            .unwrap_err();
+        assert!(
+            matches!(
+                error,
+                NativeCollectionInvocationError::Kernel(ResidentKernelError::ResourceLimit {
+                    dimension: MemoryBudgetDimension::OutputBytes,
+                    ..
+                })
+            ),
+            "{error:?}"
+        );
+        assert!(output.as_ref().unwrap().shares_frozen_storage(&previous));
+    }
+
+    let separate = "+> text\nrows := text/lines(source<string>)\njoined := text/join(rows, separator<string>)\n(rows, joined)\n";
+    for artifact in artifacts(separate) {
+        let operations = operations(&artifact);
+        assert!(operations.iter().any(|(_, name)| name == "text/lines"));
+        let (join, _) = operations
+            .iter()
+            .find(|(_, name)| name == "text/join")
+            .unwrap();
+        let template = native_collection_operation_template(&artifact, *join, &catalog).unwrap();
+        assert_eq!(template.primitive(), NativeCollectionPrimitive::TextJoin);
+    }
+}
+
 #[test]
 fn native_leaf_invocation_runs_all_seven_real_factories_and_transfers_same_account_results() {
     use mech_core::{ValueData, ValueDataDraft, snapshot::SequenceView};

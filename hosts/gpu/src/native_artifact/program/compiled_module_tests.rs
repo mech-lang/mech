@@ -18,9 +18,11 @@ fn incompatible_module_headers_are_rejected_before_following_relocations() {
         identity: &identity,
         binding: &binding,
         entry: never_entered,
+        grid_entry: None,
+        grid_marker: NO_PACKED_GRID,
     };
     assert!(fresh().valid_header());
-    for case in 0..10 {
+    for case in 0..11 {
         let mut module = fresh();
         match case {
             0 => module.magic[0] ^= 1,
@@ -33,9 +35,27 @@ fn incompatible_module_headers_are_rejected_before_following_relocations() {
             7 => module.image = std::ptr::null(),
             8 => module.identity = std::ptr::null(),
             9 => module.binding = std::ptr::null(),
+            10 => module.grid_marker = u64::from(b'#'),
             _ => unreachable!(),
         }
         // No relocation is dereferenced; no fabricated metadata gains trust.
         assert!(!module.valid_header(), "case {case}");
     }
+}
+
+#[test]
+fn packed_grid_markers_round_trip_and_preserve_rotated_headers() {
+    for needle in [0, b'#', b'x', 127] {
+        let aligned = PackedGridSpec::Aligned(needle);
+        let rotated = PackedGridSpec::Rotated(needle);
+        assert_eq!(rotated.marker(), Some(u64::from(needle)));
+        assert_eq!(aligned.marker(), Some(ALIGNED_GRID_TAG | u64::from(needle)));
+        assert_eq!(PackedGridSpec::from_marker(rotated.marker().unwrap()), Some(rotated));
+        assert_eq!(PackedGridSpec::from_marker(aligned.marker().unwrap()), Some(aligned));
+    }
+    for marker in [128, 255, ALIGNED_GRID_TAG | 128, 1 << 9, NO_PACKED_GRID] {
+        assert!(PackedGridSpec::from_marker(marker).is_none(), "marker {marker}");
+    }
+    assert!(PackedGridSpec::Rotated(128).marker().is_none());
+    assert!(PackedGridSpec::Aligned(128).marker().is_none());
 }

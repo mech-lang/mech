@@ -5,6 +5,7 @@ mod draft;
 mod encoding;
 mod error;
 mod index;
+mod numeric_sum;
 mod relations;
 mod set_conversion;
 pub(crate) use self::set_conversion::{
@@ -43,7 +44,10 @@ pub use self::relations::{
     canonical_key_draft_finalization_work_with_budget, compare_key_data, schema_data_language_eq,
     schema_data_partial_cmp, schema_data_snapshot_eq,
 };
+pub use self::numeric_sum::{checked_numeric_sum, checked_rational_combine, numeric_sum_element};
 pub use self::sequence::SequenceView;
+#[doc(hidden)]
+pub use self::set_conversion::heap_sort as heap_sort_set_keys;
 pub use self::validation::{
     AdmittedIndexSnapshot, CompositeSnapshotConstructor, CompositeSnapshotRecipe,
     F64MatrixPackConstructor, FrozenSnapshotIdentity, IndexSnapshotClaim,

@@ -6,7 +6,7 @@ use mech_engine::native_artifact::{
     NativeCollectionSource as Source, NativeControlLoop as Loop, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeIterationValueScope as Scope,
     NativeMapOwnerWords, NativeMatchAction as Scalar, NativeMatchTerminator as Term,
-    NativeMatchValue as Value, NativeProgramArtifactPlan as Plan,
+    NativeMatchValue as Value, NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts,
     NativeStructuralObservation as Observation,
 };
 use std::collections::BTreeSet;
@@ -84,7 +84,8 @@ impl Inventory {
                 })
                 | Action::LibraryCall {
                     operands, output, ..
-                } => {
+                }
+                | Action::RecursiveScalar { operands, output, .. } => {
                     for &value in operands {
                         out.read(value, usage)?;
                     }
@@ -430,11 +431,12 @@ fn candidate(
 
 impl Layout {
     pub fn derive(
-        plan: &Plan,
+        facts: &Facts<'_>,
         owners: &NativeMapOwnerWords,
         closed: &crate::native_artifact::program::prepare::tail::Layout,
     ) -> Result<Self, &'static str> {
-        plan.validate_current_visits()?;
+        let plan = facts.plan();
+        facts.validate_current_visits()?;
         let mut layout = Self {
             exits: vec![None; plan.blocks().len()],
             copies: vec![None; plan.blocks().len()],

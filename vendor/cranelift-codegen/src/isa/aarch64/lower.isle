@@ -248,6 +248,21 @@
 (rule (lower (has_type vec_i128_ty (swizzle _ rn rm)))
       (vec_tbl rn rm))
 
+;; A byte index can be in at most one half. Both swizzles yield zero for
+;; indices outside that half, including the wrapped subtraction below 16.
+(rule 2 (lower (has_type $I8X16
+                 (bor _ (swizzle _ lo index)
+                        (swizzle _ hi
+                          (iadd _ index
+                            (vconst _ (u128_from_constant 0xf0f0_f0f0_f0f0_f0f0_f0f0_f0f0_f0f0_f0f0)))))))
+      (vec_tbl2 lo hi index $I8X16))
+(rule 1 (lower (has_type $I8X16
+                 (bor _ (swizzle _ hi
+                          (iadd _ index
+                            (vconst _ (u128_from_constant 0xf0f0_f0f0_f0f0_f0f0_f0f0_f0f0_f0f0_f0f0))))
+                        (swizzle _ lo index))))
+      (vec_tbl2 lo hi index $I8X16))
+
 ;;;; Rules for `isplit` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (rule (lower (isplit _ x @ (value_type $I128)))
@@ -1250,6 +1265,12 @@
 (rule uextend_i32_bor 1
       (lower (has_type $I64 (uextend _ ored @ (has_type $I32 (bor _ _ _)))))
       (put_in_reg ored))
+
+;; The widening sum is extracted into a W register. Reuse its already
+;; zero-extended definition, even if another consumer uses the I32 value.
+(rule 3 (lower (has_type $I64
+                (uextend _ lane @ (extractlane _ (widened_halfword_sum _) (u8_from_uimm8 0)))))
+      (put_in_reg lane))
 
 ;; Extraction of a vector lane automatically extends as necessary, so we can
 ;; skip an explicit extending instruction.
@@ -2872,6 +2893,20 @@
 (rule 0 (lower (has_type $I128 (bitcast _ _ x @ (value_type $I128)))) x)
 
 ;;; Rules for `extractlane` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; The repeated operands enforce that every unsigned halfword from the
+;; same source participates exactly once in lane zero of the result.
+(decl widened_halfword_sum (Value) Value)
+(extractor (widened_halfword_sum x)
+  (iadd_pairwise _
+    halves @ (iadd_pairwise _
+      pairs @ (iadd_pairwise _ (uwiden_low _ x @ (value_type $I16X8)) (uwiden_high _ x))
+      pairs)
+    halves))
+
+(rule 3 (lower (has_type $I32 (extractlane _ (widened_halfword_sum x) (u8_from_uimm8 0))))
+      (mov_from_vec (vec_lanes (VecLanesOp.Uaddlv) x (VectorSize.Size16x8))
+                    0 (ScalarSize.Size32)))
 
 ;; extractlane with lane 0 can pass through the value unchanged; upper
 ;; bits are undefined when a narrower type is in a wider register.

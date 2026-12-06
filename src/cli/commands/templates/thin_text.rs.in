@@ -1,6 +1,7 @@
 //! Text primitives for the thin ABI. Constants are read-only data from the
 //! linked Object. A projection allocates its result words once.
-use super::{Context, Handle, Value, stack_words};
+use super::{Context, Handle, Value, packed_text_rows::{pack_ascii_word, rotated_workspace_words}, stack_words};
+use alloc::{string::String, vec::Vec};
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The generated call supplies a pointer into the linked object's data.
@@ -9,7 +10,7 @@ unsafe fn constant_bytes(data: *const u8, len: u64) -> Option<&'static [u8]> {
     if data.is_null() || len > isize::MAX as usize {
         return None;
     }
-    Some(unsafe { std::slice::from_raw_parts(data, len) })
+    Some(unsafe { core::slice::from_raw_parts(data, len) })
 }
 
 #[unsafe(no_mangle)]
@@ -19,7 +20,7 @@ unsafe extern "C" fn mech_thin_literal_text(
     len: u64,
 ) -> Handle {
     let Some(text) =
-        (unsafe { constant_bytes(data, len) }).and_then(|bytes| std::str::from_utf8(bytes).ok())
+        (unsafe { constant_bytes(data, len) }).and_then(|bytes| core::str::from_utf8(bytes).ok())
     else {
         return ctx.fail("invalid thin text literal");
     };
@@ -27,31 +28,128 @@ unsafe extern "C" fn mech_thin_literal_text(
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn mech_thin_join_text(ctx: &mut Context, lines: Handle, separator: Handle) -> Handle {
-    let Some(&Value::Lines(source)) = ctx.get(lines) else {
-        return ctx.fail("text/join requires a sequence of lines");
-    };
+extern "C" fn mech_thin_join_text(ctx: &mut Context, source: Handle, separator: Handle) -> Handle {
     let (Some(source), Some(separator)) = (ctx.text(source), ctx.text(separator)) else {
         return ctx.fail("text/join requires text");
     };
-    let extent = source
-        .lines()
-        .enumerate()
-        .try_fold(0usize, |total, (i, line)| {
+    let Some(joined) = join_lines(source, separator) else {
+        return ctx.fail("joined text is too large");
+    };
+    ctx.insert(Value::Text(joined))
+}
+
+#[cfg(target_arch = "aarch64")]
+fn join_lines_without_separator(source: &str) -> Option<String> {
+    let mut result = Vec::<u8>::new();
+    result.try_reserve_exact(source.len()).ok()?;
+    // The source and the fresh output allocation are disjoint.
+    let written = unsafe {
+        pack_joined_lines(source.as_ptr(), result.as_mut_ptr(), source.len())
+    };
+    unsafe {
+        result.set_len(written);
+        // Removing ASCII LF and its preceding CR preserves UTF-8 validity.
+        Some(String::from_utf8_unchecked(result))
+    }
+}
+
+/// The source contains `length` initialized bytes and the destination can
+/// hold that many bytes. The ranges are disjoint or start at the same address.
+#[cfg(target_arch = "aarch64")]
+unsafe fn pack_joined_lines(source: *const u8, destination: *mut u8, length: usize) -> usize {
+    use core::arch::aarch64::{
+        vadd_u8, vaddv_u8, vandq_u8, vceqq_u8, vdup_n_u8, vdupq_n_u8, vextq_u8,
+        vget_high_u8, vget_low_u8, vld1_u8, vld1q_u8, vorrq_u8, vqtbl1_u8, vst1_u8,
+    };
+
+    #[derive(Clone, Copy)]
+    struct Pack {
+        lanes: [u8; 8],
+        length: usize,
+    }
+    const fn permutations() -> [Pack; 256] {
+        let mut table = [Pack { lanes: [u8::MAX; 8], length: 0 }; 256];
+        let mut mask = 0;
+        while mask < 256 {
+            let mut byte = 0;
+            while byte < 8 {
+                if mask & (1 << byte) == 0 {
+                    let next = table[mask].length;
+                    table[mask].lanes[next] = byte;
+                    table[mask].length += 1;
+                }
+                byte += 1;
+            }
+            mask += 1;
+        }
+        table
+    }
+    static PACK: [Pack; 256] = permutations();
+    const BIT_LANES: [u8; 16] = [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128];
+
+    let whole = length & !15;
+    let mut written = 0;
+    // The vector and its lookahead are loaded before either store. Both
+    // stores end within the loaded vector, so an in-place join never
+    // clobbers unread input. Advance by the kept bytes of each half.
+    unsafe {
+        let bit_lanes = vld1q_u8(BIT_LANES.as_ptr());
+        let lf = vdupq_n_u8(b'\n');
+        let cr = vdupq_n_u8(b'\r');
+        let high_offset = vdup_n_u8(8);
+        for offset in (0..whole).step_by(16) {
+            let block = vld1q_u8(source.add(offset));
+            let next = offset + 16;
+            let next_byte = if next < length { source.add(next).read() } else { 0 };
+            let following = vextq_u8::<1>(block, vdupq_n_u8(next_byte));
+            let linebreaks = vceqq_u8(block, lf);
+            let crlf = vandq_u8(vceqq_u8(block, cr), vceqq_u8(following, lf));
+            let bits = vandq_u8(vorrq_u8(linebreaks, crlf), bit_lanes);
+            let first = &PACK[usize::from(vaddv_u8(vget_low_u8(bits)))];
+            let second = &PACK[usize::from(vaddv_u8(vget_high_u8(bits)))];
+            let low = vld1_u8(first.lanes.as_ptr());
+            let high = vadd_u8(vld1_u8(second.lanes.as_ptr()), high_offset);
+            vst1_u8(destination.add(written), vqtbl1_u8(block, low));
+            written += first.length;
+            vst1_u8(destination.add(written), vqtbl1_u8(block, high));
+            written += second.length;
+        }
+        for index in whole..length {
+            let byte = source.add(index).read();
+            if byte == b'\n'
+                || (byte == b'\r' && index + 1 < length && source.add(index + 1).read() == b'\n')
+            {
+                continue;
+            }
+            destination.add(written).write(byte);
+            written += 1;
+        }
+    }
+    written
+}
+
+pub(super) fn join_lines(source: &str, separator: &str) -> Option<String> {
+    #[cfg(target_arch = "aarch64")]
+    if separator.is_empty() && source.len() >= 1024 {
+        return join_lines_without_separator(source);
+    }
+    let extent = if separator.is_empty() {
+        source.len()
+    } else {
+        source.lines().enumerate().try_fold(0usize, |total, (i, line)| {
             let separator_bytes = if i == 0 { 0 } else { separator.len() };
             total.checked_add(separator_bytes)?.checked_add(line.len())
-        });
+        })?
+    };
     let mut joined = String::new();
-    if extent.is_none_or(|size| joined.try_reserve_exact(size).is_err()) {
-        return ctx.fail("joined text is too large");
-    }
+    joined.try_reserve_exact(extent).ok()?;
     for (i, line) in source.lines().enumerate() {
         if i != 0 {
             joined.push_str(separator);
         }
         joined.push_str(line);
     }
-    ctx.insert(Value::Text(joined))
+    Some(joined)
 }
 
 #[unsafe(no_mangle)]
@@ -112,19 +210,647 @@ unsafe extern "C" fn mech_thin_map_graphemes(
     ctx.insert(Value::Words(words))
 }
 
+fn ascii_byte_graphemes(text: &str) -> bool {
+    // CRLF is the only multi-byte grapheme in ASCII text.
+    text.is_ascii() && !text.as_bytes().contains(&b'\r')
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_grapheme_membership(
+    ctx: &mut Context,
+    text: Handle,
+    probes: Handle,
+) -> Handle {
+    let (Some(text), Some(probes)) = (ctx.text(text), ctx.text(probes)) else {
+        return ctx.fail("grapheme membership requires text");
+    };
+    match grapheme_hits(text, probes) {
+        Some(hits) => ctx.insert(Value::Words(hits)),
+        None => ctx.fail("grapheme membership result is too large"),
+    }
+}
+
+fn grapheme_hits(text: &str, probes: &str) -> Option<Vec<u64>> {
+    let mut hits = Vec::new();
+    if ascii_byte_graphemes(text) && ascii_byte_graphemes(probes) {
+        hits.try_reserve_exact(probes.len()).ok()?;
+        let mut seen = [false; 128];
+        for byte in text.bytes() {
+            seen[usize::from(byte)] = true;
+        }
+        hits.extend(
+            probes
+                .bytes()
+                .map(|byte| u64::from(seen[usize::from(byte)])),
+        );
+    } else {
+        let probes = probes.graphemes(true);
+        let count = probes.clone().count();
+        let mut seen = Vec::new();
+        hits.try_reserve_exact(count).ok()?;
+        seen.try_reserve_exact(count).ok()?;
+        seen.extend(probes.clone().map(|probe| (probe, false)));
+        seen.sort_unstable_by_key(|&(probe, _)| probe);
+        seen.dedup_by_key(|entry| entry.0);
+        for grapheme in text.graphemes(true) {
+            if let Ok(index) = seen.binary_search_by_key(&grapheme, |&(probe, _)| probe) {
+                seen[index].1 = true;
+            }
+        }
+        hits.extend(probes.map(|probe| {
+            let index = seen
+                .binary_search_by_key(&probe, |&(key, _)| key)
+                .expect("every probe is in the sorted input");
+            u64::from(seen[index].1)
+        }));
+    }
+    Some(hits)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_joined_grapheme_membership(
+    ctx: &mut Context,
+    lines: Handle,
+    probes: Handle,
+) -> Handle {
+    let (Some((text, ascii)), Some(probes)) = (ctx.text_with_ascii(lines), ctx.text(probes)) else {
+        return ctx.fail("joined grapheme membership requires text and lines");
+    };
+    let hits = if ascii && ascii_byte_graphemes(probes) {
+        let mut hits = Vec::new();
+        if hits.try_reserve_exact(probes.len()).is_err() {
+            return ctx.fail("grapheme membership result is too large");
+        }
+        // LF and CRLF are removed by the join. None of the ASCII probes is CR.
+        hits.extend(
+            probes
+                .bytes()
+                .map(|probe| u64::from(probe != b'\n' && text.as_bytes().contains(&probe))),
+        );
+        Some(hits)
+    } else {
+        join_lines(text, "").and_then(|joined| grapheme_hits(&joined, probes))
+    };
+    match hits {
+        Some(hits) => ctx.insert(Value::Words(hits)),
+        None => ctx.fail("joined grapheme membership result is too large"),
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_joined_ascii_bits(
+    ctx: &mut Context,
+    source: Handle,
+    probes: *const u8,
+    count: u64,
+) -> u64 {
+    let fail = |ctx: &mut Context| {
+        ctx.fail("invalid joined ASCII probes");
+        u64::MAX
+    };
+    let (Some((text, ascii)), Some(probes)) = (ctx.text_with_ascii(source), unsafe {
+        constant_bytes(probes, count)
+    }) else {
+        return fail(ctx);
+    };
+    if count >= u64::BITS as u64 {
+        return fail(ctx);
+    }
+    if ascii {
+        let mut mask = 0;
+        for (i, &probe) in probes.iter().enumerate() {
+            let found = probe != b'\n' && text.as_bytes().contains(&probe);
+            mask |= u64::from(found) << i;
+        }
+        return mask;
+    }
+    // Joining can combine a base letter and mark across a line break.
+    let Some(joined) = join_lines(text, "") else {
+        return fail(ctx);
+    };
+    let mut mask = 0;
+    for grapheme in joined.graphemes(true) {
+        if let &[byte] = grapheme.as_bytes() {
+            for (i, &probe) in probes.iter().enumerate() {
+                mask |= u64::from(byte == probe) << i;
+            }
+        }
+    }
+    mask
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_joined_first_position(
+    ctx: &mut Context,
+    source: Handle,
+    probes: *const u8,
+    count: u64,
+) -> u64 {
+    let (Some((text, ascii)), Some(probes)) = (ctx.text_with_ascii(source), unsafe {
+        constant_bytes(probes, count)
+    }) else {
+        return ctx.fail("invalid joined position search");
+    };
+    if probes.is_empty() {
+        return 1;
+    }
+    let best = if ascii {
+        probes.iter().position(|probe| text.as_bytes().contains(probe)).unwrap_or(probes.len())
+    } else {
+        let Some(joined) = join_lines(text, "") else {
+            return ctx.fail("joined text is too large");
+        };
+        let mut best = probes.len();
+        for grapheme in joined.graphemes(true) {
+            if let &[byte] = grapheme.as_bytes()
+                && let Some(position) = probes[..best].iter().position(|probe| *probe == byte)
+            {
+                best = position;
+                if best == 0 {
+                    break;
+                }
+            }
+        }
+        best
+    };
+    best as u64 + 1
+}
+
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[inline(always)]
+fn ascii_line_mark(bytes: &[u8]) -> u8 {
+    use core::arch::aarch64::{
+        vdup_n_u8, vdupq_n_u8, veor_u8, veorq_u8, vld1_u8, vld1q_u8, vmax_u8, vmaxq_u8,
+        vmaxv_u8, vmaxvq_u8,
+    };
+
+    if bytes.len() < 8 {
+        return bytes.iter().fold(0, |maximum, byte| maximum.max(byte ^ (b'\n' ^ 127)));
+    }
+    // XOR maps LF to 127 and preserves the high bit of non-ASCII bytes.
+    let mut next = bytes.as_ptr();
+    let sentinel = b'\n' ^ 127;
+    if bytes.len() < 16 {
+        let maximum = unsafe {
+            let last = next.add(bytes.len() - 8);
+            let mask = vdup_n_u8(sentinel);
+            let head = veor_u8(vld1_u8(next), mask);
+            let tail = veor_u8(vld1_u8(last), mask);
+            vmaxv_u8(vmax_u8(head, tail))
+        };
+        return maximum;
+    }
+    if bytes.len() < 64 {
+        // All loads fit inside the slice, including the tail anchored at its end.
+        let maximum = unsafe {
+            let last = next.add(bytes.len() - 16);
+            let mask = vdupq_n_u8(sentinel);
+            let mut maximum = veorq_u8(vld1q_u8(last), mask);
+            while next < last {
+                maximum = vmaxq_u8(maximum, veorq_u8(vld1q_u8(next), mask));
+                next = next.add(16);
+            }
+            vmaxvq_u8(maximum)
+        };
+        return maximum;
+    }
+    // The final block can overlap the preceding block. A maximum is
+    // insensitive to the overlap, and every load stays inside the slice.
+    let maximum = unsafe {
+        let last = next.add(bytes.len() - 64);
+        let mask = vdupq_n_u8(sentinel);
+        let mut max0 = veorq_u8(vld1q_u8(last), mask);
+        let mut max1 = veorq_u8(vld1q_u8(last.add(16)), mask);
+        let mut max2 = veorq_u8(vld1q_u8(last.add(32)), mask);
+        let mut max3 = veorq_u8(vld1q_u8(last.add(48)), mask);
+        while next < last {
+            max0 = vmaxq_u8(max0, veorq_u8(vld1q_u8(next), mask));
+            max1 = vmaxq_u8(max1, veorq_u8(vld1q_u8(next.add(16)), mask));
+            max2 = vmaxq_u8(max2, veorq_u8(vld1q_u8(next.add(32)), mask));
+            max3 = vmaxq_u8(max3, veorq_u8(vld1q_u8(next.add(48)), mask));
+            next = next.add(64);
+        }
+        vmaxvq_u8(vmaxq_u8(vmaxq_u8(max0, max1), vmaxq_u8(max2, max3)))
+    };
+    maximum
+}
+
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[inline(always)]
+fn single_ascii_line(bytes: &[u8]) -> bool {
+    if bytes.len() < 8 {
+        return bytes.iter().all(|&byte| byte.is_ascii() && byte != b'\n');
+    }
+    ascii_line_mark(bytes) < 127
+}
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+#[inline(never)]
+fn single_ascii_line(bytes: &[u8]) -> bool {
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    const LF: u64 = u64::from_le_bytes([b'\n'; 8]);
+    let (blocks, tail) = bytes.as_chunks::<8>();
+    let mut flags = 0;
+    for &block in blocks {
+        let word = u64::from_ne_bytes(block);
+        let diff = word ^ LF;
+        flags |= word | (diff.wrapping_sub(ONES) & !diff);
+    }
+    flags & 0x8080_8080_8080_8080 == 0
+        && tail.iter().all(|&byte| byte.is_ascii() && byte != b'\n')
+}
+
+const JOINED_TEXT_TOO_LARGE: &str = "joined text is too large";
+
+#[repr(C)]
+struct JoinedMetrics {
+    first: u64,
+    count: u64,
+}
+
+fn first_present_byte(line: &[u8], probes: &[u8]) -> u64 {
+    if line.first().is_some() && line.first() == probes.first() {
+        1
+    } else {
+        probes.iter().position(|probe| line.contains(probe)).unwrap_or(probes.len()) as u64 + 1
+    }
+}
+
+#[inline(always)]
+fn without_terminal_break(bytes: &[u8]) -> &[u8] {
+    bytes.strip_suffix(b"\n")
+        .map_or(bytes, |body| body.strip_suffix(b"\r").unwrap_or(body))
+}
+
+#[inline(always)]
+fn single_line_metrics(bytes: &[u8], probes: &[u8]) -> Option<JoinedMetrics> {
+    let line = without_terminal_break(bytes);
+    single_ascii_line(line).then(|| JoinedMetrics {
+        first: first_present_byte(line, probes),
+        count: line.len() as u64,
+    })
+}
+
+fn joined_ascii_metrics(text: &str, probes: &[u8]) -> JoinedMetrics {
+    JoinedMetrics {
+        first: first_present_byte(text.as_bytes(), probes),
+        count: text.lines().map(str::len).sum::<usize>() as u64,
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn measure_joined_text(text: &str, probes: &[u8]) -> Option<JoinedMetrics> {
+    if text.is_ascii() {
+        return Some(joined_ascii_metrics(text, probes));
+    }
+    let joined = join_lines(text, "")?;
+    Some(grapheme_metrics(&joined, probes))
+}
+
+fn grapheme_metrics(text: &str, probes: &[u8]) -> JoinedMetrics {
+    let mut best = probes.len();
+    let mut count = 0;
+    for grapheme in text.graphemes(true) {
+        count += 1;
+        if let &[byte] = grapheme.as_bytes()
+            && let Some(position) = probes[..best].iter().position(|probe| *probe == byte)
+        {
+            best = position;
+        }
+    }
+    JoinedMetrics { first: best as u64 + 1, count }
+}
+
+/// The entry owns one aligned word for the joined grapheme count.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_joined_text_metrics(
+    ctx: &mut Context,
+    source: Handle,
+    probes: *const u8,
+    count: u64,
+    length: *mut u64,
+) -> u64 {
+    let (Some(bytes), Some(probes)) = (ctx.bytes(source), unsafe { constant_bytes(probes, count) })
+    else {
+        return ctx.fail("invalid joined position search");
+    };
+    let metrics = if let Some(metrics) = single_line_metrics(bytes, probes) {
+        metrics
+    } else {
+        let text = match ctx.decoded_input(source) {
+            Ok(text) => text,
+            Err(reason) => return ctx.fail(reason),
+        };
+        let Some(metrics) = measure_joined_text(text, probes) else {
+            return ctx.fail(JOINED_TEXT_TOO_LARGE);
+        };
+        metrics
+    };
+    unsafe { length.write(metrics.count) };
+    metrics.first
+}
+
+#[cfg(mech_thin_byte_entry)]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_joined_input_metrics(
+    bytes: *mut u8,
+    length: usize,
+    probes: *const u8,
+    count: usize,
+) -> JoinedMetrics {
+    // The host lends its private input buffer exclusively, and the entry
+    // supplies its immutable probes in separate pinned storage.
+    let bytes = unsafe { core::slice::from_raw_parts_mut(bytes, length) };
+    let probes = unsafe { core::slice::from_raw_parts(probes, count) };
+    if let Some(metrics) = single_line_metrics(bytes, probes) {
+        return metrics;
+    }
+    if let Some(count) = joined_ascii_extent(bytes) {
+        return JoinedMetrics {
+            first: first_present_byte(bytes, probes),
+            count: count as u64,
+        };
+    }
+    joined_byte_fallback(bytes, probes)
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+use super::joined_ascii_neon::count as joined_ascii_extent;
+
+#[cfg(all(mech_thin_byte_entry, not(all(target_arch = "aarch64", target_feature = "neon"))))]
+fn joined_ascii_extent(bytes: &[u8]) -> Option<usize> {
+    let mut removed = 0;
+    let mut previous_cr = false;
+    for &byte in bytes {
+        if !byte.is_ascii() {
+            return None;
+        }
+        if byte == b'\n' {
+            removed += 1 + usize::from(previous_cr);
+        }
+        previous_cr = byte == b'\r';
+    }
+    Some(bytes.len() - removed)
+}
+
+#[cfg(mech_thin_byte_entry)]
+#[cold]
+#[inline(never)]
+fn joined_byte_fallback(bytes: &mut [u8], probes: &[u8]) -> JoinedMetrics {
+    let Ok(text) = core::str::from_utf8(bytes) else {
+        return JoinedMetrics { first: 0, count: super::BYTE_INVALID_UTF8 };
+    };
+    let line = without_terminal_break(text.as_bytes());
+    if !line.contains(&b'\n') {
+        // The trimmed suffix contains only whole ASCII characters.
+        return grapheme_metrics(unsafe { core::str::from_utf8_unchecked(line) }, probes);
+    }
+    let joined = compact_lines(bytes);
+    // The input was valid UTF-8. Removing only LF and CRLF leaves all
+    // encoded characters intact, including ones joined across old lines.
+    let joined = unsafe { core::str::from_utf8_unchecked(joined) };
+    grapheme_metrics(joined, probes)
+}
+
+#[cfg(mech_thin_byte_entry)]
+fn compact_lines(bytes: &mut [u8]) -> &[u8] {
+    #[cfg(target_arch = "aarch64")]
+    if bytes.len() >= 1024 {
+        let data = bytes.as_mut_ptr();
+        let written = unsafe { pack_joined_lines(data, data, bytes.len()) };
+        return &bytes[..written];
+    }
+    let mut written = 0;
+    for index in 0..bytes.len() {
+        let byte = bytes[index];
+        if byte == b'\n' || (byte == b'\r' && bytes.get(index + 1) == Some(&b'\n')) {
+            continue;
+        }
+        bytes[written] = byte;
+        written += 1;
+    }
+    &bytes[..written]
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[repr(C)]
+struct ProbeRanks {
+    base: u8,
+    ranks: [u8; 32],
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_ranked_input_metrics(
+    bytes: *mut u8,
+    length: usize,
+    plan: *const u8,
+    count: usize,
+) -> JoinedMetrics {
+    // The host loans its private input buffer. The compiler pins at least
+    // one probe followed by a byte-aligned rank table in separate storage.
+    let bytes = unsafe { core::slice::from_raw_parts_mut(bytes, length) };
+    let probes = unsafe { core::slice::from_raw_parts(plan, count) };
+    let line = without_terminal_break(bytes);
+    let line_length = line.len();
+    // Neither byte removed by terminal-break trimming can be a probe.
+    let preferred = unsafe { *plan };
+    if bytes.first() == Some(&preferred)
+        || line.get(..32).is_some_and(|prefix| prefix.contains(&preferred))
+    {
+        let validated = probe_line_mark(line);
+        return ranked_line_result(bytes, line_length, probes, 1, validated);
+    }
+    let rank = unsafe { &*plan.add(count).cast::<ProbeRanks>() };
+    ranked_line_metrics(bytes, line_length, probes, rank)
+}
+
+#[cfg(all(mech_thin_byte_entry, not(all(target_arch = "aarch64", target_feature = "neon"))))]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_ranked_input_metrics(
+    bytes: *mut u8,
+    length: usize,
+    plan: *const u8,
+    count: usize,
+) -> JoinedMetrics {
+    unsafe { mech_thin_joined_input_metrics(bytes, length, plan, count) }
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[inline(never)]
+fn ranked_line_metrics(
+    bytes: &mut [u8],
+    line_length: usize,
+    probes: &[u8],
+    rank: &ProbeRanks,
+) -> JoinedMetrics {
+    let (validated, greatest) = ranked_ascii_scan(&bytes[..line_length], rank);
+    let first = probes.len() as u64 - u64::from(greatest) + 1;
+    ranked_line_result(bytes, line_length, probes, first, validated)
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[inline(always)]
+unsafe fn minimum_64(data: *const i8) -> core::arch::aarch64::int8x16_t {
+    use core::arch::aarch64::{vld1q_s8, vminq_s8};
+
+    // Each caller supplies at least 64 bytes.
+    unsafe {
+        let first = vminq_s8(vld1q_s8(data), vld1q_s8(data.add(16)));
+        let second = vminq_s8(vld1q_s8(data.add(32)), vld1q_s8(data.add(48)));
+        vminq_s8(first, second)
+    }
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[inline(always)]
+fn probe_line_mark(bytes: &[u8]) -> u8 {
+    use core::arch::aarch64::{vld1q_s8, vminq_s8, vminvq_s8};
+
+    const BLOCK: usize = 256;
+    if bytes.len() < BLOCK {
+        return ascii_line_mark(bytes);
+    }
+
+    // A signed minimum above LF establishes that the block contains only
+    // ASCII and contains no LF. Bytes below LF need the exact classifier.
+    let first = unsafe { vminvq_s8(vld1q_s8(bytes.as_ptr().cast())) };
+    if first <= b'\n' as i8 {
+        return exact_probe_line_suffix(bytes);
+    }
+    let mut suffix = bytes;
+    while let Some((block, rest)) = suffix.split_first_chunk::<BLOCK>() {
+        let minimum = unsafe {
+            let data = block.as_ptr().cast();
+            let first = vminq_s8(minimum_64(data), minimum_64(data.add(64)));
+            let second = vminq_s8(minimum_64(data.add(128)), minimum_64(data.add(192)));
+            vminvq_s8(vminq_s8(first, second))
+        };
+        if minimum <= b'\n' as i8 {
+            if minimum < 0 {
+                return 128;
+            }
+            // Earlier blocks are already certified. Start the exact scan at
+            // this block, including every byte after the ambiguous minimum.
+            return exact_probe_line_suffix(suffix);
+        }
+        suffix = rest;
+    }
+    ascii_line_mark(suffix)
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[cold]
+#[inline(never)]
+fn exact_probe_line_suffix(bytes: &[u8]) -> u8 {
+    ascii_line_mark(bytes)
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[inline(always)]
+fn ranked_line_result(
+    bytes: &mut [u8],
+    line_length: usize,
+    probes: &[u8],
+    first: u64,
+    validated: u8,
+) -> JoinedMetrics {
+    match validated {
+        0..=126 => JoinedMetrics { first, count: line_length as u64 },
+        // The scan observed LF and proved ASCII. The excluded CR and LF
+        // cannot affect which probe came first in the original order.
+        127 => {
+            let count = joined_ascii_extent(bytes).expect("the ranked scan proved ASCII");
+            JoinedMetrics { first, count: count as u64 }
+        }
+        _ => joined_byte_fallback(bytes, probes),
+    }
+}
+
+#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+fn ranked_ascii_scan(line: &[u8], rank: &ProbeRanks) -> (u8, u8) {
+    use core::arch::aarch64::{
+        vcombine_u8, vdupq_n_u8, veorq_u8, vld1_u8, vld1q_u8, vld1q_u8_x2,
+        vmaxq_u8, vmaxvq_u8, vqtbl2q_u8, vsubq_u8,
+    };
+
+    if line.len() < 8 {
+        return line.iter().fold((0, 0), |(maximum, best), &byte| {
+            let index = usize::from(byte.wrapping_sub(rank.base));
+            let value = rank.ranks.get(index).copied().unwrap_or(0);
+            (maximum.max(byte ^ (b'\n' ^ 127)), best.max(value))
+        });
+    }
+
+    // The sign bit marks non-ASCII and transformed LF is 127. The same
+    // loaded vector provides the table indices and the representation proof.
+    // Maxima tolerate overlap, so the final load stays inside the slice.
+    unsafe {
+        let table = vld1q_u8_x2(rank.ranks.as_ptr());
+        let base = vdupq_n_u8(rank.base);
+        let mask = vdupq_n_u8(b'\n' ^ 127);
+        let inspect = |input| (veorq_u8(input, mask), vqtbl2q_u8(table, vsubq_u8(input, base)));
+        let merge = |(a, b), (c, d)| (vmaxq_u8(a, c), vmaxq_u8(b, d));
+        let mut next = line.as_ptr();
+        let (ascii, best) = if line.len() >= 64 {
+            let last = next.add(line.len() - 64);
+            let mut a = inspect(vld1q_u8(last));
+            let mut b = inspect(vld1q_u8(last.add(16)));
+            let mut c = inspect(vld1q_u8(last.add(32)));
+            let mut d = inspect(vld1q_u8(last.add(48)));
+            while next < last {
+                a = merge(a, inspect(vld1q_u8(next)));
+                b = merge(b, inspect(vld1q_u8(next.add(16))));
+                c = merge(c, inspect(vld1q_u8(next.add(32))));
+                d = merge(d, inspect(vld1q_u8(next.add(48))));
+                next = next.add(64);
+            }
+            merge(merge(a, b), merge(c, d))
+        } else if line.len() >= 16 {
+            let last = next.add(line.len() - 16);
+            let mut maxima = inspect(vld1q_u8(last));
+            while next < last {
+                maxima = merge(maxima, inspect(vld1q_u8(next)));
+                next = next.add(16);
+            }
+            maxima
+        } else {
+            inspect(vcombine_u8(vld1_u8(next), vld1_u8(next.add(line.len() - 8))))
+        };
+        (vmaxvq_u8(ascii), vmaxvq_u8(best))
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_joined_text_len(ctx: &mut Context, lines: Handle) -> u64 {
+    let Some((text, ascii)) = ctx.text_with_ascii(lines) else {
+        return ctx.fail("joined length requires lines");
+    };
+    if ascii {
+        text.lines().map(|line| line.len() as u64).sum()
+    } else if let Some(joined) = join_lines(text, "") {
+        joined.graphemes(true).count() as u64
+    } else {
+        ctx.fail("joined text is too large")
+    }
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_text_len(ctx: &mut Context, handle: Handle) -> u64 {
-    match ctx.text(handle) {
-        Some(text) => text.graphemes(true).count() as u64,
-        None => ctx.fail("sequence length requires text"),
+    let Some(text) = ctx.text(handle) else {
+        return ctx.fail("sequence length requires text");
+    };
+    if ascii_byte_graphemes(text) {
+        text.len() as u64
+    } else {
+        text.graphemes(true).count() as u64
     }
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_line_len(ctx: &mut Context, handle: Handle) -> u64 {
-    if let Some(Value::Lines(source) | Value::OptionalU64Lines(source)) = ctx.get(handle)
-        && let Some(text) = ctx.text(*source)
-    {
+    if let Some(text) = ctx.text(handle) {
         text.lines().count() as u64
     } else {
         ctx.fail("sequence length requires lines")
@@ -174,11 +900,13 @@ unsafe extern "C" fn mech_thin_map_ascii_lines(
     affix_len: u64,
     append: u64,
 ) -> Handle {
-    let (Some(text), Some(table), Some(affix)) =
-        (ctx.text(text), unsafe { stack_words(table, 128) }, unsafe {
-            constant_bytes(affix, affix_len)
-        })
-    else {
+    let text = match ctx.decoded_input(text) {
+        Ok(text) => text,
+        Err(reason) => return ctx.fail(reason),
+    };
+    let (Some(table), Some(affix)) = (unsafe { stack_words(table, 128) }, unsafe {
+        constant_bytes(affix, affix_len)
+    }) else {
         return ctx.fail("invalid thin joined ASCII map projection");
     };
     let mut words = Vec::new();
@@ -207,4 +935,209 @@ unsafe extern "C" fn mech_thin_map_ascii_lines(
         }
     }
     ctx.insert(Value::Words(words))
+}
+
+/// The compiler supplies aligned writable space for `inline_words` u64s. The
+/// returned pointer is to that entry frame or to words owned by the context.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_pack_rows(
+    ctx: &mut Context,
+    text: Handle,
+    needle: u64,
+    inline: *mut u64,
+    inline_words: u64,
+) -> *const u64 {
+    unsafe { pack_grid(ctx, text, needle, inline, inline_words, false) }
+}
+
+/// The entry fills the reserved shift planes after the input has been packed.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_pack_shifted_rows(
+    ctx: &mut Context,
+    text: Handle,
+    needle: u64,
+    inline: *mut u64,
+    inline_words: u64,
+) -> *mut u64 {
+    unsafe { pack_grid(ctx, text, needle, inline, inline_words, true) }
+}
+
+unsafe fn pack_grid(
+    ctx: &mut Context,
+    text: Handle,
+    needle: u64,
+    inline: *mut u64,
+    inline_words: u64,
+    reserve_shifts: bool,
+) -> *mut u64 {
+    let fail = |ctx: &mut Context, reason: &str| {
+        ctx.fail(reason);
+        core::ptr::null_mut()
+    };
+    let (Some((text, ascii)), Ok(needle)) = (ctx.text_with_ascii(text), u8::try_from(needle))
+    else {
+        return fail(ctx, "bit-packed rows require text and a byte marker");
+    };
+    if !needle.is_ascii() {
+        return fail(ctx, "bit-packed rows require an ASCII marker");
+    }
+    let Some((height, width, len, stride)) = row_geometry(text, ascii, needle, reserve_shifts) else {
+        return fail(ctx, "bit-packed rows exceed allocation or selector bounds");
+    };
+    let leading = usize::from(!reserve_shifts);
+    if !inline.is_null() && len as u64 <= inline_words {
+        // SAFETY: the generated entry owns this aligned space for the
+        // duration of the call. Initialize it before creating a slice.
+        let words = unsafe {
+            core::ptr::write_bytes(inline, 0, len);
+            core::slice::from_raw_parts_mut(inline, len)
+        };
+        pack_rows(text, ascii, needle, height, width, stride, leading, words);
+        return inline;
+    }
+    let mut words = Vec::new();
+    if words.try_reserve_exact(len).is_err() {
+        return fail(ctx, "bit-packed rows exceed allocation or selector bounds");
+    }
+    words.resize(len, 0);
+    pack_rows(text, ascii, needle, height, width, stride, leading, &mut words);
+    let data = words.as_mut_ptr();
+    ctx.insert(Value::Words(words));
+    data
+}
+
+fn row_width(row: &str, ascii: bool) -> usize {
+    if ascii {
+        row.len()
+    } else {
+        row.graphemes(true).count()
+    }
+}
+
+fn row_geometry(
+    text: &str,
+    ascii: bool,
+    needle: u8,
+    reserve_shifts: bool,
+) -> Option<(usize, usize, usize, Option<usize>)> {
+    // Positions beyond the width of the second-longest row cannot participate.
+    // Store each 64-column plane contiguously, with zero planes at both ends.
+    let mut widest = 0;
+    let mut narrowest = usize::MAX;
+    let mut width = 0;
+    let mut height = 0;
+    for row in text.lines() {
+        let cells = row_width(row, ascii);
+        width = width.max(widest.min(cells));
+        widest = widest.max(cells);
+        narrowest = narrowest.min(cells);
+        height += 1;
+    }
+    let max = super::positional::PORTABLE_SELECTOR_INDEX_MAX as usize;
+    if height > max {
+        return None;
+    }
+    // Equal ASCII widths and the byte length distinguish a single LF
+    // separator from CRLF or uneven rows. An unterminated last row is valid.
+    let stride = if ascii && height != 0 && narrowest == widest {
+        let breaks = height - usize::from(!text.ends_with('\n'));
+        (height * widest + breaks == text.len()).then_some(widest + 1)
+    } else {
+        None
+    };
+    if reserve_shifts {
+        // A rotated square can have just one corner in the widest row.
+        // The coordinate collector visits every cell before counting.
+        if widest > max {
+            return None;
+        }
+        return Some((height, widest, rotated_workspace_words(height, widest)?, stride));
+    }
+    if width > max {
+        check_wide_selectors(text, ascii, needle, max)?;
+        width = max;
+    }
+    let cells = if width < 2 {
+        0
+    } else {
+        height.checked_mul(width.div_ceil(64) + 2)?
+    };
+    Some((height, width, cells.checked_add(2)?, stride))
+}
+
+fn pack_rows(
+    text: &str,
+    ascii: bool,
+    needle: u8,
+    height: usize,
+    width: usize,
+    stride: Option<usize>,
+    leading: usize,
+    words: &mut [u64],
+) {
+    words[..2].copy_from_slice(&[height as u64, width as u64]);
+    if words.len() == 2 {
+        return;
+    }
+    let repeated = u64::from_le_bytes([needle; 8]);
+    if ascii {
+        let mut pack = |index, row: &[u8]| {
+            for (plane, chunk) in row.chunks(64).enumerate() {
+                words[2 + (plane + leading) * height + index] = pack_ascii_word(chunk, repeated);
+            }
+        };
+        if let Some(stride) = stride {
+            for (index, record) in text.as_bytes().chunks(stride).enumerate() {
+                pack(index, &record[..width]);
+            }
+        } else {
+            for (index, row) in text.lines().enumerate() {
+                pack(index, &row.as_bytes()[..row.len().min(width)]);
+            }
+        }
+    } else {
+        for (row_index, row) in text.lines().enumerate() {
+            for (i, cell) in row.graphemes(true).take(width).enumerate() {
+                words[2 + (i / 64 + leading) * height + row_index] |=
+                    u64::from(cell.as_bytes() == [needle]) << (i % 64);
+            }
+        }
+    }
+}
+
+#[cold]
+fn check_wide_selectors(text: &str, ascii: bool, needle: u8, max: usize) -> Option<()> {
+    // Preserve the original checked accesses for pairs of rows wider than the
+    // portable index limit. The first corner always checks its index. The
+    // second corner is read only when the first equals the marker.
+    for (i, top) in text.lines().enumerate() {
+        let top_width = row_width(top, ascii);
+        if top_width <= max {
+            continue;
+        }
+        for (distance, bottom) in text.lines().skip(i + 1).enumerate() {
+            let width = top_width.min(row_width(bottom, ascii));
+            if width <= max {
+                continue;
+            }
+            let side = distance + 1;
+            let start = max - side;
+            let end = width - side;
+            if end > max {
+                return None;
+            }
+            let matches = if ascii {
+                top.as_bytes()[start..end].contains(&needle)
+            } else {
+                top.graphemes(true)
+                    .skip(start)
+                    .take(end - start)
+                    .any(|cell| cell.as_bytes() == [needle])
+            };
+            if matches {
+                return None;
+            }
+        }
+    }
+    Some(())
 }

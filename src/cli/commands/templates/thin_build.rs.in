@@ -13,6 +13,28 @@ fn main() {
         assert_eq!(format!("{:x}", Sha256::digest(contents)), *expected, "changed generated input {path}");
         println!("cargo:rerun-if-changed={path}");
     }
+    println!("cargo:rustc-check-cfg=cfg(mech_thin_byte_entry)");
+    if @BYTE_ENTRY@ {
+        println!("cargo:rustc-cfg=mech_thin_byte_entry");
+    }
+    println!("cargo:rustc-check-cfg=cfg(mech_thin_byte_fallback)");
+    if @BYTE_FALLBACK@ {
+        println!("cargo:rustc-cfg=mech_thin_byte_fallback");
+    }
+    println!("cargo:rustc-check-cfg=cfg(mech_thin_inline_ranked_input)");
+    println!("cargo:rustc-check-cfg=cfg(mech_thin_macos_release)");
+    if cfg!(target_os = "macos") && env::var("PROFILE").is_ok_and(|profile| profile == "release") {
+        println!("cargo:rustc-cfg=mech_thin_macos_release");
+        println!("cargo:rustc-link-arg=-Wl,-dead_strip_dylibs");
+        if cfg!(target_arch = "aarch64") {
+            if @INLINE_RANKED_INPUT@ {
+                println!("cargo:rustc-cfg=mech_thin_inline_ranked_input");
+            }
+            // Eager binding lets the Apple linker place platform imports
+            // in the existing constant segment without lazy pointer stubs.
+            println!("cargo:rustc-link-arg=-Wl,-bind_at_load");
+        }
+    }
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rustc-link-arg={}", root.join("program.o").display());
 }

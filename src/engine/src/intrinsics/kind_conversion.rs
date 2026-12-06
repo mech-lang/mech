@@ -7588,7 +7588,7 @@ mod canonical_conversion_tests {
         assert!(output.published_version() > successful_version);
     }
 
-    #[cfg(feature = "matrix")]
+    #[cfg(all(feature = "matrix", feature = "f32"))]
     #[test]
     fn matrix_conversion_preserves_dimensions_and_element_order() {
         let source = ValueCell::dynamic_matrix_from_cells(

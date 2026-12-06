@@ -507,31 +507,24 @@ impl FunctionSpecializerEntry {
         &self.operation_contracts
     }
 
-    fn operation_contract_for_output_shape(
+    fn matching_contract(
         &self,
         input_count: usize,
+        output_count: usize,
         output_is_matrix: bool,
     ) -> Option<&OperationContractDeclaration> {
-        let mut candidates = self
-            .operation_contracts
+        self.operation_contracts
             .iter()
             .filter(|contract| {
-                contract.inputs.resolve(input_count).is_ok() && contract.outputs.len() == 1
+                contract.outputs.len() == output_count && contract.inputs.accepts_arity(input_count)
             })
-            .collect::<Vec<_>>();
-        candidates.sort_by_key(|contract| {
-            let output = contract.outputs.first();
-            let matrix_specific = output_is_matrix
-                && output.is_some_and(|output| {
-                    output.change_detection != crate::ChangeDetectionPolicy::ExactScalar
-                });
-            let scalar_specific = !output_is_matrix
-                && output.is_some_and(|output| {
-                    output.change_detection == crate::ChangeDetectionPolicy::ExactScalar
-                });
-            (matrix_specific, scalar_specific)
-        });
-        candidates.last().copied()
+            // The last equal-ranked variant wins, as for explicit overload order.
+            .max_by_key(|contract| {
+                contract.outputs.first().is_some_and(|output| {
+                    let scalar = output.change_detection == crate::ChangeDetectionPolicy::ExactScalar;
+                    scalar != output_is_matrix
+                })
+            })
     }
 
     pub fn resolved_operation(
@@ -542,28 +535,8 @@ impl FunctionSpecializerEntry {
         let output_is_matrix = outputs
             .first()
             .is_some_and(|output| matches!(output.kind(), crate::KindExpr::Matrix { .. }));
-        let mut candidates = self
-            .operation_contracts
-            .iter()
-            .filter(|contract| {
-                contract.inputs.resolve(input_count).is_ok()
-                    && contract.outputs.len() == outputs.len()
-            })
-            .collect::<Vec<_>>();
-        candidates.sort_by_key(|contract| {
-            let output = contract.outputs.first();
-            let matrix_specific = output_is_matrix
-                && output.is_some_and(|output| {
-                    output.change_detection != crate::ChangeDetectionPolicy::ExactScalar
-                });
-            let scalar_specific = !output_is_matrix
-                && output.is_some_and(|output| {
-                    output.change_detection == crate::ChangeDetectionPolicy::ExactScalar
-                });
-            (matrix_specific, scalar_specific)
-        });
-        let contract = candidates.last().copied().ok_or_else(|| {
-            MechError::new(
+        let Some(contract) = self.matching_contract(input_count, outputs.len(), output_is_matrix) else {
+            return Err(MechError::new(
                 RuntimeOperationBindingMismatch {
                     operation: Some(self.operation.id),
                     reason: format!(
@@ -574,8 +547,8 @@ impl FunctionSpecializerEntry {
                 },
                 None,
             )
-            .with_compiler_loc()
-        })?;
+            .with_compiler_loc());
+        };
         crate::ResolvedOperationDescriptor::new(
             self.operation.id,
             self.operation.canonical_name.clone(),
@@ -681,6 +654,14 @@ impl FunctionTypeDeclaration {
 pub fn maintained_source_type_declaration(
     canonical_name: &str,
 ) -> MResult<FunctionTypeDeclaration> {
+    let declaration = build_maintained_source_type_declaration(canonical_name)?;
+    validate_type_declaration(canonical_name, &declaration)?;
+    Ok(declaration)
+}
+
+fn build_maintained_source_type_declaration(
+    canonical_name: &str,
+) -> MResult<FunctionTypeDeclaration> {
     if let Some(template) = crate::type_system::maintained_source_scheme_template(canonical_name) {
         let mut declaration = FunctionTypeDeclaration::from_template(template);
         if template == SourceSchemeTemplate::Addition {
@@ -738,10 +719,20 @@ pub fn maintained_source_type_declaration(
         "sequence/clear" => {
             declaration.parameter_names = Some(vec!["values".into()].into_boxed_slice())
         }
-        "text/lines" => declaration.parameter_names = Some(vec!["text".into()].into_boxed_slice()),
-        "text/join" => {
+        "text/lines" | "text/split" => {
+            declaration.parameter_names = Some(vec!["text".into()].into_boxed_slice())
+        }
+        "text/replace" => {
             declaration.parameter_names =
-                Some(vec!["values".into(), "separator".into()].into_boxed_slice())
+                Some(vec!["text".into(), "from".into(), "to".into()].into_boxed_slice())
+        }
+        "number/format-radix" => {
+            declaration.parameter_names = Some(vec!["value".into(), "radix".into()].into_boxed_slice())
+        }
+        "text/join" | "text/split-once" => {
+            let source = if canonical_name == "text/join" { "values" } else { "text" };
+            declaration.parameter_names =
+                Some(vec![source.into(), "separator".into()].into_boxed_slice())
         }
         "map/contains-key" => {
             declaration.parameter_names = Some(vec!["map".into(), "key".into()].into_boxed_slice())
@@ -755,7 +746,6 @@ pub fn maintained_source_type_declaration(
         }
         _ => {}
     }
-    validate_type_declaration(canonical_name, &declaration)?;
     let output_rule = match canonical_name {
         "map/new" | "map/insert" => Some(ResolvedOutputSchemaRule::DynamicMap),
         "map/histogram" => Some(ResolvedOutputSchemaRule::Declared(crate::SchemaBody::Map {
@@ -1039,7 +1029,7 @@ impl FunctionCatalog {
         output_is_matrix: bool,
     ) -> Option<&OperationContractDeclaration> {
         self.exported_specializer(canonical_name)?
-            .operation_contract_for_output_shape(input_count, output_is_matrix)
+            .matching_contract(input_count, 1, output_is_matrix)
     }
 
     /// Returns the exports for one exact module in ascending module/item order.
@@ -2005,6 +1995,32 @@ impl FunctionCatalogBuilder {
             implementation_memory: F::implementation_memory_class(),
             native_linkage: Some(linkage),
         })
+    }
+
+    /// Registers a maintained source declaration using the registered operation contracts.
+    pub fn insert_maintained_specializer(
+        &mut self,
+        canonical_name: &str,
+        specializer: Arc<dyn CanonicalFunctionSpecializer>,
+    ) -> MResult<OperationId> {
+        let declaration = build_maintained_source_type_declaration(canonical_name)?;
+        self.insert_canonical_specializer(canonical_name, declaration, specializer)
+    }
+
+    /// Registers a maintained source declaration with explicit contract variants.
+    pub fn insert_maintained_specializer_with_contracts(
+        &mut self,
+        canonical_name: &str,
+        contracts: Vec<OperationContractDeclaration>,
+        specializer: Arc<dyn CanonicalFunctionSpecializer>,
+    ) -> MResult<OperationId> {
+        let declaration = build_maintained_source_type_declaration(canonical_name)?;
+        self.insert_canonical_specializer_with_contracts(
+            canonical_name,
+            declaration,
+            contracts,
+            specializer,
+        )
     }
 
     pub fn insert_canonical_specializer(

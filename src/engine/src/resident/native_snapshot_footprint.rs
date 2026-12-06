@@ -141,7 +141,7 @@ pub(in crate::resident) struct DataFootprintTransaction<'a> {
 }
 
 impl NativeTurnPlanCache {
-    #[cfg(test)]
+    #[cfg(all(test, any(feature = "full_source", feature = "full_compiler")))]
     pub(crate) fn data_observations(&self) -> ((u64, u64, u64), usize, usize) {
         let slots = self.data_footprints.slots.borrow();
         (

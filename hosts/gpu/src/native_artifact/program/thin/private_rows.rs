@@ -1,0 +1,585 @@
+//! An indexed replacement may reuse a private row after the old version's last use.
+//! A top-level tail gets a copy on entry. A nested tail can borrow that same
+//! row only when its checked return becomes the enclosing loop's next version.
+use super::{
+    D, Flow, Helper, Id, IntCC, Loop, P, Plan, Result, S, Scope, U64, Value, types, width,
+};
+use cranelift_codegen::ir::InstBuilder;
+use cranelift_frontend::{FunctionBuilder, Variable};
+use mech_engine::native_artifact::{
+    NativeIterationAction as Action, NativeMatchAction as Scalar, NativeProgramFacts,
+    NativeProgramReadRole as Read, NativeStructuralObservation as Observation,
+    NativeStructuralStep as Step, NativeTailLoop,
+};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Field {
+    Row,
+    Tuple(usize),
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct Alias {
+    version: Id,
+    field: Field,
+}
+
+fn row_length(body: &S) -> Option<u64> {
+    match body {
+        S::Matrix {
+            element,
+            dimensions,
+        } if element.as_ref() == &U64 => {
+            let [D::Constant(1), D::Constant(length)] = dimensions.as_ref() else {
+                return None;
+            };
+            (*length <= mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX).then_some(*length)
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn is_replace(template: &super::NativeProgramLibraryTemplate) -> bool {
+    let [row, value, index] = template.inputs() else {
+        return false;
+    };
+    template.primitive() == P::MatrixIndexedReplace
+        && row == template.output()
+        && super::wide::is_flat_word_matrix(row.body(), &U64)
+        && value.body() == &U64
+        && index.body() == &U64
+}
+
+struct Contract {
+    lane: usize,
+    length: u64,
+    returned: Option<Field>,
+    use_seed: bool,
+    rows: Vec<usize>,
+    loans: Vec<(usize, usize)>,
+}
+
+struct Proof<'a, 'p> {
+    plan: &'p Plan,
+    facts: &'a NativeProgramFacts<'p>,
+    iteration: u32,
+    length: u64,
+    contracts: &'a BTreeMap<(usize, usize), Contract>,
+    returned: Option<Field>,
+    loans: Vec<(usize, usize)>,
+    definitions: BTreeMap<u32, Vec<u32>>,
+    aliases: BTreeMap<u32, Alias>,
+    pending: Vec<Id>,
+    reads: BTreeMap<u32, Id>,
+    writes: BTreeMap<u32, Id>,
+}
+
+impl Proof<'_, '_> {
+    fn body(&self, id: Id) -> &S {
+        self.plan.values()[id.get() as usize].definition().body()
+    }
+
+    fn add(&mut self, id: Id, mut alias: Alias, site: u32) -> Option<()> {
+        if self.plan.value_scopes()[id.get() as usize]
+            != (Scope::Immutable {
+                iteration: Some(self.iteration),
+            })
+        {
+            return None;
+        }
+        let definitions = self.facts.definition_sites(id.get()).ok()?;
+        if !definitions
+            .iter()
+            .any(|definition| definition.site() == Some(site))
+        {
+            return None;
+        }
+        self.definitions.entry(id.get()).or_default().push(site);
+        if definitions.len() > 1 {
+            // Every incoming definition must be a known alias of this same
+            // private row. The path then joins under one logical version.
+            alias.version = id;
+            self.writes.insert(site, id);
+        }
+        let row = match alias.field {
+            Field::Row => self.body(id),
+            Field::Tuple(field) => {
+                let S::Tuple(items) = self.body(id) else {
+                    return None;
+                };
+                items.get(field)?
+            }
+        };
+        if row_length(row) != Some(self.length) {
+            return None;
+        }
+        if let Some(old) = self.aliases.insert(id.get(), alias) {
+            return (old == alias).then_some(());
+        }
+        self.pending.push(id);
+        Some(())
+    }
+
+    fn read(&mut self, site: u32, version: Id) -> Option<()> {
+        self.reads
+            .insert(site, version)
+            .is_none_or(|old| old == version)
+            .then_some(())
+    }
+
+    fn follow(&mut self, tail: &NativeTailLoop, lane: usize) -> Option<()> {
+        while let Some(id) = self.pending.pop() {
+            let alias = self.aliases[&id.get()];
+            for &role in self.facts.read_roles(id).ok()? {
+                let site = match role {
+                    Read::Action(site) if site == tail.exit() && id == tail.returned() => {
+                        let Action::Scalar(Scalar::Copy { source, output }) =
+                            self.plan.blocks()[site as usize].action()
+                        else {
+                            return None;
+                        };
+                        if *source != id || *output != tail.result() {
+                            return None;
+                        }
+                        self.returned = Some(alias.field);
+                        self.read(tail.finish(), alias.version)?;
+                        continue;
+                    }
+                    Read::LoopReturned(owner)
+                        if owner == self.iteration && id == tail.returned() =>
+                    {
+                        self.returned = Some(alias.field);
+                        self.read(tail.finish(), alias.version)?;
+                        continue;
+                    }
+                    Read::LoopSeed(child) if child != self.iteration => {
+                        let Field::Tuple(field) = alias.field else {
+                            return None;
+                        };
+                        let Loop::Tail(loop_) = self.plan.iterations().get(child as usize)? else {
+                            return None;
+                        };
+                        let contract = self.contracts.get(&(child as usize, field))?;
+                        let returned = contract.returned?;
+                        if loop_.parent() != Some(self.iteration)
+                            || contract.length != self.length
+                            || loop_.seed() != id
+                        {
+                            return None;
+                        }
+                        self.read(loop_.initialize(), alias.version)?;
+                        self.add(
+                            loop_.result(),
+                            Alias {
+                                version: loop_.result(),
+                                field: returned,
+                            },
+                            loop_.exit(),
+                        )?;
+                        self.writes.insert(loop_.exit(), loop_.result());
+                        self.loans.push((child as usize, field));
+                        continue;
+                    }
+                    Read::Action(site) => site,
+                    Read::LoopNext(owner)
+                        if owner == self.iteration && alias.field == Field::Tuple(lane) =>
+                    {
+                        self.read(tail.latch(), alias.version)?;
+                        continue;
+                    }
+                    _ => return None,
+                };
+                let block = &self.plan.blocks()[site as usize];
+                if block.iteration() != Some(self.iteration) {
+                    return None;
+                }
+                match block.action() {
+                    Action::Scalar(Scalar::Copy { source, output }) if *source == id => {
+                        self.add(*output, alias, site)?;
+                    }
+                    Action::Structural {
+                        source,
+                        path,
+                        observation,
+                        output,
+                    } if *source == id => {
+                        let Field::Tuple(field) = alias.field else {
+                            return None;
+                        };
+                        let Step::TupleItem { ordinal } = *path.first()? else {
+                            return None;
+                        };
+                        if ordinal as usize != field {
+                            // Other tuple fields retain their own words when this row is updated.
+                            continue;
+                        }
+                        if path.len() != 1 || *observation != Observation::CanonicalValue {
+                            return None;
+                        }
+                        self.add(
+                            *output,
+                            Alias {
+                                field: Field::Row,
+                                ..alias
+                            },
+                            site,
+                        )?;
+                    }
+                    Action::LibraryCall {
+                        template,
+                        operands,
+                        output,
+                    } if matches!(template.primitive(), P::CompositePack(_))
+                        && alias.field == Field::Row =>
+                    {
+                        let mut fields = operands.iter().enumerate().filter(|(_, v)| **v == id);
+                        let (field, _) = fields.next()?;
+                        if fields.next().is_some() {
+                            return None;
+                        }
+                        self.add(
+                            *output,
+                            Alias {
+                                field: Field::Tuple(field),
+                                ..alias
+                            },
+                            site,
+                        )?;
+                    }
+                    Action::LibraryCall {
+                        template,
+                        operands,
+                        output,
+                    } if operands.first() == Some(&id) && alias.field == Field::Row => {
+                        if is_replace(template) {
+                            self.add(
+                                *output,
+                                Alias {
+                                    version: *output,
+                                    field: Field::Row,
+                                },
+                                site,
+                            )?;
+                            self.writes.insert(site, *output);
+                        } else if !matches!(
+                            template.primitive(),
+                            P::MatrixScalarAccess | P::SequenceLength
+                        ) {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                self.read(site, alias.version)?;
+            }
+        }
+        Some(())
+    }
+
+    fn verify_visits(&self, tail: &NativeTailLoop) -> Option<()> {
+        if self.writes.is_empty() || !self.reads.contains_key(&tail.latch()) {
+            return None;
+        }
+        let mut seen = BTreeMap::new();
+        let mut pending = vec![(tail.body(), tail.carrier())];
+        while let Some((site, version)) = pending.pop() {
+            if let Some(previous) = seen.insert(site, version) {
+                if previous != version {
+                    return None;
+                }
+                continue;
+            }
+            if self.reads.get(&site).is_some_and(|&read| read != version) {
+                return None;
+            }
+            if site != tail.latch() && site != tail.finish() {
+                let version = self.writes.get(&site).copied().unwrap_or(version);
+                pending.extend(
+                    self.facts
+                        .successors(site)
+                        .ok()?
+                        .into_iter()
+                        .flatten()
+                        .map(|next| (next, version)),
+                );
+            }
+        }
+        // Each branch into an aggregate join supplies the version proved
+        // above. A definition from an unrelated buffer would break the loan.
+        for (&id, known) in &self.definitions {
+            if self
+                .facts
+                .definition_sites(id)
+                .ok()?
+                .iter()
+                .any(|definition| {
+                    definition
+                        .site()
+                        .is_none_or(|site| !known.contains(&site) || !seen.contains_key(&site))
+                })
+            {
+                return None;
+            }
+        }
+        self.reads
+            .keys()
+            .all(|site| seen.contains_key(site))
+            .then_some(())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct View {
+    lane: usize,
+    length: u64,
+    pointer: Variable,
+    borrowed: bool,
+    use_seed: bool,
+}
+
+pub(super) struct Rows {
+    views: Vec<View>,
+    by_loop: Vec<Vec<usize>>,
+    by_value: Vec<Option<usize>>,
+    root_updates: Vec<bool>,
+}
+
+impl Rows {
+    pub(super) fn derive(plan: &Plan, builder: &mut FunctionBuilder<'_>) -> Self {
+        let mut rows = Self {
+            views: Vec::new(),
+            by_loop: vec![Vec::new(); plan.iterations().len()],
+            by_value: vec![None; plan.values().len()],
+            root_updates: vec![false; plan.values().len()],
+        };
+        if !plan.blocks().iter().any(
+            |b| matches!(b.action(), Action::LibraryCall { template, .. } if is_replace(template)),
+        ) {
+            return rows;
+        }
+        let facts = plan.facts();
+        for (site, block) in plan.blocks().iter().enumerate() {
+            let Action::LibraryCall {
+                template,
+                operands,
+                output,
+            } = block.action()
+            else {
+                continue;
+            };
+            if block.iteration().is_some() || !is_replace(template) {
+                continue;
+            }
+            let source = operands[0];
+            if facts.definition_sites(source.get()).is_ok_and(|definitions| {
+                matches!(definitions, [d] if d.role() == mech_engine::native_artifact::NativeProgramProducerRole::MaterializedCollection
+                    && d.iteration().is_none())
+            }) && facts.read_roles(source).is_ok_and(|roles| roles == [Read::Action(site as u32)]) {
+                rows.root_updates[output.get() as usize] = true;
+            }
+        }
+        let mut contracts = BTreeMap::new();
+        for (index, control) in plan.iterations().iter().enumerate().rev() {
+            let Loop::Tail(tail) = control else { continue };
+            let S::Tuple(fields) = plan.values()[tail.carrier().get() as usize]
+                .definition()
+                .body()
+            else {
+                continue;
+            };
+            let mut lane = 0;
+            for (field, kind) in fields.iter().enumerate() {
+                let physical = lane;
+                let Ok(words) = width(kind) else { break };
+                lane += words;
+                let Some(length) = row_length(kind) else {
+                    continue;
+                };
+                let mut proof = Proof {
+                    plan,
+                    facts: &facts,
+                    iteration: index as u32,
+                    length,
+                    contracts: &contracts,
+                    returned: None,
+                    loans: Vec::new(),
+                    definitions: BTreeMap::new(),
+                    aliases: BTreeMap::from([(
+                        tail.carrier().get(),
+                        Alias {
+                            version: tail.carrier(),
+                            field: Field::Tuple(field),
+                        },
+                    )]),
+                    pending: vec![tail.carrier()],
+                    reads: BTreeMap::new(),
+                    writes: BTreeMap::new(),
+                };
+                if proof.follow(tail, field).is_none() || proof.verify_visits(tail).is_none() {
+                    continue;
+                }
+                let contract = Contract {
+                    lane: physical,
+                    length,
+                    returned: proof.returned,
+                    use_seed: tail.parent().is_none() && exclusive_seed(&facts, tail, field, index),
+                    loans: proof.loans,
+                    rows: proof
+                        .aliases
+                        .into_iter()
+                        .filter_map(|(id, alias)| {
+                            (alias.field == Field::Row).then_some(id as usize)
+                        })
+                        .collect(),
+                };
+                contracts.insert((index, field), contract);
+            }
+        }
+        for (&key, contract) in &contracts {
+            if plan.iterations()[key.0].as_ref().parent().is_some() {
+                continue;
+            }
+            let pointer = builder.declare_var(types::I64);
+            let mut pending = vec![(key, contract, false)];
+            while let Some((owner, contract, borrowed)) = pending.pop() {
+                let view = rows.views.len();
+                rows.views.push(View {
+                    lane: contract.lane,
+                    length: contract.length,
+                    pointer,
+                    borrowed,
+                    use_seed: contract.use_seed,
+                });
+                rows.by_loop[owner.0].push(view);
+                for &id in &contract.rows {
+                    if rows.by_value[id].replace(view).is_some() {
+                        rows.by_value.fill(None);
+                        rows.by_loop.iter_mut().for_each(Vec::clear);
+                        rows.views.clear();
+                        return rows;
+                    }
+                }
+                pending.extend(
+                    contract
+                        .loans
+                        .iter()
+                        .map(|key| (*key, &contracts[key], true)),
+                );
+            }
+        }
+        rows
+    }
+
+    pub(super) fn has_update(&self, from: Id, to: Id) -> bool {
+        self.by_value[from.get() as usize]
+            .is_some_and(|owner| self.by_value[to.get() as usize] == Some(owner))
+    }
+
+    pub(super) fn root_update(&self, output: Id) -> bool {
+        self.root_updates[output.get() as usize]
+    }
+
+    pub(super) fn owns_lane(&self, iteration: usize, lane: usize) -> bool {
+        self.by_loop[iteration]
+            .iter()
+            .any(|&view| self.views[view].lane == lane)
+    }
+}
+
+/// No observer keeps the root replacement after it enters this sole frame.
+/// This also covers a replacement that consumed its private collection.
+fn exclusive_seed(
+    facts: &NativeProgramFacts<'_>,
+    tail: &NativeTailLoop,
+    field: usize,
+    iteration: usize,
+) -> bool {
+    let seed = tail.seed();
+    let plan = facts.plan();
+    (|| {
+        if facts.read_roles(seed).ok()? != [Read::LoopSeed(iteration as u32)] {
+            return None;
+        }
+        let [pack] = facts.definition_sites(seed.get()).ok()? else {
+            return None;
+        };
+        let site = pack.site()?;
+        let Action::LibraryCall {
+            template, operands, ..
+        } = plan.blocks()[site as usize].action()
+        else {
+            return None;
+        };
+        if !matches!(template.primitive(), P::CompositePack(_)) {
+            return None;
+        }
+        let row = *operands.get(field)?;
+        if facts.read_roles(row).ok()? != [Read::Action(site)] {
+            return None;
+        }
+        let [producer] = facts.definition_sites(row.get()).ok()? else {
+            return None;
+        };
+        if producer.iteration().is_some() {
+            return None;
+        }
+        let Action::LibraryCall { template, .. } =
+            plan.blocks()[producer.site()? as usize].action()
+        else {
+            return None;
+        };
+        is_replace(template).then_some(())
+    })()
+    .is_some()
+}
+
+impl Flow<'_, '_, '_> {
+    pub(super) fn initialize_private_rows(
+        &mut self,
+        iteration: u32,
+        output: &mut [Value],
+    ) -> Result<()> {
+        for view in self.private_rows.by_loop[iteration as usize].clone() {
+            let View {
+                lane,
+                length,
+                pointer,
+                borrowed,
+                use_seed,
+            } = self.private_rows.views[view];
+            if borrowed {
+                continue;
+            }
+            let source = output[lane];
+            let actual = self.body.raw(Helper::Length, &[source])?;
+            let wrong = self
+                .body
+                .b
+                .ins()
+                .icmp_imm(IntCC::NotEqual, actual, length as i64);
+            self.body.reject(wrong, self.body.failure);
+            let handle = if use_seed {
+                source
+            } else {
+                let zero = self.iconst(0);
+                let handle = self.body.handle(Helper::Zeroed, &[zero])?;
+                let status = self.call("mech_thin_flow_copy_words", &[handle, source])?;
+                self.check_status(status);
+                handle
+            };
+            let data = self.body.handle(Helper::DataMut, &[handle])?;
+            self.body.b.def_var(pointer, data);
+            output[lane] = handle;
+        }
+        Ok(())
+    }
+
+    pub(super) fn private_row(&mut self, row: Id) -> Option<(Value, Value)> {
+        let view = self.private_rows.by_value[row.get() as usize]?;
+        let View {
+            length, pointer, ..
+        } = self.private_rows.views[view];
+        Some((self.body.b.use_var(pointer), self.iconst(length)))
+    }
+}

@@ -128,6 +128,18 @@ pub(super) fn specialize_primitive(
         P::MatrixConversion if is_unsigned_word_conversion(inputs, _output) => {
             P::UnsignedWordConversion
         }
+        #[cfg(all(feature = "convert", feature = "pure_text"))]
+        P::MatrixToSetConversion
+            if matches!(inputs, [source] if source.body() == &SchemaBody::String) =>
+        {
+            P::GraphemeSetConversion
+        }
+        #[cfg(feature = "pure_text")]
+        P::TextJoin
+            if matches!(inputs, [source, _] if source.body() == &SchemaBody::String) =>
+        {
+            P::TextJoinLines
+        }
         P::StringScalarAccess => match inputs.first().map(Schema::body) {
             Some(SchemaBody::Matrix { .. }) if inputs.len() == 3 => P::MatrixCellAccess,
             Some(SchemaBody::Matrix { .. }) => P::MatrixScalarAccess,

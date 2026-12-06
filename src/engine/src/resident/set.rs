@@ -90,14 +90,12 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     let canonical = ImplementationMemoryClass::CanonicalSortUnique;
     builder.insert_resident_factory(["set"], "define", canonical, bind_set_define)?;
     let no_scratch = ImplementationMemoryClass::NoAdditionalScratch;
-    builder.insert_resident_factory(["set"], "union", canonical, bind_union)?;
     builder.insert_resident_factory(
         ["set"],
         "cartesian-product",
         canonical,
         bind_cartesian_product,
     )?;
-    builder.insert_resident_factory(["set"], "difference", canonical, bind_difference)?;
     builder.insert_resident_factory(["set"], "disjoint", no_scratch, bind_disjoint)?;
     builder.insert_resident_factory(["set"], "equals", no_scratch, bind_equals)?;
     builder.insert_resident_factory(["set"], "intersection", canonical, bind_intersection)?;
@@ -110,7 +108,6 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         bind_proper_superset,
     )?;
     builder.insert_resident_factory(["set"], "proper_subset", no_scratch, bind_proper_subset)?;
-    builder.insert_resident_factory(["set"], "size", no_scratch, bind_size)?;
     builder.insert_resident_factory(["set"], "subset", no_scratch, bind_subset)?;
     builder.insert_resident_factory(["set"], "superset", no_scratch, bind_superset)?;
     builder.insert_resident_factory(
@@ -124,13 +121,16 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         feature = "map_ops",
         feature = "sequence_buffers"
     ))]
-    super::native_collection_semantics::register_set_membership(builder)?;
+    super::native_collection_semantics::register_set_operations(builder)?;
     #[cfg(not(any(
         feature = "pure_text",
         feature = "map_ops",
         feature = "sequence_buffers"
     )))]
     {
+        builder.insert_resident_factory(["set"], "size", no_scratch, bind_size)?;
+        builder.insert_resident_factory(["set"], "union", canonical, bind_union)?;
+        builder.insert_resident_factory(["set"], "difference", canonical, bind_difference)?;
         builder.insert_resident_factory(["set"], "element-of", no_scratch, bind_element_of)?;
         builder.insert_resident_factory(
             ["set"],
@@ -325,7 +325,7 @@ fn set_element_metadata(
     })
 }
 
-fn bind_union(
+pub(super) fn bind_union(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_set_algebra_output(request, set_union)
@@ -341,7 +341,7 @@ fn bind_cartesian_product(
     )
 }
 
-fn bind_difference(
+pub(super) fn bind_difference(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_set_algebra_output(request, set_difference)
@@ -506,7 +506,7 @@ fn bind_superset(
     bind_relation(request, SetValueRelation::Superset)
 }
 
-fn bind_size(
+pub(super) fn bind_size(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     validate_unary_contract(request, ChangeDetectionPolicy::ExactScalar)?;
@@ -2137,30 +2137,33 @@ fn borrowed_string_element_of(
     cost.set_output_bytes(1);
     PreparedKernel::new((), cost).admit()?.into_plan();
 
-    // Core normalized_key_data leaves Strings unchanged, and its String key
-    // comparator uses raw UTF8 lexical order. Retain the same binary search
-    // bounds without its owned candidate copy or Unicode normalization.
-    let mut lower = 0;
-    let mut upper = elements.len();
-    let mut found = false;
-    while lower < upper {
-        let middle = lower + (upper - lower) / 2;
-        let ValueData::String(key) = elements[middle].data() else {
-            return Err(ResidentKernelError::InvalidInput);
-        };
-        match key.as_bytes().cmp(candidate.as_bytes()) {
-            std::cmp::Ordering::Less => lower = middle + 1,
-            std::cmp::Ordering::Greater => upper = middle,
-            std::cmp::Ordering::Equal => {
-                found = true;
-                break;
-            }
-        }
-    }
+    let found = contains_canonical_string(elements, candidate.as_bytes())
+        .ok_or(ResidentKernelError::InvalidInput)?;
     let next = u8::from(found);
     let changed = *target != next;
     *target = next;
     Ok(changed)
+}
+
+/// Canonical String keys compare lexicographically by UTF-8 bytes.
+pub(super) fn contains_canonical_string(
+    keys: &[mech_core::snapshot::CanonicalKeyValue],
+    candidate: &[u8],
+) -> Option<bool> {
+    let mut lower = 0;
+    let mut upper = keys.len();
+    while lower < upper {
+        let middle = lower + (upper - lower) / 2;
+        let ValueData::String(key) = keys[middle].data() else {
+            return None;
+        };
+        match key.as_bytes().cmp(candidate) {
+            core::cmp::Ordering::Less => lower = middle + 1,
+            core::cmp::Ordering::Greater => upper = middle,
+            core::cmp::Ordering::Equal => return Some(true),
+        }
+    }
+    Some(false)
 }
 
 fn element_of(

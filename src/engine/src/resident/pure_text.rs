@@ -13,6 +13,7 @@ use mech_core::{
 };
 
 use crate::intrinsics::pure_text as primitives;
+use crate::intrinsics::text_graphemes::joined_ascii_length;
 
 pub(crate) use super::native_collection_semantics::register_pure_text as install;
 
@@ -200,7 +201,7 @@ impl InputPlan {
 #[derive(Clone, Debug)]
 struct PureTextPlan {
     source: InputPlan,
-    precision: Option<InputPlan>,
+    second: Option<InputPlan>,
     dense_output_geometry: Option<(usize, usize)>,
 }
 
@@ -265,7 +266,7 @@ pub(super) fn bind_parse_u64(
         execute_parse_u64,
         PureTextPlan {
             source,
-            precision: None,
+            second: None,
             dense_output_geometry: None,
         },
     ))
@@ -273,6 +274,40 @@ pub(super) fn bind_parse_u64(
 
 pub(super) fn bind_length(
     request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_text_length(request, false)
+}
+
+pub(super) fn bind_joined_length(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_text_length(request, true)
+}
+
+pub(super) fn bind_joined_first_position(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate_full_write(request, 2, ShapeRule::Declared, ChangeDetectionPolicy::ExactScalar)?;
+    validate_u64_output(request)?;
+    let source = InputPlan::bind(request, &request.inputs[0])?;
+    let order = InputPlan::bind(request, &request.inputs[1])?;
+    if source.body != SchemaBody::String || order.body != SchemaBody::String {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    Ok(bound(
+        request,
+        execute_joined_first_position,
+        PureTextPlan {
+            source,
+            second: Some(order),
+            dense_output_geometry: None,
+        },
+    ))
+}
+
+fn bind_text_length(
+    request: &ResidentKernelBindRequest<'_>,
+    joined: bool,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     validate_full_write(
         request,
@@ -282,15 +317,15 @@ pub(super) fn bind_length(
     )?;
     validate_u64_output(request)?;
     let source = InputPlan::bind(request, &request.inputs[0])?;
-    if source.body != SchemaBody::String && source.dimensions.is_none() {
+    if source.body != SchemaBody::String && (joined || source.dimensions.is_none()) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(bound(
         request,
-        execute_length,
+        if joined { execute_joined_length } else { execute_length },
         PureTextPlan {
             source,
-            precision: None,
+            second: None,
             dense_output_geometry: None,
         },
     ))
@@ -359,7 +394,7 @@ pub(super) fn bind_format(
         execute_format,
         PureTextPlan {
             source,
-            precision: Some(precision),
+            second: Some(precision),
             dense_output_geometry,
         },
     ))
@@ -418,7 +453,7 @@ fn finalize(
     Ok(next)
 }
 
-fn publish_u64(
+pub(super) fn publish_u64(
     kernel: &BoundResidentKernel,
     output: ResidentValueMut<'_>,
     value: u64,
@@ -531,6 +566,135 @@ fn execute_length(
     publish_u64(kernel, output, value, work)
 }
 
+fn execute_joined_length(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = super::budget::ControlWorkScopeGuard::enter();
+    let text = source_text(
+        &plan(kernel)?.source,
+        inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?,
+    )?;
+    let (length, work) = joined_length(
+        text,
+        |work| admit_work(work, 0),
+        super::text_ops::admit_join_scratch,
+    )?;
+    publish_u64(kernel, output, length, work)
+}
+
+pub(in crate::resident) fn joined_length<R: Default, E: From<ResidentKernelError>>(
+    text: &str,
+    mut admit_work: impl FnMut(usize) -> Result<(), E>,
+    reserve: impl FnOnce(usize) -> Result<R, E>,
+) -> Result<(u64, usize), E> {
+    let work = text
+        .len()
+        .checked_mul(8)
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    admit_work(work)?;
+    let length = if let Some(bytes) = joined_ascii_length(text) {
+        super::budget::checked_u64(bytes)?
+    } else {
+        let (_scratch, joined) = super::text_ops::joined_unicode_text_with(text, reserve)?;
+        let segmentation = joined
+            .len()
+            .checked_mul(64)
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        admit_work(segmentation)?;
+        primitives::grapheme_length(&joined).map_err(|_| ResidentKernelError::InvalidInput)?
+    };
+    Ok((length, work))
+}
+
+fn execute_joined_first_position(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = super::budget::ControlWorkScopeGuard::enter();
+    let plan = plan(kernel)?;
+    let get = |index| inputs.get(index).ok_or(ResidentKernelError::InvalidInput);
+    let text = source_text(&plan.source, get(0)?)?;
+    let order = source_text(
+        plan.second
+            .as_ref()
+            .ok_or(ResidentKernelError::InvalidInput)?,
+        get(1)?,
+    )?;
+    let position = joined_first_position(
+        text,
+        order,
+        |work| admit_work(work, 0),
+        super::text_ops::admit_join_scratch,
+    )?;
+    publish_u64(kernel, output, position, 0)
+}
+
+pub(in crate::resident) fn joined_first_position<R: Default, E: From<ResidentKernelError>>(
+    text: &str,
+    order: &str,
+    mut admit_work: impl FnMut(usize) -> Result<(), E>,
+    reserve: impl FnOnce(usize) -> Result<R, E>,
+) -> Result<u64, E> {
+    // Fund validation, the ASCII proof and one byte search per probe before
+    // touching their payloads. The fallback needs no search of its own.
+    let len = order.len();
+    if !(1..=8).contains(&len) {
+        return Err(ResidentKernelError::InvalidInput.into());
+    }
+    let work = text
+        .len()
+        .checked_mul(len)
+        .and_then(|n| n.checked_add(len))
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    admit_work(work)?;
+    let probes = crate::intrinsics::text_graphemes::joined_position_probes(order)
+        .ok_or(ResidentKernelError::InvalidInput)?;
+    let Some((best, offset)) = probes
+        .iter()
+        .enumerate()
+        .find_map(|(index, &probe)| text.find(char::from(probe)).map(|offset| (index, offset)))
+    else {
+        return Ok(probes.len() as u64 + 1);
+    };
+    // ASCII neighbors that survive the join prove both grapheme boundaries
+    // of this ASCII probe. Missing earlier probes cannot appear by joining
+    // adjacent lines, so no whole-text representation scan is needed here.
+    let bytes = text.as_bytes();
+    let boundary = |byte: &u8| byte.is_ascii() && !matches!(*byte, b'\r' | b'\n');
+    if (offset
+        .checked_sub(1)
+        .and_then(|i| bytes.get(i))
+        .is_none_or(boundary)
+        && bytes.get(offset + 1).is_none_or(boundary))
+        || text.is_ascii()
+    {
+        return Ok(best as u64 + 1);
+    }
+    let (_scratch, joined) = super::text_ops::joined_unicode_text_with(text, reserve)?;
+    // Probes before `best` were absent as bytes even before the join.
+    let probes = &probes[best..];
+    let segmentation = joined
+        .len()
+        .checked_mul(64 + probes.len())
+        .ok_or(ResidentKernelError::InvalidShape)?;
+    admit_work(segmentation)?;
+    let mut position = probes.len();
+    for item in grapheme::Graphemes::from_usvs(&joined).iter() {
+        if let &[byte] = item.as_str().as_bytes()
+            && let Some(index) = probes[..position].iter().position(|probe| *probe == byte)
+        {
+            position = index;
+            if position == 0 {
+                break;
+            }
+        }
+    }
+    Ok((best + position) as u64 + 1)
+}
+
 fn source_text<'a>(
     plan: &InputPlan,
     input: ResidentValueRef<'a>,
@@ -600,7 +764,7 @@ fn execute_format(
         .ok_or(ResidentKernelError::InvalidShape)?;
     let precision_input = inputs.get(1).ok_or(ResidentKernelError::InvalidInput)?;
     let precision_value = plan
-        .precision
+        .second
         .as_ref()
         .ok_or(ResidentKernelError::InvalidInput)?
         .snapshot(precision_input)?;

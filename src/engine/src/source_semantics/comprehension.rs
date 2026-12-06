@@ -4,7 +4,7 @@ use crate::{
     ComprehensionValue,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PendingCollectionValue {
     Constant(usize),
     Input(u16),
@@ -186,6 +186,24 @@ fn require_preceding_collection_inputs(
     Ok(inputs)
 }
 
+fn lexical_variable_name(variable: &VariableSyntax) -> Option<String> {
+    let VariableStemSyntax::Identifier(name) = variable.stem()? else {
+        return None;
+    };
+    node_text(name.syntax()).ok()
+}
+
+fn comparison_factor(formula: &FormulaSyntax) -> Option<(&FactorSyntax, VariableSyntax)> {
+    let FormulaSyntax::Factor(factor) = formula else {
+        return None;
+    };
+    let FactorValueSyntax::Variable(variable) = factor.value()? else {
+        return None;
+    };
+    (factor.transpose().is_none() && variable.annotation().is_none())
+        .then_some((factor, variable))
+}
+
 fn unsupported(syntax: &SyntaxNode, message: &str) -> SourceSemanticError {
     SourceSemanticError {
         code: "source-semantics/unsupported-comprehension-control",
@@ -288,14 +306,19 @@ impl SemanticBuilder {
             unreachable!("set row requires a Set source")
         };
         let binding = canonical_component_schema_draft(&source, element, syntax)?;
-        let mut parameters = source.dimension_parameters.into_vec();
+        let mut parameters = binding.dimension_parameters.to_vec();
         let width = match (cardinality, columns) {
-            (CardinalitySpec::Exact(DimensionExpr::Constant(width)), _) => {
-                DimensionExpr::Constant(*width)
-            }
-            (_, DimensionExpr::Constant(width)) => DimensionExpr::Constant(*width),
-            (CardinalitySpec::Exact(width), _) => width.clone(),
-            (CardinalitySpec::Dynamic { upper_bound }, _) => {
+            (CardinalitySpec::Exact(DimensionExpr::Constant(width)), _)
+            | (_, DimensionExpr::Constant(width)) => DimensionExpr::Constant(*width),
+            (cardinality, _) => {
+                // The row witnesses its own width through the number of yielded
+                // elements. A bound that depends on the input set's shape has
+                // no corresponding witness in the result schema.
+                let upper_bound = match cardinality {
+                    CardinalitySpec::Exact(width) => Some(width),
+                    CardinalitySpec::Dynamic { upper_bound } => upper_bound.as_ref(),
+                }
+                .and_then(|bound| mech_core::normalize_dimension(bound, 0).ok());
                 let id =
                     DimensionParameterId::new(u32::try_from(parameters.len()).map_err(|_| {
                         unsupported(syntax, "set row dimension identity space was exhausted")
@@ -305,7 +328,7 @@ impl SemanticBuilder {
                     origin: DimensionParameterOrigin::Inferred,
                     lifetime: DimensionLifetime::Turn,
                     lower_bound: DimensionExpr::Constant(0),
-                    upper_bound: upper_bound.clone(),
+                    upper_bound,
                 });
                 DimensionExpr::Parameter(id)
             }
@@ -318,7 +341,7 @@ impl SemanticBuilder {
             SchemaDraft {
                 dimension_parameters: parameters.into_boxed_slice(),
                 body: SchemaBody::Matrix {
-                    element: element.clone(),
+                    element: Box::new(binding.body.clone()),
                     dimensions: Box::new([DimensionExpr::Constant(1), width]),
                 },
             }
@@ -361,6 +384,91 @@ impl SemanticBuilder {
         compiled
     }
 
+    // A direct comparison in the following filter group can supply a kind
+    // for a literal-only range. Inspect already resolved values and unary
+    // projections without moving the filter or evaluating its operand early.
+    fn unsigned_range_filter(
+        &self,
+        pattern: &PatternSyntax,
+        qualifiers: &[mech_syntax::document::ComprehensionQualifierSyntax],
+        names: &BTreeMap<String, PendingValue>,
+    ) -> Option<bool> {
+        let PatternValueSyntax::Expression(expression) = pattern.value()? else {
+            return None;
+        };
+        let variable = standalone_pattern_variable(&expression)?;
+        let name = lexical_variable_name(&variable)?;
+        if names.contains_key(&name) {
+            return None;
+        }
+        if let Some(annotation) = variable.annotation() {
+            let schema = self.annotation_schema_draft(&annotation).ok()?;
+            return Some(builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64));
+        }
+        Some(qualifiers.iter().map_while(|qualifier| {
+            match qualifier.value()? {
+                ComprehensionQualifierValueSyntax::Filter(filter) => Some(filter),
+                _ => None,
+            }
+        }).any(|filter| {
+            let Some(ExpressionBodySyntax::Formula(FormulaSyntax::Comparison(comparison))) =
+                filter.body()
+            else {
+                return false;
+            };
+            let operands = comparison.operands();
+            let [left, right] = operands.as_slice() else {
+                return false;
+            };
+            if !matches!(comparison.operators().as_slice(), [operator] if
+                matches!(self.operator(operator), Ok(CanonicalOperator::EqualTo | CanonicalOperator::NotEqual
+                    | CanonicalOperator::LessThan | CanonicalOperator::LessThanEqual
+                    | CanonicalOperator::GreaterThan | CanonicalOperator::GreaterThanEqual)))
+            {
+                return false;
+            }
+            [(left, right), (right, left)].into_iter().any(|(binder, peer)| {
+                comparison_factor(binder).is_some_and(|(factor, variable)| {
+                    factor.member_suffixes().next().is_none()
+                        && lexical_variable_name(&variable).as_deref() == Some(name.as_str())
+                }) && self.known_unsigned_comparison_peer(peer, &name).unwrap_or(false)
+            })
+        }))
+    }
+
+    fn known_unsigned_comparison_peer(&self, operand: &FormulaSyntax, binder: &str) -> Option<bool> {
+        let (factor, variable) = comparison_factor(operand)?;
+        let name = lexical_variable_name(&variable)?;
+        if name == binder {
+            return None;
+        }
+        let schema = match self.bindings.get(&name) {
+            Some(PendingBinding::Value(value) | PendingBinding::MutableLocal(value)) => {
+                self.schema_draft_of(*value).ok()?
+            }
+            Some(PendingBinding::MutableState(state)) => {
+                self.schema_draft_of(self.current_state_value(*state)).ok()?
+            }
+            None => self.input_schema_overrides.get(&name)
+                .or_else(|| self.input_declarations.get(&name))
+                .cloned().map(PendingSchema::from)
+                .or_else(|| self.input_by_name.get(&name).map(|id| self.inputs[*id as usize].schema.clone()))?,
+        };
+        let mut suffixes = factor.member_suffixes();
+        let Some(suffix) = suffixes.next() else {
+            return Some(builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64));
+        };
+        let MemberSuffixSyntax::Member(member) = suffix else {
+            return None;
+        };
+        if member.arguments().is_some() || suffixes.next().is_some() {
+            return None;
+        }
+        let name = node_text(member.name()?.syntax()).ok()?;
+        let selected = self.select_receiver_member(&schema, &name, member.syntax(), None).ok()?;
+        Some(selected.unary_result == Some(BuiltinScalarKind::U64.kind_expr()))
+    }
+
     fn collection_body(
         &mut self,
         syntax: &SyntaxNode,
@@ -371,9 +479,15 @@ impl SemanticBuilder {
         start: usize,
         expected: Option<ExpectedSchema<'_>>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        let qualifiers = comprehension_order::schedule(qualifiers, |name| {
+            self.bindings.contains_key(name)
+                || self.input_schema_overrides.contains_key(name)
+                || self.input_declarations.contains_key(name)
+                || self.input_by_name.contains_key(name)
+        })?;
         let mut events = Vec::new();
         let mut names = BTreeMap::new();
-        for qualifier in qualifiers {
+        for (index, qualifier) in qualifiers.iter().enumerate() {
             match self.required(
                 qualifier.value(),
                 qualifier.syntax(),
@@ -385,7 +499,21 @@ impl SemanticBuilder {
                         generator.syntax(),
                         "a generator source",
                     )?;
-                    let source = self.expression(&source)?.0;
+                    let pattern = self.required(
+                        generator.pattern(),
+                        generator.syntax(),
+                        "a generator pattern",
+                    )?;
+                    let source = if let Some(ExpressionBodySyntax::Range(range)) = source.body()
+                        && source.match_arms().is_empty()
+                        && range.bounds().iter().all(|bound| bare_unsigned_decimal(bound.syntax()).is_some())
+                        && self.unsigned_range_filter(&pattern, &qualifiers[index + 1..], &names)
+                            == Some(true)
+                    {
+                        self.range(&range, true)?
+                    } else {
+                        self.expression(&source)?.0
+                    };
                     let schema = self.schema_draft_of(source)?;
                     let element = match &schema.body {
                         SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } => {
@@ -399,11 +527,6 @@ impl SemanticBuilder {
                             ));
                         }
                     };
-                    let pattern = self.required(
-                        generator.pattern(),
-                        generator.syntax(),
-                        "a generator pattern",
-                    )?;
                     let pattern = self.collection_pattern(&pattern, &element, start, &mut names)?;
                     // Pattern expressions are ordinary pure lexical operations. Place
                     // their executable steps before this generator so each value is
@@ -600,13 +723,20 @@ impl SemanticBuilder {
         } else {
             crate::ComprehensionKind::Matrix
         };
-        if kind == crate::ComprehensionKind::Set && !element.dimension_parameters.is_empty() {
-            return Err(unsupported(
-                syntax,
-                "collection elements require a closed shape",
-            ));
-        }
-        let element: SchemaDraft = element.into();
+        let element = if kind == crate::ComprehensionKind::Set {
+            // A selected scalar can still carry the axes of its source matrix.
+            // Only parameters used by the actual set element matter here.
+            let element = canonical_component_schema_draft(&element, &element.body, syntax)?;
+            if !element.dimension_parameters.is_empty() {
+                return Err(unsupported(
+                    syntax,
+                    "collection elements require a closed shape",
+                ));
+            }
+            element
+        } else {
+            element.into()
+        };
         let output = if is_dynamic_schema_draft(&element) {
             element
         } else if kind == crate::ComprehensionKind::Set {
@@ -982,6 +1112,84 @@ impl SemanticBuilder {
         ))
     }
 
+    /// A definition has not exposed either initializer node yet. Keep the
+    /// standard cast's resolved result schema and replace its private identity
+    /// row with the original String operand.
+    #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
+    pub(super) fn fuse_private_grapheme_set(
+        &mut self,
+        initializer_start: usize,
+        row: PendingValue,
+        set: PendingValue,
+    ) -> PendingValue {
+        if let Some((index, source)) = self.private_grapheme_set_source(initializer_start, row, set) {
+            let mut conversion = self.nodes.pop().expect("private conversion at initializer end");
+            conversion.inputs[0] = source;
+            self.nodes[index] = conversion;
+            row
+        } else {
+            set
+        }
+    }
+
+    #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
+    fn private_grapheme_set_source(
+        &self,
+        initializer_start: usize,
+        row: PendingValue,
+        set: PendingValue,
+    ) -> Option<(usize, PendingValue)> {
+        use crate::resident::native_collection_semantics::{NativeCollectionPrimitive, primitive};
+
+        let (PendingValue::Node(row_node), PendingValue::Node(set_node)) = (row, set) else {
+            return None;
+        };
+        let index = row_node as usize;
+        if index < initializer_start
+            || set_node as usize != index + 1
+            || self.nodes.len() != index + 2
+        {
+            return None;
+        }
+        let conversion = &self.nodes[index + 1];
+        if conversion.semantic.operation != "convert/set" || conversion.inputs.as_slice() != [row] {
+            return None;
+        }
+        let collected = &self.nodes[index];
+        let PendingNodeBody::Comprehension(control) = &collected.body else {
+            return None;
+        };
+        let [PendingComprehensionStep::Generator {
+            source: PendingCollectionValue::Input(0),
+            pattern: CollectionPattern::Bind { local, schema },
+        }] = control.steps.as_ref()
+        else {
+            return None;
+        };
+        let [source] = collected.inputs.as_slice() else {
+            return None;
+        };
+        if control.kind != crate::ComprehensionKind::Matrix
+            || !matches!(control.yield_value, PendingCollectionValue::Local(yielded) if yielded == *local)
+            || schema.body != SchemaBody::String
+            || self.schema_draft(*source).ok()?.body != SchemaBody::String
+        {
+            return None;
+        }
+        let entry = self
+            .function_catalog
+            .as_ref()?
+            .resident_factory(&["convert".to_owned()], "set")?;
+        if primitive(entry) != Some(NativeCollectionPrimitive::MatrixToSetConversion)
+            || !crate::resident::set_conversion::supports_grapheme_set_target(
+                &conversion.schema.finalize_ref().ok()?,
+            )
+        {
+            return None;
+        }
+        Some((index, *source))
+    }
+
     fn emit_collection(
         &mut self,
         syntax: &SyntaxNode,
@@ -1028,7 +1236,7 @@ impl SemanticBuilder {
         // This relation belongs to the selected declaration, never a public
         // module/function spelling. Every successful execution must honor it.
         if contract.interaction != mech_core::ExternalInteraction::Pure
-            || contract.inputs.resolve(1).ok()?.len() != 1
+            || !contract.inputs.accepts_arity(1)
             || contract.outputs.len() != 1
             || contract.outputs[0].construction
                 != (mech_core::OutputConstruction::FullWrite {
