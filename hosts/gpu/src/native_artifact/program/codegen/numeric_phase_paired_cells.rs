@@ -19,6 +19,9 @@ use mech_engine::native_artifact::{
     NativeTailLoop,
 };
 
+#[path = "numeric_phase_paired_solve.rs"]
+pub(super) mod solve;
+
 pub(super) struct Run {
     pub site: usize,
     pub write: usize,

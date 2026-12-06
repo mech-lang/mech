@@ -136,7 +136,9 @@ fn row_stop(
     restored_column: Option<u32>,
     write: u32,
     minimum_column: Option<u64>,
+    inclusive: bool,
 ) -> Option<u32> {
+    let (before_limit, after_limit) = if inclusive { (Op::U64Le, Op::U64Gt) } else { (Op::U64Lt, Op::U64Ge) };
     let carrier = tail.carrier().get();
     let stable = |v| {
         external(facts, v)
@@ -224,7 +226,7 @@ fn row_stop(
                     predicates.insert(output.get(), (None, None));
                 } else if field(facts, carrier, a)? == column_path
                     && stable(b)
-                    && matches!(op, Op::U64Lt | Op::U64Ge)
+                    && (*op == before_limit || *op == after_limit)
                 {
                     predicates.insert(output.get(), (None, Some((*op, b))));
                 } else {
@@ -285,7 +287,7 @@ fn row_stop(
                     required_tag = true;
                 }
                 if let Some((op, stop)) = variable {
-                    if (taken == expected) != (op == Op::U64Lt) || limit.replace(stop).is_some() {
+                    if (taken == expected) != (op == before_limit) || limit.replace(stop).is_some() {
                         return None;
                     }
                 }
@@ -410,6 +412,7 @@ impl RowRun {
             Some(*column),
             prefix.next,
             None,
+            false,
         )?;
         Some(Self {
             stop,
@@ -534,8 +537,40 @@ pub(in crate::native_artifact::program::codegen) fn proved_folded_row(
     carry_cell_step(facts, frames, proof, tail, write, matrix.get(), written.get(), *column)?;
     let stop = row_stop(
         facts, proof, tail, u32::try_from(entry).ok()?, std::iter::empty(), *ordinal,
-        column_path, matrix_path, Some(*column), write as u32, Some(minimum_column),
+        column_path, matrix_path, Some(*column), write as u32, Some(minimum_column), false,
     )?;
     // A separate projection of the stationary row has the same value.
     (field(facts, carrier, stop)? == row_path).then_some(*row)
+}
+
+/// The indexed vector writer advances the selected row by one under the
+/// source's inclusive bound. No other carrier field changes on repetition.
+pub(in crate::native_artifact::program::codegen) fn proved_solve_step(
+    facts: &Facts<'_>,
+    frames: &NativeBufferFrames,
+    proof: &Proof,
+    tail: &NativeTailLoop,
+    entry: usize,
+    write: usize,
+) -> Option<u32> {
+    let Operation::Write { index: row, .. } = proof.action(write)? else { return None };
+    let Action::LibraryCall { operands, output: written, .. } =
+        facts.plan().blocks().get(write)?.action()
+    else { return None };
+    let [matrix, _, index] = operands.as_ref() else { return None };
+    if index.get() != *row || facts.old_value_has_future_reads(tail.carrier(), write as u32).ok()? {
+        return None;
+    }
+    let carrier = tail.carrier().get();
+    let matrix_path = field(facts, carrier, matrix.get())?;
+    let row_path = field(facts, carrier, *row)?;
+    let [Path::EnumPayload { ordinal }, _] = matrix_path else { return None };
+    if row_path == matrix_path || row_path.first() != matrix_path.first() {
+        return None;
+    }
+    carry_cell_step(facts, frames, proof, tail, write, matrix.get(), written.get(), *row)?;
+    row_stop(
+        facts, proof, tail, u32::try_from(entry).ok()?, std::iter::empty(), *ordinal,
+        row_path, matrix_path, Some(*row), write as u32, Some(2), true,
+    )
 }

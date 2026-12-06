@@ -2782,6 +2782,7 @@ fn finish_preparation(
     let direct_private_maps = report.direct_private_maps.clone();
     let contiguous_row_folds = report.contiguous_row_folds.clone();
     let paired_row_updates = report.paired_row_updates;
+    let paired_row_solves = report.paired_row_solves;
     let opposing_vector_folds = report.opposing_vector_folds.clone();
     let cell_windows = report.cell_windows.clone();
     let row_runs = report.row_runs.clone();
@@ -2830,6 +2831,9 @@ fn finish_preparation(
         }
         if let Some(sites) = paired_row_updates {
             summary["paired_row_updates"] = serde_json::json!(sites);
+        }
+        if let Some(sites) = paired_row_solves {
+            summary["paired_row_solves"] = serde_json::json!(sites);
         }
         if !opposing_vector_folds.is_empty() {
             summary["opposing_vector_folds"] = serde_json::json!(opposing_vector_folds);

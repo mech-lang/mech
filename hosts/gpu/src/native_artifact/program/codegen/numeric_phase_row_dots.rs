@@ -128,6 +128,24 @@ impl Rows {
             .then_some((array, shape, stationary, shared_is_left))
     }
 
+    /// One operand is the solved vector, and the other is the current
+    /// coefficient row. The same exclusive endpoint selects that row.
+    pub(in crate::native_artifact::program::codegen) fn solution_prefix(
+        &self, fold: &Fold,
+    ) -> Option<([(usize, [u64; 3]); 2], bool)> {
+        let (matrix, solution, solution_is_left) = match self.operands {
+            [(matrix, Row::Capture(row)), (solution, Row::Vector)] if row == fold.source.last => {
+                (matrix, solution, false)
+            }
+            [(solution, Row::Vector), (matrix, Row::Capture(row))] if row == fold.source.last => {
+                (matrix, solution, true)
+            }
+            _ => return None,
+        };
+        let actual = [matrix, solution].map(|at| (fold.arrays[at], self.matrices[at]));
+        (actual[0].0 != actual[1].0).then_some((actual, solution_is_left))
+    }
+
     pub(in crate::native_artifact::program::codegen) fn derive(
         plan: &NativeProgramArtifactPlan,
         fold: &Fold,

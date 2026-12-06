@@ -68,6 +68,8 @@ pub(in crate::native_artifact) struct Report {
     pub contiguous_row_folds: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub paired_row_updates: Option<(usize, usize)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paired_row_solves: Option<(usize, usize)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub opposing_vector_folds: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -353,6 +355,20 @@ pub(in crate::native_artifact) fn emit(
         )?;
         Some((window.prefix.first, run))
     }).collect::<BTreeMap<_, _>>();
+    let paired_solve = if controls.enabled(OptimizationPass::OrderedMapDots)
+        && shadow_phase.is_none()
+        && row_runs.is_empty()
+        && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+    {
+        private.filter(|phase| phase.permits(proof)).and_then(|private| {
+            paired_cells::solve::Solve::derive(
+                &facts, &program.metadata().buffer_frames, proof, &region.tail, private,
+            )
+        })
+    } else {
+        None
+    };
+    let solve_views = paired_solve.as_ref().map(|solve| solve.bind(b, &words, shadow, proof));
     // Packing can bypass every original scalar definition in these regions.
     // Source confinement does not account for uses introduced by read/operand
     // reuse. Do not publish fallback-only CLIF values into the snapshot cache:
@@ -364,13 +380,16 @@ pub(in crate::native_artifact) fn emit(
     let row_run_words: BTreeSet<_> = cell_windows.iter().filter_map(|window| {
         let run = row_runs.get(&window.prefix.first)?;
         Some([run.column as usize, window.prefix.exports[0] as usize])
-    }).flatten().chain(conditional_folds.iter().flat_map(|f| [f.next_k as usize,f.selected as usize])).collect();
+    }).flatten().chain(conditional_folds.iter().flat_map(|f| [f.next_k as usize,f.selected as usize]))
+        .chain(paired_solve.iter().flat_map(|solve| [solve.row as usize, solve.incoming as usize]))
+        .collect();
     let pack_snapshot_sites = read_packs
         .iter()
         .flat_map(|pack| pack.sites())
         .chain(cell_windows.iter().flat_map(|window| window.prefix.sites.iter().copied()))
         .chain(row_runs.values().map(|run| run.write))
         .chain(conditional_folds.iter().flat_map(|f| f.portable_steps.iter().copied()))
+        .chain(paired_solve.iter().flat_map(|solve| solve.reads))
         .collect::<BTreeSet<_>>();
     let paired_cells = if controls.enabled(OptimizationPass::OrderedMapDots)
         && shadow_phase.is_none()
@@ -561,6 +580,7 @@ pub(in crate::native_artifact) fn emit(
         ordered_folds: Vec::new(),
         contiguous_row_folds: Vec::new(),
         paired_row_updates: paired_cells.as_ref().map(|run| (run.site, run.write)),
+        paired_row_solves: paired_solve.as_ref().map(|solve| (solve.site, solve.write)),
         opposing_vector_folds: Vec::new(),
         cell_windows: Vec::new(),
         row_runs: Vec::new(),
@@ -789,6 +809,14 @@ pub(in crate::native_artifact) fn emit(
                 let Some(private) = private.filter(|p| p.permits(proof)) else {
                     return Err(backend("compact fold lacks a private checked handoff"));
                 };
+                if let Some(solve) = paired_solve.as_ref().filter(|solve| solve.site == site) {
+                    let ordinary = b.create_block();
+                    solve.emit(
+                        b, &words, solve_views.as_ref().expect("admitted solve views"),
+                        ordinary, target(solve.after_write),
+                    );
+                    b.switch_to_block(ordinary);
+                }
                 if let Some(run) = paired_cells.as_ref().filter(|run| run.site == site) {
                     let ordinary = b.create_block();
                     run.emit(b, &words, shadow, proof, ordinary, target(run.after_write));
