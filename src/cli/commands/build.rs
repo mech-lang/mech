@@ -23,16 +23,22 @@ pub(crate) enum BuildEmit {
     Bytecode,
     CargoProject,
     Plan,
+    CompactArtifact,
 }
 
-impl From<BuildEmit> for NativeEmit {
-    fn from(value: BuildEmit) -> Self {
-        match value {
+impl TryFrom<BuildEmit> for NativeEmit {
+    type Error = MechError;
+
+    fn try_from(value: BuildEmit) -> MResult<Self> {
+        Ok(match value {
             BuildEmit::Native => NativeEmit::Native,
             BuildEmit::Bytecode => NativeEmit::Bytecode,
             BuildEmit::CargoProject => NativeEmit::CargoProject,
             BuildEmit::Plan => NativeEmit::Plan,
-        }
+            BuildEmit::CompactArtifact => {
+                return build_error("compact artifacts require the configured compact compiler");
+            }
+        })
     }
 }
 
@@ -53,7 +59,7 @@ impl From<BuildProfile> for NativeBuildProfile {
 
 pub(crate) fn command() -> Command {
     Command::new("build")
-        .about("Build a Mech program as a native application, bytecode, plan, or Cargo project.")
+        .about("Build a Mech program as a native application, bytecode, plan, Cargo project, or compact artifact.")
         .arg(
             Arg::new("mech_build_file_paths")
                 .help("Exactly one resident source root or one .mecb bytecode file")
@@ -91,9 +97,15 @@ pub(crate) fn command() -> Command {
             Arg::new("build_emit")
                 .long("emit")
                 .value_name("EMIT")
-                .value_parser(["native", "bytecode", "cargo-project", "plan"])
+                .value_parser(["native", "bytecode", "cargo-project", "plan", "compact-artifact"])
                 .default_value("native")
-                .help("Artifact to emit: native, bytecode, cargo-project, or plan."),
+                .help("Artifact to emit: native, bytecode, cargo-project, plan, or compact-artifact."),
+        )
+        .arg(
+            Arg::new("compiler_config")
+                .long("compiler-config")
+                .value_name("PATH")
+                .help("Explicit Mech compiler profile for --emit compact-artifact."),
         )
         .arg(
             Arg::new("build_name")
@@ -227,6 +239,7 @@ pub(crate) struct BuildOptions {
     pub target: Option<String>,
     pub profile: BuildProfile,
     pub config_path: Option<String>,
+    pub compiler_config: Option<PathBuf>,
     pub no_config: bool,
     pub workspace_root: Option<PathBuf>,
     pub keep_project: bool,
@@ -270,6 +283,9 @@ impl BuildOptions {
             target: matches.get_one::<String>("build_target").cloned(),
             profile,
             config_path: root_matches.get_one::<String>("config").cloned(),
+            compiler_config: matches
+                .get_one::<String>("compiler_config")
+                .map(PathBuf::from),
             no_config: root_matches.get_flag("no_config"),
             workspace_root: matches
                 .get_one::<String>("workspace_root")
@@ -280,6 +296,9 @@ impl BuildOptions {
             trace: root.trace,
             rounds_per_step: root.rounds_per_step.unwrap_or(10_000),
         };
+        if emit == BuildEmit::CompactArtifact {
+            return Ok(options);
+        }
         if options.emit == BuildEmit::CargoProject && options.keep_project {
             return build_error("`--emit cargo-project` cannot be combined with `--keep-project`");
         }
@@ -315,7 +334,11 @@ fn prepare_build_input(
     } else {
         let loaded_config = load_build_config(options, None)?;
         validate_prepared_build_config(loaded_config.as_ref(), binary_name, native_planning)?;
-        let source_roots = discover_source_roots(&options.paths)?;
+        let source_roots = if options.emit == BuildEmit::CompactArtifact {
+            vec![std::path::absolute(&options.paths[0])?]
+        } else {
+            discover_source_roots(&options.paths)?
+        };
         if source_roots.is_empty() {
             return Err(MechError::new(
                 mech_runtime::ResidentRouteFailure {
@@ -388,9 +411,20 @@ fn validate_prepared_build_config(
 }
 
 pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
+    if options.emit == BuildEmit::CompactArtifact {
+        validate_compact_options(&options)?;
+        #[cfg(feature = "cranelift_build")]
+        return compact::run(options);
+        #[cfg(not(feature = "cranelift_build"))]
+        return run_cranelift(options);
+    }
+    if options.compiler_config.is_some() {
+        return build_error("`--compiler-config` requires `--emit compact-artifact`");
+    }
     if options.cranelift {
         return run_cranelift(options);
     }
+    let emit = NativeEmit::try_from(options.emit)?;
     if options.native_compile_limits.is_some() {
         return build_error("`--native-compile-limits` requires `--backend cranelift`");
     }
@@ -429,7 +463,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     let requested_output = options
         .output_path
         .clone()
-        .unwrap_or_else(|| default_output_path(options.emit, &binary_name));
+        .unwrap_or_else(|| default_output_path(emit, &binary_name));
     let requested_project_output = if options.keep_project && options.emit != BuildEmit::Native {
         let project_output = project_output_path(&requested_output);
         refuse_existing_project_output(&project_output)?;
@@ -484,15 +518,15 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
         profile: options.profile.into(),
         binary_name: binary_name.clone(),
         output: requested_output.clone(),
-        emit: options.emit.into(),
+        emit,
         keep_project: options.keep_project,
         offline: options.offline,
     };
     let builder = NativeApplicationBuilder::new(environment);
     let plan = builder.plan(&request)?;
 
-    match options.emit {
-        BuildEmit::Plan => {
+    match emit {
+        NativeEmit::Plan => {
             let plan_json = serde_json::to_vec_pretty(&plan).map_err(|error| {
                 MechError::new(
                     GenericError {
@@ -511,7 +545,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
                 requested_output.display()
             );
         }
-        BuildEmit::CargoProject => {
+        NativeEmit::CargoProject => {
             refuse_existing_project_output(&requested_output)?;
             builder.generate_at(&request, &plan, &requested_output)?;
             println!(
@@ -519,7 +553,7 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
                 requested_output.display()
             );
         }
-        BuildEmit::Native => {
+        NativeEmit::Native => {
             let artifact = builder.build(&request, &plan)?;
             let output = options
                 .output_path
@@ -541,13 +575,60 @@ pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
                 output.display()
             );
         }
-        BuildEmit::Bytecode => {
+        NativeEmit::Bytecode => {
             let project_output = requested_project_output
                 .expect("bytecode keep-project output was preflighted before artifact writes");
             builder.generate_at(&request, &plan, project_output)?;
         }
     }
     Ok(CliOutcome::success())
+}
+
+fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
+    for (present, name) in [
+        (options.config_path.is_some(), "--config"),
+        (options.target.is_some(), "--target"),
+        (options.name.is_some(), "--name"),
+        (options.workspace_root.is_some(), "--workspace-root"),
+        (options.keep_project, "--keep-project"),
+        (options.offline, "--offline"),
+        (
+            options.native_compile_limits.is_some(),
+            "--native-compile-limits",
+        ),
+        (options.native_scalar, "--scalar"),
+        (options.native_loop_fma, "--fp-contract-loop"),
+        (options.profile == BuildProfile::Debug, "--profile debug"),
+        (options.debug, "--debug"),
+        (options.trace, "--trace"),
+    ] {
+        if present {
+            return build_error(format!(
+                "`--emit compact-artifact` does not accept `{name}`"
+            ));
+        }
+    }
+    for (present, name) in [
+        (options.cranelift, "--backend cranelift"),
+        (options.no_config, "--no-config"),
+        (options.compiler_config.is_some(), "--compiler-config"),
+        (options.output_path.is_some(), "--out"),
+    ] {
+        if !present {
+            return build_error(format!("`--emit compact-artifact` requires `{name}`"));
+        }
+    }
+    if options.paths.len() != 1
+        || !Path::new(&options.paths[0])
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| {
+                extension.eq_ignore_ascii_case("mec") || extension.eq_ignore_ascii_case("mecb")
+            })
+    {
+        return build_error("`--emit compact-artifact` requires one .mec or .mecb file");
+    }
+    Ok(())
 }
 
 #[cfg(not(feature = "cranelift_build"))]
@@ -560,6 +641,10 @@ fn run_cranelift(_: BuildOptions) -> MResult<CliOutcome> {
 #[cfg(feature = "cranelift_build")]
 #[path = "build_cranelift.rs"]
 mod cranelift;
+
+#[cfg(feature = "cranelift_build")]
+#[path = "build_compact/mod.rs"]
+mod compact;
 
 #[cfg(feature = "cranelift_build")]
 fn run_cranelift(options: BuildOptions) -> MResult<CliOutcome> {
@@ -602,6 +687,7 @@ fn build_emit_name(emit: BuildEmit) -> &'static str {
         BuildEmit::Bytecode => "bytecode",
         BuildEmit::CargoProject => "cargo-project",
         BuildEmit::Plan => "plan",
+        BuildEmit::CompactArtifact => "compact-artifact",
     }
 }
 
@@ -611,6 +697,7 @@ fn parse_emit(value: &str) -> MResult<BuildEmit> {
         "bytecode" => Ok(BuildEmit::Bytecode),
         "cargo-project" => Ok(BuildEmit::CargoProject),
         "plan" => Ok(BuildEmit::Plan),
+        "compact-artifact" => Ok(BuildEmit::CompactArtifact),
         _ => build_error(format!("unsupported build emit `{value}`")),
     }
 }
@@ -631,13 +718,13 @@ fn inferred_binary_name(input: &str) -> String {
         .unwrap_or_else(|| "mech_app".to_owned())
 }
 
-fn default_output_path(emit: BuildEmit, binary_name: &str) -> PathBuf {
+fn default_output_path(emit: NativeEmit, binary_name: &str) -> PathBuf {
     let base = PathBuf::from("target/mech").join(binary_name);
     match emit {
-        BuildEmit::Native => base,
-        BuildEmit::Bytecode => base.with_extension("mecb"),
-        BuildEmit::CargoProject => PathBuf::from(format!("{}.cargo", base.display())),
-        BuildEmit::Plan => base.with_extension("build-plan.json"),
+        NativeEmit::Native => base,
+        NativeEmit::Bytecode => base.with_extension("mecb"),
+        NativeEmit::CargoProject => PathBuf::from(format!("{}.cargo", base.display())),
+        NativeEmit::Plan => base.with_extension("build-plan.json"),
     }
 }
 
@@ -911,19 +998,19 @@ mod tests {
     #[test]
     fn default_outputs_match_the_authoritative_layout() {
         assert_eq!(
-            default_output_path(BuildEmit::Native, "demo"),
+            default_output_path(NativeEmit::Native, "demo"),
             PathBuf::from("target/mech/demo")
         );
         assert_eq!(
-            default_output_path(BuildEmit::Bytecode, "demo"),
+            default_output_path(NativeEmit::Bytecode, "demo"),
             PathBuf::from("target/mech/demo.mecb")
         );
         assert_eq!(
-            default_output_path(BuildEmit::Plan, "demo"),
+            default_output_path(NativeEmit::Plan, "demo"),
             PathBuf::from("target/mech/demo.build-plan.json")
         );
         assert_eq!(
-            default_output_path(BuildEmit::CargoProject, "demo"),
+            default_output_path(NativeEmit::CargoProject, "demo"),
             PathBuf::from("target/mech/demo.cargo")
         );
     }
@@ -975,6 +1062,7 @@ mod tests {
                 target: None,
                 profile: BuildProfile::Release,
                 config_path: None,
+                compiler_config: None,
                 no_config: true,
                 workspace_root: Some(root.path().to_path_buf()),
                 keep_project: true,

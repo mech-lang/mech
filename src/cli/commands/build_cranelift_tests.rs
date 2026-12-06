@@ -13,6 +13,7 @@ fn options(path: &Path) -> BuildOptions {
         target: None,
         profile: BuildProfile::Release,
         config_path: None,
+        compiler_config: None,
         no_config: true,
         workspace_root: Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))),
         keep_project: false,

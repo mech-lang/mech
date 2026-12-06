@@ -35,7 +35,10 @@ fn validate_options(options: &BuildOptions) -> MResult<()> {
     }
     Ok(())
 }
-fn revision(artifact: &ProgramArtifact) -> String {
+pub(super) const RETAINED_SOURCE_PAIRING: &str = "retained-canonical-compilation";
+pub(super) const UNPAIRED_BYTECODE: &str = "source-unpaired-bytecode";
+
+pub(super) fn revision(artifact: &ProgramArtifact) -> String {
     artifact
         .revision()
         .as_bytes()
@@ -53,13 +56,13 @@ fn source_record(source: &mech_runtime::CanonicalCompilationSource) -> Json {
         "source_utf8_bytes": document.source().to_contiguous_string().into_bytes(),
     })
 }
-fn provenance(
+pub(super) fn provenance(
     artifact: &ProgramArtifact,
     sources: Option<&mech_runtime::CanonicalCompilationSources>,
 ) -> MResult<Vec<u8>> {
     let (pairing, roots, dependencies) = match sources {
         Some(sources) => (
-            "retained-canonical-compilation",
+            RETAINED_SOURCE_PAIRING,
             sources
                 .roots()
                 .iter()
@@ -71,7 +74,7 @@ fn provenance(
                 .map(source_record)
                 .collect::<Vec<_>>(),
         ),
-        None => ("source-unpaired-bytecode", Vec::new(), Vec::new()),
+        None => (UNPAIRED_BYTECODE, Vec::new(), Vec::new()),
     };
     serde_json::to_vec_pretty(&json!({
         "schema": "mech.canonical-native-build-provenance.v1",
@@ -167,7 +170,7 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     let output = options
         .output_path
         .clone()
-        .unwrap_or_else(|| default_output_path(BuildEmit::Native, &name));
+        .unwrap_or_else(|| default_output_path(NativeEmit::Native, &name));
     let kept_project = if options.keep_project {
         let destination = project_output_path(&output);
         refuse_existing_project_output(&destination)?;

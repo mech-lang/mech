@@ -473,3 +473,382 @@ fn host_free_build_preserves_configured_runtime_settings() {
 
     std::fs::remove_dir_all(root).unwrap();
 }
+
+fn compact_command(cwd: &Path, input: &Path, config: &Path, output: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mech"));
+    command
+        .current_dir(cwd)
+        .args(["--no-config", "build"])
+        .arg(input)
+        .args([
+            "--backend",
+            "cranelift",
+            "--emit",
+            "compact-artifact",
+            "--compiler-config",
+        ])
+        .arg(config)
+        .arg("--out")
+        .arg(output);
+    command
+}
+
+fn compact_error(output: Output, expected: &str) {
+    assert!(!output.status.success());
+    let message = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(message.contains(expected), "{message}");
+}
+
+#[cfg(not(feature = "cranelift_build"))]
+#[test]
+fn compact_artifact_requires_enabled_cranelift() {
+    let root = tempfile::tempdir().unwrap();
+    let dest = root.path().join("out");
+    let output = compact_command(
+        root.path(),
+        Path::new("missing.mec"),
+        Path::new("missing.mcfg"),
+        &dest,
+    )
+    .output()
+    .unwrap();
+    compact_error(output, "--features cranelift_build");
+    assert!(!dest.exists());
+}
+
+#[test]
+fn compact_artifact_rejects_incompatible_cli_arguments_before_input_access() {
+    let root = tempfile::tempdir().unwrap();
+    let dest = root.path().join("out");
+    for (extra, expected) in [
+        (&["--target", "host"][..], "--target"),
+        (&["--name", "application"][..], "--name"),
+        (&["--workspace-root", "."][..], "--workspace-root"),
+        (&["--keep-project"][..], "--keep-project"),
+        (&["--offline"][..], "--offline"),
+        (
+            &["--native-compile-limits", "missing.json"][..],
+            "--native-compile-limits",
+        ),
+        (&["--scalar"][..], "--scalar"),
+        (&["--fp-contract-loop"][..], "--fp-contract-loop"),
+        (&["--profile", "debug"][..], "--profile debug"),
+        (&["--debug"][..], "--debug"),
+        (&["--trace"][..], "--trace"),
+        (&["second.mec"][..], "one .mec or .mecb file"),
+    ] {
+        compact_error(
+            compact_command(
+                root.path(),
+                Path::new("missing.mec"),
+                Path::new("missing.mcfg"),
+                &dest,
+            )
+            .args(extra)
+            .output()
+            .unwrap(),
+            expected,
+        );
+        assert!(!dest.exists());
+    }
+    for (args, expected) in [
+        (
+            &[
+                "--no-config",
+                "build",
+                "missing.mec",
+                "--emit",
+                "bytecode",
+                "--compiler-config",
+                "missing.mcfg",
+            ][..],
+            "requires `--emit compact-artifact`",
+        ),
+        (
+            &[
+                "build",
+                "missing.mec",
+                "--emit",
+                "compact-artifact",
+                "--backend",
+                "cranelift",
+            ][..],
+            "--no-config",
+        ),
+        (
+            &[
+                "--no-config",
+                "build",
+                "missing.mec",
+                "--emit",
+                "compact-artifact",
+            ][..],
+            "--backend cranelift",
+        ),
+        (
+            &[
+                "--no-config",
+                "build",
+                "missing.mec",
+                "--emit",
+                "compact-artifact",
+                "--backend",
+                "cranelift",
+            ][..],
+            "--compiler-config",
+        ),
+        (
+            &[
+                "--no-config",
+                "build",
+                "missing.mec",
+                "--emit",
+                "compact-artifact",
+                "--backend",
+                "cranelift",
+                "--compiler-config",
+                "missing.mcfg",
+            ][..],
+            "--out",
+        ),
+        (
+            &[
+                "--config",
+                "missing-runtime.mcfg",
+                "build",
+                "missing.mec",
+                "--emit",
+                "compact-artifact",
+                "--backend",
+                "cranelift",
+            ][..],
+            "does not accept `--config`",
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_mech"))
+            .current_dir(root.path())
+            .args(args)
+            .output()
+            .unwrap();
+        compact_error(output, expected);
+        assert!(!dest.exists());
+    }
+}
+
+#[cfg(feature = "cranelift_build")]
+fn compact_json(path: &Path) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+#[cfg(feature = "cranelift_build")]
+fn same_compact_products(before: &Path, after: &Path) {
+    for product in [
+        "program.o",
+        "metadata.json",
+        "program.mecb",
+        "compiler.mcfg",
+    ] {
+        assert_eq!(
+            std::fs::read(before.join(product)).unwrap(),
+            std::fs::read(after.join(product)).unwrap(),
+            "{product}"
+        );
+    }
+}
+
+#[cfg(feature = "cranelift_build")]
+#[test]
+fn compact_artifact_cli_ignores_process_settings_and_replays_after_relocation() {
+    use sha2::{Digest, Sha256};
+    use std::fs;
+
+    let root = tempfile::tempdir().unwrap();
+    let cwd = root.path().join("different-working-directory");
+    let config_dir = root.path().join("settings");
+    fs::create_dir(&cwd).unwrap();
+    fs::create_dir(&config_dir).unwrap();
+    let config = config_dir.join("compiler.mcfg");
+    let input = root.path().join("main.mec");
+    let source = include_str!("fixtures/compiler/compact-profile-package/checked-append.mec");
+    fs::write(&input, source).unwrap();
+    let unused = "0".repeat(64);
+    let text = |root_tail: &str| {
+        format!(
+            r#"config := {{
+        schema: "mech.compact-compiler-config.v1"
+        policy: {{workers: 0 final_cleanup: :disabled direct_entry_literals: false}}
+        legacy: [
+            {{name: "MECH_COMPACT_BRANCH_ON_ZERO" value: ""}}
+            {{name: "MECH_TERMINAL_BYTE_APPENDS" value: ""}}
+        ]
+        profiles: {{
+            phase_block_layout: [{{symbol: :unmatched path: "profiles/missing.json" sha256: "{unused}"}}]
+            {root_tail}
+        }}
+    }}"#
+        )
+    };
+    fs::write(&config, text("")).unwrap();
+    let mut profile = None;
+    if cfg!(target_arch = "aarch64") {
+        let sizing = root.path().join("sizing");
+        assert_success(
+            compact_command(&cwd, &input, &config, &sizing)
+                .output()
+                .unwrap(),
+            "compact sizing witness",
+        );
+        let descriptor = compact_json(&sizing.join("metadata.json"));
+        assert!(descriptor["terminal_byte_appends"].is_object());
+        let code_bytes = descriptor["code_bytes"].as_u64().unwrap();
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "code_bytes": code_bytes,
+            "reference_code_bytes": code_bytes,
+            "alignment": 128,
+            "exact_root_extent": true,
+        }))
+        .unwrap();
+        let pin = format!("{:x}", Sha256::digest(&bytes));
+        fs::create_dir(config_dir.join("profiles")).unwrap();
+        fs::write(config_dir.join("profiles/tail.json"), &bytes).unwrap();
+        fs::write(
+            &config,
+            text(&format!(
+                r#"root_tail: {{path: "profiles/tail.json" sha256: "{pin}"}}"#
+            )),
+        )
+        .unwrap();
+        profile = Some((bytes, pin));
+    }
+    let reference = root.path().join("reference");
+    let mut clean = compact_command(&cwd, &input, &config, &reference);
+    for (key, _) in std::env::vars_os() {
+        if key.as_encoded_bytes().starts_with(b"MECH_") {
+            clean.env_remove(key);
+        }
+    }
+    assert_success(clean.output().unwrap(), "explicit compact compiler profile");
+    let moved = root.path().join("moved");
+    let package = root.path().join("before-relocation");
+    assert_success(
+        compact_command(&cwd, &input, &config, &package)
+            .envs([
+                ("MECH_COMPACT_COMPILE_THREADS", "four"),
+                ("MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2", "not an alignment"),
+                ("MECH_COMPACT_ROOT_TAIL_PROFILE", "nonexistent.json"),
+                ("MECH_PACKAGE_TEST_SENTINEL", "must not be captured"),
+            ])
+            .output()
+            .unwrap(),
+        "conflicting process settings",
+    );
+    same_compact_products(&reference, &package);
+    let report = compact_json(&package.join("host-report.json"));
+    let clean_report = compact_json(&reference.join("host-report.json"));
+    assert_eq!(
+        report["configuration"]["raw_settings_sha256"],
+        clean_report["configuration"]["raw_settings_sha256"]
+    );
+    assert_eq!(
+        report["configuration"]["raw_setting_count"],
+        3 + profile.is_some() as u64
+    );
+    assert_eq!(report["configuration"]["typed_policy"]["workers"], "serial");
+    let manifest = compact_json(&package.join("manifest.json"));
+    assert_eq!(manifest["schema"], "mech.compact-artifact-package.v1");
+    assert_eq!(manifest["kind"], "experimental_compact_object");
+    assert_eq!(manifest["target_triple"], report["target_triple"]);
+    for row in manifest["files"].as_array().unwrap() {
+        let name = row["path"].as_str().unwrap();
+        assert_ne!(name, "manifest.json");
+        let bytes = fs::read(package.join(name)).unwrap();
+        assert_eq!(row["bytes"].as_u64().unwrap(), bytes.len() as u64);
+        assert_eq!(row["sha256"], format!("{:x}", Sha256::digest(bytes)));
+    }
+    assert_eq!(manifest["profiles"][0]["status"], "not_selected");
+    assert!(!package.join("profiles/missing.json").exists());
+    assert_eq!(
+        fs::read(package.join("compiler.mcfg")).unwrap(),
+        fs::read(&config).unwrap()
+    );
+    assert_eq!(
+        manifest["input"]["source_pairing"],
+        "retained-canonical-compilation"
+    );
+    fs::rename(&package, &moved).unwrap();
+    fs::remove_dir_all(config_dir).unwrap();
+    let replay = root.path().join("replay");
+    assert_success(
+        compact_command(
+            &cwd,
+            &moved.join("program.mecb"),
+            &moved.join("compiler.mcfg"),
+            &replay,
+        )
+        .output()
+        .unwrap(),
+        "replay relocated compact package",
+    );
+    same_compact_products(&moved, &replay);
+    let provenance = compact_json(&replay.join("source-provenance.json"));
+    assert_eq!(provenance["source_pairing"], "source-unpaired-bytecode");
+    assert_eq!(provenance["roots"], serde_json::json!([]));
+    if let Some((bytes, pin)) = profile {
+        for location in [&moved, &replay] {
+            assert_eq!(
+                fs::read(location.join("profiles/tail.json")).unwrap(),
+                bytes
+            );
+            let manifest = compact_json(&location.join("manifest.json"));
+            assert_eq!(manifest["profiles"][1]["status"], "selected");
+            assert_eq!(manifest["profiles"][1]["compiler_sha256"], pin);
+            assert_eq!(manifest["profiles"][1]["packaged_sha256"], pin);
+        }
+    }
+}
+
+#[cfg(feature = "cranelift_build")]
+#[test]
+fn compact_artifact_numeric_cli_accepts_source_and_canonical_bytecode() {
+    let root = tempfile::tempdir().unwrap();
+    let input = root.path().join("numeric.mec");
+    std::fs::write(
+        &input,
+        include_bytes!("../hosts/gpu/tests/fixtures/native/numeric-nullary-phases.mec"),
+    )
+    .unwrap();
+    let config = root.path().join("compiler.mcfg");
+    std::fs::write(
+        &config,
+        r#"config := {schema: "mech.compact-compiler-config.v1" policy: {workers: 2}}"#,
+    )
+    .unwrap();
+    let source = root.path().join("source");
+    let bytecode = root.path().join("bytecode");
+    assert_success(
+        compact_command(root.path(), &input, &config, &source)
+            .output()
+            .unwrap(),
+        "numeric source",
+    );
+    assert_success(
+        compact_command(
+            root.path(),
+            &source.join("program.mecb"),
+            &config,
+            &bytecode,
+        )
+        .output()
+        .unwrap(),
+        "numeric bytecode",
+    );
+    same_compact_products(&source, &bytecode);
+    assert_eq!(
+        compact_json(&bytecode.join("manifest.json"))["input"]["source_pairing"],
+        "source-unpaired-bytecode"
+    );
+}
