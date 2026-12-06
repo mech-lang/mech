@@ -1,0 +1,57 @@
+{
+  "object_sha256": "fdd2d9e1cf2ad0233c792758a6ac979aad46923d9da9c664b4df2c7864c52fcc",
+  "previous_object_sha256": "30930e0061a3ac45e07563b02f07d8739328cea0117d7ef15bab11cd7a3b3cbb",
+  "object_code_bytes": [
+    93896,
+    94312
+  ],
+  "stack_bytes": [
+    15440,
+    15472
+  ],
+  "steps": 20,
+  "transpose_sites_per_step": 3,
+  "copied_cells": 24000,
+  "reached_tiles": 6000,
+  "tile_instructions": [
+    [
+      "0000000000007fa4\tldr\tq0, [x6]",
+      "0000000000007fa8\tldr\tq1, [x6, #0xa0]",
+      "0000000000007fac\tuzp1.2d\tv2, v0, v1",
+      "0000000000007fb0\tstr\tq2, [x5]",
+      "0000000000007fb4\tuzp2.2d\tv0, v0, v1",
+      "0000000000007fb8\tstr\tq0, [x5, #0xa0]",
+      "0000000000007fbc\tadd\tx5, x5, #0x10",
+      "0000000000007fc0\tadd\tx6, x6, #0x140",
+      "0000000000007fc4\tcmp\tx5, x4",
+      "0000000000007fc8\tb.lo\t0x7fa4"
+    ],
+    [
+      "000000000000813c\tldr\tq29, [x5]",
+      "0000000000008140\tldr\tq30, [x5, #0xa0]",
+      "0000000000008144\tuzp1.2d\tv31, v29, v30",
+      "0000000000008148\tstr\tq31, [x4]",
+      "000000000000814c\tuzp2.2d\tv30, v29, v30",
+      "0000000000008150\tstr\tq30, [x4, #0xa0]",
+      "0000000000008154\tadd\tx4, x4, #0x10",
+      "0000000000008158\tadd\tx5, x5, #0x140",
+      "000000000000815c\tcmp\tx4, x3",
+      "0000000000008160\tb.lo\t0x813c"
+    ],
+    [
+      "000000000000e190\tldr\tq16, [x3]",
+      "000000000000e194\tldr\tq17, [x3, #0xa0]",
+      "000000000000e198\tuzp1.2d\tv18, v16, v17",
+      "000000000000e19c\tstr\tq18, [x2]",
+      "000000000000e1a0\tuzp2.2d\tv16, v16, v17",
+      "000000000000e1a4\tstr\tq16, [x2, #0xa0]",
+      "000000000000e1a8\tadd\tx2, x2, #0x10",
+      "000000000000e1ac\tadd\tx3, x3, #0x140",
+      "000000000000e1b0\tcmp\tx2, x11",
+      "000000000000e1b4\tb.lo\t0xe190"
+    ]
+  ],
+  "payload_requests": 180,
+  "payload_bytes_requested": 454400,
+  "peak_payload_bytes": 16160
+}

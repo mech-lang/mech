@@ -1,6 +1,8 @@
 //! Exact-bit native transpose over runtime-admitted disjoint typed banks.
 use super::numeric_binary::address;
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    Block, ConstantData, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::FunctionBuilder;
 
 pub(in crate::native_artifact::program) fn emit(
@@ -108,4 +110,66 @@ pub(in crate::native_artifact::program) fn emit_rows(
         rows,
         &[next_row.into(), next_target.into()],
     );
+}
+
+/// Copy even fixed rectangles in two-by-two tiles using the admitted pitches.
+/// The two vector loads read adjacent cells in each input row. Interleaving
+/// their bits yields two contiguous stores in the transposed output rows.
+pub(in crate::native_artifact::program) fn emit_fixed_pairs(
+    b: &mut FunctionBuilder<'_>,
+    input: Value,
+    output: Value,
+    [rows, columns]: [u64; 2],
+    done: Block,
+) {
+    let input_pitch = (rows * 8) as i32;
+    let output_pitch = (columns * 8) as i32;
+    let bands = b.create_block();
+    let tiles = b.create_block();
+    let input_start = b.append_block_param(bands, types::I64);
+    let output_start = b.append_block_param(bands, types::I64);
+    let remaining = b.append_block_param(bands, types::I64);
+    let source = b.append_block_param(tiles, types::I64);
+    let target = b.append_block_param(tiles, types::I64);
+    let initial = b.ins().iconst(types::I64, (rows / 2) as i64);
+    let args = [input, output, initial];
+    b.ins().jump(bands, &args.map(Into::into));
+
+    b.switch_to_block(bands);
+    let target_end = b.ins().iadd_imm(output_start, i64::from(output_pitch));
+    b.ins().jump(tiles, &[input_start.into(), output_start.into()]);
+
+    b.switch_to_block(tiles);
+    let top = b.ins().load(types::F64X2, MemFlags::new(), source, 0);
+    let bottom = b.ins().load(types::F64X2, MemFlags::new(), source, input_pitch);
+    let [first, second] = interleave(b, top, bottom);
+    b.ins().store(MemFlags::new(), first, target, 0);
+    b.ins().store(MemFlags::new(), second, target, output_pitch);
+    let next_source = b.ins().iadd_imm(source, 2 * i64::from(input_pitch));
+    let next_target = b.ins().iadd_imm(target, 16);
+    let more_tiles = b.ins().icmp(IntCC::UnsignedLessThan, next_target, target_end);
+    let next_band = b.create_block();
+    b.ins().brif(more_tiles, tiles, &[next_source.into(), next_target.into()], next_band, &[]);
+
+    b.switch_to_block(next_band);
+    let input_start = b.ins().iadd_imm(input_start, 16);
+    let output_start = b.ins().iadd_imm(output_start, 2 * i64::from(output_pitch));
+    let remaining = b.ins().iadd_imm(remaining, -1);
+    let again = [input_start, output_start, remaining];
+    b.ins().brif(remaining, bands, &again.map(Into::into), done, &[]);
+}
+
+pub(super) fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
+    let flags = MemFlags::new().with_endianness(Endianness::Little);
+    let a = b.ins().bitcast(types::I8X16, flags, a);
+    let c = b.ins().bitcast(types::I8X16, flags, c);
+    [
+        [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23],
+        [8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31],
+    ]
+    .map(|lanes: [u8; 16]| {
+        let mask = b.func.dfg.immediates.push(ConstantData::from(lanes.as_slice()));
+        let joined = b.ins().shuffle(a, c, mask);
+        b.ins().bitcast(types::F64X2, flags, joined)
+    })
 }

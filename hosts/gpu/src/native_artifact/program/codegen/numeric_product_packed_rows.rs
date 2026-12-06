@@ -1,9 +1,10 @@
 //! A private four-row band stores the rows of one reduction term together.
 //! A sole left consumer can use that representation directly.
 use super::{address, super::numeric_product_epilogues::{CompactProductCell, ProductCell}};
+pub(super) use super::super::numeric_transpose::interleave;
 use crate::native_artifact::compiler::f64_arithmetic;
 use cranelift_codegen::ir::{
-    Block, ConstantData, Endianness, InstBuilder, MemFlags, Value,
+    Block, InstBuilder, MemFlags, Value,
     condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
@@ -15,21 +16,6 @@ const MIN_COLUMNS: i64 = 12;
 
 pub(in crate::native_artifact::program) const SCRATCH_BYTES: usize =
     MAX_TERMS as usize * BYTES_PER_TERM as usize;
-
-pub(super) fn interleave(b: &mut FunctionBuilder<'_>, a: Value, c: Value) -> [Value; 2] {
-    let flags = MemFlags::new().with_endianness(Endianness::Little);
-    let a = b.ins().bitcast(types::I8X16, flags, a);
-    let c = b.ins().bitcast(types::I8X16, flags, c);
-    [
-        [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23],
-        [8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 29, 30, 31],
-    ]
-    .map(|lanes: [u8; 16]| {
-        let mask = b.func.dfg.immediates.push(ConstantData::from(lanes.as_slice()));
-        let joined = b.ins().shuffle(a, c, mask);
-        b.ins().bitcast(types::F64X2, flags, joined)
-    })
-}
 
 pub(in crate::native_artifact::program) fn pack(
     b: &mut FunctionBuilder<'_>,

@@ -732,12 +732,27 @@ pub(super) fn emit(
         Computation::Transpose(input) => {
             // An admitted product view already elides the normal transpose.
             // Keep its checked materialization path in its existing layout.
-            let emit_transpose = if view.is_none() {
-                numeric_transpose::emit_rows
-            } else {
-                numeric_transpose::emit
+            let fixed_tile = match operation.shape {
+                [Axis::Fixed(rows), Axis::Fixed(columns)]
+                    if view.is_none()
+                        && [rows, columns].into_iter().all(|axis| {
+                            axis >= 2 && axis % 2 == 0 && axis <= i32::MAX as u64 / 8
+                        }) =>
+                {
+                    Some([rows, columns])
+                }
+                _ => None,
             };
-            emit_transpose(b, input.data, result[0], count, columns, input.columns, done);
+            if let Some(extents) = fixed_tile {
+                numeric_transpose::emit_fixed_pairs(b, input.data, result[0], extents, done);
+            } else {
+                let emit_transpose = if view.is_none() {
+                    numeric_transpose::emit_rows
+                } else {
+                    numeric_transpose::emit
+                };
+                emit_transpose(b, input.data, result[0], count, columns, input.columns, done);
+            }
         }
         Computation::Unary(op, input) => {
             numeric_pointwise::emit_unary(b, op, input.data, result[0], count, columns, done)
