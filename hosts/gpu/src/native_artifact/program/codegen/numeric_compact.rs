@@ -899,6 +899,13 @@ pub(in crate::native_artifact) fn emit(
                 {
                     rows.emit(b, &words, shadow, proof, fold, private, miss);
                     report.contiguous_row_folds.push(site);
+                } else if controls.enabled(OptimizationPass::OrderedMapDots)
+                    && let Some(banks) = private_bank_views.as_ref()
+                    && let Some((output, value)) = super::numeric_map_dots::emit_private_mixed_fold(
+                        b, &words, shadow, &program.metadata().plan, proof, fold, banks, miss,
+                    )?
+                {
+                    words.write(b, output, value);
                 } else {
                     let paired = controls.enabled(OptimizationPass::OrderedMapDots)
                         .then(|| super::numeric_map_dots::OpposingDot::derive(&program.metadata().plan, proof, fold))

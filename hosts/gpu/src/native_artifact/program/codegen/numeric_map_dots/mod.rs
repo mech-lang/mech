@@ -111,6 +111,102 @@ pub(super) fn emit_recorded(
         admitted,
     )
 }
+struct DirectPair<'a> {
+    matrices: [usize; 2],
+    lines: [streams::DirectLine<'a>; 2],
+}
+
+impl<'a> DirectPair<'a> {
+    fn derive(dot: &'a Dot) -> Option<Self> {
+        use streams::DirectLine;
+        let ([Some(left @ DirectLine::Row(_)), Some(right @ DirectLine::Column(_))]
+        | [Some(left @ DirectLine::Column(_)), Some(right @ DirectLine::Row(_))]) =
+            dot.operands.each_ref().map(DirectLine::derive)
+        else {
+            return None;
+        };
+        Some(Self {
+            matrices: dot.operands.each_ref().map(|operand| operand.matrix),
+            lines: [left, right],
+        })
+    }
+
+    fn emit(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        context: &Context<'_>,
+        [left, right]: [[Value; 4]; 2],
+        start: Value,
+        count: Value,
+    ) -> Result<(Value, Option<super::numeric_transaction::LoopBound>), NativeCompileError> {
+        let left = self.lines[0].prepare(b, context, left, start, count)?;
+        let right = self.lines[1].prepare(b, context, right, start, count)?;
+        let maximum = context.maximum;
+        Ok(if cfg!(target_arch = "aarch64") && maximum.is_none_or(|maximum| maximum >= 4) {
+            numeric_dot_core::emit_grouped_dot(b, [left, right], count, maximum)
+        } else {
+            numeric_dot_core::emit_carried_dot(b, [left, right], count, maximum)
+        })
+    }
+}
+
+/// Produce the scalar directly when the enclosing private phase owns the
+/// admitted matrix spans. A miss replays that phase from its original inputs.
+pub(super) fn emit_private_mixed_fold(
+    b: &mut FunctionBuilder<'_>,
+    words: &crate::native_artifact::codegen::common::ssa_words::Words,
+    shadow: usize,
+    plan: &Plan,
+    proof: &crate::native_artifact::program::prepare::readonly_numeric::Proof,
+    fold: &crate::native_artifact::program::prepare::numeric_phase::Fold,
+    banks: &super::numeric_phase_reductions::BankViews,
+    miss: Block,
+) -> Result<Option<(usize, Value)>, NativeCompileError> {
+    use super::numeric_phase_reductions::{child_views, fold_count};
+
+    let source = &fold.source;
+    let Some(dot) = Dot::derive(plan, &source.region, None) else {
+        return Ok(None);
+    };
+    let Some(pair) = DirectPair::derive(&dot) else {
+        return Ok(None);
+    };
+    let (_, admitted) = child_views(
+        b, words, shadow, plan, proof, &fold.arrays, &source.region.matrices, None, Some(banks),
+    )?;
+    let [Some(left), Some(right)] = pair.matrices.map(|index| {
+        admitted.iter().find(|view| view.index == index).copied()
+    }) else {
+        return Ok(None);
+    };
+    let first = words.read(b, source.first as usize);
+    let last = words.read(b, source.last as usize);
+    let count = fold_count(b, source, first, last, miss);
+    let captures = source.region.captures.iter().map(|&value| {
+        (value, words.read(b, value as usize))
+    }).collect();
+    let arithmetic = b.create_block();
+    b.append_block_param(arithmetic, types::I64);
+    let done = b.create_block();
+    let context = Context {
+        plan, captures: &captures, slow: miss, arithmetic, maximum: None,
+        loops: std::cell::RefCell::new(Vec::new()),
+    };
+    let views = [left, right].map(|view| {
+        let (pointer, cells, rows, columns) = view.words();
+        [pointer, cells, rows, columns]
+    });
+    let (value, _) = pair.emit(b, &context, views, first, count)?;
+    super::numeric_product_epilogues::finite(b, value, false, miss);
+    b.ins().jump(done, &[]);
+    b.switch_to_block(arithmetic);
+    b.ins().jump(miss, &[]);
+    b.switch_to_block(done);
+    let output = source.region.reduction.as_ref()
+        .ok_or_else(|| backend("phase fold lost extraction"))?.scalar as usize;
+    Ok(Some((output, b.ins().bitcast(types::I64, MemFlags::new(), value))))
+}
+
 fn emit_inner(
     b: &mut FunctionBuilder<'_>,
     frame: Value,
@@ -167,32 +263,12 @@ fn emit_inner(
             context.loops.borrow_mut().push(loop_);
             value
         } else {
-            use streams::DirectLine;
-
             let view = |(pointer, cells, rows, columns)| [pointer, cells, rows, columns];
-            let lines = dot.operands.each_ref().map(DirectLine::derive);
-            if let [
-                Some(first_line @ DirectLine::Row(_)),
-                Some(second_line @ DirectLine::Column(_)),
-            ] | [
-                Some(first_line @ DirectLine::Column(_)),
-                Some(second_line @ DirectLine::Row(_)),
-            ] = lines
-            {
-                let [left, right] = &dot.operands;
-                let first = view(matrices[left.matrix]);
-                let second = view(matrices[right.matrix]);
-                let a = first_line.prepare(b, &context, first, start, count)?;
-                let c = second_line.prepare(b, &context, second, start, count)?;
-                if cfg!(target_arch = "aarch64") && maximum.is_none_or(|maximum| maximum >= 4) {
-                    let (sum, audited) = numeric_dot_core::emit_grouped_dot(b, [a, c], count, maximum);
-                    context.loops.borrow_mut().extend(audited);
-                    sum
-                } else {
-                    let (sum, audited) = numeric_dot_core::emit_carried_dot(b, [a, c], count, maximum);
-                    context.loops.borrow_mut().extend(audited);
-                    sum
-                }
+            if let Some(pair) = DirectPair::derive(&dot) {
+                let views = pair.matrices.map(|index| view(matrices[index]));
+                let (sum, audited) = pair.emit(b, &context, views, start, count)?;
+                context.loops.borrow_mut().extend(audited);
+                sum
             } else {
                 let mut streams = Vec::new();
                 for operand in &dot.operands {
