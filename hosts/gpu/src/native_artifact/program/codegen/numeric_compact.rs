@@ -412,8 +412,9 @@ pub(in crate::native_artifact) fn emit(
         let returned = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
         let temporary = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
         let destination = words.read(b, shadow + proof.view(stencil.pair.returned));
-        let (bank, literal) = stencil.bind(b, &words, [returned, temporary], destination, bailout);
-        Ok::<_, NativeCompileError>((stencil, [returned, temporary], destination, bank, literal))
+        let bases = [returned, temporary];
+        let (bank, literal, boundaries) = stencil.bind(b, &words, bases, destination, bailout);
+        Ok::<_, NativeCompileError>((stencil, bases, destination, bank, literal, boundaries))
     }).transpose()?;
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let failed = b.create_block();
@@ -1036,10 +1037,10 @@ pub(in crate::native_artifact) fn emit(
                 continue;
             }
             Some(Operation::Map { replacement }) => {
-                if let Some((stencil, [returned, temporary], _, bank, literal)) = &vector_stencil {
+                if let Some((stencil, bases, _, bank, literal, boundaries)) = &vector_stencil {
                     let pair = &stencil.pair;
                     if site == pair.consumer {
-                        pair.emit(b, *returned, *temporary, bank, literal.as_ref())?;
+                        pair.emit(b, *bases, bank, literal.as_ref(), *boundaries)?;
                     }
                     b.ins().jump(target(replacement.source.after), &[]);
                     let sites = [pair.producer, pair.consumer];
@@ -1083,7 +1084,7 @@ pub(in crate::native_artifact) fn emit(
                         let kind = if site == pair.consumer {
                             let result = words.read(b, shadow + proof.view(pair.returned));
                             let temporary = words.read(b, shadow + proof.view(pair.temporary));
-                            pair.emit(b, result, temporary, returned, split.as_ref())?;
+                            pair.emit(b, [result, temporary], returned, split.as_ref(), None)?;
                             if pair.split_lanes() { "streamed-split-vector-pair" } else { "streamed-vector-pair" }
                         } else {
                             "deferred-vector-map"
@@ -1800,7 +1801,7 @@ pub(in crate::native_artifact) fn emit(
 
     if let Some(shadow) = shadow_phase {
         if shadow.direct_result.is_some() {
-            if let Some((stencil, [seed, _], destination, bank, _)) = &vector_stencil {
+            if let Some((stencil, [seed, _], destination, bank, ..)) = &vector_stencil {
                 bank.publish(b);
                 stencil.publish_boundaries(b, *seed, *destination);
             }

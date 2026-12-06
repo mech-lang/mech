@@ -326,6 +326,15 @@ impl StencilPair {
         b.ins().insertlane(first, high, 1)
     }
 
+    /// Borrowed seeds keep both endpoints unchanged across every sweep.
+    pub(in crate::native_artifact::program::codegen) fn stage_split_boundaries(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        bases: [Value; 2],
+    ) -> Option<[Value; 2]> {
+        self.split_lanes().then(|| bases.map(|base| self.boundary_pair(b, base)))
+    }
+
     /// Put each half in one lane. Compute the first and last producer pairs
     /// early so the consumer sees the adjacent cell across the lane split.
     /// Stream the interior through neighboring values and the two endpoints.
@@ -335,7 +344,11 @@ impl StencilPair {
         bases: [Value; 2],
         bank: &RegisterBank,
         operand: Option<&SplitLiteral>,
+        boundaries: Option<[Value; 2]>,
     ) -> Result<(), NativeCompileError> {
+        let boundary = |b: &mut FunctionBuilder<'_>, at: usize| {
+            boundaries.map_or_else(|| self.boundary_pair(b, bases[at]), |ends| ends[at])
+        };
         let captures = BTreeMap::new();
         let literal = operand.map(|packed| {
             (packed.bits, b.ins().stack_load(types::F64X2, packed.slot, 0))
@@ -343,7 +356,7 @@ impl StencilPair {
         let last = self.pairs - 1;
         let first_input = bank.get_pair(b, 0);
         let last_input = bank.get_pair(b, last);
-        let source_ends = self.boundary_pair(b, bases[0]);
+        let source_ends = boundary(b, 0);
         let [left, _] = interleave(b, source_ends, last_input);
         let [_, right] = interleave(b, first_input, source_ends);
         let second_input = bank.get_pair(b, 1);
@@ -355,7 +368,7 @@ impl StencilPair {
         let [first_value, last_value] = <[Value; 2]>::try_from(endpoints.as_slice())
             .expect("two producer endpoints");
 
-        let temporary_ends = self.boundary_pair(b, bases[1]);
+        let temporary_ends = boundary(b, 1);
         let [mut before, _] = interleave(b, temporary_ends, last_value);
         let mut at = first_value;
         // Four independent packs expose instruction-level parallelism while
@@ -394,13 +407,13 @@ impl StencilPair {
     pub(in crate::native_artifact::program::codegen) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
-        result: Value,
-        temporary: Value,
+        [result, temporary]: [Value; 2],
         bank: &RegisterBank,
         operand: Option<&SplitLiteral>,
+        boundaries: Option<[Value; 2]>,
     ) -> Result<(), NativeCompileError> {
         if self.split_lanes() {
-            return self.emit_split(b, [result, temporary], bank, operand);
+            return self.emit_split(b, [result, temporary], bank, operand, boundaries);
         }
         let captures = BTreeMap::new();
         let flags = MemFlags::new();

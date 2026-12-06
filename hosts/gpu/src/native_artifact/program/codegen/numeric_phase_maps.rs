@@ -522,29 +522,41 @@ impl BorrowedVectorStencil {
         &self,
         b: &mut FunctionBuilder<'_>,
         words: &Words,
-        [returned, temporary]: [Value; 2],
+        seeds: [Value; 2],
         destination: Value,
         miss: Block,
-    ) -> (RegisterBank, Option<super::numeric_map_dots::cells::SplitLiteral>) {
+    ) -> (RegisterBank, Option<super::numeric_map_dots::cells::SplitLiteral>, Option<[Value; 2]>) {
         for (&slot, &expected) in &self.selectors {
             let value = words.read(b, slot as usize);
             let exact = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
             require(b, exact, miss);
         }
+        use super::numeric_phase_magnitude::{admit, admit_fixed_packs};
+
+        let [returned, temporary] = seeds;
         let cells = self.pair.returned_cells();
-        let last = ((cells + 1) * 8) as i64;
-        let temporary_end = b.ins().iadd_imm(temporary, last);
-        let bounded = super::numeric_phase_magnitude::admit(b, &[
-            (returned, cells as u64 + 2), (temporary, 1), (temporary_end, 1),
-        ]);
-        require(b, bounded, miss);
         let admitted = b.ins().iconst(types::I8, 1);
-        let bank = RegisterBank::bind_from(
-            b, self.pair.returned, admitted, [returned, destination],
-            8, cells, self.pair.split_lanes(),
-        );
+        let boundaries = self.pair.stage_split_boundaries(b, seeds);
+        let bank = if let Some(ends) = boundaries {
+            let values = RegisterBank::load_seed_pairs(b, returned, 8, cells);
+            let bounded = admit_fixed_packs(b, values.iter().copied().chain(ends));
+            require(b, bounded, miss);
+            RegisterBank::bind_pairs(
+                b, self.pair.returned, admitted, destination, 8, values, true,
+            )
+        } else {
+            let last = ((cells + 1) * 8) as i64;
+            let temporary_end = b.ins().iadd_imm(temporary, last);
+            let bounded = admit(b, &[
+                (returned, cells as u64 + 2), (temporary, 1), (temporary_end, 1),
+            ]);
+            require(b, bounded, miss);
+            RegisterBank::bind_from(
+                b, self.pair.returned, admitted, [returned, destination], 8, cells, false,
+            )
+        };
         let literal = self.pair.stage_split_literal(b);
-        (bank, literal)
+        (bank, literal, boundaries)
     }
 
     pub(super) fn publish_boundaries(

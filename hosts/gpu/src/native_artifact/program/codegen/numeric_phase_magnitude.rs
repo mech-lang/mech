@@ -336,6 +336,28 @@ pub(super) fn admit(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Valu
     admit_through(b, banks, LIMIT_BITS)
 }
 
+/// Check the loaded register seeds with the same inclusive magnitude bound.
+pub(super) fn admit_fixed_packs(
+    b: &mut FunctionBuilder<'_>,
+    packs: impl IntoIterator<Item = Value>,
+) -> Value {
+    let mask = b.ins().iconst(types::I64, i64::MAX);
+    let limit = b.ins().iconst(types::I64, LIMIT_BITS as i64);
+    let mask = b.ins().splat(types::I64X2, mask);
+    let limit = b.ins().splat(types::I64X2, limit);
+    let zero = b.ins().iconst(types::I64, 0);
+    let mut exceeded = b.ins().splat(types::I64X2, zero);
+    let lanes = MemFlags::new().with_endianness(Endianness::Little);
+    for pack in packs {
+        let bits = b.ins().bitcast(types::I64X2, lanes, pack);
+        let magnitude = b.ins().band(bits, mask);
+        let large = b.ins().icmp(IntCC::UnsignedGreaterThan, magnitude, limit);
+        exceeded = b.ins().bor(exceeded, large);
+    }
+    let bad = b.ins().vany_true(exceeded);
+    b.ins().icmp_imm(IntCC::Equal, bad, 0)
+}
+
 fn admit_through(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)], limit_bits: u64) -> Value {
     let scalar_mask = b.ins().iconst(types::I64, i64::MAX);
     let scalar_limit = b.ins().iconst(types::I64, limit_bits as i64);

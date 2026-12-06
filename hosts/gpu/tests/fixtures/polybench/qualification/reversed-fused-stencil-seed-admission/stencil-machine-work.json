@@ -1,0 +1,34 @@
+{
+  "previous": {
+    "object_sha256": "29815ae57ea6bdcd247652fdd0c9391fd5614b00f0592b495c66369e98ca6eee",
+    "entry_code_bytes": 1420,
+    "entry_frame_bytes": 304,
+    "sweeps": 20,
+    "separate_check_loads": 17,
+    "seed_loads": 14,
+    "boundary_loads_per_sweep": 4,
+    "boundary_packing_instructions_per_sweep": 4,
+    "publication_loads": 2,
+    "total_payload_load_instructions": 113,
+    "arithmetic_instructions_per_sweep": {
+      "fadd.2d": 56,
+      "fmul.2d": 28
+    }
+  },
+  "current": {
+    "object_sha256": "4b1c0fb3826a85aa767e381e1c8e1dc3ed7aa90b96b21d8102de6b797597a672",
+    "entry_code_bytes": 1528,
+    "entry_frame_bytes": 304,
+    "sweeps": 20,
+    "separate_check_loads": 0,
+    "seed_loads": 18,
+    "boundary_loads_per_sweep": 0,
+    "boundary_packing_instructions_per_sweep": 0,
+    "publication_loads": 2,
+    "total_payload_load_instructions": 20,
+    "arithmetic_instructions_per_sweep": {
+      "fadd.2d": 56,
+      "fmul.2d": 28
+    }
+  }
+}

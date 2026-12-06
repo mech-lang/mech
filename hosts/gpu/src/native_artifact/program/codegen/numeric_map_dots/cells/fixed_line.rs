@@ -50,18 +50,37 @@ impl RegisterBank {
         count: usize,
         split: bool,
     ) -> Self {
-        let mut values = (0..count / 2)
-            .map(|pair| {
-                // A phase can reach a consumer before the first replacement.
-                // Begin with the actual unpublished bank contents.
-                b.ins().load(
-                    types::F64X2,
-                    MemFlags::new(),
-                    source,
-                    first + pair as i32 * 16,
-                )
-            })
-            .collect::<Vec<_>>();
+        let values = Self::load_seed_pairs(b, source, first, count);
+        Self::bind_pairs(b, array, admitted, destination, first, values, split)
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn load_seed_pairs(
+        b: &mut FunctionBuilder<'_>,
+        source: Value,
+        first: i32,
+        count: usize,
+    ) -> Vec<Value> {
+        // A phase can reach a consumer before the first replacement.
+        // Begin with the actual unpublished bank contents.
+        (0..count / 2).map(|pair| {
+            b.ins().load(
+                types::F64X2,
+                MemFlags::new(),
+                source,
+                first + pair as i32 * 16,
+            )
+        }).collect()
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn bind_pairs(
+        b: &mut FunctionBuilder<'_>,
+        array: usize,
+        admitted: Value,
+        destination: Value,
+        first: i32,
+        mut values: Vec<Value>,
+        split: bool,
+    ) -> Self {
         if split {
             values = transpose_pairs(b, &values, true);
         }

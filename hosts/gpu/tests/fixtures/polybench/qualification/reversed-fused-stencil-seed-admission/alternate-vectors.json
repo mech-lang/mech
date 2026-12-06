@@ -1,0 +1,3062 @@
+{
+  "8x1": {
+    "original": {
+      "previous": {
+        "object": "2819c2421b899623ca85a7cbdf8b80de326b4e77fbf01b3ce93287ffc3cd146d",
+        "checks": {
+          "system": {
+            "observable_sha256": "1831f056fe4a04343e5d2ee47721acdf948f19d0d6d13796b05efe5793ac0b7d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "53fd1d670251357bf64c62a2a095b58e97c6f143ae516c037e828f98f1eb2ebb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "73990ef4ee607cd1cc3222965cb41c34d6a758af5245036ced8456f9e01c5855",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 98",
+              "status three 103426 98",
+              "status nine 103426 98",
+              "status many 103426 98",
+              "status six 103426 98",
+              "status unused-seed-interior 103426 98",
+              "status different-end 103425 41",
+              "status nonfinite 103426 98",
+              "status signed-zero 103426 98",
+              "status overflow 103426 98",
+              "status at-bound 103426 98",
+              "status bound-successor 103426 98",
+              "status above-bound 103426 98"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "6336b597207e1d5a9a9dacf496d69909ce6166216bcfda34aea98c221893c56a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "2819c2421b899623ca85a7cbdf8b80de326b4e77fbf01b3ce93287ffc3cd146d",
+        "checks": {
+          "system": {
+            "observable_sha256": "1831f056fe4a04343e5d2ee47721acdf948f19d0d6d13796b05efe5793ac0b7d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "53fd1d670251357bf64c62a2a095b58e97c6f143ae516c037e828f98f1eb2ebb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "73990ef4ee607cd1cc3222965cb41c34d6a758af5245036ced8456f9e01c5855",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 98",
+              "status three 103426 98",
+              "status nine 103426 98",
+              "status many 103426 98",
+              "status six 103426 98",
+              "status unused-seed-interior 103426 98",
+              "status different-end 103425 41",
+              "status nonfinite 103426 98",
+              "status signed-zero 103426 98",
+              "status overflow 103426 98",
+              "status at-bound 103426 98",
+              "status bound-successor 103426 98",
+              "status above-bound 103426 98"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "6336b597207e1d5a9a9dacf496d69909ce6166216bcfda34aea98c221893c56a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "2819c2421b899623ca85a7cbdf8b80de326b4e77fbf01b3ce93287ffc3cd146d",
+        "checks": {
+          "system": {
+            "observable_sha256": "1831f056fe4a04343e5d2ee47721acdf948f19d0d6d13796b05efe5793ac0b7d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "53fd1d670251357bf64c62a2a095b58e97c6f143ae516c037e828f98f1eb2ebb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "73990ef4ee607cd1cc3222965cb41c34d6a758af5245036ced8456f9e01c5855",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 98",
+              "status three 103426 98",
+              "status nine 103426 98",
+              "status many 103426 98",
+              "status six 103426 98",
+              "status unused-seed-interior 103426 98",
+              "status different-end 103425 41",
+              "status nonfinite 103426 98",
+              "status signed-zero 103426 98",
+              "status overflow 103426 98",
+              "status at-bound 103426 98",
+              "status bound-successor 103426 98",
+              "status above-bound 103426 98"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "6336b597207e1d5a9a9dacf496d69909ce6166216bcfda34aea98c221893c56a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "2819c2421b899623ca85a7cbdf8b80de326b4e77fbf01b3ce93287ffc3cd146d",
+        "checks": {
+          "system": {
+            "observable_sha256": "1831f056fe4a04343e5d2ee47721acdf948f19d0d6d13796b05efe5793ac0b7d",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "53fd1d670251357bf64c62a2a095b58e97c6f143ae516c037e828f98f1eb2ebb",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "73990ef4ee607cd1cc3222965cb41c34d6a758af5245036ced8456f9e01c5855",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 98",
+              "status three 103426 98",
+              "status nine 103426 98",
+              "status many 103426 98",
+              "status six 103426 98",
+              "status unused-seed-interior 103426 98",
+              "status different-end 103425 41",
+              "status nonfinite 103426 98",
+              "status signed-zero 103426 98",
+              "status overflow 103426 98",
+              "status at-bound 103426 98",
+              "status bound-successor 103426 98",
+              "status above-bound 103426 98"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "6336b597207e1d5a9a9dacf496d69909ce6166216bcfda34aea98c221893c56a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    }
+  },
+  "10x1": {
+    "original": {
+      "previous": {
+        "object": "6642030742a68a87f3e44e4ffa9bc5b78218d9473defe2c66b3cad65a59f2e7f",
+        "checks": {
+          "system": {
+            "observable_sha256": "e3de7ee7ffdadca0b611837e72efe52a22b3206fd4dc276617836fe216017d98",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "a5b8309830cbb1cd560c084199c0c4d9a2532240a9f5b6d19441f2813d59a294",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e487adf42334d6aeaf3ff129b022d8fef59a7276401598eb9b44cf440462c4a5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "89f61a8d26b28615546dea104b9a292605d013a084bfb657951e773b3685cc81",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "6642030742a68a87f3e44e4ffa9bc5b78218d9473defe2c66b3cad65a59f2e7f",
+        "checks": {
+          "system": {
+            "observable_sha256": "e3de7ee7ffdadca0b611837e72efe52a22b3206fd4dc276617836fe216017d98",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "a5b8309830cbb1cd560c084199c0c4d9a2532240a9f5b6d19441f2813d59a294",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e487adf42334d6aeaf3ff129b022d8fef59a7276401598eb9b44cf440462c4a5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "89f61a8d26b28615546dea104b9a292605d013a084bfb657951e773b3685cc81",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "6642030742a68a87f3e44e4ffa9bc5b78218d9473defe2c66b3cad65a59f2e7f",
+        "checks": {
+          "system": {
+            "observable_sha256": "e3de7ee7ffdadca0b611837e72efe52a22b3206fd4dc276617836fe216017d98",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "a5b8309830cbb1cd560c084199c0c4d9a2532240a9f5b6d19441f2813d59a294",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e487adf42334d6aeaf3ff129b022d8fef59a7276401598eb9b44cf440462c4a5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "89f61a8d26b28615546dea104b9a292605d013a084bfb657951e773b3685cc81",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "6642030742a68a87f3e44e4ffa9bc5b78218d9473defe2c66b3cad65a59f2e7f",
+        "checks": {
+          "system": {
+            "observable_sha256": "e3de7ee7ffdadca0b611837e72efe52a22b3206fd4dc276617836fe216017d98",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "a5b8309830cbb1cd560c084199c0c4d9a2532240a9f5b6d19441f2813d59a294",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e487adf42334d6aeaf3ff129b022d8fef59a7276401598eb9b44cf440462c4a5",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "89f61a8d26b28615546dea104b9a292605d013a084bfb657951e773b3685cc81",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    }
+  },
+  "1x18": {
+    "original": {
+      "previous": {
+        "object": "30435d6276d797d3dccdb984b7ef65882d5bbfeecd761dc464626e640236bc3c",
+        "checks": {
+          "system": {
+            "observable_sha256": "3dc8d055440451d03c550f5cbd86c6eb9cbd70678b8ce7516c9b4276848c921f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "be8d4b542e7b57f224df5a9d17aa69bb7337db9d57252dfb80699674f02c3a80",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "7b524e7263bb63241a378931d5306e4432974909affa29c3d19e7fc978edc3d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "34971b552b1e96cd12d5636d5ca53e03fb57b03b2b8af5e0c184cf7c721d621c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "bc850c25ca93a49e2c3df044d3d9d4c500bac4ebd71953bd1c713ad2299a2256",
+        "checks": {
+          "system": {
+            "observable_sha256": "3dc8d055440451d03c550f5cbd86c6eb9cbd70678b8ce7516c9b4276848c921f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "be8d4b542e7b57f224df5a9d17aa69bb7337db9d57252dfb80699674f02c3a80",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "7b524e7263bb63241a378931d5306e4432974909affa29c3d19e7fc978edc3d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "34971b552b1e96cd12d5636d5ca53e03fb57b03b2b8af5e0c184cf7c721d621c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": true
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "30435d6276d797d3dccdb984b7ef65882d5bbfeecd761dc464626e640236bc3c",
+        "checks": {
+          "system": {
+            "observable_sha256": "3dc8d055440451d03c550f5cbd86c6eb9cbd70678b8ce7516c9b4276848c921f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "be8d4b542e7b57f224df5a9d17aa69bb7337db9d57252dfb80699674f02c3a80",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "7b524e7263bb63241a378931d5306e4432974909affa29c3d19e7fc978edc3d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "34971b552b1e96cd12d5636d5ca53e03fb57b03b2b8af5e0c184cf7c721d621c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "bc850c25ca93a49e2c3df044d3d9d4c500bac4ebd71953bd1c713ad2299a2256",
+        "checks": {
+          "system": {
+            "observable_sha256": "3dc8d055440451d03c550f5cbd86c6eb9cbd70678b8ce7516c9b4276848c921f",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "be8d4b542e7b57f224df5a9d17aa69bb7337db9d57252dfb80699674f02c3a80",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "7b524e7263bb63241a378931d5306e4432974909affa29c3d19e7fc978edc3d2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "34971b552b1e96cd12d5636d5ca53e03fb57b03b2b8af5e0c184cf7c721d621c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": true
+      }
+    }
+  },
+  "1x16": {
+    "original": {
+      "previous": {
+        "object": "42964c7b09edd0a74a121e6ba93910638ca44b194295b015cf6894c220e343e7",
+        "checks": {
+          "system": {
+            "observable_sha256": "08b00a1ab3b5974f079d8479b9d6375e510befb47df84a2d4eb4a7ad78e77f1c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "d9a32902d262abc1efa3210a3dfecf4a0f799b8de753f004fd7c86f710229ac0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e30e51913e035948b3a86f72de522bec9f80c4854aa017f821ddb1ec86558644",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 97",
+              "status three 103426 97",
+              "status nine 103426 97",
+              "status many 103426 97",
+              "status six 103426 97",
+              "status unused-seed-interior 103426 97",
+              "status different-end 103425 41",
+              "status nonfinite 103426 97",
+              "status signed-zero 103426 97",
+              "status overflow 103426 97",
+              "status at-bound 103426 97",
+              "status bound-successor 103426 97",
+              "status above-bound 103426 97"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fd48e1c83e23f27e632779788d4ee5f0c62b89d0c1bbd08d590eff5a875065be",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "42964c7b09edd0a74a121e6ba93910638ca44b194295b015cf6894c220e343e7",
+        "checks": {
+          "system": {
+            "observable_sha256": "08b00a1ab3b5974f079d8479b9d6375e510befb47df84a2d4eb4a7ad78e77f1c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "d9a32902d262abc1efa3210a3dfecf4a0f799b8de753f004fd7c86f710229ac0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e30e51913e035948b3a86f72de522bec9f80c4854aa017f821ddb1ec86558644",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 97",
+              "status three 103426 97",
+              "status nine 103426 97",
+              "status many 103426 97",
+              "status six 103426 97",
+              "status unused-seed-interior 103426 97",
+              "status different-end 103425 41",
+              "status nonfinite 103426 97",
+              "status signed-zero 103426 97",
+              "status overflow 103426 97",
+              "status at-bound 103426 97",
+              "status bound-successor 103426 97",
+              "status above-bound 103426 97"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fd48e1c83e23f27e632779788d4ee5f0c62b89d0c1bbd08d590eff5a875065be",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "42964c7b09edd0a74a121e6ba93910638ca44b194295b015cf6894c220e343e7",
+        "checks": {
+          "system": {
+            "observable_sha256": "08b00a1ab3b5974f079d8479b9d6375e510befb47df84a2d4eb4a7ad78e77f1c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "d9a32902d262abc1efa3210a3dfecf4a0f799b8de753f004fd7c86f710229ac0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e30e51913e035948b3a86f72de522bec9f80c4854aa017f821ddb1ec86558644",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 97",
+              "status three 103426 97",
+              "status nine 103426 97",
+              "status many 103426 97",
+              "status six 103426 97",
+              "status unused-seed-interior 103426 97",
+              "status different-end 103425 41",
+              "status nonfinite 103426 97",
+              "status signed-zero 103426 97",
+              "status overflow 103426 97",
+              "status at-bound 103426 97",
+              "status bound-successor 103426 97",
+              "status above-bound 103426 97"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fd48e1c83e23f27e632779788d4ee5f0c62b89d0c1bbd08d590eff5a875065be",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "42964c7b09edd0a74a121e6ba93910638ca44b194295b015cf6894c220e343e7",
+        "checks": {
+          "system": {
+            "observable_sha256": "08b00a1ab3b5974f079d8479b9d6375e510befb47df84a2d4eb4a7ad78e77f1c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "d9a32902d262abc1efa3210a3dfecf4a0f799b8de753f004fd7c86f710229ac0",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "e30e51913e035948b3a86f72de522bec9f80c4854aa017f821ddb1ec86558644",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 97",
+              "status three 103426 97",
+              "status nine 103426 97",
+              "status many 103426 97",
+              "status six 103426 97",
+              "status unused-seed-interior 103426 97",
+              "status different-end 103425 41",
+              "status nonfinite 103426 97",
+              "status signed-zero 103426 97",
+              "status overflow 103426 97",
+              "status at-bound 103426 97",
+              "status bound-successor 103426 97",
+              "status above-bound 103426 97"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fd48e1c83e23f27e632779788d4ee5f0c62b89d0c1bbd08d590eff5a875065be",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    }
+  },
+  "1x26": {
+    "original": {
+      "previous": {
+        "object": "ab5a4b8f66803c5c5b952b7b1ba716842b4f630c095342da43422ceaebb0ce94",
+        "checks": {
+          "system": {
+            "observable_sha256": "f09f5ab4401f21741fc2bfc3f454b5805d075f48820ed9d11e11ab7c27ff1d6e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "e7363b620af6405efefa5fe8f5b085a659f063c5157054736174b8ea16cd56d1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "c174cc8bf08b7655c64288e18b351d2772758acf8dcaba3fadebe88d2f95f2d9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "4bc6d05fb4cd3930d20936a93b08507b745a3e8e4c9a918ecddc158f0eff07e9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "097b5e3067545ef6978c7e84ad93e1a8f980997218e83f96de0380a176c3d5d0",
+        "checks": {
+          "system": {
+            "observable_sha256": "f09f5ab4401f21741fc2bfc3f454b5805d075f48820ed9d11e11ab7c27ff1d6e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "e7363b620af6405efefa5fe8f5b085a659f063c5157054736174b8ea16cd56d1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "c174cc8bf08b7655c64288e18b351d2772758acf8dcaba3fadebe88d2f95f2d9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "4bc6d05fb4cd3930d20936a93b08507b745a3e8e4c9a918ecddc158f0eff07e9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": true
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "ab5a4b8f66803c5c5b952b7b1ba716842b4f630c095342da43422ceaebb0ce94",
+        "checks": {
+          "system": {
+            "observable_sha256": "f09f5ab4401f21741fc2bfc3f454b5805d075f48820ed9d11e11ab7c27ff1d6e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "e7363b620af6405efefa5fe8f5b085a659f063c5157054736174b8ea16cd56d1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "c174cc8bf08b7655c64288e18b351d2772758acf8dcaba3fadebe88d2f95f2d9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "4bc6d05fb4cd3930d20936a93b08507b745a3e8e4c9a918ecddc158f0eff07e9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "097b5e3067545ef6978c7e84ad93e1a8f980997218e83f96de0380a176c3d5d0",
+        "checks": {
+          "system": {
+            "observable_sha256": "f09f5ab4401f21741fc2bfc3f454b5805d075f48820ed9d11e11ab7c27ff1d6e",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "e7363b620af6405efefa5fe8f5b085a659f063c5157054736174b8ea16cd56d1",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "c174cc8bf08b7655c64288e18b351d2772758acf8dcaba3fadebe88d2f95f2d9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "4bc6d05fb4cd3930d20936a93b08507b745a3e8e4c9a918ecddc158f0eff07e9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": true
+      }
+    }
+  },
+  "30x1": {
+    "original": {
+      "previous": {
+        "object": "17ddf03c71e9a43c4a84fb6a54508401714dbaf6534051b79d6c20f7f7d59506",
+        "checks": {
+          "system": {
+            "observable_sha256": "792f26be23af8c2af0fb45246c69f753b5650347268d216f5fcca543b928e2e2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "1b96f9d591a306ed278441838e7c1a4c3c28c51bf6de8ac296043816184a452c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "676fd6570a4b605ed9dcc64d4ea8061a84bb29ab1cdeb35a7a40db6b894522a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "f3eba2d009d338ccc2253271af55da7776f14de7c826e97c1ff63e68f0c87df3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "ebff8ca93cc94025e2c3fb57f033923e84578f828bf6a192537b54d3f069ec4c",
+        "checks": {
+          "system": {
+            "observable_sha256": "792f26be23af8c2af0fb45246c69f753b5650347268d216f5fcca543b928e2e2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "1b96f9d591a306ed278441838e7c1a4c3c28c51bf6de8ac296043816184a452c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "676fd6570a4b605ed9dcc64d4ea8061a84bb29ab1cdeb35a7a40db6b894522a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "f3eba2d009d338ccc2253271af55da7776f14de7c826e97c1ff63e68f0c87df3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": true
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "17ddf03c71e9a43c4a84fb6a54508401714dbaf6534051b79d6c20f7f7d59506",
+        "checks": {
+          "system": {
+            "observable_sha256": "792f26be23af8c2af0fb45246c69f753b5650347268d216f5fcca543b928e2e2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "1b96f9d591a306ed278441838e7c1a4c3c28c51bf6de8ac296043816184a452c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "676fd6570a4b605ed9dcc64d4ea8061a84bb29ab1cdeb35a7a40db6b894522a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "f3eba2d009d338ccc2253271af55da7776f14de7c826e97c1ff63e68f0c87df3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "ebff8ca93cc94025e2c3fb57f033923e84578f828bf6a192537b54d3f069ec4c",
+        "checks": {
+          "system": {
+            "observable_sha256": "792f26be23af8c2af0fb45246c69f753b5650347268d216f5fcca543b928e2e2",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "1b96f9d591a306ed278441838e7c1a4c3c28c51bf6de8ac296043816184a452c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "676fd6570a4b605ed9dcc64d4ea8061a84bb29ab1cdeb35a7a40db6b894522a9",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "f3eba2d009d338ccc2253271af55da7776f14de7c826e97c1ff63e68f0c87df3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": true
+      }
+    }
+  },
+  "9x1": {
+    "original": {
+      "previous": {
+        "object": "7a91d27a000567adda0e249caac9d376523f9f0ece23efc6d8cf346a24a2df8a",
+        "checks": {
+          "system": {
+            "observable_sha256": "3d47b3cf92c025e23a728d420ce7da56e92eb140c085e399dfebcba3a6c55aab",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "fe6ba07a54ee0cbf36ab66e9cf3fcfe3bcd81bb28d984d904614cbfe35c8cb31",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "bbafedd582f9bd9496337402f0bd985c96f190846569b7a24288f61b29d4db04",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "14aadc0cb542e169b44e530eb29aa16560d678870b60df80cc908c6ec5492c35",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0
+      },
+      "current": {
+        "object": "7a91d27a000567adda0e249caac9d376523f9f0ece23efc6d8cf346a24a2df8a",
+        "checks": {
+          "system": {
+            "observable_sha256": "3d47b3cf92c025e23a728d420ce7da56e92eb140c085e399dfebcba3a6c55aab",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "fe6ba07a54ee0cbf36ab66e9cf3fcfe3bcd81bb28d984d904614cbfe35c8cb31",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "bbafedd582f9bd9496337402f0bd985c96f190846569b7a24288f61b29d4db04",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "14aadc0cb542e169b44e530eb29aa16560d678870b60df80cc908c6ec5492c35",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0,
+        "split_boundaries": false
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "7a91d27a000567adda0e249caac9d376523f9f0ece23efc6d8cf346a24a2df8a",
+        "checks": {
+          "system": {
+            "observable_sha256": "3d47b3cf92c025e23a728d420ce7da56e92eb140c085e399dfebcba3a6c55aab",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "fe6ba07a54ee0cbf36ab66e9cf3fcfe3bcd81bb28d984d904614cbfe35c8cb31",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "bbafedd582f9bd9496337402f0bd985c96f190846569b7a24288f61b29d4db04",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "14aadc0cb542e169b44e530eb29aa16560d678870b60df80cc908c6ec5492c35",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0
+      },
+      "current": {
+        "object": "7a91d27a000567adda0e249caac9d376523f9f0ece23efc6d8cf346a24a2df8a",
+        "checks": {
+          "system": {
+            "observable_sha256": "3d47b3cf92c025e23a728d420ce7da56e92eb140c085e399dfebcba3a6c55aab",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "fe6ba07a54ee0cbf36ab66e9cf3fcfe3bcd81bb28d984d904614cbfe35c8cb31",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "bbafedd582f9bd9496337402f0bd985c96f190846569b7a24288f61b29d4db04",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "14aadc0cb542e169b44e530eb29aa16560d678870b60df80cc908c6ec5492c35",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0,
+        "split_boundaries": false
+      }
+    }
+  },
+  "12x1-repeated-consumer": {
+    "original": {
+      "previous": {
+        "object": "502df989abe2b191084f3f6a3444b569c1365475f9669f7ba399dd17f61b6a04",
+        "checks": {
+          "system": {
+            "observable_sha256": "416a25cbeecbfe80883c467868593d9921c430aa72c4ff89f4e23199b8da5194",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "443a9603d7c5e0059f38ecce8a87fd647ddf396d938651e0892ab4c78eb3ee38",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "b9df5046944dd1a79d20ade938d0d5ddb0b3e61e64673c2d59f658ea2b0980fc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fcdb0b5528a2f432f194290e96579f52f42a4db9801972e936c3e7bba72e3a82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0
+      },
+      "current": {
+        "object": "502df989abe2b191084f3f6a3444b569c1365475f9669f7ba399dd17f61b6a04",
+        "checks": {
+          "system": {
+            "observable_sha256": "416a25cbeecbfe80883c467868593d9921c430aa72c4ff89f4e23199b8da5194",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "443a9603d7c5e0059f38ecce8a87fd647ddf396d938651e0892ab4c78eb3ee38",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "b9df5046944dd1a79d20ade938d0d5ddb0b3e61e64673c2d59f658ea2b0980fc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fcdb0b5528a2f432f194290e96579f52f42a4db9801972e936c3e7bba72e3a82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0,
+        "split_boundaries": false
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "502df989abe2b191084f3f6a3444b569c1365475f9669f7ba399dd17f61b6a04",
+        "checks": {
+          "system": {
+            "observable_sha256": "416a25cbeecbfe80883c467868593d9921c430aa72c4ff89f4e23199b8da5194",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "443a9603d7c5e0059f38ecce8a87fd647ddf396d938651e0892ab4c78eb3ee38",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "b9df5046944dd1a79d20ade938d0d5ddb0b3e61e64673c2d59f658ea2b0980fc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fcdb0b5528a2f432f194290e96579f52f42a4db9801972e936c3e7bba72e3a82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0
+      },
+      "current": {
+        "object": "502df989abe2b191084f3f6a3444b569c1365475f9669f7ba399dd17f61b6a04",
+        "checks": {
+          "system": {
+            "observable_sha256": "416a25cbeecbfe80883c467868593d9921c430aa72c4ff89f4e23199b8da5194",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "443a9603d7c5e0059f38ecce8a87fd647ddf396d938651e0892ab4c78eb3ee38",
+            "statuses": [
+              "status empty 0 0",
+              "status first 0 0",
+              "status three 0 0",
+              "status nine 0 0",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 0 0",
+              "status signed-zero 0 0",
+              "status overflow 0 0",
+              "status at-bound 0 0",
+              "status bound-successor 0 0",
+              "status above-bound 0 0"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "b9df5046944dd1a79d20ade938d0d5ddb0b3e61e64673c2d59f658ea2b0980fc",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "fcdb0b5528a2f432f194290e96579f52f42a4db9801972e936c3e7bba72e3a82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": false,
+        "forwarded_words": 0,
+        "split_boundaries": false
+      }
+    }
+  },
+  "14x1-stride-2": {
+    "original": {
+      "previous": {
+        "object": "90dbea9072ecec8960363e18c1dcc291ad28d9e72357ee07491f2d33a9764b78",
+        "checks": {
+          "system": {
+            "observable_sha256": "abfa3c3f74be73af8a5987e9a9568695448c88cabfedea9e39c3d140347cbc82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "674d1753b336a7ba505c7a0b2c1aac2ba18238e5fcb5aec08e6d57543d3fa40c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "20947a79332ea00334a4297635027914f6189c985f6e439e5e17d7bb0aa75a5a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "2642fbdf0064f02b57f6de4d13c9e3b8c0938d431abc46644ac776a375befda3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "90dbea9072ecec8960363e18c1dcc291ad28d9e72357ee07491f2d33a9764b78",
+        "checks": {
+          "system": {
+            "observable_sha256": "abfa3c3f74be73af8a5987e9a9568695448c88cabfedea9e39c3d140347cbc82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "674d1753b336a7ba505c7a0b2c1aac2ba18238e5fcb5aec08e6d57543d3fa40c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "20947a79332ea00334a4297635027914f6189c985f6e439e5e17d7bb0aa75a5a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "2642fbdf0064f02b57f6de4d13c9e3b8c0938d431abc46644ac776a375befda3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "90dbea9072ecec8960363e18c1dcc291ad28d9e72357ee07491f2d33a9764b78",
+        "checks": {
+          "system": {
+            "observable_sha256": "abfa3c3f74be73af8a5987e9a9568695448c88cabfedea9e39c3d140347cbc82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "674d1753b336a7ba505c7a0b2c1aac2ba18238e5fcb5aec08e6d57543d3fa40c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "20947a79332ea00334a4297635027914f6189c985f6e439e5e17d7bb0aa75a5a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "2642fbdf0064f02b57f6de4d13c9e3b8c0938d431abc46644ac776a375befda3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7
+      },
+      "current": {
+        "object": "90dbea9072ecec8960363e18c1dcc291ad28d9e72357ee07491f2d33a9764b78",
+        "checks": {
+          "system": {
+            "observable_sha256": "abfa3c3f74be73af8a5987e9a9568695448c88cabfedea9e39c3d140347cbc82",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "bounded": {
+            "observable_sha256": "674d1753b336a7ba505c7a0b2c1aac2ba18238e5fcb5aec08e6d57543d3fa40c",
+            "statuses": [
+              "status empty 0 0",
+              "status first 1 101",
+              "status three 1 101",
+              "status nine 1 101",
+              "status many 0 0",
+              "status six 0 0",
+              "status unused-seed-interior 0 0",
+              "status different-end 103425 41",
+              "status nonfinite 1 101",
+              "status signed-zero 1 101",
+              "status overflow 1 101",
+              "status at-bound 1 101",
+              "status bound-successor 1 101",
+              "status above-bound 1 101"
+            ]
+          },
+          "tight": {
+            "observable_sha256": "20947a79332ea00334a4297635027914f6189c985f6e439e5e17d7bb0aa75a5a",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          },
+          "denied": {
+            "observable_sha256": "2642fbdf0064f02b57f6de4d13c9e3b8c0938d431abc46644ac776a375befda3",
+            "statuses": [
+              "status empty 0 0",
+              "status first 103426 45",
+              "status three 103426 45",
+              "status nine 103426 45",
+              "status many 103426 45",
+              "status six 103426 45",
+              "status unused-seed-interior 103426 45",
+              "status different-end 103426 45",
+              "status nonfinite 103426 45",
+              "status signed-zero 103426 45",
+              "status overflow 103426 45",
+              "status at-bound 103426 45",
+              "status bound-successor 103426 45",
+              "status above-bound 103426 45"
+            ]
+          }
+        },
+        "borrowed_vector": true,
+        "forwarded_words": 7,
+        "split_boundaries": false
+      }
+    }
+  }
+}
