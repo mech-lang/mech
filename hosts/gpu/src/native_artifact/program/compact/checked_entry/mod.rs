@@ -2,10 +2,12 @@ mod adapter;
 mod admission;
 mod bounded;
 mod collection;
+mod collection_forest;
 mod collection_inventory;
 mod extent;
 pub(in crate::native_artifact::program) mod inventory;
 mod lineage;
+mod loop_regions;
 mod prefix;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
@@ -95,12 +97,14 @@ pub(in crate::native_artifact::program) struct CheckedDefinition {
 enum CheckedLoop {
     Tail(bounded::Bounded),
     Collection(collection::CheckedCollection),
+    Composition(collection_forest::CollectionForest),
 }
 impl CheckedLoop {
     fn sites(&self) -> &provenance::LoopSites {
         match self {
             Self::Tail(bounded) => &bounded.sites,
             Self::Collection(collection) => &collection.sites,
+            Self::Composition(forest) => &forest.sites,
         }
     }
 }
@@ -141,6 +145,15 @@ impl CheckedDefinition {
                         actions,
                     )?,
                 )),
+                Some(admission::SourceLoop::Composition) => Some(CheckedLoop::Composition(
+                    collection_forest::CollectionForest::derive(
+                        prepared.plan(),
+                        &self.flow,
+                        layout,
+                        actions,
+                        self.admission.output.kind,
+                    )?,
+                )),
                 None => None,
             };
         }
@@ -149,6 +162,19 @@ impl CheckedDefinition {
             self.admission.append_sites = sites.mutations.clone();
         }
         Ok(sites.cloned())
+    }
+    pub(super) fn emission(
+        &mut self,
+    ) -> (
+        &mut Option<Root>,
+        &super::flow::Flow,
+        Option<&collection_forest::CollectionForest>,
+    ) {
+        let forest = match &self.loop_plan {
+            Some(CheckedLoop::Composition(forest)) => Some(forest),
+            _ => None,
+        };
+        (&mut self.root, &self.flow, forest)
     }
     pub fn finish(
         &mut self,
@@ -196,6 +222,7 @@ impl CheckedDefinition {
                 (contract::MAGIC_V5, 5)
             }
             Some(CheckedLoop::Collection(_)) => (contract::MAGIC_V4, 4),
+            Some(CheckedLoop::Composition(_)) => (contract::MAGIC_V6, 6),
             None => (contract::MAGIC, contract::WORK_POLICY),
         };
         limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;
@@ -209,7 +236,11 @@ impl CheckedDefinition {
         let n = a.inputs.len() as u64;
         let overhead = contract::wrapper_work(n, a.uses_heap())
             .ok_or_else(|| invalid("wrapper work overflow"))?;
-        let fixed = resources::add(r.work, overhead)?;
+        let allowance = match loop_plan {
+            Some(CheckedLoop::Composition(forest)) => forest.allowance(),
+            _ => 0,
+        };
+        let fixed = resources::add(resources::add(overhead, allowance)?, r.work)?;
         for word in [
             contract::BASELINE,
             policy,
@@ -256,7 +287,7 @@ impl CheckedDefinition {
             for word in extent.into_iter().chain([r.work, r.prefixes]) {
                 bytes.extend(word.to_le_bytes());
             }
-            if let Some(report) = observation {
+            if let Some(report) = observation.as_deref_mut() {
                 let cursor = collection.source.cursor;
                 let builder = &plan.collections()[collection.source.collection as usize];
                 report["collection_progress"] = serde_json::json!({
@@ -286,6 +317,9 @@ impl CheckedDefinition {
                     facts["result_element_bytes"] = width.into();
                 }
             }
+        }
+        if let Some(CheckedLoop::Composition(forest)) = loop_plan {
+            bytes.extend(forest.records(r.work, &r.builder_copies, observation));
         }
         for &CompactPort {
             kind,

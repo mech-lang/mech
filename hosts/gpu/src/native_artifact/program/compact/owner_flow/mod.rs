@@ -339,6 +339,16 @@ impl OwnerFlow {
             })
             .collect()
     }
+    pub(super) fn family_dead_at(&self, slot: usize, site: usize) -> bool {
+        let Some(&id) = self.ids.get(&slot) else {
+            return false;
+        };
+        let family = self.alias_families[id];
+        self.alias_families
+            .iter()
+            .enumerate()
+            .all(|(i, &alias)| alias != family || !contains(&self.live_in[site], i))
+    }
     pub fn live_at_entry(&self, site: usize, slot: usize) -> bool {
         contains(&self.live_in[site], self.ids[&slot])
     }

@@ -28,7 +28,7 @@ impl ResourceModule for cranelift_jit::JITModule {}
 
 #[derive(Clone)]
 pub(in crate::native_artifact) struct FunctionFacts {
-    cycle: Option<selected_loop::Cycle>,
+    cycles: Vec<selected_loop::Cycle>,
     frame: u64,
     instructions: u64,
     // Reverse topological order, with control edges always pointing backward.
@@ -109,7 +109,7 @@ pub(in crate::native_artifact) fn summarize(
         .layout
         .entry_block()
         .ok_or_else(|| invalid("missing generated entry"))?;
-    let (order, cycle) = selected_loop::selected(f, entry)?;
+    let (order, cycles) = selected_loop::selected(f, entry)?;
     let positions: BTreeMap<_, _> = order
         .iter()
         .copied()
@@ -151,7 +151,7 @@ pub(in crate::native_artifact) fn summarize(
         }
         let successors = f
             .block_successors(block)
-            .filter(|&b| !cycle.is_some_and(|c| c.edge(block, b)))
+            .filter(|&b| !cycles.iter().any(|c| c.edge(block, b)))
             .map(|b: Block| positions[&b])
             .collect();
         blocks.push(BlockFacts { calls, successors });
@@ -168,14 +168,14 @@ pub(in crate::native_artifact) fn summarize(
         }
     }
     Ok(FunctionFacts {
-        cycle,
+        cycles,
         frame,
         instructions,
         blocks,
     })
 }
 
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub(in crate::native_artifact::program::compact) struct Totals {
     pub stack: u64,
     pub work: u64,
@@ -183,6 +183,7 @@ pub(in crate::native_artifact::program::compact) struct Totals {
     pub copies: u64,
     pub prefixes: u64,
     pub spans: u64,
+    pub builder_copies: BTreeMap<usize, u64>,
 }
 pub(super) fn add(a: u64, b: u64) -> Result<u64, Error> {
     a.checked_add(b)
@@ -216,7 +217,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
     impl Graph<'_> {
         fn visit(&mut self, id: FuncId, inherited: Origin) -> Result<Totals, Error> {
             if let Some(total) = self.done.get(&(id, inherited)) {
-                return Ok(*total);
+                return Ok(total.clone());
             }
             if !self.active.insert(id) {
                 return Err(invalid("recursive generated function"));
@@ -227,8 +228,27 @@ pub(in crate::native_artifact::program::compact) fn compose(
                 .ok_or_else(|| invalid("reachable native function lacks matching resource facts"))?
                 .as_ref()
                 .map_err(Clone::clone)?;
-            if let Some(cycle) = f.cycle {
-                if self.bounded.is_none_or(|proof| proof.iteration != cycle.id)
+            if !f.cycles.is_empty() {
+                if let Some(composition) = self.bounded.and_then(|proof| proof.composition.as_ref())
+                {
+                    if self.cyclic_function.is_some_and(|other| other != id) {
+                        return Err(invalid(
+                            "checked collection cycles are split across physical functions",
+                        ));
+                    }
+                    for cycle in &f.cycles {
+                        if !composition
+                            .cycles
+                            .get(&cycle.id)
+                            .is_some_and(|&(_, _, parent)| parent == cycle.parent)
+                        {
+                            return Err(invalid(
+                                "selected collection loop differs from its source parent",
+                            ));
+                        }
+                    }
+                } else if !matches!(f.cycles.as_slice(), [cycle]
+                    if self.bounded.is_some_and(|proof| proof.iteration == cycle.id) && cycle.parent.is_none())
                     || self.cyclic_function.is_some_and(|other| other != id)
                 {
                     return Err(invalid(
@@ -256,11 +276,14 @@ pub(in crate::native_artifact::program::compact) fn compose(
                     } else {
                         Origin::None
                     };
-                    let append = origin == Origin::Prefix;
-                    let width = self
-                        .bounded
-                        .and_then(LoopSites::typed_width)
-                        .map(|w| w as i64);
+                    let append = matches!(origin, Origin::Prefix | Origin::Builder(..));
+                    let width = match origin {
+                        Origin::Builder(_, width) => Some(width as i64),
+                        _ => self
+                            .bounded
+                            .and_then(LoopSites::typed_width)
+                            .map(|w| w as i64),
+                    };
                     let allocate = call.nonzeroing_width == Some(width.unwrap_or(1))
                         && (append || origin == Origin::Seed && call.zero_capacity);
                     let writable = append && width.is_none_or(|w| call.consuming_width == Some(w));
@@ -301,6 +324,12 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         }
                         total.work = add(total.work, 512)?;
                         copies = add(copies, copy)?;
+                        if let Origin::Builder(builder, _) = origin
+                            && copy != 0
+                        {
+                            let total = total.builder_copies.entry(builder).or_default();
+                            *total = add(*total, copy)?;
+                        }
                         if self.bounded.is_some() {
                             if origin == Origin::Span {
                                 total.spans = add(total.spans, copy)?
@@ -315,6 +344,10 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         copies = add(copies, child.copies)?;
                         total.prefixes = add(total.prefixes, child.prefixes)?;
                         total.spans = add(total.spans, child.spans)?;
+                        for (builder, count) in child.builder_copies {
+                            let total = total.builder_copies.entry(builder).or_default();
+                            *total = add(*total, count)?;
+                        }
                     }
                 }
                 let later = block
@@ -328,7 +361,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
             total.copies = copy_paths.last().copied().unwrap_or(0);
             total.stack = add(f.frame, total.stack)?;
             self.active.remove(&id);
-            self.done.insert((id, inherited), total);
+            self.done.insert((id, inherited), total.clone());
             Ok(total)
         }
     }
@@ -349,6 +382,17 @@ pub(in crate::native_artifact::program::compact) fn compose(
             return Err(invalid(
                 "selected byte collection is missing its certified cursor loop",
             ));
+        }
+        if let Some(composition) = bounded.and_then(|proof| proof.composition.as_ref()) {
+            let selected = &definitions[&graph.cyclic_function.expect("selected cycles")]
+                .as_ref()
+                .expect("visited definition")
+                .cycles;
+            if selected.len() != composition.cycles.len() {
+                return Err(invalid(
+                    "selected collection is missing certified loop markers",
+                ));
+            }
         }
         if total.spans != 0 {
             return Err(invalid(
@@ -396,11 +440,27 @@ pub(in crate::native_artifact::program::compact) fn compose(
         if bounded.is_some() {
             report["prefix_sites"] = total.prefixes.into();
             report["span_sites"] = total.spans.into();
+            if bounded.is_some_and(|proof| proof.composition.is_some()) {
+                let id = graph.cyclic_function.expect("selected cycles");
+                report["retained_loops"] = serde_json::json!(
+                    definitions[&id]
+                        .as_ref()
+                        .expect("visited definition")
+                        .cycles
+                        .iter()
+                        .map(|cycle| serde_json::json!({
+                            "function":name(id),"iteration":cycle.id,"parent":cycle.parent,
+                            "header":cycle.header.as_u32(),"latch":cycle.latch.as_u32(),
+                        }))
+                        .collect::<Vec<_>>()
+                );
+            }
             report["retained_loop"] = graph.cyclic_function.map_or(serde_json::Value::Null, |id| {
                 let cycle = definitions[&id]
                     .as_ref()
                     .expect("visited definition")
-                    .cycle
+                    .cycles
+                    .first()
                     .expect("visited cycle");
                 serde_json::json!({
                     "function":name(id), "iteration":cycle.id,

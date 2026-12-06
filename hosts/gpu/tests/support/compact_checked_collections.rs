@@ -490,16 +490,6 @@ fn linked_byte_maps_filters_and_ranges() {
 fn refusals_preserve_the_specific_missing_obligation() {
     let negative = [
         (
-            "two generators",
-            "checked byte collection requires one generator",
-            "[x | x <- input<[u8]>, y <- other<[u8]>, x != y]\n",
-        ),
-        (
-            "nested collection",
-            "checked byte collection excludes additional or nested loops",
-            "+> sequence\ndata := input<[u8]>\n[x | x <- data, sequence/length([y | y <- data, x != y]) > 0u64]\n",
-        ),
-        (
             "internally mutated source",
             "checked collection source must trace to one public U8 row",
             "+> sequence\ndata := sequence/append(input<[u8]>, 1u8)\n[value | value <- data]\n",

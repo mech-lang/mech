@@ -122,8 +122,8 @@ fn full_encoder_canonical_admission_inventory() {
             mech_engine::encode_program_artifact_bytecode_v1(&pair[1]).unwrap()
         );
         let baseline = json!({
-            "tested_compiler":"19dd8c16c9a2621d8c27d03fc9f8e4fad4aa7266",
-            "tested_tree":"b8c815ab6578f7a79ff41bc078e885967d2cff79",
+            "tested_compiler":"debc1184a893f44c269ec00f4258f7f068285ab2",
+            "tested_tree":"213e520d94545ec7f45d3220b66200b074d34805",
             "collection_occurrences":125,"local_cursor_proofs":125,
             "resolved_entry_extents":108,"nested_collection_obligations":107,
             "collection_builders":{"Matrix U8":20,"Matrix U16":1,"Matrix U32":71,
@@ -145,13 +145,20 @@ fn full_encoder_canonical_admission_inventory() {
             )
         })
         .collect::<BTreeMap<_, _>>();
-        let record = json!({"baseline":baseline,"structural_delta":structural_delta,"source_sha256":hash,"source_length":src.len(),"bytecode_sha256":digest(&bytes),
+        let mut record = json!({"baseline":baseline,"structural_delta":structural_delta,"source_sha256":hash,"source_length":src.len(),"bytecode_sha256":digest(&bytes),
             "artifact_nodes":a.nodes().len(),"artifact_inputs":a.inputs().len(),"artifact_outputs":a.outputs().len(),
             "artifact_lexical_inventory":lexical::inspect(a),"settings":ar["configuration"],"limits":{
             "max_nodes":budget.max_nodes,"max_inputs":budget.max_inputs,"max_outputs":budget.max_outputs,
             "max_code_bytes":budget.max_code_bytes,"max_stack_bytes":budget.max_stack_bytes,"max_definition_table_bytes":budget.max_definition_table_bytes},
             "budget_retries":attempts,"lowering_ns":{"source":at,"bytecode":bt},"checked_refusal":ae.to_string(),
             "source_decoded_equal":true,"canonical":census});
+        record["collection_layer_summary"] = census["collection_proof_layers"].clone();
+        if let Ok(sha) = std::env::var("TESTED_COMPILER_SHA") {
+            record["tested_compiler"] = json!(sha);
+        }
+        if let Ok(tree) = std::env::var("TESTED_COMPILER_TREE") {
+            record["tested_tree"] = json!(tree);
+        }
         if let Some(path) = std::env::var_os("MECH_TEST_COMPACT_INVENTORY") {
             fs::write(path, serde_json::to_vec_pretty(&record).unwrap()).unwrap();
         }

@@ -9,7 +9,7 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
     FunctionFacts {
-        cycle: None,
+        cycles: Vec::new(),
         frame,
         instructions,
         blocks: vec![BlockFacts {
@@ -353,11 +353,12 @@ fn typed_builder_requires_exact_selected_helper_geometry() {
         (unknown, site, &[None; 7], None),
     ] {
         let mut f = facts(16, 1, &[target]);
-        f.cycle = Some(selected_loop::Cycle {
+        f.cycles = vec![selected_loop::Cycle {
             id: 5,
             header: ir::Block::from_u32(1),
             latch: ir::Block::from_u32(2),
-        });
+            parent: None,
+        }];
         f.blocks[0].calls[0] =
             Call::from_literals(target, source, |i| args.get(i).copied().flatten());
         let r = compose(
@@ -376,4 +377,145 @@ fn typed_builder_requires_exact_selected_helper_geometry() {
             "{target:?} {args:?} {source:x}"
         );
     }
+}
+
+#[test]
+fn composition_uses_builder_context_for_each_physical_helper_call() {
+    use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
+    let make_cursor = |id, header, latch| CollectionProgress {
+        iteration: id,
+        initialize: 0,
+        header,
+        body: header + 1,
+        latch,
+        exit: latch + 1,
+    };
+    let proof = LoopSites::composition(
+        &BTreeMap::from([
+            (2, (make_cursor(2, 1, 3), None, 0)),
+            (5, (make_cursor(5, 4, 6), None, 1)),
+        ]),
+        BTreeMap::from([(8, (0, 2)), (9, (1, 8))]),
+        10,
+    )
+    .unwrap();
+    let cc = CallConv::SystemV;
+    let mut declarations = ModuleDeclarations::default();
+    let internal = ir::Signature::new(cc);
+    let mut copy_signature = ir::Signature::new(cc);
+    copy_signature.params = vec![AbiParam::new(types::I64); 3];
+    copy_signature.returns = vec![AbiParam::new(types::I64)];
+    let copy = declarations
+        .declare_function("memcpy", Linkage::Import, &copy_signature)
+        .unwrap()
+        .0;
+    let mut writable_signature = ir::Signature::new(cc);
+    writable_signature.params = vec![AbiParam::new(types::I64); 7];
+    writable_signature.returns = vec![AbiParam::new(types::I64); 2];
+    let writable = declarations
+        .declare_function(
+            "mech_compact_writable_scalar_backing",
+            Linkage::Import,
+            &writable_signature,
+        )
+        .unwrap()
+        .0;
+    let root = declarations.declare_anonymous_function(&internal).unwrap();
+    let helper = declarations.declare_anonymous_function(&internal).unwrap();
+    let mut entry = facts(32, 7, &[helper, helper, helper]);
+    for (call, site) in entry.blocks[0].calls.iter_mut().zip([8, 8, 9]) {
+        call.source = proof.operation(site).unwrap().bits();
+    }
+    entry.cycles = vec![
+        selected_loop::Cycle {
+            id: 2,
+            header: ir::Block::from_u32(1),
+            latch: ir::Block::from_u32(3),
+            parent: None,
+        },
+        selected_loop::Cycle {
+            id: 5,
+            header: ir::Block::from_u32(4),
+            latch: ir::Block::from_u32(6),
+            parent: None,
+        },
+    ];
+    let mut shared = facts(16, 2, &[copy]);
+    let sizes = BTreeMap::from([(root, 64), (helper, 32)]);
+    let collect = |entry: FunctionFacts, shared: FunctionFacts| {
+        compose(
+            root,
+            &BTreeMap::from([(root, Ok(entry)), (helper, Ok(shared))]),
+            &declarations,
+            &proof.mutations,
+            Some(&proof),
+            &sizes,
+            cc,
+            None,
+        )
+    };
+    let result = collect(entry.clone(), shared.clone()).unwrap();
+    assert_eq!(result.builder_copies, BTreeMap::from([(0, 2), (1, 1)]));
+    assert_eq!(
+        (result.work, result.stack, result.code),
+        (7 + 3 * (2 + 512), 48, 96)
+    );
+
+    for (layout, valid) in [
+        (Some(5), true),
+        (Some(17), false),
+        (Some(4), false),
+        (None, false),
+    ] {
+        let mut mixed = entry.clone();
+        mixed.blocks[0].calls[0] =
+            Call::from_literals(writable, proof.operation(8).unwrap().bits(), |index| {
+                (index == 6).then_some(layout).flatten()
+            });
+        let result = collect(mixed, shared.clone());
+        if valid {
+            assert_eq!(
+                result.unwrap().builder_copies,
+                BTreeMap::from([(0, 2), (1, 1)])
+            );
+        } else {
+            assert!(
+                matches!(
+                    result,
+                    Err(Error::InvalidPlan {
+                        reason: "unsupported native import or missing append provenance",
+                        ..
+                    })
+                ),
+                "layout {layout:?}"
+            );
+        }
+    }
+
+    let mut missing = entry.clone();
+    missing.cycles.pop();
+    assert!(matches!(
+        collect(missing, shared.clone()),
+        Err(Error::InvalidPlan {
+            reason: "selected collection is missing certified loop markers",
+            ..
+        })
+    ));
+    let mut wrong = entry.clone();
+    wrong.cycles[1].parent = Some(2);
+    assert!(matches!(
+        collect(wrong, shared.clone()),
+        Err(Error::InvalidPlan {
+            reason: "selected collection loop differs from its source parent",
+            ..
+        })
+    ));
+    shared.cycles.push(entry.cycles.pop().unwrap());
+    assert!(matches!(
+        collect(entry, shared),
+        Err(Error::InvalidPlan {
+            reason: "checked collection cycles are split across physical functions",
+            ..
+        })
+    ));
 }

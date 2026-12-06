@@ -311,6 +311,9 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
                 "entry_extent",
                 "body",
                 "composition",
+                "collection_only_composition",
+                "enclosing_tail_composition",
+                "ownership",
                 "whole_entry",
                 "selected_code",
             ] {
@@ -381,7 +384,7 @@ pub(in crate::native_artifact::program) fn inspect(plan: &Plan) -> Value {
         "reachable_value_layouts":value_layouts,"reachable_values":values.len(),"total_operations":total_operations,"reachable_operations":operation_counts,"layout_and_action_counts":layout_counts,"unsupported_action_families":families,
         "total_loops":plan.iterations().len(),"reachable_loops":loops.len(),"loops":loops,"nested_loops":nested,"loop_bound_families":loop_gaps,"collection_proof_layers":collection_layers,"collection_builders":collection_builders,
         "ownership":{"public_inputs":ports,"buffer_transition_sites":buffer_transitions,"unsupported_transition_families":unsupported_transitions,
-            "whole_program_lineage":"not assessed","dependency":"checked layouts, one certified loop and consistent destination ownership are required for whole-program lineage"},
+            "whole_program_lineage":"not assessed","dependency":"checked layouts, certified control flow and consistent ownership are required for whole-program lineage"},
         "work_resources":{"status":"not assessed","dependency":"source extent and accumulator lineage must be certified before collecting selected code"},
         "generated_helpers":{"status":"not assessed","dependency":"checked source admission refused before physical selection"}})
 }

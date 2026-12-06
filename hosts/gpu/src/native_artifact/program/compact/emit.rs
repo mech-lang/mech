@@ -426,9 +426,12 @@ fn define_entry<M: ResourceModule>(
     eprintln!("compact-stage: flow proof");
     let mut output_definition = None;
     let diagnostic_flow;
+    let mut collection_forest = None;
     let flow = if let Some(definition) = checked {
-        output_definition = Some(&mut definition.root);
-        &definition.flow
+        let (root, flow, forest) = definition.emission();
+        output_definition = Some(root);
+        collection_forest = forest;
+        flow
     } else {
         diagnostic_flow = if let Some(worker) = worker {
             worker.flow(plan)?
@@ -475,6 +478,9 @@ fn define_entry<M: ResourceModule>(
         .collect::<Vec<_>>();
     let word_kernels = &shared.kernels;
     let owner_flow = OwnerFlow::derive(plan, &layout, &flow, &actions)?;
+    if let Some(forest) = collection_forest {
+        forest.validate_owners(&owner_flow)?;
+    }
     let reuse_pointwise_sources = worker.is_none()
         && !observe
         && compiler_inputs
