@@ -856,7 +856,7 @@ impl Phase {
             shadow.stage(
                 module, b, |b, word| words.read(b, word), storage, &self.arrays,
                 shadow_replay.unwrap(), fallback, error,
-                self.projection_seed.as_ref(), self.stencil_seeds,
+                self.projection_seed.as_ref(), self.stencil_seeds, None,
             )
         }).transpose()?;
         if staged.is_some() {

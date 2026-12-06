@@ -1,0 +1,40 @@
+{
+  "previous": {
+    "object_sha256": "8e3c8d52c70d8fe152ce4bc906faf29174385c8020af4934f45321477fbdd941",
+    "worker_sha256": "7f9bae58772c97d3de9f0c4e897de1e7f5b3b1598ef3015925e5243223d239d6",
+    "runtime_flags": [
+      "--cfg",
+      "feature=\"compact-native-paired-outputs\"",
+      "--cfg",
+      "feature=\"compact-native-inline-pair\"",
+      "--cfg",
+      "feature=\"compact-native-inline-single\""
+    ],
+    "logical_payload_requests": 1,
+    "logical_payload_bytes": 240,
+    "logical_copy_bytes": 0,
+    "logical_zero_bytes": 0,
+    "peak_live_payload_bytes": 240,
+    "system_allocations": 1,
+    "system_allocated_bytes": 240
+  },
+  "current": {
+    "object_sha256": "91aec38e893c4324be9ce562ed00e4486b5cf869c7d2b2d44ed955be3fd2830a",
+    "worker_sha256": "e256ebba5e58ebeaf3280270f4cf9b57e2f6bee0a0c276572fa113c35fff6eb9",
+    "runtime_flags": [
+      "--cfg",
+      "feature=\"compact-native-paired-outputs\"",
+      "--cfg",
+      "feature=\"compact-native-inline-pair\"",
+      "--cfg",
+      "feature=\"compact-native-inline-single\""
+    ],
+    "logical_payload_requests": 1,
+    "logical_payload_bytes": 240,
+    "logical_copy_bytes": 0,
+    "logical_zero_bytes": 0,
+    "peak_live_payload_bytes": 240,
+    "system_allocations": 0,
+    "system_allocated_bytes": 0
+  }
+}

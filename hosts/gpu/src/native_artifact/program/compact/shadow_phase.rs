@@ -403,6 +403,7 @@ impl ShadowPhase {
         error: Block,
         seed: Option<&ProjectionSeed>,
         stencil: Option<numeric_compact::StencilSeeds>,
+        inline: Option<[Value; 2]>,
     ) -> Result<Staged, NativeCompileError> {
         let complete = seed.and_then(|seed| seed.complete).map(|(counter, limit, columns)| {
             let counter = read(b, counter);
@@ -539,13 +540,30 @@ impl ShadowPhase {
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
             storage.source(bank.origin);
-            let new = storage.allocate(b, len, &element, false, denied)?;
+            let checked = inline.filter(|_| stack_except == Some(bank.array)
+                && bank.elements != 0
+                && bank.elements <= crate::native_artifact::compact_runtime::INLINE_F64_CELLS as u64);
+            let (data, owner) = if let Some(packet) = checked {
+                let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+                let [data, _, _, _, _, owner] = super::super::arrays::allocate_checked_f64_output(
+                    module, b, "mech_compact_allocate_checked_inline_f64_output",
+                    storage.heap, len, rows, columns, packet, denied,
+                )?;
+                // Staging holds a registration only. Publication will
+                // install the sole reference after the phase succeeds.
+                let private = b.ins().iconst(types::I64, 0);
+                b.ins().store(MemFlags::new(), private, owner, 0);
+                (data, owner)
+            } else {
+                let new = storage.allocate(b, len, &element, false, denied)?;
+                (new[0], new[5])
+            };
             let success = b.current_block().expect("allocated bank");
             b.switch_to_block(denied);
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
-            staged.initialize(b, storage, bank, base, old, [new[0], len, new[5]], seed, complete);
-            staged.owners.push(new[5]);
+            staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
+            staged.owners.push(owner);
         }
         Ok(staged)
     }

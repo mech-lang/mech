@@ -8,7 +8,7 @@ use super::{
 use crate::native_artifact::program::compact::{
     constants::Initial,
     flow::Flow,
-    layout::{ARRAY_WORDS, Layout},
+    layout::{ARRAY_WORDS, Layout, LayoutKind},
     recipes::Recipe,
 };
 use cranelift_codegen::ir::{AbiParam, Signature, Value, condcodes::IntCC};
@@ -25,6 +25,7 @@ pub(in crate::native_artifact::program::compact) struct ShadowEntry<'a> {
     phase: &'a Phase,
     bindings: BTreeMap<usize, Source>,
     input_owners: Vec<usize>,
+    inline_fields: Option<u64>,
     input_words: usize,
     terminal: ShadowReturn,
 }
@@ -140,10 +141,32 @@ impl<'a> ShadowEntry<'a> {
                     .map(move |&lane| input_offsets[&(layout.slot(value) + lane)])
             })
             .collect();
+        // Every live loan must have a data and length pair in the raw
+        // input packet. Other layouts retain the general staged allocator.
+        let inline_fields = if cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && phase.compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+        {
+            flow.inputs.iter().try_fold(0u64, |fields, &value| {
+                match &layout.ty(value).kind {
+                    LayoutKind::Scalar { .. } => Some(fields),
+                    LayoutKind::Array { element }
+                        if matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. }) =>
+                    {
+                        let at = *input_offsets.get(&layout.slot(value))?;
+                        let mask = 1u64.checked_shl(u32::try_from(at).ok()?)?;
+                        Some(fields | mask)
+                    }
+                    _ => None,
+                }
+            }).filter(|&fields| fields != 0)
+        } else {
+            None
+        };
         Some(Self {
             phase,
             bindings,
             input_owners,
+            inline_fields,
             input_words: input_offsets.values().copied().max()?.checked_add(1)?,
             terminal,
         })
@@ -291,6 +314,8 @@ impl<'a> ShadowEntry<'a> {
                 require(&mut b, good, fallback);
                 shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
             } else {
+                let inline = self.inline_fields.filter(|_| module.isa().name() == "aarch64")
+                    .map(|fields| [input, b.ins().iconst(types::I64, fields as i64)]);
                 shadow.stage(
                     module,
                     &mut b,
@@ -302,6 +327,7 @@ impl<'a> ShadowEntry<'a> {
                     error,
                     phase.projection_seed.as_ref(),
                     phase.stencil_seeds,
+                    inline,
                 )?
             };
             let (input_words, output_words) = phase.packet_words();
