@@ -46,6 +46,7 @@ pub(super) struct Compiled {
     pub heap_independent: bool,
     pub summary: serde_json::Value,
     pub code: Vec<u8>,
+    pub inline_body: Option<Box<ir::Function>>,
     pub composed: Option<Composed>,
     pub packed_input: Option<Vec<usize>>,
     pub entry_spans: Vec<cfg_cleanup::admitted_spans::Admission>,
@@ -384,6 +385,11 @@ impl Details {
                     })
                 })
             });
+        // The ordinary terminal call may join a small, closed vector
+        // phase to its staged owner. Keep the exact legalized body so it
+        // can share SSA with the binding and publication code.
+        let inline_body = self.stencil_seeds.is_some_and(|plan| plan.borrowed_vector)
+            && compiled.code_info().total_size <= 1536;
         Ok(Compiled {
             function: self.function,
             complete_columns: self.complete_columns,
@@ -391,6 +397,7 @@ impl Details {
             heap_independent,
             summary,
             code: compiled.buffer.data().to_vec(),
+            inline_body: inline_body.then(|| Box::new(context.func.clone())),
             composed: self.composed,
             packed_input: self.packed_input,
             entry_spans: self.entry_spans,

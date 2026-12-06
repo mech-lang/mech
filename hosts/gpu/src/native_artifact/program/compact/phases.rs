@@ -309,6 +309,7 @@ pub(super) struct Phase {
     private: Option<PrivatePhase>,
     projection_seed: Option<shadow_phase::ProjectionSeed>,
     stencil_seeds: Option<numeric_compact::StencilSeeds>,
+    inline_body: Option<Box<cranelift_codegen::ir::Function>>,
     heap_independent: bool,
     relative_error_origins: bool,
     histogram: Option<function::Histogram>,
@@ -2281,7 +2282,8 @@ pub(super) fn define<M: Module>(
             1 + usize::from(seed.validates_residual)
         }) + 2 * usize::from(stencil_seeds.is_some());
         let heap_independent = general.as_ref().is_some_and(|body| body.heap_independent);
-        let seeded = general.and_then(|body| body.seeded);
+        let (seeded, inline_body) = general.map(|body| (body.seeded, body.inline_body))
+            .unwrap_or_default();
         let (inputs, input_words) = if let Some(words) = packed_input {
             // Only the selected vector body can read this layout. Geometry
             // refusal still branches to the source continuation before the call.
@@ -2414,6 +2416,7 @@ pub(super) fn define<M: Module>(
             private,
             projection_seed,
             stencil_seeds,
+            inline_body,
             heap_independent,
             relative_error_origins,
             histogram,

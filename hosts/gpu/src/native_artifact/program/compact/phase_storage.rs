@@ -5,8 +5,93 @@ use crate::native_artifact::{
     NativeCompileError,
     compiler::{backend, offset},
 };
-use cranelift_codegen::ir::{InstBuilder, StackSlot, StackSlotData, StackSlotKind, Value, types};
+use cranelift_codegen::{
+    Context,
+    ir::{InstBuilder, InstructionData, MemFlags, Opcode, StackSlot, StackSlotData, StackSlotKind, Value, types},
+    isa::TargetIsa,
+};
 use cranelift_frontend::FunctionBuilder;
+
+/// Replace an inlined phase's private packet reads with their incoming SSA words.
+/// Every word has one dominating store and the packet address never escapes.
+pub(super) fn forward_inlined_input(
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+    slot: StackSlot,
+    address: Value,
+) -> Result<usize, NativeCompileError> {
+    context.compute_flowgraph_and_cleanup(isa).map_err(backend)?;
+    let function = &mut context.func;
+    let dfg = &function.dfg;
+    let Some(address_inst) = dfg.value_def(address).inst() else { return Ok(0) };
+    if dfg.values_labels.is_some() || !function.debug_tags.is_empty()
+        || !matches!(dfg.insts[address_inst],
+            InstructionData::StackLoad { opcode: Opcode::StackAddr, stack_slot, offset }
+                if stack_slot == slot && i32::from(offset) == 0)
+    {
+        return Ok(0);
+    }
+    let size = function.sized_stack_slots[slot].size;
+    let word_slot = |offset: i32, word| {
+        offset % 8 == 0 && u32::try_from(offset).is_ok_and(|offset| offset + 8 <= size)
+            && dfg.value_type(word) == types::I64
+    };
+    let mut stores = std::collections::BTreeMap::new();
+    let mut loads = Vec::new();
+    for block in function.layout.blocks() {
+        for inst in function.layout.block_insts(block) {
+            match dfg.insts[inst] {
+                InstructionData::StackStore { stack_slot, offset, arg, .. } if stack_slot == slot => {
+                    let at = i32::from(offset);
+                    if !word_slot(at, arg) || dfg.resolve_aliases(arg) == address
+                        || stores.insert(at, (inst, arg)).is_some()
+                    {
+                        return Ok(0);
+                    }
+                }
+                InstructionData::StackLoad { stack_slot, .. } if stack_slot == slot => {
+                    if inst != address_inst {
+                        return Ok(0);
+                    }
+                }
+                InstructionData::Load { opcode: Opcode::Load, arg, flags, offset }
+                    if dfg.resolve_aliases(arg) == address =>
+                {
+                    let at = i32::from(offset);
+                    let word = dfg.first_result(inst);
+                    if flags != MemFlags::new() || !word_slot(at, word) {
+                        return Ok(0);
+                    }
+                    loads.push((inst, word, at));
+                }
+                _ if dfg.inst_values(inst).any(|value| dfg.resolve_aliases(value) == address) => {
+                    return Ok(0);
+                }
+                _ => {}
+            }
+        }
+    }
+    let Some(replacements) = loads.iter().map(|&(load, word, at)| {
+        let &(store, incoming) = stores.get(&at)?;
+        context.domtree.dominates(store, load, &function.layout)
+            .then_some((load, word, incoming))
+    }).collect::<Option<Vec<_>>>() else {
+        return Ok(0);
+    };
+    for (load, word, incoming) in replacements {
+        function.dfg.clear_results(load);
+        function.dfg.change_to_alias(word, incoming);
+        function.layout.remove_inst(load);
+    }
+    for (store, _) in stores.into_values() {
+        function.layout.remove_inst(store);
+    }
+    function.layout.remove_inst(address_inst);
+    function.sized_stack_slots[slot].size = 0;
+    function.dfg.resolve_all_aliases();
+    context.verify(isa).map_err(backend)?;
+    Ok(loads.len())
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Geometry {

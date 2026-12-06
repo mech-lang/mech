@@ -231,6 +231,7 @@ impl<'a> ShadowEntry<'a> {
             .map_err(backend)?;
         let mut context = module.make_context();
         context.func.signature = signature.clone();
+        let input_packet;
         {
             let mut builder = FunctionBuilderContext::new();
             let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
@@ -345,10 +346,11 @@ impl<'a> ShadowEntry<'a> {
                 b.ins().stack_store(value, packet, offset(at)?);
             }
             stage.write_suffix(&mut b, packet, phase.inputs.len())?;
-            let packet = b.ins().stack_addr(types::I64, packet, 0);
+            let address = b.ins().stack_addr(types::I64, packet, 0);
+            input_packet = (packet, address);
             let phase_output = packets.output_address(&mut b, input_words, output_words)?;
             let function = module.declare_func_in_func(phase.function, b.func);
-            let call = b.ins().call(function, &[heap, packet, phase_output]);
+            let call = b.ins().call(function, &[heap, address, phase_output]);
             let [status, at] = b.inst_results(call) else {
                 unreachable!("phase return ABI")
             };
@@ -391,17 +393,45 @@ impl<'a> ShadowEntry<'a> {
             b.seal_all_blocks();
             b.finalize();
         }
+        let inlined = if let Some(body) = phase.inline_body.as_deref().filter(|_| !direct) {
+            let bodies = BTreeMap::from([(phase.function, body)]);
+            context.inline(super::super::inlining::OnceCalled(&bodies)).map_err(backend)?
+        } else {
+            false
+        };
+        let forwarded = if inlined {
+            phase_storage::forward_inlined_input(&mut context, module.isa(), input_packet.0, input_packet.1)?
+        } else {
+            0
+        };
+        let threaded = if forwarded != 0 {
+            use crate::native_artifact::codegen::options::{CompilationControls, OptimizationOptions};
+            let controls = CompilationControls::with_inputs(
+                OptimizationOptions::default(), &phase.compiler_inputs,
+            );
+            crate::native_artifact::program::codegen::cfg_cleanup::thread_loop_edges(
+                &controls, &mut context, module.isa(),
+            )?.threaded_edges
+        } else {
+            0
+        };
         module
             .define_function(entry, &mut context)
             .map_err(backend)?;
         let compiled = context
             .compiled_code()
             .ok_or_else(|| backend("shadow entry lacks machine code"))?;
-        Ok(serde_json::json!({
+        let mut report = serde_json::json!({
             "header": phase.header, "terminal": terminal, "symbol": symbol,
             "code_bytes": compiled.code_info().total_size,
             "stack_bytes": compiled_stack_bytes(&compiled.buffer)?,
-        }))
+        });
+        if inlined {
+            report["inlined_private_phase"] = true.into();
+            report["forwarded_phase_input_words"] = forwarded.into();
+            report["threaded_inlined_phase_edges"] = threaded.into();
+        }
+        Ok(report)
     }
 }
 

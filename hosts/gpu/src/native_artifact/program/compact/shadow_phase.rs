@@ -325,22 +325,10 @@ impl ShadowPhase {
     ) {
         for bank in self.banks.iter().filter(|bank| bank.local_offset.is_none()) {
             let base = arrays[bank.array].0;
-            let [ptr, len, cap, rows, cols] = [0, 1, 2, 3, 4].map(|n| read(b, base + n));
-            let enough = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, len, cap);
-            let nonnull = b.ins().icmp_imm(IntCC::NotEqual, ptr, 0);
-            let bytes = b.ins().iconst(types::I64, (bank.elements * 8) as i64);
-            let (_, overflow) = b.ins().uadd_overflow(ptr, bytes);
-            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-            let mut valid = b.ins().band(enough, nonnull);
-            valid = b.ins().band(valid, fits);
-            for (value, expected) in [
-                (len, bank.elements),
-                (rows, bank.shape[0]),
-                (cols, bank.shape[1]),
-            ] {
-                let equal = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
-                valid = b.ins().band(valid, equal);
-            }
+            let view = [0, 1, 2, 3, 4].map(|n| read(b, base + n));
+            let valid = crate::native_artifact::program::codegen::numeric_view_admission::exact_f64_view(
+                b, view, [bank.elements, bank.shape[0], bank.shape[1]], false,
+            );
             require(b, valid, fallback);
         }
     }

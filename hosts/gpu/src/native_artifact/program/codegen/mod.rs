@@ -70,6 +70,8 @@ pub(in crate::native_artifact) mod numeric_tree;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod numeric_words;
 #[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) mod numeric_view_admission;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod ordinary_helpers;
 #[cfg(feature = "canonical-native-program")]
 mod private_liveness;

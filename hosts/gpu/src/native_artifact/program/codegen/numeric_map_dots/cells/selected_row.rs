@@ -1,7 +1,7 @@
 //! Exact column spans of a source-proved, runtime-selected row.
 use super::*;
 use crate::native_artifact::program::{
-    codegen::numeric_map::fixed_geometry,
+    codegen::{numeric_map::fixed_geometry, numeric_view_admission::{shape_difference, span_fits}},
     prepare::numeric_phase::masks::{Axis, Comparison, Mask},
 };
 use NativeScalarOp::{U64Add, U64Eq, U64Ge, U64Gt, U64Le, U64Lt, U64Ne, U64Sub};
@@ -122,26 +122,6 @@ fn compares(op: NativeScalarOp, left: u64, right: u64) -> Option<bool> {
         U64Ge => left >= right,
         _ => return None,
     })
-}
-
-// Exact spans have a non-null base and a non-wrapping end. A single
-// unsigned interval rejects zero and every base that would overflow.
-fn span_fits(b: &mut FunctionBuilder<'_>, base: Value, bytes: u64) -> Value {
-    let before = b.ins().iadd_imm(base, -1);
-    b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, before, (u64::MAX - bytes - 1) as i64)
-}
-
-fn exact_words(
-    b: &mut FunctionBuilder<'_>,
-    values: [Value; 3],
-    expected: [u64; 3],
-) -> Value {
-    let [first, second, third] = core::array::from_fn(|i| {
-        b.ins().bxor_imm(values[i], expected[i] as i64)
-    });
-    let differences = b.ins().bor(first, second);
-    let any = b.ins().bor(differences, third);
-    b.ins().icmp_imm(IntCC::Equal, any, 0)
 }
 
 impl Recipe {
@@ -301,7 +281,8 @@ impl Recipe {
             IntCC::UnsignedLessThanOrEqual, in_interval, (maximum - minimum) as i64,
         );
         let output_bytes = self.rows * self.columns * 8;
-        let exact = exact_words(b, [first, count, bytes], [1, self.columns, output_bytes]);
+        let mismatched = shape_difference(b, [first, count, bytes], [1, self.columns, output_bytes]);
+        let exact = b.ins().icmp_imm(IntCC::Equal, mismatched, 0);
         let geometry = b.ins().band(row_valid, exact);
         let span_valid = span_fits(b, output, output_bytes);
         let admitted = b.ins().band(geometry, span_valid);
@@ -313,7 +294,8 @@ impl Recipe {
             in views.iter().zip(&self.geometry).enumerate()
         {
             let input_bytes = expected[0] * 8;
-            let admitted = exact_words(b, [cells, rows, columns], *expected);
+            let mismatched = shape_difference(b, [cells, rows, columns], *expected);
+            let admitted = b.ins().icmp_imm(IntCC::Equal, mismatched, 0);
             let fits = span_fits(b, pointer, input_bytes);
             let distance = b.ins().isub(pointer, output);
             // For two admitted spans, the wrapping distance must leave the
