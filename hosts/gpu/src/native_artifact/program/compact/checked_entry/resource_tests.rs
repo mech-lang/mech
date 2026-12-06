@@ -182,7 +182,16 @@ fn selected_clif_cycle_indirect_call_and_backend_libcall_fail_closed() {
 #[test]
 fn only_admitted_copy_and_seed_sites_authorize_the_corresponding_imports() {
     use super::super::provenance::{HEADER, LATCH, PREFIX, SEED, SPAN};
-    let proof = LoopSites::new(5, 1, 6, 0, BTreeSet::from([3]), BTreeSet::from([2, 3]), 8).unwrap();
+    let proof = LoopSites::new(
+        5,
+        1,
+        6,
+        Some(0),
+        BTreeSet::from([3]),
+        BTreeSet::from([2, 3]),
+        8,
+    )
+    .unwrap();
     let cc = CallConv::SystemV;
     let mut d = ModuleDeclarations::default();
     let signature = |n| {

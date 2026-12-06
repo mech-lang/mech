@@ -76,7 +76,7 @@ A read-only probe captured the candidate at that same fixed-limit refusal. The c
 | Work and resources | Fixed six-word policy for the certified byte loop | Composing bounds for the encoder depends on source progress and accumulator extents. |
 | Generated helpers and call edges | One selected loop, acyclic calls, typed prefix and span copies | The fixed-limit refusal occurred before function selection. Retained helper bodies, copies and frame depths remain unassessed. |
 
-The first remaining compiler task is to fit current-visit validation within the 64 MiB budget. A subsequent census of the validated plan can establish which layout and loop families survive canonical rewrites. Selected helper bodies and frames require successful checked emission.
+The 64 MiB limit records the caller’s permission for this particular run. The borrowed-destination follow-up gives the canonical inspection a larger explicit allowance and records the validated loop and layout obligations. Selected helper bodies and frames require successful checked emission.
 
 The unsupported candidate values comprised 2,529 tuples with unsupported members, 2,090 U32 matrices, 709 U64 matrices, 328 records with unsupported fields, 121 U16 matrices, 81 ID values, 40 enum values, and 6 matrices of records. The per-family representatives include a source origin in the inventory.
 

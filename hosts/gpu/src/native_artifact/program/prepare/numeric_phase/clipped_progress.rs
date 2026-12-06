@@ -249,6 +249,22 @@ impl ClippedProgress {
         aggregates: &NativeScalarAggregates,
         iteration: u32,
     ) -> Result<Self, Refusal> {
+        let proof = Self::derive_roles(facts, frames, aggregates, iteration)?;
+        if facts.plan().inputs().len() != 1 || proof.input_port != 0 {
+            return Err((
+                proof.header,
+                "bounded iteration requires a single public input",
+            ));
+        }
+        Ok(proof)
+    }
+
+    pub(in crate::native_artifact) fn derive_roles(
+        facts: &NativeProgramFacts<'_>,
+        frames: &NativeBufferFrames,
+        aggregates: &NativeScalarAggregates,
+        iteration: u32,
+    ) -> Result<Self, Refusal> {
         let plan = facts.plan();
         let NativeControlLoop::Tail(tail) = &plan.iterations()[iteration as usize] else {
             return Err((
@@ -297,13 +313,6 @@ impl ClippedProgress {
                 loop_: l,
             },
         };
-        let input = Atom::Scalar(
-            plan.inputs()
-                .first()
-                .ok_or((header, "missing public input for bounded iteration"))?
-                .value()
-                .get(),
-        );
         let mut witness = None;
         let mut spans = BTreeSet::new();
         for &site in &l.sites {
@@ -322,9 +331,14 @@ impl ClippedProgress {
             let word = |v: &mech_engine::native_artifact::NativeMatchValue| {
                 t.word(Atom::Scalar(v.get()), None)
             };
-            if word(source).and_then(|a| t.invariant(a)) != Some(input) {
-                return Err((site, "payload source must be the invariant public input"));
-            }
+            let input = word(source)
+                .and_then(|a| t.invariant(a))
+                .ok_or((site, "payload source must be the invariant public input"))?;
+            let input_port = plan.inputs().iter().position(|p| {
+                input == Atom::Scalar(p.value().get())
+                    && matches!(p.ty().definition().body(), mech_core::SchemaBody::Matrix { element, dimensions }
+                        if **element == mech_core::SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W8) && dimensions.len() == 2)
+            }).ok_or((site, "payload source must be the invariant public input"))?;
             let cursor = word(at).ok_or((site, "missing bounded cursor"))?;
             let f = t
                 .field(cursor)
@@ -369,14 +383,14 @@ impl ClippedProgress {
                 "bounded equality must separate normal exit from backedge",
             ))?;
             if witness
-                .replace((f, k, guard))
-                .is_some_and(|prev| prev != (f, k, guard))
+                .replace((f, k, guard, input_port))
+                .is_some_and(|prev| prev != (f, k, guard, input_port))
             {
                 return Err((site, "inconsistent clipped traversal certificates"));
             }
             spans.insert(site as u32);
         }
-        let (cursor_field, chunk, guard) = witness.ok_or((
+        let (cursor_field, chunk, guard, input_port) = witness.ok_or((
             header,
             "bounded iteration requires a certified payload span",
         ))?;
@@ -388,7 +402,7 @@ impl ClippedProgress {
             cursor_field,
             guard,
             chunk,
-            input_port: 0,
+            input_port,
             spans,
         })
     }

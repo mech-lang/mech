@@ -811,6 +811,10 @@ fn define_entry<M: ResourceModule>(
                 &owner_flow,
                 initial,
                 &buffer_results,
+                shared
+                    .bounded
+                    .as_ref()
+                    .is_some_and(|sites| sites.borrows_destination()),
             )
         })
         .flatten();

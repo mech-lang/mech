@@ -12,8 +12,12 @@ fn incompatible_module_header_or_binding_never_creates_a_handle() {
     for bytes in [
         encoding(&[], [2, 0, 0, 0, 0, 0, 0], 0),
         crate::native_artifact::program::compact_invocation::iteration_tests::v2(),
+        crate::native_artifact::program::compact_invocation::iteration_tests::v3(),
     ] {
-        let digest = contract::digest(&bytes);
+        let digest = contract::digest(
+            &bytes,
+            CompactContract::parse(&bytes).unwrap().format_version(),
+        );
         let mut record = NativeCompactModule {
             magic: *MODULE_MAGIC,
             version: 1,

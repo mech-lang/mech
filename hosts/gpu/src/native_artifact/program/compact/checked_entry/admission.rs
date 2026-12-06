@@ -128,12 +128,11 @@ pub(super) fn derive(plan: &Plan) -> Result<(Admission, Flow), NativeCompileErro
         match block.terminator() {
             Term::Scalar(_) => {}
             Term::TailHeader { iteration, .. } => {
-                if result.inputs.len() != 1
-                    || !result.inputs[0].admits_byte_row()
+                if !result.inputs.iter().any(|port| port.admits_byte_row())
                     || !result.output.admits_byte_row()
                 {
                     return Err(refuse(
-                        "bounded iteration requires one public byte input and one byte result",
+                        "bounded iteration requires public byte input and a byte result",
                     ));
                 }
                 if result.tail.replace(iteration).is_some() {

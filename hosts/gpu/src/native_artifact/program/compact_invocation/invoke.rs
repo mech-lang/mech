@@ -38,7 +38,11 @@ impl LinkedCompactProgram {
             }
         }
         let work = if let Some(bound) = c.iteration_work() {
-            bound.required(c.fixed_work(), longest)
+            let length = inputs[bound.payload_port].payload[1];
+            let prefix = bound
+                .prefix_port
+                .map_or(0, |index| inputs[index].payload[1]);
+            bound.required(c.fixed_work(), length, prefix)
         } else {
             let sites = c.append_site_count();
             let extent = longest.checked_add(sites).ok_or(Error::ResourceOverflow)?;

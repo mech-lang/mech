@@ -883,6 +883,8 @@ impl Arrays {
                 view
             }
             P::SequenceReserve => {
+                // The enclosing certified mutation tags writable copies with the old prefix extent.
+                // Capacity changes here; initialized length is carried through both successors.
                 unsigned(element)?;
                 row(b, &view, error);
                 let additional = words.read(b, layout.slot(operands[1].get()));

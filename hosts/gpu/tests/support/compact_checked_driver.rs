@@ -3,7 +3,7 @@ use mech_gpu::native_artifact::{
     CompactInput as I, CompactInvocationError as Error, CompactInvocationLimits as Limits,
     CompactInvocationReport, CompactOutput as O, LinkedCompactProgram as Program,
     NativeCompactModule, NativeScalarValue as S, NativeWorkMeter as Meter,
-    compact_runtime::{ALLOCATION, Heap, OwnerStorage},
+    compact_runtime::ALLOCATION,
 };
 mod compact_backing_probe;
 use compact_backing_probe::measured;
@@ -229,11 +229,7 @@ fn owned() {
     let append = linked!(mech_compact_append_v1);
     let serial = linked!(mech_compact_serial_v1);
     let budget = ManagedMemoryBudget::new(64 * 1024);
-    let infrastructure = {
-        let mut storage = OwnerStorage::default();
-        let _heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
-        budget.used_bytes()
-    };
+    let infrastructure = compact_backing_probe::infrastructure(&budget);
     assert_eq!(budget.used_bytes(), 0);
     let mut w = Meter::new(10_000_000).unwrap();
     let data = [10, 20, 30, 40];
