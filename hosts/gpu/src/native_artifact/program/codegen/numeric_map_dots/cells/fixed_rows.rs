@@ -2,6 +2,7 @@
 use super::*;
 use crate::native_artifact::program::codegen::numeric_phase_reductions::AdmittedView;
 use cranelift_codegen::ir::BlockArg;
+use std::collections::BTreeSet;
 
 // Limit expanded source nodes, stores and result checking across all rows
 // emitted once per map. The outer loop still traverses the selected height.
@@ -161,21 +162,49 @@ impl<'a> Window<'a> {
         b.ins().jump(rows, &initial);
         b.switch_to_block(rows);
 
-        // The fixed-window proof permits aliasing the destination at only
-        // the current cell. All reads of a pair occur before its store.
+        // The destination can alias only a same-cell input. In a proved
+        // finite row, both packs can read before either pack is stored.
+        let paired = cfg!(target_arch = "aarch64") && masks.is_none()
+            && self.reads.iter().filter_map(|read| {
+                let [offset, step] = read.column;
+                (step == 8 && offset % 16 == 0 && offset <= 1008)
+                    .then_some((read.matrix, read.row))
+            }).collect::<BTreeSet<_>>().len() >= 2;
         let mut loaded = BTreeMap::new();
+        let mut pending = None;
         for at in (0..self.count[0]).step_by(2) {
             let vector = at + 1 < self.count[0];
+            // Balance the longer pack lifetimes against the load and store
+            // savings from grouping at least two independent input streams.
+            let together = paired && at % 4 == 0 && at + 3 < self.count[0];
             let value = evaluate(b, context.captures, self.path, vector, |b, index| {
                 let read = &self.reads[index];
                 let [first, step] = read.column;
                 let offset = first + step * at as i32;
                 let packed = vector && step == 8;
                 let base = bases[index];
-                let value = *loaded.entry((base, offset, packed)).or_insert_with(|| {
-                    let kind = if packed { types::F64X2 } else { types::F64 };
-                    b.ins().load(kind, MemFlags::new(), base, offset)
-                });
+                let key = (base, offset, packed);
+                let value = if let Some(&cached) = loaded.get(&key) {
+                    cached
+                } else {
+                    let flags = MemFlags::new();
+                    // Use the immediate pair displacement without introducing
+                    // a separate address calculation for a shifted stream.
+                    let next = (together && packed && offset % 16 == 0 && offset <= 1008)
+                        .then(|| (base, offset + 16, packed));
+                    let value = if let Some(next) = next.filter(|key| !loaded.contains_key(key)) {
+                        let (first, second) = b.ins().load_f64x2_pair(
+                            types::F64X2, flags, base, offset,
+                        );
+                        loaded.insert(next, second);
+                        first
+                    } else {
+                        let kind = if packed { types::F64X2 } else { types::F64 };
+                        b.ins().load(kind, flags, base, offset)
+                    };
+                    loaded.insert(key, value);
+                    value
+                };
                 if vector && !packed {
                     b.ins().splat(types::F64X2, value)
                 } else {
@@ -185,8 +214,14 @@ impl<'a> Window<'a> {
             if let Some(masks) = masks {
                 masks.push(b, value, vector);
             }
-            b.ins()
-                .store(MemFlags::new(), value, output, (at * 8) as i32);
+            let offset = (at * 8) as i32;
+            if let Some(first) = pending.take() {
+                b.ins().store_f64x2_pair(MemFlags::new(), first, value, output, offset - 16);
+            } else if together {
+                pending = Some(value);
+            } else {
+                b.ins().store(MemFlags::new(), value, output, offset);
+            }
         }
 
         let remaining = b.ins().iadd_imm(remaining, -1);

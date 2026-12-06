@@ -1,0 +1,158 @@
+{
+  "focused": {
+    "optimization-whole": {
+      "adi": {
+        "previous_ratio": 1.4006359644379067,
+        "new_ratio": 1.3956823638841418,
+        "speedup_percent": 0.35492320329815197,
+        "speedup_interval95": [
+          0.9891424365108574,
+          1.0202563237244637
+        ]
+      },
+      "jacobi-2d": {
+        "previous_ratio": 1.2049180327868851,
+        "new_ratio": 1.2540327868852459,
+        "speedup_percent": -3.9165446559297323,
+        "speedup_interval95": [
+          0.9000734753857458,
+          0.9911466666666667
+        ]
+      },
+      "fdtd-2d": {
+        "previous_ratio": 1.177966101694915,
+        "new_ratio": 1.1214237288135593,
+        "speedup_percent": 5.042016806722671,
+        "speedup_interval95": [
+          1.00484690861804,
+          1.1035151515151513
+        ]
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8987576791808872,
+        "new_ratio": 0.8987303754266209,
+        "speedup_percent": 0.0030380362133985983,
+        "speedup_interval95": [
+          0.9660238195997825,
+          1.0286141761735552
+        ]
+      }
+    },
+    "optimization-entry": {
+      "adi": {
+        "previous_ratio": 1.4240935596278992,
+        "new_ratio": 1.4188617012999702,
+        "speedup_percent": 0.36873631328095957,
+        "speedup_interval95": [
+          0.9820518749451828,
+          1.0207608285041434
+        ]
+      },
+      "fdtd-2d": {
+        "previous_ratio": 1.184715750408669,
+        "new_ratio": 1.1453730936674569,
+        "speedup_percent": 3.434920634920613,
+        "speedup_interval95": [
+          0.9897753015367661,
+          1.0702471297917886
+        ]
+      },
+      "jacobi-2d": {
+        "previous_ratio": 1.1483443154099044,
+        "new_ratio": 1.0796427722820914,
+        "speedup_percent": 6.3633587786259715,
+        "speedup_interval95": [
+          1.0122043795620437,
+          1.0797137216189536
+        ]
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8794935078689494,
+        "new_ratio": 0.887749132229127,
+        "speedup_percent": -0.9299501470024341,
+        "speedup_interval95": [
+          0.9465954198473281,
+          1.0465309248739387
+        ]
+      }
+    }
+  },
+  "confirmation": {
+    "optimization-whole": {
+      "adi": {
+        "previous_ratio": 1.3902077654749654,
+        "new_ratio": 1.404797719895495,
+        "speedup_percent": -1.0385804457039627,
+        "speedup_interval95": [
+          0.9700997472431966,
+          1.0126010908406995
+        ]
+      },
+      "jacobi-2d": {
+        "previous_ratio": 1.2006101694915252,
+        "new_ratio": 1.2767457627118641,
+        "speedup_percent": -5.96325403568394,
+        "speedup_interval95": [
+          0.9063055526508418,
+          0.9746147877175478
+        ]
+      },
+      "fdtd-2d": {
+        "previous_ratio": 1.1393454545454547,
+        "new_ratio": 1.1545454545454545,
+        "speedup_percent": -1.3165354330708534,
+        "speedup_interval95": [
+          0.9685039370078741,
+          1.0451266994319273
+        ]
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8959043399227449,
+        "new_ratio": 0.8946546239491022,
+        "speedup_percent": 0.13968697418969,
+        "speedup_interval95": [
+          0.9737192071433096,
+          1.024032
+        ]
+      }
+    },
+    "optimization-entry": {
+      "adi": {
+        "previous_ratio": 1.4035149713355217,
+        "new_ratio": 1.4310968277954768,
+        "speedup_percent": -1.9273228704198342,
+        "speedup_interval95": [
+          0.9555314874113142,
+          1.016262871725685
+        ]
+      },
+      "fdtd-2d": {
+        "previous_ratio": 1.1545415507992414,
+        "new_ratio": 1.1272689157409916,
+        "speedup_percent": 2.4193548387096753,
+        "speedup_interval95": [
+          0.9844745469165586,
+          1.0542439024390244
+        ]
+      },
+      "jacobi-2d": {
+        "previous_ratio": 1.1181156801591647,
+        "new_ratio": 1.1154123694570464,
+        "speedup_percent": 0.24235975645798824,
+        "speedup_interval95": [
+          0.9665250344510796,
+          1.0348400929069144
+        ]
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8615594653192862,
+        "new_ratio": 0.8579510192140399,
+        "speedup_percent": 0.4205888243540956,
+        "speedup_interval95": [
+          0.9832405979754643,
+          1.048
+        ]
+      }
+    }
+  }
+}
