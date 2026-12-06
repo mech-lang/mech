@@ -1,0 +1,250 @@
+{
+  "fdtd-2d": {
+    "previous": {
+      "object_sha256": "f8148f11727a9690575a17c3036fc295e94148c370513f5c3d570dd0917e379f",
+      "phase_code_bytes": 4872,
+      "shape_cells": [
+        20,
+        600,
+        600,
+        600
+      ],
+      "scanned_bytes": 14560,
+      "loop_iterations": 910,
+      "loop_instructions": 6370,
+      "four_cell_tail_instructions": 0,
+      "reached_scan_loops": [
+        {
+          "offset": 284,
+          "iterations": 300,
+          "cells_per_iteration": 2,
+          "instructions": {
+            "ldr": 1,
+            "sub": 1,
+            "add": 1,
+            "and.16b": 1,
+            "cmhi.2d": 1,
+            "orr.16b": 1,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 7
+        },
+        {
+          "offset": 320,
+          "iterations": 300,
+          "cells_per_iteration": 2,
+          "instructions": {
+            "ldr": 1,
+            "sub": 1,
+            "add": 1,
+            "and.16b": 1,
+            "cmhi.2d": 1,
+            "orr.16b": 1,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 7
+        },
+        {
+          "offset": 356,
+          "iterations": 300,
+          "cells_per_iteration": 2,
+          "instructions": {
+            "ldr": 1,
+            "sub": 1,
+            "add": 1,
+            "and.16b": 1,
+            "cmhi.2d": 1,
+            "orr.16b": 1,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 7
+        },
+        {
+          "offset": 392,
+          "iterations": 10,
+          "cells_per_iteration": 2,
+          "instructions": {
+            "ldr": 1,
+            "sub": 1,
+            "add": 1,
+            "and.16b": 1,
+            "cmhi.2d": 1,
+            "orr.16b": 1,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 7
+        }
+      ]
+    },
+    "current": {
+      "object_sha256": "7e15d45765e2021c826af69d7b82391316651ac1bf01e937e86ef6543a5a786f",
+      "phase_code_bytes": 5128,
+      "shape_cells": [
+        20,
+        600,
+        600,
+        600
+      ],
+      "scanned_bytes": 14560,
+      "loop_iterations": 227,
+      "loop_instructions": 2497,
+      "four_cell_tail_instructions": 4,
+      "reached_scan_loops": [
+        {
+          "offset": 268,
+          "iterations": 75,
+          "cells_per_iteration": 8,
+          "instructions": {
+            "ldp": 2,
+            "sub": 1,
+            "add": 1,
+            "uzp2.4s": 2,
+            "and.16b": 2,
+            "umax.4s": 2,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 11
+        },
+        {
+          "offset": 320,
+          "iterations": 75,
+          "cells_per_iteration": 8,
+          "instructions": {
+            "ldp": 2,
+            "sub": 1,
+            "add": 1,
+            "uzp2.4s": 2,
+            "and.16b": 2,
+            "umax.4s": 2,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 11
+        },
+        {
+          "offset": 372,
+          "iterations": 75,
+          "cells_per_iteration": 8,
+          "instructions": {
+            "ldp": 2,
+            "sub": 1,
+            "add": 1,
+            "uzp2.4s": 2,
+            "and.16b": 2,
+            "umax.4s": 2,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 11
+        },
+        {
+          "offset": 424,
+          "iterations": 2,
+          "cells_per_iteration": 8,
+          "instructions": {
+            "ldp": 2,
+            "sub": 1,
+            "add": 1,
+            "uzp2.4s": 2,
+            "and.16b": 2,
+            "umax.4s": 2,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 11
+        }
+      ]
+    },
+    "loop_branches_removed": 683,
+    "instructions_removed_in_loops_and_tails": 3869
+  },
+  "jacobi-2d": {
+    "previous": {
+      "object_sha256": "b7a1d60656400fca27d8343a47d9eeccd054205bbb349c0546e406c9477d0bdd",
+      "phase_code_bytes": 3388,
+      "shape_cells": [
+        900,
+        900
+      ],
+      "scanned_bytes": 14400,
+      "loop_iterations": 900,
+      "loop_instructions": 6300,
+      "four_cell_tail_instructions": 0,
+      "reached_scan_loops": [
+        {
+          "offset": 68,
+          "iterations": 450,
+          "cells_per_iteration": 2,
+          "instructions": {
+            "ldr": 1,
+            "sub": 1,
+            "add": 1,
+            "and.16b": 1,
+            "cmhi.2d": 1,
+            "orr.16b": 1,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 7
+        },
+        {
+          "offset": 104,
+          "iterations": 450,
+          "cells_per_iteration": 2,
+          "instructions": {
+            "ldr": 1,
+            "sub": 1,
+            "add": 1,
+            "and.16b": 1,
+            "cmhi.2d": 1,
+            "orr.16b": 1,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 7
+        }
+      ]
+    },
+    "current": {
+      "object_sha256": "74b8ede693bf564790353f83368a6a3d059a80d400975f67c60cff063d8ba2a6",
+      "phase_code_bytes": 3592,
+      "shape_cells": [
+        900,
+        900
+      ],
+      "scanned_bytes": 14400,
+      "loop_iterations": 224,
+      "loop_instructions": 2464,
+      "four_cell_tail_instructions": 8,
+      "reached_scan_loops": [
+        {
+          "offset": 52,
+          "iterations": 112,
+          "cells_per_iteration": 8,
+          "instructions": {
+            "ldp": 2,
+            "sub": 1,
+            "add": 1,
+            "uzp2.4s": 2,
+            "and.16b": 2,
+            "umax.4s": 2,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 11
+        },
+        {
+          "offset": 120,
+          "iterations": 112,
+          "cells_per_iteration": 8,
+          "instructions": {
+            "ldp": 2,
+            "sub": 1,
+            "add": 1,
+            "uzp2.4s": 2,
+            "and.16b": 2,
+            "umax.4s": 2,
+            "cbnz": 1
+          },
+          "instructions_per_iteration": 11
+        }
+      ]
+    },
+    "loop_branches_removed": 676,
+    "instructions_removed_in_loops_and_tails": 3828
+  }
+}

@@ -1,7 +1,9 @@
 //! A checked magnitude invariant shared by a closed private map phase.
 use crate::native_artifact::program::prepare::numeric_maps::dots::{CellProgram, CellValue};
 use crate::native_artifact::program::prepare::readonly_numeric::{Operation, Proof};
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    ConstantData, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::{FunctionBuilder, Variable};
 use mech_engine::native_artifact::{NativeProgramArtifactPlan as Plan, NativeScalarOp};
 use std::collections::BTreeSet;
@@ -182,12 +184,12 @@ impl FiniteMaps {
             let declined = b.ins().iconst(types::I8, 0);
             b.ins().brif(guard, scan, &[], ready, &[declined.into()]);
             b.switch_to_block(scan);
-            let finite = admit(b, banks);
+            let finite = admit_rectangles(b, banks);
             b.ins().jump(ready, &[finite.into()]);
             b.switch_to_block(ready);
             admitted
         } else {
-            admit(b, banks)
+            admit_rectangles(b, banks)
         };
         let amount = b.ins().iconst(types::I64, steps as i64);
         let zero = b.ins().iconst(types::I64, 0);
@@ -205,6 +207,115 @@ impl FiniteMaps {
         b.def_var(self.remaining, after);
         active
     }
+}
+
+/// The high 32 magnitude bits suffice whenever they differ from the limit.
+/// Scan large banks in packed groups, comparing the full encoding on the
+/// uncommon equal-high-word path to keep the bound inclusive.
+fn admit_rectangles(b: &mut FunctionBuilder<'_>, banks: &[(Value, u64)]) -> Value {
+    const CELLS_PER_GROUP: u64 = 8;
+    if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        || !banks.iter().any(|&(_, cells)| cells >= 4 * CELLS_PER_GROUP)
+    {
+        return admit(b, banks);
+    }
+
+    let flags = MemFlags::new();
+    let lanes = flags.with_endianness(Endianness::Little);
+    let high_words: [u8; 16] = [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31];
+    let shuffle = b.func.dfg.immediates.push(ConstantData::from(high_words.as_slice()));
+    let sign_mask = b.ins().iconst(types::I32, i32::MAX as i64);
+    let mask = b.ins().splat(types::I32X4, sign_mask);
+    let pack = |b: &mut FunctionBuilder<'_>, low, high| {
+        let low = b.ins().bitcast(types::I8X16, lanes, low);
+        let high = b.ins().bitcast(types::I8X16, lanes, high);
+        let words = b.ins().shuffle(low, high, shuffle);
+        let words = b.ins().bitcast(types::I32X4, lanes, words);
+        b.ins().band(words, mask)
+    };
+
+    let zero = b.ins().iconst(types::I32, 0);
+    let mut maximum = b.ins().splat(types::I32X4, zero);
+    for &(base, count) in banks {
+        let full = count / CELLS_PER_GROUP;
+        let tail = if full > 0 {
+            let head = b.create_block();
+            let done = b.create_block();
+            let cursor = b.append_block_param(head, types::I64);
+            let remaining = b.append_block_param(head, types::I64);
+            let before = b.append_block_param(head, types::I32X4);
+            let tail_base = b.append_block_param(done, types::I64);
+            let result = b.append_block_param(done, types::I32X4);
+            let groups = b.ins().iconst(types::I64, full as i64);
+            b.ins().jump(head, &[base, groups, maximum].map(Into::into));
+            b.switch_to_block(head);
+            let (first_low, first_high) = b.ins().load_f64x2_pair(types::F64X2, flags, cursor, 0);
+            let (second_low, second_high) = b.ins().load_f64x2_pair(types::F64X2, flags, cursor, 32);
+            let first = pack(b, first_low, first_high);
+            let second = pack(b, second_low, second_high);
+            let group = b.ins().umax(first, second);
+            let combined = b.ins().umax(before, group);
+            let next = b.ins().iadd_imm(cursor, (CELLS_PER_GROUP * 8) as i64);
+            let fewer = b.ins().iadd_imm(remaining, -1);
+            b.ins().brif(
+                fewer,
+                head,
+                &[next, fewer, combined].map(Into::into),
+                done,
+                &[next, combined].map(Into::into),
+            );
+            b.switch_to_block(done);
+            maximum = result;
+            tail_base
+        } else {
+            base
+        };
+        let remaining = count % CELLS_PER_GROUP;
+        let mut offset = 0;
+        if remaining >= 4 {
+            let (low, high) = b.ins().load_f64x2_pair(types::F64X2, flags, tail, offset);
+            let words = pack(b, low, high);
+            maximum = b.ins().umax(maximum, words);
+            offset += 32;
+        }
+        if remaining % 4 >= 2 {
+            let pair = b.ins().load(types::F64X2, flags, tail, offset);
+            let words = pack(b, pair, pair);
+            maximum = b.ins().umax(maximum, words);
+            offset += 16;
+        }
+        if remaining % 2 != 0 {
+            let bits = b.ins().load(types::I64, flags, tail, offset);
+            let high = b.ins().ushr_imm(bits, 32);
+            let word = b.ins().ireduce(types::I32, high);
+            let word = b.ins().band(word, sign_mask);
+            let words = b.ins().splat(types::I32X4, word);
+            maximum = b.ins().umax(maximum, words);
+        }
+    }
+
+    let high_limit = b.ins().iconst(types::I32, (LIMIT_BITS >> 32) as i64);
+    let limit = b.ins().splat(types::I32X4, high_limit);
+    let at_limit = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, maximum, limit);
+    let needs_check = b.ins().vany_true(at_limit);
+    let check = b.create_block();
+    let ready = b.create_block();
+    let admitted = b.append_block_param(ready, types::I8);
+    let yes = b.ins().iconst(types::I8, 1);
+    b.set_cold_block(check);
+    b.ins().brif(needs_check, check, &[], ready, &[yes.into()]);
+    b.switch_to_block(check);
+    let too_large = b.ins().icmp(IntCC::UnsignedGreaterThan, maximum, limit);
+    let declined = b.ins().vany_true(too_large);
+    let exact = b.create_block();
+    let no = b.ins().iconst(types::I8, 0);
+    b.set_cold_block(exact);
+    b.ins().brif(declined, ready, &[no.into()], exact, &[]);
+    b.switch_to_block(exact);
+    let bounded = admit(b, banks);
+    b.ins().jump(ready, &[bounded.into()]);
+    b.switch_to_block(ready);
+    admitted
 }
 
 /// Banks are fully initialized loans whose complete fixed spans have been
