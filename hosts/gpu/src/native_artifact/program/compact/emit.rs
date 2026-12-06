@@ -902,7 +902,7 @@ fn define_entry<M: Module>(
         };
         let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
             && pointwise_reuses.iter().any(Option::is_some);
-        let right_transposes = product_views.values().any(|view| {
+        let right_transposes = !selected_grams.is_empty() || product_views.values().any(|view| {
             *view == super::numeric_matrices::ProductView::SameSourceRightGram
         });
         let checked_symbol = if matches!(input_ownership, InputOwnership::OwnedFallback) {

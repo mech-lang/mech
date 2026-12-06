@@ -1,0 +1,636 @@
+{
+  "source": "a := A<[f64]>\nb := B<[f64]>\nd := D<[f64]>\ne := E<[f64]>\nc := C<[f64]>\nu := U<[f64]>\nupdated := alpha<f64> * (a ** b') - beta<f64> * (d ** e') + c\n[[((i > j)? | true => updated[i,j] | false => u[i,j]) | i <- 1u64..=n<u64>]' | j <- 1u64..=n]\n",
+  "inputs": {
+    "A": {
+      "shape": [
+        5,
+        3
+      ],
+      "values": [
+        -0.3076923076923077,
+        -0.07692307692307693,
+        0.15384615384615385,
+        0.38461538461538464,
+        0.6153846153846154,
+        0.8461538461538461,
+        1.0769230769230769,
+        1.3076923076923077,
+        1.5384615384615385,
+        1.7692307692307692,
+        -1.9230769230769231,
+        -1.6923076923076923,
+        -1.4615384615384615,
+        -1.2307692307692308,
+        -1.0
+      ]
+    },
+    "B": {
+      "shape": [
+        5,
+        3
+      ],
+      "values": [
+        0.23076923076923078,
+        0.5384615384615384,
+        0.8461538461538461,
+        1.1538461538461537,
+        1.4615384615384615,
+        1.7692307692307692,
+        -1.8461538461538463,
+        -1.5384615384615385,
+        -1.2307692307692308,
+        -0.9230769230769231,
+        -0.6153846153846154,
+        -0.3076923076923077,
+        0.0,
+        0.3076923076923077,
+        0.6153846153846154
+      ]
+    },
+    "D": {
+      "shape": [
+        5,
+        3
+      ],
+      "values": [
+        0.7692307692307693,
+        1.1538461538461537,
+        1.5384615384615385,
+        1.9230769230769231,
+        -1.6153846153846154,
+        -1.2307692307692308,
+        -0.8461538461538461,
+        -0.46153846153846156,
+        -0.07692307692307693,
+        0.3076923076923077,
+        0.6923076923076923,
+        1.0769230769230769,
+        1.4615384615384615,
+        1.8461538461538463,
+        -1.6923076923076923
+      ]
+    },
+    "E": {
+      "shape": [
+        5,
+        3
+      ],
+      "values": [
+        1.3076923076923077,
+        1.7692307692307692,
+        -1.6923076923076923,
+        -1.2307692307692308,
+        -0.7692307692307693,
+        -0.3076923076923077,
+        0.15384615384615385,
+        0.6153846153846154,
+        1.0769230769230769,
+        1.5384615384615385,
+        -1.9230769230769231,
+        -1.4615384615384615,
+        -1.0,
+        -0.5384615384615384,
+        -0.07692307692307693
+      ]
+    },
+    "C": {
+      "shape": [
+        5,
+        5
+      ],
+      "values": [
+        0.1111111111111111,
+        0.6666666666666666,
+        1.2222222222222223,
+        -1.4444444444444444,
+        -0.8888888888888888,
+        -0.3333333333333333,
+        0.2222222222222222,
+        0.7777777777777778,
+        1.3333333333333333,
+        -1.3333333333333333,
+        -0.7777777777777778,
+        -0.2222222222222222,
+        0.3333333333333333,
+        0.8888888888888888,
+        1.4444444444444444,
+        -1.2222222222222223,
+        -0.6666666666666666,
+        -0.1111111111111111,
+        0.4444444444444444,
+        1.0,
+        1.5555555555555556,
+        -1.1111111111111112,
+        -0.5555555555555556,
+        0.0,
+        0.5555555555555556
+      ]
+    },
+    "U": {
+      "shape": [
+        5,
+        5
+      ],
+      "values": [
+        0.4444444444444444,
+        1.1111111111111112,
+        -1.4444444444444444,
+        -0.7777777777777778,
+        -0.1111111111111111,
+        0.5555555555555556,
+        1.2222222222222223,
+        -1.3333333333333333,
+        -0.6666666666666666,
+        0.0,
+        0.6666666666666666,
+        1.3333333333333333,
+        -1.2222222222222223,
+        -0.5555555555555556,
+        0.1111111111111111,
+        0.7777777777777778,
+        1.4444444444444444,
+        -1.1111111111111112,
+        -0.4444444444444444,
+        0.2222222222222222,
+        0.8888888888888888,
+        1.5555555555555556,
+        -1.0,
+        -0.3333333333333333,
+        0.3333333333333333
+      ]
+    },
+    "n": {
+      "u64": 5
+    },
+    "alpha": 1.5,
+    "beta": -0.875
+  },
+  "edges": {
+    "independent": {
+      "original": {
+        "A": {
+          "system": {
+            "stream": "cfcbbeb2bc13102f57ea58423f4e5d6f963341d23b284ce50c810adc757389ac",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 4 640 0 520"
+          },
+          "bounded": {
+            "stream": "d16b69776409dbb11eca383a1d0331e8b8a6ac0053b5af8fe7c20e640a3972b8",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 17 2408 0 648"
+          },
+          "small": {
+            "stream": "014544c8a07e16f2946f2b291aebf8bc9ee6c63b738ddd9c48b6964efc338f62",
+            "statuses": [
+              "status recorded 103426 39",
+              "status skip 103427 13",
+              "status first 103426 39",
+              "status odd 103426 39",
+              "status over-limit 103426 39",
+              "status signed-zero 103426 39",
+              "status quiet-nan 103426 39",
+              "status signaling-nan 103426 39",
+              "status large-cancellation 103426 39",
+              "status alias 103426 39",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 103426 39",
+              "status one-cell 0 0",
+              "status no-terms 103426 39",
+              "status two-nan-operands 103426 39",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103426 39",
+              "status nan-scales 103426 39",
+              "status nonfinite 103426 39",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 8 1440 0 600"
+          },
+          "denied": {
+            "stream": "bc0108e21852bc132fd8b8915791077ccf7ec91b31c24b5de12a87f5e01cefc3",
+            "statuses": [
+              "status recorded 103426 2",
+              "status skip 103426 2",
+              "status first 103426 2",
+              "status odd 103426 2",
+              "status over-limit 103426 2",
+              "status signed-zero 103426 2",
+              "status quiet-nan 103426 2",
+              "status signaling-nan 103426 2",
+              "status large-cancellation 103426 2",
+              "status alias 103426 2",
+              "status invalid-shape 103426 2",
+              "status odd-geometry 103426 2",
+              "status one-cell 103426 4",
+              "status no-terms 103426 3",
+              "status two-nan-operands 103426 2",
+              "status oversized-range 103426 2",
+              "status unequal-terms 103426 2",
+              "status short-suffix 103426 2",
+              "status nan-scales 103426 2",
+              "status nonfinite 103426 2",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 0 0 0 0"
+          }
+        },
+        "B": {
+          "system": {
+            "stream": "8116350d3e8fd9914c7c0dec537cda13e91d0f9874a4f003952930bb9f7729c6",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 1 200 0 200"
+          },
+          "bounded": {
+            "stream": "d16b69776409dbb11eca383a1d0331e8b8a6ac0053b5af8fe7c20e640a3972b8",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 17 2408 0 648"
+          },
+          "small": {
+            "stream": "014544c8a07e16f2946f2b291aebf8bc9ee6c63b738ddd9c48b6964efc338f62",
+            "statuses": [
+              "status recorded 103426 39",
+              "status skip 103427 13",
+              "status first 103426 39",
+              "status odd 103426 39",
+              "status over-limit 103426 39",
+              "status signed-zero 103426 39",
+              "status quiet-nan 103426 39",
+              "status signaling-nan 103426 39",
+              "status large-cancellation 103426 39",
+              "status alias 103426 39",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 103426 39",
+              "status one-cell 0 0",
+              "status no-terms 103426 39",
+              "status two-nan-operands 103426 39",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103426 39",
+              "status nan-scales 103426 39",
+              "status nonfinite 103426 39",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 8 1440 0 600"
+          },
+          "denied": {
+            "stream": "bc0108e21852bc132fd8b8915791077ccf7ec91b31c24b5de12a87f5e01cefc3",
+            "statuses": [
+              "status recorded 103426 2",
+              "status skip 103426 2",
+              "status first 103426 2",
+              "status odd 103426 2",
+              "status over-limit 103426 2",
+              "status signed-zero 103426 2",
+              "status quiet-nan 103426 2",
+              "status signaling-nan 103426 2",
+              "status large-cancellation 103426 2",
+              "status alias 103426 2",
+              "status invalid-shape 103426 2",
+              "status odd-geometry 103426 2",
+              "status one-cell 103426 4",
+              "status no-terms 103426 3",
+              "status two-nan-operands 103426 2",
+              "status oversized-range 103426 2",
+              "status unequal-terms 103426 2",
+              "status short-suffix 103426 2",
+              "status nan-scales 103426 2",
+              "status nonfinite 103426 2",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 0 0 0 0"
+          }
+        }
+      },
+      "decoded": {
+        "A": {
+          "system": {
+            "stream": "cfcbbeb2bc13102f57ea58423f4e5d6f963341d23b284ce50c810adc757389ac",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 4 640 0 520"
+          },
+          "bounded": {
+            "stream": "d16b69776409dbb11eca383a1d0331e8b8a6ac0053b5af8fe7c20e640a3972b8",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 17 2408 0 648"
+          },
+          "small": {
+            "stream": "014544c8a07e16f2946f2b291aebf8bc9ee6c63b738ddd9c48b6964efc338f62",
+            "statuses": [
+              "status recorded 103426 39",
+              "status skip 103427 13",
+              "status first 103426 39",
+              "status odd 103426 39",
+              "status over-limit 103426 39",
+              "status signed-zero 103426 39",
+              "status quiet-nan 103426 39",
+              "status signaling-nan 103426 39",
+              "status large-cancellation 103426 39",
+              "status alias 103426 39",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 103426 39",
+              "status one-cell 0 0",
+              "status no-terms 103426 39",
+              "status two-nan-operands 103426 39",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103426 39",
+              "status nan-scales 103426 39",
+              "status nonfinite 103426 39",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 8 1440 0 600"
+          },
+          "denied": {
+            "stream": "bc0108e21852bc132fd8b8915791077ccf7ec91b31c24b5de12a87f5e01cefc3",
+            "statuses": [
+              "status recorded 103426 2",
+              "status skip 103426 2",
+              "status first 103426 2",
+              "status odd 103426 2",
+              "status over-limit 103426 2",
+              "status signed-zero 103426 2",
+              "status quiet-nan 103426 2",
+              "status signaling-nan 103426 2",
+              "status large-cancellation 103426 2",
+              "status alias 103426 2",
+              "status invalid-shape 103426 2",
+              "status odd-geometry 103426 2",
+              "status one-cell 103426 4",
+              "status no-terms 103426 3",
+              "status two-nan-operands 103426 2",
+              "status oversized-range 103426 2",
+              "status unequal-terms 103426 2",
+              "status short-suffix 103426 2",
+              "status nan-scales 103426 2",
+              "status nonfinite 103426 2",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 0 0 0 0"
+          }
+        },
+        "B": {
+          "system": {
+            "stream": "8116350d3e8fd9914c7c0dec537cda13e91d0f9874a4f003952930bb9f7729c6",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 1 200 0 200"
+          },
+          "bounded": {
+            "stream": "d16b69776409dbb11eca383a1d0331e8b8a6ac0053b5af8fe7c20e640a3972b8",
+            "statuses": [
+              "status recorded 0 0",
+              "status skip 103427 13",
+              "status first 0 0",
+              "status odd 0 0",
+              "status over-limit 103425 33",
+              "status signed-zero 0 0",
+              "status quiet-nan 0 0",
+              "status signaling-nan 0 0",
+              "status large-cancellation 0 0",
+              "status alias 0 0",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 0 0",
+              "status one-cell 0 0",
+              "status no-terms 0 0",
+              "status two-nan-operands 0 0",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103425 37",
+              "status nan-scales 0 0",
+              "status nonfinite 0 0",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 17 2408 0 648"
+          },
+          "small": {
+            "stream": "014544c8a07e16f2946f2b291aebf8bc9ee6c63b738ddd9c48b6964efc338f62",
+            "statuses": [
+              "status recorded 103426 39",
+              "status skip 103427 13",
+              "status first 103426 39",
+              "status odd 103426 39",
+              "status over-limit 103426 39",
+              "status signed-zero 103426 39",
+              "status quiet-nan 103426 39",
+              "status signaling-nan 103426 39",
+              "status large-cancellation 103426 39",
+              "status alias 103426 39",
+              "status invalid-shape 103427 8",
+              "status odd-geometry 103426 39",
+              "status one-cell 0 0",
+              "status no-terms 103426 39",
+              "status two-nan-operands 103426 39",
+              "status oversized-range 103427 13",
+              "status unequal-terms 103427 3",
+              "status short-suffix 103426 39",
+              "status nan-scales 103426 39",
+              "status nonfinite 103426 39",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 8 1440 0 600"
+          },
+          "denied": {
+            "stream": "bc0108e21852bc132fd8b8915791077ccf7ec91b31c24b5de12a87f5e01cefc3",
+            "statuses": [
+              "status recorded 103426 2",
+              "status skip 103426 2",
+              "status first 103426 2",
+              "status odd 103426 2",
+              "status over-limit 103426 2",
+              "status signed-zero 103426 2",
+              "status quiet-nan 103426 2",
+              "status signaling-nan 103426 2",
+              "status large-cancellation 103426 2",
+              "status alias 103426 2",
+              "status invalid-shape 103426 2",
+              "status odd-geometry 103426 2",
+              "status one-cell 103426 4",
+              "status no-terms 103426 3",
+              "status two-nan-operands 103426 2",
+              "status oversized-range 103426 2",
+              "status unequal-terms 103426 2",
+              "status short-suffix 103426 2",
+              "status nan-scales 103426 2",
+              "status nonfinite 103426 2",
+              "status no-rows 103427 13"
+            ],
+            "recorded": "storage recorded 0 0 0 0"
+          }
+        }
+      }
+    }
+  },
+  "proof": {
+    "original": [
+      {
+        "entry": 2,
+        "exit": 44,
+        "includes_diagonal": false,
+        "pointwise": 4,
+        "products": 2
+      }
+    ],
+    "decoded": [
+      {
+        "entry": 2,
+        "exit": 44,
+        "includes_diagonal": false,
+        "pointwise": 4,
+        "products": 2
+      }
+    ]
+  }
+}

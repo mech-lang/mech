@@ -441,6 +441,8 @@ enum TransposeOperand {
     Left,
     #[cfg(feature = "canonical-native-program")]
     Right,
+    #[cfg(feature = "canonical-native-program")]
+    PairedRight,
 }
 
 fn discover(
@@ -451,6 +453,10 @@ fn discover(
     transpose: Option<TransposeOperand>,
 ) -> Option<Candidate> {
     let view = transpose.is_some();
+    #[cfg(feature = "canonical-native-program")]
+    let paired_right = transpose == Some(TransposeOperand::PairedRight);
+    #[cfg(not(feature = "canonical-native-program"))]
+    let paired_right = false;
     let first = operators.at(entry as usize)?.kind;
     if if view {
         !matches!(first, Kind::Transpose { .. })
@@ -504,7 +510,12 @@ fn discover(
                     || (nodes.is_empty() && op.kind != first)
                     || (!nodes.is_empty()
                         && product
-                        && if independent_product {
+                        && if paired_right {
+                            !matches!(
+                                op.kind,
+                                Kind::Transpose { .. } | Kind::Product | Kind::Elementwise(_)
+                            )
+                        } else if independent_product {
                             nodes.len() != 2 || op.kind != Kind::Product
                         } else if view && nodes.len() == 1 {
                             op.kind != Kind::Product
@@ -547,11 +558,11 @@ fn discover(
                     }
                     independent_product = true;
                 }
-                if let Some(side) = transpose {
+                if let Some(side) = transpose.filter(|_| !paired_right) {
                     let (viewed, other) = match side {
                         TransposeOperand::Left => (left, right),
                         #[cfg(feature = "canonical-native-program")]
-                        TransposeOperand::Right => (right, left),
+                        TransposeOperand::Right | TransposeOperand::PairedRight => (right, left),
                     };
                     match nodes.len() {
                         1 if side == TransposeOperand::Left && matches!(
@@ -621,6 +632,7 @@ fn discover(
                 operands,
                 output,
             }) if product
+                && !paired_right
                 && !independent_product
                 && !has_scalar_operand
                 && nodes.iter().any(|n| n.kind == Kind::Product)
@@ -714,6 +726,8 @@ fn discover(
                 && (!independent_product
                     || candidate.chain_roots().is_some()
                     || candidate.product_tree_roots().is_some())
+                && (!paired_right
+                    || candidate.nodes.iter().filter(|node| node.kind == Kind::Product).count() == 2)
             {
                 best = Some(candidate);
             }
@@ -734,6 +748,16 @@ pub(in crate::native_artifact) fn derive_views(plan: &Plan, operators: &Layout) 
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) fn derive_right_views(plan: &Plan, operators: &Layout) -> Vec<Candidate> {
     derive_transposes(plan, operators, TransposeOperand::Right)
+}
+
+/// Discover closed expressions for a selected row span. The consumer proves
+/// both physical right views and each pointwise operand before using the graph.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) fn derive_paired_right_views(
+    plan: &Plan,
+    operators: &Layout,
+) -> Vec<Candidate> {
+    derive_kind(plan, operators, Some(TransposeOperand::PairedRight))
 }
 
 fn derive_transposes(plan: &Plan, operators: &Layout, side: TransposeOperand) -> Vec<Candidate> {

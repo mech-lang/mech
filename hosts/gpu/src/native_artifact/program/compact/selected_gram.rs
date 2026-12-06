@@ -1,4 +1,4 @@
-//! Materialize a source-proved row selection from a private Gram expression.
+//! Materialize a source-proved row selection from private right products.
 use super::super::{
     collections::{MAX_RANGE_LENGTH, one_based_end},
     projection_transition::{region_boundary, stable_inputs},
@@ -167,7 +167,8 @@ pub(in crate::native_artifact::program::compact) struct SelectedGram<'a> {
     selection: Selection,
     pub exit: usize,
     geometry: Vec<Operation>,
-    root: usize,
+    roots: Vec<usize>,
+    products: Vec<[usize; 2]>,
     operations: Vec<(Op, [Source; 2])>,
     peers: BTreeSet<usize>,
     retire: Vec<usize>,
@@ -240,7 +241,6 @@ impl<'a> SelectedGram<'a> {
         source: &'a Candidate,
     ) -> Option<Self> {
         if source.nodes.len() < 3
-            || source.product_index() != Some(1)
             || source
                 .steps
                 .iter()
@@ -248,12 +248,49 @@ impl<'a> SelectedGram<'a> {
         {
             return None;
         }
-        let Source::External(root) = source.nodes[0].inputs[0] else {
-            return None;
-        };
-        if source.nodes[1].inputs != [Source::External(root), Source::Node(0)] {
-            return None;
+        let mut values = vec![None; source.nodes.len()];
+        let mut products = Vec::new();
+        for (at, product) in source.nodes.iter().enumerate() {
+            if product.kind != Kind::Product {
+                continue;
+            }
+            let [Source::External(left), Source::Node(view)] = product.inputs else {
+                return None;
+            };
+            let transpose = source.nodes.get(view)?;
+            let Source::External(right) = transpose.inputs[0] else {
+                return None;
+            };
+            if view >= at
+                || !matches!(transpose.kind, Kind::Transpose { .. })
+                || source
+                    .scalars
+                    .iter()
+                    .any(|&(slot, _)| slot == left || slot == right)
+            {
+                return None;
+            }
+            values[at] = Some(products.len());
+            products.push([left, right]);
         }
+        match products.as_slice() {
+            [[left, right]] if left == right => {}
+            [_, _] => {}
+            _ => return None,
+        }
+        let roots: Vec<_> = products
+            .iter()
+            .flatten()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        for product in &mut products {
+            for operand in product {
+                *operand = roots.binary_search(operand).ok()?;
+            }
+        }
+
         let plan = prepared.plan();
         let mut selection = prepared
             .metadata()
@@ -264,43 +301,50 @@ impl<'a> SelectedGram<'a> {
         selection
             .sites
             .extend(source.steps.iter().map(|step| step.site() as usize));
-        let geometry = source
-            .nodes
-            .iter()
-            .map(|node| match actions.get(node.site as usize)? {
-                Recipe::Numeric {
-                    operation, output, ..
-                } if *output == node.output => Some(*operation),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()?;
-        if geometry[0].kernel != Kernel::Transpose || geometry[1].kernel != Kernel::Product {
-            return None;
-        }
+        let mut geometry = Vec::with_capacity(source.nodes.len());
         let mut peers = BTreeSet::new();
         let mut operations = Vec::new();
-        for node in &source.nodes[2..] {
-            let Kind::Elementwise(op @ (Op::F64Add | Op::F64Sub | Op::F64Mul | Op::F64Div)) =
-                node.kind
+        for (at, node) in source.nodes.iter().enumerate() {
+            let Recipe::Numeric {
+                operation, output, ..
+            } = actions.get(node.site as usize)?
             else {
                 return None;
             };
-            let mut input = |operand| match operand {
-                Source::Node(node) => Some(Source::Node(node.checked_sub(1)?)),
-                Source::External(at) => {
-                    peers.insert(at);
-                    Some(operand)
+            let kernel = match node.kind {
+                Kind::Transpose { .. } => Kernel::Transpose,
+                Kind::Product => Kernel::Product,
+                Kind::Elementwise(op @ (Op::F64Add | Op::F64Sub | Op::F64Mul | Op::F64Div)) => {
+                    let mut input = |operand| match operand {
+                        Source::Node(node) if node < at => Some(Source::Node(values[node]?)),
+                        Source::Node(_) => None,
+                        Source::External(at) => {
+                            peers.insert(at);
+                            Some(operand)
+                        }
+                    };
+                    let [left, right] = node.inputs;
+                    operations.push((op, [input(left)?, input(right)?]));
+                    values[at] = Some(products.len() + operations.len() - 1);
+                    Kernel::Elementwise(op)
                 }
+                _ => return None,
             };
-            let [left, right] = node.inputs;
-            operations.push((op, [input(left)?, input(right)?]));
+            if *output != node.output || kernel != operation.kernel {
+                return None;
+            }
+            geometry.push(*operation);
+        }
+        if !matches!(geometry.last()?.kernel, Kernel::Elementwise(_)) {
+            return None;
         }
         Some(Self {
             source,
             exit: selection.exit,
             selection,
-            root,
             geometry,
+            roots,
+            products,
             operations,
             peers,
             retire: Vec::new(),
@@ -312,17 +356,20 @@ impl<'a> SelectedGram<'a> {
     }
 
     pub(in crate::native_artifact::program::compact) fn summary(&self) -> serde_json::Value {
-        serde_json::json!({
+        let mut summary = serde_json::json!({
             "entry":self.entry(), "exit":self.exit, "pointwise":self.operations.len(),
             "includes_diagonal":self.selection.includes_diagonal,
-        })
+        });
+        if self.products.len() > 1 {
+            summary["products"] = self.products.len().into();
+        }
+        summary
     }
 
     fn extra_inputs(&self) -> impl Iterator<Item = usize> + '_ {
-        self.peers
-            .iter()
-            .copied()
-            .filter(|&at| at != self.root && self.source.external[at] != self.selection.unchanged)
+        self.peers.iter().copied().filter(|at| {
+            !self.roots.contains(at) && self.source.external[*at] != self.selection.unchanged
+        })
     }
 
     fn define_kernel<M: Module>(
@@ -333,8 +380,14 @@ impl<'a> SelectedGram<'a> {
     ) -> Result<FuncId, NativeCompileError> {
         let mut context = module.make_context();
         let mut signature = module.make_signature();
-        signature.params = vec![AbiParam::new(types::I64); 5 + self.extra_inputs().count()];
-        let name = format!("{symbol}_selected_gram_{}", self.entry());
+        signature.params =
+            vec![AbiParam::new(types::I64); self.roots.len() + 4 + self.extra_inputs().count()];
+        let family = if self.products.len() == 1 {
+            "gram"
+        } else {
+            "row_products"
+        };
+        let name = format!("{symbol}_selected_{family}_{}", self.entry());
         let id = module
             .declare_function(&name, Linkage::Local, &signature)
             .map_err(backend)?;
@@ -347,18 +400,18 @@ impl<'a> SelectedGram<'a> {
             b.append_block_params_for_function_params(entry);
             b.switch_to_block(entry);
             let arguments = b.block_params(entry).to_vec();
-            let [input, unchanged, output, rows, terms] =
-                <[Value; 5]>::try_from(&arguments[..5]).unwrap();
+            let (inputs, other) = arguments.split_at(self.roots.len());
+            let [unchanged, output, rows, terms] = <[Value; 4]>::try_from(&other[..4]).unwrap();
             let zero = b.ins().iconst(types::I64, 0);
-            let mut extras = arguments[5..].iter().copied();
+            let mut extras = other[4..].iter().copied();
             let leaves: Vec<_> = self
                 .source
                 .external
                 .iter()
                 .enumerate()
                 .map(|(at, &source)| {
-                    let value = if at == self.root {
-                        input
+                    let value = if let Ok(root) = self.roots.binary_search(&at) {
+                        inputs[root]
                     } else if source == self.selection.unchanged {
                         unchanged
                     } else if self.peers.contains(&at) {
@@ -377,7 +430,8 @@ impl<'a> SelectedGram<'a> {
             };
             numeric_product::gram::emit_selected_rows(
                 &mut b,
-                input,
+                inputs,
+                &self.products,
                 unchanged,
                 output,
                 [rows, terms],
@@ -419,11 +473,22 @@ impl<'a> SelectedGram<'a> {
             .iter()
             .map(|&source| Operand::read(b, words, layout, source, rejected))
             .collect::<Result<Vec<_>, _>>()?;
-        let Operand::Matrix(input) = &operands[self.root] else {
-            return Err(backend("selected Gram lost its typed matrix input"));
-        };
-        let rows = input.rows;
-        let terms = input.columns;
+        let inputs = self
+            .roots
+            .iter()
+            .map(|&root| match &operands[root] {
+                Operand::Matrix(view) => Ok(view),
+                Operand::Scalar(_) => Err(backend("selected product lost its typed matrix input")),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let rows = inputs[0].rows;
+        let terms = inputs[0].columns;
+        for input in &inputs[1..] {
+            let same_rows = b.ins().icmp(IntCC::Equal, input.rows, rows);
+            let same_terms = b.ins().icmp(IntCC::Equal, input.columns, terms);
+            let same_shape = b.ins().band(same_rows, same_terms);
+            guard(b, same_shape, rejected, INVALID);
+        }
         for endpoint in self.selection.ends {
             let endpoint = words.read(b, layout.slot(endpoint));
             let exact = b.ins().icmp(IntCC::Equal, endpoint, rows);
@@ -445,10 +510,14 @@ impl<'a> SelectedGram<'a> {
         );
         let present = b.ins().band(nonempty, range);
         guard(b, present, rejected, INVALID);
-        self.geometry[0].check_shape(b, [terms, rows], rejected);
         let axes = [rows, rows];
-        for op in &self.geometry[1..] {
-            op.check_shape(b, axes, rejected);
+        for op in &self.geometry {
+            let shape = if op.kernel == Kernel::Transpose {
+                [terms, rows]
+            } else {
+                axes
+            };
+            op.check_shape(b, shape, rejected);
         }
         let suffix = View::read(b, words, layout, self.selection.unchanged, rejected)?;
         for peer in std::iter::once(&suffix).chain(self.peers.iter().filter_map(|&at| {
@@ -474,7 +543,8 @@ impl<'a> SelectedGram<'a> {
         let mut result = arrays.allocate(b, count, element, false, rejected)?;
         let kernel = self.define_kernel(module, symbol, layout)?;
         let kernel = module.declare_func_in_func(kernel, b.func);
-        let mut arguments = vec![input.data, suffix.data, result[0], rows, terms];
+        let mut arguments: Vec<_> = inputs.iter().map(|input| input.data).collect();
+        arguments.extend([suffix.data, result[0], rows, terms]);
         arguments.extend(self.extra_inputs().map(|at| match &operands[at] {
             Operand::Scalar(bits) => *bits,
             Operand::Matrix(view) => view.data,

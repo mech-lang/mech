@@ -1,0 +1,39 @@
+{
+  "shape": [
+    30,
+    20
+  ],
+  "selected": 465,
+  "copied_suffix": 435,
+  "previous": {
+    "dot_results": 1800,
+    "ordered_products": 36000,
+    "pointwise_cells": 4500,
+    "transpose_cells": 1200,
+    "entry_bytes": 18500,
+    "entry_stack_bytes": 1440,
+    "storage": {
+      "requests": 4,
+      "requested_bytes": 24000,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 19200
+    }
+  },
+  "current": {
+    "dot_results": 930,
+    "ordered_products": 18600,
+    "pointwise_cells": 2325,
+    "transpose_cells": 0,
+    "entry_bytes": 20444,
+    "entry_stack_bytes": 1472,
+    "storage": {
+      "requests": 1,
+      "requested_bytes": 7200,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 7200
+    },
+    "outlined_kernel_span_bytes": 2688
+  }
+}

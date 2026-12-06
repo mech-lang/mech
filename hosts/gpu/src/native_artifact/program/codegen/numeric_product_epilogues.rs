@@ -145,8 +145,20 @@ impl ProductCell for CompactProductCell<'_> {
         index: Value,
         vector: bool,
     ) -> Value {
+        self.apply_products(b, &[product], index, vector)
+    }
+}
+
+impl CompactProductCell<'_> {
+    pub(in crate::native_artifact::program) fn apply_products(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        products: &[Value],
+        index: Value,
+        vector: bool,
+    ) -> Value {
         let kind = if vector { types::F64X2 } else { types::F64 };
-        self.evaluate(b, product, |b, at| {
+        self.evaluate(b, products, |b, at| {
             let (word, scalar) = self.inputs[at];
             if scalar {
                 let v = b.ins().bitcast(types::F64, MemFlags::new(), word);
@@ -157,16 +169,14 @@ impl ProductCell for CompactProductCell<'_> {
             }
         })
     }
-}
 
-impl CompactProductCell<'_> {
     fn evaluate(
         &self,
         b: &mut FunctionBuilder<'_>,
-        product: Value,
+        products: &[Value],
         mut load: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
     ) -> Value {
-        let mut values = vec![product];
+        let mut values = products.to_vec();
         let mut loaded = vec![None; self.inputs.len()];
         for &(op, operands) in self.ops {
             let [a, c] = operands.map(|input| match input {
@@ -187,7 +197,7 @@ impl CompactProductCell<'_> {
         offset: i32,
     ) -> [Value; 2] {
         let mut leaves = vec![None; self.inputs.len()];
-        [0, 1].map(|lane| self.evaluate(b, products[lane], |b, at| {
+        [0, 1].map(|lane| self.evaluate(b, &[products[lane]], |b, at| {
             let values = leaves[at].get_or_insert_with(|| {
                 let (word, scalar) = self.inputs[at];
                 if scalar {

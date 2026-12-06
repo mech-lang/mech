@@ -152,6 +152,11 @@ pub(super) fn product_views(
             views.insert(consumer, consumer_view);
         }
     }
+    right_grams.extend(
+        crate::native_artifact::program::prepare::numeric_product_epilogues::derive_paired_right_views(
+            prepared.plan(), operators,
+        ),
+    );
     (views, decisions, right_grams)
 }
 
