@@ -1,0 +1,20 @@
+{
+  "sweep_maps": 40,
+  "boundary_cells_per_sweep": 400,
+  "literal_cells_per_sweep": 36,
+  "previous_coordinate_predicate_evaluations": 16000,
+  "current_bulk_copy_calls": 40,
+  "current_bulk_copy_bytes": 128000,
+  "current_literal_cells_written": 1440,
+  "basis": "The recorded twenty time steps reach each of two sweeps. Each boundary map reads a full 20 by 20 current view and writes two interior spans of eighteen cells to one literal.",
+  "previous": {
+    "object_sha256": "81770ecaa6728c0f03950070e24e7d14bcfb51249fb83470ff803e0b967a7fec",
+    "code_bytes": 92900,
+    "stack_bytes": 15408
+  },
+  "current": {
+    "object_sha256": "30930e0061a3ac45e07563b02f07d8739328cea0117d7ef15bab11cd7a3b3cbb",
+    "code_bytes": 93896,
+    "stack_bytes": 15440
+  }
+}

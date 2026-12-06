@@ -962,7 +962,7 @@ fn emit_selected(
 
 /// Literal source extents only. Current entry guards retain their authority;
 /// no runtime parameter or compound dimension is speculatively evaluated here.
-pub(super) fn fixed_geometry(schema: &mech_core::SchemaBody) -> Option<[u64; 3]> {
+pub(in crate::native_artifact::program) fn fixed_geometry(schema: &mech_core::SchemaBody) -> Option<[u64; 3]> {
     let mech_core::SchemaBody::Matrix { dimensions, .. } = schema else {
         return None;
     };

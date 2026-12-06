@@ -7,6 +7,10 @@ mod generator_rows;
 mod diagonal_overwrite;
 #[path = "linear_map_body.rs"]
 mod linear_map_body;
+#[path = "rectangular_literals.rs"]
+mod rectangular_literals;
+
+use rectangular_literals::LiteralPatches;
 
 use super::{
     arrays::{self, Arrays},
@@ -234,6 +238,7 @@ struct RectangularMap {
     mask: Option<Mask>,
     reuse: Option<MaskedReuse>,
     row_reuse: Option<RowReuse>,
+    literals: Option<LiteralPatches>,
 }
 #[derive(Clone)]
 struct Cursor {
@@ -456,12 +461,19 @@ impl Collections {
                 let reuse = owners.zip(mask.as_ref()).and_then(|(owners, mask)| {
                     MaskedReuse::derive(plan, layout, owners, region, mask)
                 });
+                let row_reuse = owners.and_then(|owners| RowReuse::derive(plan, layout, owners, region));
+                let literals = if mask.is_none() && row_reuse.is_none() {
+                    LiteralPatches::derive(plan, region)
+                } else {
+                    None
+                };
                 rectangles[region.collection as usize] = Some(RectangularMap {
                     rows,
                     row_major: variable(b, zero),
                     mask,
                     reuse,
-                    row_reuse: owners.and_then(|owners| RowReuse::derive(plan, layout, owners, region)),
+                    row_reuse,
+                    literals,
                 });
             }
         }
@@ -1173,10 +1185,10 @@ impl Collections {
             b.ins().jump(exit, &[]);
             b.switch_to_block(fresh);
         }
-        let identity = rectangle.mask.as_ref().map(|mask| {
-            let [input, length, input_rows, input_columns] = views[mask.base()];
+        let identity_shape = |b: &mut FunctionBuilder<'_>, base, expected_columns: u64| {
+            let [input, length, input_rows, input_columns] = views[base];
             let mut valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
-            let same_count = b.ins().icmp_imm(IntCC::Equal, columns, mask.columns() as i64);
+            let same_count = b.ins().icmp_imm(IntCC::Equal, columns, expected_columns as i64);
             valid = b.ins().band(valid, same_count);
             for (actual, expected) in [(length, cells), (input_rows, rows), (input_columns, columns)] {
                 let same = b.ins().icmp(IntCC::Equal, actual, expected);
@@ -1189,7 +1201,10 @@ impl Collections {
             let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
             let span = b.ins().band(present, aligned);
             let span = b.ins().band(span, fits);
-            let good = b.ins().band(valid, span);
+            (input, b.ins().band(valid, span))
+        };
+        let identity = rectangle.mask.as_ref().map(|mask| {
+            let (input, good) = identity_shape(b, mask.base(), mask.columns());
             let next = b.create_block();
             b.ins().brif(good, next, &[], ordinary, &[]);
             b.switch_to_block(next);
@@ -1246,6 +1261,25 @@ impl Collections {
         };
         // Every reached cell observes the old views. The reusable result
         // publishes its checked cells from scratch only after they all succeed.
+        let literal_done = rectangle.literals.as_ref().map(|patches| {
+            // Materialize both paths after the same checked allocation. The
+            // whole-map adapter retains its normal error and retry sequence
+            // even if a current view disagrees with the proved fixed grid.
+            let (input, good) = identity_shape(b, 0, patches.columns());
+            let fill = b.create_block();
+            let fallback = b.create_block();
+            let done = b.create_block();
+            let evaluated = b.append_block_param(done, types::I64);
+            b.set_cold_block(fallback);
+            b.ins().brif(good, fill, &[], fallback, &[]);
+            b.switch_to_block(fill);
+            arrays.copy(b, data, input, bytes);
+            let patched = patches.emit(b, data);
+            let patched = b.ins().iconst(types::I64, patched as i64);
+            b.ins().jump(done, &[patched.into()]);
+            b.switch_to_block(fallback);
+            (done, evaluated)
+        });
         let (_, selected) = emit_compact_map(
             b,
             region,
@@ -1264,6 +1298,13 @@ impl Collections {
             failed,
         )?;
         let evaluated = selected.unwrap_or(cells);
+        let evaluated = if let Some((done, patched_or_current)) = literal_done {
+            b.ins().jump(done, &[evaluated.into()]);
+            b.switch_to_block(done);
+            patched_or_current
+        } else {
+            evaluated
+        };
         arrays.work(b, arrays::work_events::CELLS, |_| evaluated);
         if let Some((reuse, _)) = write_back {
             arrays.work(b, arrays::work_events::COPY, |b| {
