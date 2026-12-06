@@ -75,6 +75,63 @@ impl Prepared {
         }
     }
 }
+/// A direct source index advances along one physical matrix dimension.
+#[derive(Clone, Copy)]
+pub(super) enum DirectLine<'a> {
+    Row(&'a Index),
+    Column(&'a Index),
+}
+
+impl<'a> DirectLine<'a> {
+    pub(super) fn derive(operand: &'a Operand) -> Option<Self> {
+        let [row, column] = operand.indices.as_slice() else {
+            return None;
+        };
+        match (&row.expr, &column.expr) {
+            (Expr::Coordinate(0), _) if !column.dependencies[0] => Some(Self::Column(column)),
+            (_, Expr::Coordinate(0)) if !row.dependencies[0] => Some(Self::Row(row)),
+            _ => None,
+        }
+    }
+
+    /// The enclosing matrix check admits the complete shape and byte span.
+    /// The line guard confines the changing range and the fixed selector.
+    pub(super) fn prepare(
+        self,
+        b: &mut FunctionBuilder<'_>,
+        context: &Context<'_>,
+        [base, _, rows, columns]: [Value; 4],
+        start: Value,
+        count: Value,
+    ) -> Result<Stream, NativeCompileError> {
+        let (fixed_index, fixed_extent, extent, step) = match self {
+            Self::Row(index) => (index, rows, columns, b.ins().iconst(types::I64, 8)),
+            Self::Column(index) => (index, columns, rows, b.ins().imul_imm(columns, 8)),
+        };
+        let zero = b.ins().iconst(types::I64, 0);
+        let fixed = expression(b, context, fixed_index, [start, zero])?;
+        let fixed = b.ins().iadd_imm(fixed, -1);
+        let first = b.ins().iadd_imm(start, -1);
+        let fixed_in_span = b.ins().icmp(IntCC::UnsignedLessThan, fixed, fixed_extent);
+        let first_in_span = b.ins().icmp(IntCC::UnsignedLessThan, first, extent);
+        let available = b.ins().isub(extent, first);
+        let count_fits = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, count, available);
+        let span = b.ins().band(first_in_span, count_fits);
+        let fits = b.ins().band(fixed_in_span, span);
+        require(b, fits, context.slow);
+
+        let (row, column) = match self {
+            Self::Row(_) => (fixed, first),
+            Self::Column(_) => (first, fixed),
+        };
+        let row_offset = b.ins().imul(row, columns);
+        let index = b.ins().iadd(row_offset, column);
+        let offset = b.ins().ishl_imm(index, 3);
+        let pointer = b.ins().iadd(base, offset);
+        Ok(Stream { pointer, step, vector: false })
+    }
+}
+
 pub(super) fn expression(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,

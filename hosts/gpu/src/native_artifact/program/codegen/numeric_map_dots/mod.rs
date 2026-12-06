@@ -111,17 +111,6 @@ pub(super) fn emit_recorded(
         admitted,
     )
 }
-fn direct_axis(operand: &Operand) -> Option<usize> {
-    let [row, column] = operand.indices.as_slice() else {
-        return None;
-    };
-    match (&row.expr, &column.expr) {
-        (Expr::Coordinate(0), _) if !column.dependencies[0] => Some(0),
-        (_, Expr::Coordinate(0)) if !row.dependencies[0] => Some(1),
-        _ => None,
-    }
-}
-
 fn emit_inner(
     b: &mut FunctionBuilder<'_>,
     frame: Value,
@@ -178,29 +167,43 @@ fn emit_inner(
             context.loops.borrow_mut().push(loop_);
             value
         } else {
-            let mut streams = Vec::new();
-            for operand in &dot.operands {
-                let (pointer, cells, rows, columns) = matrices[operand.matrix];
-                let prepared = streams::prepare(
-                    b, &context, operand, [pointer, cells, rows, columns], start, count, None,
-                )?;
-                streams.push(prepared.stream(b, None, false));
-            }
-            let axes = dot.operands.each_ref().map(direct_axis);
-            if matches!(axes, [Some(0), Some(1)] | [Some(1), Some(0)]) {
-                let (sum, audited) = numeric_dot_core::emit_carried_dot(
-                    b, [streams[0], streams[1]], count, maximum,
-                );
+            use streams::DirectLine;
+
+            let view = |(pointer, cells, rows, columns)| [pointer, cells, rows, columns];
+            let lines = dot.operands.each_ref().map(DirectLine::derive);
+            if let [
+                Some(first_line @ DirectLine::Row(_)),
+                Some(second_line @ DirectLine::Column(_)),
+            ] | [
+                Some(first_line @ DirectLine::Column(_)),
+                Some(second_line @ DirectLine::Row(_)),
+            ] = lines
+            {
+                let [left, right] = &dot.operands;
+                let first = view(matrices[left.matrix]);
+                let second = view(matrices[right.matrix]);
+                let a = first_line.prepare(b, &context, first, start, count)?;
+                let c = second_line.prepare(b, &context, second, start, count)?;
+                let (sum, audited) = numeric_dot_core::emit_carried_dot(b, [a, c], count, maximum);
                 context.loops.borrow_mut().extend(audited);
                 sum
-            } else if let Some(maximum) = maximum {
-                let (values, loops) = numeric_dot_core::emit_recorded(
-                    b, &streams[..1], streams[1], count, false, maximum,
-                );
-                context.loops.borrow_mut().extend(loops);
-                values[0]
             } else {
-                numeric_dot_core::emit(b, &streams[..1], streams[1], count, false)[0]
+                let mut streams = Vec::new();
+                for operand in &dot.operands {
+                    let prepared = streams::prepare(
+                        b, &context, operand, view(matrices[operand.matrix]), start, count, None,
+                    )?;
+                    streams.push(prepared.stream(b, None, false));
+                }
+                if let Some(maximum) = maximum {
+                    let (values, loops) = numeric_dot_core::emit_recorded(
+                        b, &streams[..1], streams[1], count, false, maximum,
+                    );
+                    context.loops.borrow_mut().extend(loops);
+                    values[0]
+                } else {
+                    numeric_dot_core::emit(b, &streams[..1], streams[1], count, false)[0]
+                }
             }
         };
         super::numeric_product_epilogues::finite(b, result, false, slow);

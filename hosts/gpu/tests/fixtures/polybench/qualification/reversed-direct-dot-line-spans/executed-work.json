@@ -1,0 +1,317 @@
+{
+  "previous": {
+    "lu": {
+      "object_sha256": "454eecfd7e5bc10714393689b5837a9d5e86cc1f71152ed1a2582cbd14b4e237",
+      "code_bytes": 11740,
+      "stack_bytes": 2048,
+      "phase_bytes": 3760,
+      "phase_stack_bytes": 14976,
+      "loops": {
+        "upper": [
+          {
+            "pc": "0x7f8",
+            "opcode": "ldr\td0, [x1]"
+          },
+          {
+            "pc": "0x7fc",
+            "opcode": "ldr\td1, [x14]"
+          },
+          {
+            "pc": "0x800",
+            "opcode": "sub\tx19, x19, #0x1"
+          },
+          {
+            "pc": "0x804",
+            "opcode": "add\tx1, x1, x13"
+          },
+          {
+            "pc": "0x808",
+            "opcode": "add\tx14, x14, x4"
+          },
+          {
+            "pc": "0x80c",
+            "opcode": "fmul\td0, d0, d1"
+          },
+          {
+            "pc": "0x810",
+            "opcode": "fadd\td16, d16, d0"
+          },
+          {
+            "pc": "0x814",
+            "opcode": "cbnz\tx19, 0x7f8"
+          }
+        ],
+        "lower": [
+          {
+            "pc": "0xc50",
+            "opcode": "ldr\td0, [x1]"
+          },
+          {
+            "pc": "0xc54",
+            "opcode": "ldr\td1, [x2]"
+          },
+          {
+            "pc": "0xc58",
+            "opcode": "sub\tx9, x9, #0x1"
+          },
+          {
+            "pc": "0xc5c",
+            "opcode": "add\tx1, x1, x14"
+          },
+          {
+            "pc": "0xc60",
+            "opcode": "add\tx2, x2, x10"
+          },
+          {
+            "pc": "0xc64",
+            "opcode": "fmul\td0, d0, d1"
+          },
+          {
+            "pc": "0xc68",
+            "opcode": "fadd\td3, d3, d0"
+          },
+          {
+            "pc": "0xc6c",
+            "opcode": "cbnz\tx9, 0xc50"
+          }
+        ]
+      }
+    },
+    "ludcmp": {
+      "object_sha256": "0e4902224df7199ef6e52e409595e7217fe6f1bf1c90bbfb65d9ad39809970af",
+      "code_bytes": 22520,
+      "stack_bytes": 3712,
+      "phase_bytes": 3760,
+      "phase_stack_bytes": 14976,
+      "loops": {
+        "upper": [
+          {
+            "pc": "0x7f8",
+            "opcode": "ldr\td0, [x1]"
+          },
+          {
+            "pc": "0x7fc",
+            "opcode": "ldr\td1, [x14]"
+          },
+          {
+            "pc": "0x800",
+            "opcode": "sub\tx19, x19, #0x1"
+          },
+          {
+            "pc": "0x804",
+            "opcode": "add\tx1, x1, x13"
+          },
+          {
+            "pc": "0x808",
+            "opcode": "add\tx14, x14, x4"
+          },
+          {
+            "pc": "0x80c",
+            "opcode": "fmul\td0, d0, d1"
+          },
+          {
+            "pc": "0x810",
+            "opcode": "fadd\td16, d16, d0"
+          },
+          {
+            "pc": "0x814",
+            "opcode": "cbnz\tx19, 0x7f8"
+          }
+        ],
+        "lower": [
+          {
+            "pc": "0xc50",
+            "opcode": "ldr\td0, [x1]"
+          },
+          {
+            "pc": "0xc54",
+            "opcode": "ldr\td1, [x2]"
+          },
+          {
+            "pc": "0xc58",
+            "opcode": "sub\tx9, x9, #0x1"
+          },
+          {
+            "pc": "0xc5c",
+            "opcode": "add\tx1, x1, x14"
+          },
+          {
+            "pc": "0xc60",
+            "opcode": "add\tx2, x2, x10"
+          },
+          {
+            "pc": "0xc64",
+            "opcode": "fmul\td0, d0, d1"
+          },
+          {
+            "pc": "0xc68",
+            "opcode": "fadd\td3, d3, d0"
+          },
+          {
+            "pc": "0xc6c",
+            "opcode": "cbnz\tx9, 0xc50"
+          }
+        ]
+      }
+    }
+  },
+  "current": {
+    "lu": {
+      "object_sha256": "248f9a93af6bb670cdb6257bf0fc0d2fb83c33bfb38313f47cc43272454f8c3d",
+      "code_bytes": 11440,
+      "stack_bytes": 2016,
+      "phase_bytes": 3368,
+      "phase_stack_bytes": 14960,
+      "loops": {
+        "upper": [
+          {
+            "pc": "0x728",
+            "opcode": "ldr\td0, [x2]"
+          },
+          {
+            "pc": "0x72c",
+            "opcode": "ldr\td1, [x1]"
+          },
+          {
+            "pc": "0x730",
+            "opcode": "sub\tx8, x8, #0x1"
+          },
+          {
+            "pc": "0x734",
+            "opcode": "add\tx2, x2, #0x8"
+          },
+          {
+            "pc": "0x738",
+            "opcode": "add\tx1, x1, #0x140"
+          },
+          {
+            "pc": "0x73c",
+            "opcode": "fmul\td0, d0, d1"
+          },
+          {
+            "pc": "0x740",
+            "opcode": "fadd\td30, d30, d0"
+          },
+          {
+            "pc": "0x744",
+            "opcode": "cbnz\tx8, 0x728"
+          }
+        ],
+        "lower": [
+          {
+            "pc": "0xac4",
+            "opcode": "ldr\td21, [x2]"
+          },
+          {
+            "pc": "0xac8",
+            "opcode": "ldr\td22, [x6]"
+          },
+          {
+            "pc": "0xacc",
+            "opcode": "sub\tx7, x7, #0x1"
+          },
+          {
+            "pc": "0xad0",
+            "opcode": "add\tx2, x2, #0x8"
+          },
+          {
+            "pc": "0xad4",
+            "opcode": "add\tx6, x6, #0x140"
+          },
+          {
+            "pc": "0xad8",
+            "opcode": "fmul\td21, d21, d22"
+          },
+          {
+            "pc": "0xadc",
+            "opcode": "fadd\td0, d0, d21"
+          },
+          {
+            "pc": "0xae0",
+            "opcode": "cbnz\tx7, 0xac4"
+          }
+        ]
+      }
+    },
+    "ludcmp": {
+      "object_sha256": "2943f22bd1f95cfca90036184c298c6cb950903f7a79bec96b48cb9b4ddeb34b",
+      "code_bytes": 22192,
+      "stack_bytes": 3680,
+      "phase_bytes": 3368,
+      "phase_stack_bytes": 14960,
+      "loops": {
+        "upper": [
+          {
+            "pc": "0x728",
+            "opcode": "ldr\td0, [x2]"
+          },
+          {
+            "pc": "0x72c",
+            "opcode": "ldr\td1, [x1]"
+          },
+          {
+            "pc": "0x730",
+            "opcode": "sub\tx8, x8, #0x1"
+          },
+          {
+            "pc": "0x734",
+            "opcode": "add\tx2, x2, #0x8"
+          },
+          {
+            "pc": "0x738",
+            "opcode": "add\tx1, x1, #0x140"
+          },
+          {
+            "pc": "0x73c",
+            "opcode": "fmul\td0, d0, d1"
+          },
+          {
+            "pc": "0x740",
+            "opcode": "fadd\td30, d30, d0"
+          },
+          {
+            "pc": "0x744",
+            "opcode": "cbnz\tx8, 0x728"
+          }
+        ],
+        "lower": [
+          {
+            "pc": "0xac4",
+            "opcode": "ldr\td21, [x2]"
+          },
+          {
+            "pc": "0xac8",
+            "opcode": "ldr\td22, [x6]"
+          },
+          {
+            "pc": "0xacc",
+            "opcode": "sub\tx7, x7, #0x1"
+          },
+          {
+            "pc": "0xad0",
+            "opcode": "add\tx2, x2, #0x8"
+          },
+          {
+            "pc": "0xad4",
+            "opcode": "add\tx6, x6, #0x140"
+          },
+          {
+            "pc": "0xad8",
+            "opcode": "fmul\td21, d21, d22"
+          },
+          {
+            "pc": "0xadc",
+            "opcode": "fadd\td0, d0, d21"
+          },
+          {
+            "pc": "0xae0",
+            "opcode": "cbnz\tx7, 0xac4"
+          }
+        ]
+      }
+    }
+  },
+  "recorded_number_of_nonempty_factor_dots": 1521,
+  "previous_stride_preflight": "Generic affine first and last positions, then a second position for each stream longer than one term.",
+  "current_stride_preflight": "One fixed selector and one reached range check per mixed matrix line. Each stride follows from the admitted row-major geometry."
+}
