@@ -1,0 +1,98 @@
+{
+  "all-register publication": {
+    "copy_bytes": {
+      "previous": 358400,
+      "current": 128000
+    },
+    "timings": {
+      "focused": {
+        "whole": {
+          "previous_ratio": 1.5395604031661567,
+          "new_ratio": 1.6251062561407768,
+          "speedup_percent": -5.26401597750108,
+          "speedup_interval95": [
+            0.9325098123555029,
+            0.9923208191126279
+          ]
+        },
+        "entry": {
+          "previous_ratio": 1.576561684679579,
+          "new_ratio": 1.5841519766774803,
+          "speedup_percent": -0.4791391299350467,
+          "speedup_interval95": [
+            0.9719616800080194,
+            1.024933981120789
+          ]
+        }
+      },
+      "confirmation": {
+        "whole": {
+          "previous_ratio": 1.5379955338389084,
+          "new_ratio": 1.589135289305534,
+          "speedup_percent": -3.2180869565217485,
+          "speedup_interval95": [
+            0.9408005987857955,
+            1.0029454043236845
+          ]
+        },
+        "entry": {
+          "previous_ratio": 1.5222866532613213,
+          "new_ratio": 1.5552751068902366,
+          "speedup_percent": -2.1210687088585645,
+          "speedup_interval95": [
+            0.9683666881859264,
+            1.0106293787864429
+          ]
+        }
+      }
+    }
+  },
+  "fixed-prefix publication": {
+    "copy_bytes": {
+      "previous": 358400,
+      "current": 323840
+    },
+    "timings": {
+      "focused": {
+        "whole": {
+          "previous_ratio": 1.5466559999999998,
+          "new_ratio": 1.5759893333333332,
+          "speedup_percent": -1.861264712451527,
+          "speedup_interval95": [
+            0.9521924240012731,
+            1.0011376719281153
+          ]
+        },
+        "entry": {
+          "previous_ratio": 1.5543517252996437,
+          "new_ratio": 1.5566126005364431,
+          "speedup_percent": -0.1452432824981864,
+          "speedup_interval95": [
+            0.9876058208377138,
+            1.0104782581379277
+          ]
+        }
+      },
+      "confirmation": {
+        "whole": {
+          "previous_ratio": 1.5481194690265487,
+          "new_ratio": 1.5621204233905952,
+          "speedup_percent": -0.8962788114412645,
+          "speedup_interval95": [
+            0.9567150084317033,
+            1.0082454947296837
+          ]
+        },
+        "entry": {
+          "previous_ratio": 1.5494480216275683,
+          "new_ratio": 1.5557964333204874,
+          "speedup_percent": -0.40804899387575366,
+          "speedup_interval95": [
+            0.9619022559514742,
+            1.0107996500437446
+          ]
+        }
+      }
+    }
+  }
+}

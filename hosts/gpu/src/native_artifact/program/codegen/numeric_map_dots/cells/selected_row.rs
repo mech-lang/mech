@@ -4,13 +4,56 @@ use crate::native_artifact::program::{
     codegen::numeric_map::fixed_geometry,
     prepare::numeric_phase::masks::{Axis, Comparison, Mask},
 };
-use NativeScalarOp::{U64Eq, U64Ge, U64Gt, U64Le, U64Lt, U64Ne};
+use NativeScalarOp::{U64Add, U64Eq, U64Ge, U64Gt, U64Le, U64Lt, U64Ne, U64Sub};
 
 #[derive(PartialEq, Eq)]
 struct RowIndex {
     index: Index,
     limit: u64,
     pitch: u64,
+    relative: Option<RelativeRow>,
+}
+
+#[derive(PartialEq, Eq)]
+struct RelativeRow {
+    minimum: u64,
+    maximum: u64,
+    byte_offset: i64,
+}
+
+impl RowIndex {
+    fn new(index: &Index, limit: u64, pitch: u64) -> Self {
+        Self {
+            index: index.clone(),
+            limit,
+            pitch,
+            relative: RelativeRow::derive(index, limit, pitch),
+        }
+    }
+}
+
+impl RelativeRow {
+    /// A single checked shift of the row coordinate. Admitting the shifted
+    /// result to 1..=limit also proves the original U64 operation succeeds.
+    fn derive(index: &Index, limit: u64, pitch: u64) -> Option<Self> {
+        let delta = match &index.expr {
+            Expr::Coordinate(1) => 0,
+            Expr::Binary { op, left, right } if matches!(left.expr, Expr::Coordinate(1)) => {
+                let Expr::Constant(amount) = right.expr else { return None };
+                let amount = i64::try_from(amount).ok()?;
+                match op {
+                    U64Add => amount,
+                    U64Sub => -amount,
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        let minimum = (-delta.min(0)) as u64;
+        let maximum = u64::try_from(i128::from(limit.checked_sub(1)?) - i128::from(delta)).ok()?;
+        let byte_offset = delta.checked_mul(i64::try_from(pitch).ok()?)?;
+        Some(Self { minimum, maximum, byte_offset })
+    }
 }
 
 struct Read {
@@ -24,22 +67,14 @@ impl Read {
         let [cells, rows, columns] = geometry[operand.matrix];
         let (index, extent, row) = match operand.indices.as_slice() {
             [y, x] if !y.dependencies[0] => {
-                let row = RowIndex {
-                    index: y.clone(),
-                    limit: rows,
-                    pitch: columns * 8,
-                };
+                let row = RowIndex::new(y, rows, columns * 8);
                 (Some(x), columns, Some(row))
             }
             [linear] if rows == 1 || columns == 1 => {
                 if linear.dependencies[0] {
                     (Some(linear), cells, None)
                 } else {
-                    let row = RowIndex {
-                        index: linear.clone(),
-                        limit: cells,
-                        pitch: 8,
-                    };
+                    let row = RowIndex::new(linear, cells, 8);
                     (None, cells, Some(row))
                 }
             }
@@ -72,6 +107,7 @@ pub(in crate::native_artifact::program::codegen) struct Recipe {
     spans: Vec<Span>,
     geometry: Vec<[u64; 3]>,
     rows: u64,
+    row_interval: [u64; 2],
     columns: u64,
     selector: u32,
 }
@@ -176,11 +212,23 @@ impl Recipe {
                 .map(|read| Read::derive(read, [span.start, span.count], &geometry))
                 .collect::<Option<Vec<_>>>()?;
         }
+        let mut minimum = 0;
+        let mut maximum = rows.checked_sub(1)?;
+        for read in spans.iter().flat_map(|span| &span.reads) {
+            if let Some(relative) = read.row.as_ref().and_then(|row| row.relative.as_ref()) {
+                minimum = minimum.max(relative.minimum);
+                maximum = maximum.min(relative.maximum);
+            }
+        }
+        if minimum > maximum {
+            return None;
+        }
         Some(Self {
             paths: recipe.paths,
             spans,
             geometry,
             rows,
+            row_interval: [minimum, maximum],
             columns: mask.columns(),
             selector: mask.bound(),
         })
@@ -198,9 +246,13 @@ impl Recipe {
     ) -> Result<(), NativeCompileError> {
         let row = captures[&self.selector];
         let ordinal = b.ins().iadd_imm(row, -1);
-        let row_valid = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, ordinal, self.rows as i64);
+        // The one unsigned range covers every proved shifted row. Wrapping
+        // selectors below its start also land outside the admitted interval.
+        let [minimum, maximum] = self.row_interval;
+        let in_interval = b.ins().iadd_imm(ordinal, -(minimum as i64));
+        let row_valid = b.ins().icmp_imm(
+            IntCC::UnsignedLessThanOrEqual, in_interval, (maximum - minimum) as i64,
+        );
         let first_valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
         let count_valid = b.ins().icmp_imm(IntCC::Equal, count, self.columns as i64);
         let size_valid =
@@ -249,6 +301,7 @@ impl Recipe {
         };
         let zero = b.ins().iconst(types::I64, 0);
         let mut origins: Vec<(&Read, Value)> = Vec::new();
+        let mut row_offsets = BTreeMap::new();
         let mut bases = Vec::new();
         for span in &self.spans {
             let mut inputs = Vec::new();
@@ -262,13 +315,21 @@ impl Recipe {
                 }
                 let mut base = views[read.matrix][0];
                 if let Some(axis) = &read.row {
-                    let y = streams::expression(b, &context, &axis.index, [zero, row])?;
-                    let physical = b.ins().iadd_imm(y, -1);
-                    let valid =
-                        b.ins()
-                            .icmp_imm(IntCC::UnsignedLessThan, physical, axis.limit as i64);
-                    require(b, valid, decline);
-                    let displacement = b.ins().imul_imm(physical, axis.pitch as i64);
+                    let displacement = if let Some(relative) = &axis.relative {
+                        let current = *row_offsets.entry(axis.pitch)
+                            .or_insert_with(|| b.ins().imul_imm(ordinal, axis.pitch as i64));
+                        // Combine the word offsets before forming the address.
+                        // The admitted interval puts the sum in the input span.
+                        b.ins().iadd_imm(current, relative.byte_offset)
+                    } else {
+                        let y = streams::expression(b, &context, &axis.index, [zero, row])?;
+                        let physical = b.ins().iadd_imm(y, -1);
+                        let valid = b.ins().icmp_imm(
+                            IntCC::UnsignedLessThan, physical, axis.limit as i64,
+                        );
+                        require(b, valid, decline);
+                        b.ins().imul_imm(physical, axis.pitch as i64)
+                    };
                     base = b.ins().iadd(base, displacement);
                 }
                 origins.push((read, base));
@@ -277,7 +338,9 @@ impl Recipe {
             bases.push(inputs);
         }
 
-        let displacement = b.ins().imul_imm(ordinal, (self.columns * 8) as i64);
+        let output_pitch = self.columns * 8;
+        let displacement = row_offsets.get(&output_pitch).copied()
+            .unwrap_or_else(|| b.ins().imul_imm(ordinal, output_pitch as i64));
         let target = b.ins().iadd(output, displacement);
         let masks = ResultMasks::new(b);
         let mut loaded = BTreeMap::new();

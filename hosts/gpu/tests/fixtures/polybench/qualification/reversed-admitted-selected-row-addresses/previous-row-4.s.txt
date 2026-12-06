@@ -1,0 +1,282 @@
+10910   ldr	x1, [x1]
+10914   mov	w0, #0x1
+10918   cmp	x1, #0x1
+1091c   b.ne	0x12440
+10920   str	x0, [sp, #0x2df0]
+10924   ldr	x1, [sp, #0x2fd0]
+10928   str	x1, [sp, #0x2de8]
+1092c   ldr	x1, [sp, #0x3348]
+10930   str	x1, [sp, #0x2de0]
+10934   ldr	x11, [sp, #0x3348]
+10938   ldr	x0, [sp, #0x3368]
+1093c   b	0x124ac
+10940   mov	x3, #0x8
+10944   mov	x4, #0x0
+10948   adrp	x6, 0 ; 0x12000
+1094c   ldr	x6, [x6]
+10950   ldr	x0, [sp, #0x2b80]
+10954   mov	x1, x19
+10958   ldr	x5, [sp, #0x3958]
+1095c   mov	x2, x3
+10960   blr	x6
+10964   str	x19, [sp, #0x3360]
+10968   cbnz	x0, 0x14cfc
+1096c   ldur	x0, [sp, #0x30]
+10970   str	x0, [sp, #0x2de0]
+10974   ldur	x1, [sp, #0x58]
+10978   ldr	x0, [sp, #0x3368]
+1097c   str	x1, [sp, #0x2de8]
+10980   cbz	x0, 0x1249c
+10984   adrp	x3, 0 ; 0x12000
+10988   ldr	x3, [x3]
+1098c   ldr	x0, [sp, #0x2de0]
+10990   ldr	x1, [sp, #0x2fe0]
+10994   ldr	x2, [sp, #0x3368]
+10998   blr	x3
+1099c   mov	w0, #0x0
+109a0   str	x0, [sp, #0x2df0]
+109a4   ldr	x0, [sp, #0x3368]
+109a8   ldr	x11, [sp, #0x2de0]
+109ac   ldr	x0, [sp, #0x3368]
+109b0   adds	x0, x11, x0
+109b4   cset	x1, hs
+109b8   uxtb	w1, w1
+109bc   cmp	w1, #0x0
+109c0   cset	x1, eq
+109c4   ldr	x11, [sp, #0x2de0]
+109c8   cmp	x11, #0x0
+109cc   cset	x2, ne
+109d0   and	w2, w1, w2
+109d4   ldr	x1, [sp, #0x3330]
+109d8   and	w2, w1, w2
+109dc   uxtb	w1, w2
+109e0   cbz	x1, 0x18470
+109e4   mov	x1, #0xa0
+109e8   ldr	x7, [sp, #0x2e20]
+109ec   adds	x1, x7, x1
+109f0   cset	x2, hs
+109f4   uxtb	w2, w2
+109f8   cmp	w2, #0x0
+109fc   cset	x2, eq
+10a00   cmp	x0, x7
+10a04   cset	x3, ls
+10a08   cmp	x1, x11
+10a0c   cset	x1, ls
+10a10   orr	w1, w3, w1
+10a14   and	w2, w2, w1
+10a18   ldr	x1, [sp, #0x3328]
+10a1c   and	w2, w1, w2
+10a20   uxtb	w1, w2
+10a24   cbz	x1, 0x18478
+10a28   ldr	x1, [sp, #0x3338]
+10a2c   ldr	x24, [sp, #0x2fe0]
+10a30   adds	x2, x24, x1
+10a34   cset	x3, hs
+10a38   uxtb	w3, w3
+10a3c   cmp	w3, #0x0
+10a40   cset	x3, eq
+10a44   cmp	x0, x24
+10a48   cset	x4, ls
+10a4c   cmp	x2, x11
+10a50   cset	x5, ls
+10a54   orr	w4, w4, w5
+10a58   and	w4, w3, w4
+10a5c   ldr	x2, [sp, #0x3320]
+10a60   and	w4, w2, w4
+10a64   uxtb	w4, w4
+10a68   cbz	x4, 0x18480
+10a6c   ldr	x15, [sp, #0x2e50]
+10a70   adds	x5, x15, x1
+10a74   cset	x7, hs
+10a78   uxtb	w6, w7
+10a7c   cmp	w6, #0x0
+10a80   cset	x8, eq
+10a84   cmp	x0, x15
+10a88   cset	x9, ls
+10a8c   cmp	x5, x11
+10a90   cset	x10, ls
+10a94   orr	w9, w9, w10
+10a98   and	w9, w8, w9
+10a9c   ldr	x0, [sp, #0x3318]
+10aa0   and	w9, w0, w9
+10aa4   uxtb	w9, w9
+10aa8   cbz	x9, 0x18488
+10aac   ldr	x8, [sp, #0x3340]
+10ab0   cmp	x8, #0x14
+10ab4   b.hs	0x18490
+10ab8   cmp	x8, #0x14
+10abc   b.hs	0x18498
+10ac0   ldr	x0, [sp, #0x2e18]
+10ac4   ldr	x12, [sp, #0x3310]
+10ac8   cmp	x12, x0
+10acc   b.hs	0x125d8
+10ad0   ldr	x0, [sp, #0x3960]
+10ad4   b	0x184b4
+10ad8   cmp	x0, #0x14
+10adc   b.hs	0x184a0
+10ae0   cmp	x8, #0x14
+10ae4   b.hs	0x184a8
+10ae8   ldr	x15, [sp, #0x3308]
+10aec   ldr	d26, [x24, x15]
+10af0   str	d26, [x11, x15]
+10af4   ldr	x7, [sp, #0x2e20]
+10af8   ldr	d27, [x7, x8, lsl #3]
+10afc   add	x1, x24, #0x8
+10b00   ldr	x0, [sp, #0x3300]
+10b04   ldr	q28, [x1, x0]
+10b08   ldr	x1, [sp, #0x2e50]
+10b0c   add	x1, x1, #0x8
+10b10   ldr	q29, [x1, x15]
+10b14   dup.2d	v31, v27[0]
+10b18   fmul.2d	v27, v31, v28
+10b1c   fadd.2d	v27, v27, v29
+10b20   add	x1, x11, #0x8
+10b24   str	q27, [x1, x15]
+10b28   add	x1, x24, #0x18
+10b2c   ldr	q29, [x1, x0]
+10b30   ldr	x1, [sp, #0x2e50]
+10b34   add	x1, x1, #0x18
+10b38   ldr	q30, [x1, x15]
+10b3c   fmul.2d	v28, v31, v29
+10b40   fadd.2d	v28, v28, v30
+10b44   add	x1, x11, #0x18
+10b48   str	q28, [x1, x15]
+10b4c   add	x1, x24, #0x28
+10b50   ldr	q30, [x1, x0]
+10b54   ldr	x1, [sp, #0x2e50]
+10b58   add	x1, x1, #0x28
+10b5c   ldr	q0, [x1, x15]
+10b60   fmul.2d	v29, v31, v30
+10b64   fadd.2d	v29, v29, v0
+10b68   add	x1, x11, #0x28
+10b6c   str	q29, [x1, x15]
+10b70   add	x1, x24, #0x38
+10b74   ldr	q0, [x1, x0]
+10b78   ldr	x1, [sp, #0x2e50]
+10b7c   add	x1, x1, #0x38
+10b80   ldr	q1, [x1, x15]
+10b84   fmul.2d	v30, v31, v0
+10b88   fadd.2d	v30, v30, v1
+10b8c   add	x1, x11, #0x38
+10b90   str	q30, [x1, x15]
+10b94   add	x1, x24, #0x48
+10b98   ldr	q0, [x1, x0]
+10b9c   ldr	x6, [sp, #0x2e50]
+10ba0   add	x1, x6, #0x48
+10ba4   ldr	q1, [x1, x15]
+10ba8   fmul.2d	v0, v31, v0
+10bac   fadd.2d	v0, v0, v1
+10bb0   add	x1, x11, #0x48
+10bb4   str	q0, [x1, x15]
+10bb8   add	x1, x24, #0x58
+10bbc   ldr	q1, [x1, x0]
+10bc0   ldr	x1, [sp, #0x2e50]
+10bc4   add	x1, x1, #0x58
+10bc8   ldr	q2, [x1, x15]
+10bcc   fmul.2d	v1, v31, v1
+10bd0   fadd.2d	v1, v1, v2
+10bd4   add	x1, x11, #0x58
+10bd8   str	q1, [x1, x15]
+10bdc   add	x1, x24, #0x68
+10be0   ldr	q2, [x1, x0]
+10be4   ldr	x1, [sp, #0x2e50]
+10be8   add	x1, x1, #0x68
+10bec   ldr	q3, [x1, x15]
+10bf0   fmul.2d	v2, v31, v2
+10bf4   fadd.2d	v2, v2, v3
+10bf8   add	x1, x11, #0x68
+10bfc   str	q2, [x1, x15]
+10c00   add	x1, x24, #0x78
+10c04   ldr	q3, [x1, x0]
+10c08   ldr	x1, [sp, #0x2e50]
+10c0c   add	x1, x1, #0x78
+10c10   ldr	q4, [x1, x15]
+10c14   fmul.2d	v3, v31, v3
+10c18   fadd.2d	v3, v3, v4
+10c1c   add	x1, x11, #0x78
+10c20   str	q3, [x1, x15]
+10c24   add	x1, x24, #0x88
+10c28   ldr	q4, [x1, x0]
+10c2c   ldr	x0, [sp, #0x2e50]
+10c30   add	x0, x0, #0x88
+10c34   ldr	q5, [x0, x15]
+10c38   fmul.2d	v4, v31, v4
+10c3c   fadd.2d	v4, v4, v5
+10c40   add	x0, x11, #0x88
+10c44   str	q4, [x0, x15]
+10c48   add	x0, x24, #0x98
+10c4c   ldr	d5, [x0, x15]
+10c50   add	x0, x11, #0x98
+10c54   str	d5, [x0, x15]
+10c58   mov.d	x0, v26[0]
+10c5c   and	x0, x0, #0x7ff0000000000000
+10c60   mov	x1, #0x7ff0000000000000
+10c64   cmp	x0, x1
+10c68   cset	x0, eq
+10c6c   mov.d	x1, v5[0]
+10c70   and	x1, x1, #0x7ff0000000000000
+10c74   mov	x2, #0x7ff0000000000000
+10c78   cmp	x1, x2
+10c7c   cset	x1, eq
+10c80   orr	w0, w0, w1
+10c84   ldr	q20, [sp, #0x32e0]
+10c88   and.16b	v5, v27, v20
+10c8c   cmeq.2d	v5, v5, v20
+10c90   ldr	q19, [sp, #0x32f0]
+10c94   orr.16b	v5, v19, v5
+10c98   and.16b	v6, v28, v20
+10c9c   cmeq.2d	v6, v6, v20
+10ca0   orr.16b	v5, v5, v6
+10ca4   and.16b	v6, v29, v20
+10ca8   cmeq.2d	v6, v6, v20
+10cac   orr.16b	v5, v5, v6
+10cb0   and.16b	v6, v30, v20
+10cb4   cmeq.2d	v6, v6, v20
+10cb8   orr.16b	v5, v5, v6
+10cbc   and.16b	v0, v0, v20
+10cc0   cmeq.2d	v0, v0, v20
+10cc4   orr.16b	v0, v5, v0
+10cc8   and.16b	v1, v1, v20
+10ccc   cmeq.2d	v1, v1, v20
+10cd0   orr.16b	v0, v0, v1
+10cd4   and.16b	v1, v2, v20
+10cd8   cmeq.2d	v1, v1, v20
+10cdc   orr.16b	v0, v0, v1
+10ce0   and.16b	v1, v3, v20
+10ce4   cmeq.2d	v1, v1, v20
+10ce8   orr.16b	v0, v0, v1
+10cec   and.16b	v1, v4, v20
+10cf0   cmeq.2d	v1, v1, v20
+10cf4   orr.16b	v0, v0, v1
+10cf8   umaxp.4s	v0, v0, v0
+10cfc   mov.d	x1, v0[0]
+10d00   cmp	x1, #0x0
+10d04   cset	x1, ne
+10d08   orr	w0, w0, w1
+10d0c   uxtb	w0, w0
+10d10   cbnz	x0, 0x184b0
+10d14   ldr	x0, [sp, #0x2df0]
+10d18   b	0x13704
+10d1c   mov	x2, #0x0
+10d20   str	x2, [sp, #0x1780]
+10d24   str	x2, [sp, #0x1788]
+10d28   str	x2, [sp, #0x1790]
+10d2c   str	x2, [sp, #0x1798]
+10d30   str	x2, [sp, #0x17b0]
+10d34   str	x2, [sp, #0x17b8]
+10d38   str	x2, [sp, #0x17e0]
+10d3c   str	x1, [sp, #0x17b0]
+10d40   ldr	x11, [sp, #0x2de0]
+10d44   str	x11, [sp, #0x1790]
+10d48   ldr	x2, [sp, #0x3368]
+10d4c   str	x2, [sp, #0x1798]
+10d50   str	x1, [sp, #0x17a0]
+10d54   str	x0, [sp, #0x17a8]
+10d58   ldr	x0, [sp, #0x3960]
+10d5c   str	x0, [sp, #0x17d0]
+10d60   str	x0, [sp, #0x17d8]
+10d64   str	x0, [sp, #0x17e8]
+10d68   mov	x2, #0x8
+10d6c   str	x2, [sp, #0x17c0]
+10d70   str	x2, [sp, #0x17c8]
+10d74   ldr	x7, [sp, #0x2e20]
