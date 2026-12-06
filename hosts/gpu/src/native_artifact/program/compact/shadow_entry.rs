@@ -7,12 +7,13 @@ use super::{
 };
 use crate::native_artifact::program::codegen::numeric_compact::StencilSeeds;
 use crate::native_artifact::program::compact::{
+    caller_output,
     constants::Initial,
     flow::Flow,
     layout::{ARRAY_WORDS, Layout, LayoutKind},
     recipes::Recipe,
 };
-use cranelift_codegen::ir::{AbiParam, Signature, Value, condcodes::IntCC};
+use cranelift_codegen::ir::{Signature, condcodes::IntCC};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage};
 use mech_engine::native_artifact::{
@@ -189,11 +190,9 @@ impl<'a> ShadowEntry<'a> {
     ) -> Result<serde_json::Value, NativeCompileError> {
         let mut report = self.define_entry(module, symbol, signature, replay, None)?;
         if let Some(result) = self.direct_result() {
-            let mut direct = signature.clone();
-            direct.params.clear();
-            direct.params.extend([AbiParam::new(types::I64); 3]);
+            let direct = caller_output::signature(signature);
             report["direct_results"] = self.define_entry(
-                module, "mech_compact_f64_group_into_v1", &direct, replay, Some(result),
+                module, caller_output::SYMBOL, &direct, replay, Some(result),
             )?;
         }
         Ok(report)
@@ -334,25 +333,16 @@ impl<'a> ShadowEntry<'a> {
                     b.ins().iconst(types::I8, 1)
                 };
                 let banks = shadow.banks.iter().filter(|bank| bank.local_offset.is_none());
-                let capacity = b.ins().icmp_imm(IntCC::Equal, cells, total as i64);
-                let present = b.ins().icmp_imm(IntCC::NotEqual, data, 0);
-                let low = b.ins().band_imm(data, 7);
-                let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
-                let good = b.ins().band(capacity, present);
-                let good = b.ins().band(good, aligned);
-                let bytes = b.ins().iconst(types::I64, (total * 8) as i64);
-                let (end, overflow) = b.ins().uadd_overflow(data, bytes);
-                let in_range = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-                let good = b.ins().band(good, in_range);
+                let (end, good) = caller_output::extent_guard(&mut b, data, cells, total);
                 let mut good = b.ins().band(good, complete);
                 for bank in banks {
                     let source = read(&mut b, phase.arrays[bank.array].0);
                     // Geometry admission already checked these source spans.
                     let limit = b.ins().iadd_imm(source, (bank.elements * 8) as i64);
-                    let separate = disjoint(&mut b, data, end, source, limit);
+                    let separate = caller_output::disjoint(&mut b, data, end, source, limit);
                     good = b.ins().band(good, separate);
                 }
-                let separate = packet_disjoint(&mut b, data, end, input, self.input_words);
+                let separate = caller_output::packet_disjoint(&mut b, data, end, input, self.input_words);
                 good = b.ins().band(good, separate);
                 require(&mut b, good, fallback);
                 match result {
@@ -477,33 +467,4 @@ impl<'a> ShadowEntry<'a> {
         }
         Ok(report)
     }
-}
-
-
-// A direct caller keeps its unpublished destination disjoint from all inputs
-// and packet words. An overflowing span refuses before any destination store.
-fn packet_disjoint(
-    b: &mut FunctionBuilder<'_>,
-    data: Value,
-    end: Value,
-    packet: Value,
-    words: usize,
-) -> Value {
-    let size = b.ins().iconst(types::I64, (words * 8) as i64);
-    let (limit, overflow) = b.ins().uadd_overflow(packet, size);
-    let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-    let separate = disjoint(b, data, end, packet, limit);
-    b.ins().band(valid, separate)
-}
-
-fn disjoint(
-    b: &mut FunctionBuilder<'_>,
-    first: Value,
-    first_end: Value,
-    second: Value,
-    second_end: Value,
-) -> Value {
-    let left = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, first_end, second);
-    let right = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, second_end, first);
-    b.ins().bor(left, right)
 }

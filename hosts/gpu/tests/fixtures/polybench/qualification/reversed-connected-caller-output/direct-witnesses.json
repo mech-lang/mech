@@ -1,0 +1,206 @@
+{
+  "gemver": {
+    "original": {
+      "object_sha256": "2e46b1965e949255f7c3ca90182d40bee3800f46231e8cc06f8b6317f286ae67",
+      "ordinary_entry": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 1356,
+        "stack_bytes": 176
+      },
+      "direct_entry": {
+        "code_bytes": 1436,
+        "stack_bytes": 112,
+        "symbol": "mech_compact_f64_group_into_v1"
+      },
+      "native_calls": [
+        "    7dcc:      \tbl\t0x7dcc <_mech_compact_f64_group_into_v1+0x54c>"
+      ],
+      "checks": [
+        "success recorded",
+        "success signed-values-and-zeroes",
+        "success changed-scalar",
+        "success nan-payloads",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused changed-geometry",
+        "refused short-input-capacity",
+        "refused null-input",
+        "refused owned-input",
+        "refused invalid-destination-span",
+        "refused each overlapping-loan",
+        "refused overlapping-packet",
+        "success adjacent-packet"
+      ],
+      "witness_sha256": "f41b34517f4144ce8e601260b4db8c33f37b9cbf8a0af25f79a3e855cc5f8d91"
+    },
+    "decoded": {
+      "object_sha256": "2e46b1965e949255f7c3ca90182d40bee3800f46231e8cc06f8b6317f286ae67",
+      "ordinary_entry": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 1356,
+        "stack_bytes": 176
+      },
+      "direct_entry": {
+        "code_bytes": 1436,
+        "stack_bytes": 112,
+        "symbol": "mech_compact_f64_group_into_v1"
+      },
+      "native_calls": [
+        "    7dcc:      \tbl\t0x7dcc <_mech_compact_f64_group_into_v1+0x54c>"
+      ],
+      "checks": [
+        "success recorded",
+        "success signed-values-and-zeroes",
+        "success changed-scalar",
+        "success nan-payloads",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused changed-geometry",
+        "refused short-input-capacity",
+        "refused null-input",
+        "refused owned-input",
+        "refused invalid-destination-span",
+        "refused each overlapping-loan",
+        "refused overlapping-packet",
+        "success adjacent-packet"
+      ],
+      "witness_sha256": "f41b34517f4144ce8e601260b4db8c33f37b9cbf8a0af25f79a3e855cc5f8d91"
+    }
+  },
+  "12x18": {
+    "original": {
+      "object_sha256": "71c4e5cfb9b1e7b2ad05f27db621e04fc5364810c7e1f0383a94724276e97a99",
+      "ordinary_entry": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 1360,
+        "stack_bytes": 176
+      },
+      "direct_entry": {
+        "code_bytes": 1436,
+        "stack_bytes": 112,
+        "symbol": "mech_compact_f64_group_into_v1"
+      },
+      "native_calls": [
+        "    7d4c:      \tbl\t0x7d4c <_mech_compact_f64_group_into_v1+0x54c>"
+      ],
+      "checks": [
+        "success recorded",
+        "success signed-values-and-zeroes",
+        "success changed-scalar",
+        "success nan-payloads",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused changed-geometry",
+        "refused short-input-capacity",
+        "refused null-input",
+        "refused owned-input",
+        "refused invalid-destination-span",
+        "refused each overlapping-loan",
+        "refused overlapping-packet",
+        "success adjacent-packet"
+      ],
+      "witness_sha256": "32a1ba14e15597d499b9f5abedbde286360e18a8067c4c201a9d9dc66a9306b3"
+    },
+    "decoded": {
+      "object_sha256": "71c4e5cfb9b1e7b2ad05f27db621e04fc5364810c7e1f0383a94724276e97a99",
+      "ordinary_entry": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 1360,
+        "stack_bytes": 176
+      },
+      "direct_entry": {
+        "code_bytes": 1436,
+        "stack_bytes": 112,
+        "symbol": "mech_compact_f64_group_into_v1"
+      },
+      "native_calls": [
+        "    7d4c:      \tbl\t0x7d4c <_mech_compact_f64_group_into_v1+0x54c>"
+      ],
+      "checks": [
+        "success recorded",
+        "success signed-values-and-zeroes",
+        "success changed-scalar",
+        "success nan-payloads",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused changed-geometry",
+        "refused short-input-capacity",
+        "refused null-input",
+        "refused owned-input",
+        "refused invalid-destination-span",
+        "refused each overlapping-loan",
+        "refused overlapping-packet",
+        "success adjacent-packet"
+      ],
+      "witness_sha256": "32a1ba14e15597d499b9f5abedbde286360e18a8067c4c201a9d9dc66a9306b3"
+    }
+  },
+  "11x13": {
+    "original": {
+      "object_sha256": "36139fc6bdb6e3d1ef78903beb020eb10df08f40cb3b56695616fdd60eaf370f",
+      "ordinary_entry": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 1360,
+        "stack_bytes": 176
+      },
+      "direct_entry": {
+        "code_bytes": 1436,
+        "stack_bytes": 112,
+        "symbol": "mech_compact_f64_group_into_v1"
+      },
+      "native_calls": [
+        "    7e4c:      \tbl\t0x7e4c <_mech_compact_f64_group_into_v1+0x54c>"
+      ],
+      "checks": [
+        "success recorded",
+        "success signed-values-and-zeroes",
+        "success changed-scalar",
+        "success nan-payloads",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused changed-geometry",
+        "refused short-input-capacity",
+        "refused null-input",
+        "refused owned-input",
+        "refused invalid-destination-span",
+        "refused each overlapping-loan",
+        "refused overlapping-packet",
+        "success adjacent-packet"
+      ],
+      "witness_sha256": "da2e6c0e97cbbcdb852aa6bd1c48ddeabb1e83eec225fe16d9981deea573962a"
+    },
+    "decoded": {
+      "object_sha256": "36139fc6bdb6e3d1ef78903beb020eb10df08f40cb3b56695616fdd60eaf370f",
+      "ordinary_entry": {
+        "symbol": "mech_compact_closed_v2",
+        "code_bytes": 1360,
+        "stack_bytes": 176
+      },
+      "direct_entry": {
+        "code_bytes": 1436,
+        "stack_bytes": 112,
+        "symbol": "mech_compact_f64_group_into_v1"
+      },
+      "native_calls": [
+        "    7e4c:      \tbl\t0x7e4c <_mech_compact_f64_group_into_v1+0x54c>"
+      ],
+      "checks": [
+        "success recorded",
+        "success signed-values-and-zeroes",
+        "success changed-scalar",
+        "success nan-payloads",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused changed-geometry",
+        "refused short-input-capacity",
+        "refused null-input",
+        "refused owned-input",
+        "refused invalid-destination-span",
+        "refused each overlapping-loan",
+        "refused overlapping-packet",
+        "success adjacent-packet"
+      ],
+      "witness_sha256": "da2e6c0e97cbbcdb852aa6bd1c48ddeabb1e83eec225fe16d9981deea573962a"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "optimization-whole": {
+    "gemver": {
+      "matched_sweeps": 4,
+      "previous_ratio": 1.0303510966323908,
+      "new_ratio": 0.9221704816387577,
+      "speedup_percent": 11.731086295604376,
+      "speedup_percent_interval95": [
+        5.536962216595831,
+        16.264712932169445
+      ]
+    }
+  },
+  "optimization-entry": {
+    "gemver": {
+      "matched_sweeps": 4,
+      "previous_ratio": 0.6973770204603787,
+      "new_ratio": 0.7043809772063758,
+      "speedup_percent": -0.9943421206199066,
+      "speedup_percent_interval95": [
+        -6.149850809746948,
+        3.131662115596101
+      ]
+    }
+  }
+}

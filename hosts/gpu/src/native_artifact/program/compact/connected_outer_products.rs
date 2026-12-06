@@ -1,4 +1,5 @@
 //! Keep a complete rank-updated matrix and the following column result private.
+use super::super::caller_output;
 use super::super::projection_transition::{
     checked_source, checked_source_span, region_boundary, reserve_bank, stable_inputs,
 };
@@ -28,6 +29,7 @@ pub(in crate::native_artifact::program::compact) const REPLAY: &str =
 pub(in crate::native_artifact::program::compact) struct TerminalInputs {
     arguments: Vec<(usize, Option<[u64; 2]>)>,
     matrix_fields: u64,
+    packet_words: usize,
 }
 
 pub(in crate::native_artifact::program::compact) struct ConnectedUpdate<'a> {
@@ -226,16 +228,36 @@ impl<'a> ConnectedUpdate<'a> {
             }
             Some((at, shape))
         }).collect::<Option<Vec<_>>>()?;
-        Some(TerminalInputs { arguments, matrix_fields })
+        let packet_words = offsets.values().copied().max()?.checked_add(1)?;
+        Some(TerminalInputs { arguments, matrix_fields, packet_words })
     }
 
     pub(in crate::native_artifact::program::compact) fn define_terminal<M: Module>(
         &self,
         module: &mut M,
         inputs: &TerminalInputs,
+        functions: [FuncId; 2],
+        symbol: &str,
+        signature: &Signature,
+    ) -> Result<serde_json::Value, NativeCompileError> {
+        let mut report = self.define_entry(module, inputs, functions, symbol, signature, false)?;
+        if (1..=isize::MAX as u64 / 8).contains(&self.shape[0]) {
+            let signature = caller_output::signature(signature);
+            report["direct_results"] = self.define_entry(
+                module, inputs, functions, caller_output::SYMBOL, &signature, true,
+            )?;
+        }
+        Ok(report)
+    }
+
+    fn define_entry<M: Module>(
+        &self,
+        module: &mut M,
+        inputs: &TerminalInputs,
         [kernel, replay]: [FuncId; 2],
         symbol: &str,
         signature: &Signature,
+        caller_destination: bool,
     ) -> Result<serde_json::Value, NativeCompileError> {
         let mut context = module.make_context();
         context.func.signature = signature.clone();
@@ -246,14 +268,24 @@ impl<'a> ConnectedUpdate<'a> {
             let start = b.create_block();
             b.append_block_params_for_function_params(start);
             b.switch_to_block(start);
-            let [heap, packet, output] = <[Value; 3]>::try_from(b.block_params(start))
-                .map_err(|_| backend("connected product requires the compact heap ABI"))?;
+            let [first, second, third] = <[Value; 3]>::try_from(b.block_params(start))
+                .map_err(|_| backend("invalid connected product entry signature"))?;
             let fallback = b.create_block();
-            let denied = b.create_block();
-            b.append_block_param(denied, types::I64);
+            let denied = (!caller_destination).then(|| {
+                let denied = b.create_block();
+                b.append_block_param(denied, types::I64);
+                denied
+            });
             b.set_cold_block(fallback);
-            b.set_cold_block(denied);
+            if let Some(denied) = denied {
+                b.set_cold_block(denied);
+            }
             let zero = b.ins().iconst(types::I64, 0);
+            let (heap, packet, output, destination) = if caller_destination {
+                (zero, first, zero, Some([second, third]))
+            } else {
+                (first, second, third, None)
+            };
             let read = |b: &mut FunctionBuilder<'_>, at| {
                 Ok::<_, NativeCompileError>(
                     b.ins().load(types::I64, MemFlags::new(), packet, offset(at)?)
@@ -270,39 +302,75 @@ impl<'a> ConnectedUpdate<'a> {
             b.ins().brif(owners, fallback, &[], borrowed, &[]);
             b.switch_to_block(borrowed);
             let mut arguments = Vec::with_capacity(inputs.arguments.len() + 1);
+            let mut loans = Vec::new();
             for &(at, shape) in &inputs.arguments {
                 let value = if let Some(shape) = shape {
                     let view = [read(&mut b, at)?, read(&mut b, at + 1)?, read(&mut b, at + 2)?,
                         read(&mut b, at + 3)?, read(&mut b, at + 4)?];
-                    checked_source_span(&mut b, view, shape, fallback)
+                    let data = checked_source_span(&mut b, view, shape, fallback);
+                    if caller_destination {
+                        loans.push((data, shape[0] * shape[1] * 8));
+                    }
+                    data
                 } else {
                     read(&mut b, at)?
                 };
                 arguments.push(value);
             }
-            // The existing reservation checks every live input span before
-            // writing inline storage. It declines bounded heaps before work.
-            let rows = b.ins().iconst(types::I64, self.shape[0] as i64);
-            let one = b.ins().iconst(types::I64, 1);
-            let fields = b.ins().iconst(types::I64, inputs.matrix_fields as i64);
-            let result = arrays::allocate_checked_f64_output(
-                module, &mut b, "mech_compact_allocate_checked_inline_f64_output",
-                heap, rows, rows, one, [packet, fields], denied,
-            )?;
-            arguments.push(result[0]);
+            let result = if let Some([data, capacity]) = destination {
+                let (end, mut valid) = caller_output::extent_guard(&mut b, data, capacity, self.shape[0]);
+                for (source, bytes) in loans {
+                    // The source span has already passed its geometry guard.
+                    let separate = caller_output::fixed_spans_disjoint(
+                        &mut b, data, self.shape[0] * 8, source, bytes,
+                    );
+                    valid = b.ins().band(valid, separate);
+                }
+                let separate = caller_output::packet_disjoint(&mut b, data, end, packet, inputs.packet_words);
+                valid = b.ins().band(valid, separate);
+                let admitted = b.create_block();
+                b.ins().brif(valid, admitted, &[], fallback, &[]);
+                b.switch_to_block(admitted);
+                arguments.push(data);
+                None
+            } else {
+                // The existing reservation checks every live input span before
+                // writing inline storage. It declines bounded heaps before work.
+                let rows = b.ins().iconst(types::I64, self.shape[0] as i64);
+                let one = b.ins().iconst(types::I64, 1);
+                let fields = b.ins().iconst(types::I64, inputs.matrix_fields as i64);
+                let denied = denied.expect("ordinary connected product reserves a result");
+                let result = arrays::allocate_checked_f64_output(
+                    module, &mut b, "mech_compact_allocate_checked_inline_f64_output",
+                    heap, rows, rows, one, [packet, fields], denied,
+                )?;
+                arguments.push(result[0]);
+                Some(result)
+            };
+            // The connected kernel completes its ordered computation and
+            // writes the entire result after entry admission.
             let kernel = module.declare_func_in_func(kernel, b.func);
             b.ins().call(kernel, &arguments);
-            for (at, value) in result.into_iter().enumerate() {
-                b.ins().store(MemFlags::new(), value, output, offset(at)?);
+            if let Some(result) = result {
+                for (at, value) in result.into_iter().enumerate() {
+                    b.ins().store(MemFlags::new(), value, output, offset(at)?);
+                }
             }
             b.ins().return_(&[zero, zero]);
-            b.switch_to_block(denied);
-            b.ins().jump(fallback, &[]);
+            if let Some(denied) = denied {
+                b.switch_to_block(denied);
+                b.ins().jump(fallback, &[]);
+            }
             b.switch_to_block(fallback);
-            let replay = module.declare_func_in_func(replay, b.func);
-            let call = b.ins().call(replay, &[heap, packet, output]);
-            let returned = b.inst_results(call).to_vec();
-            b.ins().return_(&returned);
+            if caller_destination {
+                let invalid = b.ins().iconst(types::I64, crate::native_artifact::compact_runtime::INVALID as i64);
+                b.ins().return_(&[invalid, zero]);
+            } else {
+                let replay = module.declare_func_in_func(replay, b.func);
+                let call = b.ins().call(replay, &[heap, packet, output]);
+                let returned = b.inst_results(call).to_vec();
+                b.ins().return_(&returned);
+            }
             b.seal_all_blocks();
             b.finalize();
         }
