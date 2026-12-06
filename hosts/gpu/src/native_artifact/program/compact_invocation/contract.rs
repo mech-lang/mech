@@ -9,6 +9,7 @@ pub(crate) const MAGIC: &[u8; 8] = b"MCCTRT01";
 pub(crate) const MAGIC_V2: &[u8; 8] = b"MCCTRT02";
 pub(crate) const MAGIC_V3: &[u8; 8] = b"MCCTRT03";
 pub(crate) const MAGIC_V4: &[u8; 8] = b"MCCTRT04";
+pub(crate) const MAGIC_V5: &[u8; 8] = b"MCCTRT05";
 const COLLECTION_HEADER: usize = 200;
 pub(crate) const DESTINATION_HEADER: usize = 200;
 pub(crate) const ITERATION_HEADER: usize = 184;
@@ -31,6 +32,9 @@ pub enum CompactPortKind {
     I64,
     F64,
     U8,
+    U16Row,
+    U32Row,
+    U64Row,
 }
 
 impl CompactPortKind {
@@ -41,11 +45,28 @@ impl CompactPortKind {
             3 => Self::I64,
             4 => Self::F64,
             5 => Self::U8,
+            6 => Self::U16Row,
+            7 => Self::U32Row,
+            8 => Self::U64Row,
             _ => return None,
         })
     }
+    pub(crate) fn element_bytes(self) -> Option<u64> {
+        Some(match self {
+            Self::U8 => 1,
+            Self::U16Row => 2,
+            Self::U32Row => 4,
+            Self::U64Row => 8,
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn is_wider_row(self) -> bool {
+        self.element_bytes().is_some_and(|bytes| bytes > 1)
+    }
+
     pub(crate) fn words(self) -> u64 {
-        if self == Self::U8 { 6 } else { 1 }
+        if self.element_bytes().is_some() { 6 } else { 1 }
     }
 }
 
@@ -78,16 +99,23 @@ fn word(bytes: &[u8], at: usize) -> u64 {
 
 impl CompactPort {
     pub(in crate::native_artifact::program) fn admits_byte_row(self) -> bool {
-        self.kind == CompactPortKind::U8
+        self.kind == CompactPortKind::U8 && self.admits_row()
+    }
+
+    pub(in crate::native_artifact::program) fn admits_row(self) -> bool {
+        self.kind.element_bytes().is_some()
             && self.shape.is_some_and(|shape| {
                 (shape.row_min..=shape.row_max).contains(&1)
                     && (!shape.equal_extents || (shape.column_min..=shape.column_max).contains(&1))
             })
     }
 
-    fn decode(bytes: &[u8]) -> Option<Self> {
+    fn decode(bytes: &[u8], version: u64) -> Option<Self> {
         let kind = CompactPortKind::decode(word(bytes, 0))?;
-        let shape = if kind == CompactPortKind::U8 {
+        if version < 5 && kind.is_wider_row() {
+            return None;
+        }
+        let shape = if kind.element_bytes().is_some() {
             let shape = CompactShape {
                 row_min: word(bytes, 16),
                 row_max: word(bytes, 24),
@@ -108,11 +136,12 @@ impl CompactPort {
             }
             None
         };
-        Some(Self {
+        let port = Self {
             kind,
             word_offset: word(bytes, 8),
             shape,
-        })
+        };
+        (version < 5 || shape.is_none() || port.admits_row()).then_some(port)
     }
 }
 
@@ -123,6 +152,7 @@ pub(crate) fn digest(bytes: &[u8], version: u64) -> [u8; 32] {
         2 => b"mech.checked-compact.contract.v2\0",
         3 => b"mech.checked-compact.contract.v3\0",
         4 => b"mech.checked-compact.contract.v4\0",
+        5 => b"mech.checked-compact.contract.v5\0",
         _ => unreachable!("validated compact contract version"),
     };
     hash.update(domain);
@@ -147,6 +177,7 @@ impl<'a> CompactContract<'a> {
             (magic, 2, 2) if magic == MAGIC_V2 => ITERATION_HEADER,
             (magic, 3, 3) if magic == MAGIC_V3 => DESTINATION_HEADER,
             (magic, 4, 4) if magic == MAGIC_V4 => COLLECTION_HEADER,
+            (magic, 5, 5) if magic == MAGIC_V5 => COLLECTION_HEADER,
             _ => return Err(E::Contract),
         };
         let target = host_target_tag().ok_or(E::Target)?;
@@ -169,10 +200,13 @@ impl<'a> CompactContract<'a> {
             return Err(E::Contract);
         }
         let mut records = bytes[header..].chunks_exact(PORT);
-        let output = CompactPort::decode(records.next_back().unwrap()).ok_or(E::Contract)?;
+        let output =
+            CompactPort::decode(records.next_back().unwrap(), policy).ok_or(E::Contract)?;
         let mut offset = 0u64;
+        let mut has_wider_row = output.kind.is_wider_row();
         for record in records {
-            let port = CompactPort::decode(record).ok_or(E::Contract)?;
+            let port = CompactPort::decode(record, policy).ok_or(E::Contract)?;
+            has_wider_row |= port.kind.is_wider_row();
             if port.word_offset != offset {
                 return Err(E::Contract);
             }
@@ -183,7 +217,7 @@ impl<'a> CompactContract<'a> {
             || output.word_offset != 0
             || output.kind.words() != word(bytes, 96)
             || view.uses_heap()
-                != (view.append_site_count() != 0 || output.kind == CompactPortKind::U8)
+                != (view.append_site_count() != 0 || output.kind.element_bytes().is_some())
             || view.generated_code_bytes() == 0
             || view.native_stack_bytes() == 0
             || wrapper_work(count as u64, view.uses_heap())
@@ -216,10 +250,11 @@ impl<'a> CompactContract<'a> {
                 return Err(E::Contract);
             }
         }
-        if policy == 4 {
+        if matches!(policy, 4 | 5) {
             let work = view.collection_work().ok_or(E::Contract)?;
             if !view.uses_heap()
-                || !output.admits_byte_row()
+                || !output.admits_row()
+                || (policy == 5 && !has_wider_row)
                 || view.append_site_count() != 1
                 || work.pass == 0
                 || wrapper_work(count as u64, true).and_then(|w| w.checked_add(work.pass))
@@ -243,13 +278,13 @@ impl<'a> CompactContract<'a> {
             1 => HEADER,
             2 => ITERATION_HEADER,
             3 => DESTINATION_HEADER,
-            4 => COLLECTION_HEADER,
+            4 | 5 => COLLECTION_HEADER,
             _ => unreachable!("validated compact contract version"),
         }
     }
     pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
         let (chunk, outside, growth) = match self.format_version() {
-            1 | 4 => return None,
+            1 | 4 | 5 => return None,
             2 => (144, 0, 152),
             3 => (152, word(self.bytes, 160), 168),
             _ => unreachable!("validated compact contract version"),
@@ -266,7 +301,8 @@ impl<'a> CompactContract<'a> {
         })
     }
     pub(super) fn collection_work(self) -> Option<CollectionWork> {
-        if self.format_version() != 4 {
+        let version = self.format_version();
+        if !matches!(version, 4 | 5) {
             return None;
         }
         let atom = |tag, payload| {
@@ -277,7 +313,9 @@ impl<'a> CompactContract<'a> {
             let port = self.input(index)?;
             match tag {
                 1 if port.kind == CompactPortKind::U64 => Some(Atom::Input(index)),
-                2 if port.admits_byte_row() => Some(Atom::Length(index)),
+                2 if port.admits_row() && (version == 5 || port.kind == CompactPortKind::U8) => {
+                    Some(Atom::Length(index))
+                }
                 _ => None,
             }
         };
@@ -286,7 +324,7 @@ impl<'a> CompactContract<'a> {
         let end = atom(word(self.bytes, 160), word(self.bytes, 168))?;
         let maximum = word(self.bytes, 176);
         let extent = match (domain, start, end, maximum) {
-            (1, Atom::Length(port), Atom::Literal(0), 0) => Extent::Bytes(port),
+            (1, Atom::Length(port), Atom::Literal(0), 0) => Extent::Row(port),
             (2 | 3, start, end, 1..) => Extent::Range {
                 start,
                 end,
@@ -298,6 +336,7 @@ impl<'a> CompactContract<'a> {
         Some(CollectionWork {
             extent,
             pass: word(self.bytes, 184),
+            element_bytes: self.output().kind.element_bytes()?,
             prefix_copies: word(self.bytes, 192),
         })
     }
@@ -307,13 +346,17 @@ impl<'a> CompactContract<'a> {
     pub fn inputs(self) -> impl ExactSizeIterator<Item = CompactPort> + 'a {
         self.bytes[self.header()..self.bytes.len() - PORT]
             .chunks_exact(PORT)
-            .map(|r| CompactPort::decode(r).unwrap())
+            .map(move |r| CompactPort::decode(r, self.format_version()).unwrap())
     }
     pub fn input(self, index: usize) -> Option<CompactPort> {
         self.inputs().nth(index)
     }
     pub fn output(self) -> CompactPort {
-        CompactPort::decode(&self.bytes[self.bytes.len() - PORT..]).unwrap()
+        CompactPort::decode(
+            &self.bytes[self.bytes.len() - PORT..],
+            self.format_version(),
+        )
+        .unwrap()
     }
     pub fn uses_heap(self) -> bool {
         word(self.bytes, 72) == 1

@@ -14,7 +14,7 @@ pub(super) const SEED: u32 = 0xa000_0000;
 pub(super) enum LoopDomain {
     EmptySeededTail { constructor: u32 },
     BorrowedPrefixTail,
-    MaterializedCollection,
+    MaterializedCollection { typed_width: Option<u64> },
 }
 impl LoopDomain {
     fn constructor(self) -> Option<u32> {
@@ -66,7 +66,13 @@ impl LoopSites {
         self.domain.constructor()
     }
     pub(in crate::native_artifact::program::compact) fn is_collection(&self) -> bool {
-        self.domain == LoopDomain::MaterializedCollection
+        matches!(self.domain, LoopDomain::MaterializedCollection { .. })
+    }
+    pub(super) fn typed_width(&self) -> Option<u64> {
+        match self.domain {
+            LoopDomain::MaterializedCollection { typed_width } => typed_width,
+            _ => None,
+        }
     }
     pub(in crate::native_artifact::program::compact) fn operation(
         &self,

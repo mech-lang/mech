@@ -43,13 +43,25 @@ fn missing_duplicate_misdirected_or_erased_cycle_markers_refuse() {
         3,
         1,
         4,
-        LoopDomain::MaterializedCollection,
+        LoopDomain::MaterializedCollection { typed_width: None },
         BTreeSet::new(),
         BTreeSet::from([2]),
         6,
     )
     .unwrap();
-    for p in [sites(), collection] {
+    let typed = LoopSites::new(
+        3,
+        1,
+        4,
+        LoopDomain::MaterializedCollection {
+            typed_width: Some(8),
+        },
+        BTreeSet::new(),
+        BTreeSet::from([2]),
+        6,
+    )
+    .unwrap();
+    for p in [sites(), collection, typed] {
         for case in 0..6 {
             let mut ctx = Context::new();
             ctx.func.signature.params.push(AbiParam::new(types::I64));

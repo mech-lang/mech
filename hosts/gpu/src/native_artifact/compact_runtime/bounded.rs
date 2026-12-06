@@ -6,29 +6,61 @@ use super::{
 use mech_core::{ManagedMemoryBudget, ManagedMemoryReservation, MemoryRuntimeError};
 use std::alloc::{Layout, dealloc};
 
-/// Owned U8 backing transferred from a bounded compact heap.
-pub struct CompactOwnedBytes {
-    // Fields drop in declaration order: free backing before releasing capacity.
-    payload: Vec<u8>,
-    _reservation: ManagedMemoryReservation,
+// Only these allocator-compatible element types can use typed transfer.
+trait RowElement {}
+impl RowElement for u8 {}
+impl RowElement for u16 {}
+impl RowElement for u32 {}
+impl RowElement for u64 {}
+
+macro_rules! owned_row {
+    ($name:ident, $element:ty) => {
+        #[doc = concat!("Owned ", stringify!($element), " backing transferred from a bounded compact heap.")]
+        pub struct $name {
+            // Field order frees backing before releasing its capacity claim.
+            payload: Vec<$element>,
+            _reservation: ManagedMemoryReservation,
+        }
+        impl $name {
+            pub fn as_slice(&self) -> &[$element] {
+                self.payload.as_slice()
+            }
+            pub fn len(&self) -> usize {
+                self.payload.len()
+            }
+            pub fn is_empty(&self) -> bool {
+                self.payload.is_empty()
+            }
+            pub fn capacity(&self) -> usize {
+                self.payload.capacity()
+            }
+        }
+    };
 }
+owned_row!(CompactOwnedBytes, u8);
+owned_row!(CompactOwnedU16Row, u16);
+owned_row!(CompactOwnedU32Row, u32);
+owned_row!(CompactOwnedU64Row, u64);
 
-impl CompactOwnedBytes {
-    pub fn as_slice(&self) -> &[u8] {
-        self.payload.as_slice()
-    }
-
-    pub fn len(&self) -> usize {
-        self.payload.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.payload.is_empty()
-    }
-
-    pub fn capacity(&self) -> usize {
-        self.payload.capacity()
-    }
+macro_rules! typed_transfer {
+    ($method:ident, $result:ident, $element:ty) => {
+        /// Transfer a final view produced by the matched linked entry.
+        ///
+        /// # Safety
+        /// The view must come from this live heap. Any owner token must point
+        /// to a live descriptor, and the view's prefix must be initialized.
+        pub(in crate::native_artifact) unsafe fn $method(
+            &mut self,
+            view: View,
+        ) -> Result<$result, u64> {
+            // SAFETY: the caller supplies the entry's final view and its live descriptor.
+            let (payload, reservation) = unsafe { self.take_owned_row::<$element>(view)? };
+            Ok($result {
+                payload,
+                _reservation: reservation,
+            })
+        }
+    };
 }
 
 pub(super) struct Bounded {
@@ -240,6 +272,22 @@ impl<'storage> Heap<'storage> {
     /// The view must originate from the exact generated entry and this live
     /// heap. An owner token must point to a live descriptor for inspection.
     pub unsafe fn take_u8_owned(&mut self, view: View) -> Result<CompactOwnedBytes, u64> {
+        // SAFETY: the caller supplies the entry's final view and its live descriptor.
+        let (payload, reservation) = unsafe { self.take_owned_row::<u8>(view)? };
+        Ok(CompactOwnedBytes {
+            payload,
+            _reservation: reservation,
+        })
+    }
+
+    typed_transfer!(take_u16_owned, CompactOwnedU16Row, u16);
+    typed_transfer!(take_u32_owned, CompactOwnedU32Row, u32);
+    typed_transfer!(take_u64_owned, CompactOwnedU64Row, u64);
+
+    unsafe fn take_owned_row<T: RowElement>(
+        &mut self,
+        view: View,
+    ) -> Result<(Vec<T>, ManagedMemoryReservation), u64> {
         if !self.is_bounded() {
             return Err(INVALID);
         }
@@ -248,8 +296,7 @@ impl<'storage> Heap<'storage> {
             if (length, capacity, rows, columns) != (0, 0, 1, 0) {
                 return Err(INVALID);
             }
-            // Split a zero claim from the existing account view. No new
-            // admission or access to the empty view's data pointer is needed.
+            // Split a zero claim without accessing the empty view's pointer.
             let reservation = self
                 .bounded_mut()
                 .and_then(|bounded| bounded.infrastructure.as_mut())
@@ -257,31 +304,30 @@ impl<'storage> Heap<'storage> {
                 .split_capacity(0)
                 .map_err(|_| INVALID)?;
             self.sync_bounded_payload_observation();
-            return Ok(CompactOwnedBytes {
-                payload: Vec::new(),
-                _reservation: reservation,
-            });
+            return Ok((Vec::new(), reservation));
         }
         // SAFETY: the caller lends the final view and its live descriptor.
-        let slot = unsafe { self.checked_u8_slot(view)? };
+        let slot = unsafe { self.checked_row_slot(view, size_of::<T>(), align_of::<T>())? };
+        let length = usize::try_from(length).map_err(|_| INVALID)?;
+        let capacity = usize::try_from(capacity).map_err(|_| INVALID)?;
+        let layout = Layout::array::<T>(capacity).map_err(|_| INVALID)?;
+        if layout.size() == 0 || pointer == 0 || pointer % layout.align() as u64 != 0 {
+            return Err(INVALID);
+        }
         let (reservation, descriptor) = self
             .bounded_mut()
             .ok_or(INVALID)?
-            .split_payload(slot, capacity as usize)?;
+            .split_payload(slot, layout.size())?;
         self.remove_slot(slot);
         // SAFETY: the checked sole owner belongs to this heap and the payload
-        // claim has moved out of its slot. Free the record before its claim.
+        // claim has moved out of its slot. Free the descriptor before its claim.
         unsafe { self.retire_record(owner as *mut Owner) };
         drop(descriptor);
-        // SAFETY: the layout and initialized prefix match the exact U8 Vec
-        // allocation and the extracted claim retains the entire capacity.
-        let payload =
-            unsafe { Vec::from_raw_parts(pointer as *mut u8, length as usize, capacity as usize) };
+        // SAFETY: the initialized prefix and backing match the original
+        // allocator layout for Vec<T>. Its claim covers the full byte capacity.
+        let payload = unsafe { Vec::from_raw_parts(pointer as *mut T, length, capacity) };
         self.sync_bounded_payload_observation();
-        Ok(CompactOwnedBytes {
-            payload,
-            _reservation: reservation,
-        })
+        Ok((payload, reservation))
     }
 
     pub(super) fn bounded_mut(&mut self) -> Option<&mut Bounded> {

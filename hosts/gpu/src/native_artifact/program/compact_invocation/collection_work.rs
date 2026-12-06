@@ -1,4 +1,4 @@
-//! Prepaid policy for one materialized U8 collection.
+//! Prepaid policy for one materialized unsigned row collection.
 use super::CompactInput;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,7 +29,7 @@ impl Atom {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact::program) enum Extent {
-    Bytes(usize),
+    Row(usize),
     Range {
         start: Atom,
         end: Atom,
@@ -42,7 +42,7 @@ impl Extent {
     #[cfg(feature = "canonical-native-program")]
     pub fn words(self) -> [u64; 6] {
         match self {
-            Self::Bytes(port) => [1, 2, port as u64, 0, 0, 0],
+            Self::Row(port) => [1, 2, port as u64, 0, 0, 0],
             Self::Range {
                 start,
                 end,
@@ -65,7 +65,7 @@ impl Extent {
 
     pub(super) fn visits(self, inputs: &[CompactInput<'_>]) -> u64 {
         match self {
-            Self::Bytes(port) => Atom::Length(port).get(inputs),
+            Self::Row(port) => Atom::Length(port).get(inputs),
             Self::Range {
                 start,
                 end,
@@ -85,13 +85,15 @@ impl Extent {
 pub(super) struct CollectionWork {
     pub extent: Extent,
     pub pass: u64,
+    pub element_bytes: u64,
     pub prefix_copies: u64,
 }
 
 impl CollectionWork {
     pub fn required(&self, fixed: u64, visits: u64) -> Option<u64> {
         let entries = visits.checked_add(1)?;
-        let prefix = self.prefix_copies.checked_mul(visits)?;
+        let bytes = visits.checked_mul(self.element_bytes)?;
+        let prefix = self.prefix_copies.checked_mul(bytes)?;
         let copy_work = entries.checked_mul(2)?.checked_mul(prefix)?;
         fixed
             .checked_add(visits.checked_mul(self.pass)?)?
