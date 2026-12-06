@@ -74,63 +74,84 @@ impl UpdatedColumn<'_> {
         if indexed {
             b.func.aarch64_indexed_product_loads = true;
         }
+        // The admitted even extent makes both row coefficients readable.
+        // Keep their two lanes together, then feed the existing ordered
+        // accumulator with the earlier row followed by the later row.
+        let rows_per_iteration = if indexed && self.rows.is_multiple_of(2) { 2 } else { 1 };
+        let coefficient_kind = if rows_per_iteration == 2 { types::F64X2 } else { types::F64 };
         let left: Vec<_> = self
             .updates
             .iter()
             .map(|update| {
                 let cell = b.ins().iadd(update.left, scaled_index);
-                let factor = b.ins().load(types::F64, flags, cell, 0);
+                let factor = b.ins().load(coefficient_kind, flags, cell, 0);
                 if indexed {
                     b.func.preserve_value_placement(factor);
                 }
-                broadcast(b, factor)
+                factor
             })
             .collect();
         let right = b.ins().iadd(self.right, scaled_index);
-        let right = b.ins().load(types::F64, flags, right, 0);
+        let right = b.ins().load(coefficient_kind, flags, right, 0);
         if indexed {
             b.func.preserve_value_placement(right);
         }
-        let right = broadcast(b, right);
+        let row_factor = |b: &mut FunctionBuilder<'_>, value, lane| {
+            let scalar = if rows_per_iteration == 2 {
+                b.ins().extractlane(value, lane as u8)
+            } else {
+                value
+            };
+            broadcast(b, scalar)
+        };
         let seed = (!self.nonnegative_factors).then_some(zero);
-        let transform = |b: &mut FunctionBuilder<'_>, mut value, pack| {
-            for (update, (left, factors)) in self.updates.iter().zip(left.iter().zip(&factors)) {
-                // The factor guard excludes NaNs and negative signs. The
-                // multiply can place the scalar on the indexed right operand
-                // while the update retains its original operand order.
-                let (left, right) = if indexed { (factors[pack], *left) } else { (*left, factors[pack]) };
-                value = update.apply(b, value, left, right, seed);
+        let mut next_sums = sums.to_vec();
+        for lane in 0..rows_per_iteration {
+            let left: Vec<_> = left.iter().map(|&value| row_factor(b, value, lane)).collect();
+            let right = row_factor(b, right, lane);
+            let offset = (lane * self.pitch as usize) as i32;
+            let sums = &next_sums;
+            let transform = |b: &mut FunctionBuilder<'_>, mut value, pack| {
+                for (update, (left, factors)) in self.updates.iter().zip(left.iter().zip(&factors)) {
+                    // The factor guard excludes NaNs and negative signs. The
+                    // multiply can place the scalar on the indexed right operand
+                    // while the update retains its original operand order.
+                    let (left, right) = if indexed { (factors[pack], *left) } else { (*left, factors[pack]) };
+                    value = update.apply(b, value, left, right, seed);
+                }
+                value
+            };
+            let accumulate = |b: &mut FunctionBuilder<'_>, value, sum| {
+                let term = f64_arithmetic(b, F64Mul, value, right);
+                let next = f64_arithmetic(b, F64Add, sum, term);
+                b.func.preserve_value_placement(next);
+                next
+            };
+            let mut completed = Vec::with_capacity(packs);
+            let paired = if vector { packs / 2 } else { 0 };
+            for group in 0..paired {
+                let offset = offset + (group * 32) as i32;
+                let (first, second) = b.ins().load_f64x2_pair(kind, flags, input, offset);
+                let first = transform(b, first, group * 2);
+                let second = transform(b, second, group * 2 + 1);
+                b.ins()
+                    .store_f64x2_pair(flags, first, second, updated, offset);
+                completed.push(accumulate(b, first, sums[group * 2]));
+                completed.push(accumulate(b, second, sums[group * 2 + 1]));
             }
-            value
-        };
-        let accumulate = |b: &mut FunctionBuilder<'_>, value, sum| {
-            let term = f64_arithmetic(b, F64Mul, value, right);
-            let next = f64_arithmetic(b, F64Add, sum, term);
-            b.func.preserve_value_placement(next);
-            next
-        };
-        let mut next_sums = Vec::with_capacity(packs);
-        let paired = if vector { packs / 2 } else { 0 };
-        for group in 0..paired {
-            let offset = (group * 32) as i32;
-            let (first, second) = b.ins().load_f64x2_pair(kind, flags, input, offset);
-            let first = transform(b, first, group * 2);
-            let second = transform(b, second, group * 2 + 1);
-            b.ins()
-                .store_f64x2_pair(flags, first, second, updated, offset);
-            next_sums.push(accumulate(b, first, sums[group * 2]));
-            next_sums.push(accumulate(b, second, sums[group * 2 + 1]));
+            for (pack, &sum) in sums.iter().enumerate().skip(paired * 2) {
+                let offset = offset + (pack * 16) as i32;
+                let base = b.ins().load(kind, flags, input, offset);
+                let value = transform(b, base, pack);
+                b.ins().store(flags, value, updated, offset);
+                completed.push(accumulate(b, value, sum));
+            }
+            next_sums = completed;
         }
-        for (pack, &sum) in sums.iter().enumerate().skip(paired * 2) {
-            let offset = (pack * 16) as i32;
-            let base = b.ins().load(kind, flags, input, offset);
-            let value = transform(b, base, pack);
-            b.ins().store(flags, value, updated, offset);
-            next_sums.push(accumulate(b, value, sum));
-        }
-        let k = b.ins().iadd_imm(k, 1);
-        let input = b.ins().iadd_imm(input, self.pitch);
-        let updated = b.ins().iadd_imm(updated, self.pitch);
+        let rows_per_iteration = rows_per_iteration as i64;
+        let k = b.ins().iadd_imm(k, rows_per_iteration);
+        let input = b.ins().iadd_imm(input, self.pitch * rows_per_iteration);
+        let updated = b.ins().iadd_imm(updated, self.pitch * rows_per_iteration);
         let more = b
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, k, self.rows as i64);
