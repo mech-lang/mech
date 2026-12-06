@@ -1,0 +1,44 @@
+{
+  "previous": {
+    "qualified_object_sha256": "e956758dc19a4930abf11b0712459af51652d5ef7790753b79716c11be3ec204",
+    "phase_bytes": 5512,
+    "stack_bytes": 240,
+    "body_offsets": [
+      3880,
+      4292
+    ],
+    "body_instructions": {
+      "ldr": 4,
+      "mov": 3,
+      "movk": 3,
+      "dup.2d": 1,
+      "fmov": 4,
+      "fadd.2d": 56,
+      "mov.d": 4,
+      "fmul.2d": 28
+    },
+    "adjacent_arithmetic_read_after_write": 59,
+    "body_stack_accesses": []
+  },
+  "current": {
+    "qualified_object_sha256": "58b3787a085a01aa213d92a09e313bebb83d521608b6a5492f7bafd487aad84a",
+    "phase_bytes": 5512,
+    "stack_bytes": 240,
+    "body_offsets": [
+      3880,
+      4292
+    ],
+    "body_instructions": {
+      "ldr": 4,
+      "fadd.2d": 56,
+      "mov": 3,
+      "movk": 3,
+      "dup.2d": 1,
+      "fmul.2d": 28,
+      "fmov": 4,
+      "mov.d": 4
+    },
+    "adjacent_arithmetic_read_after_write": 5,
+    "body_stack_accesses": []
+  }
+}

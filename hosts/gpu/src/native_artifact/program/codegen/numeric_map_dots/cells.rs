@@ -173,61 +173,67 @@ fn evaluate(
     vector: bool,
     mut read: impl FnMut(&mut FunctionBuilder<'_>, usize) -> Value,
 ) -> Result<Value, NativeCompileError> {
-    let kind = if vector {
-        types::F64.by(2).unwrap()
-    } else {
-        types::F64
-    };
     let mut values = Vec::new();
     for node in &path.values {
-        let value = match *node {
-            CellValue::Constant(bits) => {
-                let value = b
-                    .ins()
-                    .f64const(cranelift_codegen::ir::immediates::Ieee64::with_bits(bits));
-                if vector {
-                    b.ins().splat(kind, value)
-                } else {
-                    value
-                }
-            }
-            CellValue::Capture(id) => {
-                let word = *captures
-                    .get(&id)
-                    .ok_or_else(|| backend("affine cell lost current F64 capture"))?;
-                let value = b.ins().bitcast(types::F64, MemFlags::new(), word);
-                if vector {
-                    b.ins().splat(kind, value)
-                } else {
-                    value
-                }
-            }
-            CellValue::Read(at) => read(b, at),
-            CellValue::Unary(NativeScalarOp::F64Neg, at) => b.ins().fneg(values[at]),
-            CellValue::Unary(NativeScalarOp::F64Sqrt, at) => b.ins().sqrt(values[at]),
-            CellValue::Binary(op, [a, c]) => f64_arithmetic(b, op, values[a], values[c]),
-            CellValue::CompareSelect { op, compared: [a, c], arms: [yes, no] } => {
-                let condition = crate::native_artifact::compiler::f64_comparison(
-                    b, op, values[a], values[c],
-                );
-                if vector {
-                    let yes = b.ins().bitcast(types::I64X2, MemFlags::new(), values[yes]);
-                    let no = b.ins().bitcast(types::I64X2, MemFlags::new(), values[no]);
-                    let bits = b.ins().bitselect(condition, yes, no);
-                    b.ins().bitcast(types::F64X2, MemFlags::new(), bits)
-                } else {
-                    b.ins().select(condition, values[yes], values[no])
-                }
-            }
-            _ => return Err(backend("affine cell lost source-selected F64 operation")),
-        };
-        // The source closure rejects every FP observer except the final F64
-        // push. Keep the original arithmetic order and validate the
-        // speculative result before publishing it.
-        values.push(value);
+        // Keep each source cell's arithmetic order through publication.
+        values.push(evaluate_node(b, captures, node, vector, |at| values[at], &mut read)?);
     }
     Ok(values[path.result])
 }
+
+fn evaluate_node(
+    b: &mut FunctionBuilder<'_>,
+    captures: &std::collections::BTreeMap<u32, Value>,
+    node: &CellValue,
+    vector: bool,
+    at_value: impl Fn(usize) -> Value,
+    read: impl FnOnce(&mut FunctionBuilder<'_>, usize) -> Value,
+) -> Result<Value, NativeCompileError> {
+    let kind = if vector { types::F64X2 } else { types::F64 };
+    let value = match *node {
+        CellValue::Constant(bits) => {
+            let value = b
+                .ins()
+                .f64const(cranelift_codegen::ir::immediates::Ieee64::with_bits(bits));
+            if vector {
+                b.ins().splat(kind, value)
+            } else {
+                value
+            }
+        }
+        CellValue::Capture(id) => {
+            let word = *captures
+                .get(&id)
+                .ok_or_else(|| backend("affine cell lost current F64 capture"))?;
+            let value = b.ins().bitcast(types::F64, MemFlags::new(), word);
+            if vector {
+                b.ins().splat(kind, value)
+            } else {
+                value
+            }
+        }
+        CellValue::Read(at) => read(b, at),
+        CellValue::Unary(NativeScalarOp::F64Neg, at) => b.ins().fneg(at_value(at)),
+        CellValue::Unary(NativeScalarOp::F64Sqrt, at) => b.ins().sqrt(at_value(at)),
+        CellValue::Binary(op, [a, c]) => f64_arithmetic(b, op, at_value(a), at_value(c)),
+        CellValue::CompareSelect { op, compared: [a, c], arms: [yes, no] } => {
+            let condition = crate::native_artifact::compiler::f64_comparison(
+                b, op, at_value(a), at_value(c),
+            );
+            if vector {
+                let yes = b.ins().bitcast(types::I64X2, MemFlags::new(), at_value(yes));
+                let no = b.ins().bitcast(types::I64X2, MemFlags::new(), at_value(no));
+                let bits = b.ins().bitselect(condition, yes, no);
+                b.ins().bitcast(types::F64X2, MemFlags::new(), bits)
+            } else {
+                b.ins().select(condition, at_value(yes), at_value(no))
+            }
+        }
+        _ => return Err(backend("affine cell lost source-selected F64 operation")),
+    };
+    Ok(value)
+}
+
 fn window(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,

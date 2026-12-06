@@ -1,5 +1,8 @@
 //! Fuse two centered fixed vector maps whose source state proves their order.
-use super::{CellPath, CellValue, evaluate, fixed_line::{RegisterBank, index_value, join_neighbors}};
+use super::{
+    CellPath, CellValue, evaluate, evaluate_node,
+    fixed_line::{RegisterBank, index_value, join_neighbors},
+};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::prepare::{
     numeric_maps::dots::FixedCellWindows,
@@ -68,6 +71,36 @@ impl Stencil {
         windows: [Value; 3],
     ) -> Result<Value, NativeCompileError> {
         evaluate(b, captures, &self.path, true, |_, read| windows[self.taps[read]])
+    }
+
+    /// Emit each source node across independent pairs before proceeding
+    /// to its users. The operands and arithmetic order within each result
+    /// are identical to emitting the cell DAG on its own.
+    fn emit_group(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        captures: &BTreeMap<u32, Value>,
+        windows: &[[Value; 3]],
+    ) -> Result<Vec<Value>, NativeCompileError> {
+        let mut values = Vec::<Vec<Value>>::with_capacity(self.path.values.len());
+        for node in &self.path.values {
+            let placed = windows.len() > 1
+                && matches!(node, CellValue::Unary(_, _) | CellValue::Binary(_, _));
+            let results = windows.iter().enumerate().map(|(pair, window)| {
+                let result = evaluate_node(
+                    b, captures, node, true, |value| values[value][pair],
+                    |_, read| window[self.taps[read]],
+                )?;
+                // Keep the independent arithmetic together through egraph
+                // elaboration, which otherwise rebuilds one use at a time.
+                if placed {
+                    b.func.preserve_value_placement(result);
+                }
+                Ok(result)
+            }).collect::<Result<Vec<_>, NativeCompileError>>()?;
+            values.push(results);
+        }
+        Ok(values.swap_remove(self.path.result))
     }
 }
 
@@ -268,23 +301,37 @@ impl StencilPair {
         let left_seam = b.ins().extractlane(last_value, 0);
         let mut before = pack(b, left_edge, left_seam);
         let mut at = first_value;
-        for pair in 0..last {
-            let after = if pair + 1 == last {
-                last_value
-            } else {
-                let neighbors = [pair, pair + 1, pair + 2].map(|index| bank.get_pair(b, index));
-                self.first.emit(b, &captures, neighbors)?
-            };
-            let update = self.second.emit(b, &captures, [before, at, after])?;
-            bank.set_pair(b, pair, update);
-            before = at;
-            at = after;
+        // Four independent packs expose instruction-level parallelism while
+        // keeping the live window small enough to retain both stencil levels.
+        let group = if cfg!(target_arch = "aarch64") && self.pairs >= 12 { 4 } else { 1 };
+        for start in (0..self.pairs).step_by(group as usize) {
+            let end = (start + group).min(self.pairs);
+            let inputs = (start + 1..=end.min(last - 1)).map(|pair| {
+                [pair - 1, pair, pair + 1].map(|index| bank.get_pair(b, index))
+            }).collect::<Vec<_>>();
+            let mut neighbors = vec![before, at];
+            neighbors.extend(self.first.emit_group(b, &captures, &inputs)?);
+            if (start + 1..=end).contains(&last) {
+                neighbors.push(last_value);
+            }
+            if end > last {
+                let right_seam = b.ins().extractlane(first_value, 1);
+                let right_edge = edge(b, temporary, last_offset);
+                neighbors.push(pack(b, right_seam, right_edge));
+            }
+            let consumers = neighbors.windows(3).map(|window| {
+                <[Value; 3]>::try_from(window).expect("three stencil neighbors")
+            }).collect::<Vec<_>>();
+            let updates = self.second.emit_group(b, &captures, &consumers)?;
+            debug_assert_eq!(updates.len() as i32, end - start);
+            // The next tile's producer needs the first untouched A pack.
+            // This tile can therefore publish its returned registers now.
+            for (pair, value) in (start..end).zip(updates) {
+                bank.set_pair(b, pair, value);
+            }
+            [before, at] = <[Value; 2]>::try_from(&neighbors[neighbors.len() - 2..])
+                .expect("two carried producer packs");
         }
-        let right_seam = b.ins().extractlane(first_value, 1);
-        let right_edge = edge(b, temporary, last_offset);
-        let after = pack(b, right_seam, right_edge);
-        let update = self.second.emit(b, &captures, [before, at, after])?;
-        bank.set_pair(b, last, update);
         Ok(())
     }
 
