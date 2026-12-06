@@ -1,0 +1,924 @@
+{
+  "fdtd-2d": {
+    "original": {
+      "A": {
+        "system": {
+          "stream": "92341018597ebf42ed0fd5df048c635a91cfc2f595fed791a62ce1d43542f1fc",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 40"
+          ],
+          "recorded": "storage recorded 3 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "5cbfa809ae00ef3c04529a7fa77c09a891008f865f01681b3c4ac10b4c0055b9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 41 196800 0 19200"
+        },
+        "small": {
+          "stream": "ba7700447c065d00af2d03e7643ea7225eafc6b7e06ad53a4082bbaae8772619",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 5 24000 0 19200"
+        },
+        "denied": {
+          "stream": "803cb87a71a521721835aec6fb7ce727481d9dd7422c2267517ee00bc3f81f78",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 103426 52",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "92341018597ebf42ed0fd5df048c635a91cfc2f595fed791a62ce1d43542f1fc",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 40"
+          ],
+          "recorded": "storage recorded 3 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "5cbfa809ae00ef3c04529a7fa77c09a891008f865f01681b3c4ac10b4c0055b9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 41 196800 0 19200"
+        },
+        "small": {
+          "stream": "ba7700447c065d00af2d03e7643ea7225eafc6b7e06ad53a4082bbaae8772619",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 5 24000 0 19200"
+        },
+        "denied": {
+          "stream": "803cb87a71a521721835aec6fb7ce727481d9dd7422c2267517ee00bc3f81f78",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 103426 52",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      }
+    },
+    "decoded": {
+      "A": {
+        "system": {
+          "stream": "92341018597ebf42ed0fd5df048c635a91cfc2f595fed791a62ce1d43542f1fc",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 40"
+          ],
+          "recorded": "storage recorded 3 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "5cbfa809ae00ef3c04529a7fa77c09a891008f865f01681b3c4ac10b4c0055b9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 41 196800 0 19200"
+        },
+        "small": {
+          "stream": "ba7700447c065d00af2d03e7643ea7225eafc6b7e06ad53a4082bbaae8772619",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 5 24000 0 19200"
+        },
+        "denied": {
+          "stream": "803cb87a71a521721835aec6fb7ce727481d9dd7422c2267517ee00bc3f81f78",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 103426 52",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "92341018597ebf42ed0fd5df048c635a91cfc2f595fed791a62ce1d43542f1fc",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 40"
+          ],
+          "recorded": "storage recorded 3 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "5cbfa809ae00ef3c04529a7fa77c09a891008f865f01681b3c4ac10b4c0055b9",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103425 40",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 41 196800 0 19200"
+        },
+        "small": {
+          "stream": "ba7700447c065d00af2d03e7643ea7225eafc6b7e06ad53a4082bbaae8772619",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 5 24000 0 19200"
+        },
+        "denied": {
+          "stream": "803cb87a71a521721835aec6fb7ce727481d9dd7422c2267517ee00bc3f81f78",
+          "statuses": [
+            "status recorded 103426 52",
+            "status skip 0 0",
+            "status first 103426 52",
+            "status odd 103426 52",
+            "status over-limit 103426 52",
+            "status signed-zero 103426 52",
+            "status quiet-nan 103426 52",
+            "status signaling-nan 103426 52",
+            "status large-cancellation 103426 52",
+            "status alias 103426 52",
+            "status invalid-shape 103426 52"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      }
+    }
+  },
+  "jacobi-1d": {
+    "original": {
+      "A": {
+        "system": {
+          "stream": "0ce13f1d8acae015d56a169b28739a79783da938cd1279a0dc32be13a75a5892",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 2 480 0 480"
+        },
+        "bounded": {
+          "stream": "499f02139f61c07089acdfc613dfea8213749d5960961e6866c4604c185ca5f2",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 40 10240 0 768"
+        },
+        "small": {
+          "stream": "a5e4ec8367f9c459b6471a600380095455faf0b8297765908bf56f2d51e5ccab",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 8 2048 0 768"
+        },
+        "denied": {
+          "stream": "8f56d56cabb12a435470438272bc02eae2705ef0a982c321d08f0cab485f8427",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 103426 45",
+            "status odd 103426 45",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103426 45",
+            "status short-domain 103426 45",
+            "status out-of-range-domain 103426 45"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "0ce13f1d8acae015d56a169b28739a79783da938cd1279a0dc32be13a75a5892",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 2 480 0 480"
+        },
+        "bounded": {
+          "stream": "499f02139f61c07089acdfc613dfea8213749d5960961e6866c4604c185ca5f2",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 40 10240 0 768"
+        },
+        "small": {
+          "stream": "a5e4ec8367f9c459b6471a600380095455faf0b8297765908bf56f2d51e5ccab",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 8 2048 0 768"
+        },
+        "denied": {
+          "stream": "8f56d56cabb12a435470438272bc02eae2705ef0a982c321d08f0cab485f8427",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 103426 45",
+            "status odd 103426 45",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103426 45",
+            "status short-domain 103426 45",
+            "status out-of-range-domain 103426 45"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      }
+    },
+    "decoded": {
+      "A": {
+        "system": {
+          "stream": "0ce13f1d8acae015d56a169b28739a79783da938cd1279a0dc32be13a75a5892",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 2 480 0 480"
+        },
+        "bounded": {
+          "stream": "499f02139f61c07089acdfc613dfea8213749d5960961e6866c4604c185ca5f2",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 40 10240 0 768"
+        },
+        "small": {
+          "stream": "a5e4ec8367f9c459b6471a600380095455faf0b8297765908bf56f2d51e5ccab",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 8 2048 0 768"
+        },
+        "denied": {
+          "stream": "8f56d56cabb12a435470438272bc02eae2705ef0a982c321d08f0cab485f8427",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 103426 45",
+            "status odd 103426 45",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103426 45",
+            "status short-domain 103426 45",
+            "status out-of-range-domain 103426 45"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "0ce13f1d8acae015d56a169b28739a79783da938cd1279a0dc32be13a75a5892",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 2 480 0 480"
+        },
+        "bounded": {
+          "stream": "499f02139f61c07089acdfc613dfea8213749d5960961e6866c4604c185ca5f2",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 40 10240 0 768"
+        },
+        "small": {
+          "stream": "a5e4ec8367f9c459b6471a600380095455faf0b8297765908bf56f2d51e5ccab",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103425 41",
+            "status short-domain 103425 41",
+            "status out-of-range-domain 103425 41"
+          ],
+          "recorded": "storage recorded 8 2048 0 768"
+        },
+        "denied": {
+          "stream": "8f56d56cabb12a435470438272bc02eae2705ef0a982c321d08f0cab485f8427",
+          "statuses": [
+            "status recorded 103426 45",
+            "status skip 0 0",
+            "status first 103426 45",
+            "status odd 103426 45",
+            "status over-limit 103426 45",
+            "status signed-zero 103426 45",
+            "status quiet-nan 103426 45",
+            "status signaling-nan 103426 45",
+            "status large-cancellation 103426 45",
+            "status alias 103426 45",
+            "status invalid-shape 103426 45",
+            "status short-domain 103426 45",
+            "status out-of-range-domain 103426 45"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      }
+    }
+  },
+  "jacobi-2d": {
+    "original": {
+      "A": {
+        "system": {
+          "stream": "9a432ce3f68302c83265bd8217aba446b98a41504828b5fa783d389e1eb98a66",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 2 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "45c9c5b36fb2a900217d41d23c0d5eabcb4440b989148e3c0fea29d9f6094412",
+          "statuses": [
+            "status recorded 103426 138",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 138",
+            "status over-limit 103426 138",
+            "status signed-zero 103426 138",
+            "status quiet-nan 103426 138",
+            "status signaling-nan 103426 138",
+            "status large-cancellation 103426 138",
+            "status alias 103426 138",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 128 100512 0 26176"
+        },
+        "small": {
+          "stream": "2a32504d682f7c88b5d690ed3712a0a98cc6a3ce0be9cf24218f2b9c868d4b60",
+          "statuses": [
+            "status recorded 103426 67",
+            "status skip 0 0",
+            "status first 103426 67",
+            "status odd 103426 67",
+            "status over-limit 103426 67",
+            "status signed-zero 103426 67",
+            "status quiet-nan 103426 67",
+            "status signaling-nan 103426 67",
+            "status large-cancellation 103426 67",
+            "status alias 103426 67",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 8 2960 0 1696"
+        },
+        "denied": {
+          "stream": "6b151807c8ca4b620e0f74024ff8286675edcaaef0be5f6e21f8a87380e66d8c",
+          "statuses": [
+            "status recorded 103426 64",
+            "status skip 0 0",
+            "status first 103426 64",
+            "status odd 103426 64",
+            "status over-limit 103426 64",
+            "status signed-zero 103426 64",
+            "status quiet-nan 103426 64",
+            "status signaling-nan 103426 64",
+            "status large-cancellation 103426 64",
+            "status alias 103426 64",
+            "status invalid-shape 103426 64",
+            "status short-domain 103426 64",
+            "status out-of-range-domain 103426 64"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "9a432ce3f68302c83265bd8217aba446b98a41504828b5fa783d389e1eb98a66",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 2 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "45c9c5b36fb2a900217d41d23c0d5eabcb4440b989148e3c0fea29d9f6094412",
+          "statuses": [
+            "status recorded 103426 138",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 138",
+            "status over-limit 103426 138",
+            "status signed-zero 103426 138",
+            "status quiet-nan 103426 138",
+            "status signaling-nan 103426 138",
+            "status large-cancellation 103426 138",
+            "status alias 103426 138",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 128 100512 0 26176"
+        },
+        "small": {
+          "stream": "2a32504d682f7c88b5d690ed3712a0a98cc6a3ce0be9cf24218f2b9c868d4b60",
+          "statuses": [
+            "status recorded 103426 67",
+            "status skip 0 0",
+            "status first 103426 67",
+            "status odd 103426 67",
+            "status over-limit 103426 67",
+            "status signed-zero 103426 67",
+            "status quiet-nan 103426 67",
+            "status signaling-nan 103426 67",
+            "status large-cancellation 103426 67",
+            "status alias 103426 67",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 8 2960 0 1696"
+        },
+        "denied": {
+          "stream": "6b151807c8ca4b620e0f74024ff8286675edcaaef0be5f6e21f8a87380e66d8c",
+          "statuses": [
+            "status recorded 103426 64",
+            "status skip 0 0",
+            "status first 103426 64",
+            "status odd 103426 64",
+            "status over-limit 103426 64",
+            "status signed-zero 103426 64",
+            "status quiet-nan 103426 64",
+            "status signaling-nan 103426 64",
+            "status large-cancellation 103426 64",
+            "status alias 103426 64",
+            "status invalid-shape 103426 64",
+            "status short-domain 103426 64",
+            "status out-of-range-domain 103426 64"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      }
+    },
+    "decoded": {
+      "A": {
+        "system": {
+          "stream": "9a432ce3f68302c83265bd8217aba446b98a41504828b5fa783d389e1eb98a66",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 2 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "45c9c5b36fb2a900217d41d23c0d5eabcb4440b989148e3c0fea29d9f6094412",
+          "statuses": [
+            "status recorded 103426 138",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 138",
+            "status over-limit 103426 138",
+            "status signed-zero 103426 138",
+            "status quiet-nan 103426 138",
+            "status signaling-nan 103426 138",
+            "status large-cancellation 103426 138",
+            "status alias 103426 138",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 128 100512 0 26176"
+        },
+        "small": {
+          "stream": "2a32504d682f7c88b5d690ed3712a0a98cc6a3ce0be9cf24218f2b9c868d4b60",
+          "statuses": [
+            "status recorded 103426 67",
+            "status skip 0 0",
+            "status first 103426 67",
+            "status odd 103426 67",
+            "status over-limit 103426 67",
+            "status signed-zero 103426 67",
+            "status quiet-nan 103426 67",
+            "status signaling-nan 103426 67",
+            "status large-cancellation 103426 67",
+            "status alias 103426 67",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 8 2960 0 1696"
+        },
+        "denied": {
+          "stream": "6b151807c8ca4b620e0f74024ff8286675edcaaef0be5f6e21f8a87380e66d8c",
+          "statuses": [
+            "status recorded 103426 64",
+            "status skip 0 0",
+            "status first 103426 64",
+            "status odd 103426 64",
+            "status over-limit 103426 64",
+            "status signed-zero 103426 64",
+            "status quiet-nan 103426 64",
+            "status signaling-nan 103426 64",
+            "status large-cancellation 103426 64",
+            "status alias 103426 64",
+            "status invalid-shape 103426 64",
+            "status short-domain 103426 64",
+            "status out-of-range-domain 103426 64"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "9a432ce3f68302c83265bd8217aba446b98a41504828b5fa783d389e1eb98a66",
+          "statuses": [
+            "status recorded 0 0",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 0 0",
+            "status over-limit 0 0",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 2 14400 0 14400"
+        },
+        "bounded": {
+          "stream": "45c9c5b36fb2a900217d41d23c0d5eabcb4440b989148e3c0fea29d9f6094412",
+          "statuses": [
+            "status recorded 103426 138",
+            "status skip 0 0",
+            "status first 0 0",
+            "status odd 103426 138",
+            "status over-limit 103426 138",
+            "status signed-zero 103426 138",
+            "status quiet-nan 103426 138",
+            "status signaling-nan 103426 138",
+            "status large-cancellation 103426 138",
+            "status alias 103426 138",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 128 100512 0 26176"
+        },
+        "small": {
+          "stream": "2a32504d682f7c88b5d690ed3712a0a98cc6a3ce0be9cf24218f2b9c868d4b60",
+          "statuses": [
+            "status recorded 103426 67",
+            "status skip 0 0",
+            "status first 103426 67",
+            "status odd 103426 67",
+            "status over-limit 103426 67",
+            "status signed-zero 103426 67",
+            "status quiet-nan 103426 67",
+            "status signaling-nan 103426 67",
+            "status large-cancellation 103426 67",
+            "status alias 103426 67",
+            "status invalid-shape 103425 57",
+            "status short-domain 103427 67",
+            "status out-of-range-domain 103425 45"
+          ],
+          "recorded": "storage recorded 8 2960 0 1696"
+        },
+        "denied": {
+          "stream": "6b151807c8ca4b620e0f74024ff8286675edcaaef0be5f6e21f8a87380e66d8c",
+          "statuses": [
+            "status recorded 103426 64",
+            "status skip 0 0",
+            "status first 103426 64",
+            "status odd 103426 64",
+            "status over-limit 103426 64",
+            "status signed-zero 103426 64",
+            "status quiet-nan 103426 64",
+            "status signaling-nan 103426 64",
+            "status large-cancellation 103426 64",
+            "status alias 103426 64",
+            "status invalid-shape 103426 64",
+            "status short-domain 103426 64",
+            "status out-of-range-domain 103426 64"
+          ],
+          "recorded": "storage recorded 1 32 0 32"
+        }
+      }
+    }
+  }
+}

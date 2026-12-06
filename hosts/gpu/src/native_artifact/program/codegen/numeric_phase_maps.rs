@@ -178,11 +178,31 @@ pub(super) fn retains_current_bank(
     proof: &Proof,
     replacement: &Replacement,
     compound: bool,
+    affine_cells: bool,
 ) -> bool {
     use crate::native_artifact::program::prepare::numeric_phase::masks::{Mask, domains::Domain};
+    if affine_cells && literal_start(plan, &replacement.source) == Some(1)
+        && same_cell(plan, replacement).is_some()
+    {
+        return true;
+    }
     let bank = replacement.target;
-    Mask::derive(plan, proof, replacement).is_some_and(|mask| mask.base() == bank)
-        || (compound && Domain::derive(plan, proof, replacement).is_some_and(|domain| domain.base() == bank))
+    match Mask::derive(plan, proof, replacement) {
+        Some(mask) => mask.base() == bank,
+        None => compound && Domain::derive(plan, proof, replacement)
+            .is_some_and(|domain| domain.base() == bank),
+    }
+}
+
+fn literal_start(plan: &Plan, source: &MatrixMap) -> Option<u64> {
+    plan.constants().iter().find_map(|constant| {
+        if constant.value().get() == source.first
+            && let mech_core::ValueData::U64(value) = constant.constant().data()
+        {
+            return Some(*value);
+        }
+        None
+    })
 }
 
 pub(super) fn guard_map_shape(
@@ -246,14 +266,7 @@ pub(super) fn emit_private_bank(
 
     // MatrixMap proves a literal range and full output geometry. Reuse the
     // first literal here, and require a one-based range for same-cell writes.
-    let Some(first) = plan.constants().iter().find_map(|constant| {
-        if constant.value().get() == source.first
-            && let mech_core::ValueData::U64(value) = constant.constant().data()
-        {
-            return Some(*value);
-        }
-        None
-    }) else {
+    let Some(first) = literal_start(plan, source) else {
         return Ok(None);
     };
     let cell = if masked_maps && affine_cells && first == 1 {
@@ -305,12 +318,20 @@ pub(super) fn emit_private_bank(
                     super::numeric_map::selection::Selection::new(b, mask, &captures)
                 }).transpose()?
             };
-            let initialized = selection.as_ref().map(|_| b.ins().iconst(types::I64, 1));
-            super::numeric_phase_reductions::emit_region_transactional(
-                b, &source.region, plan, first, count, matrices, &captures,
-                typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
-                selection.as_ref(), initialized, &cell, miss, None,
-            )?;
+            if admitted.len() == source.region.matrices.len() {
+                let operands = admitted.iter().map(|view| view.words()).collect::<Vec<_>>();
+                super::numeric_map_dots::cells::emit_staged(
+                    b, &source.region, plan, &captures, &operands,
+                    source.count, source.elements, destination, selection.as_ref(), &cell, miss,
+                )?;
+            } else {
+                let initialized = selection.as_ref().map(|_| b.ins().iconst(types::I64, 1));
+                super::numeric_phase_reductions::emit_region_transactional(
+                    b, &source.region, plan, first, count, matrices, &captures,
+                    typed_folds, ordered_dots, affine_cells, Some((destination, capacity)),
+                    selection.as_ref(), initialized, &cell, miss, None,
+                )?;
+            }
             DirectMap::SameCell
         }
     } else if affine_cells

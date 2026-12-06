@@ -107,6 +107,12 @@ impl<'p> SameCell<'p> {
             .then_some(operand.matrix)
     }
 
+    fn identity(&self, path: &CellPath) -> bool {
+        matches!(path.values.as_slice(), [CellValue::Read(0)])
+            && matches!(path.reads.as_slice(), [read] if read.matrix == self.matrix)
+            && path.result == 0
+    }
+
     fn matches(&self, plan: &Plan, region: &Region) -> bool {
         std::ptr::eq(self.plan, plan) && std::ptr::eq(self.region, region)
     }
@@ -385,7 +391,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
 ) -> Result<(), NativeCompileError> {
     emit_inner(
         b,
-        frame,
+        Some(frame),
         region,
         plan,
         captures,
@@ -424,7 +430,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_recorded(
 ) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
     emit_inner(
         b,
-        frame,
+        Some(frame),
         region,
         plan,
         captures,
@@ -463,7 +469,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_transactional(
 ) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
     emit_inner(
         b,
-        frame,
+        Some(frame),
         region,
         plan,
         captures,
@@ -481,9 +487,38 @@ pub(in crate::native_artifact::program::codegen) fn emit_transactional(
         complete,
     )
 }
+/// All matrix descriptors come from staged banks. A miss discards the
+/// complete private phase and its result never needs a progress frame.
+pub(in crate::native_artifact::program::codegen) fn emit_staged(
+    b: &mut FunctionBuilder<'_>,
+    region: &Region,
+    plan: &Plan,
+    captures: &BTreeMap<u32, Value>,
+    matrices: &[(Value, Value, Value, Value)],
+    columns: u64,
+    elements: u64,
+    destination: Value,
+    selection: Option<&Selection>,
+    same_cell: &SameCell<'_>,
+    miss: Block,
+) -> Result<(), NativeCompileError> {
+    let first = b.ins().iconst(types::I64, 1);
+    let inner_start = b.ins().iconst(types::I64, i64::from(region.rectangle.is_some()));
+    let inner_count = b.ins().iconst(types::I64, (elements / columns) as i64);
+    let columns = b.ins().iconst(types::I64, columns as i64);
+    let elements = b.ins().iconst(types::I64, elements as i64);
+    let complete = b.create_block();
+    emit_inner(
+        b, None, region, plan, captures, matrices, first, elements, columns, inner_start,
+        inner_count, destination, selection, None, Some((same_cell, miss)), None, complete,
+    )?;
+    b.switch_to_block(complete);
+    Ok(())
+}
+
 fn emit_inner(
     b: &mut FunctionBuilder<'_>,
-    frame: Value,
+    frame: Option<Value>,
     region: &Region,
     plan: &Plan,
     captures: &BTreeMap<u32, Value>,
@@ -500,6 +535,7 @@ fn emit_inner(
     recorded: Option<[u64; 2]>,
     complete: Block,
 ) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
+    let skip_identity = frame.is_none();
     let recipe = if let Some((authority, abort)) = transaction {
         if !authority.matches(plan, region) {
             b.ins().jump(abort, &[]);
@@ -594,7 +630,7 @@ fn emit_inner(
             let geometry = b.ins().band(rows, columns);
             let same = b.ins().band(same, length);
             let same = b.ins().band(same, geometry);
-            good = b.ins().bor(good, same);
+            good = if skip_identity { same } else { b.ins().bor(good, same) };
         }
         require(b, good, slow);
     }
@@ -614,6 +650,9 @@ fn emit_inner(
     let masks = ResultMasks::new(b);
     let mut loop_bounds = Vec::new();
     for path in paths {
+        if skip_identity && transaction.is_some_and(|(proof, _)| proof.identity(path)) {
+            continue;
+        }
         for &(offset, counts) in &boxes {
             let first = [
                 b.ins().iadd(start, offset[0]),
@@ -668,15 +707,17 @@ fn emit_inner(
     masks.validate(b, slow);
     // Same complete-prefix certificate as the checked selected map. Holes in
     // selected-only scratch never become initialized merely through fast code.
-    let initialized = whole_initialized
-        .map(|whole| b.ins().select(whole, count, zero))
-        .unwrap_or(count);
-    b.ins().store(
-        MemFlags::new(),
-        initialized,
-        frame,
-        offset_of!(Frame, next) as i32,
-    );
+    if let Some(frame) = frame {
+        let initialized = whole_initialized
+            .map(|whole| b.ins().select(whole, count, zero))
+            .unwrap_or(count);
+        b.ins().store(
+            MemFlags::new(),
+            initialized,
+            frame,
+            offset_of!(Frame, next) as i32,
+        );
+    }
     b.ins().jump(complete, &[]);
     b.switch_to_block(arithmetic);
     b.ins().jump(slow, &[]);
