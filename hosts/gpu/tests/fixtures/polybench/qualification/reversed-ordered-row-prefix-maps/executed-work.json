@@ -1,0 +1,64 @@
+{
+  "lu": {
+    "previous": {
+      "object_sha256": "340dd741cc4cdbfcf2c381012869dac112deb2cd89d62890f202a8a828cfdf36",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 3608,
+      "stack_bytes": 14960,
+      "direct_private_maps": []
+    },
+    "current": {
+      "object_sha256": "355a76933f78ebb98a14a8a5f6d666f54503d08934125e186bb4fb12127c6934",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1864,
+      "stack_bytes": 768,
+      "direct_private_maps": [
+        {
+          "bank": 0,
+          "cells": 1600,
+          "placement": "ordered-prefix-row",
+          "site": 79
+        }
+      ]
+    }
+  },
+  "ludcmp": {
+    "previous": {
+      "object_sha256": "4a20c462bd2347d5044f1ac497faddc922df9489c8507357a8e6e43c89792847",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 3608,
+      "stack_bytes": 14960,
+      "direct_private_maps": []
+    },
+    "current": {
+      "object_sha256": "ee892006619eabd9931da12a0298b826340d4a1cc034c466d7f1595cd57c0295",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1864,
+      "stack_bytes": 768,
+      "direct_private_maps": [
+        {
+          "bank": 0,
+          "cells": 1600,
+          "placement": "ordered-prefix-row",
+          "site": 79
+        }
+      ]
+    }
+  },
+  "upper_row_work": {
+    "basis": "MINI source domain and the three emitted loops in each factorization symbol",
+    "widths": [
+      4,
+      2,
+      1
+    ],
+    "loop_iterations": [
+      2370,
+      390,
+      400
+    ],
+    "ordered_products_per_factorization": 10660,
+    "previous_product_input_load_instructions": 21320,
+    "current_product_input_load_instructions": 6320
+  }
+}

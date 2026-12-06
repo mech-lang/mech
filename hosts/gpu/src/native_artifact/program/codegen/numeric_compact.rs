@@ -237,6 +237,24 @@ pub(in crate::native_artifact) fn emit(
     }
     let words = native.words(b, code, proof, site, slots.clone(), &f64_slots)?;
     let shadow_phase = private.and_then(|phase| phase.shadow.as_ref());
+    let row_prefixes = if shadow_phase.is_some_and(|phase| phase.projection.is_none())
+        && cfg!(target_arch = "aarch64")
+        && controls.enabled(OptimizationPass::OrderedMapDots)
+        && controls.enabled(OptimizationPass::MaskedMatrixMaps)
+        && controls.enabled(OptimizationPass::CompoundMatrixMasks)
+        && controls.enabled(OptimizationPass::TransactionalBankViews)
+    {
+        proof.actions.iter().filter_map(|(site, operation)| {
+            let Operation::Map { replacement } = operation else { return None };
+            let row = crate::native_artifact::program::prepare::numeric_maps::dots::RowPrefix::derive(
+                &program.metadata().plan, proof, replacement,
+            )?;
+            Some((*site, row))
+        }).collect::<BTreeMap<_, _>>()
+    } else {
+        BTreeMap::new()
+    };
+
     let mut alternating = None;
     if let Some(phase) = shadow_phase {
         use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
@@ -267,6 +285,7 @@ pub(in crate::native_artifact) fn emit(
                     &program.metadata().plan, proof, replacement,
                     controls.enabled(OptimizationPass::CompoundMatrixMasks), same_cell,
                 ));
+            let retain = retain || row_prefixes.values().any(|row| row.array == bank.array);
             let destination = if result && !retain {
                 let bytes = u32::try_from(bank.elements * 8)
                     .map_err(|_| backend("alternating map exceeds its bank"))?;
@@ -935,6 +954,20 @@ pub(in crate::native_artifact) fn emit(
                     super::numeric_phase_maps::guard_map_shape(
                         b, &words, &replacement.source, bailout,
                     );
+                    if let Some(row) = row_prefixes.get(&site).copied() {
+                        let base = words.read(b, shadow + proof.view(row.array));
+                        let pivot = words.read(b, row.pivot as usize);
+                        super::numeric_phase_row_prefix::emit(b, row, base, pivot, bailout);
+                        words.write(b, shadow + proof.view(row.array), base);
+                        let initialized = b.ins().iconst(types::I64, 1);
+                        words.write(b, shadow + proof.private_flag(row.array), initialized);
+                        report.direct_private_maps.push((
+                            site, row.array, replacement.source.elements, "ordered-prefix-row",
+                        ));
+                        b.ins().jump(target(replacement.source.after), &[]);
+                        report.summary_instructions(b.func.dfg.num_insts() - before, proof, &[site])?;
+                        continue;
+                    }
                     let forwarded_column = projection_column.as_ref().filter(|column| {
                         site == column.divide || site == column.copy
                     });

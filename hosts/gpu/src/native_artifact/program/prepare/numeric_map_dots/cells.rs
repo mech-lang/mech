@@ -6,6 +6,10 @@
 //! permits result-boundary validation while retaining every source operation.
 use super::*;
 
+#[path = "row_prefix.rs"]
+mod row_prefix;
+pub(in crate::native_artifact) use row_prefix::RowPrefix;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact) struct CellPredicate {
     pub axis: u8,
@@ -811,6 +815,18 @@ fn boundary_binding(plan: &Plan, region: &Region, coordinate: u32) -> Option<u32
 /// Every reached operation must close over the same rules as an ordinary
 /// cell path. All coordinates are considered for this exact guarded grid.
 fn fixed_path(plan: &Plan, region: &Region, latch: u32, tags: BTreeMap<u32, Tag>) -> Option<CellPath> {
+    let (path, _) = trace_fixed(plan, region, latch, tags, None)?;
+    Some(expression(plan, region, &path)?.cell)
+}
+
+fn trace_fixed(
+    plan: &Plan,
+    region: &Region,
+    latch: u32,
+    tags: BTreeMap<u32, Tag>,
+    fold: Option<&crate::native_artifact::program::prepare::numeric_maps::nested::Reduction>,
+) -> Option<(Path, bool)> {
+    let mut summarized = false;
     let mut path = Path {
         at: *region.body.first()?, sites: Vec::new(), tags, predicates: Vec::new(),
         edges: Vec::new(), total: BTreeSet::new(), choice: None,
@@ -819,6 +835,14 @@ fn fixed_path(plan: &Plan, region: &Region, latch: u32, tags: BTreeMap<u32, Tag>
         let site = path.at;
         if !region.body.contains(&site) || path.sites.contains(&site) {
             return None;
+        }
+        if let Some(fold) = fold.filter(|fold| fold.source.entry == site) {
+            if summarized {
+                return None;
+            }
+            summarized = true;
+            path.at = fold.source.after;
+            continue;
         }
         path.sites.push(site);
         let block = plan.blocks().get(site as usize)?;
@@ -832,7 +856,7 @@ fn fixed_path(plan: &Plan, region: &Region, latch: u32, tags: BTreeMap<u32, Tag>
             _ => return None,
         };
     }
-    Some(expression(plan, region, &path)?.cell)
+    Some((path, summarized))
 }
 
 impl CellProgram {

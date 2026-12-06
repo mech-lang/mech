@@ -1,0 +1,111 @@
+//! Direct finite publication of a proved row prefix reduction.
+use super::{numeric_dot_core, numeric_product_epilogues};
+use crate::native_artifact::compiler::f64_arithmetic;
+use crate::native_artifact::program::prepare::numeric_maps::dots::RowPrefix;
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_frontend::FunctionBuilder;
+use mech_engine::native_artifact::NativeScalarOp::F64Sub;
+
+pub(super) fn emit(
+    b: &mut FunctionBuilder<'_>,
+    proof: RowPrefix,
+    pointer: Value,
+    pivot: Value,
+    miss: Block,
+) {
+    let ordinal = b.ins().iadd_imm(pivot, -1);
+    let active = b.ins().icmp_imm(
+        IntCC::UnsignedLessThan,
+        ordinal,
+        proof.rows.min(proof.columns) as i64,
+    );
+    let prepare = b.create_block();
+    let done = b.create_block();
+    b.ins().brif(active, prepare, &[], done, &[]);
+    b.switch_to_block(prepare);
+    let pitch = (proof.columns * 8) as i64;
+    let row_offset = b.ins().imul_imm(ordinal, pitch);
+    let row = b.ins().iadd(pointer, row_offset);
+    let column_offset = b.ins().ishl_imm(ordinal, 3);
+    let first = b.ins().iadd(pointer, column_offset);
+    let columns = b.ins().irsub_imm(ordinal, proof.columns as i64);
+    let groups = b.ins().ushr_imm(columns, 2);
+    let body = b.create_block();
+    let current = b.append_block_param(body, types::I64);
+    let remaining = b.append_block_param(body, types::I64);
+    let tail = b.create_block();
+    let next = b.append_block_param(tail, types::I64);
+    b.ins().brif(
+        groups,
+        body,
+        &[first.into(), groups.into()],
+        tail,
+        &[first.into()],
+    );
+    b.switch_to_block(body);
+
+    let tile = |b: &mut FunctionBuilder<'_>, source: Value, packs: usize, vector: bool| {
+        let pitch = b.ins().iconst(types::I64, pitch);
+        let lane = b.ins().iconst(types::I64, 8);
+        let left = numeric_dot_core::Stream {
+            pointer: row,
+            step: lane,
+            vector: false,
+        };
+        let right = numeric_dot_core::Stream {
+            pointer: source,
+            step: pitch,
+            vector,
+        };
+        let sums = numeric_dot_core::emit_register_tile(
+            b,
+            left,
+            pitch,
+            1,
+            right,
+            packs,
+            ordinal,
+            cfg!(target_arch = "aarch64"),
+        );
+        let out = b.ins().iadd(source, row_offset);
+        let kind = if vector { types::F64X2 } else { types::F64 };
+        for (i, sum) in sums.into_iter().enumerate() {
+            let displacement = i as i32 * 16;
+            let old = b.ins().load(kind, MemFlags::new(), out, displacement);
+            let result = f64_arithmetic(b, F64Sub, old, sum);
+            // A finite difference implies that the ordered sum is finite too.
+            // Any failure abandons the private recurrence before source replay.
+            numeric_product_epilogues::finite(b, result, vector, miss);
+            b.ins().store(MemFlags::new(), result, out, displacement);
+        }
+    };
+    tile(b, current, 2, true);
+    let column = b.ins().iadd_imm(current, 32);
+    let remaining = b.ins().iadd_imm(remaining, -1);
+    b.ins().brif(
+        remaining,
+        body,
+        &[column.into(), remaining.into()],
+        tail,
+        &[column.into()],
+    );
+
+    b.switch_to_block(tail);
+    let pair = b.create_block();
+    let odd = b.create_block();
+    let last = b.append_block_param(odd, types::I64);
+    let two = b.ins().band_imm(columns, 2);
+    b.ins().brif(two, pair, &[], odd, &[next.into()]);
+    b.switch_to_block(pair);
+    tile(b, next, 1, true);
+    let next = b.ins().iadd_imm(next, 16);
+    b.ins().jump(odd, &[next.into()]);
+    b.switch_to_block(odd);
+    let single = b.create_block();
+    let one = b.ins().band_imm(columns, 1);
+    b.ins().brif(one, single, &[], done, &[]);
+    b.switch_to_block(single);
+    tile(b, last, 1, false);
+    b.ins().jump(done, &[]);
+    b.switch_to_block(done);
+}
