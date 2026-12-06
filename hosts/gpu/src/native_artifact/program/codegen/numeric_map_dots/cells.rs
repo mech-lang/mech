@@ -507,14 +507,21 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         plan, captures: &captures, slow: miss, arithmetic, maximum: None,
         loops: std::cell::RefCell::new(Vec::new()),
     };
+    let rectangular = region.rectangle.is_some();
     let one = b.ins().iconst(types::I64, 1);
+    let row_start = b.ins().iconst(types::I64, i64::from(rectangular));
     let masks = ResultMasks::new(b);
     for tile in &grid.windows {
-        let first = tile.start.map(|value| b.ins().iconst(types::I64, value as i64));
+        let first_col = b.ins().iconst(types::I64, tile.start[0] as i64);
+        let first_row = if rectangular {
+            b.ins().iconst(types::I64, tile.start[1] as i64)
+        } else {
+            row_start
+        };
         let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
         window(
-            b, &context, masks, &tile.path, matrices, first, count, [one, one], columns,
-            region.rectangle.is_some(), destination, None, &mut Vec::new(),
+            b, &context, masks, &tile.path, matrices, [first_col, first_row], count,
+            [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
         )?;
     }
     masks.validate(b, miss);

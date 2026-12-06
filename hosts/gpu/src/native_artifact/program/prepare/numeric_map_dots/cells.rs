@@ -567,8 +567,8 @@ pub(in crate::native_artifact) struct FixedCellWindow {
     pub path: CellPath,
 }
 
-/// A fixed rectangular map whose periodic selector is determined by one
-/// current integer binding. The emitter must check this binding before use.
+/// A fixed map whose boundary selector is determined by one current
+/// integer binding. The emitter checks this binding before use.
 pub(in crate::native_artifact) struct FixedCellWindows {
     pub binding: u32,
     pub value: u64,
@@ -577,30 +577,31 @@ pub(in crate::native_artifact) struct FixedCellWindows {
 
 impl FixedCellWindows {
     pub fn derive(
-        plan: &Plan, region: &Region, [rows, columns]: [u64; 2], target: usize,
+        plan: &Plan, region: &Region, extents: [u64; 2], target: usize,
     ) -> Option<Self> {
-        let rectangle = region.rectangle.as_ref()?;
-        let [1, _, inner_rows] = rectangle.fixed()? else { return None; };
         // Limit the proof search and the number of separately emitted loops.
-        if !region.range || region.reduction.is_some() || region.transpose.is_some()
-            || !region.nested.is_empty() || region.output_width != 8
-            || region.matrices.get(target)?.width != 8 || inner_rows != rows
-            || rows == 0 || columns == 0 || rows.checked_mul(columns)? > 4096
+        if !region.range || region.reduction.is_some() || !region.nested.is_empty()
+            || region.output_width != 8 || region.matrices.get(target)?.width != 8
+            || extents.contains(&0) || extents[0].checked_mul(extents[1])? > 4096
         {
             return None;
         }
-        let mut moduli = region.body.iter().filter_map(|&site| {
-            let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Rem, operands, .. }) =
-                plan.blocks().get(site as usize)?.action()
-            else { return None; };
-            let [_, modulus] = operands.as_ref() else { return None; };
-            region.captures.contains(&modulus.get()).then_some(modulus.get())
-        });
-        let binding = moduli.next()?;
-        if moduli.any(|other| other != binding) {
-            return None;
-        }
-        let latch = plan.iterations().get(rectangle.inner_iteration as usize)?.as_ref().latch();
+        let (rows, columns, binding, iteration) = if let Some(rectangle) = &region.rectangle {
+            let [1, _, inner_rows] = rectangle.fixed()? else { return None; };
+            let [rows, columns] = extents;
+            if region.transpose.is_some() || inner_rows != rows {
+                return None;
+            }
+            (rows, columns, periodic_binding(plan, region)?, rectangle.inner_iteration)
+        } else {
+            // A vector transpose keeps its complete physical element order.
+            let columns = match (extents, region.transpose.is_some()) {
+                ([1, count], false) | ([count, 1], true) => count,
+                _ => return None,
+            };
+            (1, columns, vector_boundary_binding(plan, region)?, region.iteration)
+        };
+        let latch = plan.iterations().get(iteration as usize)?.as_ref().latch();
         let mut tags = BTreeMap::from([(binding, Tag::Known(columns))]);
         for c in plan.constants() {
             let tag = match c.constant().data() {
@@ -614,14 +615,21 @@ impl FixedCellWindows {
             if read.matrix != target {
                 return false;
             }
-            matches!(read.indices.as_slice(), [row, col]
-                if row.expr == Expr::Coordinate(1) && col.expr == Expr::Coordinate(0))
+            match (region.rectangle.is_some(), read.indices.as_slice()) {
+                (true, [row, col]) => {
+                    row.expr == Expr::Coordinate(1) && col.expr == Expr::Coordinate(0)
+                }
+                (false, [linear]) => linear.expr == Expr::Coordinate(0),
+                _ => false,
+            }
         };
         let mut windows: Vec<FixedCellWindow> = Vec::new();
         for row in 1..=rows {
             for col in 1..=columns {
                 let mut current = tags.clone();
-                current.insert(rectangle.inner_element, Tag::Known(row));
+                if let Some(rectangle) = &region.rectangle {
+                    current.insert(rectangle.inner_element, Tag::Known(row));
+                }
                 current.insert(region.element, Tag::Known(col));
                 let path = fixed_path(plan, region, latch, current)?;
                 if path.reads.iter().any(|read| read.matrix == target && !target_cell(read)) {
@@ -656,6 +664,44 @@ impl FixedCellWindows {
         }
         (merged.len() <= 16).then_some(Self { binding, value: columns, windows: merged })
     }
+}
+
+fn periodic_binding(plan: &Plan, region: &Region) -> Option<u32> {
+    let mut moduli = region.body.iter().filter_map(|&site| {
+        let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Rem, operands, .. }) =
+            plan.blocks().get(site as usize)?.action()
+        else { return None; };
+        let [_, modulus] = operands.as_ref() else { return None; };
+        region.captures.contains(&modulus.get()).then_some(modulus.get())
+    });
+    let binding = moduli.next()?;
+    moduli.all(|other| other == binding).then_some(binding)
+}
+
+/// Compare against the first cell and one captured end of a flat domain.
+/// The extent version is eligible only when both boundary tests are present.
+fn vector_boundary_binding(plan: &Plan, region: &Region) -> Option<u32> {
+    let bounds = region.body.iter().filter_map(|&site| {
+        let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Eq, operands, .. }) =
+            plan.blocks().get(site as usize)?.action()
+        else { return None; };
+        let [left, right] = operands.as_ref() else { return None; };
+        if left.get() == region.element {
+            Some(right.get())
+        } else if right.get() == region.element {
+            Some(left.get())
+        } else {
+            None
+        }
+    });
+    if !bounds.clone().any(|bound| constant(plan, bound) == Some(1)) {
+        return None;
+    }
+    let mut captures = bounds.filter(|&bound| {
+        region.captures.contains(&bound) && constant(plan, bound).is_none()
+    });
+    let binding = captures.next()?;
+    captures.all(|other| other == binding).then_some(binding)
 }
 
 /// Every reached operation must close over the same rules as an ordinary

@@ -353,7 +353,7 @@ pub(super) fn emit_private_bank(
     Ok(Some(placement))
 }
 
-/// A periodic split specialized to the fixed column geometry. It writes
+/// A boundary split specialized to the fixed current geometry. It writes
 /// the current unpublished owner only after checking the actual binding.
 pub(super) fn emit_fixed_windows(
     b: &mut FunctionBuilder<'_>,
@@ -368,7 +368,12 @@ pub(super) fn emit_fixed_windows(
 ) -> Result<bool, NativeCompileError> {
     use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
     let source = &replacement.source;
-    if literal_start(plan, source) != Some(1) || source.count != source.extents[1] {
+    let width = if source.region.rectangle.is_some() {
+        source.extents[1]
+    } else {
+        source.elements
+    };
+    if literal_start(plan, source) != Some(1) || source.count != width {
         return Ok(false);
     }
     let mut targets = replacement.arrays.iter().enumerate()
