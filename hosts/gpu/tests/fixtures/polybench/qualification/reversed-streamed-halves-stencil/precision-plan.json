@@ -1,0 +1,6 @@
+{
+  "scope": ["jacobi-1d"],
+  "plans": ["precision-1", "precision-2", "precision-3", "precision-4"],
+  "triples_per_plan_and_boundary": 24,
+  "summary": "Pool all ten matched ratios of medians with equal run weights. Retain individual runs and matched-triple intervals. Only Jacobi 1D timings inform this selection."
+}

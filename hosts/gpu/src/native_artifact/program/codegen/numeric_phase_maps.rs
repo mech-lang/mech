@@ -570,12 +570,14 @@ pub(super) fn vector_windows(
         )
     {
         let base = words.read(b, shadow + proof.view(pair.returned));
-        let returned = RegisterBank::bind(b, pair.returned, admit, base, 8, pair.returned_cells());
+        let returned = RegisterBank::bind(
+            b, pair.returned, admit, base, 8, pair.returned_cells(), pair.split_lanes(),
+        );
         return Ok(Some(VectorWindows::Stream { pair, returned }));
     }
     let base = words.read(b, shadow + proof.view(producer.target));
     Ok(Some(VectorWindows::Register(RegisterBank::bind(
-        b, producer.target, admit, base, first, count,
+        b, producer.target, admit, base, first, count, false,
     ))))
 }
 

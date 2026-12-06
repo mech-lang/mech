@@ -222,6 +222,72 @@ impl StencilPair {
         self.pairs as usize * 2
     }
 
+    pub(in crate::native_artifact::program::codegen) fn split_lanes(&self) -> bool {
+        // Each of the four endpoints can need two lane transfers per step.
+        // Leave enough interior pairs to amortize these and the two transposes.
+        let adjacent_shuffles = 2 * (self.pairs + 1);
+        let endpoint_transfers = 8;
+        self.pairs % 2 == 0 && adjacent_shuffles >= 2 * endpoint_transfers
+    }
+
+    /// Put each half in one lane. Compute the first and last producer pairs
+    /// early so the consumer sees the adjacent cell across the lane split.
+    /// Stream the interior through neighboring values and the two endpoints.
+    fn emit_split(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        result: Value,
+        temporary: Value,
+        bank: &RegisterBank,
+    ) -> Result<(), NativeCompileError> {
+        let captures = BTreeMap::new();
+        let last = self.pairs - 1;
+        let last_offset = 8 + self.pairs * 16;
+        let edge = |b: &mut FunctionBuilder<'_>, base, offset| {
+            b.ins().load(types::F64, MemFlags::new(), base, offset)
+        };
+        let pack = |b: &mut FunctionBuilder<'_>, low, high| {
+            let pair = b.ins().scalar_to_vector(types::F64X2, low);
+            b.ins().insertlane(pair, high, 1)
+        };
+
+        let first_input = bank.get_pair(b, 0);
+        let last_input = bank.get_pair(b, last);
+        let left_edge = edge(b, result, 0);
+        let left_seam = b.ins().extractlane(last_input, 0);
+        let right_seam = b.ins().extractlane(first_input, 1);
+        let right_edge = edge(b, result, last_offset);
+        let left = pack(b, left_edge, left_seam);
+        let right = pack(b, right_seam, right_edge);
+        let second_input = bank.get_pair(b, 1);
+        let penultimate_input = bank.get_pair(b, last - 1);
+        let first_value = self.first.emit(b, &captures, [left, first_input, second_input])?;
+        let last_value = self.first.emit(b, &captures, [penultimate_input, last_input, right])?;
+
+        let left_edge = edge(b, temporary, 0);
+        let left_seam = b.ins().extractlane(last_value, 0);
+        let mut before = pack(b, left_edge, left_seam);
+        let mut at = first_value;
+        for pair in 0..last {
+            let after = if pair + 1 == last {
+                last_value
+            } else {
+                let neighbors = [pair, pair + 1, pair + 2].map(|index| bank.get_pair(b, index));
+                self.first.emit(b, &captures, neighbors)?
+            };
+            let update = self.second.emit(b, &captures, [before, at, after])?;
+            bank.set_pair(b, pair, update);
+            before = at;
+            at = after;
+        }
+        let right_seam = b.ins().extractlane(first_value, 1);
+        let right_edge = edge(b, temporary, last_offset);
+        let after = pack(b, right_seam, right_edge);
+        let update = self.second.emit(b, &captures, [before, at, after])?;
+        bank.set_pair(b, last, update);
+        Ok(())
+    }
+
     pub(in crate::native_artifact::program::codegen) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -229,6 +295,9 @@ impl StencilPair {
         temporary: Value,
         bank: &RegisterBank,
     ) -> Result<(), NativeCompileError> {
+        if self.split_lanes() {
+            return self.emit_split(b, result, temporary, bank);
+        }
         let captures = BTreeMap::new();
         let flags = MemFlags::new();
         let edge = |b: &mut FunctionBuilder<'_>, base, offset| {

@@ -1014,7 +1014,7 @@ pub(in crate::native_artifact) fn emit(
                             let result = words.read(b, shadow + proof.view(pair.returned));
                             let temporary = words.read(b, shadow + proof.view(pair.temporary));
                             pair.emit(b, result, temporary, returned)?;
-                            "streamed-vector-pair"
+                            if pair.split_lanes() { "streamed-split-vector-pair" } else { "streamed-vector-pair" }
                         } else {
                             "deferred-vector-map"
                         };

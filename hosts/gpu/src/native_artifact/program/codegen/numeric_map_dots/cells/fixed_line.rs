@@ -25,6 +25,7 @@ pub(in crate::native_artifact::program::codegen) struct RegisterBank {
     base: Value,
     first: i32,
     pairs: Vec<Variable>,
+    split: bool,
 }
 
 impl RegisterBank {
@@ -35,17 +36,25 @@ impl RegisterBank {
         base: Value,
         first: i32,
         count: usize,
+        split: bool,
     ) -> Self {
-        let pairs = (0..count / 2)
+        let mut values = (0..count / 2)
             .map(|pair| {
                 // A phase can reach a consumer before the first replacement.
                 // Begin with the actual unpublished bank contents.
-                let value = b.ins().load(
+                b.ins().load(
                     types::F64X2,
                     MemFlags::new(),
                     base,
                     first + pair as i32 * 16,
-                );
+                )
+            })
+            .collect::<Vec<_>>();
+        if split {
+            values = transpose_pairs(b, &values, true);
+        }
+        let pairs = values.into_iter()
+            .map(|value| {
                 let slot = b.declare_var(types::F64X2);
                 b.def_var(slot, value);
                 slot
@@ -57,6 +66,7 @@ impl RegisterBank {
             base,
             first,
             pairs,
+            split,
         }
     }
 
@@ -77,8 +87,11 @@ impl RegisterBank {
         let done = b.create_block();
         b.ins().brif(self.admitted, selected, &[], done, &[]);
         b.switch_to_block(selected);
-        for (pair, &slot) in self.pairs.iter().enumerate() {
-            let value = b.use_var(slot);
+        let mut values = self.pairs.iter().map(|&slot| b.use_var(slot)).collect::<Vec<_>>();
+        if self.split {
+            values = transpose_pairs(b, &values, false);
+        }
+        for (pair, value) in values.into_iter().enumerate() {
             b.ins().store(MemFlags::new(), value, self.base, self.first + pair as i32 * 16);
         }
         b.ins().jump(done, &[]);
@@ -86,6 +99,7 @@ impl RegisterBank {
     }
 
     fn read(&self, b: &mut FunctionBuilder<'_>, offset: i32, packed: bool) -> Value {
+        debug_assert!(!self.split);
         let locate = |offset: i32| {
             let relative = offset - self.first;
             if relative < 0 {
@@ -136,6 +150,27 @@ impl RegisterBank {
             _ => unreachable!("proved vector offsets use adjacent lanes"),
         }
     }
+}
+
+/// Convert between adjacent pairs and pairs whose lanes traverse two halves.
+fn transpose_pairs(b: &mut FunctionBuilder<'_>, values: &[Value], split: bool) -> Vec<Value> {
+    let half = values.len() / 2;
+    let flags = MemFlags::new().with_endianness(Endianness::Little);
+    let masks = [(0u8..8, 16u8..24), (8u8..16, 24u8..32)].map(|(low, high)| {
+        b.func.dfg.immediates.push(ConstantData::from(low.chain(high).collect::<Vec<_>>()))
+    });
+    let mut transposed = values.to_vec();
+    for index in 0..half {
+        let halves = [index, index + half];
+        let adjacent = [2 * index, 2 * index + 1];
+        let (input, output) = if split { (halves, adjacent) } else { (adjacent, halves) };
+        let [left, right] = input.map(|at| b.ins().bitcast(types::I8X16, flags, values[at]));
+        for (at, mask) in output.into_iter().zip(masks) {
+            let pair = b.ins().shuffle(left, right, mask);
+            transposed[at] = b.ins().bitcast(types::F64X2, flags, pair);
+        }
+    }
+    transposed
 }
 
 #[derive(Clone, Copy)]
