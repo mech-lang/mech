@@ -1169,7 +1169,7 @@ fn define_entry<M: Module>(
                     || group.preceding.as_ref().is_some_and(|map| map.sites.contains(&site))
             });
             #[cfg(feature = "early-region-emission")]
-            let collections = if let Some(unit) = unit {
+            let mut collections = if let Some(unit) = unit {
                 Collections::new_scoped(
                     &mut b,
                     prepared,
@@ -1184,7 +1184,7 @@ fn define_entry<M: Module>(
                 Collections::new(&mut b, prepared, &layout, reusable_owners, zero, owns_specialized_map)?
             };
             #[cfg(not(feature = "early-region-emission"))]
-            let collections = Collections::new(
+            let mut collections = Collections::new(
                 &mut b, prepared, &layout, reusable_owners, zero, owns_specialized_map,
             )?;
             #[cfg(feature = "early-region-emission")]
@@ -1529,6 +1529,16 @@ fn define_entry<M: Module>(
             } else {
                 Vec::new()
             };
+            if let Some(arrays) = arrays.as_ref()
+                && first_rectangles.iter().any(|proof| proof.repeated_source_order_query)
+            {
+                collections.bind_rectangle_source_order(module, &mut b, arrays)?;
+                if outline_allowed && module.isa().name() == "aarch64" {
+                    // Repeated checked paths can revisit a spill cell whose
+                    // word is still held in an allocated integer register.
+                    b.func.forward_spill_reloads = true;
+                }
+            }
             for proof in &first_rectangles {
                 remaining[proof.exit] += 1;
             }

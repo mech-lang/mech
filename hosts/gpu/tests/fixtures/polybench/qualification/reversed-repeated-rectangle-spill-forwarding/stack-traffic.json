@@ -1,0 +1,48 @@
+{
+  "placed-stencil-arithmetic": {
+    "object_sha256": "ab9f3d25b2806e26fbfbe9ed0e0fa6202b64e884eb51856dc2188671b7d5bf16",
+    "entry_code_bytes": 101904,
+    "entry_frame_bytes": 14448,
+    "static_scalar_stack_instructions": {
+      "st": 1970,
+      "ld": 5305
+    },
+    "periods": {
+      "101": {
+        "samples": 10516,
+        "scalar_stack_loads": 2803,
+        "scalar_stack_stores": 1504,
+        "fraction": 0.4095663750475466
+      },
+      "173": {
+        "samples": 5867,
+        "scalar_stack_loads": 1499,
+        "scalar_stack_stores": 884,
+        "fraction": 0.40617010397136527
+      }
+    }
+  },
+  "repeated-rectangle-spill-forwarding": {
+    "object_sha256": "88fe9f900f2041525e1a0192ed719b82895bfbe38f85a9418eec17052401566f",
+    "entry_code_bytes": 101020,
+    "entry_frame_bytes": 14448,
+    "static_scalar_stack_instructions": {
+      "st": 1938,
+      "ld": 4836
+    },
+    "periods": {
+      "101": {
+        "samples": 10510,
+        "scalar_stack_loads": 2405,
+        "scalar_stack_stores": 1621,
+        "fraction": 0.3830637488106565
+      },
+      "173": {
+        "samples": 5848,
+        "scalar_stack_loads": 1303,
+        "scalar_stack_stores": 870,
+        "fraction": 0.37158002735978113
+      }
+    }
+  }
+}

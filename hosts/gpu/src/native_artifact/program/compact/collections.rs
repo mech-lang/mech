@@ -245,6 +245,7 @@ pub(super) struct FirstRectangle {
     pub initialize: usize,
     pub header: usize,
     pub exit: usize,
+    pub repeated_source_order_query: bool,
 }
 
 #[derive(Clone)]
@@ -261,6 +262,7 @@ pub(super) struct Collections {
     rectangles: Vec<Option<RectangularMap>>,
     diagonal_overwrites: BTreeMap<u32, diagonal_overwrite::Overwrite>,
     masked_scratch: Option<StackSlot>,
+    rectangle_source_order: Option<Value>,
     linear_maps: Vec<u32>,
     linear_packet: Option<StackSlot>,
     generators: generator_rows::Generators,
@@ -526,11 +528,50 @@ impl Collections {
             rectangles,
             diagonal_overwrites: BTreeMap::new(),
             masked_scratch,
+            rectangle_source_order: None,
             linear_maps,
             linear_packet,
             uniform_f64,
         })
     }
+    /// The heap's workspace loan cannot change during a compact invocation.
+    /// Preserve the queried mode across repeated rectangular evaluations.
+    pub(super) fn bind_rectangle_source_order<M: Module>(
+        &mut self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        arrays: &Arrays,
+    ) -> Result<(), NativeCompileError> {
+        let probe = b.create_block();
+        let ready = b.create_block();
+        let mode = b.append_block_param(ready, types::I64);
+        let ordered = b.ins().iconst(types::I64, 1);
+        b.ins().brif(arrays.heap, probe, &[], ready, &[ordered.into()]);
+        b.switch_to_block(probe);
+        let current = self.read_source_order(module, b, arrays)?;
+        b.ins().jump(ready, &[current.into()]);
+        b.switch_to_block(ready);
+        self.rectangle_source_order = Some(mode);
+        Ok(())
+    }
+
+    fn read_source_order<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        arrays: &Arrays,
+    ) -> Result<Value, NativeCompileError> {
+        if let Some(mode) = self.rectangle_source_order {
+            return Ok(mode);
+        }
+        let source_order = arrays::declare_import(
+            module, "mech_compact_requires_source_allocations", 1, 1,
+        )?;
+        let source_order = module.declare_func_in_func(source_order, b.func);
+        let call = b.ins().call(source_order, &[arrays.heap]);
+        Ok(b.inst_results(call)[0])
+    }
+
     pub(super) fn row_generator_summary(&self, prepared: &PreparedNativeProgram) -> Vec<serde_json::Value> {
         self.generators.summary(prepared)
     }
@@ -1051,12 +1092,7 @@ impl Collections {
         }
         // A containing mask can change the first allocation that the source
         // reaches. Bounded heaps enter the established whole-map adapter.
-        let requires = arrays::declare_import(
-            module, "mech_compact_requires_source_allocations", 1, 1,
-        )?;
-        let requires = module.declare_func_in_func(requires, b.func);
-        let call = b.ins().call(requires, &[arrays.heap]);
-        let bounded = b.inst_results(call)[0];
+        let bounded = self.read_source_order(module, b, arrays)?;
         let selected = b.create_block();
         let source = b.create_block();
         let fallback = b.create_block();
@@ -1158,12 +1194,7 @@ impl Collections {
 
         if current_rectangle.is_some() || rectangle.row_reuse.is_some() {
             // The bounded arena observes the original allocation sequence.
-            let source_order = arrays::declare_import(
-                module, "mech_compact_requires_source_allocations", 1, 1,
-            )?;
-            let source_order = module.declare_func_in_func(source_order, b.func);
-            let call = b.ins().call(source_order, &[arrays.heap]);
-            let ordered = b.inst_results(call)[0];
+            let ordered = self.read_source_order(module, b, arrays)?;
             let automatic = b.ins().icmp_imm(IntCC::Equal, ordered, 0);
             let ready = b.create_block();
             b.ins().brif(automatic, ready, &[], ordinary, &[]);
@@ -1473,7 +1504,15 @@ impl Collections {
             {
                 return None;
             }
-            Some(FirstRectangle { initialize, header, exit })
+            let queries_source_order = rectangle.mask.as_ref().is_some_and(|mask| mask.edge().is_none())
+                || matches!(rectangle.rows, RectangleRows::Current { .. })
+                || rectangle.row_reuse.is_some();
+            Some(FirstRectangle {
+                initialize,
+                header,
+                exit,
+                repeated_source_order_query: queries_source_order && flow.can_revisit(initialize),
+            })
         }).collect()
     }
 
