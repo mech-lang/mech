@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 // Limit expanded source nodes, stores and result checking across all rows
 // emitted once per map. The outer loop still traverses the selected height.
 pub(super) const NODE_BUDGET: u64 = 256;
+const MAX_PAIRED_OFFSET: i32 = 63 * 16;
 
 type Selector = Option<(u32, u64)>;
 
@@ -164,10 +165,24 @@ impl<'a> Window<'a> {
 
         // The destination can alias only a same-cell input. In a proved
         // finite row, both packs can read before either pack is stored.
-        let paired = cfg!(target_arch = "aarch64") && masks.is_none()
+        let pair_immediate = |offset| offset & !15;
+        let supports_pairs = cfg!(target_arch = "aarch64") && masks.is_none();
+        // An adjusted origin occupies an additional integer register.
+        // Bound that live state before selecting the wider memory schedule.
+        let rebase = supports_pairs && self.reads.iter().filter_map(|read| {
+            let [offset, step] = read.column;
+            (step == 8 && offset % 16 != 0 && pair_immediate(offset) <= MAX_PAIRED_OFFSET)
+                .then_some((read.matrix, read.row, offset % 16))
+        }).collect::<BTreeSet<_>>().len() <= 2;
+        let pair_displacement = |offset| {
+            let displacement = pair_immediate(offset);
+            (displacement <= MAX_PAIRED_OFFSET && (rebase || displacement == offset))
+                .then_some(displacement)
+        };
+        let paired = supports_pairs
             && self.reads.iter().filter_map(|read| {
                 let [offset, step] = read.column;
-                (step == 8 && offset % 16 == 0 && offset <= 1008)
+                (step == 8 && pair_displacement(offset).is_some())
                     .then_some((read.matrix, read.row))
             }).collect::<BTreeSet<_>>().len() >= 2;
         let mut loaded = BTreeMap::new();
@@ -188,13 +203,19 @@ impl<'a> Window<'a> {
                     cached
                 } else {
                     let flags = MemFlags::new();
-                    // Use the immediate pair displacement without introducing
-                    // a separate address calculation for a shifted stream.
-                    let next = (together && packed && offset % 16 == 0 && offset <= 1008)
-                        .then(|| (base, offset + 16, packed));
-                    let value = if let Some(next) = next.filter(|key| !loaded.contains_key(key)) {
+                    let pair = pair_displacement(offset).filter(|_| together && packed)
+                        .map(|displacement| ((base, offset + 16, packed), displacement));
+                    let value = if let Some((next, displacement)) =
+                        pair.filter(|(key, _)| !loaded.contains_key(key))
+                    {
+                        // Share the adjusted base across the stream's pairs.
+                        let origin = if offset == displacement {
+                            base
+                        } else {
+                            b.ins().iadd_imm(base, i64::from(offset - displacement))
+                        };
                         let (first, second) = b.ins().load_f64x2_pair(
-                            types::F64X2, flags, base, offset,
+                            types::F64X2, flags, origin, displacement,
                         );
                         loaded.insert(next, second);
                         first
