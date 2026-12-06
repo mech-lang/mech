@@ -1,5 +1,5 @@
 //! Direct finite publication of a proved row prefix reduction.
-use super::{numeric_dot_core, numeric_product_epilogues};
+use super::{numeric_dot_core, numeric_map_dots::cells::ResultMasks};
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::prepare::numeric_maps::dots::RowPrefix;
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
@@ -13,6 +13,7 @@ pub(super) fn emit(
     pivot: Value,
     miss: Block,
 ) {
+    let masks = ResultMasks::new(b);
     let ordinal = b.ins().iadd_imm(pivot, -1);
     let active = b.ins().icmp_imm(
         IntCC::UnsignedLessThan,
@@ -29,7 +30,10 @@ pub(super) fn emit(
     let column_offset = b.ins().ishl_imm(ordinal, 3);
     let first = b.ins().iadd(pointer, column_offset);
     let columns = b.ins().irsub_imm(ordinal, proof.columns as i64);
-    let groups = b.ins().ushr_imm(columns, 2);
+    // Four vector sums and two paired loads fit the AArch64 register tile.
+    // Shorter rows keep the two-pair tile and its existing remainder.
+    let wide = cfg!(target_arch = "aarch64") && proof.columns >= 8;
+    let groups = b.ins().ushr_imm(columns, if wide { 3 } else { 2 });
     let body = b.create_block();
     let current = b.append_block_param(body, types::I64);
     let remaining = b.append_block_param(body, types::I64);
@@ -73,14 +77,15 @@ pub(super) fn emit(
             let displacement = i as i32 * 16;
             let old = b.ins().load(kind, MemFlags::new(), out, displacement);
             let result = f64_arithmetic(b, F64Sub, old, sum);
-            // A finite difference implies that the ordered sum is finite too.
-            // Any failure abandons the private recurrence before source replay.
-            numeric_product_epilogues::finite(b, result, vector, miss);
+            // Prefix reads and selected output cells are disjoint. Accumulate
+            // failures through the entire private row, then reject before a
+            // later source state can read it.
+            masks.push(b, result, vector);
             b.ins().store(MemFlags::new(), result, out, displacement);
         }
     };
-    tile(b, current, 2, true);
-    let column = b.ins().iadd_imm(current, 32);
+    tile(b, current, if wide { 4 } else { 2 }, true);
+    let column = b.ins().iadd_imm(current, if wide { 64 } else { 32 });
     let remaining = b.ins().iadd_imm(remaining, -1);
     b.ins().brif(
         remaining,
@@ -91,6 +96,21 @@ pub(super) fn emit(
     );
 
     b.switch_to_block(tail);
+    let next = if wide {
+        let group = b.create_block();
+        let remainder = b.create_block();
+        let current = b.append_block_param(remainder, types::I64);
+        let four = b.ins().band_imm(columns, 4);
+        b.ins().brif(four, group, &[], remainder, &[next.into()]);
+        b.switch_to_block(group);
+        tile(b, next, 2, true);
+        let next = b.ins().iadd_imm(next, 32);
+        b.ins().jump(remainder, &[next.into()]);
+        b.switch_to_block(remainder);
+        current
+    } else {
+        next
+    };
     let pair = b.create_block();
     let odd = b.create_block();
     let last = b.append_block_param(odd, types::I64);
@@ -108,4 +128,5 @@ pub(super) fn emit(
     tile(b, last, 1, false);
     b.ins().jump(done, &[]);
     b.switch_to_block(done);
+    masks.validate(b, miss);
 }

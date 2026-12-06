@@ -1,0 +1,747 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "row-prefix-single-finite-check/validation-repeat",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/wide-independent-row-prefixes/arm-optimization/arm.json",
+      "sha256": "f1aca30617655dd13f70155b76647b4f080b2bc8080d1021c7150b2aaf8db30e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/arm-lu-ludcmp/arm.json",
+      "sha256": "9185b398ff1354346c0005d6811ad1a55180bafa7c28f891c2f43408b0f72866"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/wide-independent-row-prefixes/compiler",
+      "sha256": "975146569350683be0439675ddb66d801409395e4faf9687af788f367173ee0e"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/compiler",
+      "sha256": "6c4cd31d89fef064d39d064ef89eee8b8cfb22576cbf99ca36a557eccdb19bd2"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "lu",
+    "ludcmp"
+  ],
+  "actors": {
+    "whole": {
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/wide-independent-row-prefixes/arm-optimization/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "83fa34eefe3a88e4423057cfb7f69d1cbbd0fc2bdd152a9c69d599b18c445e96",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/arm-lu-ludcmp/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "44e5eed303172aa28759546595edcb7497b755c683b9cd8aab29c8baf26dc726",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/strict-complete",
+            "whole"
+          ],
+          "sha256": "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/wide-independent-row-prefixes/arm-optimization/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "d349a4895b6a7382873ec87e89f5820021fd0e5e88fd56dd885fde9f7fe466e3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/arm-lu-ludcmp/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "b9407f67f242c87fb004e7a5096023c31871cad38e1403d92055cb4beefb6034",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/strict-complete",
+            "whole"
+          ],
+          "sha256": "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/wide-independent-row-prefixes/entry/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "b352aee704a5f72f6b8d939148bd4f48591290652f36fcb3cd74e60f33f614eb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/entry-lu-ludcmp/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "a001324fef4dff3dbc71fc70355d37259950aba52665acd27b736708cab7253a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/lu",
+            "1"
+          ],
+          "sha256": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/wide-independent-row-prefixes/entry/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "fd4dd1c8d101be1f026936307efeb8c36fff718b41bc8222be12137e59fc7f84",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/row-prefix-single-finite-check/entry-lu-ludcmp/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "e870b75692e13e7ca98a046ce9b6b5c2f1efe662fa6c23f676f701bd219efc0d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/ludcmp",
+            "1"
+          ],
+          "sha256": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "lu",
+        "ludcmp"
+      ],
+      "population": [
+        "lu",
+        "ludcmp"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 10343224053557791169,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CAB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CAB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CBA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CAB",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BAC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "lu",
+        "ludcmp"
+      ],
+      "population": [
+        "lu",
+        "ludcmp"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 9064810115859284571,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ABC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CBA",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "BAC",
+          "cases": [
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "lu",
+            "ludcmp"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "lu": {
+    "previous": {
+      "object_sha256": "33b59576fd1e22f16d8040ac3c636b8be75c63ae7f4adfb9ebb8b9beec84e223",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1960,
+      "stack_bytes": 112,
+      "paired_row_updates": [
+        35,
+        56
+      ]
+    },
+    "current": {
+      "object_sha256": "21d2d20148c8d71204e47ecb0d02f222cedfbbd6cb983587758d850c4399e82f",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 2232,
+      "stack_bytes": 128,
+      "paired_row_updates": [
+        35,
+        56
+      ]
+    }
+  },
+  "ludcmp": {
+    "previous": {
+      "object_sha256": "94bbe162b9bbafd32686834590cd9deb1a0b44d4dd5016728886d57f46de5843",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 1960,
+      "stack_bytes": 112,
+      "paired_row_updates": [
+        35,
+        56
+      ]
+    },
+    "current": {
+      "object_sha256": "850ea63ff6b089c6f38ba50dffd8272f66f58b67fe29b4f295a0525c292de4dc",
+      "symbol": "mech_compact_numeric_5",
+      "code_bytes": 2232,
+      "stack_bytes": 128,
+      "paired_row_updates": [
+        35,
+        56
+      ]
+    }
+  },
+  "upper_dot_work": {
+    "basis": "Recorded MINI source extents and the emitted tile loop",
+    "previous": {
+      "widths": [
+        4,
+        2,
+        1
+      ],
+      "tiles": [
+        190,
+        20,
+        20
+      ],
+      "iterations": [
+        2370,
+        390,
+        400
+      ],
+      "terms": 10660,
+      "coefficient_loads": 3160,
+      "right_load_instructions": 3160
+    },
+    "current": {
+      "widths": [
+        8,
+        4,
+        2,
+        1
+      ],
+      "tiles": [
+        85,
+        20,
+        20,
+        20
+      ],
+      "iterations": [
+        1000,
+        370,
+        390,
+        400
+      ],
+      "terms": 10660,
+      "coefficient_loads": 2160,
+      "right_load_instructions": 3160
+    }
+  },
+  "finite_checks": {
+    "previous_packed_result_checks": 400,
+    "previous_scalar_result_checks": 20,
+    "current_row_checks": 40
+  }
+}

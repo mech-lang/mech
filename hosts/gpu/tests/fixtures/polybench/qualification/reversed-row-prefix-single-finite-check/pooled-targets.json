@@ -1,0 +1,70 @@
+{
+  "method": "Geometric mean of four fresh ratio-of-median comparisons. Stratified bootstrap resamples paired triples within each run.",
+  "sources": [
+    "focused",
+    "confirmation",
+    "integration",
+    "integration-repeat"
+  ],
+  "samples_per_run": 24,
+  "replicates": 12000,
+  "estimates": {
+    "lu": {
+      "whole": {
+        "previous_ratio": 0.7199718282482644,
+        "new_ratio": 0.6955412294199463,
+        "speedup_percent": 3.512458758008119,
+        "speedup_interval95": [
+          1.0141699807680946,
+          1.0570426530196984
+        ],
+        "ratio_interval95": [
+          0.6855717902628112,
+          0.7121897481570069
+        ]
+      },
+      "entry": {
+        "previous_ratio": 0.7033737566017927,
+        "new_ratio": 0.6818309728637884,
+        "speedup_percent": 3.159549007801954,
+        "speedup_interval95": [
+          1.006114146940445,
+          1.0509740396643514
+        ],
+        "ratio_interval95": [
+          0.6680532615269394,
+          0.6982583621128816
+        ]
+      }
+    },
+    "ludcmp": {
+      "whole": {
+        "previous_ratio": 0.9425887205018761,
+        "new_ratio": 0.9069937408478123,
+        "speedup_percent": 3.924501135012415,
+        "speedup_interval95": [
+          1.022004899948871,
+          1.056193605521458
+        ],
+        "ratio_interval95": [
+          0.8938759194111664,
+          0.9244801552112875
+        ]
+      },
+      "entry": {
+        "previous_ratio": 1.0324573215851363,
+        "new_ratio": 1.0116080417728008,
+        "speedup_percent": 2.0610037634534617,
+        "speedup_interval95": [
+          1.0051295876913695,
+          1.035032506391613
+        ],
+        "ratio_interval95": [
+          0.9940278696107319,
+          1.0315239552406055
+        ]
+      }
+    }
+  },
+  "bootstrap_seed": 214110
+}

@@ -131,12 +131,12 @@ impl<'p> SameCell<'p> {
 /// Keep scalar/vector masks separate so no lane reduction or branch is needed
 /// inside a cell, row or path. These SSA values grant no scratch certificate.
 #[derive(Clone, Copy)]
-struct ResultMasks {
+pub(in crate::native_artifact::program::codegen) struct ResultMasks {
     scalar: cranelift_frontend::Variable,
     packed: cranelift_frontend::Variable,
 }
 impl ResultMasks {
-    fn new(b: &mut FunctionBuilder<'_>) -> Self {
+    pub(in crate::native_artifact::program::codegen) fn new(b: &mut FunctionBuilder<'_>) -> Self {
         let scalar = b.declare_var(types::I8);
         let packed = b.declare_var(types::I64.by(2).unwrap());
         let zero = b.ins().iconst(types::I8, 0);
@@ -146,14 +146,14 @@ impl ResultMasks {
         b.def_var(packed, zero);
         Self { scalar, packed }
     }
-    fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
+    pub(in crate::native_artifact::program::codegen) fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
         let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, vector);
         let variable = if vector { self.packed } else { self.scalar };
         let previous = b.use_var(variable);
         let combined = b.ins().bor(previous, bad);
         b.def_var(variable, combined);
     }
-    fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
+    pub(in crate::native_artifact::program::codegen) fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
         let packed = b.use_var(self.packed);
         let packed = b.ins().vany_true(packed);
         let scalar = b.use_var(self.scalar);
