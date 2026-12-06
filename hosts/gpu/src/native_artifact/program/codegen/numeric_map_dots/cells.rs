@@ -3,6 +3,7 @@
 //! DAG over immutable sources; only its private disjoint scratch was touched.
 use super::*;
 mod fixed_line;
+mod fixed_rows;
 mod row_pairs;
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
@@ -521,7 +522,15 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         }
     } else {
         let matrices = views.iter().map(|view| view.words()).collect::<Vec<_>>();
+        let binding = grid.binding.map(|id| (id, grid.columns));
+        let mut row_budget = fixed_rows::NODE_BUDGET;
         for tile in &grid.windows {
+            if rectangular && let Some(rows) = fixed_rows::Window::derive(
+                tile.start, tile.count, &tile.path, views, binding, &mut row_budget,
+            ) {
+                rows.emit(b, &context, masks, views, grid.columns, destination)?;
+                continue;
+            }
             let first_col = b.ins().iconst(types::I64, tile.start[0] as i64);
             let first_row = if rectangular {
                 b.ins().iconst(types::I64, tile.start[1] as i64)

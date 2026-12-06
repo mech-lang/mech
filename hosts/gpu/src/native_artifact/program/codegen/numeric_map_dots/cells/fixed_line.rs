@@ -22,16 +22,20 @@ pub(super) struct Window<'a> {
     reads: Vec<Read>,
 }
 
-fn index_value(index: &Index, x: u64, binding: Option<(u32, u64)>) -> Option<u64> {
+pub(super) fn index_value(
+    index: &Index,
+    coords: [u64; 2],
+    binding: Option<(u32, u64)>,
+) -> Option<u64> {
     match &index.expr {
-        Expr::Coordinate(0) => Some(x),
+        Expr::Coordinate(axis) => coords.get(*axis as usize).copied(),
         Expr::Constant(value) => Some(*value),
         Expr::Capture(id) => binding
             .filter(|(bound, _)| id == bound)
             .map(|(_, value)| value),
         Expr::Binary { op, left, right } => {
-            let left = index_value(left, x, binding)?;
-            let right = index_value(right, x, binding)?;
+            let left = index_value(left, coords, binding)?;
+            let right = index_value(right, coords, binding)?;
             match op {
                 U64Add => left.checked_add(right),
                 U64Sub => left.checked_sub(right),
@@ -39,7 +43,6 @@ fn index_value(index: &Index, x: u64, binding: Option<(u32, u64)>) -> Option<u64
                 _ => None,
             }
         }
-        _ => None,
     }
 }
 
@@ -58,12 +61,15 @@ impl Read {
         let [index] = operand.indices.as_slice() else {
             return None;
         };
+        if index.dependencies[1] {
+            return None;
+        }
         let [cells, rows, columns] = views.get(operand.matrix)?.geometry;
         if rows != 1 && columns != 1 {
             return None;
         }
         let offset = |at| {
-            let ordinal = index_value(index, start + at, binding)?.checked_sub(1)?;
+            let ordinal = index_value(index, [start + at, 0], binding)?.checked_sub(1)?;
             if ordinal >= cells {
                 return None;
             }
