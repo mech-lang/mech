@@ -294,35 +294,35 @@ impl Forest {
         plan: &Plan,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(plan, root, None, Coverage::Complete)
+        Self::derive_inventory(plan, root, None, Coverage::Complete, false)
     }
 
     pub(in crate::native_artifact) fn with_cold_children(
         plan: &Plan,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(plan, root, None, Coverage::ScalarCold)
+        Self::derive_inventory(plan, root, None, Coverage::ScalarCold, false)
     }
 
     pub(in crate::native_artifact) fn intervals(
         plan: &Plan,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(plan, root, None, Coverage::Intervals)
+        Self::derive_inventory(plan, root, None, Coverage::Intervals, false)
     }
 
     pub(in crate::native_artifact) fn fueled(
         plan: &Plan,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(plan, root, None, Coverage::Fueled)
+        Self::derive_inventory(plan, root, None, Coverage::Fueled, false)
     }
 
     pub(in crate::native_artifact) fn hybrid(
         plan: &Plan,
         root: &NativeTailLoop,
     ) -> Result<Self, &'static str> {
-        Self::derive_inventory(plan, root, None, Coverage::Hybrid)
+        Self::derive_inventory(plan, root, None, Coverage::Hybrid, false)
     }
 
     pub fn successors(&self, plan: &Plan, site: usize) -> Vec<usize> {
@@ -346,9 +346,9 @@ impl Forest {
         if stops.is_empty() {
             // A closed FSM may cover every state. Keep complete reachability,
             // finish/backedge validation and ordinary child inventory intact.
-            Self::derive(plan, root)
+            Self::derive_inventory(plan, root, None, Coverage::Complete, true)
         } else {
-            Self::derive_inventory(plan, root, Some(stops), Coverage::Intervals)
+            Self::derive_inventory(plan, root, Some(stops), Coverage::Intervals, false)
         }
     }
 
@@ -362,7 +362,7 @@ impl Forest {
         if stops.is_empty() {
             return Err("terminal phase lacks an exact constructor stop");
         }
-        Self::derive_inventory(plan, root, Some(stops), Coverage::Complete)
+        Self::derive_inventory(plan, root, Some(stops), Coverage::Complete, true)
     }
 
     fn derive_inventory(
@@ -370,6 +370,7 @@ impl Forest {
         root: &NativeTailLoop,
         guarded_stops: Option<BTreeSet<usize>>,
         mode: Coverage,
+        guarded_shapes: bool,
     ) -> Result<Self, &'static str> {
         let terminal = mode == Coverage::Complete && guarded_stops.is_some();
         let root_id = plan
@@ -392,7 +393,7 @@ impl Forest {
             mode,
             Coverage::Complete | Coverage::Fueled | Coverage::Hybrid
         ) {
-            matrix_maps::inventory(plan)?
+            matrix_maps::inventory_with_shapes(plan, guarded_shapes)?
         } else {
             Vec::new()
         };

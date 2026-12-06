@@ -4,7 +4,7 @@
 //! Source-proved identity masks keep the entire checked scratch boundary.
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::prepare::{
-    numeric_phase::matrix_maps::Replacement, readonly_numeric::Proof,
+    numeric_phase::matrix_maps::{MatrixMap, Replacement}, readonly_numeric::Proof,
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
@@ -171,6 +171,36 @@ fn emit_private_column_copy(
     true
 }
 
+pub(super) fn guard_map_shape(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    source: &MatrixMap,
+    miss: Block,
+) {
+    for &(value, expected) in &source.shape_guards {
+        let actual = words.read(b, value as usize);
+        let valid = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+        require(b, valid, miss);
+    }
+}
+
+/// Staged emission follows the shape guard, so its map can treat the
+/// admitted runtime endpoints as literals in the window and span proof.
+fn staged_captures(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    source: &MatrixMap,
+) -> BTreeMap<u32, Value> {
+    source.region.captures.iter().map(|&value| {
+        let expected = source.shape_guards.iter().find(|(guarded, _)| *guarded == value);
+        let current = match expected {
+            Some(&(_, expected)) => b.ins().iconst(types::I64, expected as i64),
+            None => words.read(b, value as usize),
+        };
+        (value, current)
+    }).collect()
+}
+
 pub(super) fn emit_private_bank(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
@@ -235,9 +265,7 @@ pub(super) fn emit_private_bank(
         b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
     )?;
     let matrices = FoldViews { words: &matrices, admitted: &admitted };
-    let captures = source.region.captures.iter()
-        .map(|&value| (value, words.read(b, value as usize)))
-        .collect::<BTreeMap<_, _>>();
+    let captures = staged_captures(b, words, source);
     let one_based = first == 1;
     let first = b.ins().iconst(types::I64, first as i64);
     let count = b.ins().iconst(types::I64, source.count as i64);
@@ -313,9 +341,7 @@ pub(super) fn emit_alternating(
         &source.region.matrices, None, banks,
     )?;
     let matrices = FoldViews { words: &matrices, admitted: &admitted };
-    let captures = source.region.captures.iter()
-        .map(|&value| (value, words.read(b, value as usize)))
-        .collect::<BTreeMap<_, _>>();
+    let captures = staged_captures(b, words, source);
     let first = words.read(b, source.first as usize);
     let count = b.ins().iconst(types::I64, source.count as i64);
     let bytes = b.ins().iconst(types::I64, (source.elements * 8) as i64);

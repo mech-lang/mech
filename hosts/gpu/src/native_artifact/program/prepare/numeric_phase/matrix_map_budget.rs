@@ -25,8 +25,8 @@ impl MatrixMap {
         };
         if cursor.operands().map(|v| v.get()) != [self.first, self.last]
             || self.count
-                != super::super::reductions::constant(plan, self.last)?
-                    .checked_sub(super::super::reductions::constant(plan, self.first)?)?
+                != self.admitted_bound(plan, self.last)?
+                    .checked_sub(self.admitted_bound(plan, self.first)?)?
                     .checked_add(u64::from(self.inclusive))?
             || self.elements != self.count.checked_mul(rows)?
             || self.extents[0].checked_mul(self.extents[1])? != self.elements
@@ -70,8 +70,8 @@ impl MatrixMap {
             else {
                 return None;
             };
-            if super::super::reductions::constant(plan, cursor.operands()[0].get())? != start
-                || super::super::reductions::constant(plan, cursor.operands()[1].get())? != end
+            if self.admitted_bound(plan, cursor.operands()[0].get())? != start
+                || self.admitted_bound(plan, cursor.operands()[1].get())? != end
                 || cursor.prepare() != rectangle.range_prepare
             {
                 return None;

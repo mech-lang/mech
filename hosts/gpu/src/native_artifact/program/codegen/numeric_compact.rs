@@ -867,6 +867,9 @@ pub(in crate::native_artifact) fn emit(
             }
             Some(Operation::Map { replacement }) => {
                 if let Some(phase) = shadow_phase {
+                    super::numeric_phase_maps::guard_map_shape(
+                        b, &words, &replacement.source, bailout,
+                    );
                     let forwarded_column = projection_column.as_ref().filter(|column| {
                         site == column.divide || site == column.copy
                     });

@@ -215,7 +215,9 @@ impl ShadowPhase {
         if banks.len() != proof.map_banks.len() {
             return None;
         }
-        let projection = ProjectionConsumers::derive(plan, proof);
+        let projection = (!proof.guarded_map_geometry())
+            .then(|| ProjectionConsumers::derive(plan, proof))
+            .flatten();
         // A projection update writes old - scaled to the same cell, or
         // preserves the old value. A NaN or infinity in that cell cannot
         // become finite on a later update. This phase has one map writer per

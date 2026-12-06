@@ -218,6 +218,7 @@ impl TaggedEntry {
             else if phase.checked_children && !ordered_folds { Some("tagged entry has checked children") }
             else if !phase.cold.is_empty() { Some("tagged entry has cold transfers") }
             else if !proof.exits.is_empty() && !ordered_folds { Some("tagged entry has checked exit obligations") }
+            else if !shadow && proof.guarded_map_geometry() { Some("guarded rectangles require staged banks") }
             else if !shadow && prefix.retired_managed_tags != 0 { Some("terminal owner retirement requires staged banks") }
             else if !shadow && proof.result.direct_array().is_none() { Some("tagged publication requires a direct array result") }
             else if !proof.scalar_captures.is_empty() { Some("tagged carrier has unbound scalar capture lanes") }

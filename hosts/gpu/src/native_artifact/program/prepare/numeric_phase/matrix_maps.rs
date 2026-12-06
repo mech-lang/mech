@@ -1,6 +1,6 @@
 //! Source-only proof for complete range comprehensions inside numeric phases.
 //! Eligibility grants no owner, mutable view, source visit, or resource credit.
-use super::super::numeric_maps::{Layout, Region};
+use super::super::numeric_maps::{Layout, RectangleBounds, Region};
 use super::reductions::constant;
 use super::*;
 #[path = "matrix_map_budget.rs"]
@@ -26,6 +26,9 @@ pub(in crate::native_artifact) struct MatrixMap {
     pub elements: u64,
     pub output: u32,
     pub extents: [u64; 2],
+    /// Exact range endpoints to check before using the schema-sized layout.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shape_guards: Vec<(u32, u64)>,
 }
 impl MatrixMap {
     pub fn source_sites(&self) -> impl Iterator<Item = u32> + '_ {
@@ -38,10 +41,55 @@ impl MatrixMap {
     pub fn scalar_values(&self) -> impl Iterator<Item = u32> + '_ {
         [self.first, self.last]
             .into_iter()
+            .chain(self.shape_guards.iter().map(|(value, _)| *value))
             .chain(self.region.captures.iter().copied())
     }
+
+    fn admitted_bound(&self, plan: &Plan, word: u32) -> Option<u64> {
+        constant(plan, word).or_else(|| {
+            self.shape_guards.iter().find_map(|&(value, bound)| (value == word).then_some(bound))
+        })
+    }
 }
-fn candidate(plan: &Plan, region: Region) -> Option<MatrixMap> {
+
+fn declared_rectangle(plan: &Plan, output: u32) -> Option<[u64; 2]> {
+    let mech_core::SchemaBody::Matrix { dimensions, .. } =
+        plan.values().get(output as usize)?.definition().body()
+    else {
+        return None;
+    };
+    let [mech_core::DimensionExpr::Constant(rows), mech_core::DimensionExpr::Constant(columns)] =
+        dimensions.as_ref()
+    else {
+        return None;
+    };
+    Some([*rows, *columns])
+}
+
+fn range(
+    plan: &Plan,
+    first: u32,
+    last: u32,
+    inclusive: bool,
+    expected: Option<u64>,
+    guards: &mut BTreeMap<u32, u64>,
+) -> Option<[u64; 3]> {
+    let first = constant(plan, first)?;
+    let adjustment = u64::from(inclusive);
+    let end = if let Some(end) = constant(plan, last) {
+        end
+    } else {
+        let end = first.checked_add(expected?.checked_sub(adjustment)?)?;
+        if guards.insert(last, end).is_some_and(|previous| previous != end) {
+            return None;
+        }
+        end
+    };
+    let count = end.checked_sub(first)?.checked_add(adjustment)?;
+    Some([first, end, count])
+}
+
+fn candidate(plan: &Plan, mut region: Region, guarded: bool) -> Option<MatrixMap> {
     if !region.range || region.reduction.is_some() {
         return None;
     }
@@ -68,14 +116,42 @@ fn candidate(plan: &Plan, region: Region) -> Option<MatrixMap> {
         Primitive::RangeInclusive => true,
         _ => return None,
     };
-    let count = constant(plan, last.get())?
-        .checked_sub(constant(plan, first.get())?)?
-        .checked_add(u64::from(inclusive))?;
-    // This is a finite scratch-bank eligibility envelope, never a source bound.
-    // Larger, dynamic, empty, and overflowed sources retain their original CFG.
-    let rows = match &region.rectangle {
-        Some(rectangle) => rectangle.fixed()?[2],
-        None => 1,
+    let declared = (guarded && region.rectangle.is_some())
+        .then(|| declared_rectangle(plan, region.output))
+        .flatten();
+    let mut shape_guards = BTreeMap::new();
+    let [_, _, count] = range(
+        plan, first.get(), last.get(), inclusive, declared.map(|shape| shape[1]), &mut shape_guards,
+    )?;
+    let rows = if let Some(rectangle) = &mut region.rectangle {
+        match rectangle.bounds {
+            RectangleBounds::Fixed { rows, .. } => rows,
+            RectangleBounds::Current { operands: [first, last] } => {
+                let [expected_rows, _] = declared?;
+                let NativeControlLoop::Collection(inner) =
+                    plan.iterations().get(rectangle.inner_iteration as usize)?
+                else {
+                    return None;
+                };
+                let Source::U64Range(cursor) = inner.source() else {
+                    return None;
+                };
+                let inclusive = match cursor.template().primitive() {
+                    Primitive::RangeExclusive => false,
+                    Primitive::RangeInclusive => true,
+                    _ => return None,
+                };
+                let [start, end, rows] = range(
+                    plan, first, last, inclusive, Some(expected_rows), &mut shape_guards,
+                )?;
+                // This is the private map's admitted geometry. The original
+                // region keeps its current endpoints for checked replay.
+                rectangle.bounds = RectangleBounds::Fixed { start, end, rows };
+                rows
+            }
+        }
+    } else {
+        1
     };
     let elements = count.checked_mul(rows)?;
     if count == 0 || rows == 0 || elements.checked_mul(u64::from(region.output_width))? > 65536 {
@@ -167,13 +243,19 @@ fn candidate(plan: &Plan, region: Region) -> Option<MatrixMap> {
         elements,
         output,
         extents,
+        shape_guards: shape_guards.into_iter().collect(),
     })
 }
+
 pub(in crate::native_artifact) fn inventory(plan: &Plan) -> Result<Vec<MatrixMap>, &'static str> {
+    inventory_with_shapes(plan, false)
+}
+
+pub(super) fn inventory_with_shapes(plan: &Plan, guarded: bool) -> Result<Vec<MatrixMap>, &'static str> {
     Ok(Layout::derive(plan)?
         .regions
         .into_iter()
-        .filter_map(|r| candidate(plan, r))
+        .filter_map(|r| candidate(plan, r, guarded))
         .collect())
 }
 
