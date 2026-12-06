@@ -16,6 +16,8 @@ mod rows;
 
 #[path = "numeric_product_outer_updates.rs"]
 pub(in crate::native_artifact::program) mod outer_updates;
+#[path = "numeric_product_updated_column.rs"]
+pub(in crate::native_artifact::program) mod updated_column;
 #[cfg(feature = "canonical-native-program")]
 #[path = "numeric_product_unit_upper.rs"]
 pub(in crate::native_artifact::program) mod unit_upper;

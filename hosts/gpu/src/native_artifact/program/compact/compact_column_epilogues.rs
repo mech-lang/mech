@@ -21,12 +21,12 @@ use mech_engine::native_artifact::NativeScalarOp;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact::program::compact) struct ColumnEpilogue<'a> {
-    source: &'a Candidate,
-    geometry: Vec<Operation>,
-    roots: [usize; 2],
-    product: usize,
-    operations: Vec<(NativeScalarOp, [Source; 2])>,
-    peers: BTreeSet<usize>,
+    pub(super) source: &'a Candidate,
+    pub(super) geometry: Vec<Operation>,
+    pub(super) roots: [usize; 2],
+    pub(super) product: usize,
+    pub(super) operations: Vec<(NativeScalarOp, [Source; 2])>,
+    pub(super) peers: BTreeSet<usize>,
     retire: Vec<usize>,
 }
 

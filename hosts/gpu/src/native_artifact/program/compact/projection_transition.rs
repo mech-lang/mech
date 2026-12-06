@@ -667,7 +667,7 @@ impl<'a> Transition<'a> {
 // limits generated stack use only; larger banks keep the registered route.
 const STACK_LIMIT: u32 = 32 * 1024;
 
-fn reserve_bank(total: &mut u32, cells: u64) -> Option<u32> {
+pub(super) fn reserve_bank(total: &mut u32, cells: u64) -> Option<u32> {
     let bytes = u32::try_from(cells.checked_mul(8)?).ok()?;
     let offset = *total;
     let end = offset.checked_add(bytes)?;
@@ -702,7 +702,7 @@ fn require_disjoint(
     require(b, ok, fallback);
 }
 
-fn checked_source(
+pub(super) fn checked_source(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
     layout: &Layout,

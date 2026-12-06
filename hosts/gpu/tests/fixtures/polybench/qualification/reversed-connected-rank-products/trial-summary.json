@@ -1,0 +1,156 @@
+{
+  "wide-rank-update-rows": {
+    "baseline": "reflected-left-streamed-packs",
+    "candidate": {
+      "object_sha256": "d14f5df76cc3c80c97ff0a314713558651dfde62b61615d5202948f17579baa3",
+      "object_bytes": 26624,
+      "entry_code_bytes": 25132,
+      "entry_stack_bytes": 912,
+      "connected_plans": []
+    },
+    "results": {
+      "whole": {
+        "previous_ratio": 2.018971428571428,
+        "new_ratio": 1.9430857142857139,
+        "speedup_percent": 3.905422891424548,
+        "speedup_interval95": [
+          0.9230611407468199,
+          1.1493442217272953
+        ]
+      },
+      "entry": {
+        "previous_ratio": 1.6798023852790551,
+        "new_ratio": 1.462608036151023,
+        "speedup_percent": 14.849798699287708,
+        "speedup_interval95": [
+          1.078213098163944,
+          1.217795918367347
+        ]
+      }
+    }
+  },
+  "connected-rank-products": {
+    "baseline": "reflected-left-streamed-packs",
+    "candidate": {
+      "object_sha256": "7670d668c00c007894cbe3afce625ed1f314d179cd44fb1b2b85fda31a03b361",
+      "object_bytes": 30184,
+      "entry_code_bytes": 27592,
+      "entry_stack_bytes": 976,
+      "connected_plans": [
+        {
+          "entry": 2,
+          "exit": 16,
+          "intermediate_heap_allocations": 0,
+          "private_numeric_bytes": 13120,
+          "shape": [
+            40,
+            40
+          ]
+        }
+      ]
+    },
+    "results": {
+      "whole": {
+        "previous_ratio": 2.1616969696969695,
+        "new_ratio": 1.4143030303030304,
+        "speedup_percent": 52.845389098388736,
+        "speedup_interval95": [
+          1.428734693877551,
+          1.5884221673138017
+        ]
+      },
+      "entry": {
+        "previous_ratio": 1.803836783129954,
+        "new_ratio": 1.2884901888,
+        "speedup_percent": 39.99615975422428,
+        "speedup_interval95": [
+          1.3285560730920816,
+          1.4747999999999999
+        ]
+      }
+    }
+  },
+  "connected-nonnegative-ranks": {
+    "baseline": "connected-rank-products",
+    "candidate": {
+      "object_sha256": "8a4852a9c9dbca6250466689de5c9e21ef1f44c7c1f65a98efa50a0d23791256",
+      "object_bytes": 30824,
+      "entry_code_bytes": 27592,
+      "entry_stack_bytes": 976,
+      "connected_plans": [
+        {
+          "entry": 2,
+          "exit": 16,
+          "intermediate_heap_allocations": 0,
+          "private_numeric_bytes": 13120,
+          "shape": [
+            40,
+            40
+          ]
+        }
+      ]
+    },
+    "results": {
+      "whole": {
+        "previous_ratio": 1.4242424242424243,
+        "new_ratio": 1.4446060606060604,
+        "speedup_percent": -1.4096324886725853,
+        "speedup_interval95": [
+          0.8916990920881971,
+          1.1462063872992432
+        ]
+      },
+      "entry": {
+        "previous_ratio": 1.1182606233366184,
+        "new_ratio": 1.0539987042941954,
+        "speedup_percent": 6.096963761018626,
+        "speedup_interval95": [
+          0.9798416126709865,
+          1.1523610748760762
+        ]
+      }
+    }
+  },
+  "connected-paired-banks": {
+    "baseline": "connected-rank-products",
+    "candidate": {
+      "object_sha256": "ad113124a84cdac568560db320ec20c2dcc99c34ab84269760a95c20e5dfdd9a",
+      "object_bytes": 30312,
+      "entry_code_bytes": 27592,
+      "entry_stack_bytes": 976,
+      "connected_plans": [
+        {
+          "entry": 2,
+          "exit": 16,
+          "interleaved_rows": 2,
+          "intermediate_heap_allocations": 0,
+          "private_numeric_bytes": 13120,
+          "shape": [
+            40,
+            40
+          ]
+        }
+      ]
+    },
+    "results": {
+      "whole": {
+        "previous_ratio": 1.4647042012003428,
+        "new_ratio": 1.4767076307516431,
+        "speedup_percent": -0.8128507838203958,
+        "speedup_interval95": [
+          0.9319876341152938,
+          1.081825334382376
+        ]
+      },
+      "entry": {
+        "previous_ratio": 1.1500775941837693,
+        "new_ratio": 1.1102293619494745,
+        "speedup_percent": 3.5891891891892014,
+        "speedup_interval95": [
+          0.9565943238731218,
+          1.1269633507853405
+        ]
+      }
+    }
+  }
+}

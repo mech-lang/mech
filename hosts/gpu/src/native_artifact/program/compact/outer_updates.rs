@@ -4,7 +4,7 @@ use super::{
     Source, View, Words, arrays,
 };
 use crate::native_artifact::{
-    NativeCompileError, compact_runtime::INVALID, compiler::guard,
+    NativeCompileError, codegen::compilation_inputs::CompilationInputs, compact_runtime::INVALID, compiler::guard,
     program::codegen::numeric_product::outer_updates::{self, Update},
 };
 use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, Value, condcodes::IntCC, types};
@@ -108,15 +108,54 @@ pub(in crate::native_artifact::program::compact) struct OuterUpdates {
     pub entry: usize,
     pub exit: usize,
     terms: Vec<TermUpdate>,
+    fixed_columns: Option<usize>,
     retire: Vec<usize>,
 }
 
 impl OuterUpdates {
+    pub(super) fn base(&self) -> Source {
+        self.terms[0].peer
+    }
+
+    pub(super) fn output(&self) -> Source {
+        self.terms.last().expect("proved connected updates").output
+    }
+
+    pub(super) fn sites(&self) -> impl Iterator<Item = usize> + '_ {
+        self.terms.iter().flat_map(|term| [term.entry, term.producer, term.consumer])
+    }
+
+    pub(super) fn exact_inputs(&self, [rows, columns]: [u64; 2]) -> Option<Vec<(Source, [u64; 2])>> {
+        let mut inputs = vec![(self.base(), [rows, columns])];
+        for term in &self.terms {
+            if !term.product.admits_shape([rows, columns]) || !term.operation.admits_shape([rows, columns]) {
+                return None;
+            }
+            let right = if let Some(transpose) = term.transpose {
+                if !transpose.admits_shape([1, columns]) {
+                    return None;
+                }
+                [columns, 1]
+            } else {
+                [1, columns]
+            };
+            inputs.extend([(term.left, [rows, 1]), (term.right, right)]);
+        }
+        Some(inputs)
+    }
+
+    pub(super) fn lowered_updates(&self, read: impl Fn(Source) -> Value) -> Vec<Update> {
+        self.terms.iter().map(|term| Update {
+            left: read(term.left), right: read(term.right), operation: term.op, product_first: term.product_first,
+        }).collect()
+    }
+
     pub(in crate::native_artifact::program::compact) fn derive_all(
         prepared: &PreparedNativeProgram,
         actions: &[Recipe],
         layout: &Layout,
         owners: &OwnerFlow,
+        compiler: &CompilationInputs,
         available: &impl Fn(usize) -> bool,
         can_resume: &impl Fn(usize) -> bool,
     ) -> Vec<Self> {
@@ -153,8 +192,14 @@ impl OuterUpdates {
             {
                 return None;
             }
+            let base = terms[0].peer;
+            let fixed_columns = prepared.plan().inputs().iter()
+                .find(|input| input.value() == base)
+                .and_then(|input| compiler.matrix_shape(input.name()))
+                .and_then(|[_, columns]| usize::try_from(columns).ok())
+                .filter(|&columns| outer_updates::fits_unrolled_row(columns, terms.len()));
             Some(Self {
-                entry, exit, terms,
+                entry, exit, terms, fixed_columns,
                 retire: owners.retire_bypass(entry, exit, &[result_owner]),
             })
         }).collect()
@@ -165,7 +210,11 @@ impl OuterUpdates {
             serde_json::json!({"product": term.producer, "consumer": term.consumer,
                 "right_transposed": term.transpose.is_some()})
         }).collect();
-        serde_json::json!({"entry": self.entry, "exit": self.exit, "updates": sites})
+        let mut summary = serde_json::json!({"entry": self.entry, "exit": self.exit, "updates": sites});
+        if let Some(columns) = self.fixed_columns {
+            summary["guarded_columns"] = columns.into();
+        }
+        summary
     }
 
     pub(in crate::native_artifact::program::compact) fn emit(
@@ -223,6 +272,15 @@ impl OuterUpdates {
         arrays.source(last.consumer);
         let mut result = arrays.allocate(b, base.len, layout.ty(last.output.get()).element()?, false, rejected)?;
         let done = b.create_block();
+        if let Some(columns) = self.fixed_columns {
+            let fixed = b.create_block();
+            let dynamic = b.create_block();
+            let matches = b.ins().icmp_imm(IntCC::Equal, base.columns, columns as i64);
+            b.ins().brif(matches, fixed, &[], dynamic, &[]);
+            b.switch_to_block(fixed);
+            outer_updates::emit_fixed_rows(b, base.data, &updates, result[0], base.rows, columns, done);
+            b.switch_to_block(dynamic);
+        }
         outer_updates::emit(b, base.data, &updates, result[0], axes, done);
         b.switch_to_block(done);
         arrays.work(b, arrays::work_events::CELLS, |_| base.len);

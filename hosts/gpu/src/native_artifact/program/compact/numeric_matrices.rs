@@ -182,6 +182,8 @@ pub(super) mod scaled_pointwise;
 
 #[path = "outer_updates.rs"]
 pub(super) mod outer_updates;
+#[path = "connected_outer_products.rs"]
+pub(super) mod connected_outer_products;
 
 #[path = "compact_column_epilogues.rs"]
 pub(super) mod column_epilogues;

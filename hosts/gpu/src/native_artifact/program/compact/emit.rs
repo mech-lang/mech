@@ -880,7 +880,7 @@ fn define_entry<M: Module>(
             } else {
                 (
                     super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
-                        prepared, actions, layout, &owner_flow, &available, &can_resume,
+                        prepared, actions, layout, &owner_flow, compiler_inputs, &available, &can_resume,
                     ),
                     super::numeric_matrices::column_epilogues::ColumnEpilogue::derive_all(
                         prepared, actions, layout, &owner_flow, &product_views,
@@ -908,10 +908,14 @@ fn define_entry<M: Module>(
         } else {
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
         };
+        let connected_updates = super::numeric_matrices::connected_outer_products::ConnectedUpdate::derive_all(
+            prepared, &flow, layout, &owner_flow, compiler_inputs, &fused_outer_updates, &fused_columns,
+        );
         let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
             && pointwise_reuses.iter().any(Option::is_some);
         let shared_source_allocation_mode = !selected_grams.is_empty()
             || !triangular_products.is_empty()
+            || !connected_updates.is_empty()
             || product_views.values().any(|view| {
                 *view == super::numeric_matrices::ProductView::SameSourceRightGram
             });
@@ -1398,6 +1402,9 @@ fn define_entry<M: Module>(
                 for updates in &fused_outer_updates {
                     required.extend([updates.entry, updates.exit]);
                 }
+                for updates in &connected_updates {
+                    required.extend([updates.entry(), updates.exit()]);
+                }
                 for column in &fused_columns {
                     required.extend([column.entry(), column.exit()]);
                 }
@@ -1485,6 +1492,9 @@ fn define_entry<M: Module>(
             }
             for updates in &fused_outer_updates {
                 remaining[updates.exit] += 1;
+            }
+            for updates in &connected_updates {
+                remaining[updates.exit()] += 1;
             }
             for column in &fused_columns {
                 remaining[column.exit()] += 1;
@@ -2076,6 +2086,19 @@ fn define_entry<M: Module>(
                     remaining[scaling.exit] -= 1;
                     if remaining[scaling.exit] == 0 {
                         b.seal_block(blocks[scaling.exit].unwrap());
+                    }
+                }
+                if let Some(updates) = connected_updates.iter().find(|updates| updates.entry() == site) {
+                    let exit = updates.exit();
+                    updates.emit(
+                        module, symbol, &mut b, &words, layout,
+                        arrays.as_ref().expect("connected updates own a result"),
+                        right_loan.expect("connected updates preserve allocation modes"),
+                        blocks[exit].expect("connected update continuation"), error,
+                    )?;
+                    remaining[exit] -= 1;
+                    if remaining[exit] == 0 {
+                        b.seal_block(blocks[exit].unwrap());
                     }
                 }
                 if let Some(updates) = fused_outer_updates.iter().find(|updates| updates.entry == site) {
@@ -3295,6 +3318,11 @@ fn define_entry<M: Module>(
             if !fused_scaling.is_empty() {
                 report["fused_matrix_scaling"] = serde_json::json!(
                     fused_scaling.iter().map(|scaling| scaling.summary()).collect::<Vec<_>>()
+                );
+            }
+            if !connected_updates.is_empty() {
+                report["connected_outer_products"] = serde_json::json!(
+                    connected_updates.iter().map(|updates| updates.summary()).collect::<Vec<_>>()
                 );
             }
             if !fused_outer_updates.is_empty() {
