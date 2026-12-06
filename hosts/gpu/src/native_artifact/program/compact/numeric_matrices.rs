@@ -188,6 +188,8 @@ pub(super) mod column_epilogues;
 
 #[path = "selected_gram.rs"]
 pub(super) mod selected_gram;
+#[path = "triangular_product.rs"]
+pub(super) mod triangular_product;
 
 /// The optional bounded-allocator adapter uses the same source graph as the
 /// automatic planner and preserves its existing metadata shape.

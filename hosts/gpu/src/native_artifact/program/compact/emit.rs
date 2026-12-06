@@ -855,7 +855,7 @@ fn define_entry<M: Module>(
             .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
             .flatten();
         let shared_product_entry = shared_products.as_ref().filter(|p| p.reuses_column_extent());
-        let (fused_sums, fused_scaling, fused_outer_updates, fused_columns, selected_grams) = if worker.is_none() && memory && !partitioned && !is_helper
+        let (fused_sums, fused_scaling, fused_outer_updates, fused_columns, selected_grams, triangular_products) = if worker.is_none() && memory && !partitioned && !is_helper
             && automatic.is_none() && shared_products.is_none()
         {
             let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
@@ -896,15 +896,25 @@ fn define_entry<M: Module>(
                     &source_available, &can_resume,
                 )
             };
-            (sums, scaling, outer_updates, columns, grams)
+            let triangles = if observe {
+                Vec::new()
+            } else {
+                super::numeric_matrices::triangular_product::TriangularProduct::derive_all(
+                    prepared, &flow, actions, layout, &owner_flow, compiler_inputs,
+                    &available, &can_resume,
+                )
+            };
+            (sums, scaling, outer_updates, columns, grams, triangles)
         } else {
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
         };
         let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
             && pointwise_reuses.iter().any(Option::is_some);
-        let right_transposes = !selected_grams.is_empty() || product_views.values().any(|view| {
-            *view == super::numeric_matrices::ProductView::SameSourceRightGram
-        });
+        let shared_source_allocation_mode = !selected_grams.is_empty()
+            || !triangular_products.is_empty()
+            || product_views.values().any(|view| {
+                *view == super::numeric_matrices::ProductView::SameSourceRightGram
+            });
         let checked_symbol = if matches!(input_ownership, InputOwnership::OwnedFallback) {
             OWNED_ENTRY_FALLBACK
         } else if automatic.is_some() {
@@ -1118,11 +1128,11 @@ fn define_entry<M: Module>(
                 module, &mut b, zero, prepared, &flow, layout, actions, &owner_flow, &phases,
                 &product_views, worker.is_none() && !partitioned,
             )?;
-            let source_allocations = (reuse_pointwise_matrices || right_transposes
+            let source_allocations = (reuse_pointwise_matrices || shared_source_allocation_mode
                 || !fused_outer_updates.is_empty() || !fused_columns.is_empty()).then(|| {
                 super::arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)
             }).transpose()?.map(|id| module.declare_func_in_func(id, b.func));
-            let right_loan = source_allocations.filter(|_| right_transposes).map(|mode| {
+            let right_loan = source_allocations.filter(|_| shared_source_allocation_mode).map(|mode| {
                 // Heap mode remains fixed from the producer to the consumer.
                 let heap = arrays.as_ref().expect("right-transpose heap").heap;
                 let call = b.ins().call(mode, &[heap]);
@@ -1394,6 +1404,9 @@ fn define_entry<M: Module>(
                 for gram in &selected_grams {
                     required.extend([gram.entry(), gram.exit]);
                 }
+                for product in &triangular_products {
+                    required.extend([product.entry(), product.exit]);
+                }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
                 }
@@ -1478,6 +1491,9 @@ fn define_entry<M: Module>(
             }
             for gram in &selected_grams {
                 remaining[gram.exit] += 1;
+            }
+            for product in &triangular_products {
+                remaining[product.exit] += 1;
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -2095,6 +2111,18 @@ fn define_entry<M: Module>(
                     remaining[gram.exit] -= 1;
                     if remaining[gram.exit] == 0 {
                         b.seal_block(blocks[gram.exit].unwrap());
+                    }
+                }
+                if let Some(product) = triangular_products.iter().find(|p| p.entry() == site) {
+                    product.emit(
+                        module, symbol, &mut b, &words, layout,
+                        arrays.as_ref().expect("triangular product owns a result"),
+                        right_loan.expect("triangular product preserves source allocation modes"),
+                        blocks[product.exit].expect("triangular product continuation"), error,
+                    )?;
+                    remaining[product.exit] -= 1;
+                    if remaining[product.exit] == 0 {
+                        b.seal_block(blocks[product.exit].unwrap());
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
@@ -3277,6 +3305,11 @@ fn define_entry<M: Module>(
             if !fused_columns.is_empty() {
                 report["fused_column_epilogues"] = serde_json::json!(
                     fused_columns.iter().map(|column| column.summary()).collect::<Vec<_>>()
+                );
+            }
+            if !triangular_products.is_empty() {
+                report["triangular_products"] = serde_json::json!(
+                    triangular_products.iter().map(|product| product.summary()).collect::<Vec<_>>()
                 );
             }
             if !selected_grams.is_empty() {

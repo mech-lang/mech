@@ -16,6 +16,10 @@ mod rows;
 
 #[path = "numeric_product_outer_updates.rs"]
 pub(in crate::native_artifact::program) mod outer_updates;
+#[cfg(feature = "canonical-native-program")]
+#[path = "numeric_product_unit_upper.rs"]
+pub(in crate::native_artifact::program) mod unit_upper;
+
 
 pub(in crate::native_artifact::program) use rows::{
     MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, PairOperands, emit_column_epilogue, emit_paired_full_width,

@@ -43,6 +43,7 @@ mod phase_layout;
 mod phase_storage;
 mod phases;
 mod projection_transition;
+mod rectangular_span;
 #[cfg(feature = "early-region-emission")]
 mod source_blocks;
 mod vector_guard_facts;

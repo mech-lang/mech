@@ -1,0 +1,52 @@
+{
+  "case": "trmm",
+  "output_shape": [
+    20,
+    30
+  ],
+  "evidence": {
+    "dot_terms": "source-proved trip counts through the ordered row kernel",
+    "payload": "linked compact allocation counters",
+    "code_and_stack": "Object metadata and the arm64 function prologues"
+  },
+  "previous": {
+    "sha256": "c107c6def2e2302485c23bc9a2ae07533477061305c32d2be63705fb82291277",
+    "object_bytes": 10192,
+    "entry_code_bytes": 7168,
+    "entry_stack_frame_bytes": 1184,
+    "dot_terms": 12000,
+    "triangular_cells_materialized": 400,
+    "payload": {
+      "requests": 2,
+      "payload_bytes": 8000,
+      "initialized_bytes_copied": 0,
+      "peak_payload_bytes": 8000
+    }
+  },
+  "current": {
+    "sha256": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e",
+    "object_bytes": 14008,
+    "entry_code_bytes": 8296,
+    "entry_stack_frame_bytes": 1216,
+    "kernel_stack_frame_bytes": 96,
+    "dot_terms": 6300,
+    "triangular_cells_materialized": 0,
+    "payload": {
+      "requests": 1,
+      "payload_bytes": 4800,
+      "initialized_bytes_copied": 0,
+      "peak_payload_bytes": 4800
+    },
+    "first_row_proof": true,
+    "shared_right_operand_values": 2700,
+    "output_row_pairs": 9
+  },
+  "scratch_row_trial": {
+    "sha256": "805f0aa22e518667db62ec3ac5149e98bc0acee0328810a21aea9c2c7eabb4ef",
+    "object_bytes": 14504,
+    "entry_code_bytes": 8356,
+    "entry_stack_frame_bytes": 1456,
+    "separate_first_row_calls": 1,
+    "row_bytes_copied": 240
+  }
+}

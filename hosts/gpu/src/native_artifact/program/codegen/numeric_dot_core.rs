@@ -270,7 +270,7 @@ pub(super) fn emit_strided_rows(
     count: Value,
     vector: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None, PairLanes::Columns { indexed_left: false })
+    emit_address_tile(b, first, row_pitch, rows, right, 1, count, vector, true, false, None, PairLanes::Columns { indexed_left: false }, None)
 }
 
 pub(super) const MAX_FULL_ROW_PAIRS: usize = 16;
@@ -286,7 +286,24 @@ pub(super) fn emit_register_tile(
     count: Value,
     adjacent_right_pairs: bool,
 ) -> Vec<Value> {
-    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None, PairLanes::Columns { indexed_left: false })
+    emit_address_tile(b, left, row_pitch, height, right, packs, count, right.vector, false, adjacent_right_pairs, None, PairLanes::Columns { indexed_left: false }, None)
+}
+
+/// A proved leading term has already seeded each independent column.
+#[cfg(feature = "canonical-native-program")]
+pub(super) fn emit_register_tile_from(
+    b: &mut FunctionBuilder<'_>,
+    left: Stream,
+    row_pitch: Value,
+    height: usize,
+    right: Stream,
+    count: Value,
+    seed: &[Value],
+) -> Vec<Value> {
+    emit_address_tile(
+        b, left, row_pitch, height, right, seed.len() / height, count, right.vector,
+        false, true, None, PairLanes::Columns { indexed_left: false }, Some(seed),
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -326,6 +343,7 @@ pub(super) fn emit_peeled_register_pair(
         true,
         Some(inner),
         layout,
+        None,
     )
 }
 
@@ -484,6 +502,7 @@ fn emit_address_tile(
     adjacent_right_pairs: bool,
     admitted_terms: Option<i64>,
     layout: PairLanes,
+    seed: Option<&[Value]>,
 ) -> Vec<Value> {
     debug_assert!((1..=4).contains(&height));
     debug_assert!(!stream_rows || packs == 1);
@@ -491,12 +510,11 @@ fn emit_address_tile(
     debug_assert!(packs == 1 || (right.vector && vector));
     debug_assert!(height * packs <= 24);
     let kind = if vector { types::F64X2 } else { types::F64 };
-    let zero = b.ins().f64const(0.0);
-    let identity = if vector {
-        b.ins().splat(kind, zero)
-    } else {
-        zero
-    };
+    let initial = seed.map_or_else(|| {
+        let zero = b.ins().f64const(0.0);
+        let identity = if vector { b.ins().splat(kind, zero) } else { zero };
+        vec![identity; height * packs]
+    }, |values| values.to_vec());
     let body = b.create_block();
     let done = b.create_block();
     for _ in 0..3 {
@@ -518,7 +536,7 @@ fn emit_address_tile(
     };
     if let Some(terms) = admitted_terms {
         debug_assert!(terms > 0);
-        let first = tile.term(b, left.pointer, right.pointer, &vec![identity; height * packs], stream_rows);
+        let first = tile.term(b, left.pointer, right.pointer, &initial, stream_rows);
         if terms == 1 {
             return first;
         }
@@ -529,7 +547,7 @@ fn emit_address_tile(
         next.extend(first.into_iter().map(cranelift_codegen::ir::BlockArg::from));
         b.ins().jump(body, &next);
     } else {
-        let initial = vec![identity.into(); height * packs];
+        let initial: Vec<_> = initial.into_iter().map(Into::into).collect();
         let mut first = vec![left.pointer.into(), right.pointer.into(), count.into()];
         first.extend_from_slice(&initial);
         b.ins().brif(count, body, &first, done, &initial);

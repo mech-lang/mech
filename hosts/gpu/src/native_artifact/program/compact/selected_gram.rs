@@ -1,7 +1,8 @@
 //! Materialize a source-proved row selection from private right products.
 use super::super::{
-    collections::{MAX_RANGE_LENGTH, one_based_end},
+    collections::MAX_RANGE_LENGTH,
     projection_transition::{region_boundary, stable_inputs},
+    rectangular_span::{RectangleSpan, RowCount},
 };
 use super::{
     ARRAY_OWNER, Arrays, Flow, Kernel, Layout, LayoutKind, Operand, Operation, OwnerFlow,
@@ -24,19 +25,10 @@ use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, Value, condcodes::IntC
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
-    NativeCollectionSource, NativeControlLoop as Loop, NativeIterationAction as Action,
-    NativeIterationTerminator as Terminator, NativeMatchAction as Scalar,
-    NativeMatchTerminator as Term, NativeMatchValue as Id, NativeProgramArtifactPlan as Plan,
+    NativeIterationAction as Action, NativeMatchValue as Id, NativeProgramArtifactPlan as Plan,
     NativeProgramReadRole as Read, NativeScalarOp as Op,
 };
-use mech_engine::{ComprehensionKind, MatrixBlockRows};
 use std::collections::BTreeSet;
-
-#[derive(Clone, Copy)]
-enum RowCount {
-    Fixed(u64),
-    InputElements(Id),
-}
 
 struct Selection {
     sites: BTreeSet<usize>,
@@ -49,16 +41,8 @@ struct Selection {
     includes_diagonal: bool,
 }
 
-fn jump(plan: &Plan, site: usize) -> Option<usize> {
-    let Terminator::Scalar(Term::Jump(next)) = plan.blocks().get(site)?.terminator() else {
-        return None;
-    };
-    Some(next as usize)
-}
-
 impl Selection {
     fn derive(plan: &Plan, region: &Region, producer: &Candidate) -> Option<Self> {
-        let rect = region.rectangle.as_ref()?;
         let row_selection = RowSelection::derive(plan, region)?;
         let [prefix, suffix] = [row_selection.prefix, row_selection.suffix];
         if !region.range
@@ -85,75 +69,20 @@ impl Selection {
             return None;
         }
 
-        let Loop::Collection(outer) = plan.iterations().get(region.iteration as usize)? else {
-            return None;
-        };
-        let Loop::Collection(inner) = plan.iterations().get(rect.inner_iteration as usize)? else {
-            return None;
-        };
-        let ends = [one_based_end(plan, outer)?, one_based_end(plan, inner)?];
-        let NativeCollectionSource::U64Range(range) = outer.source() else {
-            return None;
-        };
-        let collection = plan.collections().get(region.collection as usize)?;
-        let ComprehensionKind::MatrixHorizontalBlocks { rows } = collection.kind() else {
-            return None;
-        };
-        let declared_rows = match rows {
-            MatrixBlockRows::InferOrZero => None,
-            MatrixBlockRows::Fixed(rows) => Some(RowCount::Fixed(rows)),
-            MatrixBlockRows::InputMatrixElements { input } => Some(RowCount::InputElements(
-                plan.inputs().get(input as usize)?.value(),
-            )),
-        };
-        if outer.parent().is_some()
-            || collection.parent_collection().is_some()
-            || collection.output().get() != region.output
-        {
-            return None;
-        }
-        let mut sites: BTreeSet<usize> = region.sites.iter().map(|&site| site as usize).collect();
-        let setup = [
-            range.prepare() as usize,
-            collection.begin() as usize,
-            outer.initialize() as usize,
-        ];
-        let mut next = producer.resume as usize;
-        while next != region.header as usize {
-            if !sites.insert(next)
-                || !(setup.contains(&next)
-                    || matches!(
-                        plan.blocks().get(next)?.action(),
-                        Action::Scalar(Scalar::None)
-                    ))
-            {
-                return None;
-            }
-            next = jump(plan, next)?;
-        }
-        if !setup.iter().all(|site| sites.contains(site)) {
-            return None;
-        }
-        let finish = collection.finish() as usize;
-        let mut next = region.exit as usize;
-        while next != finish {
-            if !sites.insert(next)
-                || !matches!(
-                    plan.blocks().get(next)?.action(),
-                    Action::Scalar(Scalar::None)
-                )
-            {
-                return None;
-            }
-            next = jump(plan, next)?;
-        }
-        sites.insert(finish);
-        let exit = jump(plan, finish)?;
+        let RectangleSpan {
+            sites,
+            exit,
+            finish,
+            output,
+            ends,
+            declared_rows,
+            ..
+        } = RectangleSpan::derive(plan, region, Some(producer.resume as usize))?;
         Some(Self {
             sites,
             exit,
             finish,
-            output: collection.output(),
+            output,
             unchanged,
             ends,
             declared_rows,
