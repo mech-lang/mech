@@ -41,7 +41,9 @@ impl<'a> ShadowEntry<'a> {
     ) -> Option<Self> {
         let private = phase.private.as_ref()?;
         let shadow = private.shadow.as_ref()?;
-        if !phase.supports_terminal_group()
+        if phase.observe
+            || shadow.direct_result.is_some()
+                && phase.compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some()
             || !private.compact_packet()
             || private.reflected.is_some()
             || phase.vector.is_some()
@@ -249,6 +251,9 @@ impl<'a> ShadowEntry<'a> {
             let read = |_: &mut FunctionBuilder<'_>, slot| bound[&slot];
             shadow.guard_geometry(&mut b, read, &phase.arrays, fallback);
             let storage = Arrays::new(&phase.compiler_inputs, module, &mut b, heap, false)?;
+            if shadow.direct_result.is_some() {
+                shadow.guard_automatic(module, &mut b, &storage, fallback)?;
+            }
             let replayed = b.declare_var(types::I64);
             b.def_var(replayed, zero);
             // The checked three-result allocator already rejects a bounded
@@ -330,6 +335,7 @@ impl<'a> ShadowEntry<'a> {
             stage.abandon(&mut b, &storage, replayed, fallback, error);
             b.switch_to_block(success);
             stage.finish_seed(&mut b, &storage);
+            shadow.release_unreturned(&mut b, &storage, &phase.arrays, &stage, error);
             if direct {
                 b.ins().return_(&[zero, zero]);
             } else {

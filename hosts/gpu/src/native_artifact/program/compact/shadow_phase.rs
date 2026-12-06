@@ -262,17 +262,7 @@ impl ShadowPhase {
         let tried = b.use_var(replayed);
         let untried = b.ins().icmp_imm(IntCC::Equal, tried, 0);
         require(b, untried, fallback);
-        let query = super::super::arrays::declare_import(
-            module,
-            "mech_compact_requires_source_allocations",
-            1,
-            1,
-        )?;
-        let query = module.declare_func_in_func(query, b.func);
-        let call = b.ins().call(query, &[storage.heap]);
-        let bounded = b.inst_results(call)[0];
-        let automatic = b.ins().icmp_imm(IntCC::Equal, bounded, 0);
-        require(b, automatic, fallback);
+        self.guard_automatic(module, b, storage, fallback)?;
         for &id in &self.collections {
             let view = collections.view(b, id);
             // A split source unit can lack the original collection home.
@@ -285,6 +275,45 @@ impl ShadowPhase {
         }
         self.guard_geometry(b, |b, word| words.read(b, word), arrays, fallback);
         Ok(())
+    }
+
+    pub(super) fn guard_automatic<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        storage: &Arrays,
+        fallback: Block,
+    ) -> Result<(), NativeCompileError> {
+        let query = super::super::arrays::declare_import(
+            module,
+            "mech_compact_requires_source_allocations",
+            1,
+            1,
+        )?;
+        let query = module.declare_func_in_func(query, b.func);
+        let call = b.ins().call(query, &[storage.heap]);
+        let bounded = b.inst_results(call)[0];
+        let automatic = b.ins().icmp_imm(IntCC::Equal, bounded, 0);
+        require(b, automatic, fallback);
+        Ok(())
+    }
+
+    pub(super) fn release_unreturned(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        storage: &Arrays,
+        arrays: &[(usize, bool)],
+        staged: &Staged,
+        error: Block,
+    ) {
+        if let Some(result) = self.direct_result {
+            for bank in &self.banks {
+                if bank.array != result && bank.local_offset.is_none() {
+                    let owner = staged.result_word(arrays[bank.array].0 + 5);
+                    storage.free_private(b, owner, error);
+                }
+            }
+        }
     }
 
     pub(super) fn guard_geometry(

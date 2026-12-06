@@ -1,0 +1,63 @@
+{
+  "aggregate": {
+    "previous_ratio": 0.9413677492732971,
+    "new_ratio": 0.9196776720158132,
+    "speedup_percent": 2.3584433891867818,
+    "speedup_interval95": [
+      0.9750029942477099,
+      1.0436257703665675
+    ]
+  },
+  "programs": {
+    "jacobi-1d": {
+      "previous_ratio": 1.5980157648804467,
+      "new_ratio": 1.40126307310838,
+      "speedup_percent": 14.041095890410936,
+      "speedup_interval95": [
+        0.906296851574213,
+        1.2297047970479706
+      ]
+    },
+    "floyd-warshall": {
+      "previous_ratio": 0.9439365635168748,
+      "new_ratio": 0.9507813884737998,
+      "speedup_percent": -0.7199157492883024,
+      "speedup_interval95": [
+        0.9759184305038642,
+        1.0103972893967579
+      ]
+    },
+    "jacobi-2d": {
+      "previous_ratio": 0.9059831301073689,
+      "new_ratio": 0.8949782128237582,
+      "speedup_percent": 1.229629629629625,
+      "speedup_interval95": [
+        0.9848529196546173,
+        1.0470959975925367
+      ]
+    },
+    "heat-3d": {
+      "previous_ratio": 0.8509855410241255,
+      "new_ratio": 0.8629858795009404,
+      "speedup_percent": -1.3905602353255886,
+      "speedup_interval95": [
+        0.9696346880594046,
+        1.0157474900288819
+      ]
+    },
+    "lu": {
+      "previous_ratio": 0.6356680996166436,
+      "new_ratio": 0.6393839230447032,
+      "speedup_percent": -0.5811568439764714,
+      "speedup_interval95": [
+        0.9657758385601309,
+        1.0423022167988611
+      ]
+    }
+  },
+  "coverage": 5,
+  "population": 5,
+  "observations": 360,
+  "observations_sha256": "9686392378f55bb806ca39d6ecb0e0e3dfff3b55fe0a3be36409e2ab055fc8c6",
+  "plan_sha256": "c6620c4577d30f89e21b42a2fff51495b05271e56b534990fd29fe3b13f7a1a4"
+}

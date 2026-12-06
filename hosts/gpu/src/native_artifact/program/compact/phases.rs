@@ -1084,15 +1084,8 @@ impl Phase {
             staged.abandon(b, storage, shadow_replay.unwrap(), fallback, error);
             b.switch_to_block(publish);
             staged.finish_seed(b, storage);
-            if let Some(shadow) = shadow
-                && let Some(result) = shadow.direct_result
-            {
-                for bank in &shadow.banks {
-                    if bank.array != result && bank.local_offset.is_none() {
-                        let owner = staged.result_word(self.arrays[bank.array].0 + 5);
-                        storage.free_private(b, owner, error);
-                    }
-                }
+            if let Some(shadow) = shadow {
+                shadow.release_unreturned(b, storage, &self.arrays, staged, error);
             }
             if let Some((terminal, output)) = shadow_return {
                 terminal.emit(b, staged, output)?;

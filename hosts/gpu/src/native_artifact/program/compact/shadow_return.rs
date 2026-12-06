@@ -1,4 +1,4 @@
-//! Direct result publication for a copy-only continuation of a fresh shadow group.
+//! Direct result publication for a copy-only continuation of fresh private banks.
 use super::{
     InstBuilder, MemFlags, NativeCompileError, Output, Phase, Value, offset, shadow_phase, types,
 };
@@ -40,22 +40,27 @@ impl ShadowReturn {
         let [exit] = private.handoffs.as_slice() else {
             return None;
         };
-        let mut external = shadow
-            .banks
-            .iter()
-            .filter(|bank| bank.local_offset.is_none())
-            .map(|bank| phase.arrays[bank.array].0);
-        let [Some(first), Some(second), Some(third), None] =
-            std::array::from_fn(|_| external.next())
-        else {
-            return None;
-        };
-        let banks = BTreeSet::from([first, second, third]);
-        // The checked three-result reservation requires an empty registry
-        // before creating three distinct owners with no source references.
-        if phase.observe || banks.len() != 3 {
+        if phase.observe {
             return None;
         }
+        let banks = if let Some(result) = shadow.direct_result {
+            let bank = shadow.banks.iter().find(|bank| bank.array == result && bank.local_offset.is_none())?;
+            BTreeSet::from([phase.arrays[bank.array].0])
+        } else {
+            let mut external = shadow.banks.iter().filter(|bank| bank.local_offset.is_none())
+                .map(|bank| phase.arrays[bank.array].0);
+            let [Some(first), Some(second), Some(third), None] =
+                std::array::from_fn(|_| external.next())
+            else {
+                return None;
+            };
+            // The existing group reservation creates three distinct owners.
+            let banks = BTreeSet::from([first, second, third]);
+            if banks.len() != 3 {
+                return None;
+            }
+            banks
+        };
         let staged: BTreeSet<_> = banks
             .iter()
             .flat_map(|&base| base..base + ARRAY_WORDS)

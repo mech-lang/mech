@@ -1,0 +1,142 @@
+{
+  "floyd-warshall": {
+    "original": {
+      "previous_entry_frame": 1280,
+      "current_entry_frame": 224,
+      "previous_entry_code": 7892,
+      "current_entry_code": 592,
+      "checked_replay": {
+        "code_bytes": 6876,
+        "stack_bytes": 1280,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "37d93af73e74ae151ab7412c66e449108866e6281adbc54701ed6c958159b02f",
+      "numerical_phase_bytes": 2072
+    },
+    "decoded": {
+      "previous_entry_frame": 1280,
+      "current_entry_frame": 224,
+      "previous_entry_code": 7892,
+      "current_entry_code": 592,
+      "checked_replay": {
+        "code_bytes": 6876,
+        "stack_bytes": 1280,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "37d93af73e74ae151ab7412c66e449108866e6281adbc54701ed6c958159b02f",
+      "numerical_phase_bytes": 2072
+    }
+  },
+  "heat-3d": {
+    "original": {
+      "previous_entry_frame": 2112,
+      "current_entry_frame": 256,
+      "previous_entry_code": 14912,
+      "current_entry_code": 824,
+      "checked_replay": {
+        "code_bytes": 14080,
+        "stack_bytes": 2112,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "efbc713ecd49fc7b27372f45cd1e33428f75ef28c6ee3325d3aefa3e641e6d19",
+      "numerical_phase_bytes": 9932
+    },
+    "decoded": {
+      "previous_entry_frame": 2112,
+      "current_entry_frame": 256,
+      "previous_entry_code": 14912,
+      "current_entry_code": 824,
+      "checked_replay": {
+        "code_bytes": 14080,
+        "stack_bytes": 2112,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "efbc713ecd49fc7b27372f45cd1e33428f75ef28c6ee3325d3aefa3e641e6d19",
+      "numerical_phase_bytes": 9932
+    }
+  },
+  "jacobi-1d": {
+    "original": {
+      "previous_entry_frame": 864,
+      "current_entry_frame": 480,
+      "previous_entry_code": 6040,
+      "current_entry_code": 960,
+      "checked_replay": {
+        "code_bytes": 5188,
+        "stack_bytes": 576,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "98c10feb8caf641f93d88164ecaaca6f5300627da23fe8648a35ad0f53994994",
+      "numerical_phase_bytes": 5352
+    },
+    "decoded": {
+      "previous_entry_frame": 864,
+      "current_entry_frame": 480,
+      "previous_entry_code": 6040,
+      "current_entry_code": 960,
+      "checked_replay": {
+        "code_bytes": 5188,
+        "stack_bytes": 576,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "98c10feb8caf641f93d88164ecaaca6f5300627da23fe8648a35ad0f53994994",
+      "numerical_phase_bytes": 5352
+    }
+  },
+  "jacobi-2d": {
+    "original": {
+      "previous_entry_frame": 3840,
+      "current_entry_frame": 272,
+      "previous_entry_code": 79784,
+      "current_entry_code": 972,
+      "checked_replay": {
+        "code_bytes": 78360,
+        "stack_bytes": 3808,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "d06bfc9f3417a362741e8440d45e8038097f3e8d4b8be8e56ed1674540222937",
+      "numerical_phase_bytes": 1716
+    },
+    "decoded": {
+      "previous_entry_frame": 3840,
+      "current_entry_frame": 272,
+      "previous_entry_code": 79784,
+      "current_entry_code": 972,
+      "checked_replay": {
+        "code_bytes": 78360,
+        "stack_bytes": 3808,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "d06bfc9f3417a362741e8440d45e8038097f3e8d4b8be8e56ed1674540222937",
+      "numerical_phase_bytes": 1716
+    }
+  },
+  "lu": {
+    "original": {
+      "previous_entry_frame": 2016,
+      "current_entry_frame": 224,
+      "previous_entry_code": 11632,
+      "current_entry_code": 596,
+      "checked_replay": {
+        "code_bytes": 11100,
+        "stack_bytes": 2016,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "6f20e16495f7c2937f0b0907d4c493bdc933600531a109449b9efebf1610859a",
+      "numerical_phase_bytes": 2232
+    },
+    "decoded": {
+      "previous_entry_frame": 2016,
+      "current_entry_frame": 224,
+      "previous_entry_code": 11632,
+      "current_entry_code": 596,
+      "checked_replay": {
+        "code_bytes": 11100,
+        "stack_bytes": 2016,
+        "symbol": "mech_compact_shadow_replay"
+      },
+      "identical_numerical_phase": "6f20e16495f7c2937f0b0907d4c493bdc933600531a109449b9efebf1610859a",
+      "numerical_phase_bytes": 2232
+    }
+  }
+}
