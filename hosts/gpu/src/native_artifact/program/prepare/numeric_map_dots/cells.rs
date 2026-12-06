@@ -592,14 +592,19 @@ impl FixedCellWindows {
             if region.transpose.is_some() || inner_rows != rows {
                 return None;
             }
-            (rows, columns, periodic_binding(plan, region)?, rectangle.inner_iteration)
+            let binding = periodic_binding(plan, region).or_else(|| {
+                let row = boundary_binding(plan, region, rectangle.inner_element)?;
+                let column = boundary_binding(plan, region, region.element)?;
+                (row == column && rows == columns).then_some(row)
+            })?;
+            (rows, columns, binding, rectangle.inner_iteration)
         } else {
             // A vector transpose keeps its complete physical element order.
             let columns = match (extents, region.transpose.is_some()) {
                 ([1, count], false) | ([count, 1], true) => count,
                 _ => return None,
             };
-            (1, columns, vector_boundary_binding(plan, region)?, region.iteration)
+            (1, columns, boundary_binding(plan, region, region.element)?, region.iteration)
         };
         let latch = plan.iterations().get(iteration as usize)?.as_ref().latch();
         let mut tags = BTreeMap::from([(binding, Tag::Known(columns))]);
@@ -678,17 +683,16 @@ fn periodic_binding(plan: &Plan, region: &Region) -> Option<u32> {
     moduli.all(|other| other == binding).then_some(binding)
 }
 
-/// Compare against the first cell and one captured end of a flat domain.
-/// The extent version is eligible only when both boundary tests are present.
-fn vector_boundary_binding(plan: &Plan, region: &Region) -> Option<u32> {
+/// Compare one coordinate against its first cell and one captured end.
+fn boundary_binding(plan: &Plan, region: &Region, coordinate: u32) -> Option<u32> {
     let bounds = region.body.iter().filter_map(|&site| {
         let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Eq, operands, .. }) =
             plan.blocks().get(site as usize)?.action()
         else { return None; };
         let [left, right] = operands.as_ref() else { return None; };
-        if left.get() == region.element {
+        if left.get() == coordinate {
             Some(right.get())
-        } else if right.get() == region.element {
+        } else if right.get() == coordinate {
             Some(left.get())
         } else {
             None
