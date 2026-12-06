@@ -1,0 +1,972 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "carried-fixed-row-origins/confirmation",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/arm-optimization/arm.json",
+      "sha256": "e221f4ca737059423e1f18163e863b017e7762382156381f4091bd911450fc16"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/arm-fdtd-2d-heat-3d-jacobi-2d/arm.json",
+      "sha256": "4b3582614456c745fb676ec339a8238bc61604e2162871eaeabf8943b5c6cb3d"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/compiler",
+      "sha256": "e18af129c8ebcd710296a47f5b5c55f85df4506a94e5c63e6104d012583f6dbe"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/compiler",
+      "sha256": "5dbe791ba2ffe1528cbd284481d9d6667980f8d715a80335dd445bb07e87f739"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "fdtd-2d",
+    "heat-3d",
+    "jacobi-2d"
+  ],
+  "actors": {
+    "whole": {
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/arm-optimization/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "e9dd5cdeed33b925164699ad60b29e77f00871bb55d2182eba8b9002c5e750a3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/arm-fdtd-2d-heat-3d-jacobi-2d/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "d9c38db428f69c3724c344f31acd72b98d9ef5d13086e08808ac22698f82d016",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/arm-optimization/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "432fec87555c19433bff4ac10bd4aa617f104640fe697bb6804bc76863b2b781",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/arm-fdtd-2d-heat-3d-jacobi-2d/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "994284186e84e1bf16e38fe963561f26f5e26cb06f21d408c7dc7a19b4b421f3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/strict-complete",
+            "whole"
+          ],
+          "sha256": "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/arm-optimization/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "c11c458f0594b6e7ed9ff723cfe5f44eb418411e734c802a7d39ab75a84351d4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/arm-fdtd-2d-heat-3d-jacobi-2d/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "a670133468e9c07016bf5e090a22f55d9b9fc686a06735eeb5d85ed8cbfe4db0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "f7a1e22a2acb8eef9168e154b370d28604db2d9b19e190a0d790e9f22b7cb242",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "6d9ae130f61bd62eb33cb70d709871ef25cf222c5d3eda8e635a53205103d183",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/fdtd-2d",
+            "1"
+          ],
+          "sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "12933d2f6f1fe215782e09f7ac7795e2fdfd98be6ee38b59e0a23dcd1b72fa75",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "f5b6e5c7239f584ea998cdcbcf6b7df46df836401e76b34e79eed13dae720e4d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/heat-3d",
+            "1"
+          ],
+          "sha256": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/guarded-stencil-captures/entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "cabd23f2949eca90b67742e701e4938bc09f51e756eb421679dbe8476a03b0a6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/carried-fixed-row-origins/entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "25dea1bc93ee9f3e8e0b8bf30d2ff6a91f1e10532367a67c358a57a197a179e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-2d",
+            "1"
+          ],
+          "sha256": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "fdtd-2d",
+        "heat-3d",
+        "jacobi-2d"
+      ],
+      "population": [
+        "fdtd-2d",
+        "heat-3d",
+        "jacobi-2d"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 7482575518825645970,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BCA",
+          "cases": [
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "jacobi-2d",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "heat-3d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "heat-3d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "jacobi-2d",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "jacobi-2d",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BAC",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ABC",
+          "cases": [
+            "fdtd-2d",
+            "heat-3d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "heat-3d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "jacobi-2d",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "fdtd-2d",
+        "heat-3d",
+        "jacobi-2d"
+      ],
+      "population": [
+        "fdtd-2d",
+        "heat-3d",
+        "jacobi-2d"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 13393911486156451268,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CBA",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BCA",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "CAB",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "BAC",
+          "cases": [
+            "jacobi-2d",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ABC",
+          "cases": [
+            "jacobi-2d",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "heat-3d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-2d",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "jacobi-2d",
+            "heat-3d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-2d"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

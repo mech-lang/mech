@@ -1,6 +1,7 @@
 //! Straight-line rows for exact, short rectangular map windows.
 use super::*;
 use crate::native_artifact::program::codegen::numeric_phase_reductions::AdmittedView;
+use cranelift_codegen::ir::BlockArg;
 
 // Limit expanded source nodes, stores and result checking across all rows
 // emitted once per map. The outer loop still traverses the selected height.
@@ -125,18 +126,18 @@ impl<'a> Window<'a> {
     ) -> Result<(), NativeCompileError> {
         let rows = b.create_block();
         let finished = b.create_block();
-        let row = b.append_block_param(rows, types::I64);
-        let zero = b.ins().iconst(types::I64, 0);
-        b.ins().jump(rows, &[zero.into()]);
-        b.switch_to_block(rows);
-
+        let remaining = b.append_block_param(rows, types::I64);
         let pitch = columns as i64 * 8;
         let first_row = (self.start[1] as i64 - 1) * pitch;
         let first_col = (self.start[0] as i64 - 1) * 8;
-        let output = b.ins().iadd_imm(destination, first_row + first_col);
-        let displacement = b.ins().imul_imm(row, pitch);
-        let output = b.ins().iadd(output, displacement);
+        let count = b.ins().iconst(types::I64, self.count[1] as i64);
+        let output_start = b.ins().iadd_imm(destination, first_row + first_col);
+        let output = b.append_block_param(rows, types::I64);
+        let mut initial = vec![count.into(), output_start.into()];
+        let mut advances = vec![(output, pitch)];
 
+        // A row base is an induction value. Keep its fixed displacement out
+        // of every cell address and share it among identical input streams.
         let mut origins = BTreeMap::new();
         let bases = self
             .reads
@@ -145,16 +146,20 @@ impl<'a> Window<'a> {
                 *origins.entry((read.matrix, read.row)).or_insert_with(|| {
                     let [first, step] = read.row;
                     let source = views[read.matrix].words().0;
-                    let source = b.ins().iadd_imm(source, first);
+                    let origin = b.ins().iadd_imm(source, first);
                     if step == 0 {
-                        source
+                        origin
                     } else {
-                        let displacement = b.ins().imul_imm(row, step);
-                        b.ins().iadd(source, displacement)
+                        let current = b.append_block_param(rows, types::I64);
+                        initial.push(origin.into());
+                        advances.push((current, step));
+                        current
                     }
                 })
             })
             .collect::<Vec<_>>();
+        b.ins().jump(rows, &initial);
+        b.switch_to_block(rows);
 
         // The fixed-window proof permits aliasing the destination at only
         // the current cell. All reads of a pair occur before its store.
@@ -182,11 +187,13 @@ impl<'a> Window<'a> {
                 .store(MemFlags::new(), value, output, (at * 8) as i32);
         }
 
-        let next = b.ins().iadd_imm(row, 1);
-        let more = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, next, self.count[1] as i64);
-        b.ins().brif(more, rows, &[next.into()], finished, &[]);
+        let remaining = b.ins().iadd_imm(remaining, -1);
+        let mut next = vec![remaining.into()];
+        next.extend(advances.into_iter().map(|(base, step)| {
+            let address = b.ins().iadd_imm(base, step);
+            BlockArg::from(address)
+        }));
+        b.ins().brif(remaining, rows, &next, finished, &[]);
         b.switch_to_block(finished);
         Ok(())
     }
