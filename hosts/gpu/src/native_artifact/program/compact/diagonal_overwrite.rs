@@ -3,7 +3,7 @@
 //! original matrix at the same physical coordinates.
 use super::*;
 use mech_engine::native_artifact::{
-    NativeMatchAction as Scalar, NativeMatchValue as Id, NativeProgramReadRole as Read,
+    NativeMatchAction as Scalar, NativeMatchValue as Id,
     NativeScalarOp as Op,
 };
 use std::collections::BTreeSet;
@@ -240,41 +240,11 @@ impl Overwrite {
         if body.result(false)? != Origin::Cell {
             return None;
         }
-        let source = layout.slot(matrix.value);
-        let owner = source + ARRAY_OWNER;
-        if !owners.live_at_entry(region.header as usize, owner)
-            || owners.live_at_entry(region.exit as usize, owner)
-        {
-            return None;
-        }
-        let facts = plan.facts();
-        let [definition] = facts.definition_sites(matrix.value).ok()? else {
-            return None;
-        };
-        let site = definition.site()?;
-        let Action::LibraryCall {
-            template, output, ..
-        } = plan.blocks().get(site as usize)?.action()
-        else {
-            return None;
-        };
-        // These ordinary numeric operators allocate new row-major output. A
-        // transpose or another view can borrow data visibly owned by a caller.
-        if !(template.f64_matrix_product()
-            || template.f64_matrix_unary_op().is_some()
-            || template.f64_matrix_sum_axis().is_some()
-            || template.f64_matrix_binary_op().is_some())
-            || output.get() != matrix.value
-            || facts.read_roles(*output).ok()? != [Read::Action(read.site)]
-            || !facts.strictly_dominates(site, region.header).ok()?
-        {
-            return None;
-        }
+        let owned = owned_map_input(plan, layout, owners, region, read)?;
         // The same-cell read can affect the result only off the diagonal.
         // Keep the output fully initialized with the original geometry for
         // checked replay, even when the producer skips dead diagonal dots.
-        let literal_product_fill = template
-            .f64_matrix_product()
+        let literal_product_fill = owned.is_product
             .then(|| {
                 plan.constants().iter().find_map(|constant| {
                     if constant.value().get() != fill {
@@ -283,14 +253,14 @@ impl Overwrite {
                     let mech_core::ValueData::F64(bits) = constant.constant().data() else {
                         return None;
                     };
-                    Some((site, bits.bits()))
+                    Some((owned.producer, bits.bits()))
                 })
             })
             .flatten();
         Some(Self {
             iteration: region.iteration,
             inner: rect.inner_collection,
-            source,
+            source: owned.slot,
             literal_product_fill,
             fill: layout.slot(fill),
             row_end: layout.slot(row_end),

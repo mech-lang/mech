@@ -37,6 +37,21 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         input
     });
 
+    copy_rows(b, selection, inputs.map(Some), [columns, rows], count, output);
+    finish(b, frame, count, complete);
+    b.switch_to_block(slow);
+}
+
+/// Copy only the spans with a source pointer. An absent pointer denotes cells
+/// already present at the same coordinate in the admitted output owner.
+pub(in crate::native_artifact::program) fn copy_rows(
+    b: &mut FunctionBuilder<'_>,
+    selection: &RowSelection,
+    inputs: [Option<Value>; 2],
+    [columns, rows]: [Value; 2],
+    count: Value,
+    output: Value,
+) {
     let head = b.create_block();
     let done = b.create_block();
     let zero = b.ins().iconst(types::I64, 0);
@@ -49,16 +64,20 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     let cut = b.ins().iadd_imm(row, i64::from(selection.includes_diagonal));
     let inside = b.ins().icmp(IntCC::UnsignedLessThan, cut, columns);
     let prefix = b.ins().select(inside, cut, columns);
-    let suffix = b.ins().isub(columns, prefix);
     let output_row = b.ins().iadd(output, offset);
-    let input_row = b.ins().iadd(inputs[0], offset);
     let prefix_bytes = b.ins().ishl_imm(prefix, 3);
-    copy_f64_span(b, [input_row, output_row], prefix_bytes);
-    let suffix_offset = b.ins().iadd(offset, prefix_bytes);
-    let input_suffix = b.ins().iadd(inputs[1], suffix_offset);
-    let output_suffix = b.ins().iadd(output_row, prefix_bytes);
-    let suffix_bytes = b.ins().ishl_imm(suffix, 3);
-    copy_f64_span(b, [input_suffix, output_suffix], suffix_bytes);
+    if let Some(input) = inputs[0] {
+        let input_row = b.ins().iadd(input, offset);
+        copy_f64_span(b, [input_row, output_row], prefix_bytes);
+    }
+    if let Some(input) = inputs[1] {
+        let suffix = b.ins().isub(columns, prefix);
+        let suffix_offset = b.ins().iadd(offset, prefix_bytes);
+        let input_suffix = b.ins().iadd(input, suffix_offset);
+        let output_suffix = b.ins().iadd(output_row, prefix_bytes);
+        let suffix_bytes = b.ins().ishl_imm(suffix, 3);
+        copy_f64_span(b, [input_suffix, output_suffix], suffix_bytes);
+    }
 
     let stride = b.ins().ishl_imm(columns, 3);
     let next = b.ins().iadd_imm(row, 1);
@@ -66,6 +85,4 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, rows);
     b.ins().brif(more, head, &[next.into(), offset.into()], done, &[]);
     b.switch_to_block(done);
-    finish(b, frame, count, complete);
-    b.switch_to_block(slow);
 }

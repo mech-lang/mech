@@ -19,12 +19,13 @@ use super::{
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{
+        copy_diagonal_rows,
         numeric_phase_reductions::{CompactMapInput, CompactMapOutput, emit_compact_map},
         numeric_transpose,
     },
     prepare::{
         PreparedNativeProgram,
-        numeric_maps::{RectangleBounds, Region},
+        numeric_maps::{MatrixRead, RectangleBounds, Region, dots::RowSelection},
         numeric_phase::masks::Mask,
     },
 };
@@ -42,7 +43,8 @@ use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeCollectionResult as ResultKind,
     NativeCollectionSource as Source, NativeControlLoop as Loop, NativeIterationAction as Action,
     NativeIterationTerminator as Terminator, NativeMatchTerminator as Branch,
-    NativeProgramArtifactPlan as Plan, NativeScalarKind, NativeUniformWordCollection,
+    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Read, NativeScalarKind,
+    NativeUniformWordCollection,
 };
 use mech_engine::{ComprehensionKind, MatrixBlockRows};
 use std::collections::BTreeMap;
@@ -84,6 +86,123 @@ impl MaskedReuse {
     }
 }
 
+struct OwnedMapInput {
+    slot: usize,
+    producer: u32,
+    is_product: bool,
+}
+
+/// The original numeric operation owns the whole row-major result, and the
+/// map is its sole consumer. Borrowed inputs and escaping aliases stay live.
+fn owned_map_input(
+    plan: &Plan, layout: &Layout, owners: &OwnerFlow, region: &Region, read: &MatrixRead,
+) -> Option<OwnedMapInput> {
+    let matrix = region.matrices.get(read.matrix)?;
+    let slot = layout.slot(matrix.value);
+    let owner = slot + ARRAY_OWNER;
+    if !owners.live_at_entry(region.header as usize, owner)
+        || owners.live_at_entry(region.exit as usize, owner)
+    {
+        return None;
+    }
+    let facts = plan.facts();
+    let [definition] = facts.definition_sites(matrix.value).ok()? else { return None; };
+    let producer = definition.site()?;
+    let Action::LibraryCall { template, output, .. } =
+        plan.blocks().get(producer as usize)?.action()
+    else { return None; };
+    let is_product = template.f64_matrix_product();
+    if !(is_product
+        || template.f64_matrix_unary_op().is_some()
+        || template.f64_matrix_sum_axis().is_some()
+        || template.f64_matrix_binary_op().is_some())
+        || output.get() != matrix.value
+        || facts.read_roles(*output).ok()? != [Read::Action(read.site)]
+        || !facts.strictly_dominates(producer, region.header).ok()?
+    {
+        return None;
+    }
+    Some(OwnedMapInput { slot, producer, is_product })
+}
+
+#[derive(Clone, Copy)]
+struct RowReuse {
+    selection: RowSelection,
+    keep: usize,
+    source: usize,
+}
+
+impl RowReuse {
+    fn derive(plan: &Plan, layout: &Layout, owners: &OwnerFlow, region: &Region) -> Option<Self> {
+        let selection = RowSelection::derive(plan, region)?;
+        [selection.prefix, selection.suffix].into_iter().enumerate().find_map(|(keep, matrix)| {
+            let read = region.reads.iter().find(|read| read.matrix == matrix)?;
+            let source = owned_map_input(plan, layout, owners, region, read)?.slot;
+            Some(Self { selection, keep, source })
+        })
+    }
+
+    fn emit<M: Module>(
+        &self, module: &mut M, b: &mut FunctionBuilder<'_>, words: &Words, arrays: &Arrays,
+        views: &[[Value; 4]], starts: [Value; 2], [columns, rows]: [Value; 2],
+        cells: Value, bytes: Value, miss: Block,
+    ) -> Result<[Value; 6], NativeCompileError> {
+        let require = |b: &mut FunctionBuilder<'_>, valid| {
+            let next = b.create_block();
+            b.ins().brif(valid, next, &[], miss, &[]);
+            b.switch_to_block(next);
+        };
+        for start in starts {
+            let one_based = b.ins().icmp_imm(IntCC::Equal, start, 1);
+            require(b, one_based);
+        }
+        let target = [0, 1, 2, 3, 4, 5].map(|lane| words.read(b, self.source + lane));
+        let output = target[0];
+        let (output_end, overflow) = b.ins().uadd_overflow(output, bytes);
+        let valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        require(b, valid);
+        let mut inputs = [None; 2];
+        let matrices = [self.selection.prefix, self.selection.suffix];
+        for (arm, matrix) in matrices.into_iter().enumerate() {
+            let [input, length, input_rows, input_columns] = views[matrix];
+            for (actual, expected) in [(length, cells), (input_rows, rows), (input_columns, columns)] {
+                let valid = b.ins().icmp(IntCC::Equal, actual, expected);
+                require(b, valid);
+            }
+            if arm != self.keep {
+                let (input_end, overflow) = b.ins().uadd_overflow(input, bytes);
+                let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+                let live = b.ins().icmp_imm(IntCC::NotEqual, input, 0);
+                let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, input_end, output);
+                let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, output_end, input);
+                let disjoint = b.ins().bor(before, after);
+                let span = b.ins().band(fits, live);
+                let valid = b.ins().band(disjoint, span);
+                require(b, valid);
+                inputs[arm] = Some(input);
+            }
+        }
+        let unique = arrays::declare_import(module, "mech_compact_exclusive_f64", 4, 1)?;
+        let unique = module.declare_func_in_func(unique, b.func);
+        let call = b.ins().call(unique, &[arrays.heap, target[5], output, cells]);
+        let private = b.inst_results(call)[0];
+        require(b, private);
+        copy_diagonal_rows(b, &self.selection, inputs, [columns, rows], cells, output);
+        arrays.work(b, arrays::work_events::CELLS, |b| {
+            let short = b.ins().umin(rows, columns);
+            let delta = if self.selection.includes_diagonal { 1 } else { -1 };
+            let endpoint = b.ins().iadd_imm(short, delta);
+            let sum = b.ins().imul(short, endpoint);
+            let triangle = b.ins().ushr_imm(sum, 1);
+            let extra_rows = b.ins().isub(rows, short);
+            let extra = b.ins().imul(extra_rows, columns);
+            let prefix = b.ins().iadd(triangle, extra);
+            if self.keep == 0 { b.ins().isub(cells, prefix) } else { prefix }
+        });
+        Ok(target)
+    }
+}
+
 #[derive(Clone, Copy)]
 enum RectangleRows {
     Fixed(u64),
@@ -96,6 +215,7 @@ struct RectangularMap {
     row_major: Variable,
     mask: Option<Mask>,
     reuse: Option<MaskedReuse>,
+    row_reuse: Option<RowReuse>,
 }
 #[derive(Clone)]
 struct Cursor {
@@ -323,6 +443,7 @@ impl Collections {
                     row_major: variable(b, zero),
                     mask,
                     reuse,
+                    row_reuse: owners.and_then(|owners| RowReuse::derive(plan, layout, owners, region)),
                 });
             }
         }
@@ -950,7 +1071,7 @@ impl Collections {
         b.ins().brif(admitted, allocate, &[], ordinary, &[]);
         b.switch_to_block(allocate);
 
-        if current_rectangle.is_some() {
+        if current_rectangle.is_some() || rectangle.row_reuse.is_some() {
             // The bounded arena observes the original allocation sequence.
             let source_order = arrays::declare_import(
                 module, "mech_compact_requires_source_allocations", 1, 1,
@@ -966,6 +1087,26 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let cells = guarded_cells.unwrap_or_else(|| b.ins().imul(rows, columns));
         let bytes = b.ins().imul_imm(cells, 8);
+        if let Some(reuse) = rectangle.row_reuse {
+            let fresh = b.create_block();
+            let inner_start = match current_rectangle {
+                Some((start, _)) => start,
+                None => {
+                    let [start, _, _] = region.rectangle.as_ref().and_then(|r| r.fixed())
+                        .ok_or_else(|| backend("row selection lost its range origin"))?;
+                    b.ins().iconst(types::I64, start as i64)
+                }
+            };
+            let result = reuse.emit(
+                module, b, words, arrays, &views, [first, inner_start], [columns, rows], cells, bytes, fresh,
+            )?;
+            self.replace(b, arrays, id, &result, error);
+            let one = b.ins().iconst(types::I64, 1);
+            b.def_var(rectangle.row_major, one);
+            b.def_var(cursor.index, columns);
+            b.ins().jump(exit, &[]);
+            b.switch_to_block(fresh);
+        }
         let identity = rectangle.mask.as_ref().map(|mask| {
             let [input, length, input_rows, input_columns] = views[mask.base()];
             let mut valid = b.ins().icmp_imm(IntCC::Equal, first, 1);

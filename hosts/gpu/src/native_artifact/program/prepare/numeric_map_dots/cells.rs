@@ -495,6 +495,7 @@ fn combine_float_choice(paths: Vec<ClosedPath>) -> Option<CellPath> {
 }
 
 /// Two complementary row spans copy current cells from distinct map arms.
+#[derive(Clone, Copy)]
 pub(in crate::native_artifact) struct RowSelection {
     pub prefix: usize,
     pub suffix: usize,
