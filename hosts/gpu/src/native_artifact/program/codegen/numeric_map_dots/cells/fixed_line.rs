@@ -38,6 +38,18 @@ impl RegisterBank {
         count: usize,
         split: bool,
     ) -> Self {
+        Self::bind_from(b, array, admitted, [base, base], first, count, split)
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn bind_from(
+        b: &mut FunctionBuilder<'_>,
+        array: usize,
+        admitted: Value,
+        [source, destination]: [Value; 2],
+        first: i32,
+        count: usize,
+        split: bool,
+    ) -> Self {
         let mut values = (0..count / 2)
             .map(|pair| {
                 // A phase can reach a consumer before the first replacement.
@@ -45,7 +57,7 @@ impl RegisterBank {
                 b.ins().load(
                     types::F64X2,
                     MemFlags::new(),
-                    base,
+                    source,
                     first + pair as i32 * 16,
                 )
             })
@@ -63,7 +75,7 @@ impl RegisterBank {
         Self {
             array,
             admitted,
-            base,
+            base: destination,
             first,
             pairs,
             split,

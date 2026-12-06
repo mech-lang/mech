@@ -273,6 +273,15 @@ pub(in crate::native_artifact) fn emit(
         &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
         proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
     ));
+    let vector_stencil = shadow_phase.filter(|phase| {
+        controls.enabled(OptimizationPass::AffineMapCells)
+            && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
+            && phase.projection.is_none() && phase.local_bytes == 0 && phase.banks.len() == 2
+            && row_prefixes.is_empty()
+    }).and_then(|phase| super::numeric_phase_maps::BorrowedVectorStencil::derive(
+        &program.metadata().plan, &program.metadata().buffer_frames, &region.tail,
+        proof, phase.direct_result?, phase.terminal, private_bank_views.as_ref()?,
+    ));
     let stencil_inputs = stencil_seeds.map(|seed| {
         let at = native.entry.len() + native.capture_count();
         let returned = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
@@ -312,7 +321,7 @@ pub(in crate::native_artifact) fn emit(
                     &program.metadata().plan, proof, replacement,
                     controls.enabled(OptimizationPass::CompoundMatrixMasks), same_cell,
                 ));
-            let retain = retain || stencil_seeds.is_some()
+            let retain = retain || stencil_seeds.is_some() || vector_stencil.is_some()
                 || row_prefixes.values().any(|row| row.array == bank.array);
             let destination = if result && !retain {
                 let bytes = u32::try_from(bank.elements * 8)
@@ -345,7 +354,7 @@ pub(in crate::native_artifact) fn emit(
             && controls.enabled(OptimizationPass::AffineMapCells)
     });
     let bounded_fixed_maps = magnitude_phase.filter(|phase| {
-        phase.banks.iter().map(|bank| bank.elements).sum::<u64>() <= 96
+        vector_stencil.is_none() && phase.banks.iter().map(|bank| bank.elements).sum::<u64>() <= 96
     }).and_then(|phase| {
         let staged = phase.banks.iter().map(|bank| bank.array).collect();
         super::numeric_phase_magnitude::closed_maps(&program.metadata().plan, proof, &staged).then(|| {
@@ -373,7 +382,7 @@ pub(in crate::native_artifact) fn emit(
     };
     let validate_stencil_at_exit = stencil_seeds.is_some_and(|seed| seed.validate_at_exit);
     let rectangular_finite = magnitude_phase
-        .filter(|_| !validate_stencil_at_exit
+        .filter(|_| vector_stencil.is_none() && !validate_stencil_at_exit
             && compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
         .and_then(|phase| {
             let staged = phase.banks.iter().map(|bank| bank.array).collect();
@@ -395,9 +404,18 @@ pub(in crate::native_artifact) fn emit(
             });
             Some(plan.at_entry(b, &words, shadow, proof, banks, spare))
         });
-    let setup_work = b.func.dfg.num_insts() - setup_start;
     let exit = b.create_block();
     let bailout = b.create_block();
+    let vector_stencil = vector_stencil.map(|stencil| {
+        b.set_cold_block(bailout);
+        let at = native.entry.len() + native.capture_count();
+        let returned = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at)?);
+        let temporary = b.ins().load(types::I64, MemFlags::new(), native.input, offset(at + 1)?);
+        let destination = words.read(b, shadow + proof.view(stencil.pair.returned));
+        let (bank, literal) = stencil.bind(b, &words, [returned, temporary], destination, bailout);
+        Ok::<_, NativeCompileError>((stencil, [returned, temporary], destination, bank, literal))
+    }).transpose()?;
+    let setup_work = b.func.dfg.num_insts() - setup_start;
     let failed = b.create_block();
     b.append_block_param(failed, types::I64);
     let failure_scope = compiler_inputs
@@ -691,7 +709,9 @@ pub(in crate::native_artifact) fn emit(
         direct_private_maps: Vec::new(),
         rectangular_finite_budget: rectangular_finite.map(|budget| budget.steps),
         complete_columns,
-        stencil_seeds,
+        stencil_seeds: stencil_seeds.or_else(|| {
+            vector_stencil.as_ref().map(|(stencil, ..)| stencil.seeds())
+        }),
         deferred_projection_residual: deferred_projection.map(|(bank, _)| (bank.array, bank.elements)),
         typed_stores: Vec::new(),
         first_change_boundaries: Vec::new(),
@@ -1016,6 +1036,20 @@ pub(in crate::native_artifact) fn emit(
                 continue;
             }
             Some(Operation::Map { replacement }) => {
+                if let Some((stencil, [returned, temporary], _, bank, literal)) = &vector_stencil {
+                    let pair = &stencil.pair;
+                    if site == pair.consumer {
+                        pair.emit(b, *returned, *temporary, bank, literal.as_ref())?;
+                    }
+                    b.ins().jump(target(replacement.source.after), &[]);
+                    let sites = [pair.producer, pair.consumer];
+                    let sites = if site == pair.consumer { &sites[..] } else { &sites[..1] };
+                    report.summary_instructions(b.func.dfg.num_insts() - before, proof, sites)?;
+                    report.direct_private_maps.push((
+                        site, replacement.target, replacement.source.elements, "borrowed-vector-stencil",
+                    ));
+                    continue;
+                }
                 if let Some(phase) = shadow_phase {
                     super::numeric_phase_maps::guard_map_shape(
                         b, &words, &replacement.source, bailout,
@@ -1766,6 +1800,10 @@ pub(in crate::native_artifact) fn emit(
 
     if let Some(shadow) = shadow_phase {
         if shadow.direct_result.is_some() {
+            if let Some((stencil, [seed, _], destination, bank, _)) = &vector_stencil {
+                bank.publish(b);
+                stencil.publish_boundaries(b, *seed, *destination);
+            }
             if let Some(VectorWindows::Stream { returned, .. }) = vector_windows.as_ref() {
                 returned.publish(b);
             }

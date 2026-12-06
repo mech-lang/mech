@@ -1,0 +1,182 @@
+{
+  "previous": {
+    "original": {
+      "object_sha256": "91aec38e893c4324be9ce562ed00e4486b5cf869c7d2b2d44ed955be3fd2830a",
+      "entry_code_bytes": 928,
+      "entry_stack_bytes": 464,
+      "phase_code_bytes": 5352,
+      "phase_stack_bytes": 256,
+      "checked_replay_code_bytes": 5188,
+      "copied_seed_bytes": 480,
+      "entry_vector_loads": 30,
+      "entry_vector_stores": 30,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "deferred-vector-map",
+          "site": 16
+        },
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "guarded-fixed-windows",
+          "site": 16
+        },
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "streamed-split-vector-pair",
+          "site": 69
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "guarded-fixed-windows",
+          "site": 69
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 69
+        }
+      ],
+      "logical": {
+        "requests": 1,
+        "requested_bytes": 240,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 240
+      }
+    },
+    "decoded": {
+      "object_sha256": "91aec38e893c4324be9ce562ed00e4486b5cf869c7d2b2d44ed955be3fd2830a",
+      "entry_code_bytes": 928,
+      "entry_stack_bytes": 464,
+      "phase_code_bytes": 5352,
+      "phase_stack_bytes": 256,
+      "checked_replay_code_bytes": 5188,
+      "copied_seed_bytes": 480,
+      "entry_vector_loads": 30,
+      "entry_vector_stores": 30,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "deferred-vector-map",
+          "site": 16
+        },
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "guarded-fixed-windows",
+          "site": 16
+        },
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "streamed-split-vector-pair",
+          "site": 69
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "guarded-fixed-windows",
+          "site": 69
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "same-cell",
+          "site": 69
+        }
+      ],
+      "logical": {
+        "requests": 1,
+        "requested_bytes": 240,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 240
+      }
+    }
+  },
+  "current": {
+    "original": {
+      "object_sha256": "df8f05c809cc8db8264f1873350663e0aa6754c2b15c5a3836fcfdbb869a5689",
+      "entry_code_bytes": 680,
+      "entry_stack_bytes": 240,
+      "phase_code_bytes": 976,
+      "phase_stack_bytes": 128,
+      "checked_replay_code_bytes": 5188,
+      "copied_seed_bytes": 0,
+      "entry_vector_loads": 0,
+      "entry_vector_stores": 0,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "borrowed-vector-stencil",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "borrowed-vector-stencil",
+          "site": 69
+        }
+      ],
+      "logical": {
+        "requests": 1,
+        "requested_bytes": 240,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 240
+      }
+    },
+    "decoded": {
+      "object_sha256": "df8f05c809cc8db8264f1873350663e0aa6754c2b15c5a3836fcfdbb869a5689",
+      "entry_code_bytes": 680,
+      "entry_stack_bytes": 240,
+      "phase_code_bytes": 976,
+      "phase_stack_bytes": 128,
+      "checked_replay_code_bytes": 5188,
+      "copied_seed_bytes": 0,
+      "entry_vector_loads": 0,
+      "entry_vector_stores": 0,
+      "direct_private_maps": [
+        {
+          "bank": 1,
+          "cells": 30,
+          "placement": "borrowed-vector-stencil",
+          "site": 16
+        },
+        {
+          "bank": 0,
+          "cells": 30,
+          "placement": "borrowed-vector-stencil",
+          "site": 69
+        }
+      ],
+      "logical": {
+        "requests": 1,
+        "requested_bytes": 240,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 240
+      }
+    }
+  }
+}

@@ -431,6 +431,16 @@ impl ShadowPhase {
                 .map(|bank| bank.elements * 8)
                 .sum::<u64>() <= MAX_CALLER_STACK_BYTES
         });
+        let vector_seeds = stencil.filter(|plan| plan.borrowed_vector);
+        let stencil = stencil.filter(|plan| !plan.borrowed_vector);
+        if let Some(plan) = vector_seeds {
+            if stack_except != Some(plan.returned) {
+                return Err(backend("borrowed vector stencil requires one private result"));
+            }
+            staged.stencil_inputs = Some([plan.returned, plan.temporary].map(|array| {
+                read(b, arrays[array].0)
+            }));
+        }
         let mut pair = banks.clone();
         if stack_except.is_none() && seed.is_none() && !storage.observes_source_work()
             && let [Some(first), Some(second), None] = std::array::from_fn(|_| pair.next())
@@ -524,6 +534,12 @@ impl ShadowPhase {
             let base = arrays[bank.array].0;
             let old = read(b, base);
             let len = b.ins().iconst(types::I64, bank.elements as i64);
+            if vector_seeds.is_some_and(|plan| bank.array == plan.temporary) {
+                let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+                let borrowed = b.ins().iconst(types::I64, 0);
+                staged.views.extend((base..base + 6).zip([old, len, len, rows, columns, borrowed]));
+                continue;
+            }
             if stack_except.is_some_and(|result| bank.array != result) {
                 let bytes = (bank.elements * 8) as u32;
                 let slot = b.create_sized_stack_slot(StackSlotData::new(
@@ -562,7 +578,12 @@ impl ShadowPhase {
             b.switch_to_block(denied);
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
-            staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
+            if vector_seeds.is_some() {
+                let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+                staged.views.extend((base..base + 6).zip([data, len, len, rows, columns, owner]));
+            } else {
+                staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
+            }
             staged.owners.push(owner);
         }
         Ok(staged)

@@ -382,6 +382,7 @@ pub(in crate::native_artifact) struct StencilSeeds {
     pub temporary: usize,
     pub consumer: usize,
     pub validate_at_exit: bool,
+    pub borrowed_vector: bool,
 }
 
 impl StencilSeeds {
@@ -394,24 +395,8 @@ impl StencilSeeds {
         terminal: usize,
         banks: &BankViews,
     ) -> Option<Self> {
-        use crate::native_artifact::program::prepare::readonly_numeric::Operation;
-        if proof.arrays.len() != 2
-            || !proof.actions.iter().all(|(_, action)| matches!(action,
-                Operation::Map { .. } | Operation::Frame | Operation::Aggregate | Operation::ArrayCopy))
-        {
-            return None;
-        }
-        let maps = proof.actions.iter().filter_map(|&(site, ref action)| {
-            let Operation::Map { replacement } = action else { return None };
-            Some((site, replacement.as_ref()))
-        }).collect::<Vec<_>>();
-        let &[a, b] = maps.as_slice() else { return None };
-        let [producer, consumer] = if a.1.target == returned { [b, a] } else { [a, b] };
+        let [producer, consumer] = stencil_maps(proof, returned)?;
         let temporary = producer.1.target;
-        if consumer.1.target != returned || temporary == returned {
-            return None;
-        }
-
         let mut validate_at_exit = true;
         for ((_, map), other) in [(producer, returned), (consumer, temporary)] {
             let source = &map.source;
@@ -438,7 +423,138 @@ impl StencilSeeds {
         super::numeric_map_dots::cells::prove_alternating(
             plan, frames, tail, proof, terminal, [producer, consumer],
         )?;
-        Some(Self { returned, temporary, consumer: consumer.0, validate_at_exit })
+        Some(Self {
+            returned, temporary, consumer: consumer.0, validate_at_exit, borrowed_vector: false,
+        })
+    }
+}
+
+fn stencil_maps(proof: &Proof, returned: usize) -> Option<[(usize, &Replacement); 2]> {
+    use crate::native_artifact::program::prepare::readonly_numeric::Operation;
+    if proof.arrays.len() != 2 || proof.actions.iter().any(|(_, action)| !matches!(action,
+        Operation::Map { .. } | Operation::Frame | Operation::Aggregate | Operation::ArrayCopy))
+    {
+        return None;
+    }
+    let mut maps = proof.actions.iter().filter_map(|&(site, ref action)| {
+        let Operation::Map { replacement } = action else { return None };
+        Some((site, replacement.as_ref()))
+    });
+    let pair = [maps.next()?, maps.next()?];
+    if maps.next().is_some() {
+        return None;
+    }
+    let [producer, consumer] = if pair[0].1.target == returned {
+        [pair[1], pair[0]]
+    } else {
+        pair
+    };
+    (consumer.1.target == returned && producer.1.target != returned)
+        .then_some([producer, consumer])
+}
+
+/// A short alternating vector phase uses only the returned seed and the
+/// temporary seed's two endpoints. Successful publication fills a fresh bank.
+pub(super) struct BorrowedVectorStencil {
+    pub pair: StencilPair,
+    selectors: BTreeMap<u32, u64>,
+}
+
+impl BorrowedVectorStencil {
+    pub(super) fn derive(
+        plan: &Plan,
+        frames: &mech_engine::native_artifact::NativeBufferFrames,
+        tail: &mech_engine::native_artifact::NativeTailLoop,
+        proof: &Proof,
+        returned: usize,
+        terminal: usize,
+        banks: &BankViews,
+    ) -> Option<Self> {
+        use crate::native_artifact::program::prepare::captured_numeric::immutable_source_id;
+        if !cfg!(target_arch = "aarch64") {
+            return None;
+        }
+        let maps = stencil_maps(proof, returned)?;
+        let staged = BTreeSet::from([maps[0].1.target, returned]);
+        if !super::numeric_phase_magnitude::closed_maps(plan, proof, &staged) {
+            return None;
+        }
+        let mut selectors = BTreeMap::new();
+        let mut windows = Vec::new();
+        for (_, replacement) in maps {
+            let source = &replacement.source;
+            if source.region.rectangle.is_some() || !source.shape_guards.is_empty()
+                || replacement.arrays.len() != source.region.matrices.len()
+                || !staged.iter().all(|array| replacement.arrays.contains(array))
+            {
+                return None;
+            }
+            let (_, grid) = fixed_grid(plan, replacement)?;
+            if let Some(binding) = grid.binding {
+                immutable_source_id(plan, tail, binding).ok()?;
+                if selectors.insert(binding, grid.columns).is_some_and(|old| old != grid.columns) {
+                    return None;
+                }
+            }
+            let [rows, columns] = source.extents;
+            for (&root, child) in replacement.arrays.iter().zip(&source.region.matrices) {
+                if banks.proved_geometry(plan, proof, root, child)? != [source.elements, rows, columns] {
+                    return None;
+                }
+            }
+            windows.push(grid);
+        }
+        let pair = StencilPair::derive(plan, frames, tail, proof, terminal, maps, &windows)?;
+        Some(Self { pair, selectors })
+    }
+
+    pub(super) fn seeds(&self) -> StencilSeeds {
+        StencilSeeds {
+            returned: self.pair.returned,
+            temporary: self.pair.temporary,
+            consumer: self.pair.consumer,
+            validate_at_exit: false,
+            borrowed_vector: true,
+        }
+    }
+
+    pub(super) fn bind(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        [returned, temporary]: [Value; 2],
+        destination: Value,
+        miss: Block,
+    ) -> (RegisterBank, Option<super::numeric_map_dots::cells::SplitLiteral>) {
+        for (&slot, &expected) in &self.selectors {
+            let value = words.read(b, slot as usize);
+            let exact = b.ins().icmp_imm(IntCC::Equal, value, expected as i64);
+            require(b, exact, miss);
+        }
+        let cells = self.pair.returned_cells();
+        let last = ((cells + 1) * 8) as i64;
+        let temporary_end = b.ins().iadd_imm(temporary, last);
+        let bounded = super::numeric_phase_magnitude::admit(b, &[
+            (returned, cells as u64 + 2), (temporary, 1), (temporary_end, 1),
+        ]);
+        require(b, bounded, miss);
+        let admitted = b.ins().iconst(types::I8, 1);
+        let bank = RegisterBank::bind_from(
+            b, self.pair.returned, admitted, [returned, destination],
+            8, cells, self.pair.split_lanes(),
+        );
+        let literal = self.pair.stage_split_literal(b);
+        (bank, literal)
+    }
+
+    pub(super) fn publish_boundaries(
+        &self, b: &mut FunctionBuilder<'_>, seed: Value, destination: Value,
+    ) {
+        let last = ((self.pair.returned_cells() + 1) * 8) as i32;
+        for offset in [0, last] {
+            let bits = b.ins().load(types::I64, MemFlags::new(), seed, offset);
+            b.ins().store(MemFlags::new(), bits, destination, offset);
+        }
     }
 }
 
