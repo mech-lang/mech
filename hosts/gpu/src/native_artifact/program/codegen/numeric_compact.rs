@@ -1003,7 +1003,7 @@ pub(in crate::native_artifact) fn emit(
                         report.summary_instructions(b.func.dfg.num_insts() - before, proof, &[site])?;
                         continue;
                     }
-                    let before = if let Some(VectorWindows::Stream { pair, returned }) = &vector_windows
+                    let before = if let Some(VectorWindows::Stream { pair, returned, split }) = &vector_windows
                         && (site == pair.producer || site == pair.consumer)
                     {
                         let selected = b.create_block();
@@ -1013,7 +1013,7 @@ pub(in crate::native_artifact) fn emit(
                         let kind = if site == pair.consumer {
                             let result = words.read(b, shadow + proof.view(pair.returned));
                             let temporary = words.read(b, shadow + proof.view(pair.temporary));
-                            pair.emit(b, result, temporary, returned)?;
+                            pair.emit(b, result, temporary, returned, split.as_ref())?;
                             if pair.split_lanes() { "streamed-split-vector-pair" } else { "streamed-vector-pair" }
                         } else {
                             "deferred-vector-map"

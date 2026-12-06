@@ -8,7 +8,7 @@ pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
 mod row_pairs;
 mod selected_row;
 mod stencil_pair;
-pub(in crate::native_artifact::program::codegen) use stencil_pair::StencilPair;
+pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair};
 pub(in crate::native_artifact::program::codegen) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;

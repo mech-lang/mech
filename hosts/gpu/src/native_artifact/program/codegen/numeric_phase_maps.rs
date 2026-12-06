@@ -485,7 +485,11 @@ fn capture_geometry_matches(
 
 pub(super) enum VectorWindows {
     Register(RegisterBank),
-    Stream { pair: StencilPair, returned: RegisterBank },
+    Stream {
+        pair: StencilPair,
+        returned: RegisterBank,
+        split: Option<super::numeric_map_dots::cells::SplitLiteral>,
+    },
 }
 
 /// Pin each map's selector at phase entry so the checked paths never consume
@@ -573,7 +577,8 @@ pub(super) fn vector_windows(
         let returned = RegisterBank::bind(
             b, pair.returned, admit, base, 8, pair.returned_cells(), pair.split_lanes(),
         );
-        return Ok(Some(VectorWindows::Stream { pair, returned }));
+        let split = pair.stage_split_literal(b);
+        return Ok(Some(VectorWindows::Stream { pair, returned, split }));
     }
     let base = words.read(b, shadow + proof.view(producer.target));
     Ok(Some(VectorWindows::Register(RegisterBank::bind(

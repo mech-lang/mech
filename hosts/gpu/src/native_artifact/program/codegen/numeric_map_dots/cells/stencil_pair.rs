@@ -4,12 +4,16 @@ use super::{
     fixed_line::{RegisterBank, index_value, join_neighbors},
 };
 use crate::native_artifact::NativeCompileError;
+use crate::native_artifact::program::codegen::numeric_transpose::interleave;
 use crate::native_artifact::program::prepare::{
     numeric_maps::dots::FixedCellWindows,
     numeric_phase::matrix_maps::Replacement,
     readonly_numeric::Proof,
 };
-use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, types};
+use cranelift_codegen::ir::{
+    InstBuilder, MemFlags, StackSlot, StackSlotData, StackSlotKind, Value,
+    immediates::Ieee64, types,
+};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeBufferFrameOperation as Frame, NativeBufferFrames, NativeIterationAction as Action,
@@ -27,6 +31,12 @@ pub(in crate::native_artifact::program::codegen) struct StencilPair {
     pairs: i32,
     first: Stencil,
     second: Stencil,
+}
+
+/// Exact vector constants shared by the paired stencil maps.
+pub(in crate::native_artifact::program::codegen) struct SplitLiteral {
+    slot: StackSlot,
+    bits: u64,
 }
 
 struct Stencil {
@@ -81,9 +91,16 @@ impl Stencil {
         b: &mut FunctionBuilder<'_>,
         captures: &BTreeMap<u32, Value>,
         windows: &[[Value; 3]],
+        literal: Option<(u64, Value)>,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let mut values = Vec::<Vec<Value>>::with_capacity(self.path.values.len());
         for node in &self.path.values {
+            if let (CellValue::Constant(bits), Some((expected, value))) = (node, literal)
+                && *bits == expected
+            {
+                values.push(vec![value; windows.len()]);
+                continue;
+            }
             let placed = windows.len() > 1
                 && matches!(node, CellValue::Unary(_, _) | CellValue::Binary(_, _));
             let results = windows.iter().enumerate().map(|(pair, window)| {
@@ -263,43 +280,69 @@ impl StencilPair {
         self.pairs % 2 == 0 && adjacent_shuffles >= 2 * endpoint_transfers
     }
 
+    pub(in crate::native_artifact::program::codegen) fn stage_split_literal(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+    ) -> Option<SplitLiteral> {
+        if !self.split_lanes() {
+            return None;
+        }
+        let mut literals = self.first.path.values.iter().chain(&self.second.path.values)
+            .filter_map(|value| match *value {
+                CellValue::Constant(bits) => Some(bits),
+                _ => None,
+            });
+        let bits = literals.next()?;
+        if literals.any(|other| other != bits) {
+            return None;
+        }
+        let slot = b.create_sized_stack_slot(StackSlotData::new(
+            StackSlotKind::ExplicitSlot, 16, 4,
+        ));
+        let value = b.ins().f64const(Ieee64::with_bits(bits));
+        let lanes = b.ins().splat(types::F64X2, value);
+        b.ins().stack_store(lanes, slot, 0);
+        Some(SplitLiteral { slot, bits })
+    }
+
+    fn boundary_pair(&self, b: &mut FunctionBuilder<'_>, base: Value) -> Value {
+        let low = b.ins().load(types::F64, MemFlags::new(), base, 0);
+        let high = b.ins().load(types::F64, MemFlags::new(), base, 8 + self.pairs * 16);
+        let first = b.ins().scalar_to_vector(types::F64X2, low);
+        b.ins().insertlane(first, high, 1)
+    }
+
     /// Put each half in one lane. Compute the first and last producer pairs
     /// early so the consumer sees the adjacent cell across the lane split.
     /// Stream the interior through neighboring values and the two endpoints.
     fn emit_split(
         &self,
         b: &mut FunctionBuilder<'_>,
-        result: Value,
-        temporary: Value,
+        bases: [Value; 2],
         bank: &RegisterBank,
+        operand: Option<&SplitLiteral>,
     ) -> Result<(), NativeCompileError> {
         let captures = BTreeMap::new();
+        let literal = operand.map(|packed| {
+            (packed.bits, b.ins().stack_load(types::F64X2, packed.slot, 0))
+        });
         let last = self.pairs - 1;
-        let last_offset = 8 + self.pairs * 16;
-        let edge = |b: &mut FunctionBuilder<'_>, base, offset| {
-            b.ins().load(types::F64, MemFlags::new(), base, offset)
-        };
-        let pack = |b: &mut FunctionBuilder<'_>, low, high| {
-            let pair = b.ins().scalar_to_vector(types::F64X2, low);
-            b.ins().insertlane(pair, high, 1)
-        };
-
         let first_input = bank.get_pair(b, 0);
         let last_input = bank.get_pair(b, last);
-        let left_edge = edge(b, result, 0);
-        let left_seam = b.ins().extractlane(last_input, 0);
-        let right_seam = b.ins().extractlane(first_input, 1);
-        let right_edge = edge(b, result, last_offset);
-        let left = pack(b, left_edge, left_seam);
-        let right = pack(b, right_seam, right_edge);
+        let source_ends = self.boundary_pair(b, bases[0]);
+        let [left, _] = interleave(b, source_ends, last_input);
+        let [_, right] = interleave(b, first_input, source_ends);
         let second_input = bank.get_pair(b, 1);
         let penultimate_input = bank.get_pair(b, last - 1);
-        let first_value = self.first.emit(b, &captures, [left, first_input, second_input])?;
-        let last_value = self.first.emit(b, &captures, [penultimate_input, last_input, right])?;
+        let endpoints = self.first.emit_group(
+            b, &captures, &[[left, first_input, second_input], [penultimate_input, last_input, right]],
+            literal,
+        )?;
+        let [first_value, last_value] = <[Value; 2]>::try_from(endpoints.as_slice())
+            .expect("two producer endpoints");
 
-        let left_edge = edge(b, temporary, 0);
-        let left_seam = b.ins().extractlane(last_value, 0);
-        let mut before = pack(b, left_edge, left_seam);
+        let temporary_ends = self.boundary_pair(b, bases[1]);
+        let [mut before, _] = interleave(b, temporary_ends, last_value);
         let mut at = first_value;
         // Four independent packs expose instruction-level parallelism while
         // keeping the live window small enough to retain both stencil levels.
@@ -310,19 +353,18 @@ impl StencilPair {
                 [pair - 1, pair, pair + 1].map(|index| bank.get_pair(b, index))
             }).collect::<Vec<_>>();
             let mut neighbors = vec![before, at];
-            neighbors.extend(self.first.emit_group(b, &captures, &inputs)?);
+            neighbors.extend(self.first.emit_group(b, &captures, &inputs, literal)?);
             if (start + 1..=end).contains(&last) {
                 neighbors.push(last_value);
             }
             if end > last {
-                let right_seam = b.ins().extractlane(first_value, 1);
-                let right_edge = edge(b, temporary, last_offset);
-                neighbors.push(pack(b, right_seam, right_edge));
+                let [_, after] = interleave(b, first_value, temporary_ends);
+                neighbors.push(after);
             }
             let consumers = neighbors.windows(3).map(|window| {
                 <[Value; 3]>::try_from(window).expect("three stencil neighbors")
             }).collect::<Vec<_>>();
-            let updates = self.second.emit_group(b, &captures, &consumers)?;
+            let updates = self.second.emit_group(b, &captures, &consumers, literal)?;
             debug_assert_eq!(updates.len() as i32, end - start);
             // The next tile's producer needs the first untouched A pack.
             // This tile can therefore publish its returned registers now.
@@ -341,9 +383,10 @@ impl StencilPair {
         result: Value,
         temporary: Value,
         bank: &RegisterBank,
+        operand: Option<&SplitLiteral>,
     ) -> Result<(), NativeCompileError> {
         if self.split_lanes() {
-            return self.emit_split(b, result, temporary, bank);
+            return self.emit_split(b, [result, temporary], bank, operand);
         }
         let captures = BTreeMap::new();
         let flags = MemFlags::new();

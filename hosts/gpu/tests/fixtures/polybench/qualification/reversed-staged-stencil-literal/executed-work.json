@@ -1,0 +1,190 @@
+{
+  "previous": {
+    "samples": 1484,
+    "top_instructions": [
+      [
+        "0x10b8",
+        [
+          "fadd.2d",
+          "v2, v2, v25"
+        ],
+        195
+      ],
+      [
+        "0xfb8",
+        [
+          "fadd.2d",
+          "v30, v23, v27"
+        ],
+        122
+      ],
+      [
+        "0xff0",
+        [
+          "fadd.2d",
+          "v7, v21, v7"
+        ],
+        114
+      ],
+      [
+        "0x1060",
+        [
+          "fmul.2d",
+          "v6, v24, v6"
+        ],
+        113
+      ],
+      [
+        "0xfd4",
+        [
+          "fmul.2d",
+          "v22, v24, v22"
+        ],
+        109
+      ],
+      [
+        "0xf9c",
+        [
+          "mov.d",
+          "v26[1], v2[0]"
+        ],
+        108
+      ],
+      [
+        "0x1098",
+        [
+          "fmul.2d",
+          "v6, v24, v28"
+        ],
+        89
+      ],
+      [
+        "0x1028",
+        [
+          "fadd.2d",
+          "v28, v28, v30"
+        ],
+        88
+      ]
+    ],
+    "phase_code_bytes": 5512,
+    "phase_stack_bytes": 240,
+    "qualified_object_sha256": "58b3787a085a01aa213d92a09e313bebb83d521608b6a5492f7bafd487aad84a",
+    "hot": {
+      "offsets": [
+        "0xf28",
+        "0x10c4"
+      ],
+      "instructions": {
+        "ldr": 4,
+        "fadd.2d": 56,
+        "mov": 3,
+        "movk": 3,
+        "dup.2d": 1,
+        "fmul.2d": 28,
+        "fmov": 4,
+        "mov.d": 4
+      },
+      "count": 103,
+      "samples": 1227,
+      "stack_ops": []
+    }
+  },
+  "current": {
+    "samples": 1380,
+    "top_instructions": [
+      [
+        "0x103c",
+        [
+          "uzp2.2d",
+          "v25, v25, v27"
+        ],
+        164
+      ],
+      [
+        "0xf78",
+        [
+          "fadd.2d",
+          "v17, v3, v5"
+        ],
+        135
+      ],
+      [
+        "0xfe8",
+        [
+          "fadd.2d",
+          "v2, v6, v1"
+        ],
+        112
+      ],
+      [
+        "0xfcc",
+        [
+          "fmul.2d",
+          "v5, v24, v5"
+        ],
+        110
+      ],
+      [
+        "0x1004",
+        [
+          "fadd.2d",
+          "v2, v8, v0"
+        ],
+        99
+      ],
+      [
+        "0xf94",
+        [
+          "fmul.2d",
+          "v5, v24, v5"
+        ],
+        94
+      ],
+      [
+        "0xf5c",
+        [
+          "fadd.2d",
+          "v8, v8, v29"
+        ],
+        93
+      ],
+      [
+        "0xf40",
+        [
+          "fadd.2d",
+          "v31, v31, v25"
+        ],
+        85
+      ]
+    ],
+    "phase_code_bytes": 5352,
+    "phase_stack_bytes": 256,
+    "qualified_object_sha256": "e0621e4650e43843a91fc47e7d1761aefaab47955e6ac6ebee1896f2b0491827",
+    "hot": {
+      "offsets": [
+        "0xec8",
+        "0x104c"
+      ],
+      "instructions": {
+        "ldur": 1,
+        "ldr": 4,
+        "fmov": 2,
+        "mov.d": 2,
+        "uzp1.2d": 2,
+        "fadd.2d": 56,
+        "uzp2.2d": 2,
+        "fmul.2d": 28
+      },
+      "count": 97,
+      "samples": 1084,
+      "stack_ops": [
+        [
+          "0xec8",
+          "ldur",
+          "q24, [sp, #0x60]"
+        ]
+      ]
+    }
+  }
+}

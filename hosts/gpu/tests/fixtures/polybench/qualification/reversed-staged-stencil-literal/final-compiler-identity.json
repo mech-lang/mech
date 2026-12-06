@@ -1,0 +1,162 @@
+{
+  "measured_compiler_sha256": "53bb56279029a29cd84fbd7368bef5ddaf95923df1028be4e299e82231aa0fc9",
+  "qualified_compiler_sha256": "c92959ed464b96a91d69a206f405e79203b6388020dd37e3848b50e504152a8b",
+  "identical_objects": {
+    "2mm": {
+      "original": "96a5bdd5397e3487d5111cbedd43fa5c7d37e4f1dd986a42826ee7a9b4102c4d",
+      "decoded": "96a5bdd5397e3487d5111cbedd43fa5c7d37e4f1dd986a42826ee7a9b4102c4d"
+    },
+    "3mm": {
+      "original": "86d10772313eb2ca9413f010b7058b71c8afb76a4d1a3af67617c898b6b0c540",
+      "decoded": "86d10772313eb2ca9413f010b7058b71c8afb76a4d1a3af67617c898b6b0c540"
+    },
+    "atax": {
+      "original": "081f516380cf4d02e7806f09a370b4fd322eedb470378c2ced5f52ad3fe9d57f",
+      "decoded": "081f516380cf4d02e7806f09a370b4fd322eedb470378c2ced5f52ad3fe9d57f"
+    },
+    "bicg": {
+      "original": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a",
+      "decoded": "5bda1c31c98f6bbe2a57ae219298d7a97662b946a9ab81a9e97978053ce4d40a"
+    },
+    "cholesky": {
+      "original": "889e595fd7042821f59750126a04d3868840cda405a1c43b848211fda2816519",
+      "decoded": "889e595fd7042821f59750126a04d3868840cda405a1c43b848211fda2816519"
+    },
+    "correlation": {
+      "original": "ce71cdfb78b3fd9bccf0cf2560371931ceea4d817a93b655ecf55c08f63375dd",
+      "decoded": "ce71cdfb78b3fd9bccf0cf2560371931ceea4d817a93b655ecf55c08f63375dd"
+    },
+    "covariance": {
+      "original": "ab957d639d7ba29f3101bb0dfe0ea8dce07800a6593ec80cb1928edd74ad307e",
+      "decoded": "ab957d639d7ba29f3101bb0dfe0ea8dce07800a6593ec80cb1928edd74ad307e"
+    },
+    "deriche": {
+      "original": "59399c773233fd44f92782b3176d029d0c98439feed7c3f502f937adcd2c7010",
+      "decoded": "59399c773233fd44f92782b3176d029d0c98439feed7c3f502f937adcd2c7010"
+    },
+    "doitgen": {
+      "original": "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4",
+      "decoded": "135d1e4b6b71a6e14e5d3c7f80076a50f841e9c618a46c553b6b15826bb944d4"
+    },
+    "durbin": {
+      "original": "9103e5ee484e261c73aa4a158a3059c4d95fbb56d0fa75395c8f9d17addb967d",
+      "decoded": "9103e5ee484e261c73aa4a158a3059c4d95fbb56d0fa75395c8f9d17addb967d"
+    },
+    "gemm": {
+      "original": "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899",
+      "decoded": "727d9257bdaf997013cc810a9986df247ce4fd68af65246e2c4b3e026e743899"
+    },
+    "gramschmidt": {
+      "original": "35a13d1a921bd30639c4eebc2a214060bf7b98d44c61629547398925cbbe1702",
+      "decoded": "35a13d1a921bd30639c4eebc2a214060bf7b98d44c61629547398925cbbe1702"
+    },
+    "mvt": {
+      "original": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d",
+      "decoded": "bab015eca46081116287c25a698f84c109b016f482639a84b1cb3ed752cf2e0d"
+    },
+    "nussinov": {
+      "original": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578",
+      "decoded": "f67ea64f327c144a8b63e3141a89f2e763cc8498cc141ca2ead02a04cdd60578"
+    },
+    "seidel-2d": {
+      "original": "492bad5afa258f02f30a842709a255291feb7ef69647022002bd45f6e3d1f3f7",
+      "decoded": "492bad5afa258f02f30a842709a255291feb7ef69647022002bd45f6e3d1f3f7"
+    },
+    "adi": {
+      "original": "88fe9f900f2041525e1a0192ed719b82895bfbe38f85a9418eec17052401566f",
+      "decoded": "88fe9f900f2041525e1a0192ed719b82895bfbe38f85a9418eec17052401566f"
+    },
+    "fdtd-2d": {
+      "original": "7e15d45765e2021c826af69d7b82391316651ac1bf01e937e86ef6543a5a786f",
+      "decoded": "7e15d45765e2021c826af69d7b82391316651ac1bf01e937e86ef6543a5a786f"
+    },
+    "floyd-warshall": {
+      "original": "ec56cf4b12c3dc84523ff0806b440bcea002669bc9e6900477760fa93d28eb8f",
+      "decoded": "ec56cf4b12c3dc84523ff0806b440bcea002669bc9e6900477760fa93d28eb8f"
+    },
+    "gemver": {
+      "original": "5dee98cb9d7d73510b9fb3df1992e9fd14a99fd4932da9b59b0560c77eea8892",
+      "decoded": "5dee98cb9d7d73510b9fb3df1992e9fd14a99fd4932da9b59b0560c77eea8892"
+    },
+    "gesummv": {
+      "original": "a4367829ca861892e3caf2a1796592734bb9ed18d724186e3bb49eabe0460993",
+      "decoded": "a4367829ca861892e3caf2a1796592734bb9ed18d724186e3bb49eabe0460993"
+    },
+    "heat-3d": {
+      "original": "518f6370a639ee0e98dcccdd5e2b0b428bfab0d48836f39e6d58f6d281ddf524",
+      "decoded": "518f6370a639ee0e98dcccdd5e2b0b428bfab0d48836f39e6d58f6d281ddf524"
+    },
+    "jacobi-1d": {
+      "original": "e0621e4650e43843a91fc47e7d1761aefaab47955e6ac6ebee1896f2b0491827",
+      "decoded": "e0621e4650e43843a91fc47e7d1761aefaab47955e6ac6ebee1896f2b0491827"
+    },
+    "jacobi-2d": {
+      "original": "74b8ede693bf564790353f83368a6a3d059a80d400975f67c60cff063d8ba2a6",
+      "decoded": "74b8ede693bf564790353f83368a6a3d059a80d400975f67c60cff063d8ba2a6"
+    },
+    "lu": {
+      "original": "21d2d20148c8d71204e47ecb0d02f222cedfbbd6cb983587758d850c4399e82f",
+      "decoded": "21d2d20148c8d71204e47ecb0d02f222cedfbbd6cb983587758d850c4399e82f"
+    },
+    "ludcmp": {
+      "original": "850ea63ff6b089c6f38ba50dffd8272f66f58b67fe29b4f295a0525c292de4dc",
+      "decoded": "850ea63ff6b089c6f38ba50dffd8272f66f58b67fe29b4f295a0525c292de4dc"
+    },
+    "symm": {
+      "original": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd",
+      "decoded": "6ae6ddfbb65c5085e22d2e514b08a54689db3e3c33509d43908c636f5d075efd"
+    },
+    "syr2k": {
+      "original": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85",
+      "decoded": "a60500a04a79559482b022cc84b4426ddc2a8fbc16cc77c7d5a93d6b230c8b85"
+    },
+    "syrk": {
+      "original": "a9c580836804126568dfb0bede0c1c6cc51b9823a0180f3a630d75360c6e4f5e",
+      "decoded": "a9c580836804126568dfb0bede0c1c6cc51b9823a0180f3a630d75360c6e4f5e"
+    },
+    "trisolv": {
+      "original": "a4705d7ab2d485528a63ec20b6e4f13abfb7db78116a63e0f06c0553a146bb9c",
+      "decoded": "a4705d7ab2d485528a63ec20b6e4f13abfb7db78116a63e0f06c0553a146bb9c"
+    },
+    "trmm": {
+      "original": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e",
+      "decoded": "f13f8f1381d497c41e1231aee3bd044aa6d138ec11e65347dfe442d8a1dd410e"
+    }
+  },
+  "identical_timing_workers": {
+    "entry": {
+      "adi": "d4ac3345eabffddcbe86919a45d0a5b61cf503dbe5ce981496e13fef9dcf2c52",
+      "fdtd-2d": "b104f3443c7290599999675698e1a272d1a1f8198c5569f595b075a24b4c4c1b",
+      "floyd-warshall": "978d8459931be529ebbb9a160e91973d9ba625674eb19621f632e25ac66dd5a1",
+      "gemver": "b2661abe2b74e0b1ad89dc94f88855b71c828e78a5709cc1634d6105b9a5d192",
+      "gesummv": "10bbd85063d36bde142c9d133668a427eb2f7472cf0520917e708f74d649e3af",
+      "heat-3d": "f5b6e5c7239f584ea998cdcbcf6b7df46df836401e76b34e79eed13dae720e4d",
+      "jacobi-1d": "86033a11ece7e87aeadb36bb0f88f975d16ea1296fc4010a350c837b2e614329",
+      "jacobi-2d": "266003adc942533821fe80c9ab01e8441577290f4eafe160423c665ab84332bc",
+      "lu": "a001324fef4dff3dbc71fc70355d37259950aba52665acd27b736708cab7253a",
+      "ludcmp": "e870b75692e13e7ca98a046ce9b6b5c2f1efe662fa6c23f676f701bd219efc0d",
+      "symm": "ea71c5f06184b7e0c22fd8ffbdb4e10dac42ff826bab188ee4f46e418b7ffeb2",
+      "syr2k": "60186b658fb953d0e06fc3071eac52faccc3c7911459004ea960619e89537612",
+      "syrk": "d786c106df4d4ec3265725730470d7e2e051c88e2587c889d215d420dbbec037",
+      "trisolv": "100da8fd53bebbee5f17e61b72aaaf90f127766352d0fa8d440b6ecfc2b75a02",
+      "trmm": "204d4ec2dedeed3d3598cfe9f2635189f0b9deb8af6a28f58f4eb1ef3176ea89"
+    },
+    "whole": {
+      "adi": "7761a26ce4b6aa953e146e693784a0bf322d4062faa525dba82ad360c1ee7736",
+      "fdtd-2d": "6ec080475974ed5281a331eb394b49dbb573be3b53b21a4c7f636e405c78e45a",
+      "floyd-warshall": "096f0bba39b6367825b3eff1af0a9c2ad6d4c602afe73951e83347bfde3b006c",
+      "gemver": "ba80197e8a2d5000bc1cb6b629399e5ef88bd49a7766e8ee958fc361559a218c",
+      "gesummv": "0d1a14e3222f573c00d9a0b09fc0a10b55334a94983ce78aabdfb3ff0a8aeb48",
+      "heat-3d": "994284186e84e1bf16e38fe963561f26f5e26cb06f21d408c7dc7a19b4b421f3",
+      "jacobi-1d": "4323b05dd06526cbf32cac4976c54aa4baede8e83f8bb15d429ff60efa0eef66",
+      "jacobi-2d": "8ecbbaedf72924b4bb17410ca9b5206da12e546205900653b2cfc1feba79d78e",
+      "lu": "44e5eed303172aa28759546595edcb7497b755c683b9cd8aab29c8baf26dc726",
+      "ludcmp": "b9407f67f242c87fb004e7a5096023c31871cad38e1403d92055cb4beefb6034",
+      "symm": "b1cf7fa8b7d641a540f85d69395abc95f58c5e7eed42b8932a4654dcad8e1339",
+      "syr2k": "1e9140b234a907ccf26f01bea74def18ecf57e22799b29d2ca0bf25033abe764",
+      "syrk": "7a15380b0e080d9013181ace347ce3e00fab291d9ce7b566801464e51f718da2",
+      "trisolv": "82be73837d74bbd63e4fa0e4c32275f22ee2ee4d00996b44bd5145321f525e1f",
+      "trmm": "351ce40f41c792383efd0cde5a037bd334dc4e8bc574552239def83d37623764"
+    }
+  }
+}
