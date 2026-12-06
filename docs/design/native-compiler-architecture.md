@@ -3,8 +3,9 @@
 The maintained path is source/bytecode → canonical `ProgramArtifact` → checked native plan → shared JIT/Object emission → current execution. Engine owns language semantics. Native preparation selects representations; runtime image restoration independently reconstructs their source facts. The current retained versions are **IR177 / work107 / private ABI39 / bytecode14**. [Current milestone and qualification](https://github.com/mech-lang/benchmarks/blob/4fb50f3879599b4a799e85a73fa39eccd8706e2c/archive/compiler/mech-pr-973-9087b1f077/source/docs/design/native-compression-status.md).
 
 Cranelift is the sole native code generator for Mech source. The compact
-diagnostic captures raw compiler settings at entry. Its coordinator resolves
-profile files when the corresponding consumers select them. Both object
+diagnostic captures raw compiler settings and optional typed policy requests
+at entry. Its coordinator resolves profile files when the corresponding
+consumers select them. Both object
 attempts share those bytes and read errors. The host report records this
 configuration and the actual native worker entries alongside the descriptor. The proposed library boundary records separate
 admission, ownership and resource guarantees for callers.
@@ -89,6 +90,20 @@ and 2,048 compiled bytes, for the checked root's inlining searches.
 These scopes bound the primary unit lifetimes. Total compiler memory also
 includes temporary nested candidates, checked Program facts and retained
 machine output.
+
+## Compact compilation policy
+
+The experimental compact entry carries its typed requests with the immutable
+`CompilationInputs` snapshot. Each request selects among existing schedules,
+layouts or implementation choices. The production consumer still checks its
+target, observation mode and applicability before using it. Checked plans
+and private proofs establish compiler eligibility. Current runtime alias,
+ownership, effect, funding and resource checks retain their authority.
+
+The coordinator owns selected profile reads and shares their cached results
+across direct-literal retries. The optional host report records input
+provenance alongside the emitted object and descriptor.
+[Policy compatibility and identity](native-compiler-inputs.md#experimental-compact-policy)
 
 ## Checked preparation
 

@@ -12,11 +12,11 @@ catalog construction if the worker cannot start.
 The canonical Program and its catalog provide source identity, checked layouts,
 effects and proofs. The managed route also accepts explicit finite compile and
 runtime limits. The legacy native entry snapshots process values. The compact
-diagnostic can receive an explicitly captured configuration instead. Its
-unstable benchmark options authorize only the selection their existing proof
-and applicability checks admit.
+diagnostic also accepts an explicitly captured configuration. Its policy requests
+select among the implementations admitted by the existing proof and applicability
+checks.
 
-Preparation and lowering use the captured raw settings. The coordinator reads
+Preparation and lowering use the same captured input snapshot. The coordinator reads
 a profile file only when an eligible consumer selects its path. The first read
 stores bytes or a reconstructed I/O error for the rest of that compilation,
 including both direct-literal attempts. A new compilation starts with a fresh
@@ -32,19 +32,65 @@ OS presence accepts any set value, including empty and non-Unicode input. OS
 mode comparisons preserve exact matches. Unicode reads treat unset values and
 non-Unicode values according to the original consumer. Settings can be inactive
 under a target, observe mode, proof, phase name, selected recipe or feature.
-Consumers retain their applicability and parsing order. The v2 host report
-identifies the raw settings and the paths actually read, including errors.
-It hashes exact OS bytes and successful content digests. The benchmark
-recipe separately identifies its path-relative settings and profile pins.
+Consumers retain their applicability and parsing order.
+
+## Experimental compact policy
+
+`NativeCompilerConfiguration::with_compact_policy` applies a
+`CompactCompilationPolicy` to the existing
+`emit_compact_closed_object_with_configuration_for_diagnostic` entry. These
+types are available through `mech_gpu::native_artifact` with
+`canonical-native-program`.
+
+Each `Some` field overrides its captured legacy setting. `None` inherits
+the legacy value. The default has seven `None` fields. A new policy replaces
+the entire prior request set and shares the same immutable raw map. Explicit
+false, serial, disabled and backend defaults suppress conflicting legacy
+values. The compiler resolves each field at its existing consumer, with the
+existing target, observation, proof and route checks.
+
+| Policy field | Typed values in identity order | Captured legacy interpretation |
+| --- | --- | --- |
+| `workers` | `CompileWorkers` · `Serial`, `One`, `Two`, `Three`, `Four` | `MECH_COMPACT_COMPILE_THREADS` parses a Unicode `usize`. Missing, malformed, overflowed and non-Unicode values select serial. Parsed values cap at four. Body sharing and inlining retain their phase-worker restrictions. |
+| `final_cleanup` | `FinalCleanupSchedule` · `Disabled`, `Ordered`, `Routes`, `BatchedRoutes`, `LeanRoutes`, `Full` | `MECH_COMPACT_FINISH_CFG_CLEANUP` accepts exact OS values `ordered`, `routes`, `batched-routes` and `lean-routes`. Missing disables cleanup. Other present values select full cleanup at the eligible root. |
+| `cleanup_verification` | `CleanupVerification` · `Separate`, `Combined` | `MECH_COMPACT_VERIFY_CLEANUP_ONCE` selects combined verification when present. Both schedules perform the existing structural verification. |
+| `function_alignment` | `FunctionAlignment` · `BackendDefault`, `Bytes16`, `Bytes32`, `Bytes64`, `Bytes128` | `MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2` accepts exact Unicode values `4`, `5`, `6` and `7`. Missing or non-Unicode keeps the backend default. Other Unicode values error after checked preparation on the unobserved AArch64 path. An explicit typed value takes precedence over malformed raw alignment. |
+| `phase_body_sharing` | `PhaseBodySharing` · `Disabled`, `IdenticalBodies`, `IdenticalBodiesWithRelocations` | Presence of `MECH_COMPACT_SHARE_PHASE_BODIES` enables sharing. `MECH_COMPACT_SHARE_PHASE_RELOCATIONS` also allows sharing with matching relocations when body sharing is enabled. |
+| `reuse_equivalent_vector_ir` | `false`, `true` | Presence of `MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR` requests complete prepared-function equality on eligible unobserved, unpacked variants without disassembly. |
+| `direct_entry_literals` | `false`, `true` | Presence of `MECH_COMPACT_DIRECT_ENTRY_LITERALS` requests the unobserved direct path. A failed attempt falls back using the same prepared Program and selected-profile cache with a fresh module and accounting. |
+
+### Host report identity
+
+`mech.native-compilation-report.v3` identifies the raw snapshot, typed
+requests and profile reads, including read failures. The existing
+`raw_settings_sha256` and `resolved_profiles_sha256` calculations use exact
+OS bytes and the existing profile transcript.
+
+`typed_policy` contains all seven requested fields with `null` for
+inheritance. Enum strings use lowercase snake case, including
+`batched_routes`, `lean_routes`, `backend_default`, `bytes_16`,
+`bytes_32`, `bytes_64`, `bytes_128` and
+`identical_bodies_with_relocations`. Boolean requests are JSON booleans.
+
+`typed_policy_sha256` uses the length-prefixed identity transcript with the
+domain `mech-compact-policy-v1` followed by seven separate one-byte fields
+in table order. Each inherited field uses tag 0. Explicit values use tags
+starting at 1 in the listed order, including false = 1 and true = 2.
+The combined `sha256` uses domain `mech-native-inputs-v3`, then the raw,
+typed and selected-profile digests as separate transcript fields.
+
+Identity is finalized on both success and checked failure. It records
+requests even when an applicability check leaves them dormant. Equivalent
+typed and legacy configurations can have distinct input identities and equal
+artifacts. The compiler calculates the digests and serializes policy only
+when the caller requests a report. The report's `compile_workers` remains
+the configured budget. The benchmark recipe separately identifies its
+path-relative settings and profile pins.
 
 ### Compatibility cases with distinct defaults or errors
 
 | Setting | Interpretation |
 | --- | --- |
-| `MECH_COMPACT_FINISH_CFG_CLEANUP` | Absent disables the optional pass. Exact OS values `ordered`, `routes`, `batched-routes` and `lean-routes` select their existing schedules. All other present values select full cleanup. |
-| `MECH_COMPACT_VERIFY_CLEANUP_ONCE` | Presence at the enabled structural cleanup selects the existing combined verification path. |
-| `MECH_COMPACT_COMPILE_THREADS` | Parse a Unicode unsigned integer, use zero when absent or invalid, and cap at four. Worker publication follows the existing ordered tickets. |
-| `MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2` | On AArch64 with runtime observation disabled, accept only the Unicode strings `4` to `7`. Other present Unicode values return the existing alignment error. |
 | `MECH_COMPACT_DIRECT_CONTROLLER_WORDS`, `MECH_COMPACT_DIRECT_CONTINUATION_WORDS` | When the respective preparation route asks for a limit, absent or non-Unicode means zero, a malformed unsigned integer is an error, and values above 40 reject. The controller route first requires enough candidates to share. |
 | `MECH_COMPACT_ROUTE_SITES` | Parse comma-separated unsigned source sites, skipping empty parts. Invalid numbers and sites outside the plan reject. Absence or non-Unicode uses the empty set. |
 | `MECH_COMPACT_COMPLETE_PROOF_HEADERS` | Parse comma-separated `u32` values only when the proof inventory is selected. Invalid members reject. |
@@ -66,8 +112,8 @@ Those modes keep their existing meaning, including any argument, instrumentation
 and selection effects. A diagnostic can therefore have code effects even when
 its main purpose is observation. Construction counters come from a separate
 instrumented run. The report records native worker entries from the object
-descriptor and the separate compiler thread budget. Current experimental
-switches remain implementation details.
+descriptor and the separate compiler thread budget. Unmigrated experimental
+switches retain their existing compatibility rules.
 
 ## Consumer index
 
@@ -125,7 +171,7 @@ retired. Absence from the winning recipe alone does not establish retirement.
 | `MECH_COMPACT_CHECKED_TRAVERSALS_COLD_LAYOUT` | Profitability | OS presence | `program/compact/checked_traversals.rs` · `share_families` |
 | `MECH_COMPACT_COALESCE_IDENTICAL_ARGUMENTS` | Profitability | OS value interpreted at consumer | `program/compact/emit.rs` · `define_entry` / `program/compact/phase_function.rs` · `prepare_impl` |
 | `MECH_COMPACT_COALESCE_PARALLEL_PHIS` | Profitability | OS presence | `program/compact/emit.rs` · `define_entry` |
-| `MECH_COMPACT_COMPILE_THREADS` | Implementation | Unicode number at consumer | `program/compiler.rs` · `emit_prepared_compact_object` |
+| `MECH_COMPACT_COMPILE_THREADS` | Implementation | Unicode number through policy | `codegen/compilation_policy.rs` · `compile_workers` |
 | `MECH_COMPACT_COMPLETE_PROOF_HEADERS` | Diagnostic | Unicode number at consumer | `program/compiler.rs` · `compact_native_layout_for_diagnostic` |
 | `MECH_COMPACT_CONTINUATION_REGION_REPORT` | Diagnostic | OS value interpreted at consumer | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_CONTINUATION_WINDOWS` | Profitability | Unicode value interpreted at consumer | `program/compact/emit.rs` · `define_entry` |
@@ -135,7 +181,7 @@ retired. Absence from the winning recipe alone does not establish retirement.
 | `MECH_COMPACT_DENSE_NO_GROWTH_ONLY` | Profitability | OS presence | `program/compact/phases.rs` · `define` |
 | `MECH_COMPACT_DIRECT_CONTINUATION_WORDS` | Runtime | Unicode integer with conditional error | `program/compact/checked_traversals.rs` · `direct_input_limit` |
 | `MECH_COMPACT_DIRECT_CONTROLLER_WORDS` | Runtime | Unicode integer with conditional error | `program/compact/checked_traversals.rs` · `direct_input_limit` |
-| `MECH_COMPACT_DIRECT_ENTRY_LITERALS` | Profitability | OS presence | `program/compiler.rs` · `emit_compact_closed_object_with_phase_observer_for_diagnostic` |
+| `MECH_COMPACT_DIRECT_ENTRY_LITERALS` | Profitability | OS presence through policy | `codegen/compilation_policy.rs` · `direct_entry_literals` |
 | `MECH_COMPACT_DIRECT_RUNTIME_CALLS` | Runtime | Unicode value interpreted at consumer | `program/compiler.rs` · `emit_prepared_compact_object` |
 | `MECH_COMPACT_DIRECT_SCALAR_HOMES` | Profitability | Unicode value interpreted at consumer | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_DIRECT_SCALAR_HOME_CENSUS` | Diagnostic | OS value interpreted at consumer | `program/compact/emit.rs` · `define_entry` |
@@ -147,7 +193,7 @@ retired. Absence from the winning recipe alone does not establish retirement.
 | `MECH_COMPACT_EMPTY_SOURCE_ROUTES` | Profitability | OS presence | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_EXPORTS_FIRST` | Implementation | OS presence | `program/compiler.rs` · `emit_prepared_compact_object` |
 | `MECH_COMPACT_FAILURE_DIR` | Diagnostic | OS presence / OS value interpreted at consumer | `program/compact/phase_function.rs` · `general_ir_observed` / `program/compact/phase_function.rs` · `prepare_impl` |
-| `MECH_COMPACT_FINISH_CFG_CLEANUP` | Profitability | Exact OS schedule | `program/codegen/cfg_cleanup/mod.rs` · `FinalCleanupSchedule::from_legacy` |
+| `MECH_COMPACT_FINISH_CFG_CLEANUP` | Profitability | Exact OS schedule through policy | `codegen/compilation_policy.rs` · `final_cleanup` |
 | `MECH_COMPACT_FINISH_CFG_REPORT` | Diagnostic | OS value interpreted at consumer | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_FIXED_PHASE_PACKET` | Profitability | OS value interpreted at consumer | `program/compact/phases.rs` · `define` |
 | `MECH_COMPACT_FIXED_TRANSFORMS` | Profitability | Unicode number at consumer | `program/compact/phases.rs` · `define` |
@@ -166,7 +212,7 @@ retired. Absence from the winning recipe alone does not establish retirement.
 | `MECH_COMPACT_FORWARD_WORD_ORDER_RESULT` | Profitability | OS presence | `program/codegen/cfg_cleanup/compared_bytes/word_order.rs` · `fold_word_order` |
 | `MECH_COMPACT_FP_SPILL_KEEP_PAIRS` | Profitability | OS presence | `program/compact/phase_layout.rs` · `apply_fp_spill_cache` |
 | `MECH_COMPACT_FP_SPILL_SLOTS` | Profitability | Unicode value interpreted at consumer | `program/compact/phase_layout.rs` · `apply_fp_spill_cache` |
-| `MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2` | Implementation | Unicode value interpreted at consumer | `program/compiler.rs` · `emit_compact_closed_object_with_phase_observer_for_diagnostic` |
+| `MECH_COMPACT_FUNCTION_ALIGNMENT_LOG2` | Implementation | Exact Unicode value through policy | `codegen/compilation_policy.rs` · `function_alignment` |
 | `MECH_COMPACT_FUSE_WRITABLE_GROWTH` | Profitability | Unicode value interpreted at consumer | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_GROUP_CODE_PRICES` | Profitability | OS presence | `program/compact/phase_function.rs` · `prepare_impl` |
 | `MECH_COMPACT_GROUP_FOUR_LITERAL_APPENDS` | Profitability | OS presence | `program/codegen/append_run.rs` · `optimize_inner` |
@@ -233,7 +279,7 @@ retired. Absence from the winning recipe alone does not establish retirement.
 | `MECH_COMPACT_REMATERIALIZE_IMMUTABLE_READS` | Profitability | OS presence | `program/compact/phase_function.rs` · `prepare_impl` |
 | `MECH_COMPACT_RETURN_REGION_ERROR_ORIGIN` | Profitability | OS presence | `program/compact/checked_traversals.rs` · `from_environment` |
 | `MECH_COMPACT_REUSE_CENSUS` | Diagnostic | OS presence | `program/compact/emit.rs` · `define_entry` |
-| `MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR` | Profitability | OS presence | `program/compact/phases.rs` · `define` |
+| `MECH_COMPACT_REUSE_EQUIVALENT_VECTOR_IR` | Profitability | OS presence through policy | `codegen/compilation_policy.rs` · `reuse_equivalent_vector_ir` |
 | `MECH_COMPACT_REUSE_OVERWRITTEN_RESULT` | Profitability | OS presence | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_REUSE_POINTWISE_SOURCE` | Profitability | OS presence | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_REUSE_WORD_MISMATCH_ORDER` | Profitability | Unicode symbol list or exact `all` | `program/compact/phase_function.rs` · `phase_selected` |
@@ -260,8 +306,8 @@ retired. Absence from the winning recipe alone does not establish retirement.
 | `MECH_COMPACT_SHARE_MATRIX_WORDS` | Profitability | OS presence | `program/compact/emit.rs` · `define_with_pool` |
 | `MECH_COMPACT_SHARE_NUMERIC_ERROR_TAILS` | Profitability | OS presence / Unicode value interpreted at consumer | `program/codegen/numeric_compact.rs` · `emit` / `program/compact/phase_function.rs` · `refused_general_ssa_unobserved` |
 | `MECH_COMPACT_SHARE_OWNER_RETIREMENT` | Profitability | OS value interpreted at consumer | `program/compact/checked_traversals.rs` · `prepare_bodies` / `program/compact/emit.rs` · `define_entry` |
-| `MECH_COMPACT_SHARE_PHASE_BODIES` | Implementation | OS presence | `program/compiler.rs` · `emit_prepared_compact_object` |
-| `MECH_COMPACT_SHARE_PHASE_RELOCATIONS` | Implementation | OS presence | `program/compact/phases.rs` · `define` |
+| `MECH_COMPACT_SHARE_PHASE_BODIES` | Implementation | OS presence through policy | `codegen/compilation_policy.rs` · `phase_body_sharing` |
+| `MECH_COMPACT_SHARE_PHASE_RELOCATIONS` | Implementation | Conditional OS presence through policy | `codegen/compilation_policy.rs` · `phase_body_sharing` |
 | `MECH_COMPACT_SHARE_RELEASE_SETUP` | Profitability | OS presence | `program/compact/checked_traversals.rs` · `prepare_bodies` / `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_SHARE_SOURCE_CALL_PACKETS` | Profitability | OS presence | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_SHARE_STATIC_ERROR_STATUS` | Profitability | OS presence | `program/compact/checked_traversals.rs` · `prepare_bodies` / `program/compact/emit.rs` · `define_entry` |
@@ -280,7 +326,7 @@ retired. Absence from the winning recipe alone does not establish retirement.
 | `MECH_COMPACT_TRAVERSAL_SKIP_HEADERS` | Profitability | Unicode number at consumer | `program/compact/checked_traversals.rs` · `share_families` |
 | `MECH_COMPACT_TRIM_RETIREMENTS` | Profitability | OS presence | `program/compact/emit.rs` · `define_entry` |
 | `MECH_COMPACT_VECTOR_FACTS` | Profitability | OS value interpreted at consumer | `program/compact/emit.rs` · `define_entry` |
-| `MECH_COMPACT_VERIFY_CLEANUP_ONCE` | Profitability | OS presence | `program/codegen/cfg_cleanup/mod.rs` · `optimize_final_batched_routes` |
+| `MECH_COMPACT_VERIFY_CLEANUP_ONCE` | Profitability | OS presence through policy | `codegen/compilation_policy.rs` · `cleanup_verification` |
 | `MECH_COMPACT_WORD_MISMATCH_EXTRACT` | Profitability | OS presence | `program/compact/phase_function.rs` · `prepare_impl` |
 | `MECH_COMPOSE_FOLD_ADMITTED_COST_MINIMUM` | Profitability | OS presence | `program/compact/phase_function.rs` · `prepare_impl` |
 | `MECH_COMPOSE_IMMUTABLE_COST_CODES` | Profitability | OS presence | `program/codegen/cfg_cleanup/composed_reads.rs` · `plan` / `program/compact/immutable_arrays.rs` · `literal` |

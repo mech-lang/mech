@@ -1097,7 +1097,8 @@ pub(super) fn define<M: Module>(
         .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
         .is_some();
     let inline_symbols = compiler_inputs.var("MECH_COMPACT_INLINE_SYMBOLS").ok();
-    let share_phase_bodies = phase_body_sharing != PhaseBodySharing::Disabled;
+    let mut shared_bodies = PhaseBodies::new(phase_body_sharing);
+    let share_phase_bodies = shared_bodies.is_some();
     let pool = pool.filter(|_| !share_phase_bodies && (!inlining || inline_symbols.is_some()));
     let compare_vector_ir = !observe && compiler_inputs.reuse_equivalent_vector_ir();
     let skip_refused_general_ssa = !observe
@@ -1110,8 +1111,6 @@ pub(super) fn define<M: Module>(
     let closed = &prepared.metadata().closed_tails;
     let mut result = vec![];
     let mut dense_tables = cfg_cleanup::composed_reads::DenseTables::default();
-    let mut shared_bodies =
-        PhaseBodies::new(phase_body_sharing == PhaseBodySharing::IdenticalBodiesWithRelocations);
     let mut refuse_general = compiler_inputs
         .var("MECH_COMPACT_REFUSE_GENERAL_VECTORS")
         .ok()
@@ -1370,7 +1369,7 @@ pub(super) fn define<M: Module>(
             && private
                 .as_ref()
                 .is_none_or(|phase| phase.handoffs.is_empty());
-        let mut bodies = relative_error_origins.then_some(&mut shared_bodies);
+        let mut bodies = shared_bodies.as_mut().filter(|_| relative_error_origins);
         // A refused general geometry uses the checked source continuation.
         // Once a vector contract is available this declaration has no callers.
         // Keep body-sharing definitions intact because another phase can use
