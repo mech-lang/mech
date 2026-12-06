@@ -182,6 +182,12 @@ codegen-units = 1
     } else {
         "mech_standalone_entry"
     };
+    // A small one-shot context can lend its validated stdin buffer
+    // directly to a native entry. Larger streams continue into owned storage.
+    let inline_input = object.inline_ranked_input
+        || (object.byte_entry.is_none()
+            && object.value_slots <= 16
+            && bindings.iter().any(|binding| binding["target"] == "cli/stdin"));
     let binding_record = serde_json::to_vec_pretty(&json!({
         "schema":"mech.canonical-thin-host-bindings.v1",
         "entry":entry, "program_revision":revision(artifact), "resources":bindings,
@@ -218,6 +224,7 @@ codegen-units = 1
             .replace("@INPUT_PINS@", &pins)
             .replace("@BYTE_ENTRY@", if object.byte_entry.is_some() { "true" } else { "false" })
             .replace("@BYTE_FALLBACK@", if object.byte_entry == Some(ThinByteEntry::CanMiss) { "true" } else { "false" })
+            .replace("@INLINE_INPUT@", if inline_input { "true" } else { "false" })
             .replace("@INLINE_RANKED_INPUT@", if object.inline_ranked_input { "true" } else { "false" }),
     )?;
     Ok(())

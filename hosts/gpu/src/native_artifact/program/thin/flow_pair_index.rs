@@ -2,7 +2,7 @@
 use super::{
     Action, End, Flow, Helper, Id, Loop, NativeCollectionResult, NativeStructuralObservation,
     NativeStructuralStep, P, Plan, Read, Result, S, Scalar, Scope, Source, Term, U64, Value,
-    Variable, aggregate_buffer, backend, types, word_set_cardinality,
+    Variable, aggregate_buffer, backend, types, word_set, word_set_cardinality,
 };
 use crate::native_artifact::program::prepare::collection_reductions::after;
 use cranelift_codegen::ir::{InstBuilder, MemFlags};
@@ -26,6 +26,7 @@ pub(super) struct Indices {
     handles: Vec<[Option<Value>; 3]>,
     index_data: Vec<[Option<Variable>; 3]>,
     active: Vec<[bool; 3]>,
+    order_irrelevant: Vec<Option<bool>>,
 }
 
 impl Indices {
@@ -125,7 +126,7 @@ impl Indices {
                 }
             }
         }
-        let appends = plan.iterations().iter().map(|iteration| {
+        let appends: Vec<bool> = plan.iterations().iter().map(|iteration| {
             let Loop::Collection(generator) = iteration else { return false };
             let Source::Value(source) = generator.source() else { return false };
             let owner = &plan.collections()[generator.collection() as usize];
@@ -137,6 +138,28 @@ impl Indices {
                     Action::CollectionPush { collection, value }
                         if *collection == generator.collection() && Some(*value) == generator.element())
         }).collect();
+        // Fixed-size groups can keep insertion order when no consumer
+        // observes the iteration order. Every use of a shared index must agree.
+        let mut order_irrelevant = vec![None; values];
+        for block in plan.blocks() {
+            let Action::LibraryCall { output, .. } = block.action() else {
+                continue;
+            };
+            let index = output.get() as usize;
+            let Some(query) = unions[index] else { continue };
+            let insensitive = views[index].is_some()
+                && facts.read_roles(*output).is_ok_and(|reads| {
+                    reads.iter().all(|read| {
+                        match *read {
+                            Read::CollectionSource(iterator) => appends[iterator as usize],
+                            Read::Action(_) => true, // Borrowed views admit only SetSize actions.
+                            _ => false,
+                        }
+                    })
+                });
+            let required = &mut order_irrelevant[query.row.get() as usize];
+            *required = Some(required.unwrap_or(true) && insensitive);
+        }
         Self {
             queries,
             unions,
@@ -146,6 +169,7 @@ impl Indices {
             handles: vec![[None; 3]; values],
             index_data,
             active,
+            order_irrelevant,
         }
     }
 
@@ -175,6 +199,50 @@ impl Indices {
         };
         self.query_at(iteration).is_some()
     }
+}
+
+pub(super) fn prebuilt_indexes(
+    plan: &Plan,
+    indices: &Indices,
+    pairs: &super::pair_text::Batches,
+) -> Vec<bool> {
+    let facts = plan.facts();
+    let mut prebuilt = vec![false; plan.values().len()];
+    for collection in plan.collections() {
+        let [first, ..] = collection.generators() else {
+            continue;
+        };
+        let value = collection.output();
+        let row = value.get() as usize;
+        if !matches!(
+            pairs.inputs[*first as usize],
+            Some(super::pair_text::Input::FoldedPairs {
+                include_targets: true,
+                ..
+            })
+        ) || indices.active[row] != [false, false, true]
+            || indices.order_irrelevant[row] != Some(true)
+        {
+            continue;
+        }
+        prebuilt[row] = facts.read_roles(value).is_ok_and(|reads| {
+            reads.iter().all(|read| {
+                let Read::CollectionSource(iterator) = *read else {
+                    return false;
+                };
+                let Loop::Collection(generator) = &plan.iterations()[iterator as usize] else {
+                    return false;
+                };
+                let output = plan.collections()[generator.collection() as usize].output();
+                pairs.discards(output)
+                    || (indices.discarded(output)
+                        && indices
+                            .query_at(iterator)
+                            .is_some_and(|query| query.row == value))
+            })
+        });
+    }
+    prebuilt
 }
 
 fn query(plan: &Plan, facts: &NativeProgramFacts<'_>, id: u32, iteration: u32) -> Option<Query> {
@@ -340,9 +408,18 @@ impl Flow<'_, '_, '_> {
             .enumerate()
         {
             if let Some(index) = index {
-                let mode = self.iconst(column as u64);
-                let status = self.call("mech_thin_flow_index_pairs", &[index, handle, mode])?;
-                self.check_status(status);
+                let mode = if column == 2
+                    && self.pair_indices.order_irrelevant[value.get() as usize] == Some(true)
+                {
+                    3
+                } else {
+                    column as u64
+                };
+                if !self.prebuilt_indexes[value.get() as usize] || column != 2 {
+                    let mode = self.iconst(mode);
+                    let status = self.call("mech_thin_flow_index_pairs", &[index, handle, mode])?;
+                    self.check_status(status);
+                }
                 if let Some(data) = self.pair_indices.index_data[value.get() as usize][column] {
                     let pointer = self.body.handle(Helper::Data, &[index])?;
                     self.body.b.def_var(data, pointer);
@@ -350,6 +427,13 @@ impl Flow<'_, '_, '_> {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn prebuilt_index(&self, value: Id) -> Option<Value> {
+        let value = value.get() as usize;
+        self.prebuilt_indexes[value]
+            .then(|| self.pair_indices.handles[value][2])
+            .flatten()
     }
 
     pub(super) fn query_pair_index(&mut self, query: Query, output: Id) -> Result<()> {
@@ -363,7 +447,8 @@ impl Flow<'_, '_, '_> {
             let index = self.pair_indices.index_data[query.row.get() as usize][query.column]
                 .ok_or_else(|| backend("missing thin pair index view"))?;
             let index = self.body.b.use_var(index);
-            let (data, count) = self.pair_range(index, handle, probe)?;
+            let fixed = self.pair_indices.order_irrelevant[query.row.get() as usize] == Some(true);
+            let (data, count) = self.pair_range(index, handle, probe, fixed)?;
             self.body.b.def_var(pointer, data);
             self.body.b.def_var(length, count);
         } else {
@@ -374,7 +459,13 @@ impl Flow<'_, '_, '_> {
         Ok(())
     }
 
-    fn pair_range(&mut self, index: Value, handle: Value, key: Value) -> Result<(Value, Value)> {
+    fn pair_range(
+        &mut self,
+        index: Value,
+        handle: Value,
+        key: Value,
+        may_be_fixed: bool,
+    ) -> Result<(Value, Value)> {
         use cranelift_codegen::ir::condcodes::IntCC;
         let dense = self.body.b.create_block();
         let sparse = self.body.b.create_block();
@@ -406,6 +497,12 @@ impl Flow<'_, '_, '_> {
         self.body.b.ins().jump(done, &[data.into(), len.into()]);
 
         self.body.b.switch_to_block(dense);
+        let tagged_count = count;
+        let count = if may_be_fixed {
+            self.body.b.ins().band_imm(count, i64::MAX)
+        } else {
+            count
+        };
         let base = self.body.b.ins().load(types::I64, flags, index, 0);
         let slot = self.body.b.ins().isub(key, base);
         // The dense extent ends at or before u64::MAX. A wrapped key below
@@ -418,6 +515,27 @@ impl Flow<'_, '_, '_> {
             .brif(present, found, &[], done, &[index.into(), zero.into()]);
 
         self.body.b.switch_to_block(found);
+        if may_be_fixed {
+            let fixed = self.body.b.create_block();
+            let variable = self.body.b.create_block();
+            let fixed_count = self
+                .body
+                .b
+                .ins()
+                .icmp_imm(IntCC::SignedLessThan, tagged_count, 0);
+            self.body
+                .b
+                .ins()
+                .brif(fixed_count, fixed, &[], variable, &[]);
+            self.body.b.switch_to_block(fixed);
+            // The compiler-owned fixed group holds the length and four U64 cells.
+            let offset = self.body.b.ins().imul_imm(slot, 40);
+            let row = self.body.b.ins().iadd(index, offset);
+            let len = self.body.b.ins().load(types::I64, flags, row, 16);
+            let data = self.body.b.ins().iadd_imm(row, 24);
+            self.body.b.ins().jump(done, &[data.into(), len.into()]);
+            self.body.b.switch_to_block(variable);
+        }
         let byte = self.body.b.ins().ishl_imm(slot, 3);
         let endpoints = self.body.b.ins().iadd(index, byte);
         let start = self.body.b.ins().load(types::I64, flags, endpoints, 16);
@@ -431,5 +549,202 @@ impl Flow<'_, '_, '_> {
 
         self.body.b.switch_to_block(done);
         Ok((pointer, length))
+    }
+}
+
+fn projection_union(facts: &NativeProgramFacts<'_>, body: u32, view: Id) -> Option<u32> {
+    let plan = facts.plan();
+    let [definition] = facts.definition_sites(view.get()).ok()? else { return None };
+    let site = definition.site()?;
+    let Action::LibraryCall { operands, .. } = plan.blocks()[site as usize].action() else {
+        return None;
+    };
+    let &[left, right] = operands.as_ref() else { return None };
+    let left = plan.collections().iter().find(|item| item.output() == left)?;
+    let right = plan.collections().iter().find(|item| item.output() == right)?;
+    let ordered = |first: &mech_engine::native_artifact::NativeProgramCollection,
+                   second: &mech_engine::native_artifact::NativeProgramCollection| {
+        after(plan, body) == Some(first.begin())
+            && after(plan, first.finish()) == Some(second.begin())
+            && after(plan, second.finish()) == Some(site)
+    };
+    (ordered(left, right) || ordered(right, left)).then_some(site)
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Expansion {
+    frontier: Id,
+    source: Id,
+    column: usize,
+    membership: Id,
+}
+
+pub(super) fn expansions(
+    plan: &Plan,
+    indices: &Indices,
+    seen: &super::seen_sets::Edits,
+) -> Vec<Option<Expansion>> {
+    let facts = plan.facts();
+    let mut work = vec![None; plan.iterations().len()];
+    for collection in plan.collections() {
+        let &[outer_id, inner_id] = collection.generators() else {
+            continue;
+        };
+        let Some(membership) = seen.collecting(collection.output()) else {
+            continue;
+        };
+        let (Loop::Collection(outer), Loop::Collection(inner)) = (
+            &plan.iterations()[outer_id as usize],
+            &plan.iterations()[inner_id as usize],
+        ) else {
+            continue;
+        };
+        let (Source::Value(frontier), Source::Value(view)) = (outer.source(), inner.source())
+        else {
+            continue;
+        };
+        let Some(query) = indices.union_at(*view) else {
+            continue;
+        };
+        if !indices.appends(inner_id)
+            || Some(query.probe) != outer.element()
+            || !super::word_set(plan.values()[frontier.get() as usize].definition().body())
+            || after(plan, collection.begin()) != Some(outer.initialize())
+            || after(plan, outer.initialize()) != Some(outer.header())
+            || after(plan, outer.latch()) != Some(outer.header())
+            || after(plan, outer.exit()) != Some(collection.finish())
+            || after(plan, inner.exit()) != Some(outer.latch())
+        {
+            continue;
+        }
+        let Some(site) = projection_union(&facts, outer.body(), *view) else {
+            continue;
+        };
+        if after(plan, site) != Some(inner.initialize()) {
+            continue;
+        }
+        work[outer_id as usize] = Some(Expansion {
+            frontier: *frontier,
+            source: query.row,
+            column: query.column,
+            membership,
+        });
+    }
+    work
+}
+
+impl Flow<'_, '_, '_> {
+    pub(super) fn expand_pair_frontier(&mut self, expansion: Expansion, output: Id) -> Result<()> {
+        let handle = self.pair_indices.handles[expansion.source.get() as usize][expansion.column]
+            .ok_or_else(|| backend("missing thin relation index"))?;
+        let frontier = self.word(expansion.frontier)?;
+        let membership = self.word(expansion.membership)?;
+        let target = self.buffer(output)?;
+        let status = self.call(
+            "mech_thin_flow_expand_pair_frontier",
+            &[target, frontier, handle, membership],
+        )?;
+        self.check_status(status);
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct CountFilter {
+    labels: Id,
+    index: Query,
+    limit: Id,
+}
+
+/// Recognize the identity filter of a canonical set by indexed projection
+/// cardinality. Checked parsing and the projection's general index remain in
+/// the original order. Only the pure filter loop is replaced.
+pub(super) fn count_filters(
+    plan: &Plan, indices: &Indices, seen: &super::seen_sets::Edits,
+) -> Vec<Option<CountFilter>> {
+    let facts = plan.facts();
+    let mut filters = vec![None; plan.iterations().len()];
+    for collection in plan.collections() {
+        let &[iteration] = collection.generators() else { continue };
+        if seen.collecting(collection.output()).is_none() {
+            filters[iteration as usize] = count_filter(&facts, indices, collection, iteration);
+        }
+    }
+    filters
+}
+
+fn count_filter(
+    facts: &NativeProgramFacts<'_>, indices: &Indices,
+    collection: &mech_engine::native_artifact::NativeProgramCollection, iteration: u32,
+) -> Option<CountFilter> {
+    let plan = facts.plan();
+    let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else { return None };
+    let Source::Value(labels) = generator.source() else { return None };
+    let label = generator.element()?;
+    if collection.kind() != ComprehensionKind::Set
+        || !word_set(plan.values()[labels.get() as usize].definition().body())
+        || indices.view(*labels).is_some()
+        || after(plan, collection.begin())? != generator.initialize()
+        || after(plan, generator.initialize())? != generator.header()
+        || after(plan, generator.latch())? != generator.header()
+        || after(plan, generator.exit())? != collection.finish()
+        || after(plan, collection.push())? != generator.latch()
+        || !matches!(plan.blocks()[collection.push() as usize].action(), Action::CollectionPush { value, .. } if *value == label)
+    {
+        return None;
+    }
+    let index = plan.blocks().iter().enumerate().find_map(|(site, block)| {
+        let Action::LibraryCall { output, .. } = block.action() else { return None };
+        let query = indices.union_at(*output)?;
+        if query.probe != label || projection_union(facts, generator.body(), *output)? != site as u32 {
+            return None;
+        }
+        Some((site as u32, *output, query))
+    })?;
+    let (union, neighbors, index) = index;
+    let size = after(plan, union)?;
+    let Action::LibraryCall { template, operands, output: count } = plan.blocks()[size as usize].action() else {
+        return None;
+    };
+    if template.primitive() != P::SetSize || operands.as_ref() != [neighbors]
+        || facts.read_roles(neighbors).ok()? != [Read::Action(size)]
+    {
+        return None;
+    }
+    let comparison = after(plan, size)?;
+    let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Lt, operands, output }) =
+        plan.blocks()[comparison as usize].action()
+    else {
+        return None;
+    };
+    let &[lhs, limit] = operands.as_ref() else { return None };
+    let Scope::Immutable { iteration: scope } = plan.value_scopes()[limit.get() as usize] else {
+        return None;
+    };
+    let [definition] = facts.definition_sites(limit.get()).ok()? else { return None };
+    let (no, yes) = facts.boolean_branch_edges(comparison, *output)?;
+    if lhs != *count
+        || facts.read_roles(*count).ok()? != [Read::Action(comparison)]
+        || facts.read_roles(*output).ok()? != [Read::Terminator(comparison)]
+        || !facts.lexical_ancestor(scope, generator.parent())
+        || definition.site().is_some_and(|site| facts.strictly_dominates(site, generator.initialize()) != Ok(true))
+        || !reaches(plan, yes, collection.push())
+        || !reaches(plan, no, generator.latch())
+    {
+        return None;
+    }
+    Some(CountFilter { labels: *labels, index, limit })
+}
+
+impl Flow<'_, '_, '_> {
+    pub(super) fn filter_pair_counts(&mut self, filter: CountFilter, output: Id) -> Result<()> {
+        let index = self.pair_indices.handles[filter.index.row.get() as usize][filter.index.column]
+            .ok_or_else(|| backend("missing thin pair index"))?;
+        let labels = self.word(filter.labels)?;
+        let limit = self.word(filter.limit)?;
+        let target = self.buffer(output)?;
+        let status = self.call("mech_thin_flow_filter_pair_counts", &[target, labels, index, limit])?;
+        self.check_status(status);
+        Ok(())
     }
 }

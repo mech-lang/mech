@@ -150,6 +150,9 @@ struct Flow<'a, 'm, 'f> {
     carriers: Vec<Option<carriers::Storage>>,
     private_rows: private_rows::Rows,
     pair_indices: pair_index::Indices,
+    prebuilt_indexes: Vec<bool>,
+    frontier_expansions: Vec<Option<pair_index::Expansion>>,
+    pair_count_filters: Vec<Option<pair_index::CountFilter>>,
     pair_text: pair_text::Batches,
     seen_sets: seen_sets::Edits,
     invariant_lanes: Vec<Vec<usize>>,
@@ -251,6 +254,10 @@ pub(super) fn emit(
     let pair_indices = pair_index::Indices::derive(plan, &mut body.b);
     let split_words = split_words::Splits::derive(plan);
     let pair_text = pair_text::derive(plan, &split_words);
+    let seen_sets = seen_sets::Edits::derive(plan);
+    let frontier_expansions = pair_index::expansions(plan, &pair_indices, &seen_sets);
+    let pair_count_filters = pair_index::count_filters(plan, &pair_indices, &seen_sets);
+    let prebuilt_indexes = pair_index::prebuilt_indexes(plan, &pair_indices, &pair_text);
     let mut flow = Flow {
         body,
         plan,
@@ -259,8 +266,11 @@ pub(super) fn emit(
         carriers: vec![None; plan.iterations().len()],
         private_rows,
         pair_indices,
+        prebuilt_indexes,
         pair_text,
-        seen_sets: seen_sets::Edits::derive(plan),
+        seen_sets,
+        frontier_expansions,
+        pair_count_filters,
         invariant_lanes: carriers::invariant_lanes(plan),
         stable_word_views,
         singleton_cells: library::singleton_cells(plan),
@@ -883,9 +893,11 @@ impl Flow<'_, '_, '_> {
                 )
             }
             Action::CollectionBegin { collection } => {
-                let output = self.plan.collections()[*collection as usize].output();
+                let collection = &self.plan.collections()[*collection as usize];
+                let output = collection.output();
                 if self.pair_indices.discarded(output) || self.pair_text.discards(output)
                     || self.pair_text.prebuilds(output)
+                    || self.filters_pair_counts(collection.generators())
                 {
                     return Ok(());
                 }
@@ -947,7 +959,9 @@ impl Flow<'_, '_, '_> {
                 }
                 let handle = self.buffer(output)?;
                 if collection.kind() == mech_engine::ComprehensionKind::Set {
-                    if !self.pair_indices.result_is_indexed(collection.generators()) {
+                    if !self.pair_indices.result_is_indexed(collection.generators())
+                        && !self.filters_pair_counts(collection.generators())
+                    {
                         let status = self.call("mech_thin_flow_deduplicate_words", &[handle])?;
                         self.check_status(status);
                     }
@@ -1031,6 +1045,10 @@ impl Flow<'_, '_, '_> {
         Ok(())
     }
 
+    fn filters_pair_counts(&self, generators: &[u32]) -> bool {
+        matches!(generators, [iteration] if self.pair_count_filters[*iteration as usize].is_some())
+    }
+
     fn initialize(&mut self, iteration: u32) -> Result<()> {
         let frame = self.iterations[iteration as usize];
         let zero = self.iconst(0);
@@ -1062,8 +1080,13 @@ impl Flow<'_, '_, '_> {
                         let delimiters = self.iconst(u64::from(line_separator)
                             | (u64::from(item_separator) << 8)
                             | (u64::from(include_targets) << 16));
-                        self.call("mech_thin_flow_parse_flat_pairs",
-                            &[target, labels, owner, start, length, delimiters])?
+                        if let Some(index) = self.prebuilt_index(output) {
+                            self.call("mech_thin_flow_parse_indexed_pairs",
+                                &[index, target, labels, owner, start, length, delimiters])?
+                        } else {
+                            self.call("mech_thin_flow_parse_flat_pairs",
+                                &[target, labels, owner, start, length, delimiters])?
+                        }
                     }
                     pair_text::Input::ParsePairs { rows, separator } => {
                         let rows = self.word(rows)?;
@@ -1080,6 +1103,20 @@ impl Flow<'_, '_, '_> {
                 self.check_status(status);
                 return Ok(());
             }
+        }
+        if let Some(filter) = self.pair_count_filters[iteration as usize] {
+            let Loop::Collection(generator) = plan else {
+                return Err(backend("thin pair count filter requires a collection generator"));
+            };
+            let output = self.plan.collections()[generator.collection() as usize].output();
+            return self.filter_pair_counts(filter, output);
+        }
+        if let Some(expansion) = self.frontier_expansions[iteration as usize] {
+            let Loop::Collection(generator) = plan else {
+                return Err(backend("thin frontier expansion requires a collection generator"));
+            };
+            let output = self.plan.collections()[generator.collection() as usize].output();
+            return self.expand_pair_frontier(expansion, output);
         }
         let position = match plan {
             Loop::Tail(tail) => {
@@ -1442,6 +1479,8 @@ impl Flow<'_, '_, '_> {
                     if self.uniform_words[index].is_some()
                         || self.pair_indices.query_at(iteration).is_some()
                         || self.pair_indices.appends(iteration)
+                        || self.frontier_expansions[index].is_some()
+                        || self.pair_count_filters[index].is_some()
                         || matches!(self.pair_text.inputs[index], Some(pair_text::Input::Ready))
                         || (self.pair_text.inputs[index].is_some() && self.buffers[output.get() as usize].is_some())
                         || (self.ascii_projections[index].is_some()

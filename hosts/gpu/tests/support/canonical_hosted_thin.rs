@@ -730,7 +730,7 @@ answer := spread(start, start)
         let object = emit_thin_program_object_with_limits(
             &artifact, &catalog, NativeCompileLimits::default(),
         ).unwrap();
-        for symbol in ["mech_thin_flow_query_pair_range", "mech_thin_flow_seed_membership"] {
+        for symbol in ["mech_thin_flow_expand_pair_frontier", "mech_thin_flow_seed_membership"] {
             assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol.as_bytes()));
         }
     }
@@ -759,5 +759,35 @@ answer := sum(labels<[u64]>)
         ).unwrap();
         let symbol = b"mech_thin_flow_parse_flat_pairs";
         assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol));
+    }
+}
+
+#[test]
+fn standalone_builds_delimited_pair_indexes_and_filters_their_counts() {
+    let source = r#"+> text/*
++> number/parse-u64
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "=")]]
+pairs := [(a, b) | (left, right) <- rows, a := parse-u64(left), word <- split(replace(right, ";", " ")), b := parse-u64(word)]
+
+peers(key<u64>) => found<{u64}> :=
+  found := {b | (a, b) <- pairs, a == key} ∪ {a | (a, b) <- pairs, b == key}.
+
+labels := {parse-u64(left) | (left, right) <- rows} ∪ {b | (a, b) <- pairs}
+leaves := {key | key <- labels, adjacent := peers(key), adjacent_size < 2}
+answer := sum(leaves<[u64]>)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact, &catalog, NativeCompileLimits::default(),
+        ).unwrap();
+        for symbol in ["mech_thin_flow_parse_indexed_pairs", "mech_thin_flow_filter_pair_counts"] {
+            assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol.as_bytes()));
+        }
     }
 }

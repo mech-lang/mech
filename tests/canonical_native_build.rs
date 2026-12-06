@@ -506,6 +506,76 @@ line := number? | n<u64> => n<string> | _ => "absent".
 }
 
 #[test]
+#[ignore = "explicit public CLI thin build and indexed pair text fallback checks"]
+fn public_thin_host_indexes_delimited_pairs() {
+    use std::process::Command;
+
+    let directory = case_directory("thin-indexed-pairs-");
+    let root = directory.path();
+    let config = thin_text_config(root);
+    let source = root.join("pairs.mec");
+    fs::write(
+        &source,
+        r#"+> text/*
++> number/parse-u64
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "=")]]
+pairs := [(a, b) | (left, right) <- rows, a := parse-u64(left), token <- split(replace(right, ";", " ")), b := parse-u64(token)]
+
+neighbors(key<u64>) => found<{u64}> :=
+  found := {b | (a, b) <- pairs, a == key} ∪ {a | (a, b) <- pairs, b == key}.
+
+labels := {parse-u64(left) | (left, right) <- rows} ∪ {b | (a, b) <- pairs}
+leaves := {key | key <- labels, adjacent := neighbors(key), adjacent_size < 2}
+answer := sum(leaves<[u64]>)
+@output/line <- answer<string>
+"#,
+    ).unwrap();
+    let executable = root.join("pairs");
+    success(
+        &bounded(&mut thin_text_build(root, &config, &source, &executable), root, "build", 300),
+        "build thin indexed pairs",
+    );
+
+    let input = root.join("stdin");
+    for (case, manual, expected) in [
+        ("compact", "1=2;2\n2=3\n3=3\n4=\n", Some("5\n")),
+        ("wide", "18446744073709551000=5\r\n5=6\r\n6=5\r\n", Some("18446744073709551006\n")),
+        ("high-degree", "10000000000000000000=1;2;3;4;5\n", Some("15\n")),
+        ("whitespace", "1=2; \u{2003} 3\r\nmissing delimiter\n", Some("5\n")),
+        ("max", "18446744073709551615=\n", Some("18446744073709551615\n")),
+        ("overflow", "18446744073709551616=\n", None),
+    ] {
+        fs::write(&input, manual).unwrap();
+        let mut command = Command::new(&executable);
+        command.env_clear().current_dir(root).stdin(fs::File::open(&input).unwrap());
+        let run = bounded(&mut command, root, case, 30);
+        if let Some(expected) = expected {
+            success(&run, case);
+            assert_eq!(run.stdout, expected.as_bytes(), "{case}");
+            assert!(run.stderr.is_empty(), "{case}");
+        } else {
+            assert!(!run.status.success(), "{case}");
+            assert!(run.stdout.is_empty(), "{case}");
+        }
+    }
+    for size in [16_383, 16_384, 16_385] {
+        let suffix = "\n1=2\n";
+        let manual = "x".repeat(size - suffix.len()) + suffix;
+        fs::write(&input, manual).unwrap();
+        let mut command = Command::new(&executable);
+        command.env_clear().current_dir(root).stdin(fs::File::open(&input).unwrap());
+        let run = bounded(&mut command, root, &format!("input-{size}"), 30);
+        success(&run, "read through EOF");
+        assert_eq!(run.stdout, b"3\n");
+    }
+    complete(root);
+}
+
+#[test]
 #[ignore = "explicit public CLI thin builds with text and wide numeric boundary checks"]
 fn public_thin_host_lowers_slices_fsm_payloads_and_wide_sums() {
     use std::process::Command;

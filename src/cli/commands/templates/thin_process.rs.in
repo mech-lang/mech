@@ -39,10 +39,10 @@ pub(super) fn text_line(text: &str) -> Result<(), String> {
 
 pub(super) use platform::{read_bytes, read_input};
 
-#[cfg(mech_thin_inline_ranked_input)]
-pub(super) use platform::capture_bytes;
+#[cfg(mech_thin_inline_input)]
+pub(super) use platform::{capture_bytes, decode_input};
 
-#[cfg(mech_thin_inline_ranked_input)]
+#[cfg(mech_thin_inline_input)]
 pub(super) enum CapturedBytes {
     Inline(usize),
     Owned(alloc::vec::Vec<u8>),
@@ -69,6 +69,52 @@ mod platform {
         layout.align() <= MALLOC_ALIGN && layout.align() <= layout.size()
     }
 
+    // The generated host owns one invocation. Its small allocations can
+    // share a short monotonic arena before falling back to the system.
+    const SMALL_ARENA_SIZE: usize = 64 * 1024;
+    const SMALL_ARENA_ALIGN: usize = 64;
+
+    #[repr(align(64))]
+    struct SmallArena(core::cell::UnsafeCell<[u8; SMALL_ARENA_SIZE]>);
+
+    // Atomic allocation offsets keep independently issued slices disjoint.
+    unsafe impl Sync for SmallArena {}
+
+    static SMALL_ARENA: SmallArena = SmallArena(core::cell::UnsafeCell::new([0; SMALL_ARENA_SIZE]));
+    static SMALL_ARENA_END: core::sync::atomic::AtomicUsize =
+        core::sync::atomic::AtomicUsize::new(0);
+
+    fn reserve_small(layout: Layout) -> Option<*mut u8> {
+        use core::sync::atomic::Ordering::Relaxed;
+        if layout.align() > SMALL_ARENA_ALIGN || layout.size() > SMALL_ARENA_SIZE {
+            return None;
+        }
+        let mask = layout.align() - 1;
+        let align = |position| (position + mask) & !mask;
+        let offset = SMALL_ARENA_END.fetch_update(Relaxed, Relaxed, |position| {
+            let end = align(position) + layout.size().max(1);
+            (end <= SMALL_ARENA_SIZE).then_some(end)
+        }).ok()?;
+        // The arena has the required alignment, and the successful atomic
+        // update reserved the entire region exclusively for this allocation.
+        Some(unsafe { SMALL_ARENA.0.get().cast::<u8>().add(align(offset)) })
+    }
+
+    fn small_offset(address: *const u8) -> Option<usize> {
+        let offset = address.addr().checked_sub(SMALL_ARENA.0.get().cast::<u8>().addr())?;
+        (offset < SMALL_ARENA_SIZE).then_some(offset)
+    }
+
+    fn extend_small(offset: usize, old_size: usize, size: usize) -> bool {
+        use core::sync::atomic::Ordering::Relaxed;
+        if size <= old_size {
+            return true;
+        }
+        let Some(end) = offset.checked_add(size).filter(|&end| end <= SMALL_ARENA_SIZE)
+        else { return false };
+        SMALL_ARENA_END.compare_exchange(offset + old_size, end, Relaxed, Relaxed).is_ok()
+    }
+
     struct SystemAllocator;
 
     #[global_allocator]
@@ -76,6 +122,9 @@ mod platform {
 
     unsafe impl GlobalAlloc for SystemAllocator {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            if let Some(address) = reserve_small(layout) {
+                return address;
+            }
             if malloc_layout(layout) {
                 return unsafe { allocator_api::malloc(layout.size()) }.cast();
             }
@@ -92,6 +141,10 @@ mod platform {
         }
 
         unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            if let Some(address) = reserve_small(layout) {
+                // The zero-initialized arena never reuses allocations.
+                return address;
+            }
             if malloc_layout(layout) {
                 return unsafe { allocator_api::calloc(1, layout.size()) }.cast();
             }
@@ -103,11 +156,17 @@ mod platform {
         }
 
         unsafe fn dealloc(&self, address: *mut u8, _: Layout) {
-            unsafe { allocator_api::free(address.cast()) };
+            if small_offset(address).is_none() {
+                unsafe { allocator_api::free(address.cast()) };
+            }
         }
 
         unsafe fn realloc(&self, address: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            if malloc_layout(layout) && layout.align() <= new_size {
+            let offset = small_offset(address);
+            if offset.is_some_and(|offset| extend_small(offset, layout.size(), new_size)) {
+                return address;
+            }
+            if offset.is_none() && malloc_layout(layout) && layout.align() <= new_size {
                 return unsafe { allocator_api::realloc(address.cast(), new_size) }.cast();
             }
             let Ok(new_layout) = Layout::from_size_align(new_size, layout.align()) else {
@@ -186,7 +245,7 @@ mod platform {
         let mut input = Vec::new();
         // Start with capacity for a modest stream and still grow through EOF.
         #[cfg(target_arch = "aarch64")]
-        let initial_capacity = 16 * 1024;
+        let initial_capacity = 8 * 1024;
         #[cfg(not(target_arch = "aarch64"))]
         let initial_capacity = {
             let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
@@ -213,7 +272,7 @@ mod platform {
         read_prefixed(&[])
     }
 
-    #[cfg(mech_thin_inline_ranked_input)]
+    #[cfg(mech_thin_inline_input)]
     pub(crate) fn capture_bytes(
         buffer: &mut [MaybeUninit<u8>],
     ) -> Result<super::CapturedBytes, String> {
@@ -231,7 +290,10 @@ mod platform {
     }
 
     pub(crate) fn read_input() -> Result<InputText, String> {
-        let input = read_bytes()?;
+        decode_input(read_bytes()?)
+    }
+
+    pub(crate) fn decode_input(input: Vec<u8>) -> Result<InputText, String> {
         let ascii = input.is_ascii();
         let text = if ascii {
             // Every byte in ASCII is a complete UTF-8 code unit.
@@ -263,9 +325,9 @@ mod platform {
         Ok(())
     }
 
-    #[cfg(any(mech_thin_inline_ranked_input, all(target_arch = "aarch64", mech_thin_byte_entry)))]
+    #[cfg(any(mech_thin_inline_input, all(target_arch = "aarch64", mech_thin_byte_entry)))]
     use deferred as allocator_api;
-    #[cfg(not(any(mech_thin_inline_ranked_input, all(target_arch = "aarch64", mech_thin_byte_entry))))]
+    #[cfg(not(any(mech_thin_inline_input, all(target_arch = "aarch64", mech_thin_byte_entry))))]
     use libc as allocator_api;
 
     #[cfg(target_arch = "aarch64")]

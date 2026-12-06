@@ -21,12 +21,16 @@ fn main() {
     if @BYTE_FALLBACK@ {
         println!("cargo:rustc-cfg=mech_thin_byte_fallback");
     }
+    println!("cargo:rustc-check-cfg=cfg(mech_thin_inline_input)");
     println!("cargo:rustc-check-cfg=cfg(mech_thin_inline_ranked_input)");
     println!("cargo:rustc-check-cfg=cfg(mech_thin_macos_release)");
     if cfg!(target_os = "macos") && env::var("PROFILE").is_ok_and(|profile| profile == "release") {
         println!("cargo:rustc-cfg=mech_thin_macos_release");
         println!("cargo:rustc-link-arg=-Wl,-dead_strip_dylibs");
         if cfg!(target_arch = "aarch64") {
+            if @INLINE_INPUT@ {
+                println!("cargo:rustc-cfg=mech_thin_inline_input");
+            }
             if @INLINE_RANKED_INPUT@ {
                 println!("cargo:rustc-cfg=mech_thin_inline_ranked_input");
             }

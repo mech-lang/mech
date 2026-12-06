@@ -17,10 +17,10 @@ mod text_radix;
 use alloc::{borrow::ToOwned, collections::TryReserveError, string::String, vec::Vec};
 use core::{cmp::Ordering, ffi::c_void, ptr, slice};
 
-#[cfg(mech_thin_inline_ranked_input)]
+#[cfg(any(mech_thin_inline_input, mech_thin_inline_ranked_input))]
 use core::mem::MaybeUninit;
 
-#[cfg(mech_thin_inline_ranked_input)]
+#[cfg(mech_thin_inline_input)]
 const INLINE_STDIN_BYTES: usize = 16 * 1024;
 
 #[cfg(not(mech_thin_byte_entry))]
@@ -44,7 +44,7 @@ const BYTE_MISSING_MAP_KEY: u64 = 6;
 enum Value {
     Text(String),
     InputBytes(Vec<u8>),
-    #[cfg(mech_thin_inline_ranked_input)]
+    #[cfg(mech_thin_inline_input)]
     InputPrefix(usize),
     LiteralText(&'static str),
     Words(Vec<u64>),
@@ -133,7 +133,7 @@ impl<T, const N: usize> Slots<T, N> {
 struct Context {
     values: Slots<Value, INLINE_VALUES>,
     input: Option<Handle>,
-    #[cfg(mech_thin_inline_ranked_input)]
+    #[cfg(mech_thin_inline_input)]
     input_prefix: *mut [MaybeUninit<u8>; INLINE_STDIN_BYTES],
     #[cfg(mech_thin_inline_ranked_input)]
     ranks: *mut MaybeUninit<RankedWords>,
@@ -159,6 +159,11 @@ impl Context {
     fn text(&self, handle: Handle) -> Option<&str> {
         match self.get(handle)? {
             Value::Text(text) => Some(text),
+            #[cfg(mech_thin_inline_input)]
+            Value::InputPrefix(length) if self.input == Some(handle) && self.input_ascii.is_some() => {
+                // Text capture validated the initialized prefix before publishing its handle.
+                Some(unsafe { core::str::from_utf8_unchecked(self.borrowed_input(*length)) })
+            }
             Value::LiteralText(text) => Some(text),
             _ => None,
         }
@@ -167,13 +172,13 @@ impl Context {
     fn bytes(&self, handle: Handle) -> Option<&[u8]> {
         match self.get(handle)? {
             Value::InputBytes(bytes) => Some(bytes),
-            #[cfg(mech_thin_inline_ranked_input)]
+            #[cfg(mech_thin_inline_input)]
             Value::InputPrefix(length) => Some(self.borrowed_input(*length)),
             _ => self.text(handle).map(str::as_bytes),
         }
     }
 
-    #[cfg(mech_thin_inline_ranked_input)]
+    #[cfg(mech_thin_inline_input)]
     fn borrowed_input(&self, length: usize) -> &[u8] {
         // A successful capture publishes the initialized prefix length.
         // The caller-owned buffer stays live and immutable through execution.
@@ -183,7 +188,7 @@ impl Context {
     fn decoded_input(&self, handle: Handle) -> Result<&str, &'static str> {
         let bytes = match self.get(handle) {
             Some(Value::InputBytes(bytes)) => bytes,
-            #[cfg(mech_thin_inline_ranked_input)]
+            #[cfg(mech_thin_inline_input)]
             Some(Value::InputPrefix(length)) => self.borrowed_input(*length),
             _ => return self.text(handle).ok_or("missing source text"),
         };
@@ -235,17 +240,42 @@ extern "C" fn mech_thin_stdin_text(ctx: &mut Context) -> Handle {
     if let Some(input) = ctx.input {
         return input;
     }
-    let text = match process::read_input() {
-        Ok(text) => text,
+    #[cfg(mech_thin_inline_input)]
+    let captured = capture_input_text(ctx);
+    #[cfg(not(mech_thin_inline_input))]
+    let captured = process::read_input().map(|input| (Value::Text(input.text), input.ascii));
+    let (text, ascii) = match captured {
+        Ok(captured) => captured,
         Err(error) => {
             ctx.error = Some(error);
             return FAILED;
         }
     };
-    let input = ctx.insert(Value::Text(text.text));
-    ctx.input_ascii = text.ascii;
+    let input = ctx.insert(text);
+    ctx.input_ascii = ascii;
     ctx.input = Some(input);
     input
+}
+
+#[cfg(mech_thin_inline_input)]
+fn capture_input_text(ctx: &mut Context) -> Result<(Value, Option<bool>), String> {
+    let received = process::capture_bytes(unsafe { &mut *ctx.input_prefix })?;
+    let (value, ascii) = match received {
+        process::CapturedBytes::Inline(length) => {
+            // Capture returned the initialized length, and this input buffer is immutable from here on.
+            let bytes = ctx.borrowed_input(length);
+            let ascii = bytes.is_ascii();
+            if !ascii {
+                core::str::from_utf8(bytes).map_err(|_| STDIN_UTF8_ERROR)?;
+            }
+            (Value::InputPrefix(length), ascii)
+        }
+        process::CapturedBytes::Owned(bytes) => {
+            let text = process::decode_input(bytes)?;
+            return Ok((Value::Text(text.text), text.ascii));
+        }
+    };
+    Ok((value, Some(ascii)))
 }
 
 #[unsafe(no_mangle)]
@@ -253,14 +283,14 @@ extern "C" fn mech_thin_stdin_bytes(ctx: &mut Context) -> Handle {
     if let Some(input) = ctx.input {
         return input;
     }
-    #[cfg(mech_thin_inline_ranked_input)]
+    #[cfg(mech_thin_inline_input)]
     // This is the first observation. No slice into the caller's prefix
     // can exist until the handle is published below.
     let captured = process::capture_bytes(unsafe { &mut *ctx.input_prefix }).map(|value| match value {
         process::CapturedBytes::Inline(length) => Value::InputPrefix(length),
         process::CapturedBytes::Owned(bytes) => Value::InputBytes(bytes),
     });
-    #[cfg(not(mech_thin_inline_ranked_input))]
+    #[cfg(not(mech_thin_inline_input))]
     let captured = process::read_bytes().map(Value::InputBytes);
     match captured {
         Ok(value) => {
@@ -1253,7 +1283,7 @@ fn execute() -> Result<(), String> {
 fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
     // These buffers outlive the entry, and are disjoint from the Context
     // borrowed by host helpers. Native pointers can survive later calls.
-    #[cfg(mech_thin_inline_ranked_input)]
+    #[cfg(mech_thin_inline_input)]
     let mut input_prefix = [MaybeUninit::uninit(); INLINE_STDIN_BYTES];
     #[cfg(mech_thin_inline_ranked_input)]
     let mut ranks = [const { MaybeUninit::<RankedWords>::uninit() }; INLINE_VALUES];
@@ -1261,7 +1291,7 @@ fn execute_context(input: Option<Vec<u8>>) -> Result<(), String> {
     let mut ctx = Context {
         values: Slots::with_capacity(VALUE_SLOTS).map_err(|_| "thin value slots are too large")?,
         input: None,
-        #[cfg(mech_thin_inline_ranked_input)]
+        #[cfg(mech_thin_inline_input)]
         input_prefix: &raw mut input_prefix,
         #[cfg(mech_thin_inline_ranked_input)]
         ranks: ranks.as_mut_ptr(),

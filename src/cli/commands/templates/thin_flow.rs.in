@@ -642,7 +642,7 @@ extern "C" fn mech_thin_flow_deduplicate_words(ctx: &mut Context, buffer: Handle
     else {
         return failed(ctx, "invalid thin set buffer");
     };
-    if !deduplicate_dense_words(words) {
+    if !words.windows(2).all(|pair| pair[0] < pair[1]) && !deduplicate_dense_words(words) {
         words.sort_unstable();
         words.dedup();
     }
@@ -742,23 +742,91 @@ fn replace_words(
 extern "C" fn mech_thin_flow_index_pairs(
     ctx: &mut Context, target: Handle, source: Handle, mode: u64,
 ) -> u64 {
+    match mode {
+        0 => index_pair_words::<0>(ctx, target, source),
+        1 => index_pair_words::<1>(ctx, target, source),
+        2 => index_pair_words::<2>(ctx, target, source),
+        3 => index_pair_words::<3>(ctx, target, source),
+        _ => failed(ctx, "invalid thin pair projection"),
+    }
+}
+
+fn index_pair_words<const MODE: u8>(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
     write_words(ctx, target, source, |_, words, index| {
         let (rows, rest) = words.as_chunks::<2>();
-        if !rest.is_empty() || mode > 2 {
+        if !rest.is_empty() {
             return Err("invalid thin pair projection");
         }
-        match mode {
-            0 => build_pair_index::<0>(rows, index),
-            1 => build_pair_index::<1>(rows, index),
-            _ => build_pair_index::<2>(rows, index),
-        }
+        build_pair_index::<MODE>(rows, index)
     })
+}
+
+const THIN_SMALL_PAIR_FLAG: u64 = 1 << 63;
+const THIN_SMALL_PAIR_VALUES: usize = 4;
+const THIN_SMALL_PAIR_WIDTH: usize = THIN_SMALL_PAIR_VALUES + 1;
+
+fn index_small_pairs(
+    index: &mut Vec<u64>, rows: &[[u64; 2]], first: u64, keys: usize,
+) -> bool {
+    let Some(size) = keys.checked_mul(THIN_SMALL_PAIR_WIDTH).and_then(|size| size.checked_add(2))
+    else { return false };
+    if index.try_reserve_exact(size).is_err() {
+        return false;
+    }
+    index.resize(size, 0);
+    let (groups, _) = index[2..].as_chunks_mut::<THIN_SMALL_PAIR_WIDTH>();
+    let fit = rows.iter().all(|&[a, b]| {
+        insert_small_undirected_pair(groups, (a - first) as usize, (b - first) as usize, a, b)
+    });
+    if fit {
+        index[0] = first;
+        index[1] = keys as u64 | THIN_SMALL_PAIR_FLAG;
+    } else {
+        index.clear();
+    }
+    fit
+}
+
+#[inline]
+fn insert_small_pair(group: &mut [u64; THIN_SMALL_PAIR_WIDTH], value: u64) -> bool {
+    let [count, members @ ..] = group;
+    let used = *count as usize;
+    if members[..used].contains(&value) {
+        return true;
+    }
+    let Some(next) = members.get_mut(used) else { return false };
+    *next = value;
+    *count += 1;
+    true
+}
+
+#[inline]
+fn insert_small_undirected_pair(
+    groups: &mut [[u64; THIN_SMALL_PAIR_WIDTH]], first: usize, second: usize, a: u64, b: u64,
+) -> bool {
+    let [count, values @ ..] = &mut groups[first];
+    let used = *count as usize;
+    if values[..used].contains(&b) {
+        return true;
+    }
+    // Completed entries are symmetric. One successful duplicate check
+    // covers both directions, and failed partial builds are discarded.
+    let Some(value) = values.get_mut(used) else { return false };
+    *value = b;
+    *count += 1;
+    if first != second {
+        let [count, values @ ..] = &mut groups[second];
+        let Some(value) = values.get_mut(*count as usize) else { return false };
+        *value = a;
+        *count += 1;
+    }
+    true
 }
 
 fn build_pair_index<const MODE: u8>(
     rows: &[[u64; 2]], index: &mut Vec<u64>,
 ) -> Result<(), &'static str> {
-    let count = rows.len().checked_mul(1 + usize::from(MODE == 2))
+    let count = rows.len().checked_mul(1 + usize::from(MODE >= 2))
         .ok_or("thin pair index is too large")?;
     let mut first = u64::MAX;
     let mut last = 0;
@@ -766,7 +834,7 @@ fn build_pair_index<const MODE: u8>(
         let [key, value] = pair_direction::<MODE>(pair);
         first = first.min(key);
         last = last.max(key);
-        if MODE == 2 {
+        if MODE >= 2 {
             first = first.min(value);
             last = last.max(value);
         }
@@ -775,11 +843,20 @@ fn build_pair_index<const MODE: u8>(
         .and_then(|difference| usize::try_from(difference).ok())
         .filter(|&difference| difference < count.saturating_mul(2));
     if let Some(difference) = range {
-        index_dense_pairs::<MODE>(index, rows, count, first, difference + 1)
+        let keys = difference + 1;
+        if MODE == 3 && count <= keys.saturating_mul(THIN_SMALL_PAIR_VALUES)
+            && index_small_pairs(index, rows, first, keys)
+        {
+            return Ok(());
+        }
+        index_dense_pairs::<MODE>(index, rows, count, first, keys)
     } else {
+        if MODE == 3 && index_small_sparse_pairs(index, rows, count)? {
+            return Ok(());
+        }
         let pairs = rows.iter().flat_map(|&pair| {
             let [a, b] = pair_direction::<MODE>(pair);
-            [Some([a, b]), (MODE == 2).then_some([b, a])].into_iter().flatten()
+            [Some([a, b]), (MODE >= 2).then_some([b, a])].into_iter().flatten()
         });
         index_sparse_pairs(index, pairs, count)
     }
@@ -807,7 +884,7 @@ fn index_dense_pairs<const MODE: u8>(
     for &pair in rows {
         let [a, b] = pair_direction::<MODE>(pair);
         offsets[(a - first) as usize] += 1;
-        if MODE == 2 {
+        if MODE >= 2 {
             offsets[(b - first) as usize] += 1;
         }
     }
@@ -820,7 +897,7 @@ fn index_dense_pairs<const MODE: u8>(
     for &pair in rows.iter().rev() {
         let [a, b] = pair_direction::<MODE>(pair);
         scatter_pair(offsets, values, (a - first) as usize, b);
-        if MODE == 2 {
+        if MODE >= 2 {
             scatter_pair(offsets, values, (b - first) as usize, a);
         }
     }
@@ -876,31 +953,142 @@ fn sort_small_group(values: &mut [u64]) {
     }
 }
 
+const THIN_SMALL_SPARSE_WIDTH: usize = THIN_SMALL_PAIR_WIDTH + 1;
+
+fn index_small_sparse_pairs(
+    index: &mut Vec<u64>, rows: &[[u64; 2]], count: usize,
+) -> Result<bool, &'static str> {
+    let mut capacity = (count / 4).max(8).checked_next_power_of_two()
+        .ok_or("thin pair index is too large")?;
+    if !reserve_sparse_groups(index, capacity) {
+        return Ok(false);
+    }
+    let mut occupied = 0;
+    for [a, b] in rows.iter().copied().flat_map(|[a, b]| [[a, b], [b, a]]) {
+        if !insert_sparse_neighbor(index, &mut capacity, &mut occupied, a, b) {
+            index.clear();
+            return Ok(false);
+        }
+    }
+    index[0] = 1;
+    index[2] = capacity as u64;
+    Ok(true)
+}
+
+fn reserve_sparse_groups(index: &mut Vec<u64>, capacity: usize) -> bool {
+    let Some(size) = capacity.checked_mul(THIN_SMALL_SPARSE_WIDTH).and_then(|size| size.checked_add(3))
+    else { return false };
+    if index.try_reserve_exact(size).is_err() {
+        return false;
+    }
+    index.resize(size, 0);
+    true
+}
+
+#[inline]
+fn small_sparse_slot(index: &[u64], capacity: usize, key: u64) -> usize {
+    let hash = key.wrapping_mul(0x9e3779b97f4a7c15);
+    let mask = capacity - 1;
+    let mut slot = (hash ^ (hash >> 32)) as usize & mask;
+    loop {
+        let start = 3 + slot * THIN_SMALL_SPARSE_WIDTH;
+        if index[start + 1] == 0 || index[start] == key {
+            return start;
+        }
+        slot = (slot + 1) & mask;
+    }
+}
+
 fn index_sparse_pairs(
     index: &mut Vec<u64>,
-    pairs: impl Iterator<Item = [u64; 2]>,
+    pairs: impl DoubleEndedIterator<Item = [u64; 2]> + Clone,
     count: usize,
 ) -> Result<(), &'static str> {
-    let mut ordered = Vec::new();
-    ordered.try_reserve_exact(count).map_err(|_| "thin pair index is too large")?;
-    ordered.extend(pairs);
-    ordered.sort_unstable();
-    ordered.dedup();
-    let key_count = ordered.chunk_by(|a, b| a[0] == b[0]).count();
-    let values_start = key_count.checked_mul(2)
-        .and_then(|count| count.checked_add(4))
+    let capacity = (count / 2).max(8).checked_next_power_of_two()
         .ok_or("thin pair index is too large")?;
-    let end = values_start.checked_add(ordered.len()).ok_or("thin pair index is too large")?;
-    index.try_reserve_exact(end).map_err(|_| "thin pair index is too large")?;
-    index.resize(values_start, 0);
-    index[2] = key_count as u64;
-    for (slot, group) in ordered.chunk_by(|a, b| a[0] == b[0]).enumerate() {
-        index[3 + slot] = group[0][0];
-        index[3 + key_count + slot] = (index.len() - values_start) as u64;
-        index.extend(group.iter().map(|pair| pair[1]));
+    let mut buckets = pair_buckets(capacity)?;
+    let mut keys = 0;
+    for [key, _] in pairs.clone() {
+        let mut slot = pair_bucket(&buckets, key);
+        if buckets[slot][2] == 0 {
+            if keys >= buckets.len() / 2 {
+                let cap = buckets.len().checked_mul(2).ok_or("thin pair index is too large")?;
+                let mut larger = pair_buckets(cap)?;
+                for entry in buckets.into_iter().filter(|entry| entry[2] != 0) {
+                    let slot = pair_bucket(&larger, entry[0]);
+                    larger[slot] = entry;
+                }
+                buckets = larger;
+                slot = pair_bucket(&buckets, key);
+            }
+            keys += 1;
+            buckets[slot][0] = key;
+        }
+        buckets[slot][2] += 1;
     }
-    index[values_start - 1] = (index.len() - values_start) as u64;
+
+    let words = buckets.len().checked_mul(3).ok_or("thin pair index is too large")?;
+    let values_start = words.checked_add(3).ok_or("thin pair index is too large")?;
+    let end = values_start.checked_add(count).ok_or("thin pair index is too large")?;
+    index.try_reserve_exact(end).map_err(|_| "thin pair index is too large")?;
+    index.resize(end, 0);
+    index[2] = buckets.len() as u64;
+    let mut end = 0;
+    for [_, start, stop] in &mut buckets {
+        if *stop != 0 {
+            end += *stop;
+            *start = end;
+            *stop = end;
+        }
+    }
+
+    let (encoded, values) = index[3..].split_at_mut(words);
+    for [key, value] in pairs.rev() {
+        let slot = pair_bucket(&buckets, key);
+        let start = &mut buckets[slot][1];
+        *start -= 1;
+        values[*start as usize] = value;
+    }
+    let mut written = 0;
+    for (slot, &[key, start, stop]) in buckets.iter().enumerate() {
+        if stop == 0 {
+            continue;
+        }
+        let (start, stop) = (start as usize, stop as usize);
+        encoded[slot * 3] = key;
+        encoded[slot * 3 + 1] = written as u64;
+        sort_small_group(&mut values[start..stop]);
+        let mut previous = None;
+        for read in start..stop {
+            let value = values[read];
+            if previous != Some(value) {
+                previous = Some(value);
+                values[written] = value;
+                written += 1;
+            }
+        }
+        encoded[slot * 3 + 2] = written as u64;
+    }
+    index.truncate(values_start + written);
     Ok(())
+}
+
+fn pair_buckets(capacity: usize) -> Result<Vec<[u64; 3]>, &'static str> {
+    let mut buckets = Vec::new();
+    buckets.try_reserve_exact(capacity).map_err(|_| "thin pair index is too large")?;
+    buckets.resize(capacity, [0; 3]);
+    Ok(buckets)
+}
+
+#[inline]
+fn pair_bucket(buckets: &[[u64; 3]], key: u64) -> usize {
+    let hash = key.wrapping_mul(0x9e3779b97f4a7c15);
+    let mask = buckets.len() - 1;
+    let mut slot = (hash ^ (hash >> 32)) as usize & mask;
+    while buckets[slot][2] != 0 && buckets[slot][0] != key {
+        slot = (slot + 1) & mask;
+    }
+    slot
 }
 
 #[unsafe(no_mangle)]
@@ -976,14 +1164,14 @@ extern "C" fn mech_thin_flow_parse_flat_pairs(
         let word_separator = ((delimiters >> 8) & 255) as u8;
         let include_targets = delimiters >> 16 != 0;
         let text = span(ctx, owner, start, length).ok_or("invalid thin word source")?;
-        let ascii = text.is_ascii();
+        let ascii = ctx.text_with_ascii(owner).is_some_and(|(_, ascii)| ascii);
         let mut pairs = Vec::new();
         let mut keys = Vec::new();
         let _ = pairs.try_reserve(text.len() / 2);
         let _ = keys.try_reserve(text.len() / 4);
         for line in text.lines() {
-            let Some((left, right)) = line.split_once(line_separator) else { continue };
-            let key = decimal_word(left).ok_or("thin native entry failed")?;
+            let Some((key, right)) = parse_decimal_prefix(line, line_separator, ascii)?
+            else { continue };
             keys.try_reserve(1).map_err(|_| "thin label set is too large")?;
             keys.push(key);
             let mut append = |value| {
@@ -1021,6 +1209,329 @@ extern "C" fn mech_thin_flow_parse_flat_pairs(
     }
 }
 
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_parse_indexed_pairs(
+    ctx: &mut Context, index: Handle, links: Handle, labels: Handle, owner: Handle,
+    start: u64, length: u64, delimiters: u64,
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else {
+        return failed(ctx, "invalid thin word source");
+    };
+    let ascii = ctx.text_with_ascii(owner).is_some_and(|(_, ascii)| ascii);
+    let parsed = if ascii && delimiters >> 16 != 0 {
+        compact_pair_index(text.as_bytes(), delimiters as u8, (delimiters >> 8) as u8)
+    } else {
+        None
+    };
+    match parsed {
+        Some((words, keys)) => {
+            let Some((Value::Words(index), Value::Words(labels))) = Context::index(index)
+                .zip(Context::index(labels))
+                .and_then(|(index, labels)| ctx.values.two_mut(index, labels))
+            else { return failed(ctx, "invalid thin index or label output") };
+            *index = words;
+            *labels = keys;
+            0
+        }
+        None => {
+            let status = mech_thin_flow_parse_flat_pairs(ctx, links, labels, owner, start, length, delimiters);
+            if status != 0 {
+                status
+            } else {
+                index_pair_words::<3>(ctx, index, links)
+            }
+        }
+    }
+}
+
+// Delimited ASCII rows can be read directly from the input cursor. Unusual
+// rows are handled before any index or set is published.
+fn compact_pair_index(
+    text: &[u8], line_separator: u8, word_separator: u8,
+) -> Option<(Vec<u64>, Vec<u64>)> {
+    let is_delimiter = |value: u8| value.is_ascii_punctuation();
+    if !is_delimiter(line_separator) || !is_delimiter(word_separator) || line_separator == word_separator {
+        return None;
+    }
+    let mut first_row = text;
+    let first = compact_decimal::<true>(&mut first_row)?;
+    let dense_slots = pair_slot_estimate(text.len());
+    let mut labels = Vec::new();
+    if first < dense_slots as u64 {
+        let size = dense_slots.checked_mul(THIN_SMALL_PAIR_WIDTH)?.checked_add(2)?;
+        let mut index = zero_pair_buffer(size)?;
+        let (groups, _) = index[2..].as_chunks_mut::<THIN_SMALL_PAIR_WIDTH>();
+        let mut extent = 0;
+        scan_compact_pairs::<false>(text, line_separator, word_separator, |source, target| {
+            if let Some(target) = target {
+                let a = usize::try_from(source).ok()?;
+                let b = usize::try_from(target).ok()?;
+                let last = a.max(b);
+                if last >= groups.len() || !insert_small_undirected_pair(groups, a, b, source, target) {
+                    return None;
+                }
+                extent = extent.max(last + 1);
+            } else {
+                labels.try_reserve(1).ok()?;
+                labels.push(source);
+            }
+            Some(())
+        })?;
+        index[1] = extent as u64 | THIN_SMALL_PAIR_FLAG;
+        index.truncate(2 + extent * THIN_SMALL_PAIR_WIDTH);
+        collect_dense_labels(&index, extent, &mut labels)?;
+        return Some((index, labels));
+    }
+    let mut slots = (text.len() / 64).max(16).checked_next_power_of_two()?;
+    let mut index = zero_pair_buffer(slots.checked_mul(THIN_SMALL_SPARSE_WIDTH)?.checked_add(3)?)?;
+    let mut keys = 0;
+    let mut last_source = None;
+    scan_compact_pairs::<true>(text, line_separator, word_separator, |source, target| {
+        if let Some(target) = target {
+            let start = match last_source {
+                Some((label, start)) if label == source => start,
+                _ => small_sparse_slot(&index, slots, source),
+            };
+            let count = index[start + 1] as usize;
+            if index[start + 2..start + 2 + count].contains(&target) {
+                last_source = Some((source, start));
+                return Some(());
+            }
+            let start = insert_sparse_slot(&mut index, &mut slots, &mut keys, start, source, target)?;
+            // Successful insertions are symmetric, so the reverse half
+            // needs no second duplicate test. Growth can move the source.
+            if source != target {
+                let current_slots = slots;
+                let reverse = small_sparse_slot(&index, slots, target);
+                insert_sparse_slot(&mut index, &mut slots, &mut keys, reverse, target, source)?;
+                last_source = (slots == current_slots).then_some((source, start));
+            } else {
+                last_source = Some((source, start));
+            }
+        } else {
+            labels.try_reserve(1).ok()?;
+            labels.push(source);
+        }
+        Some(())
+    })?;
+    index[0] = 1;
+    index[2] = slots as u64;
+    collect_sparse_labels(&index, keys, &mut labels)?;
+    Some((index, labels))
+}
+
+#[inline]
+fn scan_compact_pairs<const WIDE: bool>(
+    mut input: &[u8], line_separator: u8, word_separator: u8,
+    mut append: impl FnMut(u64, Option<u64>) -> Option<()>,
+) -> Option<()> {
+    while !input.is_empty() {
+        let source = compact_decimal::<WIDE>(&mut input)?;
+        input = input.strip_prefix(&[line_separator])?;
+        if let Some(tail) = compact_line_end(input) {
+            append(source, None)?;
+            input = tail;
+            continue;
+        }
+        loop {
+            let target = compact_decimal::<WIDE>(&mut input)?;
+            append(source, Some(target))?;
+            if let Some(tail) = input.strip_prefix(&[word_separator]) {
+                input = tail;
+                continue;
+            }
+            input = compact_line_end(input)?;
+            break;
+        }
+    }
+    Some(())
+}
+
+#[inline]
+fn compact_line_end(input: &[u8]) -> Option<&[u8]> {
+    match input {
+        [] => Some(input),
+        [b'\n', tail @ ..] | [b'\r', b'\n', tail @ ..] => Some(tail),
+        _ => None,
+    }
+}
+
+
+#[inline]
+fn ascii_eight_digits(bytes: [u8; 8]) -> Option<u64> {
+    let word = u64::from_le_bytes(bytes);
+    let low_digits = word & 0x0f0f0f0f0f0f0f0f;
+    // Every high nibble is 3. Adding 6 to the low nibbles carries
+    // into its high nibble exactly for values greater than 9.
+    if (word & 0xf0f0f0f0f0f0f0f0) != 0x3030303030303030
+        || (low_digits + 0x0606060606060606) & 0x1010101010101010 != 0
+    {
+        return None;
+    }
+    let pairs = (low_digits.wrapping_mul(2561) >> 8) & 0x00ff00ff00ff00ff;
+    let quads = (pairs.wrapping_mul(6_553_601) >> 16) & 0x0000ffff0000ffff;
+    Some((quads & 0xffff) * 10_000 + (quads >> 32))
+}
+
+#[inline]
+fn ascii_sixteen_digits(bytes: &[u8]) -> Option<u64> {
+    let (head, tail) = bytes.split_first_chunk::<8>()?;
+    let tail = tail.first_chunk::<8>()?;
+    Some(ascii_eight_digits(*head)? * 100_000_000 + ascii_eight_digits(*tail)?)
+}
+
+#[inline]
+fn compact_decimal<const WIDE: bool>(input: &mut &[u8]) -> Option<u64> {
+    let mut value;
+    let mut rest;
+    if WIDE && let Some(prefix) = ascii_sixteen_digits(input) {
+        value = prefix;
+        rest = &input[16..];
+    } else {
+        let (&first, tail) = input.split_first()?;
+        let first = first.wrapping_sub(b'0');
+        if first > 9 {
+        return None;
+    }
+        value = u64::from(first);
+        rest = tail;
+    }
+    while let Some((&byte, tail)) = rest.split_first() {
+        let digit = byte.wrapping_sub(b'0');
+        if digit > 9 {
+            break;
+        }
+        // A narrow value is checked at 32 bits, so the following multiply
+        // and add cannot overflow even on arbitrarily long runs of zeros.
+        value = if WIDE && value >= u64::MAX / 10 {
+            value.checked_mul(10)?.checked_add(u64::from(digit))?
+        } else {
+            value * 10 + u64::from(digit)
+        };
+        if !WIDE && value > u32::MAX as u64 {
+            return None;
+        }
+        rest = tail;
+    }
+    *input = rest;
+    Some(value)
+}
+
+fn pair_slot_estimate(bytes: usize) -> usize {
+    // Larger inputs tend to carry wider labels. The estimate only chooses
+    // storage, and every label is checked before it indexes this allocation.
+    let bytes_per_group = if bytes >= 1024 * 1024 { 16 } else { 8 };
+    (bytes / bytes_per_group).max(16)
+}
+
+fn zero_pair_buffer(size: usize) -> Option<Vec<u64>> {
+    let layout = Layout::array::<u64>(size).ok()?;
+    if size == 0 {
+        return Some(Vec::new());
+    }
+    // This allocation matches Vec<u64>'s layout and contains size zero words.
+    let data = unsafe { alloc_zeroed(layout) }.cast::<u64>();
+    if data.is_null() {
+        return None;
+    }
+    Some(unsafe { Vec::from_raw_parts(data, size, size) })
+}
+
+fn collect_dense_labels(index: &[u64], extent: usize, labels: &mut Vec<u64>) -> Option<()> {
+    labels.try_reserve(extent).ok()?;
+    let (groups, _) = index[2..].as_chunks::<THIN_SMALL_PAIR_WIDTH>();
+    for (label, group) in groups.iter().enumerate() {
+        if group[0] != 0 {
+            labels.push(label as u64);
+        }
+    }
+    Some(())
+}
+
+fn collect_sparse_labels(index: &[u64], keys: usize, labels: &mut Vec<u64>) -> Option<()> {
+    labels.try_reserve(keys).ok()?;
+    let (groups, _) = index[3..].as_chunks::<THIN_SMALL_SPARSE_WIDTH>();
+    for group in groups {
+        if group[1] != 0 {
+            labels.push(group[0]);
+        }
+    }
+    Some(())
+}
+
+#[inline]
+fn insert_sparse_neighbor(
+    index: &mut Vec<u64>, slots: &mut usize, keys: &mut usize, source: u64, target: u64,
+) -> bool {
+    let slot = small_sparse_slot(index, *slots, source);
+    let count = index[slot + 1] as usize;
+    if index[slot + 2..slot + 2 + count].contains(&target) {
+        return true;
+    }
+    insert_sparse_slot(index, slots, keys, slot, source, target).is_some()
+}
+
+#[inline]
+fn insert_sparse_slot(
+    index: &mut Vec<u64>, slots: &mut usize, keys: &mut usize, mut slot: usize,
+    source: u64, target: u64,
+) -> Option<usize> {
+    if index[slot + 1] == 0 {
+        if *keys >= *slots / 2 {
+            let larger = slots.checked_mul(2)?;
+            let old = mem::take(index);
+            if !reserve_sparse_groups(index, larger) {
+                return None;
+            }
+            *slots = larger;
+            let (used, _) = old[3..].as_chunks::<THIN_SMALL_SPARSE_WIDTH>();
+            for group in used.iter().filter(|group| group[1] != 0) {
+                let slot = small_sparse_slot(index, *slots, group[0]);
+                index[slot..slot + THIN_SMALL_SPARSE_WIDTH].copy_from_slice(group);
+            }
+            slot = small_sparse_slot(index, *slots, source);
+        }
+        *keys += 1;
+        index[slot] = source;
+    }
+    let count = index[slot + 1] as usize;
+    if count == THIN_SMALL_PAIR_VALUES {
+        return None;
+    }
+    index[slot + 2 + count] = target;
+    index[slot + 1] += 1;
+    Some(slot)
+}
+
+fn parse_decimal_prefix(
+    line: &str, separator: char, ascii: bool,
+) -> Result<Option<(u64, &str)>, &'static str> {
+    if ascii && !separator.is_ascii_digit() {
+        let separator = separator as u8;
+        let mut value = 0u64;
+        for (index, &byte) in line.as_bytes().iter().enumerate() {
+            if byte == separator && index != 0 {
+                return Ok(Some((value, &line[index + 1..])));
+            }
+            let digit = byte.wrapping_sub(b'0');
+            if digit > 9 {
+                break;
+            }
+            if index < 19 {
+                value = value.wrapping_mul(10).wrapping_add(u64::from(digit));
+            } else {
+                let Some(parsed) = value.checked_mul(10)
+                    .and_then(|value| value.checked_add(u64::from(digit)))
+                else { break };
+                value = parsed;
+            }
+        }
+    }
+    let Some((left, rest)) = line.split_once(separator) else { return Ok(None) };
+    let key = decimal_word(left).ok_or("thin native entry failed")?;
+    Ok(Some((key, rest)))
+}
+
 fn parse_ascii_words(
     text: &[u8], separator: u8, mut append: impl FnMut(u64) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
@@ -1054,14 +1565,35 @@ fn parse_ascii_words(
 
 fn pair_index_slice(index: &[u64], key: u64) -> Option<&[u64]> {
     let [first, count, entries @ ..] = index else { return None };
-    let (slot, offsets, values) = if *count == 0 {
-        let (&keys, body) = entries.split_first()?;
-        let keys = usize::try_from(keys).ok()?;
-        let (labels, body) = body.split_at_checked(keys)?;
-        let Ok(slot) = labels.binary_search(&key) else { return Some(&[]) };
-        let (offsets, values) = body.split_at_checked(keys.checked_add(1)?)?;
-        (slot, offsets, values)
-    } else {
+    if count & THIN_SMALL_PAIR_FLAG != 0 {
+        let slots = count & !THIN_SMALL_PAIR_FLAG;
+        let Some(slot) = key.checked_sub(*first).filter(|&slot| slot < slots)
+        else { return Some(&[]) };
+        let start = usize::try_from(slot).ok()?.checked_mul(THIN_SMALL_PAIR_WIDTH)?;
+        let group = entries.get(start..start.checked_add(THIN_SMALL_PAIR_WIDTH)?)?;
+        return group.get(1..1usize.checked_add(usize::try_from(group[0]).ok()?)?);
+    }
+    if *count == 0 {
+        let (&capacity, body) = entries.split_first()?;
+        let capacity = usize::try_from(capacity).ok()?;
+        if !capacity.is_power_of_two() {
+            return None;
+        }
+        if *first == 1 {
+            let words = capacity.checked_mul(THIN_SMALL_SPARSE_WIDTH)?;
+            if body.len() != words {
+                return None;
+            }
+            let start = small_sparse_slot(index, capacity, key);
+            let count = usize::try_from(index[start + 1]).ok()?;
+            return index.get(start + 2..start + 2 + count);
+        }
+        let (buckets, values) = body.split_at_checked(capacity.checked_mul(3)?)?;
+        let (buckets, _) = buckets.as_chunks::<3>();
+        let [_, start, stop] = buckets[pair_bucket(buckets, key)];
+        return values.get(usize::try_from(start).ok()?..usize::try_from(stop).ok()?);
+    }
+    let (slot, offsets, values) = {
         let Some(slot) = key.checked_sub(*first).filter(|offset| offset < count)
         else { return Some(&[]) };
         let count = usize::try_from(*count).ok()?;
@@ -1083,6 +1615,59 @@ extern "C" fn mech_thin_flow_query_pairs(
         output.extend_from_slice(values);
         Ok(())
     })
+}
+
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_filter_pair_counts(
+    ctx: &mut Context, output: Handle, source: Handle, index: Handle, limit: u64,
+) -> u64 {
+    write_words(ctx, output, source, |ctx, labels, output| {
+        let index = ctx.words(index).ok_or("invalid thin pair index")?;
+        let [first, count, entries @ ..] = index else { return Err("invalid thin pair index") };
+        let (first, count) = (*first, *count);
+        if count & THIN_SMALL_PAIR_FLAG != 0 {
+            let (groups, _) = entries.as_chunks::<THIN_SMALL_PAIR_WIDTH>();
+            return select_pair_counts(labels, output, limit, |key| {
+                Ok(key.checked_sub(first)
+                    .and_then(|slot| usize::try_from(slot).ok())
+                    .and_then(|slot| groups.get(slot))
+                    .map_or(0, |group| group[0]))
+            });
+        }
+        if count == 0 && first == 1 {
+            let &slots = entries.first().ok_or("invalid thin pair index")?;
+            let slots = usize::try_from(slots).map_err(|_| "invalid thin pair index")?;
+            if !slots.is_power_of_two()
+                || slots.checked_mul(THIN_SMALL_SPARSE_WIDTH) != Some(entries.len() - 1)
+            {
+                return Err("invalid thin pair index");
+            }
+            return select_pair_counts(labels, output, limit, |key| {
+                let start = small_sparse_slot(index, slots, key);
+                Ok(index[start + 1])
+            });
+        }
+        select_pair_counts(labels, output, limit, |key| {
+            pair_index_slice(index, key)
+                .map(|values| values.len() as u64)
+                .ok_or("invalid thin pair index")
+        })
+    })
+}
+
+fn select_pair_counts(
+    labels: &[u64], output: &mut Vec<u64>, limit: u64,
+    mut cardinality: impl FnMut(u64) -> Result<u64, &'static str>,
+) -> Result<(), &'static str> {
+    for &label in labels {
+        if cardinality(label)? < limit {
+            output.try_reserve(1).map_err(|_| "thin set is too large")?;
+            output.push(label);
+        }
+    }
+    // Filtering a canonical set preserves its uniqueness and order.
+    Ok(())
 }
 
 #[repr(C)]
@@ -1269,6 +1854,79 @@ unsafe extern "C" fn mech_thin_flow_push_unseen(
         Ok(())
     })();
     match collected {
+        Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_expand_pair_frontier(
+    ctx: &mut Context, output: Handle, frontier: Handle, index: Handle, membership: Handle,
+) -> u64 {
+    let run = (|| {
+        let output = Context::index(output).ok_or("invalid thin collection output")?;
+        let membership = Context::index(membership).ok_or("invalid thin membership")?;
+        let Some((Value::Words(words), Value::Words(seen))) = ctx.values.two_mut(output, membership)
+        else { return Err("invalid thin frontier buffers") };
+        let mut words = mem::take(words);
+        let mut seen = mem::take(seen);
+        let result = (|| {
+            let frontier = ctx.words(frontier).ok_or("invalid thin frontier input")?;
+            let index = ctx.words(index).ok_or("invalid thin pair index")?;
+            if let [tag, base, members, bits @ ..] = seen.as_mut_slice()
+                && *tag == DENSE_MEMBERSHIP
+                && let [start, count, groups @ ..] = index
+                && count & THIN_SMALL_PAIR_FLAG != 0
+            {
+                let slots = count & !THIN_SMALL_PAIR_FLAG;
+                let coverage = (bits.len() as u64).saturating_mul(64);
+                let covered = start.checked_sub(*base).is_some_and(|offset| {
+                    offset < coverage && slots <= coverage - offset
+                });
+                if covered {
+                    let (groups, _) = groups.as_chunks::<THIN_SMALL_PAIR_WIDTH>();
+                    let _ = words.try_reserve(frontier.len().saturating_mul(THIN_SMALL_PAIR_VALUES));
+                    let initial = words.len();
+                    for &key in frontier {
+                        let Some(slot) = key.checked_sub(*start).filter(|&slot| slot < slots)
+                        else { continue };
+                        let [count, values @ ..] = &groups[slot as usize];
+                        for &next in &values[..*count as usize] {
+                            let delta = next - *base;
+                            let bits = &mut bits[(delta >> 6) as usize];
+                            let mask = 1 << (delta & 63);
+                            if *bits & mask == 0 {
+                                if words.len() == words.capacity() {
+                                    words.try_reserve(1).map_err(|_| "thin frontier is too large")?;
+                                }
+                                words.push(next);
+                                *bits |= mask;
+                            }
+                        }
+                    }
+                    *members += (words.len() - initial) as u64;
+                    return Ok(());
+                }
+            }
+
+            for &key in frontier {
+                let neighbors = pair_index_slice(index, key).ok_or("invalid thin pair range")?;
+                words.try_reserve(neighbors.len()).map_err(|_| "thin frontier is too large")?;
+                for &next in neighbors {
+                    if insert_member(&mut seen, next)? {
+                        words.push(next);
+                    }
+                }
+            }
+            Ok(())
+        })();
+        let Some((Value::Words(target), Value::Words(state))) = ctx.values.two_mut(output, membership)
+        else { return Err("invalid thin frontier buffers") };
+        *target = words;
+        *state = seen;
+        result
+    })();
+    match run {
         Ok(()) => 0,
         Err(error) => failed(ctx, error),
     }
