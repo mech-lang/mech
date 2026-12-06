@@ -547,7 +547,7 @@ impl<'a> Transition<'a> {
                     .collect::<BTreeMap<_, _>>();
                 let first = words.read(b, layout.slot(src.first));
                 let count = b.ins().iconst(types::I64, src.count as i64);
-                let (_, selected) = emit_compact_map(
+                let work = emit_compact_map(
                     b,
                     region,
                     plan,
@@ -564,7 +564,7 @@ impl<'a> Transition<'a> {
                     Some(mask),
                     ordinary,
                 )?;
-                evaluated.push((src.entry, selected.expect("masked sibling")));
+                evaluated.push((src.entry, work.selected.expect("masked sibling")));
             } else if out.map.target == self.group.data {
                 data = Some((inputs[index], dst));
             } else if out.map.target == self.group.upper {

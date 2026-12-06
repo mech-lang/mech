@@ -1,0 +1,20 @@
+{
+  "optimization-whole": {
+    "previous_ratio": 1.3789493049134798,
+    "new_ratio": 1.2858073953250237,
+    "speedup_percent": 7.243846156671996,
+    "speedup_percent_interval95": [
+      6.0939840229617515,
+      8.717475220435356
+    ]
+  },
+  "optimization-entry": {
+    "previous_ratio": 1.3867099088242791,
+    "new_ratio": 1.2800840730170238,
+    "speedup_percent": 8.32959631752541,
+    "speedup_percent_interval95": [
+      7.033357511588156,
+      10.035931342471738
+    ]
+  }
+}

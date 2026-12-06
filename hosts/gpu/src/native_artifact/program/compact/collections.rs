@@ -982,11 +982,11 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         // The accumulator stays private through every checked source term.
         // The eliminated map and sum each have only the proved next consumer.
-        let (value, _) = emit_compact_map(
+        let work = emit_compact_map(
             b, region, plan, CompactMapInput::Range { first, count },
             &views, &captures, None, None, ordinary,
         )?;
-        let value = value.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
+        let value = work.fold.ok_or_else(|| backend("compact ordered fold lost its scalar result"))?;
         words.write(b, layout.slot(reduction.scalar), value);
         b.def_var(cursor.index, count);
         arrays.retire(b, words, retire, error);
@@ -1330,7 +1330,7 @@ impl Collections {
             b.switch_to_block(fallback);
             (done, evaluated)
         });
-        let (_, selected) = emit_compact_map(
+        let work = emit_compact_map(
             b,
             region,
             plan,
@@ -1347,7 +1347,7 @@ impl Collections {
             rectangle.mask.as_ref(),
             failed,
         )?;
-        let evaluated = selected.unwrap_or(cells);
+        let evaluated = work.selected.unwrap_or(cells);
         let evaluated = if let Some((done, patched_or_current)) = literal_done {
             b.ins().jump(done, &[evaluated.into()]);
             b.switch_to_block(done);
@@ -1356,11 +1356,11 @@ impl Collections {
             evaluated
         };
         arrays.work(b, arrays::work_events::CELLS, |_| evaluated);
-        if let Some((reuse, _)) = write_back {
+        if let Some(copy) = work.copied_back {
             arrays.work(b, arrays::work_events::COPY, |b| {
                 let bytes = b.ins().imul_imm(evaluated, 8);
                 let zero = b.ins().iconst(types::I64, 0);
-                b.ins().select(reuse, bytes, zero)
+                b.ins().select(copy, bytes, zero)
             });
         }
         let result = write_back.map_or(data, |(reuse, original)| {

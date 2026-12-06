@@ -683,6 +683,12 @@ pub(in crate::native_artifact) enum CompactMapInput {
     Values { data: Value, count: Value },
 }
 
+pub(in crate::native_artifact) struct CompactMapWork {
+    pub fold: Option<Value>,
+    pub selected: Option<Value>,
+    pub copied_back: Option<Value>,
+}
+
 /// Emit a checked compact map or ordered scalar fold. The caller
 /// retains the captured owners and handles release and replay. A masked result
 /// uses either a complete private copy or scratch for selected write-back.
@@ -696,7 +702,7 @@ pub(in crate::native_artifact) fn emit_compact_map(
     output: Option<CompactMapOutput>,
     mask: Option<&crate::native_artifact::program::prepare::numeric_phase::masks::Mask>,
     miss: Block,
-) -> Result<(Option<Value>, Option<Value>), NativeCompileError> {
+) -> Result<CompactMapWork, NativeCompileError> {
     let (first, count, source_words) = match input {
         CompactMapInput::Range { first, count } if region.range => (first, count, None),
         CompactMapInput::Values { data, count } if !region.range => {
@@ -725,12 +731,23 @@ pub(in crate::native_artifact) fn emit_compact_map(
         let ordinary = b.create_block();
         let computed = b.create_block();
         b.set_cold_block(ordinary);
+        let direct = output.write_back
+            .filter(|_| row.replayable_in_place(mask.base()));
+        let data = direct.map_or(output.data, |(reuse, original)| {
+            b.ins().select(reuse, original, output.data)
+        });
+        let published = direct.map(|_| b.append_block_param(computed, types::I8));
         row.emit(
-            b, plan, captures, matrices, [first, count], [output.data, output.bytes], ordinary,
+            b, plan, captures, matrices, [first, count], [data, output.bytes],
+            direct.map(|(reuse, _)| (mask.base(), reuse)), ordinary,
         )?;
-        b.ins().jump(computed, &[]);
+        if let Some((reuse, _)) = direct {
+            b.ins().jump(computed, &[reuse.into()]);
+        } else {
+            b.ins().jump(computed, &[]);
+        }
         b.switch_to_block(ordinary);
-        Some(computed)
+        Some((computed, published))
     } else {
         None
     };
@@ -755,11 +772,19 @@ pub(in crate::native_artifact) fn emit_compact_map(
         miss,
         None,
     )?;
-    if let Some(computed) = computed {
-        b.ins().jump(computed, &[]);
+    let already_published = if let Some((computed, published)) = computed {
+        if published.is_some() {
+            let no = b.ins().iconst(types::I8, 0);
+            b.ins().jump(computed, &[no.into()]);
+        } else {
+            b.ins().jump(computed, &[]);
+        }
         b.switch_to_block(computed);
-    }
-    if let Some((scratch, (reuse, base))) =
+        published
+    } else {
+        None
+    };
+    let copied_back = if let Some((scratch, (reuse, base))) =
         output.and_then(|output| output.write_back.map(|route| (output.data, route)))
     {
         let selection = selection
@@ -767,7 +792,11 @@ pub(in crate::native_artifact) fn emit_compact_map(
             .ok_or_else(|| backend("compact map write-back lacks its selected domain"))?;
         let publish = b.create_block();
         let done = b.create_block();
-        b.ins().brif(reuse, publish, &[], done, &[]);
+        let copy = already_published.map_or(reuse, |published| {
+            let unpublished = b.ins().icmp_imm(IntCC::Equal, published, 0);
+            b.ins().band(reuse, unpublished)
+        });
+        b.ins().brif(copy, publish, &[], done, &[]);
         b.switch_to_block(publish);
         let mask = mask.expect("the write-back selection was built from the mask");
         if region.output_width != 8 {
@@ -778,11 +807,18 @@ pub(in crate::native_artifact) fn emit_compact_map(
         );
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
-    }
+        Some(copy)
+    } else {
+        None
+    };
     let fold = region.reduction.as_ref().map(|_| {
         b.ins().load(types::I64, MemFlags::new(), frame, offset_of!(Frame, fold) as i32)
     });
-    Ok((fold, selection.as_ref().map(|selection| selection.count())))
+    Ok(CompactMapWork {
+        fold,
+        selected: selection.as_ref().map(|selection| selection.count()),
+        copied_back,
+    })
 }
 
 /// Shared checked map DAG emission from current admitted views. The optional

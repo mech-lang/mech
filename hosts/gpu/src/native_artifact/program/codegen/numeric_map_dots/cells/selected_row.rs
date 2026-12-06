@@ -234,6 +234,32 @@ impl Recipe {
         })
     }
 
+    /// An active result can be replayed after its row is overwritten
+    /// when its inputs are on other rows. An identity span stores exactly
+    /// the bits already present. No active path can read those new words.
+    pub(in crate::native_artifact::program::codegen) fn replayable_in_place(
+        &self,
+        matrix: usize,
+    ) -> bool {
+        let Some(&geometry) = self.geometry.get(matrix) else { return false };
+        if geometry != [self.rows * self.columns, self.rows, self.columns] {
+            return false;
+        }
+        let pitch = self.columns * 8;
+        self.spans.iter().all(|span| {
+            let path = &self.paths[span.path];
+            let identity = matches!(path.values.as_slice(), [CellValue::Read(0)])
+                && path.result == 0 && span.reads.len() == 1;
+            span.reads.iter().filter(|read| read.matrix == matrix).all(|read| {
+                let Some(axis) = &read.row else { return false };
+                let Some(relative) = &axis.relative else { return false };
+                axis.pitch == pitch && (relative.byte_offset != 0
+                    || identity && read.column[0] as u64 == (span.start - 1) * 8
+                        && (span.count == 1 || read.column[1] == 8))
+            })
+        })
+    }
+
     pub(in crate::native_artifact::program::codegen) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -242,6 +268,7 @@ impl Recipe {
         views: &[[Value; 4]],
         [first, count]: [Value; 2],
         [output, bytes]: [Value; 2],
+        in_place: Option<(usize, Value)>,
         decline: Block,
     ) -> Result<(), NativeCompileError> {
         let row = captures[&self.selector];
@@ -268,9 +295,11 @@ impl Recipe {
         geometry = b.ins().band(geometry, span_valid);
         require(b, geometry, decline);
 
-        // The destination may be fresh backing or reused private scratch.
-        // An input covering that storage must enter the ordinary map.
-        for (&[pointer, cells, rows, columns], expected) in views.iter().zip(&self.geometry) {
+        // A proved replay can use its own exact bank. Other inputs must
+        // be disjoint from the destination even if they have borrowed views.
+        for (matrix, (&[pointer, cells, rows, columns], expected))
+            in views.iter().zip(&self.geometry).enumerate()
+        {
             let mut admitted = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
             for (value, exact) in [cells, rows, columns].into_iter().zip(expected) {
                 let same = b.ins().icmp_imm(IntCC::Equal, value, *exact as i64);
@@ -283,7 +312,12 @@ impl Recipe {
             let after = b
                 .ins()
                 .icmp(IntCC::UnsignedLessThanOrEqual, input_end, output);
-            let disjoint = b.ins().bor(before, after);
+            let mut disjoint = b.ins().bor(before, after);
+            if let Some((_, reuse)) = in_place.filter(|(base, _)| *base == matrix) {
+                let same = b.ins().icmp(IntCC::Equal, pointer, output);
+                let replayable = b.ins().band(same, reuse);
+                disjoint = b.ins().bor(disjoint, replayable);
+            }
             let safe = b.ins().band(fits, disjoint);
             let valid = b.ins().band(admitted, safe);
             require(b, valid, decline);

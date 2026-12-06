@@ -1,0 +1,800 @@
+{
+  "4x7-neighbor": {
+    "original": {
+      "previous": {
+        "object": "5a17186529fa2b5d2976c3ae73de0ab93ab2302ef9bde0c5283b7804baf69761",
+        "checks": {
+          "system": {
+            "sha256": "1b07a204bb57e1ba86cbe97bce888fdab28b195bc765e7088caf709f6b520eca",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "91057aa0c5c1b4c3737e846b2657a2b805bc4c142c055948f5b174534c6118f3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "9e1dfb445eef12d868f044ef9ff124f1b44e4baf44431860b00da2480b07e16d",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "642ed0bd606706f16ab6c9dfe062b285677be2a9ac5f5a1a974a32d0f578071a",
+        "checks": {
+          "system": {
+            "sha256": "1b07a204bb57e1ba86cbe97bce888fdab28b195bc765e7088caf709f6b520eca",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "91057aa0c5c1b4c3737e846b2657a2b805bc4c142c055948f5b174534c6118f3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "9e1dfb445eef12d868f044ef9ff124f1b44e4baf44431860b00da2480b07e16d",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "5a17186529fa2b5d2976c3ae73de0ab93ab2302ef9bde0c5283b7804baf69761",
+        "checks": {
+          "system": {
+            "sha256": "1b07a204bb57e1ba86cbe97bce888fdab28b195bc765e7088caf709f6b520eca",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "91057aa0c5c1b4c3737e846b2657a2b805bc4c142c055948f5b174534c6118f3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "9e1dfb445eef12d868f044ef9ff124f1b44e4baf44431860b00da2480b07e16d",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "642ed0bd606706f16ab6c9dfe062b285677be2a9ac5f5a1a974a32d0f578071a",
+        "checks": {
+          "system": {
+            "sha256": "1b07a204bb57e1ba86cbe97bce888fdab28b195bc765e7088caf709f6b520eca",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "91057aa0c5c1b4c3737e846b2657a2b805bc4c142c055948f5b174534c6118f3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "9e1dfb445eef12d868f044ef9ff124f1b44e4baf44431860b00da2480b07e16d",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "7x10-neighbor": {
+    "original": {
+      "previous": {
+        "object": "2ad290d59d4938d8359f246f0b47a08822b255b47b8abfd1c4861a1e09cd7bdd",
+        "checks": {
+          "system": {
+            "sha256": "1fdf15bea76c9425981eb3e8eddb24678741d891a7f4fa35f9317014fa4bc0a6",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "8ff37b1d302f1c15504d8137d871c14c6eb51ebe3830cff7f24dee9d375c4751",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "93d37d6c23a790c4434258f9a8b9b2ebd16bbb11702b84f4ea1d0c1432975456",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "002b580dbdd3a55c27edaa2e96f74cd47d0225aad92f8735a4b3244332f5f7bb",
+        "checks": {
+          "system": {
+            "sha256": "1fdf15bea76c9425981eb3e8eddb24678741d891a7f4fa35f9317014fa4bc0a6",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "8ff37b1d302f1c15504d8137d871c14c6eb51ebe3830cff7f24dee9d375c4751",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "93d37d6c23a790c4434258f9a8b9b2ebd16bbb11702b84f4ea1d0c1432975456",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "2ad290d59d4938d8359f246f0b47a08822b255b47b8abfd1c4861a1e09cd7bdd",
+        "checks": {
+          "system": {
+            "sha256": "1fdf15bea76c9425981eb3e8eddb24678741d891a7f4fa35f9317014fa4bc0a6",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "8ff37b1d302f1c15504d8137d871c14c6eb51ebe3830cff7f24dee9d375c4751",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "93d37d6c23a790c4434258f9a8b9b2ebd16bbb11702b84f4ea1d0c1432975456",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "002b580dbdd3a55c27edaa2e96f74cd47d0225aad92f8735a4b3244332f5f7bb",
+        "checks": {
+          "system": {
+            "sha256": "1fdf15bea76c9425981eb3e8eddb24678741d891a7f4fa35f9317014fa4bc0a6",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "8ff37b1d302f1c15504d8137d871c14c6eb51ebe3830cff7f24dee9d375c4751",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 32",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "93d37d6c23a790c4434258f9a8b9b2ebd16bbb11702b84f4ea1d0c1432975456",
+            "statuses": [
+              "status first 103426 46",
+              "status turn 103426 46",
+              "status empty 103426 46",
+              "status too-large 103426 46",
+              "status last-is-invalid 103426 46",
+              "status signed-zero 103426 46",
+              "status nan 103426 46",
+              "status late-nan 103426 46",
+              "status infinity 103426 46",
+              "status more-rows 103426 46"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "7x10-overlap": {
+    "original": {
+      "previous": {
+        "object": "bbd0b3b77d8e319d991dc4f08b3fb3bcaf3df5a9975f3a60e4cd2cc2581e2ccd",
+        "checks": {
+          "system": {
+            "sha256": "9029c3205572421102b9b65d24b99fde1462853951940feddebbcc5846f2e3b3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "2e5ca28c101cce93ce8a2175acb56919d32b5872799c15274fa6deffcafdffbf",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "14993d209c7e1d977cce855070c8f0afaf62d874823df90c3a1c0433564b1ab8",
+            "statuses": [
+              "status first 103426 45",
+              "status turn 103426 45",
+              "status empty 103426 45",
+              "status too-large 103426 45",
+              "status last-is-invalid 103426 45",
+              "status signed-zero 103426 45",
+              "status nan 103426 45",
+              "status late-nan 103426 45",
+              "status infinity 103426 45",
+              "status more-rows 103426 45"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "bbd0b3b77d8e319d991dc4f08b3fb3bcaf3df5a9975f3a60e4cd2cc2581e2ccd",
+        "checks": {
+          "system": {
+            "sha256": "9029c3205572421102b9b65d24b99fde1462853951940feddebbcc5846f2e3b3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "2e5ca28c101cce93ce8a2175acb56919d32b5872799c15274fa6deffcafdffbf",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "14993d209c7e1d977cce855070c8f0afaf62d874823df90c3a1c0433564b1ab8",
+            "statuses": [
+              "status first 103426 45",
+              "status turn 103426 45",
+              "status empty 103426 45",
+              "status too-large 103426 45",
+              "status last-is-invalid 103426 45",
+              "status signed-zero 103426 45",
+              "status nan 103426 45",
+              "status late-nan 103426 45",
+              "status infinity 103426 45",
+              "status more-rows 103426 45"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      }
+    },
+    "decoded": {
+      "previous": {
+        "object": "bbd0b3b77d8e319d991dc4f08b3fb3bcaf3df5a9975f3a60e4cd2cc2581e2ccd",
+        "checks": {
+          "system": {
+            "sha256": "9029c3205572421102b9b65d24b99fde1462853951940feddebbcc5846f2e3b3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "2e5ca28c101cce93ce8a2175acb56919d32b5872799c15274fa6deffcafdffbf",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "14993d209c7e1d977cce855070c8f0afaf62d874823df90c3a1c0433564b1ab8",
+            "statuses": [
+              "status first 103426 45",
+              "status turn 103426 45",
+              "status empty 103426 45",
+              "status too-large 103426 45",
+              "status last-is-invalid 103426 45",
+              "status signed-zero 103426 45",
+              "status nan 103426 45",
+              "status late-nan 103426 45",
+              "status infinity 103426 45",
+              "status more-rows 103426 45"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      },
+      "current": {
+        "object": "bbd0b3b77d8e319d991dc4f08b3fb3bcaf3df5a9975f3a60e4cd2cc2581e2ccd",
+        "checks": {
+          "system": {
+            "sha256": "9029c3205572421102b9b65d24b99fde1462853951940feddebbcc5846f2e3b3",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "bounded": {
+            "sha256": "2e5ca28c101cce93ce8a2175acb56919d32b5872799c15274fa6deffcafdffbf",
+            "statuses": [
+              "status first 0 0",
+              "status turn 0 0",
+              "status empty 0 0",
+              "status too-large 0 0",
+              "status last-is-invalid 103425 38",
+              "status signed-zero 0 0",
+              "status nan 0 0",
+              "status late-nan 0 0",
+              "status infinity 0 0",
+              "status more-rows 0 0"
+            ]
+          },
+          "tight": {
+            "sha256": "14993d209c7e1d977cce855070c8f0afaf62d874823df90c3a1c0433564b1ab8",
+            "statuses": [
+              "status first 103426 45",
+              "status turn 103426 45",
+              "status empty 103426 45",
+              "status too-large 103426 45",
+              "status last-is-invalid 103426 45",
+              "status signed-zero 103426 45",
+              "status nan 103426 45",
+              "status late-nan 103426 45",
+              "status infinity 103426 45",
+              "status more-rows 103426 45"
+            ]
+          },
+          "denied": {
+            "sha256": "a58adc28f788e6c503d6400c09c2a591af533e260184b1eba7cfe5e8b42dd3b8",
+            "statuses": [
+              "status first 103426 2",
+              "status turn 103426 2",
+              "status empty 103426 2",
+              "status too-large 103426 2",
+              "status last-is-invalid 103426 2",
+              "status signed-zero 103426 2",
+              "status nan 103426 2",
+              "status late-nan 103426 2",
+              "status infinity 103426 2",
+              "status more-rows 103426 2"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
