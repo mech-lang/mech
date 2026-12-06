@@ -5,10 +5,14 @@ use crate::native_artifact::program::prepare::{
     numeric_phase::projection_consumers::ProjectionConsumers, numeric_plan::ExitKind,
     readonly_numeric::ResultRecipe,
 };
+use cranelift_codegen::ir::{StackSlotData, StackSlotKind};
 use cranelift_frontend::Variable;
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeProgramArtifactPlan as Plan,
 };
+
+// Limit additional space in the caller independently of the phase frame.
+const MAX_CALLER_STACK_BYTES: u64 = 1024;
 
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact) struct Bank {
@@ -386,9 +390,18 @@ impl ShadowPhase {
             inherited_triangle: None,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
+        // The exact direct handoff exports only this result bank. Other
+        // staged banks can use fixed caller slots for the synchronous call.
+        let stack_except = self.direct_result.filter(|&result| {
+            seed.is_none() && banks.clone()
+                .filter(|bank| bank.array != result)
+                .map(|bank| bank.elements * 8)
+                .sum::<u64>() <= MAX_CALLER_STACK_BYTES
+        });
         let mut group = banks.clone();
-        if let [Some(first), Some(second), Some(third), None] =
-            std::array::from_fn(|_| group.next())
+        if stack_except.is_none()
+            && let [Some(first), Some(second), Some(third), None] =
+                std::array::from_fn(|_| group.next())
         {
             let group = [first, second, third];
             let lengths = group.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
@@ -431,6 +444,7 @@ impl ShadowPhase {
             {
                 let base = arrays[bank.array].0;
                 staged.initialize(b, storage, bank, base, old, [data, len, owner], seed, complete);
+                staged.owners.push(owner);
             }
             return Ok(staged);
         }
@@ -441,6 +455,18 @@ impl ShadowPhase {
             let base = arrays[bank.array].0;
             let old = read(b, base);
             let len = b.ins().iconst(types::I64, bank.elements as i64);
+            if stack_except.is_some_and(|result| bank.array != result) {
+                let bytes = (bank.elements * 8) as u32;
+                let slot = b.create_sized_stack_slot(StackSlotData::new(
+                    StackSlotKind::ExplicitSlot,
+                    bytes,
+                    4,
+                ));
+                let data = b.ins().stack_addr(types::I64, slot, 0);
+                let owner = b.ins().iconst(types::I64, 0);
+                staged.initialize(b, storage, bank, base, old, [data, len, owner], None, None);
+                continue;
+            }
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
@@ -451,6 +477,7 @@ impl ShadowPhase {
             staged.abandon(b, storage, replayed, fallback, error);
             b.switch_to_block(success);
             staged.initialize(b, storage, bank, base, old, [new[0], len, new[5]], seed, complete);
+            staged.owners.push(new[5]);
         }
         Ok(staged)
     }
@@ -531,7 +558,6 @@ impl Staged {
         if residual {
             self.initial_residual = Some(initial);
         }
-        self.owners.push(owner);
         self.views.extend((base..base + 6).zip([data, len, len, rows, cols, owner]));
     }
 
