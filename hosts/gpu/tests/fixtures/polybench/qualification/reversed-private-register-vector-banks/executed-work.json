@@ -1,0 +1,63 @@
+{
+  "benchmark": "jacobi-1d",
+  "symbol": "mech_compact_numeric_5",
+  "previous_object_sha256": "915a14e079e1384b6761e06cb5ff47438cb26fa94f82d35dc96643ca55c04e52",
+  "current_object_sha256": "ac3e8a09c7ba58ccceab08d43ac1545f4fe8c8939f61f89888f346464116f90c",
+  "previous_phase_bytes": 4680,
+  "current_phase_bytes": 5512,
+  "producer_consumer_pairs_per_call": 20,
+  "per_sweep": {
+    "previous_producer": {
+      "first": 1512,
+      "last": 1868,
+      "packed_adds": 28,
+      "packed_multiplies": 14,
+      "packed_payload_loads": 29,
+      "packed_payload_stores": 14,
+      "scalar_payload_loads": 0,
+      "packed_stack_loads": 0,
+      "packed_stack_stores": 0,
+      "lane_extracts": 0
+    },
+    "previous_consumer": {
+      "first": 3132,
+      "last": 3488,
+      "packed_adds": 28,
+      "packed_multiplies": 14,
+      "packed_payload_loads": 29,
+      "packed_payload_stores": 14,
+      "scalar_payload_loads": 0,
+      "packed_stack_loads": 0,
+      "packed_stack_stores": 0,
+      "lane_extracts": 0
+    },
+    "current_producer": {
+      "first": 2000,
+      "last": 2300,
+      "packed_adds": 28,
+      "packed_multiplies": 14,
+      "packed_payload_loads": 29,
+      "packed_payload_stores": 0,
+      "scalar_payload_loads": 0,
+      "packed_stack_loads": 0,
+      "packed_stack_stores": 0,
+      "lane_extracts": 0
+    },
+    "current_consumer": {
+      "first": 3968,
+      "last": 4292,
+      "packed_adds": 28,
+      "packed_multiplies": 14,
+      "packed_payload_loads": 0,
+      "packed_payload_stores": 14,
+      "scalar_payload_loads": 2,
+      "packed_stack_loads": 1,
+      "packed_stack_stores": 0,
+      "lane_extracts": 13
+    }
+  },
+  "intermediate_packed_payload_stores_removed": 280,
+  "intermediate_packed_payload_loads_removed": 580,
+  "unchanged_endpoint_scalar_loads_in_consumers": 40,
+  "stack_pair_spill_before_backedge_offset": 4312
+}

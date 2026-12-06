@@ -4,6 +4,7 @@
 use super::*;
 mod fixed_line;
 mod fixed_rows;
+pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
 mod row_pairs;
 mod selected_row;
 pub(in crate::native_artifact::program::codegen) use selected_row::Recipe as SelectedRow;
@@ -491,6 +492,19 @@ pub(in crate::native_artifact::program::codegen) fn emit_transactional(
         complete,
     )
 }
+/// Register-backed producers use one contiguous packed window. Prove its
+/// loads and stores with the same recipe used by the ordinary emitter.
+pub(in crate::native_artifact::program::codegen) fn register_window(
+    grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
+    views: &[super::super::numeric_phase_reductions::AdmittedView],
+    target: usize,
+) -> Option<(i32, usize)> {
+    let windows = fixed_line::Window::derive(grid, views, target)?;
+    let [window] = windows.as_slice() else { return None; };
+    let (first, count) = window.covers();
+    (count % 2 == 0 && count <= 32).then_some((first, count))
+}
+
 /// Emit the guarded, fixed partition using the existing affine SIMD paths.
 pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     b: &mut FunctionBuilder<'_>,
@@ -502,6 +516,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
     destination: Value,
     bounded: Option<Value>,
+    registers: Option<(&RegisterBank, usize)>,
     miss: Block,
 ) -> Result<(), NativeCompileError> {
     let mut captures = captures.clone();
@@ -520,6 +535,27 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     let row_start = b.ins().iconst(types::I64, i64::from(rectangular));
     let masks = ResultMasks::new(b);
     if !rectangular && let Some(windows) = fixed_line::Window::derive(grid, views, target) {
+        let registered = if let Some((bank, index)) = registers {
+            use fixed_line::RegisterUse;
+            let fast = b.create_block();
+            let ordinary = b.create_block();
+            let complete = b.create_block();
+            b.ins().brif(bank.admitted, fast, &[], ordinary, &[]);
+            b.switch_to_block(fast);
+            let location = if index == target {
+                RegisterUse::Produce(bank)
+            } else {
+                RegisterUse::Read { bank, matrix: index }
+            };
+            for window in &windows {
+                window.emit(b, &context, None, views, destination, Some(location))?;
+            }
+            b.ins().jump(complete, &[]);
+            b.switch_to_block(ordinary);
+            Some(complete)
+        } else {
+            None
+        };
         let join = if let Some(admitted) = bounded {
             let fast = b.create_block();
             let check = b.create_block();
@@ -528,7 +564,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             b.ins().brif(admitted, fast, &[], check, &[]);
             b.switch_to_block(fast);
             for window in &windows {
-                window.emit(b, &context, None, views, destination)?;
+                window.emit(b, &context, None, views, destination, None)?;
             }
             b.ins().jump(join, &[]);
             b.switch_to_block(check);
@@ -537,12 +573,16 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             None
         };
         for window in windows {
-            window.emit(b, &context, Some(masks), views, destination)?;
+            window.emit(b, &context, Some(masks), views, destination, None)?;
         }
         masks.validate(b, miss);
         if let Some(join) = join {
             b.ins().jump(join, &[]);
             b.switch_to_block(join);
+        }
+        if let Some(complete) = registered {
+            b.ins().jump(complete, &[]);
+            b.switch_to_block(complete);
         }
     } else {
         let matrices = views.iter().map(|view| view.words()).collect::<Vec<_>>();

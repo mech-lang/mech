@@ -4,6 +4,9 @@ use crate::native_artifact::program::{
     codegen::numeric_phase_reductions::AdmittedView, prepare::numeric_maps::dots::FixedCellWindows,
 };
 use NativeScalarOp::{U64Add, U64Mul, U64Sub};
+use cranelift_codegen::ir::{ConstantData, Endianness};
+use cranelift_frontend::Variable;
+use std::collections::BTreeSet;
 
 // Each pair emits the cell DAG, a finite mask and a store. Limit the
 // estimated code size for the entire map before expanding any of it.
@@ -13,6 +16,110 @@ struct Read {
     matrix: usize,
     first: i32,
     step: i32,
+}
+
+/// A private vector range stays in SSA through its producer and readers.
+pub(in crate::native_artifact::program::codegen) struct RegisterBank {
+    pub array: usize,
+    pub admitted: Value,
+    base: Value,
+    first: i32,
+    pairs: Vec<Variable>,
+}
+
+impl RegisterBank {
+    pub(in crate::native_artifact::program::codegen) fn bind(
+        b: &mut FunctionBuilder<'_>,
+        array: usize,
+        admitted: Value,
+        base: Value,
+        first: i32,
+        count: usize,
+    ) -> Self {
+        let pairs = (0..count / 2)
+            .map(|pair| {
+                // A phase can reach a consumer before the first replacement.
+                // Begin with the actual unpublished bank contents.
+                let value = b.ins().load(
+                    types::F64X2,
+                    MemFlags::new(),
+                    base,
+                    first + pair as i32 * 16,
+                );
+                let slot = b.declare_var(types::F64X2);
+                b.def_var(slot, value);
+                slot
+            })
+            .collect();
+        Self {
+            array,
+            admitted,
+            base,
+            first,
+            pairs,
+        }
+    }
+
+    fn read(&self, b: &mut FunctionBuilder<'_>, offset: i32, packed: bool) -> Value {
+        let locate = |offset: i32| {
+            let relative = offset - self.first;
+            if relative < 0 {
+                return None;
+            }
+            self.pairs
+                .get(relative as usize / 16)
+                .map(|&slot| (slot, (relative % 16 / 8) as u8))
+        };
+        let left = locate(offset);
+        if !packed {
+            return if let Some((slot, lane)) = left {
+                let values = b.use_var(slot);
+                b.ins().extractlane(values, lane)
+            } else {
+                b.ins().load(types::F64, MemFlags::new(), self.base, offset)
+            };
+        }
+        if let Some((slot, 0)) = left {
+            return b.use_var(slot);
+        }
+        let right = locate(offset + 8);
+        match (left, right) {
+            (Some((left, 1)), Some((right, 0))) => {
+                let left = b.use_var(left);
+                let right = b.use_var(right);
+                join_neighbors(b, left, right)
+            }
+            (None, Some((right, 0))) => {
+                let left = b.ins().load(types::F64, MemFlags::new(), self.base, offset);
+                let right = b.use_var(right);
+                let right = b.ins().extractlane(right, 0);
+                let joined = b.ins().scalar_to_vector(types::F64X2, left);
+                b.ins().insertlane(joined, right, 1)
+            }
+            (Some((left, 1)), None) => {
+                let left = b.use_var(left);
+                let left = b.ins().extractlane(left, 1);
+                let right = b
+                    .ins()
+                    .load(types::F64, MemFlags::new(), self.base, offset + 8);
+                let joined = b.ins().scalar_to_vector(types::F64X2, left);
+                b.ins().insertlane(joined, right, 1)
+            }
+            (None, None) => b
+                .ins()
+                .load(types::F64X2, MemFlags::new(), self.base, offset),
+            _ => unreachable!("proved vector offsets use adjacent lanes"),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum RegisterUse<'a> {
+    Produce(&'a RegisterBank),
+    Read {
+        bank: &'a RegisterBank,
+        matrix: usize,
+    },
 }
 
 pub(super) struct Window<'a> {
@@ -136,6 +243,10 @@ impl<'a> Window<'a> {
             .collect()
     }
 
+    pub(super) fn covers(&self) -> (i32, usize) {
+        (((self.start - 1) * 8) as i32, self.count as usize)
+    }
+
     pub(super) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -143,21 +254,58 @@ impl<'a> Window<'a> {
         masks: Option<ResultMasks>,
         views: &[AdmittedView],
         destination: Value,
+        registers: Option<RegisterUse<'_>>,
     ) -> Result<(), NativeCompileError> {
         let mut loaded = BTreeMap::new();
+        // Within a disjoint fixed window, two already-required loads in the output packing can supply a shifted
+        // pair with one contiguous register extraction.
+        let packing = (((self.start - 1) % 2) * 8) as i32;
+        let packed_reads: BTreeSet<_> =
+            if cfg!(target_arch = "aarch64") && masks.is_none() && registers.is_none() {
+                self.reads
+                    .iter()
+                    .filter(|read| read.step == 8 && read.first % 16 == packing)
+                    .flat_map(|read| {
+                        (0..self.count / 2).map(|pair| (read.matrix, read.first + 16 * pair as i32))
+                    })
+                    .collect()
+            } else {
+                BTreeSet::new()
+            };
         for at in (0..self.count).step_by(2) {
             let vector = at + 1 < self.count;
             let result = evaluate(b, context, self.path, vector, |b, index| {
                 let read = &self.reads[index];
                 let offset = read.first + read.step * at as i32;
                 let packed = vector && read.step != 0;
-                let value = *loaded
-                    .entry((read.matrix, offset, packed))
-                    .or_insert_with(|| {
-                        let source = views[read.matrix].words().0;
+                let source = views[read.matrix].words().0;
+                let key = (read.matrix, offset, packed);
+                let value = if let Some(&value) = loaded.get(&key) {
+                    value
+                } else {
+                    let value = if let Some(RegisterUse::Read { bank, matrix }) = registers
+                        && read.matrix == matrix
+                    {
+                        bank.read(b, offset, packed)
+                    } else if packed
+                        && offset % 16 != packing
+                        && let Some(next) = offset.checked_add(8)
+                        && packed_reads.contains(&(read.matrix, offset - 8))
+                        && packed_reads.contains(&(read.matrix, next))
+                    {
+                        let [left, right] = [offset - 8, next].map(|at| {
+                            *loaded.entry((read.matrix, at, true)).or_insert_with(|| {
+                                b.ins().load(types::F64X2, MemFlags::new(), source, at)
+                            })
+                        });
+                        join_neighbors(b, left, right)
+                    } else {
                         let ty = if packed { types::F64X2 } else { types::F64 };
                         b.ins().load(ty, MemFlags::new(), source, offset)
-                    });
+                    };
+                    loaded.insert(key, value);
+                    value
+                };
                 if vector && !packed {
                     b.ins().splat(types::F64X2, value)
                 } else {
@@ -168,8 +316,26 @@ impl<'a> Window<'a> {
                 masks.push(b, result, vector);
             }
             let offset = ((self.start - 1 + at) * 8) as i32;
-            b.ins().store(MemFlags::new(), result, destination, offset);
+            if let Some(RegisterUse::Produce(bank)) = registers {
+                b.def_var(bank.pairs[at as usize / 2], result);
+            } else {
+                b.ins().store(MemFlags::new(), result, destination, offset);
+            }
         }
         Ok(())
     }
+}
+
+/// Concatenate the upper lane of the left pair with the lower lane of the right pair.
+fn join_neighbors(b: &mut FunctionBuilder<'_>, left: Value, right: Value) -> Value {
+    let flags = MemFlags::new().with_endianness(Endianness::Little);
+    let left = b.ins().bitcast(types::I8X16, flags, left);
+    let right = b.ins().bitcast(types::I8X16, flags, right);
+    let mask = b
+        .func
+        .dfg
+        .immediates
+        .push(ConstantData::from((8u8..24).collect::<Vec<_>>()));
+    let joined = b.ins().shuffle(left, right, mask);
+    b.ins().bitcast(types::F64X2, flags, joined)
 }

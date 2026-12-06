@@ -353,6 +353,101 @@ pub(super) fn emit_private_bank(
     Ok(Some(placement))
 }
 
+use super::numeric_map_dots::cells::RegisterBank;
+use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
+
+fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCellWindows)> {
+    let source = &replacement.source;
+    let width = if source.region.rectangle.is_some() { source.extents[1] } else { source.elements };
+    if literal_start(plan, source) != Some(1) || source.count != width {
+        return None;
+    }
+    let mut targets = replacement.arrays.iter().enumerate()
+        .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
+    let target = targets.next()?;
+    if targets.next().is_some() {
+        return None;
+    }
+    let grid = FixedCellWindows::derive(plan, &source.region, source.extents, target)?;
+    Some((target, grid))
+}
+
+/// An unreturned vector with one writer and no other observation can use
+/// register homes throughout both fixed maps. Pin each map's source selector
+/// at phase entry so the checked paths never consume an unpublished register.
+pub(super) fn register_bank(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    plan: &Plan,
+    tail: &mech_engine::native_artifact::NativeTailLoop,
+    banks: &BankViews,
+    returned: usize,
+    bounded: Value,
+) -> Result<Option<RegisterBank>, NativeCompileError> {
+    use crate::native_artifact::program::prepare::{
+        captured_numeric::immutable_source_id, readonly_numeric::Operation,
+    };
+    if !cfg!(target_arch = "aarch64") || proof.arrays.len() != 2 {
+        return Ok(None);
+    }
+    let maps = proof.actions.iter().filter_map(|(_, action)| {
+        if let Operation::Map { replacement } = action { Some(replacement.as_ref()) } else { None }
+    }).collect::<Vec<_>>();
+    let [first, second] = maps.as_slice() else { return Ok(None) };
+    let (producer, consumer) = if first.target == returned { (second, first) } else { (first, second) };
+    if consumer.target != returned
+        || producer.target == returned
+        || proof.actions.iter().any(|(_, action)| !matches!(action,
+            Operation::Map { .. } | Operation::Frame | Operation::Aggregate | Operation::ArrayCopy))
+    {
+        return Ok(None);
+    }
+    let mut required = BTreeMap::new();
+    let mut range = None;
+    for replacement in [producer, consumer] {
+        let source = &replacement.source;
+        if source.region.rectangle.is_some() || !source.shape_guards.is_empty()
+            || !replacement.arrays.contains(&producer.target)
+            || !replacement.arrays.contains(&consumer.target)
+        {
+            return Ok(None);
+        }
+        let Some((target, grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
+        if let Some(binding) = grid.binding {
+            if immutable_source_id(plan, tail, binding).is_err()
+                || required.insert(binding, grid.columns).is_some_and(|before| before != grid.columns)
+            {
+                return Ok(None);
+            }
+        }
+        let (_, admitted) = child_views(
+            b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
+        )?;
+        let [rows, columns] = source.extents;
+        if admitted.len() != source.region.matrices.len()
+            || admitted[target].geometry != [source.elements, rows, columns]
+        {
+            return Ok(None);
+        }
+        let Some(span) = super::numeric_map_dots::cells::register_window(&grid, &admitted, target)
+        else { return Ok(None) };
+        if replacement.target == producer.target {
+            range = Some(span);
+        }
+    }
+    let (first, count) = range.expect("proved register producer");
+    let mut admit = bounded;
+    for (binding, expected) in required {
+        let current = words.read(b, binding as usize);
+        let exact = b.ins().icmp_imm(IntCC::Equal, current, expected as i64);
+        admit = b.ins().band(admit, exact);
+    }
+    let base = words.read(b, shadow + proof.view(producer.target));
+    Ok(Some(RegisterBank::bind(b, producer.target, admit, base, first, count)))
+}
+
 pub(super) enum FixedWindowEmission {
     Guarded,
     Exact,
@@ -369,27 +464,12 @@ pub(super) fn emit_fixed_windows(
     plan: &Plan,
     banks: &BankViews,
     bounded: Option<Value>,
+    registers: Option<&RegisterBank>,
     done: Block,
     miss: Block,
 ) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
-    use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
     let source = &replacement.source;
-    let width = if source.region.rectangle.is_some() {
-        source.extents[1]
-    } else {
-        source.elements
-    };
-    if literal_start(plan, source) != Some(1) || source.count != width {
-        return Ok(None);
-    }
-    let mut targets = replacement.arrays.iter().enumerate()
-        .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
-    let Some(target) = targets.next() else { return Ok(None); };
-    if targets.next().is_some() {
-        return Ok(None);
-    }
-    let Some(grid) = FixedCellWindows::derive(plan, &source.region, source.extents, target)
-    else { return Ok(None); };
+    let Some((target, grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
     let (_, admitted) = child_views(
         b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
     )?;
@@ -411,8 +491,12 @@ pub(super) fn emit_fixed_windows(
     let destination = words.read(b, shadow + proof.view(replacement.target));
     // All staged banks are separate. The one equal view was proved to be
     // read only at the current cell even when the current bank alternates.
+    let register_view = registers.and_then(|bank| {
+        let index = replacement.arrays.iter().position(|&array| array == bank.array)?;
+        Some((bank, index))
+    });
     super::numeric_map_dots::cells::emit_fixed_windows(
-        b, plan, &source.region, &captures, &admitted, target, &grid, destination, bounded, miss,
+        b, plan, &source.region, &captures, &admitted, target, &grid, destination, bounded, register_view, miss,
     )?;
     b.ins().jump(done, &[]);
     let result = if let Some(ordinary) = ordinary {

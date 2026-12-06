@@ -309,6 +309,16 @@ pub(in crate::native_artifact) fn emit(
             super::numeric_phase_magnitude::admit(b, &banks)
         })
     });
+    let register_bank = match (
+        shadow_phase.and_then(|phase| phase.direct_result),
+        bounded_fixed_maps,
+        private_bank_views.as_ref(),
+    ) {
+        (Some(returned), Some(bounded), Some(banks)) => super::numeric_phase_maps::register_bank(
+            b, &words, shadow, proof, &program.metadata().plan, &region.tail, banks, returned, bounded,
+        )?,
+        _ => None,
+    };
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let exit = b.create_block();
     let bailout = b.create_block();
@@ -937,7 +947,7 @@ pub(in crate::native_artifact) fn emit(
                         && let Some(banks) = &private_bank_views
                         && let Some(fixed) = super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan,
-                            banks, bounded_fixed_maps, target(replacement.source.after), bailout,
+                            banks, bounded_fixed_maps, register_bank.as_ref(), target(replacement.source.after), bailout,
                         )?
                     {
                         use super::numeric_phase_maps::FixedWindowEmission;
