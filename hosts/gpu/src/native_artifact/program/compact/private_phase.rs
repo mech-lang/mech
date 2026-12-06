@@ -476,7 +476,13 @@ impl PrivatePhase {
                 .collect();
         }
         let Some(map) = &self.reflected else {
-            return BTreeMap::new();
+            return self.row_fold_spans.iter()
+                .filter(|(array, _)| proof.arrays[**array].immutable_capture())
+                .flat_map(|(&array, &shape)| {
+                    let first = proof.view(array) + 1;
+                    (first..first + shape.len()).zip(shape)
+                })
+                .collect();
         };
         let [rows, columns] = map.post.extents;
         proof.arrays.iter().enumerate().filter_map(|(array, _)| {

@@ -1606,7 +1606,14 @@ pub(super) fn define<M: Module>(
             .arrays
             .iter()
             .enumerate()
-            .filter_map(|(a, d)| (shadow.is_none() && d.writable && proof.capacity(a).is_none()).then_some(a))
+            .filter_map(|(array, definition)| {
+                let writable = shadow.is_none() && definition.writable
+                    && proof.capacity(array).is_none();
+                let inherited = private.as_ref().is_some_and(|phase| {
+                    phase.row_fold_spans.contains_key(&array)
+                });
+                (writable || inherited).then_some(array)
+            })
             .collect::<Vec<_>>();
         let mut inputs = entry
             .iter()

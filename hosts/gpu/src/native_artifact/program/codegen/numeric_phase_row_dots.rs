@@ -19,7 +19,7 @@ use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
 use std::collections::BTreeMap;
 
-/// Collect exact view requirements only for stable writable carrier fields.
+/// Collect exact view requirements for fixed carriers and immutable captures.
 /// Incompatible requirements keep their existing checks at the fold.
 pub(in crate::native_artifact) fn fixed_row_fold_spans(
     plan: &NativeProgramArtifactPlan,
@@ -35,11 +35,10 @@ pub(in crate::native_artifact) fn fixed_row_fold_spans(
         };
         for (&array, shape) in fold.arrays.iter().zip(rows.matrices) {
             let storage = &proof.arrays[array];
-            if shape[0] == 0
-                || !storage.writable
-                || storage.appends
-                || !matches!(storage.storage, ArrayStorage::TaggedCarrier { .. })
-                || proof.map_bank(array).is_some()
+            let fixed_carrier = storage.writable && !storage.appends
+                && matches!(storage.storage, ArrayStorage::TaggedCarrier { .. })
+                && proof.map_bank(array).is_none();
+            if shape[0] == 0 || !(fixed_carrier || storage.immutable_capture())
             {
                 continue;
             }

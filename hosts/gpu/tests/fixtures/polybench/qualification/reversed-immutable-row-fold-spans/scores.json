@@ -1,0 +1,281 @@
+{
+  "focused": {
+    "optimization-whole": {
+      "previous_ratio": 0.9999999999999999,
+      "new_ratio": 0.9101538461538462,
+      "speedup_percent": 9.871534820824856,
+      "speedup_interval95": [
+        1.012970168612192,
+        1.2659414853713429
+      ],
+      "previous_wins": [
+        "trisolv"
+      ],
+      "current_wins": [
+        "trisolv"
+      ],
+      "cases": {
+        "trisolv": {
+          "previous_ratio": 0.9999999999999999,
+          "new_ratio": 0.9101538461538462,
+          "speedup_percent": 9.871534820824856
+        }
+      }
+    },
+    "optimization-entry": {
+      "previous_ratio": 1.2968911028264059,
+      "new_ratio": 1.1720025148445685,
+      "speedup_percent": 10.655999999999999,
+      "speedup_interval95": [
+        0.9997143673236218,
+        1.3123359580052494
+      ],
+      "previous_wins": [],
+      "current_wins": [],
+      "cases": {
+        "trisolv": {
+          "previous_ratio": 1.2968911028264059,
+          "new_ratio": 1.1720025148445685,
+          "speedup_percent": 10.655999999999999
+        }
+      }
+    }
+  },
+  "integration": {
+    "optimization-whole": {
+      "previous_ratio": 2.418085489564115,
+      "new_ratio": 2.401924165056338,
+      "speedup_percent": 0.6728490742087034,
+      "speedup_interval95": [
+        0.9846705342842034,
+        1.0310464011583202
+      ],
+      "previous_wins": [
+        "floyd-warshall",
+        "gesummv",
+        "syrk",
+        "trisolv"
+      ],
+      "current_wins": [
+        "floyd-warshall",
+        "gesummv",
+        "trisolv"
+      ],
+      "cases": {
+        "adi": {
+          "previous_ratio": 10.975774495677232,
+          "new_ratio": 11.138069614553313,
+          "speedup_percent": -1.4571207084576154
+        },
+        "fdtd-2d": {
+          "previous_ratio": 3.173228912200029,
+          "new_ratio": 3.167337261100733,
+          "speedup_percent": 0.18601274867862116
+        },
+        "floyd-warshall": {
+          "previous_ratio": 0.9600389863547758,
+          "new_ratio": 0.9437894736842106,
+          "speedup_percent": 1.72173065324972
+        },
+        "gemver": {
+          "previous_ratio": 3.355212355212355,
+          "new_ratio": 3.482073910645339,
+          "speedup_percent": -3.6432757801362348
+        },
+        "gesummv": {
+          "previous_ratio": 0.675745784695201,
+          "new_ratio": 0.6485084306095978,
+          "speedup_percent": 4.200000000000004
+        },
+        "heat-3d": {
+          "previous_ratio": 9.568630824372761,
+          "new_ratio": 9.751483870967743,
+          "speedup_percent": -1.875130482852716
+        },
+        "jacobi-1d": {
+          "previous_ratio": 5.960336538461538,
+          "new_ratio": 5.759615384615384,
+          "speedup_percent": 3.484974958263787
+        },
+        "jacobi-2d": {
+          "previous_ratio": 3.6719548265662807,
+          "new_ratio": 3.6831137402527556,
+          "speedup_percent": -0.3029749954371219
+        },
+        "lu": {
+          "previous_ratio": 2.972200123751436,
+          "new_ratio": 3.0274904976575616,
+          "speedup_percent": -1.8262773722627634
+        },
+        "ludcmp": {
+          "previous_ratio": 2.8931291866028706,
+          "new_ratio": 2.9952153110047846,
+          "speedup_percent": -3.4083067092651853
+        },
+        "symm": {
+          "previous_ratio": 1.523444041306168,
+          "new_ratio": 1.4826960647502094,
+          "speedup_percent": 2.7482352941176513
+        },
+        "syr2k": {
+          "previous_ratio": 1.6044112149532708,
+          "new_ratio": 1.5607476635514017,
+          "speedup_percent": 2.7976047904191503
+        },
+        "syrk": {
+          "previous_ratio": 0.9923127402268678,
+          "new_ratio": 1.0234367676010123,
+          "speedup_percent": -3.041128515159852
+        },
+        "trisolv": {
+          "previous_ratio": 0.9860046651116294,
+          "new_ratio": 0.9163612129290236,
+          "speedup_percent": 7.600000000000007
+        },
+        "trmm": {
+          "previous_ratio": 1.73066272844748,
+          "new_ratio": 1.669374192357393,
+          "speedup_percent": 3.67134800398099
+        }
+      }
+    },
+    "optimization-entry": {
+      "previous_ratio": 2.4256926191733386,
+      "new_ratio": 2.431653484315964,
+      "speedup_percent": -0.24513629022691052,
+      "speedup_interval95": [
+        0.9799763344763384,
+        1.0138731105340093
+      ],
+      "previous_wins": [
+        "floyd-warshall",
+        "gesummv",
+        "syrk"
+      ],
+      "current_wins": [
+        "floyd-warshall",
+        "gesummv",
+        "syrk"
+      ],
+      "cases": {
+        "adi": {
+          "previous_ratio": 11.241817051643869,
+          "new_ratio": 11.237044610821348,
+          "speedup_percent": 0.042470604930455735
+        },
+        "fdtd-2d": {
+          "previous_ratio": 3.117759364710649,
+          "new_ratio": 3.1056508574104935,
+          "speedup_percent": 0.3898863026171373
+        },
+        "floyd-warshall": {
+          "previous_ratio": 0.9517418028136676,
+          "new_ratio": 0.9478369883066294,
+          "speedup_percent": 0.411971104231168
+        },
+        "gemver": {
+          "previous_ratio": 3.437159993974391,
+          "new_ratio": 3.313422234191313,
+          "speedup_percent": 3.734439834024905
+        },
+        "gesummv": {
+          "previous_ratio": 0.8146393888211921,
+          "new_ratio": 0.8328610009006623,
+          "speedup_percent": -2.187833511205972
+        },
+        "heat-3d": {
+          "previous_ratio": 9.527575593042332,
+          "new_ratio": 9.526366959029387,
+          "speedup_percent": 0.012687250219767243
+        },
+        "jacobi-1d": {
+          "previous_ratio": 4.1474851694204355,
+          "new_ratio": 4.546766048696818,
+          "speedup_percent": -8.781645569620256
+        },
+        "jacobi-2d": {
+          "previous_ratio": 3.543745870449857,
+          "new_ratio": 3.5518985599961126,
+          "speedup_percent": -0.22953047246553338
+        },
+        "lu": {
+          "previous_ratio": 3.1401040445657906,
+          "new_ratio": 3.0652475314592644,
+          "speedup_percent": 2.4421033648427404
+        },
+        "ludcmp": {
+          "previous_ratio": 3.3291369819342127,
+          "new_ratio": 3.2459255479798252,
+          "speedup_percent": 2.563565698731929
+        },
+        "symm": {
+          "previous_ratio": 1.9432081524003049,
+          "new_ratio": 1.8750254102108206,
+          "speedup_percent": 3.6363636363636376
+        },
+        "syr2k": {
+          "previous_ratio": 1.581744650832361,
+          "new_ratio": 1.569216279230196,
+          "speedup_percent": 0.7983839938437765
+        },
+        "syrk": {
+          "previous_ratio": 0.8993273806143983,
+          "new_ratio": 0.8836998464870485,
+          "speedup_percent": 1.7684210526315747
+        },
+        "trisolv": {
+          "previous_ratio": 1.2799444233328863,
+          "new_ratio": 1.360120986985021,
+          "speedup_percent": -5.894811154253432
+        },
+        "trmm": {
+          "previous_ratio": 1.2243425755323782,
+          "new_ratio": 1.243571476391977,
+          "speedup_percent": -1.5462642256308667
+        }
+      }
+    }
+  },
+  "confirmation": {
+    "optimization-whole": {
+      "previous_ratio": 0.8664,
+      "new_ratio": 0.8330666666666666,
+      "speedup_percent": 4.001280409731112,
+      "speedup_interval95": [
+        0.9380740740740741,
+        1.1691285081240768
+      ],
+      "previous_wins": [
+        "trisolv"
+      ],
+      "current_wins": [
+        "trisolv"
+      ],
+      "cases": {
+        "trisolv": {
+          "previous_ratio": 0.8664,
+          "new_ratio": 0.8330666666666666,
+          "speedup_percent": 4.001280409731112
+        }
+      }
+    },
+    "optimization-entry": {
+      "previous_ratio": 1.268850661827476,
+      "new_ratio": 1.1792292396166133,
+      "speedup_percent": 7.600000000000007,
+      "speedup_interval95": [
+        0.9422608695652174,
+        1.1717929482370593
+      ],
+      "previous_wins": [],
+      "current_wins": [],
+      "cases": {
+        "trisolv": {
+          "previous_ratio": 1.268850661827476,
+          "new_ratio": 1.1792292396166133,
+          "speedup_percent": 7.600000000000007
+        }
+      }
+    }
+  }
+}
