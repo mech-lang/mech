@@ -110,7 +110,7 @@ pub(in crate::native_artifact) mod domains;
 pub(in crate::native_artifact) struct Mask {
     predicate: Predicate,
     selector: u32,
-    active: u32,
+    active: Option<u32>,
     rows: u64,
     columns: u64,
     rectangular: bool,
@@ -129,8 +129,8 @@ impl Mask {
     pub fn selector(&self) -> u32 {
         self.selector
     }
-    pub fn active(&self) -> u32 {
-        self.active
+    pub fn edge(&self) -> Option<(u32, u32)> {
+        self.active.map(|active| (self.selector, active))
     }
     pub fn rows(&self) -> u64 {
         self.rows
@@ -175,7 +175,54 @@ impl Mask {
         let extents = [rows, columns];
         let (rectangular, tags) = map_tags(plan, region, columns, extents)?;
         let bases = (0..region.matrices.len()).collect::<Vec<_>>();
-        Self::from_tags(plan, region, &bases, extents, rectangular, tags)
+        let mask = Self::from_tags(plan, region, &bases, extents, rectangular, tags);
+        #[cfg(feature = "canonical-native-program")]
+        let mask = mask.or_else(|| Self::from_cell_paths(plan, region, extents));
+        mask
+    }
+
+    /// Retain a containing row or column when every other path copies the
+    /// same source cell. A containing mask does not fix a source CFG edge.
+    #[cfg(feature = "canonical-native-program")]
+    fn from_cell_paths(plan: &Plan, region: &Region, [rows, columns]: [u64; 2]) -> Option<Self> {
+        use crate::native_artifact::program::prepare::numeric_maps::dots::{
+            CellPath, CellProgram, CellValue, Expr,
+        };
+        let recipe = CellProgram::derive(plan, region)?;
+        let identity = |path: &CellPath| {
+            let ([read], [CellValue::Read(0)]) = (path.reads.as_slice(), path.values.as_slice())
+            else { return None; };
+            let [row, column] = read.indices.as_slice() else { return None; };
+            (path.result == 0
+                && row.expr == Expr::Coordinate(1)
+                && column.expr == Expr::Coordinate(0)
+                && region.matrices.get(read.matrix)?.width == 8)
+                .then_some(read.matrix)
+        };
+        let bases: BTreeSet<_> = recipe.paths.iter().filter_map(identity).collect();
+        for base in bases {
+            let mut changed = recipe.paths.iter().filter(|path| identity(path) != Some(base));
+            let Some(first) = changed.next() else {
+                continue;
+            };
+            if let Some(predicate) = first.predicates.iter().find(|predicate| {
+                predicate.op == Op::U64Eq
+                    && region.captures.contains(&predicate.bound)
+                    && changed.clone().all(|path| path.predicates.contains(predicate))
+            }) {
+                let axis = if predicate.axis == 1 { Axis::Row } else { Axis::Column };
+                return Some(Self {
+                    predicate: Predicate { axis, bound: predicate.bound, comparison: Comparison::Eq },
+                    selector: region.header,
+                    active: None,
+                    rows,
+                    columns,
+                    rectangular: true,
+                    base,
+                });
+            }
+        }
+        None
     }
 
     fn from_tags(
@@ -217,7 +264,7 @@ impl Mask {
                                     predicate
                                 },
                                 selector: at,
-                                active: if truth { no } else { yes },
+                                active: Some(if truth { no } else { yes }),
                                 rows,
                                 columns,
                                 rectangular,

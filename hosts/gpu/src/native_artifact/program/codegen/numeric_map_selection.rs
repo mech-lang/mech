@@ -178,7 +178,7 @@ impl Selection {
             rows: mask.rows(),
             columns: mask.columns(),
             count,
-            edge: Some((mask.selector(), mask.active())),
+            edge: mask.edge(),
         })
     }
     pub(in crate::native_artifact::program::codegen) fn compound(
@@ -217,7 +217,7 @@ impl Selection {
         // be forced. A union such as Lt|Eq retains its original source branches.
         let edge = old
             .filter(|mask| domain.strictly_refines(Some(mask)))
-            .map(|mask| (mask.selector(), mask.active()));
+            .and_then(Mask::edge);
         Ok(Self {
             coordinates,
             rectangular: domain.rectangular(),

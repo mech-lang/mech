@@ -1007,6 +1007,54 @@ impl Collections {
         exit: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
+        if rectangle.mask.as_ref().is_none_or(|mask| mask.edge().is_some()) {
+            return self.emit_rectangular_map(
+                module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error,
+            );
+        }
+        // A containing mask can change the first allocation that the source
+        // reaches. Bounded heaps enter the established whole-map adapter.
+        let requires = arrays::declare_import(
+            module, "mech_compact_requires_source_allocations", 1, 1,
+        )?;
+        let requires = module.declare_func_in_func(requires, b.func);
+        let call = b.ins().call(requires, &[arrays.heap]);
+        let bounded = b.inst_results(call)[0];
+        let selected = b.create_block();
+        let source = b.create_block();
+        let fallback = b.create_block();
+        b.ins().brif(bounded, source, &[], selected, &[]);
+        b.switch_to_block(selected);
+        self.emit_rectangular_map(
+            module, b, words, layout, arrays, plan, region, rectangle, cursor, exit, error,
+        )?;
+        b.ins().jump(fallback, &[]);
+        b.switch_to_block(source);
+        let mut full = rectangle.clone();
+        full.mask = None;
+        full.reuse = None;
+        self.emit_rectangular_map(
+            module, b, words, layout, arrays, plan, region, &full, cursor, exit, error,
+        )?;
+        b.ins().jump(fallback, &[]);
+        b.switch_to_block(fallback);
+        Ok(())
+    }
+
+    fn emit_rectangular_map<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        plan: &Plan,
+        region: &Region,
+        rectangle: &RectangularMap,
+        cursor: &Cursor,
+        exit: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
         let id = region.collection;
         let old = self.view(b, id);
         let index = b.use_var(cursor.index);
