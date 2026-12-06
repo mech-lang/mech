@@ -1,21 +1,34 @@
 //! Keep a complete rank-updated matrix and the following column result private.
 use super::super::projection_transition::{
-    checked_source, region_boundary, reserve_bank, stable_inputs,
+    checked_source, checked_source_span, region_boundary, reserve_bank, stable_inputs,
 };
 use super::{
     ARRAY_OWNER, Arrays, Flow, Layout, LayoutKind, OwnerFlow, PreparedNativeProgram, Source, Words,
     arrays, column_epilogues::ColumnEpilogue, numeric_product, outer_updates::OuterUpdates,
 };
 use crate::native_artifact::{
-    NativeCompileError, codegen::compilation_inputs::CompilationInputs, compiler::backend,
+    NativeCompileError, codegen::compilation_inputs::CompilationInputs,
+    compiler::{backend, compiled_stack_bytes, offset},
     program::codegen::numeric_product_epilogues::CompactProductCell,
 };
 use cranelift_codegen::ir::{
-    AbiParam, Block, InstBuilder, StackSlotData, StackSlotKind, Value, types,
+    AbiParam, Block, InstBuilder, MemFlags, Signature, StackSlotData, StackSlotKind, Value, types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
+use mech_engine::native_artifact::{
+    NativeIterationAction as Action, NativeIterationTerminator as Term, NativeMatchAction as Scalar,
+    NativeMatchTerminator as Branch, NativeProgramArtifactPlan as Plan,
+};
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(in crate::native_artifact::program::compact) const REPLAY: &str =
+    "mech_compact_connected_product_replay";
+
+pub(in crate::native_artifact::program::compact) struct TerminalInputs {
+    arguments: Vec<(usize, Option<[u64; 2]>)>,
+    matrix_fields: u64,
+}
 
 pub(in crate::native_artifact::program::compact) struct ConnectedUpdate<'a> {
     updates: &'a OuterUpdates,
@@ -165,7 +178,143 @@ impl<'a> ConnectedUpdate<'a> {
             "private_numeric_bytes":self.scratch_bytes, "intermediate_heap_allocations":0})
     }
 
-    fn define_kernel<M: Module>(
+    /// Certify that the connected region consumes the complete incoming
+    /// packet and publishes the complete result. The skipped CFG has no
+    /// source work or owner transfers.
+    pub(in crate::native_artifact::program::compact) fn terminal_inputs(
+        &self,
+        plan: &Plan,
+        flow: &Flow,
+        layout: &Layout,
+        offsets: &BTreeMap<usize, usize>,
+    ) -> Option<TerminalInputs> {
+        if flow.outputs.as_slice() != [self.trailing.source.output.get()]
+            || self.inputs.len() != flow.inputs.len()
+            || !flow.inputs.iter().all(|id| self.inputs.contains_key(id))
+        {
+            return None;
+        }
+        let mut site = flow.entry;
+        let mut seen = BTreeSet::new();
+        while site != self.entry() {
+            let block = plan.blocks().get(site)?;
+            if !seen.insert(site) || flow.skip_action[site]
+                || !matches!(block.action(), Action::Scalar(Scalar::None))
+            {
+                return None;
+            }
+            let Term::Scalar(Branch::Jump(next)) = block.terminator() else { return None };
+            site = next as usize;
+        }
+        let block = plan.blocks().get(self.exit())?;
+        if !matches!(block.action(), Action::Scalar(Scalar::None))
+            || block.terminator() != Term::Scalar(Branch::Complete)
+        {
+            return None;
+        }
+        let mut matrix_fields = 0u64;
+        let arguments = self.inputs.iter().map(|(&value, &shape)| {
+            let slot = layout.slot(value);
+            let at = *offsets.get(&slot)?;
+            if shape.is_some() {
+                if layout.ty(value).words != 6
+                    || !(0..6).all(|lane| offsets.get(&(slot + lane)) == Some(&(at + lane)))
+                {
+                    return None;
+                }
+                matrix_fields |= 1u64.checked_shl(u32::try_from(at).ok()?)?;
+            }
+            Some((at, shape))
+        }).collect::<Option<Vec<_>>>()?;
+        Some(TerminalInputs { arguments, matrix_fields })
+    }
+
+    pub(in crate::native_artifact::program::compact) fn define_terminal<M: Module>(
+        &self,
+        module: &mut M,
+        inputs: &TerminalInputs,
+        [kernel, replay]: [FuncId; 2],
+        symbol: &str,
+        signature: &Signature,
+    ) -> Result<serde_json::Value, NativeCompileError> {
+        let mut context = module.make_context();
+        context.func.signature = signature.clone();
+        let entry = module.declare_function(symbol, Linkage::Export, signature).map_err(backend)?;
+        let mut builder = FunctionBuilderContext::new();
+        {
+            let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+            let start = b.create_block();
+            b.append_block_params_for_function_params(start);
+            b.switch_to_block(start);
+            let [heap, packet, output] = <[Value; 3]>::try_from(b.block_params(start))
+                .map_err(|_| backend("connected product requires the compact heap ABI"))?;
+            let fallback = b.create_block();
+            let denied = b.create_block();
+            b.append_block_param(denied, types::I64);
+            b.set_cold_block(fallback);
+            b.set_cold_block(denied);
+            let zero = b.ins().iconst(types::I64, 0);
+            let read = |b: &mut FunctionBuilder<'_>, at| {
+                Ok::<_, NativeCompileError>(
+                    b.ins().load(types::I64, MemFlags::new(), packet, offset(at)?)
+                )
+            };
+            let mut owners = zero;
+            for &(at, shape) in &inputs.arguments {
+                if shape.is_some() {
+                    let owner = read(&mut b, at + ARRAY_OWNER)?;
+                    owners = b.ins().bor(owners, owner);
+                }
+            }
+            let borrowed = b.create_block();
+            b.ins().brif(owners, fallback, &[], borrowed, &[]);
+            b.switch_to_block(borrowed);
+            let mut arguments = Vec::with_capacity(inputs.arguments.len() + 1);
+            for &(at, shape) in &inputs.arguments {
+                let value = if let Some(shape) = shape {
+                    let view = [read(&mut b, at)?, read(&mut b, at + 1)?, read(&mut b, at + 2)?,
+                        read(&mut b, at + 3)?, read(&mut b, at + 4)?];
+                    checked_source_span(&mut b, view, shape, fallback)
+                } else {
+                    read(&mut b, at)?
+                };
+                arguments.push(value);
+            }
+            // The existing reservation checks every live input span before
+            // writing inline storage. It declines bounded heaps before work.
+            let rows = b.ins().iconst(types::I64, self.shape[0] as i64);
+            let one = b.ins().iconst(types::I64, 1);
+            let fields = b.ins().iconst(types::I64, inputs.matrix_fields as i64);
+            let result = arrays::allocate_checked_f64_output(
+                module, &mut b, "mech_compact_allocate_checked_inline_f64_output",
+                heap, rows, rows, one, [packet, fields], denied,
+            )?;
+            arguments.push(result[0]);
+            let kernel = module.declare_func_in_func(kernel, b.func);
+            b.ins().call(kernel, &arguments);
+            for (at, value) in result.into_iter().enumerate() {
+                b.ins().store(MemFlags::new(), value, output, offset(at)?);
+            }
+            b.ins().return_(&[zero, zero]);
+            b.switch_to_block(denied);
+            b.ins().jump(fallback, &[]);
+            b.switch_to_block(fallback);
+            let replay = module.declare_func_in_func(replay, b.func);
+            let call = b.ins().call(replay, &[heap, packet, output]);
+            let returned = b.inst_results(call).to_vec();
+            b.ins().return_(&returned);
+            b.seal_all_blocks();
+            b.finalize();
+        }
+        module.define_function(entry, &mut context).map_err(backend)?;
+        let code = context.compiled_code().ok_or_else(|| backend("missing terminal connected product"))?;
+        Ok(serde_json::json!({
+            "symbol": symbol, "code_bytes": code.code_info().total_size,
+            "stack_bytes": compiled_stack_bytes(&code.buffer)?,
+        }))
+    }
+
+    pub(in crate::native_artifact::program::compact) fn define_kernel<M: Module>(
         &self,
         module: &mut M,
         symbol: &str,
@@ -291,6 +440,7 @@ impl<'a> ConnectedUpdate<'a> {
         layout: &Layout,
         arrays: &Arrays,
         unbounded: Value,
+        terminal_kernel: Option<FuncId>,
         after: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
@@ -316,7 +466,11 @@ impl<'a> ConnectedUpdate<'a> {
         arrays.source(self.trailing.source.end as usize);
         let mut result = arrays.allocate(b, rows, layout.ty(output).element()?, false, refused)?;
         arguments.push(result[0]);
-        let kernel = self.define_kernel(module, symbol)?;
+        let kernel = if let Some(kernel) = terminal_kernel {
+            kernel
+        } else {
+            self.define_kernel(module, symbol)?
+        };
         let kernel = module.declare_func_in_func(kernel, b.func);
         b.ins().call(kernel, &arguments);
         result[1] = rows;

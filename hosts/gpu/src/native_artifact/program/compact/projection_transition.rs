@@ -711,8 +711,16 @@ pub(super) fn checked_source(
     fallback: Block,
 ) -> Value {
     let base = layout.slot(value);
-    let [pointer, length, capacity, actual_rows, actual_cols] =
-        [0, 1, 2, 3, 4].map(|i| words.read(b, base + i));
+    let view = [0, 1, 2, 3, 4].map(|i| words.read(b, base + i));
+    checked_source_span(b, view, [rows, cols], fallback)
+}
+
+pub(super) fn checked_source_span(
+    b: &mut FunctionBuilder<'_>,
+    [pointer, length, capacity, actual_rows, actual_cols]: [Value; 5],
+    [rows, cols]: [u64; 2],
+    fallback: Block,
+) -> Value {
     let cells = rows * cols;
     let mut valid = b
         .ins()

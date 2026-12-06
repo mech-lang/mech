@@ -911,6 +911,24 @@ fn define_entry<M: Module>(
         let connected_updates = super::numeric_matrices::connected_outer_products::ConnectedUpdate::derive_all(
             prepared, &flow, layout, &owner_flow, compiler_inputs, &fused_outer_updates, &fused_columns,
         );
+        let connected_terminal = if cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+            && matches!(input_ownership, InputOwnership::Ordinary)
+            && memory && worker.is_none() && workers.is_empty() && !partitioned && !is_helper && !observe
+            && route_sites.is_empty() && !route_locations && shared.classes.is_empty()
+            && !use_seed && !compiler_inputs.has_diagnostic_environment()
+            && automatic.is_none() && shared_product_entry.is_none() && shadow_entry.is_none()
+            && terminal_appends.is_none() && phases.is_empty()
+            && let [connected] = connected_updates.as_slice()
+        {
+            connected.terminal_inputs(plan, &flow, layout, &inputs)
+                .map(|input| (connected, input))
+        } else {
+            None
+        };
+        let connected_kernel = connected_terminal.as_ref().map(|(connected, _)| {
+            connected.define_kernel(module, symbol)
+        }).transpose()?;
         let reuse_owned_matrices = !partitioned && !is_helper && automatic.is_none()
             && matrix_reuses.iter().any(Option::is_some);
         let shared_source_allocation_mode = !selected_grams.is_empty()
@@ -929,6 +947,8 @@ fn define_entry<M: Module>(
             "mech_compact_shadow_replay"
         } else if shared_product_entry.is_some() {
             super::numeric_matrices::shared_products::REPLAY
+        } else if connected_terminal.is_some() {
+            super::numeric_matrices::connected_outer_products::REPLAY
         } else {
             symbol
         };
@@ -2119,6 +2139,7 @@ fn define_entry<M: Module>(
                         module, symbol, &mut b, &words, layout,
                         arrays.as_ref().expect("connected updates own a result"),
                         right_loan.expect("connected updates preserve allocation modes"),
+                        connected_kernel,
                         blocks[exit].expect("connected update continuation"), error,
                     )?;
                     remaining[exit] -= 1;
@@ -3144,6 +3165,7 @@ fn define_entry<M: Module>(
                     checked_symbol,
                     if worker.is_some() || is_helper || terminal_appends.is_some() || automatic.is_some()
                         || shared_product_entry.is_some() || shadow_entry.is_some()
+                        || connected_terminal.is_some()
                         || matches!(input_ownership, InputOwnership::OwnedFallback)
                     {
                         Linkage::Local
@@ -3198,6 +3220,10 @@ fn define_entry<M: Module>(
         let shadow_report = shadow_entry.as_ref().map(|entry| {
             entry.define(module, symbol, &signature, function)
         }).transpose()?;
+        let connected_report = connected_terminal.as_ref().zip(connected_kernel)
+            .map(|((connected, input), kernel)| {
+                connected.define_terminal(module, input, [kernel, function], symbol, &signature)
+            }).transpose()?;
         let terminal_report = if let Some((_, report)) = early_entry {
             Some(report)
         } else {
@@ -3237,6 +3263,14 @@ fn define_entry<M: Module>(
                 report["code_bytes"] = entry["code_bytes"].clone();
                 report["stack_bytes"] = entry["stack_bytes"].clone();
                 report["shadow_entry"] = serde_json::json!({
+                    "ordinary_entry": entry,
+                    "checked_replay": {"symbol": checked_symbol, "code_bytes": code_bytes, "stack_bytes": stack_bytes},
+                });
+            }
+            if let Some(entry) = connected_report {
+                report["code_bytes"] = entry["code_bytes"].clone();
+                report["stack_bytes"] = entry["stack_bytes"].clone();
+                report["connected_product_terminal"] = serde_json::json!({
                     "ordinary_entry": entry,
                     "checked_replay": {"symbol": checked_symbol, "code_bytes": code_bytes, "stack_bytes": stack_bytes},
                 });

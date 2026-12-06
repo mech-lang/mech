@@ -1,0 +1,38 @@
+{
+  "original": {
+    "shape": [
+      40,
+      40
+    ],
+    "old_object": "5dee98cb9d7d73510b9fb3df1992e9fd14a99fd4932da9b59b0560c77eea8892",
+    "new_object": "ed4db50f730b63cf5f475f7dfb765986b9c143afbcb0677ef0871540c251ab3f",
+    "kernel_sha256": "662d25840e4951c7e474629eaa0c0357c71cefb9b604fafdb4c3d70adf418c8b",
+    "kernel_bytes": 1792,
+    "entry_code_bytes": [
+      27592,
+      1356
+    ],
+    "entry_stack_bytes": [
+      976,
+      176
+    ]
+  },
+  "decoded": {
+    "shape": [
+      40,
+      40
+    ],
+    "old_object": "5dee98cb9d7d73510b9fb3df1992e9fd14a99fd4932da9b59b0560c77eea8892",
+    "new_object": "ed4db50f730b63cf5f475f7dfb765986b9c143afbcb0677ef0871540c251ab3f",
+    "kernel_sha256": "662d25840e4951c7e474629eaa0c0357c71cefb9b604fafdb4c3d70adf418c8b",
+    "kernel_bytes": 1792,
+    "entry_code_bytes": [
+      27592,
+      1356
+    ],
+    "entry_stack_bytes": [
+      976,
+      176
+    ]
+  }
+}
