@@ -10,7 +10,7 @@ mod linear_map_body;
 #[path = "rectangular_literals.rs"]
 mod rectangular_literals;
 
-use rectangular_literals::LiteralPatches;
+use rectangular_literals::RectangularLiteral;
 
 use super::{
     arrays::{self, Arrays},
@@ -238,7 +238,7 @@ struct RectangularMap {
     mask: Option<Mask>,
     reuse: Option<MaskedReuse>,
     row_reuse: Option<RowReuse>,
-    literals: Option<LiteralPatches>,
+    literals: Option<RectangularLiteral>,
 }
 #[derive(Clone)]
 struct Cursor {
@@ -463,7 +463,7 @@ impl Collections {
                 });
                 let row_reuse = owners.and_then(|owners| RowReuse::derive(plan, layout, owners, region));
                 let literals = if mask.is_none() && row_reuse.is_none() {
-                    LiteralPatches::derive(plan, region)
+                    RectangularLiteral::derive(plan, region)
                 } else {
                     None
                 };
@@ -1261,11 +1261,21 @@ impl Collections {
         };
         // Every reached cell observes the old views. The reusable result
         // publishes its checked cells from scratch only after they all succeed.
-        let literal_done = rectangle.literals.as_ref().map(|patches| {
+        let literal_done = rectangle.literals.as_ref().map(|literal| {
             // Materialize both paths after the same checked allocation. The
             // whole-map adapter retains its normal error and retry sequence
             // even if a current view disagrees with the proved fixed grid.
-            let (input, good) = identity_shape(b, 0, patches.columns());
+            let (input, good) = match literal {
+                RectangularLiteral::Complement(_) => {
+                    let (input, good) = identity_shape(b, 0, literal.columns());
+                    (Some(input), good)
+                }
+                RectangularLiteral::Uniform(_) => {
+                    let starts = b.ins().icmp_imm(IntCC::Equal, first, 1);
+                    let width = b.ins().icmp_imm(IntCC::Equal, columns, literal.columns() as i64);
+                    (None, b.ins().band(starts, width))
+                }
+            };
             let fill = b.create_block();
             let fallback = b.create_block();
             let done = b.create_block();
@@ -1273,8 +1283,10 @@ impl Collections {
             b.set_cold_block(fallback);
             b.ins().brif(good, fill, &[], fallback, &[]);
             b.switch_to_block(fill);
-            arrays.copy(b, data, input, bytes);
-            let patched = patches.emit(b, data);
+            if let Some(input) = input {
+                arrays.copy(b, data, input, bytes);
+            }
+            let patched = literal.emit(b, data);
             let patched = b.ins().iconst(types::I64, patched as i64);
             b.ins().jump(done, &[patched.into()]);
             b.switch_to_block(fallback);

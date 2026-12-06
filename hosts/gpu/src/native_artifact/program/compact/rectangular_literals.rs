@@ -1,8 +1,10 @@
-//! Copy a proved same-cell complement and fill the remaining literal cells.
-use super::{FunctionBuilder, InstBuilder, MemFlags, Plan, Region, Value, types};
+//! Exact word fills for proved rectangular literals.
+use super::{
+    FunctionBuilder, InstBuilder, IntCC, Loop, MemFlags, Plan, Region, Value, one_based_end, types,
+};
 use crate::native_artifact::program::{
     codegen::numeric_map::fixed_geometry,
-    prepare::numeric_maps::dots::{CellValue, FixedCellWindows},
+    prepare::numeric_maps::dots::{CellProgram, CellValue, FixedCellWindows},
 };
 
 #[derive(Clone)]
@@ -53,7 +55,11 @@ impl LiteralPatches {
         if cells == 0 || cells >= total || cells > 64 {
             return None;
         }
-        Some(Self { columns, cells, patches })
+        Some(Self {
+            columns,
+            cells,
+            patches,
+        })
     }
 
     pub(super) fn columns(&self) -> u64 {
@@ -72,14 +78,137 @@ impl LiteralPatches {
                 let offset = ((y * self.columns + col) * 8) as i32;
                 if let Some(packed) = packed {
                     for pair in 0..pairs {
-                        b.ins().store(MemFlags::new(), packed, output, offset + (16 * pair) as i32);
+                        b.ins()
+                            .store(MemFlags::new(), packed, output, offset + (16 * pair) as i32);
                     }
                 }
                 if width % 2 != 0 {
-                    b.ins().store(MemFlags::new(), word, output, offset + (16 * pairs) as i32);
+                    b.ins()
+                        .store(MemFlags::new(), word, output, offset + (16 * pairs) as i32);
                 }
             }
         }
         self.cells
+    }
+}
+
+/// The selected CFG yields one literal over the entire fixed grid. The
+/// caller retains its original allocation, range and publication checks.
+#[derive(Clone)]
+pub(super) struct UniformRectangle {
+    columns: u64,
+    cells: u64,
+    bits: u64,
+}
+
+impl UniformRectangle {
+    fn derive(plan: &Plan, region: &Region) -> Option<Self> {
+        let [1, _, rows] = region.rectangle.as_ref()?.fixed()? else {
+            return None;
+        };
+        if !region.matrices.is_empty() {
+            return None;
+        }
+        let Loop::Collection(generator) = plan.iterations().get(region.iteration as usize)? else {
+            return None;
+        };
+        let last = one_based_end(plan, generator)?;
+        let columns =
+            plan.constants()
+                .iter()
+                .find_map(|constant| match constant.constant().data() {
+                    mech_core::ValueData::U64(value) if constant.value().get() == last => {
+                        Some(*value)
+                    }
+                    _ => None,
+                })?;
+        let cells = rows.checked_mul(columns)?;
+        if cells == 0 || cells > (isize::MAX as u64 / 8) {
+            return None;
+        }
+        let program = CellProgram::derive(plan, region)?;
+        let [path] = program.paths.as_slice() else {
+            return None;
+        };
+        let [CellValue::Constant(bits)] = path.values.as_slice() else {
+            return None;
+        };
+        if !path.reads.is_empty() || !path.predicates.is_empty() || path.result != 0 {
+            return None;
+        }
+        Some(Self {
+            columns,
+            cells,
+            bits: *bits,
+        })
+    }
+
+    fn emit(&self, b: &mut FunctionBuilder<'_>, output: Value) -> u64 {
+        // Eight stores cover a 128-byte block and share one backedge. The
+        // exact fixed remainder uses direct stores after the block loop.
+        const LANES_PER_BLOCK: u64 = 16;
+        let word = b.ins().iconst(types::I64, self.bits as i64);
+        let packed = (self.cells >= 2).then(|| b.ins().splat(types::I64X2, word));
+        let mut tail = output;
+        let mut remaining = self.cells;
+        if self.cells >= 2 * LANES_PER_BLOCK {
+            let count = self.cells / LANES_PER_BLOCK * LANES_PER_BLOCK;
+            let end = b.ins().iadd_imm(output, (count * 8) as i64);
+            let body = b.create_block();
+            let done = b.create_block();
+            let ptr = b.append_block_param(body, types::I64);
+            b.ins().jump(body, &[output.into()]);
+            b.switch_to_block(body);
+            let vector = packed.expect("packed uniform block");
+            for at in 0..LANES_PER_BLOCK / 2 {
+                b.ins()
+                    .store(MemFlags::new(), vector, ptr, (at * 16) as i32);
+            }
+            let next = b.ins().iadd_imm(ptr, (LANES_PER_BLOCK * 8) as i64);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
+            b.ins().brif(more, body, &[next.into()], done, &[]);
+            b.switch_to_block(done);
+            tail = end;
+            remaining -= count;
+        }
+        if let Some(packed) = packed {
+            for at in 0..remaining / 2 {
+                b.ins()
+                    .store(MemFlags::new(), packed, tail, (at * 16) as i32);
+            }
+        }
+        if remaining % 2 != 0 {
+            b.ins()
+                .store(MemFlags::new(), word, tail, ((remaining - 1) * 8) as i32);
+        }
+        self.cells
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum RectangularLiteral {
+    Uniform(UniformRectangle),
+    Complement(LiteralPatches),
+}
+
+impl RectangularLiteral {
+    pub(super) fn derive(plan: &Plan, region: &Region) -> Option<Self> {
+        UniformRectangle::derive(plan, region)
+            .map(Self::Uniform)
+            .or_else(|| LiteralPatches::derive(plan, region).map(Self::Complement))
+    }
+
+    pub(super) fn columns(&self) -> u64 {
+        match self {
+            Self::Uniform(grid) => grid.columns,
+            Self::Complement(grid) => grid.columns(),
+        }
+    }
+
+    pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, output: Value) -> u64 {
+        match self {
+            Self::Uniform(grid) => grid.emit(b, output),
+            Self::Complement(grid) => grid.emit(b, output),
+        }
     }
 }
