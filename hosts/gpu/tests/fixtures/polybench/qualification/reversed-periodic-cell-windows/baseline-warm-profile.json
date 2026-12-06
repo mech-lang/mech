@@ -1,0 +1,47 @@
+{
+  "qualified_object_sha256": "422f95583a24ce5e446e7f02c969ddd443d52caf2913b50ccc0ac0db00528045",
+  "worker_sha256": "6b7ea171cb25474a709362a29d3f2a5bcf11375f0df55fb39fefdeb59969a7a5",
+  "phase": "compiled invocation",
+  "periods": {
+    "101": {
+      "stage_samples": 40084,
+      "samples": {
+        "mech_compact_numeric_5": 39996,
+        "_platform_memmove": 48,
+        "_xzm_xzone_malloc_tiny": 6,
+        "generated entry": 6,
+        "mach_absolute_time": 5,
+        "_xzm_xzone_malloc": 3,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 3,
+        "_xzm_xzone_malloc_small_freelist": 3,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot": 2,
+        "xzm_malloc": 2,
+        "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime14owner_registryNtB2_13OwnerRegistry6insert": 1,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 1,
+        "_malloc_zone_malloc": 1,
+        "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 1,
+        "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 1,
+        "_free": 1,
+        "mech_compact_allocate": 1,
+        "_xzm_free_outlined": 1,
+        "mech_compact_free": 1,
+        "_xzm_xzone_free_freelist": 1
+      }
+    },
+    "173": {
+      "stage_samples": 23445,
+      "samples": {
+        "mech_compact_numeric_5": 23396,
+        "_platform_memmove": 25,
+        "mach_absolute_time": 10,
+        "_malloc_zone_malloc": 3,
+        "_platform_memset": 3,
+        "_xzm_xzone_malloc_small_freelist": 3,
+        "_xzm_xzone_malloc_tiny": 2,
+        "generated entry": 1,
+        "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 1,
+        "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire": 1
+      }
+    }
+  }
+}

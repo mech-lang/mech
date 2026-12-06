@@ -889,6 +889,18 @@ pub(in crate::native_artifact) fn emit(
                         [group.producer, group.row_store, group.column_update].contains(&site)
                             || forwarded_column.is_some()
                     });
+                    if phase.projection.is_none()
+                        && controls.enabled(OptimizationPass::AffineMapCells)
+                        && let Some(banks) = &private_bank_views
+                        && super::numeric_phase_maps::emit_fixed_windows(
+                            b, &words, shadow, proof, replacement, &program.metadata().plan,
+                            banks, target(replacement.source.after), bailout,
+                        )?
+                    {
+                        report.direct_private_maps.push((
+                            site, replacement.target, replacement.source.elements, "guarded-fixed-windows",
+                        ));
+                    }
                     if let Some(group) = projection {
                         if site == group.column_update {
                             if let Some((_, updated)) = deferred_projection {

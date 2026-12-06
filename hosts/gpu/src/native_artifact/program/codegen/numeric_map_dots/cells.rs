@@ -487,6 +487,45 @@ pub(in crate::native_artifact::program::codegen) fn emit_transactional(
         complete,
     )
 }
+/// Emit the guarded, fixed partition using the existing affine SIMD paths.
+pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
+    b: &mut FunctionBuilder<'_>,
+    plan: &Plan,
+    region: &Region,
+    captures: &BTreeMap<u32, Value>,
+    matrices: &[(Value, Value, Value, Value)],
+    grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
+    destination: Value,
+    miss: Block,
+) -> Result<(), NativeCompileError> {
+    let mut captures = captures.clone();
+    let columns = b.ins().iconst(types::I64, grid.value as i64);
+    captures.insert(grid.binding, columns);
+    let arithmetic = b.create_block();
+    b.append_block_param(arithmetic, types::I64);
+    let context = Context {
+        plan, captures: &captures, slow: miss, arithmetic, maximum: None,
+        loops: std::cell::RefCell::new(Vec::new()),
+    };
+    let one = b.ins().iconst(types::I64, 1);
+    let masks = ResultMasks::new(b);
+    for tile in &grid.windows {
+        let first = tile.start.map(|value| b.ins().iconst(types::I64, value as i64));
+        let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
+        window(
+            b, &context, masks, &tile.path, matrices, first, count, [one, one], columns,
+            region.rectangle.is_some(), destination, None, &mut Vec::new(),
+        )?;
+    }
+    masks.validate(b, miss);
+    let complete = b.create_block();
+    b.ins().jump(complete, &[]);
+    b.switch_to_block(arithmetic);
+    b.ins().jump(miss, &[]);
+    b.switch_to_block(complete);
+    Ok(())
+}
+
 /// All matrix descriptors come from staged banks. A miss discards the
 /// complete private phase and its result never needs a progress frame.
 pub(in crate::native_artifact::program::codegen) fn emit_staged(

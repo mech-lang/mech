@@ -59,6 +59,7 @@ pub(in crate::native_artifact) struct CellProgram {
 enum Tag {
     Axis(u8),
     Bound(u32),
+    Known(u64),
     Bool(bool),
     Predicate(CellPredicate),
     Chain(PredicateChain),
@@ -163,6 +164,25 @@ fn comparison(op: NativeScalarOp, reverse: bool) -> Option<NativeScalarOp> {
         _ => return None,
     })
 }
+/// Evaluate only total integer operations in a specialized cell inventory.
+fn known_binary(op: NativeScalarOp, a: u64, b: u64) -> Option<Tag> {
+    use NativeScalarOp::*;
+    Some(match op {
+        U64Add => Tag::Known(a.checked_add(b)?),
+        U64Sub => Tag::Known(a.checked_sub(b)?),
+        U64Mul => Tag::Known(a.checked_mul(b)?),
+        U64Div => Tag::Known(a.checked_div(b)?),
+        U64Rem => Tag::Known(a.checked_rem(b)?),
+        U64Eq => Tag::Bool(a == b),
+        U64Ne => Tag::Bool(a != b),
+        U64Lt => Tag::Bool(a < b),
+        U64Le => Tag::Bool(a <= b),
+        U64Gt => Tag::Bool(a > b),
+        U64Ge => Tag::Bool(a >= b),
+        _ => return None,
+    })
+}
+
 impl Path {
     fn normalize(&self, tag: Tag) -> Tag {
         if let Tag::Predicate(p) = tag {
@@ -241,6 +261,7 @@ impl Path {
                             BoolEq | BoolNe,
                             [Tag::Float(p), Tag::Bool(v)] | [Tag::Bool(v), Tag::Float(p)],
                         ) => Tag::Float(if *v == (*op == BoolEq) { *p } else { p.inverted() }),
+                        (op, [Tag::Known(a), Tag::Known(b)]) => known_binary(op, *a, *b)?,
                         (op, [Tag::Axis(axis), Tag::Bound(bound)]) => {
                             Tag::Predicate(CellPredicate {
                                 axis: *axis,
@@ -281,6 +302,7 @@ impl Path {
             } => {
                 let tag = match (self.tag(left.get())?, self.tag(right.get())?) {
                     (Tag::Bool(a), Tag::Bool(b)) => Tag::Bool(a == b),
+                    (Tag::Known(a), Tag::Known(b)) => Tag::Bool(a == b),
                     (Tag::Predicate(p), Tag::Bool(v)) | (Tag::Bool(v), Tag::Predicate(p)) => {
                         Tag::Predicate(if v { p } else { p.inverted() })
                     }
@@ -536,6 +558,131 @@ impl RowSelection {
         };
         Some(Self { prefix, suffix, includes_diagonal })
     }
+}
+
+/// One contiguous rectangle of cells with the same exact numerical recipe.
+pub(in crate::native_artifact) struct FixedCellWindow {
+    pub start: [u64; 2],
+    pub count: [u64; 2],
+    pub path: CellPath,
+}
+
+/// A fixed rectangular map whose periodic selector is determined by one
+/// current integer binding. The emitter must check this binding before use.
+pub(in crate::native_artifact) struct FixedCellWindows {
+    pub binding: u32,
+    pub value: u64,
+    pub windows: Vec<FixedCellWindow>,
+}
+
+impl FixedCellWindows {
+    pub fn derive(
+        plan: &Plan, region: &Region, [rows, columns]: [u64; 2], target: usize,
+    ) -> Option<Self> {
+        let rectangle = region.rectangle.as_ref()?;
+        let [1, _, inner_rows] = rectangle.fixed()? else { return None; };
+        // Limit the proof search and the number of separately emitted loops.
+        if !region.range || region.reduction.is_some() || region.transpose.is_some()
+            || !region.nested.is_empty() || region.output_width != 8
+            || region.matrices.get(target)?.width != 8 || inner_rows != rows
+            || rows == 0 || columns == 0 || rows.checked_mul(columns)? > 4096
+        {
+            return None;
+        }
+        let mut moduli = region.body.iter().filter_map(|&site| {
+            let Action::Scalar(Scalar::Primitive { op: NativeScalarOp::U64Rem, operands, .. }) =
+                plan.blocks().get(site as usize)?.action()
+            else { return None; };
+            let [_, modulus] = operands.as_ref() else { return None; };
+            region.captures.contains(&modulus.get()).then_some(modulus.get())
+        });
+        let binding = moduli.next()?;
+        if moduli.any(|other| other != binding) {
+            return None;
+        }
+        let latch = plan.iterations().get(rectangle.inner_iteration as usize)?.as_ref().latch();
+        let mut tags = BTreeMap::from([(binding, Tag::Known(columns))]);
+        for c in plan.constants() {
+            let tag = match c.constant().data() {
+                mech_core::ValueData::Bool(v) => Tag::Bool(*v),
+                mech_core::ValueData::U64(v) => Tag::Known(*v),
+                _ => continue,
+            };
+            tags.insert(c.value().get(), tag);
+        }
+        let target_cell = |read: &Operand| {
+            if read.matrix != target {
+                return false;
+            }
+            matches!(read.indices.as_slice(), [row, col]
+                if row.expr == Expr::Coordinate(1) && col.expr == Expr::Coordinate(0))
+        };
+        let mut windows: Vec<FixedCellWindow> = Vec::new();
+        for row in 1..=rows {
+            for col in 1..=columns {
+                let mut current = tags.clone();
+                current.insert(rectangle.inner_element, Tag::Known(row));
+                current.insert(region.element, Tag::Known(col));
+                let path = fixed_path(plan, region, latch, current)?;
+                if path.reads.iter().any(|read| read.matrix == target && !target_cell(read)) {
+                    return None;
+                }
+                if matches!(path.values.as_slice(), [CellValue::Read(0)]) && path.result == 0
+                    && matches!(path.reads.as_slice(), [read] if target_cell(read))
+                {
+                    continue;
+                }
+                if let Some(previous) = windows.last_mut()
+                    && previous.start[1] == row && previous.start[0] + previous.count[0] == col
+                    && previous.path == path
+                {
+                    previous.count[0] += 1;
+                } else {
+                    windows.push(FixedCellWindow { start: [col, row], count: [1, 1], path });
+                }
+            }
+        }
+        let mut merged: Vec<FixedCellWindow> = Vec::new();
+        for window in windows {
+            if let Some(previous) = merged.last_mut()
+                && previous.start[0] == window.start[0] && previous.count[0] == window.count[0]
+                && previous.start[1] + previous.count[1] == window.start[1]
+                && previous.path == window.path
+            {
+                previous.count[1] += 1;
+            } else {
+                merged.push(window);
+            }
+        }
+        (merged.len() <= 16).then_some(Self { binding, value: columns, windows: merged })
+    }
+}
+
+/// Every reached operation must close over the same rules as an ordinary
+/// cell path. All coordinates are considered for this exact guarded grid.
+fn fixed_path(plan: &Plan, region: &Region, latch: u32, tags: BTreeMap<u32, Tag>) -> Option<CellPath> {
+    let mut path = Path {
+        at: *region.body.first()?, sites: Vec::new(), tags, predicates: Vec::new(),
+        edges: Vec::new(), total: BTreeSet::new(), choice: None,
+    };
+    while path.at != latch {
+        let site = path.at;
+        if !region.body.contains(&site) || path.sites.contains(&site) {
+            return None;
+        }
+        path.sites.push(site);
+        let block = plan.blocks().get(site as usize)?;
+        path.scalar(site, block.action());
+        path.at = match block.terminator() {
+            Terminator::Scalar(Term::Jump(to)) => to,
+            Terminator::Scalar(term) => {
+                let (Tag::Bool(value), yes, no) = path.condition(term)? else { return None; };
+                if value { yes } else { no }
+            }
+            _ => return None,
+        };
+    }
+    Some(expression(plan, region, &path)?.cell)
 }
 
 impl CellProgram {

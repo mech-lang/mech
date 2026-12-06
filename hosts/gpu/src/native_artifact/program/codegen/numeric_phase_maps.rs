@@ -353,6 +353,60 @@ pub(super) fn emit_private_bank(
     Ok(Some(placement))
 }
 
+/// A periodic split specialized to the fixed column geometry. It writes
+/// the current unpublished owner only after checking the actual binding.
+pub(super) fn emit_fixed_windows(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    shadow: usize,
+    proof: &Proof,
+    replacement: &Replacement,
+    plan: &Plan,
+    banks: &BankViews,
+    done: Block,
+    miss: Block,
+) -> Result<bool, NativeCompileError> {
+    use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
+    let source = &replacement.source;
+    if literal_start(plan, source) != Some(1) || source.count != source.extents[1] {
+        return Ok(false);
+    }
+    let mut targets = replacement.arrays.iter().enumerate()
+        .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
+    let Some(target) = targets.next() else { return Ok(false); };
+    if targets.next().is_some() {
+        return Ok(false);
+    }
+    let Some(grid) = FixedCellWindows::derive(plan, &source.region, source.extents, target)
+    else { return Ok(false); };
+    let (_, admitted) = child_views(
+        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
+    )?;
+    let [rows, columns] = source.extents;
+    if admitted.len() != source.region.matrices.len()
+        || admitted[target].geometry != [source.elements, rows, columns]
+    {
+        return Ok(false);
+    }
+    let captures = staged_captures(b, words, source);
+    let value = captures[&grid.binding];
+    let exact = b.ins().icmp_imm(IntCC::Equal, value, grid.value as i64);
+    let selected = b.create_block();
+    let ordinary = b.create_block();
+    b.ins().brif(exact, selected, &[], ordinary, &[]);
+    b.switch_to_block(selected);
+    let matrices = admitted.iter().map(|view| view.words()).collect::<Vec<_>>();
+    let destination = words.read(b, shadow + proof.view(replacement.target));
+    // All staged banks are separate. The one equal view was proved to be
+    // read only at the current cell even when the current bank alternates.
+    super::numeric_map_dots::cells::emit_fixed_windows(
+        b, plan, &source.region, &captures, &matrices, &grid, destination, miss,
+    )?;
+    b.ins().jump(done, &[]);
+    b.switch_to_block(ordinary);
+    Ok(true)
+}
+
 /// Evaluate every cell from the old view into its disjoint alternating bank.
 pub(super) fn emit_alternating(
     b: &mut FunctionBuilder<'_>,
