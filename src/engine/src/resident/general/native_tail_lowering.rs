@@ -129,6 +129,28 @@ impl Builder<'_> {
         yes: u32,
         no: u32,
     ) -> Result<(), Error> {
+        if self.ty(source) == self.ty(peer)
+            && matches!(self.ty(source).definition().body(), SchemaBody::Option(_))
+            && self.constants.iter().any(|(id, value)| {
+                *value == peer
+                    && self
+                        .artifact
+                        .constants()
+                        .get(*id)
+                        .is_some_and(|v| matches!(v.data(), mech_core::ValueData::Option(None)))
+            })
+        {
+            let present = self.structural_guard(
+                at,
+                source,
+                &[],
+                entry,
+                yes,
+                NativeStructuralObservation::OptionPresent,
+            )?;
+            self.link(present, no);
+            return Ok(());
+        }
         if self.ty(source) != self.ty(peer)
             || self.ty(source).definition().body() != &SchemaBody::String
             || !self
@@ -180,7 +202,7 @@ impl Builder<'_> {
             // match contract without manufacturing a nominal enum in source.
             _ => declaration.arms.iter().any(|arm| arm.guard.is_none() && match &arm.pattern {
                 crate::MatchPattern::Wildcard | crate::MatchPattern::Bind => true,
-                crate::MatchPattern::Structural(pattern) => irrefutable_pattern(pattern),
+                crate::MatchPattern::Structural(pattern) => crate::artifact::structurally_irrefutable_for_schema(self.artifact.schemas(), pattern, self.ty(seed).definition()),
                 _ => false,
             }),
         };
@@ -286,6 +308,34 @@ impl Builder<'_> {
         )
     }
 
+    fn structural_guard(
+        &mut self,
+        at: NativeMatchOrigin,
+        source: NativeMatchValue,
+        path: &[NativeStructuralStep],
+        entry: u32,
+        failed: u32,
+        observation: NativeStructuralObservation,
+    ) -> Result<u32, Error> {
+        let condition = self.native_bool_value(at.node())?;
+        let test = self.block(at, NativeMatchAction::None)?;
+        self.blocks[test as usize].action = NativeIterationAction::Structural {
+            source,
+            path: path.into(),
+            observation,
+            output: condition,
+        };
+        self.link(entry, test);
+        let success = self.block(at, NativeMatchAction::None)?;
+        self.blocks[test as usize].terminator = NativeMatchTerminator::Branch {
+            condition,
+            yes: success,
+            no: failed,
+        }
+        .into();
+        Ok(success)
+    }
+
     fn structural_walk(
         &mut self,
         at: NativeMatchOrigin,
@@ -306,6 +356,17 @@ impl Builder<'_> {
             CollectionPattern::Wildcard => {}
             CollectionPattern::Bind { local, schema } => {
                 let ty = self.type_for_schema(*schema)?;
+                if let SchemaBody::Option(payload) = body
+                    && ty.definition().body() == payload.as_ref()
+                {
+                    let present = self.structural_guard(at, source, path, tail, failed,
+                        NativeStructuralObservation::OptionPresent)?;
+                    path.push(NativeStructuralStep::OptionPayload {});
+                    let result = self.structural_walk(at, pattern, source, payload, path, present,
+                        failed, bindings, depth + 1);
+                    path.pop();
+                    return result;
+                }
                 if !crate::native_artifact::structural_values::carrier_component_matches(
                     ty.definition().body(),
                     body,
@@ -405,23 +466,8 @@ impl Builder<'_> {
                 let variant = variants
                     .get(*ordinal as usize)
                     .ok_or(Error::InvalidBinding { node: Some(owner) })?;
-                let condition = self.native_bool_value(owner)?;
-                let test = self.block(at, NativeMatchAction::None)?;
-                self.blocks[test as usize].action = NativeIterationAction::Structural {
-                    source,
-                    path: path.clone().into(),
-                    observation: NativeStructuralObservation::EnumOrdinal { ordinal: *ordinal },
-                    output: condition,
-                };
-                self.link(tail, test);
-                let success = self.block(at, NativeMatchAction::None)?;
-                self.blocks[test as usize].terminator = NativeMatchTerminator::Branch {
-                    condition,
-                    yes: success,
-                    no: failed,
-                }
-                .into();
-                tail = success;
+                tail = self.structural_guard(at, source, path, tail, failed,
+                    NativeStructuralObservation::EnumOrdinal { ordinal: *ordinal })?;
                 match (payload.as_deref(), variant.payload.as_ref()) {
                     (None, None) => {}
                     (Some(pattern), Some(expected)) => {

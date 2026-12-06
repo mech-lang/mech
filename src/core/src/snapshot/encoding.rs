@@ -79,6 +79,11 @@ impl SnapshotByteSink for LengthSnapshotSink {
             | SequenceStorage::I128(_)
             | SequenceStorage::Complex64(_)
             | SequenceStorage::Rational64(_) => Some(16),
+            SequenceStorage::OptionalU64(values) => {
+                self.add_fixed_width(values.len(), 1);
+                self.add_fixed_width(values.iter().flatten().count(), 8);
+                return;
+            }
             SequenceStorage::String(_) | SequenceStorage::Unit(_) | SequenceStorage::Values(_) => {
                 None
             }
@@ -188,6 +193,30 @@ impl ValueFootprint {
                 .ok_or(ValueFootprintError::ArithmeticOverflow)?,
         })
     }
+}
+
+/// Exact canonical footprint of a packed U64 or Index matrix.
+pub fn prospective_u64_matrix_footprint(
+    count: u64,
+    shape_parameters: usize,
+) -> Result<ValueFootprint, ValueFootprintError> {
+    let word = checked_size_of::<u64>()?;
+    let payload = count
+        .checked_mul(word)
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    let shape = checked_bytes(shape_parameters, core::mem::size_of::<u64>())?;
+    let header = checked_size_of::<Value>()?;
+    let data = checked_size_of::<ValueData>()?;
+    let retained_bytes = header
+        .checked_add(data)
+        .and_then(|n| n.checked_add(shape))
+        .and_then(|n| n.checked_add(payload))
+        .ok_or(ValueFootprintError::ArithmeticOverflow)?;
+    Ok(ValueFootprint {
+        encoded_bytes: payload,
+        retained_bytes,
+        node_count: 3,
+    })
 }
 
 /// Computes the exact retained/encoded footprint of a canonical String
@@ -556,6 +585,11 @@ fn visit_sequence_work<E>(
         | (SchemaBody::Index, SequenceStorage::Index(values)) => {
             Some((values.len(), core::mem::size_of::<u64>()))
         }
+        (SchemaBody::Option(_), SequenceStorage::OptionalU64(_))
+            if super::sequence::is_optional_u64(schema) =>
+        {
+            None
+        }
         (SchemaBody::Atom(_), SequenceStorage::Unit(_))
         | (SchemaBody::String, SequenceStorage::String(_))
         | (_, SequenceStorage::Values(_)) => None,
@@ -591,6 +625,19 @@ fn visit_sequence_work<E>(
                     .checked_add(8)
                     .ok_or(CanonicalDataWorkError::ArithmeticOverflow)?;
                 visit_work_chunk(visitor, encoded, payload, 1, count_encoded)?;
+            }
+            Ok(())
+        }
+        SequenceStorage::OptionalU64(values) => {
+            let cells = work_bytes(values.len(), 1)?;
+            let retained = work_bytes(values.len(), core::mem::size_of::<Option<u64>>())?;
+            // Admit the tag scan before counting the encoded payloads.
+            visit_work_chunk(visitor, cells, retained, 1, count_encoded)?;
+            if count_encoded {
+                let payload = work_bytes(values.iter().flatten().count(), 8)?;
+                if payload > 0 {
+                    visit_work_chunk(visitor, payload, 0, 0, true)?;
+                }
             }
             Ok(())
         }
@@ -942,6 +989,21 @@ pub fn canonical_sequence_element_retained_footprint(
             }
             fixed(0, 0)
         }
+        SequenceView::OptionalU64(values) => {
+            let present = values
+                .get(index)
+                .ok_or(ValueFootprintError::IndexOutOfRange)?
+                .is_some();
+            if present {
+                Ok(ValueFootprint {
+                    encoded_bytes: 9,
+                    retained_bytes: checked_bytes(2, core::mem::size_of::<ValueData>())?,
+                    node_count: 2,
+                })
+            } else {
+                fixed(1, 0)
+            }
+        }
         SequenceView::Values(values) => canonical_data_retained_footprint(
             schema,
             values
@@ -1054,6 +1116,10 @@ fn retained_sequence_footprint(
         SequenceStorage::Id(values) | SequenceStorage::Index(values) => {
             (checked_bytes(values.len(), core::mem::size_of::<u64>())?, 1)
         }
+        SequenceStorage::OptionalU64(values) => (
+            checked_bytes(values.len(), core::mem::size_of::<Option<u64>>())?,
+            1,
+        ),
         SequenceStorage::Unit(_) => (0, 1),
         SequenceStorage::String(values) => {
             let containers = checked_bytes(values.len(), core::mem::size_of::<Box<str>>())?;
@@ -1486,6 +1552,14 @@ fn encode_sequence_elements<S: SnapshotByteSink + ?Sized>(
             }
         }
         SequenceStorage::Id(values) | SequenceStorage::Index(values) => primitive!(values),
+        SequenceStorage::OptionalU64(values) => {
+            for value in values.iter() {
+                write_u8(sink, u8::from(value.is_some()));
+                if let Some(word) = value {
+                    sink.write(&word.to_le_bytes());
+                }
+            }
+        }
         SequenceStorage::Unit(_) => {}
         SequenceStorage::Values(values) => {
             for value in values.iter() {

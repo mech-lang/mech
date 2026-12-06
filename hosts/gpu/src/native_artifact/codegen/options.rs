@@ -1,5 +1,4 @@
-//! Explicit compile-time choices. Public entry points always use the fixed
-//! default; no option grants source proof or changes runtime admission.
+//! Explicit compile-time choices. No option grants source proof or changes runtime admission.
 //! The typed-F64 research choice is resolved once from captured compilation inputs.
 #[cfg(feature = "canonical-native-program")]
 use super::compilation_inputs::CompilationInputs;
@@ -218,7 +217,6 @@ impl OptimizationOptions {
             GeneratorF64Homes::Baseline
         }
     }
-    #[cfg(test)]
     pub fn without(pass: OptimizationPass) -> Self {
         Self {
             disabled: Some(pass),

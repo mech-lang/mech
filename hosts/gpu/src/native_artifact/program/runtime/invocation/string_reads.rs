@@ -1,9 +1,93 @@
 //! Selected String-matrix scalar projection; the source loop stays generated.
 use super::{Error, Invocation, invalid};
-use mech_core::ResourceDemand;
-use mech_engine::native_artifact::{NativeIterationAction as Action, NativeScalarKind};
+use mech_core::{MemoryObjectOwner, ResourceDemand, ValueData};
+use mech_engine::native_artifact::{
+    NativeCollectionPrimitive, NativeIterationAction as Action, NativeScalarKind,
+};
 
 impl Invocation<'_, '_, '_> {
+    /// Selected scalar String predicates consume two admitted arena owners and
+    /// produce a native Bool word. No dynamic call binding or Bool snapshot is needed.
+    pub(super) fn string_comparison(
+        &mut self,
+        site: usize,
+        words: &[u64],
+    ) -> Result<Option<u64>, Error> {
+        let metadata = self.descriptor.metadata();
+        let block = &metadata.plan.blocks()[site];
+        let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = block.action()
+        else {
+            return Err(invalid("String predicate outside its selected call"));
+        };
+        let [left, right] = operands.as_ref() else {
+            return Err(invalid("String predicate requires two operands"));
+        };
+        let negate = match template.primitive() {
+            NativeCollectionPrimitive::StringEqual => false,
+            NativeCollectionPrimitive::StringNotEqual => true,
+            _ => return Err(invalid("String predicate has another selected factory")),
+        };
+        if words != [0, 0]
+            || metadata.plan.values()[output.get() as usize].scalar_kind()
+                != Some(NativeScalarKind::Bool)
+        {
+            return Err(invalid("String predicate native transport differs"));
+        }
+        let Some(geometry) = self.retained_caller_geometry(site)? else {
+            return Ok(None);
+        };
+        let demand = ResourceDemand {
+            output_elements: 1,
+            turn_peak_bytes: geometry
+                .live_bytes
+                .checked_add(8)
+                .ok_or_else(|| invalid("String predicate capacity overflow"))?,
+            retained_nodes: geometry.live_nodes,
+            ..ResourceDemand::default()
+        };
+        // Keep the canonical path and its precise diagnostic when capacity is tight.
+        if mech_core::first_call_memory_budget_violation(
+            MemoryObjectOwner::NodeOutput {
+                node: block.origin().node(),
+                port: 0,
+            },
+            demand,
+            8,
+            0,
+            self.limits,
+        )
+        .is_some()
+        {
+            return Ok(None);
+        }
+        let left = self
+            .state
+            .arena
+            .copy_current(left.get(), &mut self.state.control.work)?;
+        let right = self
+            .state
+            .arena
+            .copy_current(right.get(), &mut self.state.control.work)?;
+        let (ValueData::String(left), ValueData::String(right)) = (left.data(), right.data())
+        else {
+            return Err(invalid("String predicate received a non-String owner"));
+        };
+        let bytes = u64::try_from(left.len().max(right.len()).max(1))
+            .map_err(|_| invalid("String predicate work overflow"))?;
+        self.state
+            .library
+            .charge(bytes, bytes)
+            .map_err(|error| Error::Collection {
+                origin: block.origin(),
+                error,
+            })?;
+        Ok(Some(u64::from((left == right) ^ negate)))
+    }
+
     pub(super) fn string_matrix_element_call(
         &mut self,
         site: usize,

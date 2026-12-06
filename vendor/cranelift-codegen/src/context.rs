@@ -39,6 +39,14 @@ use target_lexicon::Architecture;
 #[cfg(feature = "souper-harvest")]
 use crate::souper_harvest::do_souper_harvest;
 
+/// Proofs available at the entry to unreachable-block pruning.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CleanupInput {
+    CachedGraphs,
+    FreshGraphs,
+    VerifiedIrAndGraphs,
+}
+
 /// Persistent data structures and compilation pipeline.
 pub struct Context {
     /// The function we're compiling.
@@ -177,14 +185,16 @@ impl Context {
         }
 
         self.legalize_ir(isa);
-        if isa.flags().enable_verifier() {
+        let input = if isa.flags().enable_verifier() {
             // The verifier builds both graphs from the legalized function.
             // Keep those graphs for the next pass instead of rebuilding them.
             (self.cfg, self.domtree) = verify_function_and_flowgraph(&self.func, isa)?;
+            CleanupInput::VerifiedIrAndGraphs
         } else {
             self.flowgraph();
-        }
-        self.prune_and_remove_constant_phis(isa, true)?;
+            CleanupInput::FreshGraphs
+        };
+        self.prune_and_remove_constant_phis(isa, input)?;
 
         self.func.dfg.resolve_all_aliases();
 
@@ -373,13 +383,13 @@ impl Context {
         &mut self,
         isa: &dyn TargetIsa,
     ) -> CodegenResult<()> {
-        self.prune_and_remove_constant_phis(isa, false)
+        self.prune_and_remove_constant_phis(isa, CleanupInput::CachedGraphs)
     }
 
     /// Build the flowgraph, prune unreachable blocks, and remove constant phis.
     pub fn compute_flowgraph_and_cleanup(&mut self, isa: &dyn TargetIsa) -> CodegenResult<()> {
         self.flowgraph();
-        self.prune_and_remove_constant_phis(isa, true)
+        self.prune_and_remove_constant_phis(isa, CleanupInput::FreshGraphs)
     }
 
     /// Clean the function and unconditionally validate its IR and cached graphs.
@@ -414,9 +424,9 @@ impl Context {
     fn prune_and_remove_constant_phis(
         &mut self,
         isa: &dyn TargetIsa,
-        fresh_flowgraph: bool,
+        input: CleanupInput,
     ) -> CodegenResult<()> {
-        let pruned = eliminate_unreachable_code(&mut self.func, &mut self.cfg, &self.domtree);
+        let changes = eliminate_unreachable_code(&mut self.func, &mut self.cfg, &self.domtree);
         let fisa = FlagsOrIsa::from(isa);
         if !fisa.flags.enable_verifier() {
             do_remove_constant_phis(&mut self.func, &self.domtree);
@@ -424,11 +434,13 @@ impl Context {
         }
 
         let verified;
-        let dominators = if fresh_flowgraph && !pruned {
-            // The caller built both graphs immediately before pruning. With
-            // no removed blocks, only unused jump and exception tables can
-            // have changed, so the complete control-flow layout still matches.
-            verify_ir_with_dominators(&self.func, &self.domtree, fisa)?;
+        let dominators = if input != CleanupInput::CachedGraphs && !changes.blocks_removed {
+            // Clearing an unused table preserves the freshly computed graphs.
+            // A verifier run that preceded pruning also covers the current IR
+            // precisely when pruning left both blocks and tables untouched.
+            if input != CleanupInput::VerifiedIrAndGraphs || changes.tables_cleared {
+                verify_ir_with_dominators(&self.func, &self.domtree, fisa)?;
+            }
             &self.domtree
         } else {
             let mut errors = VerifierErrors::default();

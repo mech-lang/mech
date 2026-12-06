@@ -1,6 +1,6 @@
 //! Retained source ownership prepared for the coordinated product cutover.
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use mech_syntax::document::{
     AstNode, DocumentScopeId, DocumentSession, DocumentStream, DocumentSyntax, ParseConfig,
@@ -21,6 +21,9 @@ use super::{CanonicalDocumentIndex, CanonicalSourceIndexError};
 #[derive(Clone, Debug)]
 pub struct SourceDocument {
     snapshot: Arc<SyntaxSnapshot>,
+    // Nominal metadata can change on a shared revision. Resolver facts depend
+    // only on its immutable syntax, including its source ranges and diagnostics.
+    index: Arc<OnceLock<Result<Arc<CanonicalDocumentIndex>, SourceDocumentIndexError>>>,
     nominal_origin: Option<mech_core::CanonicalNominalPath>,
     nominal_package_id: Option<String>,
 }
@@ -234,6 +237,7 @@ impl SourceDocument {
     pub fn parse(source: TextSnapshot, config: ParseConfig) -> Self {
         Self {
             snapshot: Arc::new(parse_canonical_document(source, config)),
+            index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,
         }
@@ -249,6 +253,7 @@ impl SourceDocument {
         match stream.state() {
             StreamState::Finished => Ok(Self {
                 snapshot: stream.materialize()?,
+                index: Default::default(),
                 nominal_origin: None,
                 nominal_package_id: None,
             }),
@@ -263,6 +268,7 @@ impl SourceDocument {
     pub fn from_session(session: &DocumentSession) -> Self {
         Self {
             snapshot: Arc::new(session.snapshot().clone()),
+            index: Default::default(),
             nominal_origin: None,
             nominal_package_id: None,
         }
@@ -289,6 +295,16 @@ impl SourceDocument {
     /// cannot publish an index of the clean declarations preceding its error.
     /// Actual resolved binding compilation remains the semantic owner's job.
     pub fn index(&self) -> Result<CanonicalDocumentIndex, SourceDocumentIndexError> {
+        self.shared_index().map(|index| (*index).clone())
+    }
+
+    fn shared_index(&self) -> Result<Arc<CanonicalDocumentIndex>, SourceDocumentIndexError> {
+        self.index
+            .get_or_init(|| self.build_index().map(Arc::new))
+            .clone()
+    }
+
+    fn build_index(&self) -> Result<CanonicalDocumentIndex, SourceDocumentIndexError> {
         if !self.is_strictly_clean() {
             return Err(SourceDocumentIndexError::Syntax(
                 CanonicalSourceIndexError {
@@ -330,8 +346,8 @@ impl SourceDocument {
     /// Keep the retained diagnostic owner when projecting an index refusal into
     /// the runtime's existing error representation. File and inline admission
     /// use this boundary; neither reparses source nor publishes a partial index.
-    pub(crate) fn index_with_diagnostics(&self) -> mech_core::MResult<CanonicalDocumentIndex> {
-        self.index().map_err(|error| {
+    pub(crate) fn index_with_diagnostics(&self) -> mech_core::MResult<Arc<CanonicalDocumentIndex>> {
+        self.shared_index().map_err(|error| {
             let range = match &error {
                 SourceDocumentIndexError::Syntax(error) => Some(error.range),
                 SourceDocumentIndexError::AddressTargets { .. } => None,
@@ -381,6 +397,36 @@ impl SourceDocument {
 mod tests {
     use super::*;
     use mech_syntax::document::{GreenElement, GreenNode};
+
+    #[test]
+    fn index_belongs_to_one_immutable_revision() {
+        let parse = |revision, source| {
+            SourceDocument::parse_resolved(
+                "memory:index",
+                Revision(revision),
+                source,
+                ParseConfig::default(),
+            )
+            .unwrap()
+        };
+        let original = parse(1, "answer := @env/HOME\n");
+        let copy = original.clone().with_nominal_package_id("other-package");
+        assert!(copy.index.get().is_none());
+        let first = original.index().unwrap();
+        assert!(copy.index.get().is_some());
+        assert_eq!(first.root.address_references[0].reference.name, "HOME");
+        let mut owned = copy.index().unwrap();
+        owned.root.address_references.clear();
+        assert_eq!(original.index().unwrap().root.address_references.len(), 1);
+        let next = parse(2, "answer := @env/USER\n");
+        assert!(next.index.get().is_none());
+        assert_eq!(
+            next.index().unwrap().root.address_references[0]
+                .reference
+                .name,
+            "USER"
+        );
+    }
 
     #[test]
     #[ignore = "manual source-admission phase profiler; no timing assertions"]

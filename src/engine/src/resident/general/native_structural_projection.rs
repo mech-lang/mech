@@ -102,6 +102,7 @@ pub fn native_project_structural_value(
         for step in path {
             meter.charge_compute_work(32)?;
             (body, data) = match (step, body, data) {
+                (NativeStructuralStep::OptionPayload {}, SchemaBody::Option(inner), ValueData::Option(Some(value))) => (inner.as_ref(), value.as_ref()),
                 (
                     NativeStructuralStep::EnumPayload { ordinal },
                     SchemaBody::Enum { variants, .. },
@@ -192,6 +193,7 @@ pub fn native_project_structural_value(
             let mut selected = &source_body;
             for step in path {
                 selected = match (step, selected) {
+                    (NativeStructuralStep::OptionPayload {}, SchemaBody::Option(inner)) => inner,
                     (
                         NativeStructuralStep::EnumPayload { ordinal },
                         SchemaBody::Enum { variants, .. },

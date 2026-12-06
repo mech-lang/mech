@@ -2729,6 +2729,18 @@ fn token_sequence(mut hash: u64, sequence: &SequenceStorage) -> u64 {
             hash = token_word(hash, 20);
             hash = token_word(hash, *count);
         }
+        SequenceStorage::OptionalU64(values) => {
+            // Keep the token identical to its ordinary sequence of Option values.
+            hash = token_word(hash, 21);
+            hash = token_word(hash, values.len() as u64);
+            for value in values.iter() {
+                hash = token_word(hash, 22);
+                hash = token_word(hash, u64::from(value.is_some()));
+                if let Some(word) = value {
+                    hash = token_data(hash, &ValueData::U64(*word));
+                }
+            }
+        }
         SequenceStorage::Values(values) => {
             hash = token_word(hash, 21);
             hash = token_word(hash, values.len() as u64);
@@ -3443,6 +3455,17 @@ impl CompositeSnapshotConstructor {
             .entry(schema)
             .ok_or(SnapshotValueError::UnknownSnapshotSchema { schema })?;
         let mismatch = || SnapshotValueError::SnapshotSchemaDefinitionMismatch { key: entry.key() };
+        if let SchemaBody::Table {columns, rows: crate::CardinalitySpec::Exact(_)} = entry.schema().body()
+            && columns.len() == children.len() && !columns.is_empty()
+            && columns.iter().zip(children).all(|(field, (id,_))| schemas.get(*id).is_some_and(|s| matches!(s.body(),
+                SchemaBody::Matrix {element,dimensions} if element.as_ref() == &field.schema && crate::is_table_vector_element(element) && crate::table_vector_axis(dimensions).is_some())))
+        {
+            let (id, first_shape) = &children[0];
+            let SchemaBody::Matrix {dimensions,..} = schemas.get(*id).ok_or_else(mismatch)?.body() else {return Err(mismatch())};
+            let rows = first_shape.resolve_dimension(crate::table_vector_axis(dimensions).ok_or_else(mismatch)?)?;
+            // Other live column lengths are checked together when publishing a table.
+            return crate::shape_for_resolved_extents(entry.schema(), &[rows]).map_err(|_| mismatch());
+        }
         // An empty column list gives no row-count witness. Preserve binding
         // support for explicitly shaped tables, but do not infer a Turn fact
         // from an absent child or a lower-bound placeholder.
@@ -3847,6 +3870,186 @@ pub fn rebuild_f64_set_snapshot(template: &Value, candidates: &[f64]) -> Option<
         Some(expected.elements().len()),
         candidates,
     )
+}
+
+/// Convert a sequence of Strings already admitted by the resident cast into
+/// a canonical matrix of optional words. The shape and target schema are
+/// checked before allocating or reading the text.
+pub fn parse_optional_u64_matrix(
+    schema: SchemaId,
+    shape_values: Box<[u64]>,
+    values: &[Box<str>],
+    context: &SnapshotValidationContext<'_>,
+) -> Result<Value, SnapshotValueError> {
+    parse_optional_u64_rows(
+        schema,
+        shape_values,
+        values.len(),
+        values.iter().map(Box::as_ref),
+        context,
+    )
+}
+
+/// Convert the logical rows of a borrowed String without building a String
+/// matrix. The caller pre-admits the full scan and packed output.
+pub fn parse_optional_u64_text_lines(
+    schema: SchemaId,
+    shape_values: Box<[u64]>,
+    line_count: usize,
+    source: &str,
+    context: &SnapshotValidationContext<'_>,
+) -> Result<Value, SnapshotValueError> {
+    parse_optional_u64_rows(schema, shape_values, line_count, source.lines(), context)
+}
+
+fn parse_optional_u64_rows<'a>(
+    schema: SchemaId,
+    shape_values: Box<[u64]>,
+    count: usize,
+    mut rows: impl Iterator<Item = &'a str>,
+    context: &SnapshotValidationContext<'_>,
+) -> Result<Value, SnapshotValueError> {
+    let entry = context
+        .schemas()
+        .entry(schema)
+        .ok_or(SnapshotValueError::UnknownSnapshotSchema { schema })?;
+    let target = entry.schema();
+    let SchemaBody::Matrix {
+        element,
+        dimensions,
+    } = target.body()
+    else {
+        return Err(SnapshotValueError::SnapshotSchemaDefinitionMismatch { key: entry.key() });
+    };
+    if !super::sequence::is_optional_u64(element) {
+        return Err(SnapshotValueError::SnapshotSchemaDefinitionMismatch { key: entry.key() });
+    }
+    let shape = target.instantiate_shape(shape_values)?;
+    let expected = resolved_product(dimensions, &shape)?;
+    ensure_cardinality(&SnapshotPath::root(), expected, count)?;
+    let mut words = context.try_vec_with_capacity(count)?;
+    words.extend(
+        rows.by_ref()
+            .take(count)
+            .map(|text| crate::type_system::conversion::parse_decimal_u64(text).ok()),
+    );
+    // The claimed count bounds allocation even if a caller supplies incorrect
+    // geometry. Finalize only a complete, correctly shaped matrix.
+    let observed = words.len().saturating_add(usize::from(rows.next().is_some()));
+    ensure_cardinality(&SnapshotPath::root(), expected, observed)?;
+    finalized_value_with_construction(
+        schema,
+        entry.key(),
+        shape,
+        ValueData::Matrix(MatrixValue::from_optional_u64_elements(
+            words.into_boxed_slice(),
+        )),
+        Some(context.try_clone_schemas()?),
+        context,
+    )
+}
+
+/// Convert a packed U64 matrix into the canonical set key order after
+/// the caller admits the matrix-to-set operation. A small observed span
+/// needs only a fixed bitmap. A sparse span sorts a packed copy in place.
+pub fn build_u64_set_snapshot(
+    schema: SchemaId,
+    input: &[u64],
+    context: &SnapshotValidationContext<'_>,
+) -> Result<Option<Value>, SnapshotValueError> {
+    use crate::{CardinalitySpec, DimensionExpr};
+    let entry = context
+        .schemas()
+        .entry(schema)
+        .ok_or(SnapshotValueError::UnknownSnapshotSchema { schema })?;
+    let target = entry.schema();
+    let SchemaBody::Set {
+        element,
+        cardinality,
+    } = target.body()
+    else {
+        return Ok(None);
+    };
+    if element.as_ref() != &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+        || !matches!(
+            (cardinality, target.dimension_parameters()),
+            (CardinalitySpec::Dynamic { upper_bound: None }, [])
+                | (CardinalitySpec::Exact(DimensionExpr::Parameter(_)), [_])
+        )
+    {
+        return Ok(None);
+    }
+
+    let scalar = element.as_ref();
+    if let Some(budget) = context.canonicalization_budget {
+        let (work, _) = crate::conversion_sort_comparison_units(scalar, scalar, input.len(), 0)
+            .ok_or(SnapshotValueError::SchemaNotKeyableV1)?;
+        budget.charge(work)?;
+    }
+
+    let mut minimum = 0;
+    let mut maximum = 0;
+    if let Some((&first, rest)) = input.split_first() {
+        minimum = first;
+        maximum = first;
+        for &word in rest {
+            minimum = minimum.min(word);
+            maximum = maximum.max(word);
+        }
+    }
+    const BITMAP_WORDS: usize = 16;
+    let elements = if maximum - minimum < (u64::BITS as usize * BITMAP_WORDS) as u64 {
+        let mut seen = [0u64; BITMAP_WORDS];
+        for &word in input {
+            let offset = (word - minimum) as usize;
+            seen[offset / u64::BITS as usize] |= 1 << (offset % u64::BITS as usize);
+        }
+        let count = seen.iter().map(|word| word.count_ones() as usize).sum();
+        let mut keys = context.try_vec_with_capacity(count)?;
+        for (index, mut word) in seen.into_iter().enumerate() {
+            while word != 0 {
+                let offset =
+                    (index as u64) * u64::from(u64::BITS) + u64::from(word.trailing_zeros());
+                keys.push(CanonicalKeyValue {
+                    data: ValueData::U64(minimum + offset),
+                });
+                word &= word - 1;
+            }
+        }
+        keys
+    } else {
+        let mut words = context.try_vec_with_capacity(input.len())?;
+        words.extend_from_slice(input);
+        super::set_conversion::heap_sort(&mut words, |left, right| {
+            Ok::<_, SnapshotValueError>(left < right)
+        })?;
+        words.dedup();
+        let mut keys = context.try_vec_with_capacity(words.len())?;
+        keys.extend(words.into_iter().map(|word| CanonicalKeyValue {
+            data: ValueData::U64(word),
+        }));
+        keys
+    };
+
+    let shape = match cardinality {
+        CardinalitySpec::Exact(_) => {
+            crate::shape_for_resolved_extents(target, &[elements.len() as u64])
+        }
+        CardinalitySpec::Dynamic { .. } => crate::shape_for_resolved_extents(target, &[]),
+    }
+    .map_err(|_| SnapshotValueError::SchemaNotKeyableV1)?;
+    ensure_collection_cardinality(&SnapshotPath::root(), cardinality, &shape, elements.len())?;
+    finalized_value_with_construction(
+        schema,
+        entry.key(),
+        shape,
+        ValueData::Set(SetValue {
+            elements: elements.into_boxed_slice(),
+        }),
+        Some(context.try_clone_schemas()?),
+        context,
+    )
+    .map(Some)
 }
 
 /// Constructs a canonical `set<f64>` snapshot for an exact or dynamic
@@ -4400,20 +4603,21 @@ pub(super) fn finalize_data(
 }
 
 fn scalar_sequence_schema(schema: &SchemaBody) -> bool {
-    matches!(
-        schema,
-        SchemaBody::IntegerInterval(_)
-            | SchemaBody::UnsignedInteger(_)
-            | SchemaBody::SignedInteger(_)
-            | SchemaBody::FloatingPoint(_)
-            | SchemaBody::Complex(_)
-            | SchemaBody::Rational64
-            | SchemaBody::Bool
-            | SchemaBody::String
-            | SchemaBody::Id
-            | SchemaBody::Index
-            | SchemaBody::Atom(_)
-    )
+    super::sequence::is_optional_u64(schema)
+        || matches!(
+            schema,
+            SchemaBody::IntegerInterval(_)
+                | SchemaBody::UnsignedInteger(_)
+                | SchemaBody::SignedInteger(_)
+                | SchemaBody::FloatingPoint(_)
+                | SchemaBody::Complex(_)
+                | SchemaBody::Rational64
+                | SchemaBody::Bool
+                | SchemaBody::String
+                | SchemaBody::Id
+                | SchemaBody::Index
+                | SchemaBody::Atom(_)
+        )
 }
 
 /// Finalizes a homogeneous scalar sequence directly into its schema-directed
@@ -4487,6 +4691,36 @@ fn finalize_scalar_sequence(
         SchemaBody::Complex(FloatWidth::W64) => pack!(Complex64, Complex64),
         SchemaBody::Bool => pack!(Bool, Bool),
         SchemaBody::Id => pack!(Id, Id),
+        SchemaBody::Option(payload) if super::sequence::is_optional_u64(schema) => {
+            let mut packed = context.try_vec_with_capacity(values.len())?;
+            for (index, draft) in values.into_vec().into_iter().enumerate() {
+                let path = || element.path(path, index);
+                let ValueDataDraft::Option(draft) = draft else {
+                    return Err(data_mismatch(schema, &draft, &path()));
+                };
+                packed.push(match (draft.present, draft.value) {
+                    (false, None) => None,
+                    (true, Some(value)) => {
+                        let ValueDataDraft::U64(word) = *value else {
+                            return Err(data_mismatch(
+                                payload,
+                                &value,
+                                &path().child(SnapshotPathSegment::OptionValue),
+                            ));
+                        };
+                        Some(word)
+                    }
+                    (present, value) => {
+                        return Err(SnapshotValueError::PayloadCardinalityMismatchV1 {
+                            path: path(),
+                            expected: u64::from(present),
+                            actual: u64::from(value.is_some()),
+                        });
+                    }
+                });
+            }
+            Ok(SequenceStorage::OptionalU64(packed.into_boxed_slice()))
+        }
         SchemaBody::String => {
             let mut packed = context.try_vec_with_capacity(values.len())?;
             for (index, draft) in values.into_vec().into_iter().enumerate() {
@@ -4789,6 +5023,89 @@ mod tests {
         DimensionParameterOrigin, NominalKey, SchemaDraft, SchemaField, SchemaTableBuilder,
     };
     use core::cell::{Cell, RefCell};
+
+    #[test]
+    fn packed_optional_decimal_matrix_matches_ordinary_option_storage() {
+        let strings = [
+            "0",
+            "18446744073709551615",
+            "18446744073709551616",
+            "+1",
+            "0042",
+            " 3",
+            "",
+            "９",
+        ]
+        .map(Box::<str>::from);
+        let expected = [
+            Some(0),
+            Some(u64::MAX),
+            None,
+            None,
+            Some(42),
+            None,
+            None,
+            None,
+        ];
+        let element = SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64)));
+        let schema = SchemaDraft {
+            dimension_parameters: Box::new([]),
+            body: SchemaBody::Matrix {
+                element: Box::new(element),
+                dimensions: Box::new([DimensionExpr::Constant(2), DimensionExpr::Constant(4)]),
+            },
+        }
+        .finalize()
+        .unwrap();
+        let mut builder = SchemaTableBuilder::new();
+        let pending = builder.insert(schema).unwrap();
+        let build = builder.finish().unwrap();
+        let id = build.resolve(pending).unwrap();
+        let (schemas, _) = build.into_parts();
+        let schemas = Arc::new(schemas);
+        let context = SnapshotValidationContext::with_shared_schemas(&schemas);
+        let packed = parse_optional_u64_matrix(id, Box::new([]), &strings, &context).unwrap();
+        let ValueData::Matrix(matrix) = packed.data() else {
+            panic!("expected a matrix")
+        };
+        assert!(matches!(matrix.elements(), SequenceView::OptionalU64(words) if words == expected));
+        let unpacked = finalized_value(
+            id,
+            packed.schema_key(),
+            packed.shape().clone(),
+            ValueData::Matrix(MatrixValue::from_value_elements(
+                expected
+                    .iter()
+                    .map(|word| ValueData::Option(word.map(|word| Box::new(ValueData::U64(word)))))
+                    .collect(),
+            )),
+            Some(Arc::clone(&schemas)),
+        );
+        assert!(packed.snapshot_eq(&schemas, &unpacked, &schemas).unwrap());
+        assert!(packed.language_eq(&schemas, &unpacked, &schemas).unwrap());
+        assert_eq!(packed.resident_token(), unpacked.resident_token());
+        assert_eq!(
+            packed.value_hash(&schemas).unwrap(),
+            unpacked.value_hash(&schemas).unwrap()
+        );
+        assert_eq!(
+            packed.canonical_payload_bytes(&schemas).unwrap(),
+            unpacked.canonical_payload_bytes(&schemas).unwrap()
+        );
+        assert_eq!(packed.canonical_payload_len(&schemas).unwrap(), 32);
+        assert!(
+            packed.retained_footprint(&schemas).unwrap().retained_bytes
+                < unpacked
+                    .retained_footprint(&schemas)
+                    .unwrap()
+                    .retained_bytes
+        );
+        assert_eq!(
+            packed.canonical_data_draft().unwrap(),
+            unpacked.canonical_data_draft().unwrap()
+        );
+        assert!(parse_optional_u64_matrix(id, Box::new([]), &strings[..7], &context).is_err());
+    }
 
     #[test]
     fn admitted_node_witness_tracks_exact_account_and_schema_owner() {

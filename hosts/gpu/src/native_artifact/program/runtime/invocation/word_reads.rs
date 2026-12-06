@@ -12,7 +12,7 @@ impl Invocation<'_, '_, '_> {
         let Some(call) = descriptor.metadata().calls[site].as_ref() else {
             return Ok(None);
         };
-        let Some(kind) = call.scalar_matrix_element_kind() else {
+        let Some((kind, selector)) = call.scalar_matrix_access_kinds() else {
             return Ok(None);
         };
         let Action::LibraryCall {
@@ -28,7 +28,7 @@ impl Invocation<'_, '_, '_> {
                 .is_some()
             || operands[1..].iter().any(|value| {
                 descriptor.metadata().plan.values()[value.get() as usize].scalar_kind()
-                    != Some(NativeScalarKind::U64)
+                    != Some(selector)
             })
             || descriptor.metadata().plan.values()[output.get() as usize].scalar_kind()
                 != Some(kind)

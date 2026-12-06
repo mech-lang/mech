@@ -5,6 +5,39 @@ use mech_core::{
 };
 use std::sync::Arc;
 
+#[test]
+fn completed_string_projection_retains_the_admitted_words_and_payloads() {
+    let strings = ["", "a\0b", "é", "é"].map(Box::<str>::from);
+    let len = strings.len();
+    let payload = strings.iter().map(|s| s.len() as u64).sum();
+    let words = Box::new(strings);
+    let original = words.as_ptr();
+    let bank = CollectedValues::ProjectedStrings(words);
+    let (_, schema, shape, schemas) = matrix_schema(SchemaBody::String, len);
+    let retained = bank.output_bytes(payload, len as u64, len, 0).unwrap();
+    assert_eq!(bank.finalization_cloned_bytes(payload), 0);
+    assert_eq!(
+        bank.backing_bytes(len, payload).unwrap(),
+        payload + (len * size_of::<Box<str>>()) as u64
+    );
+    let value = bank.finalize(schema, shape, Arc::clone(&schemas)).unwrap();
+    assert_eq!(
+        value.retained_footprint(&schemas).unwrap().retained_bytes,
+        retained
+    );
+    let ValueData::Matrix(matrix) = value.data() else {
+        panic!("expected matrix")
+    };
+    let SequenceView::String(values) = matrix.elements() else {
+        panic!("expected strings")
+    };
+    assert_eq!(values.as_ptr(), original);
+    assert_eq!(
+        values.iter().map(AsRef::as_ref).collect::<Vec<&str>>(),
+        ["", "a\0b", "é", "é"]
+    );
+}
+
 fn boxed_scalar_cases() -> [(SchemaBody, Vec<ValueDataDraft>, usize); 3] {
     [
         (

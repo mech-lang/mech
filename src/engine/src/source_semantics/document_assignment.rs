@@ -132,11 +132,11 @@ impl SemanticBuilder {
             || (arithmetic.is_some() && !matches!(schema.body, SchemaBody::Matrix { .. }));
         let (selected, selected_schema, selectors, operation) = match item {
             SubscriptItemSyntax::Bracket(bracket) => {
-                let selectors = self.subscript_values(&bracket.values())?;
+                let selectors = self.subscript_values(base, &bracket.values())?;
                 self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
             }
             SubscriptItemSyntax::Brace(brace) => {
-                let selectors = self.subscript_values(&brace.values())?;
+                let selectors = self.subscript_values(base, &brace.values())?;
                 self.document_assignment_selection(base, selectors, item.syntax(), read_selection)?
             }
             SubscriptItemSyntax::Dot(dot) => {
@@ -278,14 +278,23 @@ impl SemanticBuilder {
         // selected-value proxy or a base-sized identity-address matrix.
         let mut selected_schema = schema.clone();
         let mut selection_plan = Vec::new();
+        let mut projected = base;
+        let mut pending_projections = Vec::new();
         for item in items {
-            let selectors = match item {
-                SubscriptItemSyntax::Bracket(bracket) => {
-                    self.subscript_values(&bracket.values())?
-                }
-                SubscriptItemSyntax::Brace(brace) => self.subscript_values(&brace.values())?,
+            let values = match item {
+                SubscriptItemSyntax::Bracket(bracket) => bracket.values(),
+                SubscriptItemSyntax::Brace(brace) => brace.values(),
                 _ => unreachable!("nested matrix updates admit bracket and brace selectors"),
             };
+            // Only a relative range needs the runtime extent of its immediate
+            // base. Replay already-lowered selector values, never source expressions.
+            let selectors = self.subscript_values_with(&values, |builder| {
+                for (prior, syntax) in pending_projections.drain(..) {
+                    projected = builder.select_values(projected, prior, syntax)?;
+                }
+                Ok(Some(projected))
+            })?;
+            pending_projections.push((selectors.clone(), item.syntax()));
             let mode = match selectors.as_slice() {
                 [None] => 1,
                 [Some(_)] => 2,

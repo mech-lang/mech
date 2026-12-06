@@ -165,9 +165,11 @@ pub(super) fn projected_snapshot_string_payload(
                     .checked_add(projected_string_value_bytes(value)?)
                     .ok_or(ResidentKernelError::InvalidShape)
             }),
-            SequenceView::Id(_) | SequenceView::Index(_) | SequenceView::Unit(_) => {
-                Err(ResidentKernelError::InvalidInput)
-            }
+            SequenceView::OptionalU64(values) if values.is_empty() => Ok(0),
+            SequenceView::OptionalU64(_)
+            | SequenceView::Id(_)
+            | SequenceView::Index(_)
+            | SequenceView::Unit(_) => Err(ResidentKernelError::InvalidInput),
         },
         value => projected_string_value_bytes(value),
     }
@@ -227,6 +229,161 @@ thread_local! {
     static ACTIVE_PAYLOAD_ADMISSION: std::cell::RefCell<Option<std::rc::Rc<payload::ResidentPayloadAdmission>>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Per-runtime compute and comparison work policy. Activation records the
+/// selected limits in the plan, and each turn restores them on its own thread.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ResidentWorkLimits {
+    pub compute: u64,
+    pub comparison: u64,
+}
+impl ResidentWorkLimits {
+    pub const DEFAULT: Self = Self {
+        compute: mech_core::RESIDENT_MAX_COMPUTE_WORK,
+        comparison: mech_core::RESIDENT_MAX_COMPARISON_WORK,
+    };
+    pub fn with<T>(self, run: impl FnOnce() -> T) -> T {
+        ResidentExecutionLimits {
+            work: self,
+            ..ResidentExecutionLimits::current()
+        }
+        .with(run)
+    }
+}
+
+/// Resident collection and work limits selected when an artifact is activated.
+/// The plan carries the effective limits when execution moves to another thread.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ResidentExecutionLimits {
+    pub work: ResidentWorkLimits,
+    pub output_elements: u64,
+    pub retained_nodes: u64,
+    pub temporary_bytes: u64,
+    pub output_bytes: u64,
+    pub cloned_bytes: u64,
+}
+impl ResidentExecutionLimits {
+    pub const DEFAULT: Self = Self {
+        work: ResidentWorkLimits::DEFAULT,
+        output_elements: mech_core::RESIDENT_MAX_OUTPUT_ELEMENTS,
+        retained_nodes: mech_core::RESIDENT_MAX_RETAINED_NODES,
+        temporary_bytes: mech_core::RESIDENT_MAX_BYTES,
+        output_bytes: mech_core::RESIDENT_MAX_BYTES,
+        cloned_bytes: mech_core::RESIDENT_MAX_BYTES,
+    };
+
+    pub(crate) fn current() -> Self {
+        RESIDENT_EXECUTION_LIMITS.get()
+    }
+
+    pub(crate) fn from_plan(limits: mech_core::MemoryBudgetLimits) -> Self {
+        Self {
+            work: ResidentWorkLimits {
+                compute: limits.max_compute_work.unwrap_or(u64::MAX),
+                comparison: limits.max_comparison_work.unwrap_or(u64::MAX),
+            },
+            output_elements: limits.max_output_elements.unwrap_or(u64::MAX),
+            retained_nodes: limits.max_retained_nodes.unwrap_or(u64::MAX),
+            temporary_bytes: limits.max_temporary_bytes.unwrap_or(u64::MAX),
+            output_bytes: limits.max_output_bytes.unwrap_or(u64::MAX),
+            cloned_bytes: limits.max_cloned_bytes.unwrap_or(u64::MAX),
+        }
+    }
+
+    pub fn with<T>(self, run: impl FnOnce() -> T) -> T {
+        struct Restore(ResidentExecutionLimits);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                RESIDENT_EXECUTION_LIMITS.set(self.0);
+            }
+        }
+        let _restore = Restore(RESIDENT_EXECUTION_LIMITS.replace(self));
+        run()
+    }
+}
+thread_local! {
+    static RESIDENT_EXECUTION_LIMITS: std::cell::Cell<ResidentExecutionLimits> =
+        const { std::cell::Cell::new(ResidentExecutionLimits::DEFAULT) };
+}
+pub(crate) fn resident_target() -> Result<mech_core::TargetMemoryProfile, mech_core::MemoryPlanError>
+{
+    let mut target = mech_core::TargetMemoryProfile::current_resident_cpu()?;
+    let policy = ResidentExecutionLimits::current();
+    target.limits.max_compute_work = Some(policy.work.compute);
+    target.limits.max_comparison_work = Some(policy.work.comparison);
+    target.limits.max_output_elements = Some(policy.output_elements);
+    target.limits.max_retained_nodes = Some(policy.retained_nodes);
+    target.limits.max_temporary_bytes = Some(policy.temporary_bytes);
+    target.limits.max_output_bytes = Some(policy.output_bytes);
+    target.limits.max_cloned_bytes = Some(policy.cloned_bytes);
+    Ok(target)
+}
+
+#[cfg(test)]
+#[test]
+fn resident_work_policies_restore_across_nested_activations_and_unwinding() {
+    let finite = ResidentExecutionLimits {
+        work: ResidentWorkLimits {
+            compute: 17,
+            comparison: 3,
+        },
+        output_elements: 13,
+        retained_nodes: 29,
+        temporary_bytes: 53,
+        output_bytes: 59,
+        cloned_bytes: 61,
+    };
+    let unlimited = ResidentExecutionLimits {
+        work: ResidentWorkLimits {
+            compute: u64::MAX,
+            comparison: u64::MAX,
+        },
+        output_elements: u64::MAX,
+        retained_nodes: u64::MAX,
+        temporary_bytes: u64::MAX,
+        output_bytes: u64::MAX,
+        cloned_bytes: u64::MAX,
+    };
+    finite.with(|| {
+        let limits = || ResidentExecutionLimits::from_plan(resident_target().unwrap().limits);
+        assert_eq!(limits(), finite);
+        let _ = std::panic::catch_unwind(|| {
+            unlimited.with(|| {
+                assert_eq!(limits(), unlimited);
+                panic!("finish nested activation");
+            })
+        });
+        assert_eq!(limits(), finite);
+    });
+    assert_eq!(
+        ResidentExecutionLimits::from_plan(resident_target().unwrap().limits),
+        ResidentExecutionLimits::DEFAULT
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn resident_output_and_clone_byte_limits_apply_independently_during_analysis() {
+    let bytes = mech_core::RESIDENT_MAX_BYTES + 1;
+    let mut cost = KernelCostEstimate::default();
+    cost.set_output_bytes(bytes);
+    cost.set_cloned_bytes(bytes + 1);
+    for (output_bytes, cloned_bytes, admitted) in [
+        (bytes, bytes + 1, true),
+        (bytes - 1, u64::MAX, false),
+        (u64::MAX, bytes, false),
+    ] {
+        let limits = ResidentExecutionLimits {
+            output_bytes,
+            cloned_bytes,
+            ..ResidentExecutionLimits::DEFAULT
+        };
+        assert_eq!(
+            limits.with(|| cost.check_analysis_limits().is_ok()),
+            admitted
+        );
+    }
+}
+
 // Repeated control execution accumulates the costs admitted by the existing
 // kernel budget authority. Each invocation contributes its maximum observed
 // demand once; incremental estimates within that invocation are not summed.
@@ -263,8 +420,8 @@ impl Default for ControlWorkAccount {
             identity: next_control_work_identity(),
             used: ControlWork::default(),
             reserved: ControlWork::default(),
-            compute_limit: mech_core::RESIDENT_MAX_COMPUTE_WORK,
-            comparison_limit: mech_core::RESIDENT_MAX_COMPARISON_WORK,
+            compute_limit: ResidentExecutionLimits::current().work.compute,
+            comparison_limit: ResidentExecutionLimits::current().work.comparison,
             _reservation: None,
             #[cfg(feature = "native-artifact")]
             worker: None,
@@ -852,8 +1009,8 @@ pub(crate) fn with_control_work_budget<T>(execute: impl FnOnce() -> T) -> T {
         let previous = active.get();
         let (compute, comparison) = previous.unwrap_or((u64::MAX, u64::MAX));
         active.set(Some((
-            compute.min(mech_core::RESIDENT_MAX_COMPUTE_WORK),
-            comparison.min(mech_core::RESIDENT_MAX_COMPARISON_WORK),
+            compute.min(ResidentExecutionLimits::current().work.compute),
+            comparison.min(ResidentExecutionLimits::current().work.comparison),
         )));
         previous
     });
@@ -1753,8 +1910,10 @@ pub(crate) use mech_core::RESIDENT_MAX_RETAINED_NODES as MAX_RESIDENT_RETAINED_N
 pub(crate) use mech_core::{
     RESIDENT_MAX_COMPARISON_WORK as MAX_RESIDENT_COMPARISON_WORK,
     RESIDENT_MAX_COMPUTE_WORK as MAX_RESIDENT_COMPUTE_WORK,
-    RESIDENT_MAX_OUTPUT_ELEMENTS as MAX_RESIDENT_OUTPUT_ELEMENTS,
 };
+
+#[cfg(test)]
+pub(crate) use mech_core::RESIDENT_MAX_OUTPUT_ELEMENTS as MAX_RESIDENT_OUTPUT_ELEMENTS;
 
 /// Private compatibility shell for existing Resident call sites. It contains
 /// exactly one shared `ResourceDemand`; it has no parallel cost authority.
@@ -1770,6 +1929,16 @@ pub(crate) struct PublishedOutputFootprint {
     pub elements: u64,
     pub retained_bytes: u64,
     pub retained_nodes: u64,
+}
+
+/// The generic path may have only a peak estimate. A packed constructor has
+/// already measured its candidate independently of live inputs and workspace.
+#[derive(Clone, Copy)]
+enum PublicationPlan {
+    Estimated,
+    Measured(PublishedOutputFootprint),
+    #[cfg(feature = "pure_text")]
+    PackedMatrix(PublishedOutputFootprint),
 }
 
 /// Node populations that remain simultaneously live while a mutation stages
@@ -1834,13 +2003,14 @@ pub(crate) struct AdmittedKernel<P> {
 
 impl KernelCostEstimate {
     pub(crate) fn check_analysis_limits(self) -> Result<(), ResidentKernelError> {
-        if self.demand.output_elements > mech_core::RESIDENT_MAX_OUTPUT_ELEMENTS as u64
-            || self.demand.persistent_bytes > mech_core::RESIDENT_MAX_BYTES
-            || self.temporary_bytes() > mech_core::RESIDENT_MAX_BYTES
-            || self.cloned_bytes() > mech_core::RESIDENT_MAX_BYTES
-            || self.retained_nodes() > mech_core::RESIDENT_MAX_RETAINED_NODES
-            || self.compute_work() > MAX_RESIDENT_COMPUTE_WORK
-            || self.comparison_work() > MAX_RESIDENT_COMPARISON_WORK
+        let limits = ResidentExecutionLimits::current();
+        if self.demand.output_elements > limits.output_elements
+            || self.demand.persistent_bytes > limits.output_bytes
+            || self.temporary_bytes() > limits.temporary_bytes
+            || self.cloned_bytes() > limits.cloned_bytes
+            || self.retained_nodes() > limits.retained_nodes
+            || self.compute_work() > limits.work.compute
+            || self.comparison_work() > limits.work.comparison
         {
             return Err(ResidentKernelError::InvalidShape);
         }
@@ -1904,7 +2074,7 @@ impl KernelCostEstimate {
 
     fn turn_plan(
         self,
-        final_output: Option<PublishedOutputFootprint>,
+        publication: PublicationPlan,
     ) -> Result<ResidentBudgetPermit, ResidentKernelError> {
         observe_control_work(self.demand)?;
         let active = with_active_turn_plan(|plan| plan.clone());
@@ -1914,21 +2084,42 @@ impl KernelCostEstimate {
                 .as_ref()
                 .and_then(|call| call.outputs.first())
                 .map_or(0, |output| output.value.current_address_span_bytes);
-            let final_output = final_output
-                .map(|output| {
-                    Ok(mech_core::CurrentMemoryFootprint {
-                        logical_elements: output.elements,
-                        fixed_bytes: fixed,
-                        payload_bytes: output
-                            .retained_bytes
-                            .checked_sub(fixed)
-                            .ok_or(ResidentKernelError::InvalidShape)?,
-                        encoded_bytes: output.retained_bytes,
-                        retained_nodes: output.retained_nodes,
-                        ..mech_core::CurrentMemoryFootprint::default()
-                    })
+            let final_output = match publication {
+                PublicationPlan::Estimated => None,
+                PublicationPlan::Measured(output) => Some(output),
+                #[cfg(feature = "pure_text")]
+                PublicationPlan::PackedMatrix(output) => Some(output),
+            }
+            .map(|output| {
+                Ok(mech_core::CurrentMemoryFootprint {
+                    logical_elements: output.elements,
+                    fixed_bytes: fixed,
+                    payload_bytes: output
+                        .retained_bytes
+                        .checked_sub(fixed)
+                        .ok_or(ResidentKernelError::InvalidShape)?,
+                    encoded_bytes: output.retained_bytes,
+                    retained_nodes: output.retained_nodes,
+                    ..mech_core::CurrentMemoryFootprint::default()
                 })
-                .transpose()?;
+            })
+            .transpose()?;
+            #[cfg(feature = "pure_text")]
+            if matches!(publication, PublicationPlan::PackedMatrix(_)) {
+                // Refine this candidate only. A failed shape/index check falls
+                // back before admission, using the original canonical plan.
+                let mut plan = (*active).clone();
+                if let Some(call) = &mut plan.call
+                    && call.implementation_memory
+                        == mech_core::ImplementationMemoryClass::CanonicalFinalize
+                {
+                    call.implementation_memory =
+                        mech_core::ImplementationMemoryClass::PackedMatrixFinalize;
+                }
+                return apply_observed_turn_demand(plan, self.demand, final_output)
+                    .map_err(memory_plan_kernel_error)
+                    .and_then(ResidentBudgetPermit::from_turn_plan);
+            }
             if !super::text_index::has_index_scope()
                 && index_growth(&active)? == (0, 0)
                 && let Some(demand) =
@@ -2033,7 +2224,7 @@ impl KernelCostEstimate {
     }
 
     fn checked(self) -> Result<ResidentBudgetPermit, ResidentKernelError> {
-        self.turn_plan(None)
+        self.turn_plan(PublicationPlan::Estimated)
     }
 
     #[cfg(test)]
@@ -2257,9 +2448,8 @@ pub(crate) fn check_output_element_count(required: u64) -> Result<(), ResidentKe
     if let Some(result) = current {
         return result;
     }
-    // Closed/ordinary analysis has no selected current invocation policy.
-    // Preserve its historical default and error exactly.
-    if required > MAX_RESIDENT_OUTPUT_ELEMENTS {
+    // Closed analysis uses the activation policy before an invocation plan exists.
+    if required > ResidentExecutionLimits::current().output_elements {
         return Err(ResidentKernelError::InvalidShape);
     }
     Ok(())
@@ -2296,6 +2486,17 @@ impl<P> PreparedKernel<P> {
         Ok(AdmittedKernel {
             plan: self.plan,
             _permit: self.cost.checked()?,
+        })
+    }
+
+    #[cfg(feature = "pure_text")]
+    pub(crate) fn admit_packed_matrix(
+        self,
+        output: PublishedOutputFootprint,
+    ) -> Result<AdmittedKernel<P>, ResidentKernelError> {
+        Ok(AdmittedKernel {
+            plan: self.plan,
+            _permit: self.cost.turn_plan(PublicationPlan::PackedMatrix(output))?,
         })
     }
 
@@ -2364,7 +2565,7 @@ impl<P> PreparedMutationPlan<P> {
     pub(crate) fn admit(self) -> Result<AdmittedMutationPlan<P>, ResidentKernelError> {
         Ok(AdmittedMutationPlan {
             operation: self.operation,
-            _permit: self.cost.turn_plan(Some(self.final_output))?,
+            _permit: self.cost.turn_plan(PublicationPlan::Measured(self.final_output))?,
         })
     }
 

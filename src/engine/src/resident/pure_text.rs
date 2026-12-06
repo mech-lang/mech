@@ -5,9 +5,8 @@ use mech_core::snapshot::{
 };
 use mech_core::{
     AccessMode, AliasPolicy, BoundResidentKernel, ChangeDetectionPolicy, DeliveryMode,
-    ExternalInteraction, FloatWidth, FunctionCatalogBuilder, ImplementationMemoryClass,
-    IntegerWidth, MResult, OutputConstruction, ResidentKernelBindError, ResidentKernelBindRequest,
-    ResidentKernelError, ResidentKernelExecutor, ResidentKernelInputs,
+    ExternalInteraction, FloatWidth, IntegerWidth, OutputConstruction, ResidentKernelBindError,
+    ResidentKernelBindRequest, ResidentKernelError, ResidentKernelExecutor, ResidentKernelInputs,
     ResidentKernelWorkAccounting, ResidentPortLayout, ResidentShape, ResidentSnapshotOutput,
     ResidentValueKind, ResidentValueMut, ResidentValueRef, ResolvedOperationContract, SchemaBody,
     SchemaId, SchemaKey, ShapeInstance, ShapeRule, Value, ValueData, ValueDataDraft, ValueDraft,
@@ -15,15 +14,7 @@ use mech_core::{
 
 use crate::intrinsics::pure_text as primitives;
 
-pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    builder.insert_resident_factory(
-        ["number"],
-        "parse-u64",
-        ImplementationMemoryClass::CanonicalFinalize,
-        bind_parse_u64,
-    )?;
-    super::native_collection_semantics::register_format_and_length(builder)
-}
+pub(crate) use super::native_collection_semantics::register_pure_text as install;
 
 fn validate_full_write(
     request: &ResidentKernelBindRequest<'_>,
@@ -255,7 +246,7 @@ fn validate_u64_output(
     Ok(())
 }
 
-fn bind_parse_u64(
+pub(super) fn bind_parse_u64(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     validate_full_write(

@@ -242,7 +242,7 @@ pub fn conversion_materialization_phases(mut step: &ConversionStep) -> u64 {
             ConversionStep::OptionPayload(inner) | ConversionStep::OptionPresent(inner) => {
                 &inner.step
             }
-            ConversionStep::Identity | ConversionStep::Scalar(_) => return phases.max(1),
+            ConversionStep::Identity | ConversionStep::Scalar(_) | ConversionStep::ParseOptionalU64 => return phases.max(1),
         };
     }
 }
@@ -260,6 +260,7 @@ pub fn conversion_option_present_depth(mut step: &ConversionStep) -> u64 {
             | ConversionStep::MatrixElements(inner)
             | ConversionStep::MatrixToSet(inner) => &inner.step,
             ConversionStep::Identity | ConversionStep::Scalar(_) => return wrappers,
+            ConversionStep::ParseOptionalU64 => return wrappers.saturating_add(1),
         };
     }
 }

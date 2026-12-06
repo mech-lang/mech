@@ -1,0 +1,210 @@
+//! Text primitives for the thin ABI. Constants are read-only data from the
+//! linked Object. A projection allocates its result words once.
+use super::{Context, Handle, Value, stack_words};
+use unicode_segmentation::UnicodeSegmentation;
+
+/// The generated call supplies a pointer into the linked object's data.
+unsafe fn constant_bytes(data: *const u8, len: u64) -> Option<&'static [u8]> {
+    let len = usize::try_from(len).ok()?;
+    if data.is_null() || len > isize::MAX as usize {
+        return None;
+    }
+    Some(unsafe { std::slice::from_raw_parts(data, len) })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_literal_text(
+    ctx: &mut Context,
+    data: *const u8,
+    len: u64,
+) -> Handle {
+    let Some(text) =
+        (unsafe { constant_bytes(data, len) }).and_then(|bytes| std::str::from_utf8(bytes).ok())
+    else {
+        return ctx.fail("invalid thin text literal");
+    };
+    ctx.insert(Value::LiteralText(text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_join_text(ctx: &mut Context, lines: Handle, separator: Handle) -> Handle {
+    let Some(&Value::Lines(source)) = ctx.get(lines) else {
+        return ctx.fail("text/join requires a sequence of lines");
+    };
+    let (Some(source), Some(separator)) = (ctx.text(source), ctx.text(separator)) else {
+        return ctx.fail("text/join requires text");
+    };
+    let extent = source
+        .lines()
+        .enumerate()
+        .try_fold(0usize, |total, (i, line)| {
+            let separator_bytes = if i == 0 { 0 } else { separator.len() };
+            total.checked_add(separator_bytes)?.checked_add(line.len())
+        });
+    let mut joined = String::new();
+    if extent.is_none_or(|size| joined.try_reserve_exact(size).is_err()) {
+        return ctx.fail("joined text is too large");
+    }
+    for (i, line) in source.lines().enumerate() {
+        if i != 0 {
+            joined.push_str(separator);
+        }
+        joined.push_str(line);
+    }
+    ctx.insert(Value::Text(joined))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_concat_text(ctx: &mut Context, left: Handle, right: Handle) -> Handle {
+    let (Some(left), Some(right)) = (ctx.text(left), ctx.text(right)) else {
+        return ctx.fail("string concatenation requires text");
+    };
+    let mut joined = String::new();
+    if left
+        .len()
+        .checked_add(right.len())
+        .is_none_or(|size| joined.try_reserve_exact(size).is_err())
+    {
+        return ctx.fail("concatenated text is too large");
+    }
+    joined.push_str(left);
+    joined.push_str(right);
+    ctx.insert(Value::Text(joined))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_map_graphemes(
+    ctx: &mut Context,
+    text: Handle,
+    keys: *const u8,
+    key_bytes: u64,
+    table: *const u64,
+    table_words: u64,
+) -> Handle {
+    let Some(text) = ctx.text(text) else {
+        return ctx.fail("map projection requires text");
+    };
+    let (Some(keys), Some(table)) = (unsafe { constant_bytes(keys, key_bytes) }, unsafe {
+        stack_words(table, table_words)
+    }) else {
+        return ctx.fail("invalid thin literal map");
+    };
+    let (entries, remainder) = table.as_chunks::<3>();
+    if !remainder.is_empty() {
+        return ctx.fail("invalid thin literal map entries");
+    }
+    let mut words = Vec::new();
+    let graphemes = text.graphemes(true);
+    if words.try_reserve_exact(graphemes.clone().count()).is_err() {
+        return ctx.fail("map projection is too large");
+    }
+    for grapheme in graphemes {
+        // The emitted table stores sorted, in-bounds byte spans and full U64
+        // values. Compare bytes exactly, including in non-ASCII graphemes.
+        let found = entries.binary_search_by(|[start, end, _]| {
+            keys[*start as usize..*end as usize].cmp(grapheme.as_bytes())
+        });
+        let Ok(index) = found else {
+            return ctx.fail("map lookup did not find a key");
+        };
+        words.push(entries[index][2]);
+    }
+    ctx.insert(Value::Words(words))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_len(ctx: &mut Context, handle: Handle) -> u64 {
+    match ctx.text(handle) {
+        Some(text) => text.graphemes(true).count() as u64,
+        None => ctx.fail("sequence length requires text"),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_line_len(ctx: &mut Context, handle: Handle) -> u64 {
+    if let Some(Value::Lines(source) | Value::OptionalU64Lines(source)) = ctx.get(handle)
+        && let Some(text) = ctx.text(*source)
+    {
+        text.lines().count() as u64
+    } else {
+        ctx.fail("sequence length requires lines")
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_map_ascii(
+    ctx: &mut Context,
+    text: Handle,
+    table: *const u64,
+    low_keys: u64,
+    high_keys: u64,
+) -> Handle {
+    let (Some(text), Some(table)) = (ctx.text(text), unsafe { stack_words(table, 128) }) else {
+        return ctx.fail("invalid thin ASCII map projection");
+    };
+    let bytes = text.as_bytes();
+    let mut words = Vec::new();
+    if words.try_reserve_exact(bytes.len()).is_err() {
+        return ctx.fail("map projection is too large");
+    }
+    let keys = [low_keys, high_keys];
+    for (i, &byte) in bytes.iter().enumerate() {
+        let index = usize::from(byte);
+        // CRLF is the only multi-byte ASCII grapheme. Any non-ASCII grapheme
+        // or CRLF cannot match a map proved to contain single ASCII keys.
+        if index >= 128
+            || (byte == b'\r' && bytes.get(i + 1) == Some(&b'\n'))
+            || keys[index / 64] & (1u64 << (index % 64)) == 0
+        {
+            return ctx.fail("map lookup did not find a key");
+        }
+        words.push(table[index]);
+    }
+    ctx.insert(Value::Words(words))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_map_ascii_lines(
+    ctx: &mut Context,
+    text: Handle,
+    table: *const u64,
+    low_keys: u64,
+    high_keys: u64,
+    affix: *const u8,
+    affix_len: u64,
+    append: u64,
+) -> Handle {
+    let (Some(text), Some(table), Some(affix)) =
+        (ctx.text(text), unsafe { stack_words(table, 128) }, unsafe {
+            constant_bytes(affix, affix_len)
+        })
+    else {
+        return ctx.fail("invalid thin joined ASCII map projection");
+    };
+    let mut words = Vec::new();
+    // The input byte count bounds the output. If the bound cannot be
+    // reserved, a result with many empty lines may still fit.
+    if let Some(bound) = text.len().checked_add(affix.len()) {
+        let _ = words.try_reserve_exact(bound);
+    }
+    let before = (append == 0).then_some(affix);
+    let after = (append != 0).then_some(affix);
+    let slices = before
+        .into_iter()
+        .chain(text.lines().map(str::as_bytes))
+        .chain(after);
+    let keys = [low_keys, high_keys];
+    for bytes in slices {
+        if bytes.len() > words.capacity() - words.len() && words.try_reserve(bytes.len()).is_err() {
+            return ctx.fail("map projection is too large");
+        }
+        for &byte in bytes {
+            let index = usize::from(byte);
+            if index >= 128 || keys[index / 64] & (1u64 << (index % 64)) == 0 {
+                return ctx.fail("map lookup did not find a key");
+            }
+            words.push(table[index]);
+        }
+    }
+    ctx.insert(Value::Words(words))
+}

@@ -1,6 +1,8 @@
-//! Unary underscore sugar over the public registration/signature query.
+//! Receiver reads and calls over the public registration/signature query.
 //! The selected call still uses ordinary conversions/contracts/canonical IR.
 use super::*;
+
+const SEQUENCE_LENGTH: &str = "sequence/length";
 
 #[derive(Clone, Copy)]
 enum AddressBase {
@@ -15,6 +17,29 @@ struct AddressSelection {
     declaration: mech_core::FunctionTypeDeclaration,
 }
 impl SemanticBuilder {
+    pub(super) fn length_projection(
+        &mut self,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let Some((inputs, output)) =
+            self.resolve_maintained_call(SEQUENCE_LENGTH, vec![value], syntax)?
+        else {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "sequence length has no maintained type declaration".to_owned(),
+            ));
+        };
+        Ok(self.emit_with_schema_draft(
+            SEQUENCE_LENGTH,
+            inputs,
+            output,
+            syntax,
+            "postfix",
+            None,
+        ))
+    }
+
     fn exact_source_name(&self, name: &str) -> bool {
         self.bindings.contains_key(name)
             || self.input_by_name.contains_key(name)
@@ -52,6 +77,7 @@ impl SemanticBuilder {
         &self,
         name: &str,
         syntax: &SyntaxNode,
+        call_arity: Option<usize>,
     ) -> Result<Option<AddressSelection>, SourceSemanticError> {
         if self.exact_source_name(name) || !name.contains('_') {
             return Ok(None);
@@ -77,8 +103,10 @@ impl SemanticBuilder {
             .map(String::as_str)
             .collect::<Vec<_>>();
         let mut selections = BTreeMap::new();
+        let mut implicit_length = None;
         let mut named = BTreeSet::new();
         let mut unresolved = false;
+        let mut wrong_arity = BTreeSet::new();
         for (at, _) in name.char_indices().filter(|(_, ch)| *ch == '_') {
             let (base_name, suffix) = (&name[..at], &name[at + 1..]);
             if base_name.is_empty() || suffix.is_empty() {
@@ -87,6 +115,18 @@ impl SemanticBuilder {
             let Some((base, schema)) = self.address_base(base_name)? else {
                 continue;
             };
+            if suffix == "length"
+                && call_arity.is_none_or(|arity| arity == 1)
+                && matches!(&schema.body, SchemaBody::String | SchemaBody::Matrix { .. })
+                && let Some(declaration) = catalog.source_type_declaration(SEQUENCE_LENGTH)
+            {
+                implicit_length = Some(AddressSelection {
+                    base_name: base_name.to_owned(),
+                    base,
+                    canonical_name: SEQUENCE_LENGTH.to_owned(),
+                    declaration: declaration.clone(),
+                });
+            }
             let receiver = if matches!(schema.body, SchemaBody::Dynamic) {
                 None
             } else {
@@ -104,16 +144,25 @@ impl SemanticBuilder {
                 catalog,
                 receiver.as_ref(),
                 crate::ReceiverMemberQuery {
-                    role: crate::ReceiverMemberRole::UnaryPureProjection,
+                    role: if call_arity.is_some() { crate::ReceiverMemberRole::Completion } else { crate::ReceiverMemberRole::UnaryPureProjection },
                     exact_name: Some(suffix),
                     excluded_module_roots: &excluded,
                     excluded_names: &excluded_names,
                     include_unavailable: true,
                 },
             ) {
+                if let Some(arity) = call_arity && !member.contracts.iter().any(|contract| contract.inputs.resolve(arity).is_ok()) {
+                    if matches!(member.compatibility, crate::ReceiverMemberCompatibility::Available { .. } |
+                        crate::ReceiverMemberCompatibility::PrefixCompatible { .. } | crate::ReceiverMemberCompatibility::ArgumentsRequired) {
+                        wrong_arity.insert(member.canonical_name.clone());
+                    }
+                    continue;
+                }
                 named.insert(member.canonical_name.clone());
                 match member.compatibility {
                     crate::ReceiverMemberCompatibility::Available { .. } => {}
+                    crate::ReceiverMemberCompatibility::PrefixCompatible { .. }
+                    | crate::ReceiverMemberCompatibility::ArgumentsRequired if call_arity.is_some() => {}
                     crate::ReceiverMemberCompatibility::PrefixCompatible { .. }
                     | crate::ReceiverMemberCompatibility::ArgumentsRequired => continue,
                     crate::ReceiverMemberCompatibility::UnresolvedReceiver => {
@@ -152,13 +201,27 @@ impl SemanticBuilder {
             return Err(SourceSemanticError {
                 code: "source-semantics/ambiguous-underscore-address",
                 message: format!(
-                    "{name} has multiple type-compatible unary addresses: {choices}; use an explicit qualified call"
+                    "{name} has multiple type-compatible receiver operations: {choices}; use an explicit qualified call"
                 ),
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
-        if let Some((_, selection)) = selections.into_iter().next() {
+        if let Some(selection) = selections.into_values().next().or(implicit_length) {
             return Ok(Some(selection));
+        }
+        if named.is_empty()
+            && let Some(arity) = call_arity
+            && !wrong_arity.is_empty()
+        {
+            return Err(SourceSemanticError {
+                code: "source-semantics/receiver-call-arity",
+                message: format!(
+                    "{name} cannot take {} explicit arguments; check the signature of {}",
+                    arity - 1,
+                    wrong_arity.into_iter().collect::<Vec<_>>().join(", ")
+                ),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
         }
         if named.is_empty() {
             // Not a registered unary address: retain ordinary underscore names.
@@ -171,21 +234,18 @@ impl SemanticBuilder {
                 "source-semantics/unavailable-underscore-address"
             },
             message: format!(
-                "{name} has no visible unary projection for its receiver kind; candidates: {}; import the intended module and give its receiver a concrete kind, or use an explicit qualified call",
+                "{name} has no visible operation for its receiver kind; candidates: {}; import the intended module and give its receiver a concrete kind, or use an explicit qualified call",
                 named.into_iter().collect::<Vec<_>>().join(", ")
             ),
             anchor: SourceSemanticAnchor::for_node(syntax),
         })
     }
-    pub(super) fn underscore_address(
+    fn read_address_base(
         &mut self,
-        name: &str,
+        selection: &AddressSelection,
         syntax: &SyntaxNode,
-    ) -> Result<Option<PendingValue>, SourceSemanticError> {
-        let Some(selection) = self.select_underscore_address(name, syntax)? else {
-            return Ok(None);
-        };
-        let value = match selection.base {
+    ) -> Result<PendingValue, SourceSemanticError> {
+        Ok(match selection.base {
             AddressBase::Binding(binding) => self.read_document_binding(binding, syntax)?,
             AddressBase::Input(input) => {
                 self.require_function_local_binding(&selection.base_name, syntax)?;
@@ -213,13 +273,44 @@ impl SemanticBuilder {
                 self.input_by_name
                     .insert(selection.base_name.clone(), input);
                 self.inputs.push(PendingInput {
-                    name: selection.base_name,
+                    name: selection.base_name.clone(),
                     schema: schema.into(),
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 });
                 PendingValue::Input(input)
             }
+        })
+    }
+
+    pub(super) fn underscore_call(
+        &mut self,
+        name: &str,
+        arity: usize,
+        syntax: &SyntaxNode,
+    ) -> Result<
+        Option<(PendingValue, String, mech_core::FunctionTypeDeclaration)>,
+        SourceSemanticError,
+    > {
+        let Some(selection) = self.select_underscore_address(name, syntax, Some(arity))? else {
+            return Ok(None);
         };
+        let base = self.read_address_base(&selection, syntax)?;
+        Ok(Some((
+            base,
+            selection.canonical_name,
+            selection.declaration,
+        )))
+    }
+
+    pub(super) fn underscore_address(
+        &mut self,
+        name: &str,
+        syntax: &SyntaxNode,
+    ) -> Result<Option<PendingValue>, SourceSemanticError> {
+        let Some(selection) = self.select_underscore_address(name, syntax, None)? else {
+            return Ok(None);
+        };
+        let value = self.read_address_base(&selection, syntax)?;
         let (inputs, output) = self.resolve_declared_call(
             &selection.canonical_name,
             vec![value],

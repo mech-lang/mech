@@ -1134,6 +1134,14 @@ mod tests {
             for text in [
                 "β := [1, 2, 3]\nβ[1]",
                 "β := [1, (4 + ]\nβ[",
+                "x := f(other[2], true, false, turtle, fast)\n",
+                "x := [id | id<u64> <- values]\n@out/line <- x<string>\n",
+                "x := [name, (values[1] + ], title]\n",
+                "x := falseName\ny := true\u{301}\nz := ١٢\n",
+                "config := {title: \"Unicode e\u{301}\", grants: [\"read\" \"write\"]}\n",
+                "x := \"unterminated\ny := \"\"\"raw\ntext\"\"\"\n",
+                "x := f([1, 2], {3, 4})\ny := x",
+                "x := true\n< y\nz := f(x]\n",
                 "**α** and é\n\nβ := 2\n",
             ] {
                 let boundary = text.char_indices().nth(8).map_or(text.len(), |(at, _)| at);

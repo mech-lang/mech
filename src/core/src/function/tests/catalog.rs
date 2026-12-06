@@ -249,7 +249,7 @@ fn runtime_entry(id: RuntimeFunctionId, name: &str) -> RuntimeFunctionEntry {
         invocation_factory: IndexUnaryFactory::new_invocation,
         signature: IndexUnaryFactory::SIGNATURE,
         contract: contract(RuntimeOutputAliasPolicy::DisallowInputAlias),
-        operation_contracts: BTreeMap::new(),
+        operation_contract: None,
         operation_binding: RuntimeOperationBinding::CompilerResolved(RuntimeFamilyId::from_name(
             name,
         )),
@@ -258,6 +258,42 @@ fn runtime_entry(id: RuntimeFunctionId, name: &str) -> RuntimeFunctionEntry {
         #[cfg(feature = "native-plan")]
         native_linkage: None,
     }
+}
+
+#[test]
+fn self_named_family_and_extended_candidates_keep_the_same_order() {
+    let family = RuntimeFamilyId::from_raw(10);
+    let selector = RuntimeBindingSelector::CompilerFamily(family);
+    let member = |id| {
+        let mut entry = runtime_entry(RuntimeFunctionId::from_raw(id), "test-member");
+        entry.operation_binding = RuntimeOperationBinding::CompilerResolved(family);
+        entry
+    };
+    let ids = |catalog: &FunctionCatalog, target| {
+        catalog.runtime_entries_for_binding(selector, target)
+            .map(|entry| entry.id.raw())
+            .collect::<Vec<_>>()
+    };
+
+    let mut builder = FunctionCatalogBuilder::new();
+    builder.insert_runtime_entry(member(10)).unwrap();
+    let single = builder.build().unwrap();
+    assert!(!single.runtime_by_binding.contains_key(&selector));
+    assert_eq!(ids(&single, ExecutionTarget::DirectRuntime), [10]);
+    assert!(ids(&single, ExecutionTarget::Native).is_empty());
+
+    let mut builder = FunctionCatalogBuilder::from_catalog(&single);
+    for id in [12, 8] {
+        builder.insert_runtime_entry(member(id)).unwrap();
+    }
+    let extended = builder.build().unwrap();
+    assert_eq!(ids(&extended, ExecutionTarget::DirectRuntime), [8, 10, 12]);
+    let rebuilt = FunctionCatalogBuilder::from_catalog(&extended).build().unwrap();
+    assert_eq!(ids(&rebuilt, ExecutionTarget::DirectRuntime), [8, 10, 12]);
+    assert!(rebuilt.runtime_entries_for_binding(
+        RuntimeBindingSelector::CompilerFamily(RuntimeFamilyId::from_raw(8)),
+        ExecutionTarget::DirectRuntime,
+    ).next().is_none());
 }
 
 #[test]
@@ -364,15 +400,7 @@ fn extending_a_catalog_preserves_collision_order_and_recovers_after_failed_inser
         let mut entry = runtime_entry(id, name);
         entry.operation_binding =
             RuntimeOperationBinding::fixed(operations.iter().copied()).unwrap();
-        entry.operation_contracts = operations
-            .iter()
-            .map(|operation| {
-                (
-                    *operation,
-                    RuntimeOperationContractAuthority::Static(&INDEX_COPY_CONTRACT),
-                )
-            })
-            .collect();
+        entry.operation_contract = Some(&INDEX_COPY_CONTRACT);
         entry.execution_targets = targets;
         entry
     }
@@ -462,7 +490,55 @@ fn extending_a_catalog_preserves_collision_order_and_recovers_after_failed_inser
             .existing_name,
         "after-id-collision"
     );
-    assert_eq!(builder.build().unwrap().runtime_factory_count(), 4);
+    let family = RuntimeFamilyId::from_raw(first.raw());
+    for id in [8, 6, 7] {
+        let mut entry = runtime_entry(RuntimeFunctionId::from_raw(id), "bridge");
+        entry.operation_binding = RuntimeOperationBinding::CompilerResolved(family);
+        builder.insert_runtime_entry(entry).unwrap();
+    }
+    let extended = builder.build().unwrap();
+    assert_eq!(extended.runtime_factory_count(), 7);
+    let candidates = |binding, target| {
+        extended
+            .runtime_entries_for_binding(binding, target)
+            .map(|entry| entry.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        candidates(
+            RuntimeBindingSelector::CompilerFamily(family),
+            ExecutionTarget::DirectRuntime
+        ),
+        [6, 7, 8].map(RuntimeFunctionId::from_raw)
+    );
+    assert_eq!(
+        candidates(
+            RuntimeBindingSelector::Operation(first),
+            ExecutionTarget::DirectRuntime
+        ),
+        [first_id]
+    );
+    assert!(
+        candidates(
+            RuntimeBindingSelector::Operation(first),
+            ExecutionTarget::ResidentCpu
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        candidates(
+            RuntimeBindingSelector::Operation(second),
+            ExecutionTarget::ResidentCpu
+        ),
+        [second_id]
+    );
+    assert_eq!(
+        candidates(
+            RuntimeBindingSelector::Operation(fourth),
+            ExecutionTarget::DirectRuntime
+        ),
+        [RuntimeFunctionId::from_name("after-id-collision")]
+    );
     assert_eq!(catalog.runtime_factory_count(), 2);
 }
 
@@ -786,14 +862,99 @@ fn native_linkage_is_preserved_and_invalid_metadata_is_rejected() {
         installer_path: "mech_core::install",
         cargo_features: vec!["native-link", "runtime"],
     };
-    let mut builder = FunctionCatalogBuilder::new();
-    let error = builder
-        .insert_runtime_factory_with_linkage::<IndexUnaryFactory>(
-            "InvalidLinked",
+    for mut builder in [FunctionCatalogBuilder::new(), FunctionCatalogBuilder::for_execution()] {
+        let error = builder
+            .insert_runtime_factory_with_linkage::<IndexUnaryFactory>(
+                "InvalidLinked",
+                contract(RuntimeOutputAliasPolicy::DisallowInputAlias),
+                invalid.clone(),
+                RuntimeFamilyId::from_name("InvalidLinked"),
+            )
+            .unwrap_err();
+        assert_eq!(error.kind_name(), "FunctionCatalogInvalidNativeLinkage");
+    }
+}
+
+#[test]
+fn source_catalog_defers_factories_until_concrete_lookup_or_extension() {
+    use std::sync::OnceLock;
+    static COMPLETE: OnceLock<FunctionCatalog> = OnceLock::new();
+    fn register(builder: &mut FunctionCatalogBuilder) {
+        let operation = OperationId::from_name("test/projected");
+        builder
+            .insert_runtime_factory_for_operations::<IndexUnaryFactory>(
+                "projected-index",
+                contract(RuntimeOutputAliasPolicy::DisallowInputAlias),
+                [operation],
+            )
+            .unwrap();
+        builder
+            .insert_runtime_factory::<AnyUnaryFactory>(
+                "projected-any",
+                contract(RuntimeOutputAliasPolicy::DisallowInputAlias),
+                RuntimeFamilyId::from_name("projected-family"),
+            )
+            .unwrap();
+        builder
+            .insert_canonical_specializer("test/projected", type_declaration(), specializer())
+            .unwrap();
+        builder
+            .insert_export(export("test/projected", "test", "alias"))
+            .unwrap();
+    }
+    fn full() -> &'static FunctionCatalog {
+        COMPLETE.get_or_init(|| {
+            let mut builder = FunctionCatalogBuilder::new();
+            register(&mut builder);
+            builder.build().unwrap()
+        })
+    }
+    let mut builder = FunctionCatalogBuilder::new().with_deferred_runtime(full);
+    register(&mut builder);
+    let catalog = builder.build().unwrap();
+    let operation = OperationId::from_name("test/projected");
+    assert!(catalog.source_type_declaration("test/projected").is_some());
+    assert_eq!(
+        catalog.module_export("test", "alias").unwrap().operation,
+        operation
+    );
+    assert_eq!(
+        catalog
+            .specializer(operation)
+            .unwrap()
+            .operation_contracts(),
+        core::slice::from_ref(&*INDEX_COPY_CONTRACT)
+    );
+    assert!(COMPLETE.get().is_none());
+    let selector =
+        RuntimeBindingSelector::CompilerFamily(RuntimeFamilyId::from_name("projected-family"));
+    let ids: Vec<_> = catalog
+        .runtime_entries_for_binding(selector, ExecutionTarget::DirectRuntime)
+        .map(|entry| entry.id)
+        .collect();
+    assert_eq!(ids, [RuntimeFunctionId::from_name("projected-any")]);
+    assert!(COMPLETE.get().is_some());
+    assert_eq!(catalog.runtime_factory_count(), 2);
+    assert_eq!(catalog.runtime_execution_capabilities().len(), 2);
+    for entry in catalog.runtime_entries() {
+        assert!(core::ptr::eq(
+            entry,
+            full().runtime_entry_by_raw(entry.id.raw()).unwrap()
+        ));
+    }
+    let mut extension = FunctionCatalogBuilder::from_catalog(&catalog);
+    assert!(!extension.defers_runtime_factories());
+    assert!(extension.contains_runtime_factory(ids[0]));
+    let rejected = extension
+        .insert_runtime_factory_for_operations::<IndexUnaryFactory>(
+            "conflicting",
             contract(RuntimeOutputAliasPolicy::DisallowInputAlias),
-            invalid,
-            RuntimeFamilyId::from_name("InvalidLinked"),
+            [operation],
         )
         .unwrap_err();
-    assert_eq!(error.kind_name(), "FunctionCatalogInvalidNativeLinkage");
+    assert_eq!(
+        rejected.kind_name(),
+        "FunctionCatalogDuplicateRuntimeCapability"
+    );
+    assert_eq!(extension.build().unwrap().runtime_factory_count(), 2);
 }

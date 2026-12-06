@@ -97,6 +97,8 @@ mod program;
 
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::compiled_module::NativeProgramModule;
+#[cfg(feature = "canonical-native-program")]
+pub use crate::native_artifact::program::thin::{ThinProgramObject, emit_thin_program_object_with_limits};
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::linked::LinkedProgramArtifact;
 
@@ -133,7 +135,7 @@ pub use crate::native_artifact::program::compilation_report::{
 };
 #[cfg(feature = "canonical-native-program")]
 pub use crate::native_artifact::program::compiler::{
-    JitProgramArtifact, NativeProgramObject, compact_native_layout_for_diagnostic,
+    JitProgramArtifact, NativeJitStrategy, NativeProgramObject, compact_native_layout_for_diagnostic,
     emit_compact_closed_object_for_diagnostic,
     emit_compact_closed_object_with_configuration_for_diagnostic,
     emit_compact_closed_object_with_phase_observer_for_diagnostic,

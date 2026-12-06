@@ -433,6 +433,10 @@ fn sequence_strings(values: SequenceView<'_>, remaining: &mut usize) -> Vec<Stri
                 .map(|value| format_data(value, &[], remaining))
                 .collect()
         }
+        SequenceView::OptionalU64(values) => (0..values.len())
+            .filter_map(|index| SequenceView::OptionalU64(values).value_at(index))
+            .map(|value| format_data(&value, &[], remaining))
+            .collect(),
         SequenceView::Values(values) => values
             .iter()
             .map(|value| format_data(value, &[], remaining))

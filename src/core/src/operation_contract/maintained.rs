@@ -167,7 +167,8 @@ pub fn maintained_operation_contract(
         "sequence/append-le-bytes" if input_count == 3 => Some(full(ShapeRule::Declared)),
         "sequence/append-sublist" if input_count == 4 => Some(full(ShapeRule::Declared)),
         "sequence/clear" if input_count == 1 => Some(full(ShapeRule::Declared)),
-        "sequence/sort-indices" if input_count == 4 => Some(full(ShapeRule::Declared)),
+        "sequence/sort-indices" if matches!(input_count, 2 | 4) => Some(full(ShapeRule::Declared)),
+        "table/sort-indices" if input_count == 2 => Some(full(ShapeRule::Declared)),
         "map/contains-key" if input_count == 2 => Some(declaration(
             fixed(),
             OutputConstruction::FullWrite {
@@ -374,6 +375,10 @@ pub fn maintained_operation_contract(
             },
         )),
         "matrix/solve" => Some(full(ShapeRule::SameAsInput { input: 1 })),
+        "access/selector-range-inclusive" | "access/selector-range-exclusive"
+            if input_count == 4 && matrix_output => Some(full(ShapeRule::Declared)),
+        "access/selector-range-inclusive-increment" | "access/selector-range-exclusive-increment"
+            if input_count == 5 && matrix_output => Some(full(ShapeRule::Declared)),
         "access/range" => Some(full(ShapeRule::Declared)),
         "access/column" | "access/swizzle" | "access/scalar" | "access/rows" | "access/columns"
         | "access/rectangle" => Some(full(if input_count == 1 {

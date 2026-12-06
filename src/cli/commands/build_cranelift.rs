@@ -1,5 +1,7 @@
 //! Public canonical AOT adapter; no source-native frontend or execution fallback.
 use super::*;
+#[path = "build_thin.rs"]
+mod thin;
 use mech_build::{CargoProjectPaths, build_linked_native_host, generate_cargo_project_lockfile};
 use mech_engine::{ProgramArtifact, decode_program_artifact_bytecode_v1};
 use mech_gpu::native_artifact::{
@@ -28,9 +30,17 @@ fn validate_options(options: &BuildOptions) -> MResult<()> {
             "--scalar and --fp-contract-loop are unsupported by canonical Cranelift builds",
         );
     }
-    if options.config_path.is_some() || options.debug || options.trace {
+    if options.thin_host && (options.config_path.is_none() || options.no_config) {
         return build_error(
-            "canonical Cranelift builds do not accept runtime configuration, --debug or --trace; use the executable's explicit launch JSON",
+            "--host thin requires explicit build-time permissions in --config FILE",
+        );
+    }
+    if options.debug || options.trace {
+        return build_error("canonical Cranelift builds do not support --debug or --trace");
+    }
+    if !options.thin_host && options.config_path.is_some() {
+        return build_error(
+            "the managed Cranelift host accepts runtime configuration through its launch JSON",
         );
     }
     Ok(())
@@ -89,6 +99,32 @@ fn compile_limits(path: Option<&Path>) -> MResult<NativeCompileLimits> {
         Some(path) => serde_json::from_slice(&fs::read(path)?).map_err(native_error),
     }
 }
+fn with_prepared_artifact<T>(
+    prepared: &PreparedBuildInput,
+    generate: impl FnOnce(&ProgramArtifact, &FunctionCatalog, &[u8]) -> MResult<T>,
+) -> MResult<T> {
+    match &prepared.origin {
+        PreparedBuildOrigin::CanonicalSource {
+            _artifact: artifact,
+            _sources: sources,
+            ..
+        } => generate(
+            artifact,
+            sources.function_catalog(),
+            &provenance(artifact, Some(sources))?,
+        ),
+        PreparedBuildOrigin::SourceUnpairedBytecode => {
+            let artifact =
+                decode_program_artifact_bytecode_v1(&prepared.bytecode).map_err(native_error)?;
+            generate(
+                &artifact,
+                &mech_stdlib::source_catalog(),
+                &provenance(&artifact, None)?,
+            )
+        }
+    }
+}
+
 fn generate(
     prepared: &PreparedBuildInput,
     workspace: &Path,
@@ -96,43 +132,12 @@ fn generate(
     name: &str,
     limits: NativeCompileLimits,
 ) -> MResult<GeneratedLinkedApplication> {
-    match &prepared.origin {
-        PreparedBuildOrigin::CanonicalSource {
-            _artifact: artifact,
-            _sources: sources,
-            ..
-        } => {
-            let provenance = provenance(artifact, Some(sources))?;
-            generate_linked_hosted_program_application_with_limits(
-                workspace,
-                directory,
-                name,
-                artifact,
-                sources.function_catalog(),
-                &provenance,
-                limits,
-            )
-            .map_err(native_error)
-        }
-        PreparedBuildOrigin::SourceUnpairedBytecode => {
-            // Bytecode has no authenticated original source/catalog pairing.
-            // Revalidate its complete artifact against the current standard catalog.
-            let artifact =
-                decode_program_artifact_bytecode_v1(&prepared.bytecode).map_err(native_error)?;
-            let catalog = mech_stdlib::source_catalog();
-            let provenance = provenance(&artifact, None)?;
-            generate_linked_hosted_program_application_with_limits(
-                workspace,
-                directory,
-                name,
-                &artifact,
-                &catalog,
-                &provenance,
-                limits,
-            )
-            .map_err(native_error)
-        }
-    }
+    with_prepared_artifact(prepared, |artifact, catalog, provenance| {
+        generate_linked_hosted_program_application_with_limits(
+            workspace, directory, name, artifact, catalog, provenance, limits,
+        )
+        .map_err(native_error)
+    })
 }
 fn copy_project(source: &Path, destination: &Path) -> MResult<()> {
     fs::create_dir(destination)?;
@@ -177,20 +182,30 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     };
     // Preserve collision rejection before compilation, Object emission or writes.
     let limits = compile_limits(options.native_compile_limits.as_deref())?;
-    let (prepared, _) = prepare_build_input(&options, &name, bytecode_count, true)?;
+    let (prepared, configuration) = prepare_build_input(&options, &name, bytecode_count, true)?;
     let temporary = tempfile::Builder::new()
         .prefix("mech-canonical-aot-")
         .tempdir()?;
-    let project = generate(
-        &prepared,
-        &workspace,
-        &temporary.path().join("app"),
-        &name,
-        limits,
-    )?;
-    // This is only a path view: Object/source pin authority stays in SAME
-    // generated build.rs; the shared Cargo helpers own frozen/isolated building.
-    let paths = CargoProjectPaths::new(project.root());
+    let project = temporary.path().join("app");
+    if options.thin_host {
+        let config = configuration
+            .as_ref()
+            .ok_or_else(|| native_error("missing explicit thin host config"))?;
+        with_prepared_artifact(&prepared, |artifact, catalog, provenance| {
+            thin::generate(
+                &project,
+                &name,
+                artifact,
+                catalog,
+                provenance,
+                &config.document,
+                limits,
+            )
+        })?;
+    } else {
+        generate(&prepared, &workspace, &project, &name, limits)?;
+    }
+    let paths = CargoProjectPaths::new(&project);
     let seed = fs::read(workspace.join("Cargo.lock"))?;
     generate_cargo_project_lockfile(&paths, &seed, options.offline)?;
     let artifact = build_linked_native_host(
@@ -203,16 +218,20 @@ pub(super) fn run(options: BuildOptions) -> MResult<CliOutcome> {
     )?;
     copy_exact_file(&artifact.executable, &output)?;
     if let Some(destination) = kept_project {
-        copy_project(project.root(), &destination)?;
+        copy_project(&project, &destination)?;
     }
     println!(
         "[Output] Canonical Cranelift AOT Mech application written to: {}",
         output.display()
     );
-    println!(
-        "[Launch] {} LAUNCH_JSON REPORT_OR_DASH -- [PAYLOAD_ARGUMENTS...]",
-        output.display()
-    );
+    if options.thin_host {
+        println!("[Launch] {}", output.display());
+    } else {
+        println!(
+            "[Launch] {} LAUNCH_JSON REPORT_OR_DASH -- [PAYLOAD_ARGUMENTS...]",
+            output.display()
+        );
+    }
     Ok(CliOutcome::success())
 }
 

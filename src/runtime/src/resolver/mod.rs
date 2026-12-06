@@ -381,6 +381,11 @@ impl ResolvedSource {
     /// but cannot publish resolver facts through this boundary.
     #[cfg(feature = "source")]
     pub fn canonical_document_index(&self) -> MResult<crate::CanonicalDocumentIndex> {
+        self.shared_document_index().map(|index| (*index).clone())
+    }
+
+    #[cfg(feature = "source")]
+    fn shared_document_index(&self) -> MResult<std::sync::Arc<crate::CanonicalDocumentIndex>> {
         self.source_document
             .as_ref()
             .ok_or_else(|| {
@@ -405,8 +410,8 @@ impl ResolvedSource {
     /// document. The legacy Program cache is neither read nor manufactured.
     #[cfg(feature = "source")]
     pub fn admit_canonical_document(mut self) -> MResult<Self> {
-        let index = self.canonical_document_index()?;
-        let root = index.root;
+        let index = self.shared_document_index()?;
+        let root = &index.root;
         let imports = root.all_imports();
         let referrer = self.canonical_uri.clone();
         self.dependencies = imports

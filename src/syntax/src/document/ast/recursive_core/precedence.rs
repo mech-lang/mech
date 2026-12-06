@@ -14,6 +14,7 @@ use super::{
 };
 
 recursive_ast_node!(FactorSyntax, Factor);
+recursive_ast_node!(LengthProjectionSyntax, LengthProjection);
 recursive_ast_node!(NegateFactorSyntax, NegateFactor);
 recursive_ast_node!(NotFactorSyntax, NotFactor);
 recursive_ast_node!(ParentheticalExpressionSyntax, ParentheticalExpression);
@@ -103,6 +104,10 @@ impl FactorSyntax {
 
     pub fn transpose(&self) -> Option<SyntaxToken> {
         direct_token(&self.0, SyntaxKind::Apostrophe, 0)
+    }
+
+    pub fn length_projection(&self) -> Option<LengthProjectionSyntax> {
+        child(&self.0)
     }
 }
 

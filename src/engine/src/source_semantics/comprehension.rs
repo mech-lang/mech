@@ -194,7 +194,7 @@ fn unsupported(syntax: &SyntaxNode, message: &str) -> SourceSemanticError {
     }
 }
 
-fn canonical_component_schema_draft(
+pub(super) fn canonical_component_schema_draft(
     parent: &SchemaDraft,
     body: &SchemaBody,
     syntax: &SyntaxNode,
@@ -249,14 +249,10 @@ fn array_rest_schema(
 }
 
 impl SemanticBuilder {
-    pub(super) fn comprehension(
+    fn collection_block_id(
         &mut self,
         syntax: &SyntaxNode,
-        result: Option<ExpressionSyntax>,
-        qualifiers: Vec<mech_syntax::document::ComprehensionQualifierSyntax>,
-        operation: &'static str,
-        expected: Option<ExpectedSchema<'_>>,
-    ) -> Result<PendingValue, SourceSemanticError> {
+    ) -> Result<crate::ControlBlockId, SourceSemanticError> {
         if self.control_depth >= crate::MAX_CONTROL_DEPTH {
             return Err(SourceSemanticError {
                 code: "source-semantics/control-depth-limit",
@@ -272,20 +268,92 @@ impl SemanticBuilder {
             .checked_add(1)
             .filter(|id| *id as usize <= crate::MAX_CONTROL_BLOCKS)
             .ok_or_else(|| unsupported(syntax, "control block identity space was exhausted"))?;
+        Ok(crate::ControlBlockId(id))
+    }
+
+    /// Materialize canonical Set iteration in a row; element conversions then
+    /// follow the ordinary matrix annotation path.
+    pub(super) fn set_row(
+        &mut self,
+        value: PendingValue,
+        source: SchemaDraft,
+        columns: &DimensionExpr,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let SchemaBody::Set {
+            element,
+            cardinality,
+        } = &source.body
+        else {
+            unreachable!("set row requires a Set source")
+        };
+        let binding = canonical_component_schema_draft(&source, element, syntax)?;
+        let mut parameters = source.dimension_parameters.into_vec();
+        let width = match (cardinality, columns) {
+            (CardinalitySpec::Exact(DimensionExpr::Constant(width)), _) => {
+                DimensionExpr::Constant(*width)
+            }
+            (_, DimensionExpr::Constant(width)) => DimensionExpr::Constant(*width),
+            (CardinalitySpec::Exact(width), _) => width.clone(),
+            (CardinalitySpec::Dynamic { upper_bound }, _) => {
+                let id =
+                    DimensionParameterId::new(u32::try_from(parameters.len()).map_err(|_| {
+                        unsupported(syntax, "set row dimension identity space was exhausted")
+                    })?);
+                parameters.push(DimensionParameterDeclaration {
+                    id,
+                    origin: DimensionParameterOrigin::Inferred,
+                    lifetime: DimensionLifetime::Turn,
+                    lower_bound: DimensionExpr::Constant(0),
+                    upper_bound: upper_bound.clone(),
+                });
+                DimensionExpr::Parameter(id)
+            }
+        };
+        let id = self.collection_block_id(syntax)?;
+        Ok(self.emit_collection(
+            syntax,
+            "matrix/comprehension",
+            vec![value],
+            SchemaDraft {
+                dimension_parameters: parameters.into_boxed_slice(),
+                body: SchemaBody::Matrix {
+                    element: element.clone(),
+                    dimensions: Box::new([DimensionExpr::Constant(1), width]),
+                },
+            }
+            .into(),
+            PendingComprehension {
+                id,
+                kind: crate::ComprehensionKind::Matrix,
+                steps: Box::new([PendingComprehensionStep::Generator {
+                    source: PendingCollectionValue::Input(0),
+                    pattern: CollectionPattern::Bind {
+                        local: 0,
+                        schema: binding,
+                    },
+                }]),
+                yield_value: PendingCollectionValue::Local(0),
+            },
+        ))
+    }
+
+    pub(super) fn comprehension(
+        &mut self,
+        syntax: &SyntaxNode,
+        result: Option<ExpressionSyntax>,
+        qualifiers: Vec<mech_syntax::document::ComprehensionQualifierSyntax>,
+        operation: &'static str,
+        expected: Option<ExpectedSchema<'_>>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let id = self.collection_block_id(syntax)?;
         let saved = self.bindings.clone();
         let saved_definitions = core::mem::take(&mut self.scope_definitions);
         let start = self.nodes.len();
         self.control_depth += 1;
         self.comprehension_depth += 1;
-        let compiled = self.collection_body(
-            syntax,
-            result,
-            qualifiers,
-            operation,
-            crate::ControlBlockId(id),
-            start,
-            expected,
-        );
+        let compiled =
+            self.collection_body(syntax, result, qualifiers, operation, id, start, expected);
         self.control_depth -= 1;
         self.comprehension_depth -= 1;
         self.bindings = saved;
@@ -383,9 +451,13 @@ impl SemanticBuilder {
                 return None;
             }
             let schema = self.schema_draft_of(*source).ok()?;
-            let SchemaBody::Matrix { dimensions, .. } = &schema.body else {
+            let SchemaBody::Matrix { element, dimensions } = &schema.body else {
                 return None;
             };
+            if let CollectionPattern::Bind { schema: binding, .. } = pattern
+                && matches!(element.as_ref(), SchemaBody::Option(inner) if self.schema_draft_of(*binding).ok().is_some_and(|bound| bound.body == **inner)) {
+                return None;
+            }
             dimensions
                 .iter()
                 .try_fold(count, |count, dimension| match dimension {
@@ -896,14 +968,31 @@ impl SemanticBuilder {
             }
         }
         steps.extend(events.map(|(_, event)| event));
-        let node = self.nodes.len() as u32;
-        self.nodes.push(PendingNode {
-            body: PendingNodeBody::Comprehension(PendingComprehension {
+        Ok(self.emit_collection(
+            syntax,
+            operation,
+            inputs,
+            output,
+            PendingComprehension {
                 id,
                 kind,
                 steps: steps.into_boxed_slice(),
                 yield_value,
-            }),
+            },
+        ))
+    }
+
+    fn emit_collection(
+        &mut self,
+        syntax: &SyntaxNode,
+        operation: &'static str,
+        inputs: Vec<PendingValue>,
+        output: PendingSchema,
+        control: PendingComprehension,
+    ) -> PendingValue {
+        let node = self.nodes.len() as u32;
+        self.nodes.push(PendingNode {
+            body: PendingNodeBody::Comprehension(control),
             inferable_projection: false,
             inputs,
             schema: output,
@@ -916,7 +1005,7 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             },
         });
-        Ok(PendingValue::Node(node))
+        PendingValue::Node(node)
     }
 
     fn horizontal_block_row_source(
@@ -989,6 +1078,12 @@ impl SemanticBuilder {
         {
             return None;
         }
+        if let CollectionPattern::Bind { schema: bound, .. } = pattern
+            && matches!(&self.schema_draft_of(source).ok()?.body, SchemaBody::Matrix {element,..}
+                if matches!(element.as_ref(), SchemaBody::Option(inner) if **inner == bound.body))
+        {
+            return None;
+        }
         Some(source)
     }
 
@@ -1053,6 +1148,12 @@ impl SemanticBuilder {
                             // component schema. Re-solving that schema against
                             // itself can change parameter declaration origins
                             // and incorrectly reject a runtime-shaped field.
+                            let payload = match &expected.body {
+                                SchemaBody::Option(inner) if variable.annotation().is_some() && !matches!(schema.body, SchemaBody::Option(_)) =>
+                                    Some(canonical_component_schema_draft(expected, inner, pattern.syntax())?),
+                                _ => None,
+                            };
+                            let expected = payload.as_ref().unwrap_or(expected);
                             if schema != *expected
                                 && !schema.dimension_parameters.is_empty()
                                 && !is_dynamic_schema_draft(expected)

@@ -238,6 +238,7 @@ mod build_input_tests {
                 .collect(),
             emit: BuildEmit::Bytecode,
             cranelift: false,
+            thin_host: false,
             native_compile_limits: None,
             native_scalar: false,
             native_loop_fma: false,
@@ -898,11 +899,7 @@ mod filesystem_flag_dispatch_tests {
 
     fn dispatch_error(args: &[&str]) -> String {
         let matches = super::build_cli().try_get_matches_from(args).unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let error = match runtime.block_on(super::dispatch(matches)) {
+        let error = match super::dispatch(matches) {
             Ok(_) => panic!("dispatch unexpectedly succeeded"),
             Err(error) => error,
         };

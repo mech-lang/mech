@@ -31,7 +31,8 @@ pub use self::encoding::{
     CanonicalDataWork, CanonicalDataWorkError, ValueFootprint, ValueFootprintError,
     canonical_data_payload_len, canonical_data_retained_footprint,
     canonical_sequence_element_retained_footprint, prospective_packed_matrix_node_count,
-    prospective_string_value_footprint, visit_canonical_data_work,
+    prospective_string_value_footprint, prospective_u64_matrix_footprint,
+    visit_canonical_data_work,
 };
 pub use self::error::{
     SchemaDataKind, SnapshotPath, SnapshotPathSegment, SnapshotValueError, ValueDataKind,
@@ -55,11 +56,12 @@ pub use self::validation::{
     SnapshotValidationContext, StringMatrixSnapshotConstructor, StringOwnershipTransfer,
     StringSnapshotConstructor, TableSnapshotBuilder, UnsignedMatrixBuffer,
     UnsignedMatrixOwnershipTransfer, UnsignedMatrixSnapshotConstructor, UnsignedMatrixViewMut,
-    Value, build_f64_set_snapshot, build_f64_set_snapshot_after_remove,
+    Value, build_f64_set_snapshot, build_f64_set_snapshot_after_remove, build_u64_set_snapshot,
     canonical_snapshot_data_draft, canonical_snapshot_data_draft_in,
     canonical_snapshot_data_draft_with_context, dynamic_canonical_allocation_bound_bytes,
-    f64_set_snapshot_contains, rebuild_f64_set_snapshot, wrap_resident_dynamic_data,
-    wrap_resident_dynamic_value,
+    f64_set_snapshot_contains, parse_optional_u64_matrix, parse_optional_u64_text_lines,
+    rebuild_f64_set_snapshot,
+    wrap_resident_dynamic_data, wrap_resident_dynamic_value,
 };
 pub use self::views::{EnumView, MapView, MatrixView, RecordView, SetView, TableView, TupleView};
 pub use crate::{ConstantId, KeyHash, ValueHash};

@@ -10,6 +10,8 @@ mod closed_set_conversion_tests;
 mod comprehension;
 mod execution;
 mod iteration;
+#[cfg(feature = "pure_text")]
+mod collection_reductions;
 pub use comprehension::{
     ActivatedCollectionStep, ActivatedComprehensionNode, ActivatedPatternBinding,
 };
@@ -86,6 +88,7 @@ use crate::memory_planner::{
     set_resident_metadata_demand,
 };
 use crate::memory_runtime::ManagedProgramMemory;
+use crate::resident::budget::ResidentExecutionLimits;
 use crate::{
     ArtifactSource, BindingDeclaration, InitializerReference, OperationReference,
     ProducerReference, ProgramArtifact, SlotRole,
@@ -4582,16 +4585,9 @@ fn visit_closed_access_selector_indices(
             }
             for resident_ordinal in 0..values.len() {
                 let canonical_ordinal = canonical_ordinal(resident_ordinal)?;
-                let Ok(one_based) =
-                    mech_core::canonical_positional_ordinal_at(values, canonical_ordinal)
-                else {
-                    return Ok(None);
-                };
-                let Some(position) = one_based
-                    .checked_sub(1)
-                    .and_then(|position| usize::try_from(position).ok())
-                    .filter(|position| *position < upper)
-                else {
+                let Ok(position) = mech_core::selector::canonical_positional_index_at(
+                    values, canonical_ordinal, upper,
+                ) else {
                     return Ok(None);
                 };
                 visit(position);
@@ -4599,14 +4595,7 @@ fn visit_closed_access_selector_indices(
             Ok(Some((values.len(), values.len())))
         }
         value if mech_core::is_positional_selector_schema(&operand.schema) => {
-            let Ok(one_based) = mech_core::canonical_positional_ordinal(value) else {
-                return Ok(None);
-            };
-            let Some(position) = one_based
-                .checked_sub(1)
-                .and_then(|position| usize::try_from(position).ok())
-                .filter(|position| *position < upper)
-            else {
+            let Ok(position) = mech_core::canonical_positional_index(value, upper) else {
                 return Ok(None);
             };
             visit(position);
@@ -4945,6 +4934,7 @@ fn closed_conversion_presence_count(
         // Sorting/deduplication is executed by the admitted conversion
         // factory, never by this closed matrix-copy analysis path.
         ConversionStep::MatrixToSet(_) => None,
+        ConversionStep::ParseOptionalU64 => Some(1),
         ConversionStep::Identity | ConversionStep::Scalar(_) => Some(0),
     }
 }
@@ -5119,7 +5109,7 @@ fn closed_publication_comparison_work_measured(
     else {
         return Ok(None);
     };
-    if retained_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES {
+    if retained_nodes > ResidentExecutionLimits::current().retained_nodes {
         return Ok(None);
     }
     Ok(Some(input_work))
@@ -5880,7 +5870,9 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 let Some(count) = rows.zip(columns).and_then(|(r, c)| r.checked_mul(c)) else {
                     return Ok(None);
                 };
-                if inputs.len() != count || count as u64 > mech_core::RESIDENT_MAX_OUTPUT_ELEMENTS {
+                if inputs.len() != count
+                    || count as u64 > ResidentExecutionLimits::current().output_elements
+                {
                     return Ok(None);
                 }
                 let literal_kind = closed_slot_resident_kind(artifact, slot, facts)?;
@@ -6404,7 +6396,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     .node_count
                     .checked_mul(2)
                     .and_then(|nodes| nodes.checked_add(2))
-                    .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                    .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
                 {
                     return Ok(None);
                 }
@@ -6867,7 +6859,9 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                     || output_nodes
                         .checked_mul(2)
                         .and_then(|nodes| nodes.checked_add(3))
-                        .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                        .is_none_or(|nodes| {
+                            nodes > ResidentExecutionLimits::current().retained_nodes
+                        })
                 {
                     return Ok(None);
                 }
@@ -9241,7 +9235,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 else {
                     return Ok(None);
                 };
-                if retained_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES {
+                if retained_nodes > ResidentExecutionLimits::current().retained_nodes {
                     return Ok(None);
                 }
                 let Some(wrapper_bytes) = wrappers.checked_mul(
@@ -9762,7 +9756,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 };
                 if borrowed_nodes
                     .checked_mul(4)
-                    .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                    .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
                 {
                     return Ok(None);
                 }
@@ -9943,7 +9937,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 if left_nodes
                     .checked_add(right_nodes)
                     .and_then(|nodes| nodes.checked_add(1))
-                    .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                    .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
                 {
                     return Ok(None);
                 }
@@ -10063,7 +10057,9 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                         .checked_mul(2)
                         .and_then(|nodes| nodes.checked_add(set_nodes))
                         .and_then(|nodes| nodes.checked_add(1))
-                        .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+                        .is_none_or(|nodes| {
+                            nodes > ResidentExecutionLimits::current().retained_nodes
+                        })
                     {
                         return Ok(None);
                     }
@@ -10327,7 +10323,7 @@ fn constant_comparison_operand_at_depth_impl<'a>(
                 else {
                     return Ok(None);
                 };
-                if metadata.metadata_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES
+                if metadata.metadata_nodes > ResidentExecutionLimits::current().retained_nodes
                     || !analysis.construction.charge_compute_chunk(
                         metadata_bytes,
                         metadata.compute_work,
@@ -10541,7 +10537,7 @@ fn closed_aggregate_equality_work(
     else {
         return None;
     };
-    if retained_nodes > mech_core::RESIDENT_MAX_RETAINED_NODES {
+    if retained_nodes > ResidentExecutionLimits::current().retained_nodes {
         return None;
     }
     schema_work
@@ -10640,7 +10636,7 @@ fn closed_data_comparison_measurement(
             .ok_or(())?;
         nodes = nodes
             .checked_add(chunk.node_count)
-            .filter(|nodes| *nodes <= mech_core::RESIDENT_MAX_RETAINED_NODES)
+            .filter(|nodes| *nodes <= ResidentExecutionLimits::current().retained_nodes)
             .ok_or(())?;
         Ok::<(), ()>(())
     })
@@ -10664,7 +10660,7 @@ fn closed_value_comparison_measurement(
             .filter(|work| *work <= mech_core::RESIDENT_MAX_COMPARISON_WORK)?,
         data_nodes
             .checked_add(1)
-            .filter(|nodes| *nodes <= mech_core::RESIDENT_MAX_RETAINED_NODES)?,
+            .filter(|nodes| *nodes <= ResidentExecutionLimits::current().retained_nodes)?,
     ))
 }
 
@@ -11100,7 +11096,7 @@ fn closed_comparison_mask(
         };
         if left_nodes
             .checked_add(right_nodes)
-            .is_none_or(|nodes| nodes > mech_core::RESIDENT_MAX_RETAINED_NODES)
+            .is_none_or(|nodes| nodes > ResidentExecutionLimits::current().retained_nodes)
         {
             return Ok(None);
         }
@@ -13300,6 +13296,8 @@ fn build_plan(
                     steps: Box::new([]),
                     locals: Box::new([]),
                     schema_reads: Box::new([]),
+                    #[cfg(feature = "pure_text")]
+                    collection_reduction: collection_reductions::select(control, catalog, artifact),
                     invariant_text_sources: Box::new([]),
                     yield_value: ResidentReadLocation::Scratch(output.region),
                     yield_schema: output.schema,
@@ -14330,7 +14328,7 @@ fn operation_call_memory_plan(
     execution_target: ExecutionTarget,
 ) -> Result<mech_core::CallMemoryPlan, ResidentActivationError> {
     let target = match execution_target {
-        ExecutionTarget::ResidentCpu => TargetMemoryProfile::current_resident_cpu(),
+        ExecutionTarget::ResidentCpu => super::budget::resident_target(),
         ExecutionTarget::Native => TargetMemoryProfile::current_native_host(),
         _ => Err(MemoryPlanError::DescriptorMismatch),
     }
@@ -24871,6 +24869,8 @@ fn bind_control_block(
                             steps: Box::new([]),
                             locals: Box::new([]),
                             schema_reads: Box::new([]),
+                            #[cfg(feature = "pure_text")]
+                            collection_reduction: collection_reductions::select(nested, catalog, artifact),
                             invariant_text_sources: Box::new([]),
                             yield_value: ResidentReadLocation::Scratch(output.region),
                             yield_schema: output.schema,

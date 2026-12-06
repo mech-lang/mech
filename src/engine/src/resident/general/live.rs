@@ -7,8 +7,8 @@ use mech_core::{CallMemoryPlan, PortDirection, RegionPolicy, ResourceDemand, Val
 
 pub(super) use crate::memory_planner::has_invariant_resident_memory_facts as has_invariant_memory_facts;
 
-/// Ordinary callers retain incremental checks. Only the native call boundary
-/// can prepay a proved metadata scan using its same finite budget authorities.
+/// A check may admit a bounded metadata walk. A declined preview leaves
+/// incremental measurement and the first failing prefix intact.
 pub(super) trait MeasurementCheck {
     fn check(
         &mut self,
@@ -53,7 +53,65 @@ pub(super) fn footprint(
     _schemas: &mech_core::SchemaTable,
     work: &mut ResourceDemand,
 ) -> Result<CurrentMemoryFootprint, MemoryPlanError> {
-    footprint_with_check(value, descriptor, _schemas, work, &mut check_measurement)
+    let limits = crate::resident::budget::resident_target()?.limits;
+    footprint_with_check(
+        value,
+        descriptor,
+        _schemas,
+        work,
+        &mut ResidentMeasurementCheck(limits),
+    )
+}
+
+struct ResidentMeasurementCheck(mech_core::MemoryBudgetLimits);
+
+impl MeasurementCheck for ResidentMeasurementCheck {
+    fn check(
+        &mut self,
+        footprint: CurrentMemoryFootprint,
+        work: ResourceDemand,
+    ) -> Result<(), MemoryPlanError> {
+        check_measurement_with_limits(footprint, work, self.0)
+    }
+
+    fn try_metadata_scan(
+        &mut self,
+        value: &Value,
+        body: &mech_core::SchemaBody,
+        footprint: CurrentMemoryFootprint,
+        work: ResourceDemand,
+    ) -> Result<bool, MemoryPlanError> {
+        // This check has no side effects and only nodes and compute grow
+        // during the packed String metadata walk. Core still measures each
+        // actual payload length and checks its running byte sums.
+        Ok(packed_string_scan_end(value, body, footprint, work)
+            .is_some_and(|(upper, work)| self.check(upper, work).is_ok()))
+    }
+}
+
+pub(super) fn packed_string_scan_end(
+    value: &Value,
+    body: &mech_core::SchemaBody,
+    mut footprint: CurrentMemoryFootprint,
+    mut work: ResourceDemand,
+) -> Option<(CurrentMemoryFootprint, ResourceDemand)> {
+    let (mech_core::SchemaBody::Matrix { element, .. }, ValueData::Matrix(matrix)) =
+        (body, value.data())
+    else {
+        return None;
+    };
+    if element.as_ref() != &mech_core::SchemaBody::String {
+        return None;
+    }
+    let mech_core::snapshot::SequenceView::String(strings) = matrix.elements() else {
+        return None;
+    };
+    // The matrix header, the sequence header and each string contribute
+    // one chunk to Core's retained-footprint visitor.
+    let chunks = u64::try_from(strings.len()).ok()?.checked_add(2)?;
+    footprint.retained_nodes = footprint.retained_nodes.checked_add(chunks)?;
+    work.work.compute = work.work.compute.checked_add(chunks)?;
+    Some((footprint, work))
 }
 
 pub(super) fn footprint_with_check(
@@ -338,7 +396,7 @@ fn check_measurement(
     f: CurrentMemoryFootprint,
     work: ResourceDemand,
 ) -> Result<(), MemoryPlanError> {
-    let target = TargetMemoryProfile::current_resident_cpu()?;
+    let target = crate::resident::budget::resident_target()?;
     check_measurement_with_limits(f, work, target.limits)
 }
 
@@ -356,7 +414,7 @@ pub(super) fn check_measurement_with_limits(
         retained_nodes: f.retained_nodes.max(work.retained_nodes),
         ..work
     };
-    if let Some(violation) = mech_core::evaluate_call_memory_budget(
+    if let Some(violation) = mech_core::first_call_memory_budget_violation(
         mech_core::MemoryObjectOwner::DirectCallPort {
             call: 0,
             direction: PortDirection::Input,
@@ -366,12 +424,8 @@ pub(super) fn check_measurement_with_limits(
         0,
         0,
         limits,
-    )
-    .first()
-    {
-        return Err(MemoryPlanError::TargetLimitExceeded {
-            violation: violation.clone(),
-        });
+    ) {
+        return Err(MemoryPlanError::TargetLimitExceeded { violation });
     }
     Ok(())
 }
@@ -598,6 +652,51 @@ mod tests {
         let built = builder.finish().unwrap();
         let id = built.resolve(handle).unwrap();
         (descriptor, built.into_parts().0, id)
+    }
+
+    #[test]
+    fn packed_string_measurement_preserves_facts_and_first_denied_prefix() {
+        let (descriptor, schemas, id) = schema(SchemaBody::Matrix {
+            element: Box::new(SchemaBody::String),
+            dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(4)]),
+        });
+        let cells = ["", "10", "é", "longer"].map(|s| ValueDataDraft::String(s.into()));
+        let values = [Some(
+            ValueDraft {
+                schema: id,
+                shape_values: Box::new([]),
+                data: ValueDataDraft::Matrix(cells.into()),
+            }
+            .finalize(&SnapshotValidationContext::new(&schemas))
+            .unwrap(),
+        )];
+        for max_nodes in 0..=8 {
+            let limits = mech_core::MemoryBudgetLimits {
+                max_retained_nodes: Some(max_nodes),
+                ..Default::default()
+            };
+            let mut observed = ResourceDemand::default();
+            let mut expected = ResourceDemand::default();
+            let measure = |work: &mut ResourceDemand, check: &mut ResidentMeasurementCheck| {
+                footprint_with_check(
+                    ResidentValueRef::Snapshot(&values),
+                    &descriptor,
+                    &schemas,
+                    work,
+                    check,
+                )
+            };
+            let actual = measure(&mut observed, &mut ResidentMeasurementCheck(limits));
+            let incremental = footprint_with_check(
+                ResidentValueRef::Snapshot(&values),
+                &descriptor,
+                &schemas,
+                &mut expected,
+                &mut |footprint, work| check_measurement_with_limits(footprint, work, limits),
+            );
+            assert_eq!(actual, incremental);
+            assert_eq!(observed, expected);
+        }
     }
 
     #[test]

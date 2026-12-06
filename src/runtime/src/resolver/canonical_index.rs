@@ -458,14 +458,25 @@ fn declaration_boundary(kind: SyntaxKind) -> bool {
     )
 }
 
-struct SourceLocationProjector {
-    locations: HashMap<TextSize, mech_core::SourceLocation>,
+enum SourceLocationProjector {
+    Ascii,
+    Graphemes(HashMap<TextSize, mech_core::SourceLocation>),
 }
 
 impl SourceLocationProjector {
     fn new(root: &SyntaxNode) -> Result<Self> {
         #[cfg(test)]
         SOURCE_LOCATION_PROJECTIONS.with(|count| count.set(count.get() + 1));
+        // Each ASCII byte is one grapheme except for the CRLF pair. Use
+        // the retained line index directly when every coordinate agrees.
+        if root.range().end <= root.source().byte_len()
+            && root
+                .source()
+                .chunks()
+                .all(|chunk| chunk.is_ascii() && !chunk.as_bytes().contains(&b'\r'))
+        {
+            return Ok(Self::Ascii);
+        }
         let mut offsets = Vec::new();
         let mut pending = vec![root.clone()];
         while let Some(node) = pending.pop() {
@@ -479,16 +490,23 @@ impl SourceLocationProjector {
             .source()
             .source_locations(&offsets)
             .ok_or_else(|| error(root, "canonical source position is unavailable"))?;
-        Ok(Self {
-            locations: offsets.into_iter().zip(projected).collect(),
-        })
+        Ok(Self::Graphemes(
+            offsets.into_iter().zip(projected).collect(),
+        ))
     }
 
     fn location(&self, node: &SyntaxNode, offset: TextSize) -> Result<mech_core::SourceLocation> {
-        self.locations
-            .get(&offset)
-            .cloned()
-            .ok_or_else(|| error(node, "canonical source position is unavailable"))
+        let location = match self {
+            Self::Ascii => {
+                let (line, column) = node.source().line_index().line_and_byte_column(offset);
+                Some(mech_core::SourceLocation {
+                    row: line + 1,
+                    col: column.to_usize() + 1,
+                })
+            }
+            Self::Graphemes(locations) => locations.get(&offset).copied(),
+        };
+        location.ok_or_else(|| error(node, "canonical source position is unavailable"))
     }
 }
 
@@ -623,6 +641,33 @@ mod tests {
         assert_eq!(index.address_references.len(), 1);
         assert_eq!(index.address_references[0].reference.target, "env");
         assert_eq!(index.address_references[0].reference.name, "HOME");
+    }
+
+    #[test]
+    fn resolver_coordinates_match_graphemes_for_ascii_crlf_and_unicode() {
+        for source in [
+            "\nname := @root/VALUE\n",
+            "\r\nname := @root/VALUE\r\n",
+            "v := \"é☕\"\nname := @root/VALUE\n",
+        ] {
+            let snapshot = parse_canonical_document(
+                TextSnapshot::new(DocumentId(12), Revision(1), source).unwrap(),
+                ParseConfig::default(),
+            );
+            assert!(snapshot.is_strictly_clean(), "{:?}", snapshot.diagnostics);
+            let root = snapshot.syntax();
+            let projector = SourceLocationProjector::new(&root).unwrap();
+            let mut pending = vec![root.clone()];
+            while let Some(node) = pending.pop() {
+                for offset in [node.range().start, node.range().end] {
+                    assert_eq!(
+                        projector.location(&node, offset).unwrap(),
+                        root.source().source_location(offset).unwrap()
+                    );
+                }
+                pending.extend(node.children());
+            }
+        }
     }
 
     #[test]

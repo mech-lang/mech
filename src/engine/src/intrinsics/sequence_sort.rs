@@ -20,10 +20,22 @@ pub(crate) fn invalid(message: &'static str) -> MechError {
 }
 
 pub(crate) const NAME: &str = "sequence/sort-indices";
+const VALUE_RUNTIME: &str = "SequenceValueSortIndices";
+pub(crate) const TABLE_NAME: &str = "table/sort-indices";
 static CONTRACT: LazyLock<OperationContractDeclaration> =
     LazyLock::new(|| mech_core::maintained_operation_contract(NAME, 4, true).unwrap());
 pub(crate) fn contract() -> &'static OperationContractDeclaration {
     &CONTRACT
+}
+
+static TABLE_CONTRACT: LazyLock<OperationContractDeclaration> =
+    LazyLock::new(|| mech_core::maintained_operation_contract(TABLE_NAME, 2, true).unwrap());
+pub(crate) fn contract_for(arity: usize) -> &'static OperationContractDeclaration {
+    if arity == 2 {
+        &TABLE_CONTRACT
+    } else {
+        contract()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -74,6 +86,10 @@ pub(crate) fn canonical_strings(value: &Value) -> MResult<&[Box<str>]> {
     Ok(values)
 }
 
+// The grouping path makes at most two scans of seven-byte keys, with at
+// most sixteen probes per key. From 512 elements onward the margin between
+// the heap's three comparisons per element per level and the eight charged
+// below covers those scans, sorting at most n/4 groups, and unpacking.
 /// Work bound for the explicit binary heap below. Every comparison has two
 /// scalar U64 comparisons at most, one canonical String comparison at most,
 /// and one ordinal comparison. Each heap level makes at most two comparator
@@ -92,100 +108,109 @@ pub(crate) fn sorting_work(count: usize, maximum_key_bytes: usize) -> MResult<u6
         .ok_or_else(|| invalid("sort comparison work exceeds u64"))
 }
 
-/// Allocation-free ordering over preadmitted index and canonical-key storage.
-/// This function never constructs or clones String data while comparing keys.
-pub(crate) fn sort_positions(
-    positions: &mut [usize],
+/// Sort into the canonical one-based Index buffer. Every ordinal originates
+/// from this slice, so it can index a Rust slice and its successor fits a U64.
+pub(crate) fn sort_indices<'a>(
+    positions: &mut [u64],
     primary: &[u64],
     primary_order: Direction,
-    secondary: &[ValueData],
+    secondary: impl Fn(usize) -> &'a str,
     secondary_order: Direction,
-) -> MResult<()> {
-    if positions.len() != primary.len()
-        || primary.len() != secondary.len()
-        || secondary
-            .iter()
-            .any(|key| !matches!(key, ValueData::String(_)))
-    {
-        return Err(invalid(
-            "sort key sequences must have equal lengths and supported kinds",
-        ));
+) {
+    debug_assert_eq!(positions.len(), primary.len());
+    if positions.len() <= 1 {
+        positions.fill(1);
+        return;
     }
-    let compare = |left: usize, right: usize| -> MResult<Ordering> {
-        let first = mech_core::snapshot::compare_key_data(
-            &SchemaBody::UnsignedInteger(IntegerWidth::W64),
-            &ValueData::U64(primary[left]),
-            &ValueData::U64(primary[right]),
-        )
-        .map_err(|_| invalid("primary sort key is not a canonical U64"))?;
-        if !first.is_eq() {
-            return Ok(primary_order.apply(first));
+    let ordinal_bits = u64::BITS - ((positions.len() - 1) as u64).leading_zeros();
+    let key_bytes = ((u64::BITS - ordinal_bits) / 9) as usize;
+    if key_bytes > 0 && primary.iter().all(|value| *value == primary[0]) {
+        if grouped::sort(positions, &secondary, secondary_order).is_some() {
+            return;
         }
-        let second = mech_core::snapshot::compare_key_data(
-            &SchemaBody::String,
-            &secondary[left],
-            &secondary[right],
-        )
-        .map_err(|_| invalid("secondary sort key is not canonical String"))?;
-        Ok(secondary_order.apply(second).then_with(|| left.cmp(&right)))
+        // Nine bits encode each UTF-8 byte plus an end marker. The low
+        // bits hold the original ordinal, preserving stable ties in either order.
+        let all_fit = positions.iter_mut().enumerate().all(|(ordinal, slot)| {
+            let Some(key) = super::short_string_key::pack(secondary(ordinal), key_bytes) else {
+                return false;
+            };
+            let key = match secondary_order {
+                Direction::Ascending => key,
+                Direction::Descending => !key,
+            };
+            *slot = (key << ordinal_bits) | ordinal as u64;
+            true
+        });
+        if all_fit {
+            heap_sort(positions, |left, right| left.cmp(&right));
+            let ordinal_mask = u64::MAX >> (u64::BITS - ordinal_bits);
+            for slot in positions {
+                *slot = (*slot & ordinal_mask) + 1;
+            }
+            return;
+        }
+    }
+    for (ordinal, slot) in positions.iter_mut().enumerate() {
+        *slot = ordinal as u64;
+    }
+    let compare = |left: u64, right: u64| {
+        let (left, right) = (left as usize, right as usize);
+        primary_order
+            .apply(primary[left].cmp(&primary[right]))
+            .then_with(|| {
+                secondary_order.apply(secondary(left).as_bytes().cmp(secondary(right).as_bytes()))
+            })
+            .then_with(|| left.cmp(&right))
     };
+    heap_sort(positions, compare);
+    for slot in positions {
+        *slot += 1;
+    }
+}
+
+mod grouped;
+pub(crate) mod table;
+
+fn heap_sort(positions: &mut [u64], compare: impl Fn(u64, u64) -> Ordering) {
     fn sift_down(
-        values: &mut [usize],
+        values: &mut [u64],
         mut root: usize,
         end: usize,
-        compare: &impl Fn(usize, usize) -> MResult<Ordering>,
-    ) -> MResult<()> {
+        compare: &impl Fn(u64, u64) -> Ordering,
+    ) {
         loop {
             let Some(mut child) = root.checked_mul(2).and_then(|value| value.checked_add(1)) else {
-                return Ok(());
+                return;
             };
             if child >= end {
-                return Ok(());
+                return;
             }
-            if child + 1 < end && compare(values[child], values[child + 1])?.is_lt() {
+            if child + 1 < end && compare(values[child], values[child + 1]).is_lt() {
                 child += 1;
             }
-            if !compare(values[root], values[child])?.is_lt() {
-                return Ok(());
+            if !compare(values[root], values[child]).is_lt() {
+                return;
             }
             values.swap(root, child);
             root = child;
         }
     }
-    for (ordinal, position) in positions.iter_mut().enumerate() {
-        *position = ordinal;
-    }
     for root in (0..positions.len() / 2).rev() {
         let end = positions.len();
-        sift_down(positions, root, end, &compare)?;
+        sift_down(positions, root, end, &compare);
     }
     for end in (1..positions.len()).rev() {
         positions.swap(0, end);
-        sift_down(positions, 0, end, &compare)?;
+        sift_down(positions, 0, end, &compare);
     }
-    Ok(())
 }
 
 pub(crate) fn index_footprint(
     count: u64,
     shape_parameters: usize,
 ) -> MResult<mech_core::snapshot::ValueFootprint> {
-    let shape = u64::try_from(shape_parameters)
-        .ok()
-        .and_then(|count| count.checked_mul(8))
-        .ok_or_else(|| invalid("sort result shape metadata exceeds u64"))?;
-    let payload = count
-        .checked_mul(8)
-        .ok_or_else(|| invalid("sort result exceeds u64"))?;
-    Ok(mech_core::snapshot::ValueFootprint {
-        encoded_bytes: payload,
-        retained_bytes: (core::mem::size_of::<Value>() as u64)
-            .checked_add(core::mem::size_of::<ValueData>() as u64)
-            .and_then(|bytes| bytes.checked_add(shape))
-            .and_then(|bytes| bytes.checked_add(payload))
-            .ok_or_else(|| invalid("sort result footprint exceeds u64"))?,
-        node_count: 3,
-    })
+    mech_core::snapshot::prospective_u64_matrix_footprint(count, shape_parameters)
+        .map_err(|_| invalid("sort result footprint exceeds u64"))
 }
 
 fn element_count(cell: &ValueCell) -> MResult<u64> {
@@ -196,6 +221,92 @@ fn element_count(cell: &ValueCell) -> MResult<u64> {
     };
     rows.checked_mul(*columns)
         .ok_or_else(|| invalid("sort length exceeds u64"))
+}
+
+pub(crate) fn value_schemas(
+    source: &SchemaBody,
+    direction: &SchemaBody,
+    output: &SchemaBody,
+) -> bool {
+    matches!(source, SchemaBody::Matrix {element,dimensions} if dimensions.len()==2 &&
+        matches!(element.as_ref(), SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_) | SchemaBody::IntegerInterval(_)
+            | SchemaBody::FloatingPoint(_) | SchemaBody::Rational64 | SchemaBody::Index | SchemaBody::String))
+        && direction == &mech_core::sort_order_schema()
+        && matrix_element(output, &SchemaBody::Index)
+        && matches!(output, SchemaBody::Matrix {dimensions,..} if dimensions[0]==DimensionExpr::Constant(1))
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+enum SortMode {
+    Legacy,
+    Table,
+    Values,
+}
+fn validate_binary(output: &ValueCell, inputs: &[ValueCell], mode: SortMode) -> MResult<()> {
+    if let [source, by] = inputs {
+        let schemas = if mode == SortMode::Table {
+            table::schemas
+        } else {
+            value_schemas
+        };
+        if schemas(
+            &source.closed_schema_body()?,
+            &by.closed_schema_body()?,
+            &output.closed_schema_body()?,
+        ) && output.requires_canonical_output_builder()?
+        {
+            return Ok(());
+        }
+    }
+    Err(invalid("inputs do not satisfy the sort signature"))
+}
+fn validate_table(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
+    validate_binary(output, inputs, SortMode::Table)
+}
+fn validate_values(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
+    validate_binary(output, inputs, SortMode::Values)
+}
+
+pub(crate) enum SortValues<'a> {
+    Canonical(SequenceView<'a>),
+    Floats(&'a [f64]),
+    Text(&'a [String]),
+}
+impl SortValues<'_> {
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::Canonical(v) => v.len(),
+            Self::Floats(v) => v.len(),
+            Self::Text(v) => v.len(),
+        }
+    }
+    pub(crate) fn width(&self) -> MResult<usize> {
+        match self {
+            Self::Canonical(v) => table::column_width(*v),
+            Self::Floats(_) => Ok(1),
+            Self::Text(v) => Ok(v.iter().map(String::len).max().unwrap_or(0).max(1)),
+        }
+    }
+    pub(crate) fn sort(&self, positions: &mut [u64], direction: Direction) {
+        for (i, p) in positions.iter_mut().enumerate() {
+            *p = i as u64 + 1;
+        }
+        heap_sort(positions, |a, b| {
+            let (i, j) = ((a - 1) as usize, (b - 1) as usize);
+            let ordering = match self {
+                Self::Canonical(v) => table::compare(*v, i, j),
+                Self::Floats(v) => table::float_order(v[i], v[j]),
+                Self::Text(v) => v[i].cmp(&v[j]),
+            };
+            direction.apply(ordering).then_with(|| a.cmp(&b))
+        });
+    }
+}
+pub(crate) fn enum_direction(value: &Value) -> MResult<Direction> {
+    let ValueData::Enum(order) = value.data() else {
+        return Err(invalid("expected :asc or :desc"));
+    };
+    table::direction_from_enum(order)
 }
 
 fn validate(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
@@ -228,22 +339,35 @@ fn validate(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
 
 #[derive(Debug)]
 struct SortIndicesRuntime {
-    inputs: [ValueCell; 4],
+    mode: SortMode,
+    inputs: Box<[ValueCell]>,
     output: ValueCell,
 }
 
 impl SortIndicesRuntime {
-    fn new(invocation: FunctionInvocation) -> MResult<Box<dyn MechFunction>> {
-        validate(invocation.output_cell(), invocation.input_cells())?;
-        let inputs: [ValueCell; 4] = invocation
-            .input_cells()
-            .to_vec()
-            .try_into()
-            .map_err(|_| invalid("sort-indices requires four inputs"))?;
+    fn new(invocation: FunctionInvocation, mode: SortMode) -> MResult<Box<dyn MechFunction>> {
+        let check = match mode {
+            SortMode::Legacy => validate,
+            SortMode::Table => validate_table,
+            SortMode::Values => validate_values,
+        };
+        check(invocation.output_cell(), invocation.input_cells())?;
+        let inputs = invocation.input_cells().to_vec().into_boxed_slice();
         Ok(Box::new(Self {
-            inputs,
+            mode, inputs,
             output: invocation.output_cell().clone(),
         }))
+    }
+
+    fn count(&self) -> MResult<u64> {
+        if self.mode == SortMode::Table {
+            return table::row_count(&self.inputs[0].resolved_descriptor()?);
+        }
+        let n = element_count(&self.inputs[0])?;
+        if self.mode == SortMode::Legacy && n != element_count(&self.inputs[2])? {
+            return Err(invalid("sort key sequences must have equal lengths"));
+        }
+        Ok(n)
     }
 
     fn footprint_for_count(&self, n: u64) -> MResult<CurrentMemoryFootprint> {
@@ -271,6 +395,31 @@ impl SortIndicesRuntime {
     ) -> MResult<Value> {
         let primary =
             frame.snapshot_input_cell_with_construction(&self.inputs[0], 0, construction)?;
+        if self.inputs.len() == 2 {
+            let by =
+                frame.snapshot_input_cell_with_construction(&self.inputs[1], 1, construction)?;
+            if self.mode == SortMode::Values {
+                let ValueData::Matrix(matrix) = primary.data() else {
+                    return Err(invalid("expected a sequence"));
+                };
+                let values = SortValues::Canonical(matrix.elements());
+                values.width()?;
+                let direction = enum_direction(&by)?;
+                let mut positions = construction.try_vec_with_capacity(values.len())?;
+                positions.resize(values.len(), 0);
+                values.sort(&mut positions, direction);
+                return self.finish(positions, construction);
+            }
+            let owner = self.inputs[0].retained_schema_table();
+            let schema = owner
+                .get(self.inputs[0].schema())
+                .ok_or_else(|| invalid("missing sort table schema"))?;
+            let keys = table::Columns::new(&primary, &by, schema.body())?;
+            let mut positions = construction.try_vec_with_capacity(keys.len())?;
+            positions.resize(keys.len(), 0);
+            keys.sort(&mut positions);
+            return self.finish(positions, construction);
+        }
         let first_order =
             frame.snapshot_input_cell_with_construction(&self.inputs[1], 1, construction)?;
         let secondary =
@@ -289,22 +438,25 @@ impl SortIndicesRuntime {
         if primary.len() != strings.len() {
             return Err(invalid("sort key sequences must have equal lengths"));
         }
-        let keys = construction.try_boxed_slice_with(strings.len(), |construction, index| {
-            Ok(ValueData::String(
-                construction
-                    .try_concatenate_string(&strings[index], "")?
-                    .into_boxed_str(),
-            ))
-        })?;
         let mut positions = construction.try_vec_with_capacity(primary.len())?;
-        positions.resize(primary.len(), 0usize);
-        sort_positions(&mut positions, primary, first_order, &keys, second_order)?;
+        positions.resize(primary.len(), 0);
+        sort_indices(
+            &mut positions,
+            primary,
+            first_order,
+            |i| &strings[i],
+            second_order,
+        );
+        self.finish(positions, construction)
+    }
+
+    fn finish(
+        &self,
+        positions: Vec<u64>,
+        construction: &mut FrozenSnapshotConstruction,
+    ) -> MResult<Value> {
         let values = construction.try_boxed_slice_with(positions.len(), |_, index| {
-            let one_based = u64::try_from(positions[index])
-                .ok()
-                .and_then(|value| value.checked_add(1))
-                .ok_or_else(|| invalid("sort position exceeds one-based Index range"))?;
-            Ok(ValueDataDraft::Index(one_based))
+            Ok(ValueDataDraft::Index(positions[index]))
         })?;
         let n = u64::try_from(positions.len()).map_err(|_| invalid("sort length exceeds u64"))?;
         let dimensions =
@@ -315,10 +467,7 @@ impl SortIndicesRuntime {
 
 impl MechFunctionImpl for SortIndicesRuntime {
     fn planned_output_shapes(&self) -> MResult<Option<Box<[ShapeInstance]>>> {
-        let n = element_count(&self.inputs[0])?;
-        if n != element_count(&self.inputs[2])? {
-            return Err(invalid("sort key sequences must have equal lengths"));
-        }
+        let n = self.count()?;
         let schemas = self.output.retained_schema_table();
         let schema = schemas
             .get(self.output.schema())
@@ -330,7 +479,7 @@ impl MechFunctionImpl for SortIndicesRuntime {
 
     fn planned_output_footprints(&self) -> MResult<Option<Box<[CurrentMemoryFootprint]>>> {
         Ok(Some(
-            vec![self.footprint_for_count(element_count(&self.inputs[0])?)?].into_boxed_slice(),
+            vec![self.footprint_for_count(self.count()?)?].into_boxed_slice(),
         ))
     }
 
@@ -338,11 +487,15 @@ impl MechFunctionImpl for SortIndicesRuntime {
         &self,
         request: &ExecutionDemandPlanningRequest<'_>,
     ) -> MResult<Option<Box<[CurrentMemoryFootprint]>>> {
+        if self.mode == SortMode::Table {
+            let n = table::row_count(&request.inputs[0])?;
+            return Ok(Some(vec![self.footprint_for_count(n)?].into_boxed_slice()));
+        }
         let n = request
             .input_footprint(0)
             .map_err(|error| MechError::new(error, None).with_compiler_loc())?
             .logical_elements;
-        if n != request
+        if self.mode == SortMode::Legacy && n != request
             .input_footprint(2)
             .map_err(|error| MechError::new(error, None).with_compiler_loc())?
             .logical_elements
@@ -359,20 +512,29 @@ impl MechFunctionImpl for SortIndicesRuntime {
         let primary = request
             .input_footprint(0)
             .map_err(|error| MechError::new(error, None).with_compiler_loc())?;
+        let table_sort = self.mode == SortMode::Table;
         let secondary = request
-            .input_footprint(2)
-            .map_err(|error| MechError::new(error, None).with_compiler_loc())?;
-        let n = primary.logical_elements;
-        if n != secondary.logical_elements {
-            return Err(invalid("sort key sequences must have equal lengths"));
-        }
-        // The canonical encoded footprint bounds every individual UTF-8 key.
-        // This uses the call planner's already resolved metadata; it never
-        // walks String payloads just to discover a work allowance.
+            .input_footprint(if self.mode == SortMode::Legacy { 2 } else { 1 })
+            .map_err(|e| MechError::new(e, None).with_compiler_loc())?;
+        let (n, width) = if table_sort {
+            let n = table::row_count(&request.inputs[0])?;
+            let width = primary
+                .encoded_bytes
+                .max(1)
+                .checked_mul(secondary.logical_elements.max(1))
+                .ok_or_else(|| invalid("sort key work exceeds u64"))?;
+            (n, width)
+        } else if self.mode == SortMode::Values {
+            (primary.logical_elements, primary.encoded_bytes.max(1))
+        } else {
+            if primary.logical_elements != secondary.logical_elements {
+                return Err(invalid("sort key sequences must have equal lengths"));
+            }
+            (primary.logical_elements, secondary.encoded_bytes)
+        };
         let work = sorting_work(
             usize::try_from(n).map_err(|_| invalid("sort length exceeds usize"))?,
-            usize::try_from(secondary.encoded_bytes)
-                .map_err(|_| invalid("sort key work exceeds usize"))?,
+            usize::try_from(width).map_err(|_| invalid("sort key work exceeds usize"))?,
         )?;
         let mut scratch = 0u64;
         let mut cloned = 0u64;
@@ -380,7 +542,7 @@ impl MechFunctionImpl for SortIndicesRuntime {
             .checked_add(4)
             .ok_or_else(|| invalid("sort node count exceeds u64"))?;
         let mut setup_work = 0u64;
-        for index in 0..4 {
+        for index in 0..self.inputs.len() {
             let input = request
                 .input_footprint(index)
                 .map_err(|error| MechError::new(error, None).with_compiler_loc())?;
@@ -428,10 +590,8 @@ impl MechFunctionImpl for SortIndicesRuntime {
         }
         scratch = scratch
             .checked_add(
-                n.checked_mul(
-                    (core::mem::size_of::<usize>() + core::mem::size_of::<ValueData>()) as u64,
-                )
-                .ok_or_else(|| invalid("sort index workspace exceeds u64"))?,
+                n.checked_mul(core::mem::size_of::<u64>() as u64)
+                    .ok_or_else(|| invalid("sort index workspace exceeds u64"))?,
             )
             .ok_or_else(|| invalid("sort scratch exceeds u64"))?;
         Ok(PlannedExecutionDemand {
@@ -455,12 +615,13 @@ impl MechFunctionImpl for SortIndicesRuntime {
     ) -> MResult<ReactiveSolveStatus> {
         let descriptor = frame.input_cell_descriptor(&self.inputs[0], 0)?;
         let extents = descriptor.current_extents()?;
-        let [rows, columns] = extents.as_ref() else {
-            return Err(invalid("sort keys require rank-two matrices"));
+        let count = match extents.as_ref() {
+            [rows] if self.inputs.len() == 2 => *rows,
+            [rows, cols] => rows
+                .checked_mul(*cols)
+                .ok_or_else(|| invalid("sort length exceeds u64"))?,
+            _ => return Err(invalid("invalid sort geometry")),
         };
-        let count = rows
-            .checked_mul(*columns)
-            .ok_or_else(|| invalid("sort length exceeds u64"))?;
         frame.with_admitted_canonical_output(
             &self.output,
             self.footprint_for_count(count)?,
@@ -472,7 +633,7 @@ impl MechFunctionImpl for SortIndicesRuntime {
         Some(NAME)
     }
     fn semantic_operation_contract(&self) -> Option<&'static OperationContractDeclaration> {
-        Some(contract())
+        Some(contract_for(self.inputs.len()))
     }
     fn to_string(&self) -> String {
         NAME.into()
@@ -495,8 +656,17 @@ impl MechFunctionCompiler for SortIndicesRuntime {
             .iter()
             .map(|cell| compile_value_cell_register(cell, context))
             .collect::<MResult<Vec<_>>>()?;
-        let function = context.function_id(NAME)?;
-        context.emit_quadop(function, output, inputs[0], inputs[1], inputs[2], inputs[3]);
+        if let [table, by] = inputs.as_slice() {
+            let function = context.function_id(if self.mode == SortMode::Table {
+                TABLE_NAME
+            } else {
+                VALUE_RUNTIME
+            })?;
+            context.emit_binop(function, output, *table, *by);
+        } else {
+            let function = context.function_id(NAME)?;
+            context.emit_quadop(function, output, inputs[0], inputs[1], inputs[2], inputs[3]);
+        }
         Ok(output)
     }
 }
@@ -514,7 +684,7 @@ impl MechFunctionFactory for SortIndicesFactory {
         ImplementationMemoryClass::CanonicalFinalize
     }
     fn new_invocation(invocation: FunctionInvocation) -> MResult<Box<dyn MechFunction>> {
-        SortIndicesRuntime::new(invocation)
+        SortIndicesRuntime::new(invocation, SortMode::Legacy)
     }
     fn declared_operation_contract() -> Option<&'static OperationContractDeclaration> {
         Some(contract())
@@ -531,12 +701,60 @@ mech_core::declare_native_runtime_factory! {
     extra_cargo_features: ["sequence_sort"],
 }
 
+struct BinarySortFactory<const TABLE: bool>;
+impl<const TABLE: bool> MechFunctionFactory for BinarySortFactory<TABLE> {
+    const SIGNATURE: RuntimeFunctionSignature = RuntimeFunctionSignature::binary(
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::AnyValue,
+    );
+    fn implementation_memory_class() -> ImplementationMemoryClass {
+        ImplementationMemoryClass::CanonicalFinalize
+    }
+    fn new_invocation(invocation: FunctionInvocation) -> MResult<Box<dyn MechFunction>> {
+        SortIndicesRuntime::new(
+            invocation,
+            if TABLE {
+                SortMode::Table
+            } else {
+                SortMode::Values
+            },
+        )
+    }
+    fn declared_operation_contract() -> Option<&'static OperationContractDeclaration> {
+        Some(contract_for(2))
+    }
+}
+type TableSortFactory = BinarySortFactory<true>;
+type ValueSortFactory = BinarySortFactory<false>;
+mech_core::declare_native_runtime_factory! {
+    cfg: feature = "sequence_sort", registration: register_table_sort, installer: install_table_sort_indices,
+    name: "table/sort-indices", factory_type: TableSortFactory,
+    contract: RuntimeFunctionContract::canonical_custom("table/sort-indices", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_table),
+    operations: [OperationId::from_name("table/sort-indices")],
+    package: "mech-engine", crate_name: "mech_engine",
+    installer_path: "mech_engine::__mech_native::install_table_sort_indices",
+    extra_cargo_features: ["sequence_sort"],
+}
+
+mech_core::declare_native_runtime_factory! {
+    cfg: feature = "sequence_sort", registration: register_value_sort, installer: install_sequence_value_sort_indices,
+    name: "SequenceValueSortIndices", factory_type: ValueSortFactory,
+    contract: RuntimeFunctionContract::canonical_custom("SequenceValueSortIndices", RuntimeOutputAliasPolicy::DisallowInputAlias, validate_values),
+    operations: [OperationId::from_name("sequence/sort-indices")],
+    package: "mech-engine", crate_name: "mech_engine",
+    installer_path: "mech_engine::__mech_native::install_sequence_value_sort_indices",
+    extra_cargo_features: ["sequence_sort"],
+}
+
 pub(crate) fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    register_sort_indices(builder)
+    register_sort_indices(builder)?;
+    register_value_sort(builder)?;
+    register_table_sort(builder)
 }
 
 #[cfg(feature = "semantic-compiler")]
-struct SourceOperation;
+struct SourceOperation(&'static str);
 #[cfg(feature = "semantic-compiler")]
 impl CanonicalFunctionSpecializer for SourceOperation {
     fn specialize_invocation(
@@ -544,6 +762,19 @@ impl CanonicalFunctionSpecializer for SourceOperation {
         invocation: &SpecializationInvocation,
         context: &mut SpecializationContext<'_>,
     ) -> MResult<SpecializedFunction> {
+        if let [table, by] = invocation.inputs() {
+            let n = if self.0 == TABLE_NAME {
+                table::row_count(&table.cell()?.resolved_descriptor()?)?
+            } else {
+                element_count(table.cell()?)?
+            };
+            return context.bind_resolved_runtime(
+                RuntimeBindingSelector::Operation(OperationId::from_name(self.0)),
+                ExecutionTarget::DirectRuntime,
+                vec![vec![1, n].into_boxed_slice()].into_boxed_slice(),
+                &[table, by],
+            );
+        }
         let [primary, first, secondary, second] = invocation.inputs() else {
             return Err(invalid("sort-indices requires four inputs"));
         };
@@ -561,19 +792,29 @@ impl CanonicalFunctionSpecializer for SourceOperation {
 }
 #[cfg(feature = "semantic-compiler")]
 pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    let id = builder.insert_canonical_specializer_with_contracts(
-        NAME,
-        mech_core::maintained_source_type_declaration(NAME)?,
-        vec![contract().clone()],
-        std::sync::Arc::new(SourceOperation),
-    )?;
-    builder.insert_export(FunctionExport {
-        operation: id,
-        canonical_name: NAME.into(),
-        module: Some("sequence".into()),
-        item: Some("sort-indices".into()),
-        exposure: FunctionExposure::ModuleOnly,
-    })
+    for (name, module, contracts) in [
+        (
+            NAME,
+            "sequence",
+            vec![contract().clone(), contract_for(2).clone()],
+        ),
+        (TABLE_NAME, "table", vec![contract_for(2).clone()]),
+    ] {
+        let operation = builder.insert_canonical_specializer_with_contracts(
+            name,
+            mech_core::maintained_source_type_declaration(name)?,
+            contracts,
+            std::sync::Arc::new(SourceOperation(name)),
+        )?;
+        builder.insert_export(FunctionExport {
+            operation,
+            canonical_name: name.into(),
+            module: Some(module.into()),
+            item: Some("sort-indices".into()),
+            exposure: FunctionExposure::ModuleOnly,
+        })?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -584,15 +825,34 @@ mod ordering_tests {
         secondary: &[&str],
         first: Direction,
         second: Direction,
-    ) -> Vec<usize> {
-        let secondary = secondary
-            .iter()
-            .map(|value| ValueData::String((*value).into()))
-            .collect::<Vec<_>>();
+    ) -> Vec<u64> {
         let mut result = vec![0; primary.len()];
-        sort_positions(&mut result, primary, first, &secondary, second).unwrap();
-        result.into_iter().map(|value| value + 1).collect()
+        sort_indices(&mut result, primary, first, |i| secondary[i], second);
+        result
     }
+    #[test]
+    fn equal_primary_keys_preserve_utf8_prefixes_nuls_and_stable_ties() {
+        let sets: &[&[&str]] = &[
+            &[],
+            &[""],
+            &["x", "", "á", "x\0", "x", "\0", "e\u{301}", "😀", "xx", ""],
+            &["ab", "", "abcdefg-too-long-to-pack", "a", "ab"],
+        ];
+        for &keys in sets {
+            let primary = vec![u64::MAX; keys.len()];
+            for direction in [Direction::Ascending, Direction::Descending] {
+                let mut expected: Vec<_> = (0..keys.len()).collect();
+                expected
+                    .sort_by(|&a, &b| direction.apply(keys[a].as_bytes().cmp(keys[b].as_bytes())));
+                let expected: Vec<_> = expected.into_iter().map(|i| i as u64 + 1).collect();
+                assert_eq!(
+                    indices(&primary, keys, Direction::Descending, direction),
+                    expected
+                );
+            }
+        }
+    }
+
     #[test]
     fn exact_u64_primary_and_string_secondary_preserve_ordinal_ties() {
         assert_eq!(

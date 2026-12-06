@@ -640,6 +640,38 @@ factory!(
     super::bind_semantic_range_access
 );
 factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE,
+    &["access"],
+    "selector-range-inclusive",
+    CanonicalFinalize,
+    super::bind_selector_range_inclusive,
+    SelectorRangeInclusive
+);
+factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE,
+    &["access"],
+    "selector-range-exclusive",
+    CanonicalFinalize,
+    super::bind_selector_range_exclusive,
+    SelectorRangeExclusive
+);
+factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE_INCREMENT,
+    &["access"],
+    "selector-range-inclusive-increment",
+    CanonicalFinalize,
+    super::bind_selector_range_increment_inclusive,
+    SelectorRangeIncrementInclusive
+);
+factory!(
+    NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE_INCREMENT,
+    &["access"],
+    "selector-range-exclusive-increment",
+    CanonicalFinalize,
+    super::bind_selector_range_increment_exclusive,
+    SelectorRangeIncrementExclusive
+);
+factory!(
     NUMERIC_ACCESS_RECTANGLE,
     &["access"],
     "rectangle",

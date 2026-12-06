@@ -251,6 +251,27 @@ pub fn apply_runtime_config_patch(
     if let Some(value) = patch.limits.max_steps_per_turn {
         base.limits.max_steps_per_turn = Some(value);
     }
+    if let Some(value) = patch.limits.max_output_elements {
+        base.limits.max_output_elements = Some(value);
+    }
+    if let Some(value) = patch.limits.max_retained_nodes {
+        base.limits.max_retained_nodes = Some(value);
+    }
+    if let Some(value) = patch.limits.max_output_bytes {
+        base.limits.max_output_bytes = Some(value);
+    }
+    if let Some(value) = patch.limits.max_cloned_bytes {
+        base.limits.max_cloned_bytes = Some(value);
+    }
+    if let Some(value) = patch.limits.max_temporary_bytes {
+        base.limits.max_temporary_bytes = Some(value);
+    }
+    if let Some(value) = patch.limits.max_compute_work {
+        base.limits.max_compute_work = Some(value);
+    }
+    if let Some(value) = patch.limits.max_comparison_work {
+        base.limits.max_comparison_work = Some(value);
+    }
     if let Some(value) = patch.limits.max_turn_duration_ms {
         base.limits.max_turn_duration_ms = Some(value);
     }

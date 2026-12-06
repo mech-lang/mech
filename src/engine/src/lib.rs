@@ -172,7 +172,10 @@ pub mod __mech_native {
         install_sequence_clear, install_sequence_reserve, install_sequence_with_capacity,
     };
     #[cfg(feature = "sequence_sort")]
-    pub use crate::intrinsics::sequence_sort::install_sequence_sort_indices;
+    pub use crate::intrinsics::sequence_sort::{
+        install_sequence_sort_indices, install_sequence_value_sort_indices,
+        install_table_sort_indices,
+    };
     #[cfg(feature = "table")]
     pub use crate::intrinsics::table_ops::__mech_native::*;
     #[cfg(feature = "pure_text")]

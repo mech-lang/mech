@@ -17,6 +17,7 @@ mod match_arm;
 mod matrix_row;
 mod parenthesis;
 mod pattern;
+mod length;
 mod postfix;
 mod record;
 mod table;
@@ -149,6 +150,7 @@ enum Frame {
     Fsm(Box<fsm::Phase>),
     Expression(Box<expression::Phase>),
     Postfix(Box<postfix::Phase>),
+    Length(Box<length::Probe>),
     Primitive(Box<primitives::Continuation>),
     Closer(Box<Closer<'static>>),
     Range(bool),
@@ -290,6 +292,9 @@ impl Continuation {
                 leaf_literals::Continuation::new(rules::EMPTY),
             ))),
             5 => self.push(Frame::Annotation(true)),
+            6 => self.push(Frame::Primitive(Box::new(primitives::Continuation::new(
+                rules::DOT_SUBSCRIPT,
+            )))),
             _ => unreachable!("canonical literal alternatives"),
         }
     }
@@ -326,6 +331,66 @@ impl Continuation {
     }
     fn push(&mut self, frame: Frame) {
         self.frames.push(frame);
+    }
+    fn sealed_expression_headroom(parser: &Parser<'_>, allowance: u64) -> bool {
+        parser.state.tree_cache.one_shot
+            && !parser.is_halted()
+            && allowance >= super::super::super::prediction::MIN_ANALYSIS_ALLOWANCE
+            && (parser.config().limits.max_events as usize)
+                .saturating_sub(parser.state.events.len())
+                .saturating_sub(parser.state.open_markers.len())
+                >= 64
+    }
+    // Select the first viable operand production on a sealed ASCII prefix.
+    // Earlier alternatives (unary, structure and literal) cannot consume even
+    // one token here. All selected syntax, including paths/calls/subscripts and
+    // recovery, is still owned by the ordinary factor continuations.
+    fn dispatch_sealed_operand(&mut self, parser: &mut Parser<'_>, allowance: u64) -> bool {
+        // The rejected alternatives can hold nested speculative markers, and
+        // the resource finalizer reserves a matching finish for each one.
+        // At the event or work frontier use the complete resumable path.
+        if !Self::sealed_expression_headroom(parser, allowance) {
+            return false;
+        }
+        let cursor = parser.cursor();
+        let possible_literal = match cursor.byte() {
+            Some(b'0'..=b'9' | b'"') => true,
+            Some(b't') => cursor.starts_with("true"),
+            Some(b'f') => cursor.starts_with("false"),
+            Some(b'a'..=b'z' | b'A'..=b'Z' | b'@' | b')' | b']' | b'}' | b',') => false,
+            _ => return false,
+        };
+        if !cursor.context_byte_at(1).is_some_and(|b| b.is_ascii()) {
+            return false;
+        }
+        if possible_literal {
+            self.push(Frame::FactorLiteral);
+            self.push(Frame::Call(rules::LITERAL));
+        } else {
+            self.push(Frame::FactorStem(parser.checkpoint()));
+            self.base(rules::IDENTIFIER);
+        }
+        true
+    }
+    // None of the infix productions can start at an immediate list terminator.
+    // Comparisons have angle-token alternatives that probe across newlines.
+    // Preserve their normal lookahead, including any speculative fuel charges.
+    fn sealed_delimiter(
+        parser: &Parser<'_>,
+        index: usize,
+        final_input: bool,
+        allowance: u64,
+    ) -> bool {
+        if !final_input || !Self::sealed_expression_headroom(parser, allowance) {
+            return false;
+        }
+        match parser.cursor().byte() {
+            Some(b')' | b']' | b'}' | b',') | None => true,
+            Some(b'\n') => !LEVELS[index]
+                .operators
+                .contains(&rules::COMPARISON_OPERATOR),
+            _ => false,
+        }
     }
     fn operand(&mut self, index: usize) {
         self.push(if index + 1 < LEVELS.len() {
@@ -731,7 +796,17 @@ impl Continuation {
                             rules::LITERAL => {
                                 self.transaction(parser, rule);
                                 let node = parser.start();
-                                self.literal_choice(node, 0);
+                                // A quote cannot start a number. Start at the string
+                                // production, which still owns raw, escaped and
+                                // unfinished strings and their ordinary recovery.
+                                let string_head = final_input
+                                    && parser.cursor().byte() == Some(b'"')
+                                    && parser
+                                        .cursor()
+                                        .context_byte_at(1)
+                                        .is_some_and(|b| b.is_ascii())
+                                    && Self::sealed_expression_headroom(parser, *allowance);
+                                self.literal_choice(node, usize::from(string_head));
                             }
                             rules::RANGE_EXPRESSION => {
                                 self.transaction(parser, rule);
@@ -748,7 +823,7 @@ impl Continuation {
                     }
                 }
                 Frame::LiteralChoice(node, index) => {
-                    if self.result == Attempt::NoMatch && index < 5 {
+                    if self.result == Attempt::NoMatch && index < 6 {
                         self.literal_choice(node, index + 1);
                     } else {
                         self.push(Frame::LiteralSelected(node));
@@ -884,7 +959,9 @@ impl Continuation {
                     }
                 }
                 Frame::Loop(level) => {
-                    if parser.is_halted() {
+                    if parser.is_halted()
+                        || Self::sealed_delimiter(parser, level.index, final_input, *allowance)
+                    {
                         self.finish_level(parser, level);
                     } else {
                         self.push(Frame::OperatorResult(level, parser.offset()));
@@ -1004,6 +1081,9 @@ impl Continuation {
                     if !final_input && parser.is_eof() {
                         self.push(Frame::FactorBody);
                         return Progress::NeedInput;
+                    }
+                    if final_input && self.dispatch_sealed_operand(parser, *allowance) {
+                        continue;
                     }
                     if parser.cursor().starts_with("(") {
                         let base = parser.start();
@@ -1164,13 +1244,13 @@ impl Continuation {
                     }
                 }
                 Frame::FactorSuffix(node, committed) => {
-                    node.complete(parser, SyntaxKind::Factor);
-                    self.result = if committed || self.result == Attempt::Committed {
-                        Attempt::Committed
-                    } else {
-                        Attempt::Matched
-                    };
+                    self.length_postfix(
+                        parser,
+                        length::Owner::Factor(node),
+                        committed || self.result == Attempt::Committed,
+                    );
                 }
+                Frame::Length(probe) => self.length_frame(parser, probe),
                 Frame::Unary(not) => {
                     self.transaction(
                         parser,
@@ -1439,8 +1519,7 @@ impl Continuation {
                     if self.result == Attempt::Committed {
                         self.result = seed.commit(parser);
                     } else {
-                        seed.factor.complete(parser, SyntaxKind::Factor);
-                        self.push(Frame::SeedLevel(seed, 6, committed));
+                        self.length_postfix(parser, length::Owner::Seed(seed), committed);
                     }
                 }
                 Frame::SeedLevel(seed, index, committed) => {
@@ -2127,6 +2206,8 @@ mod tests {
             (rules::LITERAL, "\"é\u{301}\""),
             (rules::LITERAL, "`raw`"),
             (rules::LITERAL, ":atom"),
+            (rules::LITERAL, ".count"),
+            (rules::LITERAL, ".5"),
             (rules::LITERAL, "true"),
             (rules::LITERAL, "_"),
             (rules::LITERAL, "<u8>"),

@@ -8,7 +8,8 @@ use mech_engine::native_artifact::{
     NativeCollectionResult as ResultKind, NativeCollectionSource as Source,
     NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeMatchValue as Value,
-    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Read, NativeScalarAggregates,
+    NativeProgramArtifactPlan as Plan, NativeProgramFacts as Facts, NativeProgramReadRole as Read,
+    NativeScalarAggregates,
     NativeScalarKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -117,23 +118,34 @@ fn read_inside(role: Read, sites: &BTreeSet<u32>, iterations: &BTreeSet<u32>) ->
 
 impl Layout {
     pub fn derive(
-        plan: &Plan,
+        facts: &Facts<'_>,
         frames: &NativeBufferFrames,
         aggregates: &NativeScalarAggregates,
         tails: &tail::Layout,
+        binary: &numeric_binary::Layout,
     ) -> Result<Self, &'static str> {
-        plan.validate_current_visits()?;
+        let plan = facts.plan();
+        let mut roots = plan
+            .collections()
+            .iter()
+            .enumerate()
+            .filter(|(_, collection)| {
+                matches!(
+                    collection.kind(),
+                    mech_engine::ComprehensionKind::MatrixHorizontalBlocks { .. }
+                )
+            })
+            .peekable();
+        // Both preparation and image loading already validated this plan while
+        // deriving its binary layout. Only generator roots need the child maps.
+        if roots.peek().is_none() {
+            return Ok(Self::default());
+        }
+        facts.validate_current_visits()?;
         let maps = numeric_phase::matrix_maps::inventory(plan)?;
-        let binary = numeric_binary::Layout::derive(plan)?;
         let mut result = Self::default();
-        for (id, definition) in plan.collections().iter().enumerate() {
-            if !matches!(
-                definition.kind(),
-                mech_engine::ComprehensionKind::MatrixHorizontalBlocks { .. }
-            ) {
-                continue;
-            }
-            match candidate(plan, frames, aggregates, tails, &maps, &binary, id as u32) {
+        for (id, _) in roots {
+            match candidate(facts, frames, aggregates, tails, &maps, binary, id as u32) {
                 Ok(region) => result.regions.push(region),
                 Err(reason) => result.declined.push((id as u32, reason)),
             }
@@ -143,7 +155,7 @@ impl Layout {
 }
 
 fn candidate(
-    plan: &Plan,
+    facts: &Facts<'_>,
     frames: &NativeBufferFrames,
     aggregates: &NativeScalarAggregates,
     tails: &tail::Layout,
@@ -151,7 +163,7 @@ fn candidate(
     binary: &numeric_binary::Layout,
     id: u32,
 ) -> Result<Region, &'static str> {
-    let facts = plan.facts();
+    let plan = facts.plan();
     let definition = &plan.collections()[id as usize];
     if definition.generators().len() != 1
         || !matches!(definition.result(), ResultKind::Materialized)
@@ -271,7 +283,7 @@ fn candidate(
                 {
                     return Err("numeric generator child is not a complete fixed matrix phase");
                 }
-                let trips = numeric_phase::fixed_state_trips(&facts, frames, aggregates, child)?;
+                let trips = numeric_phase::fixed_state_trips(facts, frames, aggregates, child)?;
                 children.push(Child { region, trips });
             }
             Loop::Collection(child) => {
@@ -544,7 +556,7 @@ fn candidate(
                 continue;
             }
             if (slot.scalar_kind().is_none() && matrix(slot.definition().body()).is_none())
-                || !numeric_maps::immutable_before(&facts, identity, root.header(), root.parent())?
+                || !numeric_maps::immutable_before(facts, identity, root.header(), root.parent())?
             {
                 return Err("numeric generator capture is not an immutable scalar or fixed matrix");
             }

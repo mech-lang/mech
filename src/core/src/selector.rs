@@ -1,20 +1,13 @@
 //! Canonical positional-selector semantics shared by every execution target.
 
+mod positional;
+pub use positional::*;
+use positional::{checked_ordinal, float_ordinal};
+
 use crate::{
     SchemaBody, ValueData,
     snapshot::{SequenceView, ValueDataDraft},
 };
-
-/// Largest one-based selector value that is portable across supported hosts.
-pub const PORTABLE_SELECTOR_INDEX_MAX: u64 = u32::MAX as u64;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CanonicalSelectorError {
-    UnsupportedSchema,
-    NonFinite,
-    NonPositive,
-    OutOfRange,
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CanonicalSelectorVisitError<E> {
@@ -90,47 +83,31 @@ fn signed_ordinal(value: i128) -> Result<u128, CanonicalSelectorError> {
     Ok(value as u128)
 }
 
-fn checked_ordinal(value: u128) -> Result<u64, CanonicalSelectorError> {
-    if value == 0 {
-        return Err(CanonicalSelectorError::NonPositive);
-    }
-    if value > u128::from(PORTABLE_SELECTOR_INDEX_MAX) {
-        return Err(CanonicalSelectorError::OutOfRange);
-    }
-    Ok(value as u64)
+/// Retains the sign of a positional selector until the selected extent is known.
+pub fn signed_positional_ordinal(value: &ValueData) -> Result<i64, CanonicalSelectorError> {
+    let magnitude = match value {
+        ValueData::I8(n) if *n < 0 => u128::from(n.unsigned_abs()),
+        ValueData::I16(n) if *n < 0 => u128::from(n.unsigned_abs()),
+        ValueData::I32(n) if *n < 0 => u128::from(n.unsigned_abs()),
+        ValueData::I64(n) if *n < 0 => u128::from(n.unsigned_abs()),
+        ValueData::I128(n) if *n < 0 => n.unsigned_abs(),
+        ValueData::F32(n) if n.to_f32() < 0.0 => {
+            return float_ordinal(-f64::from(n.to_f32())).map(|v| -(v as i64));
+        }
+        ValueData::F64(n) if n.to_f64() < 0.0 => {
+            return float_ordinal(-n.to_f64()).map(|v| -(v as i64));
+        }
+        _ => return canonical_positional_ordinal(value).map(|v| v as i64),
+    };
+    checked_ordinal(magnitude).map(|v| -(v as i64))
 }
 
-fn float_ordinal(value: f64) -> Result<u64, CanonicalSelectorError> {
-    if !value.is_finite() {
-        return Err(CanonicalSelectorError::NonFinite);
-    }
-    if value <= 0.0 {
-        return Err(CanonicalSelectorError::NonPositive);
-    }
-    if value > PORTABLE_SELECTOR_INDEX_MAX as f64 {
-        return Err(CanonicalSelectorError::OutOfRange);
-    }
-    checked_ordinal(value.trunc() as u128)
-}
-
-/// Converts a one-based scalar selector to a checked zero-based position.
+/// Resolves a numeric selector against the current extent, including positions from the end.
 pub fn canonical_positional_index(
     value: &ValueData,
     upper: usize,
 ) -> Result<usize, CanonicalSelectorError> {
-    let ordinal = canonical_positional_ordinal(value)?;
-    positional_ordinal_to_index(ordinal, upper)
-}
-
-fn positional_ordinal_to_index(
-    ordinal: u64,
-    upper: usize,
-) -> Result<usize, CanonicalSelectorError> {
-    let position = usize::try_from(ordinal - 1).map_err(|_| CanonicalSelectorError::OutOfRange)?;
-    if position >= upper {
-        return Err(CanonicalSelectorError::OutOfRange);
-    }
-    Ok(position)
+    relative_positional_index(signed_positional_ordinal(value)?, upper)
 }
 
 /// Converts one element of a canonical numeric sequence without allocating an
@@ -139,6 +116,24 @@ pub fn canonical_positional_ordinal_at(
     sequence: SequenceView<'_>,
     ordinal: usize,
 ) -> Result<u64, CanonicalSelectorError> {
+    positional_value_at(sequence, ordinal, canonical_positional_ordinal)
+}
+
+pub fn canonical_positional_index_at(
+    sequence: SequenceView<'_>,
+    ordinal: usize,
+    upper: usize,
+) -> Result<usize, CanonicalSelectorError> {
+    positional_value_at(sequence, ordinal, |value| {
+        canonical_positional_index(value, upper)
+    })
+}
+
+fn positional_value_at<T>(
+    sequence: SequenceView<'_>,
+    ordinal: usize,
+    convert: impl FnOnce(&ValueData) -> Result<T, CanonicalSelectorError>,
+) -> Result<T, CanonicalSelectorError> {
     macro_rules! at {
         ($values:expr, $variant:ident) => {
             $values
@@ -146,7 +141,7 @@ pub fn canonical_positional_ordinal_at(
                 .cloned()
                 .map(ValueData::$variant)
                 .ok_or(CanonicalSelectorError::OutOfRange)
-                .and_then(|value| canonical_positional_ordinal(&value))
+                .and_then(|value| convert(&value))
         };
     }
     match sequence {
@@ -166,7 +161,7 @@ pub fn canonical_positional_ordinal_at(
         SequenceView::Values(values) => values
             .get(ordinal)
             .ok_or(CanonicalSelectorError::OutOfRange)
-            .and_then(canonical_positional_ordinal),
+            .and_then(convert),
         _ => Err(CanonicalSelectorError::UnsupportedSchema),
     }
 }
@@ -179,9 +174,7 @@ pub fn visit_canonical_positional_sequence<E>(
     mut visit: impl FnMut(usize) -> Result<(), E>,
 ) -> Result<(), CanonicalSelectorVisitError<E>> {
     for ordinal in 0..sequence.len() {
-        let one_based = canonical_positional_ordinal_at(sequence, ordinal)
-            .map_err(CanonicalSelectorVisitError::Selector)?;
-        let index = positional_ordinal_to_index(one_based, upper)
+        let index = canonical_positional_index_at(sequence, ordinal, upper)
             .map_err(CanonicalSelectorVisitError::Selector)?;
         visit(index).map_err(CanonicalSelectorVisitError::Visitor)?;
     }
@@ -335,6 +328,53 @@ fn visit_sequence<E>(
 mod tests {
     use super::*;
     use crate::snapshot::{F32Bits, F64Bits};
+
+    #[test]
+    fn relative_positions_use_the_current_extent_and_preserve_gather_order() {
+        assert_eq!(
+            canonical_positional_index(&ValueData::I128(i128::MIN), 5),
+            Err(CanonicalSelectorError::OutOfRange)
+        );
+        assert_eq!(canonical_positional_index(&ValueData::I64(-1), 5), Ok(4));
+        assert_eq!(
+            canonical_positional_index(&ValueData::F64(F64Bits::from_f64(-1.9)), 5),
+            Ok(4)
+        );
+        assert_eq!(
+            canonical_positional_index(&ValueData::F64(F64Bits::from_f64(-0.5)), 5),
+            Err(CanonicalSelectorError::NonPositive)
+        );
+        let mut positions = Vec::new();
+        visit_canonical_positional_sequence(SequenceView::I64(&[-1, 2, -4, -1]), 4, |index| {
+            positions.push(index);
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+        assert_eq!(positions, [3, 1, 0, 3]);
+    }
+
+    #[test]
+    fn directed_selector_range_bounds_and_steps_are_checked_before_iteration() {
+        let positions = |first, step, last, inclusive| {
+            canonical_selector_range(5, first, step, last, inclusive)
+                .map(|range| range.one_based_positions().collect::<Vec<_>>())
+        };
+        assert_eq!(positions(-1, None, -3, true).unwrap(), [5, 4, 3]);
+        assert_eq!(positions(2, None, -1, false).unwrap(), [2, 3, 4]);
+        assert_eq!(positions(-1, Some(-2), 1, true).unwrap(), [5, 3, 1]);
+        assert_eq!(positions(-1, Some(-3), 1, true).unwrap(), [5, 2]);
+        assert!(positions(-1, Some(1), 1, true).unwrap().is_empty());
+        assert!(positions(-1, None, 5, false).unwrap().is_empty());
+        for (first, step, last) in [
+            (0, None, -1),
+            (-6, None, 1),
+            (1, None, 7),
+            (1, Some(0), 2),
+            (1, Some(i64::MIN), 2),
+        ] {
+            assert!(positions(first, step, last, false).is_err());
+        }
+    }
 
     #[test]
     fn canonical_selector_conversion_has_one_portable_boundary() {

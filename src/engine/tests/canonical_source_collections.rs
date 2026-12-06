@@ -204,6 +204,89 @@ fn table_source_catalog_contracts_equal_the_source_authority() {
     }
 }
 
+#[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+#[test]
+fn typed_set_rows_preserve_canonical_order_and_recover_after_denied_growth() {
+    use mech_core::snapshot::{SequenceView, SnapshotValidationContext, build_u64_set_snapshot};
+    use mech_core::{FunctionCatalogBuilder, ReactiveInstanceId, ResidentValueRef, ValueData};
+    use mech_engine::resident::{
+        ActivationFacts, CapturedSignalInput, ResidentExecutionLimits, activate,
+    };
+
+    let artifact = compile("[id | id<u64> <- signal<{u64}>]")
+        .compile_artifact()
+        .unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let mut builder = FunctionCatalogBuilder::new();
+    mech_engine::install_intrinsic_resident(&mut builder).unwrap();
+    let catalog = builder.build().unwrap();
+    for artifact in [&artifact, &decoded] {
+        let limits = ResidentExecutionLimits {
+            output_elements: 3,
+            ..ResidentExecutionLimits::DEFAULT
+        };
+        let mut instance = limits
+            .with(|| {
+                activate(
+                    ReactiveInstanceId::new(0x557, 0),
+                    artifact,
+                    &catalog,
+                    &ActivationFacts::default(),
+                )
+            })
+            .unwrap();
+        let slot = instance.plan.inputs[0].slot;
+        let source = artifact.inputs()[0].schema;
+        let turn = |instance: &mut mech_engine::resident::ReactiveInstance, ids: &[u64]| {
+            let set = build_u64_set_snapshot(
+                source,
+                ids,
+                &SnapshotValidationContext::new(artifact.schemas()),
+            )
+            .unwrap()
+            .unwrap();
+            instance.turn(&[CapturedSignalInput {
+                slot,
+                value: ResidentValueRef::Snapshot(&[Some(set)]),
+            }])
+        };
+        let check = |instance: &mech_engine::resident::ReactiveInstance, expected: &[u64]| {
+            let value = instance.copied_output(0).unwrap();
+            let ValueData::Matrix(matrix) = value.data() else {
+                panic!("expected a row")
+            };
+            let SequenceView::U64(words) = matrix.elements() else {
+                panic!("expected packed u64")
+            };
+            assert_eq!(words, expected);
+        };
+        turn(&mut instance, &[u64::MAX, 7, 0, 7]).unwrap();
+        check(&instance, &[0, 7, u64::MAX]);
+        let epoch = instance.published_epoch();
+        let error = turn(&mut instance, &[7, 8, 9, 10]).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                mech_engine::resident::ResidentExecutionError::Kernel {
+                    error: mech_core::ResidentKernelError::ResourceLimit {
+                        dimension: mech_core::MemoryBudgetDimension::OutputElements,
+                        ..
+                    },
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
+        assert_eq!(instance.published_epoch(), epoch);
+        check(&instance, &[0, 7, u64::MAX]);
+        turn(&mut instance, &[]).unwrap();
+        check(&instance, &[]);
+        turn(&mut instance, &[42]).unwrap();
+        check(&instance, &[42]);
+    }
+}
+
 #[cfg(feature = "resident-artifact")]
 #[test]
 fn set_union_roundtrip_executes_canonical_values_and_changed_inputs() {

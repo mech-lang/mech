@@ -190,11 +190,15 @@ impl Builder<'_> {
                     self.current_iteration = Some(id);
                     self.loop_depth += 1;
                     let nested = (|| {
+                        let mut payload_pattern = None;
                         let element = match pattern {
                             CollectionPattern::Wildcard => None,
                             CollectionPattern::Bind { local, schema } => {
                                 let ty = self.type_for_schema(*schema)?;
-                                if !element_supported(ty.definition().body())
+                                let body = ty.definition().body();
+                                let optional_word = matches!(body, SchemaBody::Option(inner)
+                                    if inner.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64));
+                                if !(element_supported(body) || optional_word)
                                     || !ty.definition().dimension_parameters().is_empty()
                                 {
                                     return Err(unsupported(
@@ -202,10 +206,21 @@ impl Builder<'_> {
                                         "native generator binding kind",
                                     ));
                                 }
-                                let value = self.value(ty)?;
-                                if locals.insert(*local, value).is_some() {
-                                    return Err(invalid(owner));
-                                }
+                                let source_element = match self.ty(source).definition().body() {
+                                    SchemaBody::Matrix {element,..} | SchemaBody::Set {element,..} => Some(element.as_ref()),
+                                    _ => None,
+                                };
+                                let value = if let Some(element @ SchemaBody::Option(inner)) = source_element
+                                    && inner.as_ref() == body {
+                                    let element_type = self.artifact.schemas().entries().position(|e| e.schema().body() == element && e.schema().dimension_parameters().is_empty())
+                                        .and_then(|n| u32::try_from(n).ok()).ok_or_else(|| invalid(owner))?;
+                                    payload_pattern = Some(CollectionPattern::Bind { local: *local, schema: *schema });
+                                    self.value(self.type_for_schema(mech_core::SchemaId::new(element_type))?)?
+                                } else {
+                                    let value = self.value(ty)?;
+                                    if locals.insert(*local,value).is_some() { return Err(invalid(owner)); }
+                                    value
+                                };
                                 Some(value)
                             }
                             _ => {
@@ -221,9 +236,12 @@ impl Builder<'_> {
                             Action::CollectionElement { iteration: id };
                         let latch = self.block(site, Scalar::None)?;
                         self.blocks[latch as usize].action = Action::Latch { iteration: id };
+                        let matched = if let Some(pattern) = payload_pattern {
+                            self.structural_pattern(site, &pattern, element.ok_or_else(|| invalid(owner))?, body, latch, &mut locals)?
+                        } else { body };
                         let (rest, end, push) =
                             self.collection_steps(context, offset + 1, locals, generators, latch)?;
-                        self.link(body, rest);
+                        self.link(matched, rest);
                         self.link(end, latch);
                         self.link(latch, header);
                         Ok((element, header, body, latch, push))

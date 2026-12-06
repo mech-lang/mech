@@ -104,6 +104,7 @@ pub enum NativeIterationTerminator {
 pub enum NativeStructuralStep {
     EnumPayload { ordinal: u32 },
     TupleItem { ordinal: u32 },
+    OptionPayload {},
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
@@ -111,6 +112,7 @@ pub enum NativeStructuralObservation {
     EnumOrdinal {
         ordinal: u32,
     },
+    OptionPresent,
     U64,
     /// Schema-checked canonical child binding, with funded copy/publication.
     CanonicalValue,

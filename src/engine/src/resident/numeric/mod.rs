@@ -17,6 +17,11 @@ mod selected_string_footprint;
 #[cfg(all(feature = "native-artifact", feature = "pure_text"))]
 pub(in crate::resident) mod selected_string_matrix;
 mod selection_address;
+mod selector_range;
+pub(super) use selector_range::{
+    bind_selector_range_exclusive, bind_selector_range_inclusive,
+    bind_selector_range_increment_exclusive, bind_selector_range_increment_inclusive,
+};
 pub(in crate::resident) mod string_map_access;
 mod table_selection;
 
@@ -908,6 +913,10 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         feature = "sequence_buffers"
     )))]
     linkage_factories::NUMERIC_ACCESS_RANGE.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_INCLUSIVE_INCREMENT.install(builder)?;
+    linkage_factories::NUMERIC_ACCESS_SELECTOR_RANGE_EXCLUSIVE_INCREMENT.install(builder)?;
     linkage_factories::NUMERIC_ACCESS_RECTANGLE.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_HORZCAT.install(builder)?;
     linkage_factories::NUMERIC_MATRIX_VERTCAT.install(builder)?;
@@ -7552,28 +7561,6 @@ fn f64_output(output: ResidentValueMut<'_>) -> Result<&mut [f64], ResidentKernel
         return Err(ResidentKernelError::InvalidOutput);
     };
     Ok(values)
-}
-
-fn index_at(
-    inputs: &dyn ResidentKernelInputs,
-    input_index: usize,
-    ordinal: usize,
-) -> Result<u64, ResidentKernelError> {
-    let mut selected = None;
-    let mut current = 0usize;
-    selector_for_each_access_index(input(inputs, input_index)?, usize::MAX, |position| {
-        if current == ordinal {
-            selected = Some(position);
-        }
-        current = current
-            .checked_add(1)
-            .ok_or(ResidentKernelError::InvalidShape)?;
-        Ok(())
-    })?;
-    selected
-        .and_then(|position| position.checked_add(1))
-        .and_then(|index| u64::try_from(index).ok())
-        .ok_or(ResidentKernelError::InvalidInput)
 }
 
 #[derive(Clone, Copy)]
@@ -16024,14 +16011,14 @@ fn scalar_access_1d(
         return Err(ResidentKernelError::InvalidInput);
     }
     if let ResidentValueRef::Bool(source) = input(inputs, 0)? {
-        let index = checked_one_based(index_at(inputs, 1, 0)?, source.len())?;
+        let index = selector_single_access_index(input(inputs, 1)?, source.len())?;
         if source.iter().any(|value| *value > 1) {
             return Err(ResidentKernelError::InvalidInput);
         }
         return write_bool(output, source[index] != 0);
     }
     let source = f64_input(inputs, 0)?;
-    let index = checked_one_based(index_at(inputs, 1, 0)?, source.len())?;
+    let index = selector_single_access_index(input(inputs, 1)?, source.len())?;
     let output = f64_output(output)?;
     let [target] = output else {
         return Err(ResidentKernelError::InvalidShape);
@@ -16209,8 +16196,8 @@ fn scalar_access_2d(
         if rows.checked_mul(columns) != Some(source.len()) {
             return Err(ResidentKernelError::InvalidShape);
         }
-        let row = checked_one_based(index_at(inputs, 1, 0)?, rows)?;
-        let column = checked_one_based(index_at(inputs, 2, 0)?, columns)?;
+        let row = selector_single_access_index(input(inputs, 1)?, rows)?;
+        let column = selector_single_access_index(input(inputs, 2)?, columns)?;
         if source.iter().any(|value| *value > 1) {
             return Err(ResidentKernelError::InvalidInput);
         }
@@ -16220,8 +16207,8 @@ fn scalar_access_2d(
     if rows.checked_mul(columns) != Some(source.len()) {
         return Err(ResidentKernelError::InvalidShape);
     }
-    let row = checked_one_based(index_at(inputs, 1, 0)?, rows)?;
-    let column = checked_one_based(index_at(inputs, 2, 0)?, columns)?;
+    let row = selector_single_access_index(input(inputs, 1)?, rows)?;
+    let column = selector_single_access_index(input(inputs, 2)?, columns)?;
     let index = row + column * rows;
     let output = f64_output(output)?;
     let [target] = output else {
@@ -16831,10 +16818,12 @@ pub(crate) fn resident_value_snapshot_materialization_cost(
     })
 }
 
-fn access_index(data: &ValueData, upper: usize) -> Result<usize, ResidentKernelError> {
-    let ordinal = mech_core::canonical_positional_ordinal(data)
+pub(in crate::resident) fn access_index(data: &ValueData, upper: usize) -> Result<usize, ResidentKernelError> {
+    let ordinal = mech_core::selector::signed_positional_ordinal(data)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
-    checked_one_based(ordinal, upper)
+    mech_core::selector::relative_positional_index(ordinal, upper).map_err(|_| {
+        ResidentKernelError::IndexOutOfRange { index: ordinal.unsigned_abs(), upper_bound: upper as u64 }
+    })
 }
 
 fn access_indices(
@@ -22113,7 +22102,7 @@ fn row_all_columns(
     let output = f64_output(output)?;
     let rows = kernel.parameters()[0] as usize;
     let columns = kernel.parameters()[1] as usize;
-    let row = checked_one_based(index_at(inputs, 1, 0)?, rows)?;
+    let row = selector_single_access_index(input(inputs, 1)?, rows)?;
     if output.len() != columns {
         return Err(ResidentKernelError::InvalidShape);
     }
@@ -22154,16 +22143,6 @@ fn rows_all_columns(
         })?;
     }
     Ok(changed)
-}
-
-fn checked_one_based(index: u64, upper: usize) -> Result<usize, ResidentKernelError> {
-    if index == 0 || index > upper as u64 {
-        return Err(ResidentKernelError::IndexOutOfRange {
-            index,
-            upper_bound: upper as u64,
-        });
-    }
-    Ok(index as usize - 1)
 }
 
 fn add_indexed_rows(
@@ -25019,6 +24998,88 @@ mod tests {
     }
 
     #[test]
+    fn relative_range_checks_its_output_budget_before_publication() {
+        let u64_body = SchemaBody::UnsignedInteger(IntegerWidth::W64);
+        let row = |columns| SchemaBody::Matrix {
+            element: Box::new(u64_body.clone()),
+            dimensions: Box::new([
+                mech_core::DimensionExpr::Constant(1),
+                mech_core::DimensionExpr::Constant(columns),
+            ]),
+        };
+        let (schemas, ids) = test_schema_table([
+            row(5),
+            row(3),
+            u64_body,
+            SchemaBody::SignedInteger(IntegerWidth::W64),
+        ]);
+        let [base, out, axis, bound] = <[SchemaId; 4]>::try_from(ids).unwrap();
+        let ports = [base, axis, bound, bound];
+        let contract = test_contract(
+            &ports,
+            out,
+            OutputConstruction::FullWrite {
+                shape: ShapeRule::Declared,
+            },
+            AccessMode::Write,
+            AliasPolicy::NoAlias,
+            ChangeDetectionPolicy::KernelReported,
+        );
+        let layout = |id| {
+            test_layout(
+                &schemas,
+                id,
+                ResidentValueKind::Snapshot,
+                ResidentShape::SCALAR,
+            )
+        };
+        let kernel = bind_selector_range_inclusive(&ResidentKernelBindRequest {
+            contract: &contract,
+            schemas: &schemas,
+            inputs: &ports.map(layout),
+            output: layout(out),
+        })
+        .unwrap();
+        let base = [Some(test_value(
+            &schemas,
+            base,
+            ValueDataDraft::Matrix((1..=5).map(ValueDataDraft::U64).collect()),
+        ))];
+        let axis = [Some(test_value(&schemas, axis, ValueDataDraft::U64(0)))];
+        let first = [Some(test_value(&schemas, bound, ValueDataDraft::I64(-1)))];
+        let last = [Some(test_value(&schemas, bound, ValueDataDraft::I64(-3)))];
+        let inputs = [
+            ResidentValueRef::Snapshot(&base),
+            ResidentValueRef::Snapshot(&axis),
+            ResidentValueRef::Snapshot(&first),
+            ResidentValueRef::Snapshot(&last),
+        ];
+        let mut output = [None];
+        let mut run = |cap| {
+            use crate::resident::budget::{detached_turn_plan, with_resident_turn_plan};
+            let mut plan = detached_turn_plan(Default::default()).unwrap();
+            plan.budget_limits.max_output_elements = Some(cap);
+            with_resident_turn_plan(plan, || {
+                kernel.execute(&Inputs(&inputs), ResidentValueMut::Snapshot(&mut output))
+            })
+        };
+        assert_eq!(
+            run(2),
+            Err(ResidentKernelError::ResourceLimit {
+                phase: mech_core::ResidentResourcePhase::Admission,
+                dimension: mech_core::MemoryBudgetDimension::OutputElements,
+                required: 3,
+                limit: 2,
+            })
+        );
+        assert_eq!(run(3), Ok(true));
+        let ValueData::Matrix(result) = output[0].as_ref().unwrap().data() else {
+            panic!()
+        };
+        assert!(matches!(result.elements(), SequenceView::U64([5, 4, 3])));
+    }
+
+    #[test]
     fn fixed_f64_selectors_are_revalidated_on_every_indexed_write() {
         let kernel = indexed_kernel(add_indexed_rows, 2, 1, 2, 2);
         let source = [1.0, 2.0];
@@ -25027,6 +25088,7 @@ mod tests {
             ([1.0, 2.0], [11.0, 22.0]),
             ([2.0, 1.0], [13.0, 23.0]),
             ([1.0, 1.0], [16.0, 23.0]),
+            ([-1.0, -2.0], [18.0, 24.0]),
         ] {
             let inputs = [
                 ResidentValueRef::F64(&source),
@@ -25038,7 +25100,7 @@ mod tests {
             );
             assert_eq!(target, expected);
         }
-        for invalid in [0.0, 3.0, -1.0, f64::NAN, f64::INFINITY] {
+        for invalid in [0.0, 3.0, -3.0, f64::NAN, f64::INFINITY] {
             let indices = [1.0, invalid];
             let inputs = [
                 ResidentValueRef::F64(&source),

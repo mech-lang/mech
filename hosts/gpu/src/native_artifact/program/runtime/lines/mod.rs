@@ -98,8 +98,7 @@ impl State {
                     .ok_or_else(|| invalid("line matrix retained bytes overflow"))?;
                 demand.retained_nodes = demand
                     .retained_nodes
-                    .checked_add(view.count() as u64)
-                    .and_then(|n| n.checked_add(2))
+                    .checked_add(view.retained_nodes())
                     .ok_or_else(|| invalid("line matrix retained nodes overflow"))?;
             }
         }

@@ -151,6 +151,9 @@ fn completion_compatibility(
     }
     let mut declaration = declaration.clone();
     if let Some(template) = declaration.template {
+        if template == mech_core::SourceSchemeTemplate::TableSortIndices && !matches!(receiver.kind(), KindExpr::Table { .. }) {
+            return ReceiverMemberCompatibility::Incompatible;
+        }
         let Ok(schemes) = mech_core::instantiate_source_scheme_template(
             template,
             core::slice::from_ref(receiver),

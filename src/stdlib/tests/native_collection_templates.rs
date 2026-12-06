@@ -934,6 +934,52 @@ fn operations(artifact: &ProgramArtifact) -> Vec<(NodeId, String)> {
 }
 
 #[test]
+fn decimal_output_uses_the_registered_scalar_to_text_conversion() {
+    use mech_engine::native_artifact::{NativeIterationAction, lower_native_program_artifact};
+    for artifact in artifacts("value := input<u64>\nvalue<string>\n") {
+        let plan =
+            lower_native_program_artifact(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        plan.validate_current_visits().unwrap();
+        assert!(plan.blocks().iter().any(|block| matches!(block.action(),
+            NativeIterationAction::LibraryCall { template, .. } if template.primitive() == NativeCollectionPrimitive::ScalarTextConversion)));
+    }
+}
+
+#[test]
+fn decimal_conversion_and_optional_generator_bindings_lower_in_original_and_decoded_programs() {
+    use mech_engine::native_artifact::{
+        NativeIterationAction, NativeStructuralObservation, NativeStructuralStep,
+        lower_native_program_artifact,
+    };
+    let catalog = mech_stdlib::source_catalog();
+    for artifact in artifacts("+> text\nx<[u64?]> := text/lines(input<string>)\ny := x[1u64]\n(y? | n => n | * => 0u64)\n") {
+        lower_native_program_artifact(&artifact, &catalog).unwrap().validate_current_visits().unwrap();
+    }
+    let source = "+> text\nkeys<[u64?]> := text/lines(input<string>)\n\
+        ids := [(key? | n => n | * => 0u64) | key <- keys, (key? | n => true | * => false)]\nids\n";
+    let filtering = "+> text\nkeys<[u64?]> := text/lines(input<string>)\n[id | id<u64> <- keys]\n";
+    for artifact in artifacts(source).into_iter().chain(artifacts(filtering)) {
+        let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+        plan.validate_current_visits().unwrap();
+        assert!(plan.blocks().iter().any(|block| matches!(block.action(),
+            NativeIterationAction::LibraryCall { template, .. }
+                if template.primitive() == NativeCollectionPrimitive::OptionalU64Conversion
+        )));
+        assert!(plan.blocks().iter().any(|block| matches!(
+            block.action(),
+            NativeIterationAction::Structural {
+                observation: NativeStructuralObservation::OptionPresent,
+                ..
+            }
+        )));
+        assert!(plan.blocks().iter().any(|block| matches!(block.action(),
+            NativeIterationAction::Structural { path, observation: NativeStructuralObservation::U64, .. }
+                if matches!(path.as_ref(), [NativeStructuralStep::OptionPayload {}])
+        )));
+    }
+}
+
+#[test]
 fn original_and_decoded_collection_templates_retain_actual_schemas_and_selected_implementations() {
     let catalog = mech_stdlib::source_catalog();
     let cloned = FunctionCatalogBuilder::from_catalog(&catalog)
@@ -944,12 +990,13 @@ fn original_and_decoded_collection_templates_retain_actual_schemas_and_selected_
         NativeCollectionPrimitive::TextJoin,
         NativeCollectionPrimitive::SequenceLength,
         NativeCollectionPrimitive::NumberFormat,
+        NativeCollectionPrimitive::NumberParseU64,
         NativeCollectionPrimitive::StringHistogram,
         NativeCollectionPrimitive::StringMapKeys,
         NativeCollectionPrimitive::StringMapValues,
         NativeCollectionPrimitive::CompositePack(3),
     ];
-    let source = format!("{SOURCE}more := size + 1u64\n");
+    let source = format!("{SOURCE}parsed := number/parse-u64(formatted)\nmore := parsed + 1u64\n");
     for artifact in artifacts(&source) {
         let operations = operations(&artifact);
         for primitive in expected {
@@ -1986,6 +2033,39 @@ fn prepared_matrix_format_derives_current_input_shape_without_or_after_publicati
             ));
             assert_eq!(memory.used_bytes(), 0);
         }
+    }
+}
+
+#[test]
+fn native_parse_u64_rejects_invalid_ids_before_publishing() {
+    use mech_core::{ValueData, ValueDataDraft};
+    use mech_engine::native_artifact::NativeLibraryWorkBudget;
+    let name = "number/parse-u64";
+    let limits = mech_core::TargetMemoryProfile::current_resident_cpu()
+        .unwrap()
+        .limits;
+    for artifact in artifacts("+> number\nnumber/parse-u64(id<string>)\n") {
+        let memory = mech_core::ManagedMemoryBudget::new(8 * 1024 * 1024);
+        let work = NativeLibraryWorkBudget::new(1_000_000_000, 1_000_000, &memory).unwrap();
+        let schema = input_schema(&artifact, name, 0);
+        let input = |text: &str| {
+            [Some(admit_value(
+                scalar_value(&artifact, schema, ValueDataDraft::String(text.into())),
+                &memory,
+            ))]
+        };
+        let max = input("18446744073709551615");
+        let mut output = None;
+        let call = call_for_values(&artifact, name, &max, &output, limits);
+        assert!(call.invoke(&max, &mut output, &work).unwrap());
+        let prior = output.clone().unwrap();
+        assert!(matches!(prior.data(), ValueData::U64(u64::MAX)));
+        for bad in ["", "-1", "8x", "18446744073709551616"] {
+            assert!(call.invoke(&input(bad), &mut output, &work).is_err());
+            assert!(output.as_ref().unwrap().shares_frozen_storage(&prior));
+        }
+        assert!(call.invoke(&input("0"), &mut output, &work).unwrap());
+        assert!(matches!(output.unwrap().data(), ValueData::U64(0)));
     }
 }
 

@@ -22,9 +22,13 @@ pub struct NativeTextLineMatrixRegion {
     lengths: Box<[u32]>,
     borrowed: Box<[u32]>,
     selections: Box<[u32]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    optional_u64_parse: Option<u32>,
 }
 crate::native_artifact::program_image_proofs::image_struct!(NativeTextLineMatrixRegion {
     producer: u32, source: Value, matrix: Value, lengths: Box<[u32]>, borrowed: Box<[u32]>, selections: Box<[u32]>,
+    #[serde(default)]
+    optional_u64_parse: Option<u32>,
 });
 impl NativeTextLineMatrixRegion {
     pub const fn producer(&self) -> u32 {
@@ -47,6 +51,10 @@ impl NativeTextLineMatrixRegion {
     /// Original selected-matrix producer visits, not their join consumers.
     pub fn selections(&self) -> &[u32] {
         &self.selections
+    }
+    /// The sole use reads lines sequentially, so the owner needs no row index.
+    pub const fn optional_u64_parse(&self) -> Option<u32> {
+        self.optional_u64_parse
     }
 }
 
@@ -91,21 +99,38 @@ fn region(
     let mut lengths = Vec::new();
     let mut captures = Vec::new();
     let mut selections = Vec::new();
-    for usage in uses.get(matrix.get() as usize)? {
+    #[cfg(feature = "convert")]
+    let mut optional_u64_parse = None;
+    #[cfg(not(feature = "convert"))]
+    let optional_u64_parse = None;
+    let matrix_uses = uses.get(matrix.get() as usize)?;
+    for usage in matrix_uses {
         // Outputs, effects, generators, loop carriers and control conditions
         // are all observable/unsupported. Never infer closure from just the
         // apparent producer or an already optimized consumer's hidden reads.
         let Read::Action(site) = *usage else {
             return None;
         };
+        let consumer_block = plan.blocks().get(site as usize)?;
         let Action::LibraryCall {
             template: consumer,
             operands,
             output,
-        } = plan.blocks().get(site as usize)?.action()
+        } = consumer_block.action()
         else {
             return None;
         };
+        #[cfg(feature = "convert")]
+        if matrix_uses.len() == 1
+            && consumer_block.iteration().is_none()
+            && !plan.lifecycle_barrier(site as usize)
+            && consumer.primitive() == Primitive::OptionalU64Conversion
+            && operands.as_ref() == [*matrix]
+            && consumer.inputs() == core::slice::from_ref(template.output())
+        {
+            optional_u64_parse = Some(site);
+            continue;
+        }
         if consumer.primitive() == Primitive::SequenceLength
             && operands.as_ref() == [*matrix]
             && consumer.inputs().len() == 1
@@ -139,7 +164,11 @@ fn region(
     }
     // A dead producer has no useful view consumers. Keep its ordinary errors
     // and admission instead of claiming an unrelated dead-code optimization.
-    if lengths.is_empty() && captures.is_empty() && selections.is_empty() {
+    if lengths.is_empty()
+        && captures.is_empty()
+        && selections.is_empty()
+        && optional_u64_parse.is_none()
+    {
         return None;
     }
     Some(NativeTextLineMatrixRegion {
@@ -149,6 +178,7 @@ fn region(
         lengths: lengths.into(),
         borrowed: captures.into(),
         selections: selections.into(),
+        optional_u64_parse,
     })
 }
 

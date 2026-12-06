@@ -281,6 +281,9 @@ fn literal(value: &LiteralSyntax) -> MResult<ConfigExpr> {
         }
         LiteralValueSyntax::String(value) => Ok(ConfigExpr::String(missing(value.decoded_text())?)),
         LiteralValueSyntax::Number(value) => number(&value),
+        LiteralValueSyntax::Key(_) => Err(ConfigProfileViolation::error(
+            "field keys are not supported in Mech config values",
+        )),
         LiteralValueSyntax::KindAnnotation(_) => Err(ConfigProfileViolation::error(
             "kind literals are not supported in Mech config values",
         )),

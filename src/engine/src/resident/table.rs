@@ -477,7 +477,7 @@ fn prepare(
         rows = rows
             .checked_add(1)
             .ok_or(ResidentKernelError::InvalidShape)?;
-        if checked_u64(rows)? > budget::MAX_RESIDENT_OUTPUT_ELEMENTS as u64 {
+        if checked_u64(rows)? > budget::ResidentExecutionLimits::current().output_elements {
             return Err(ResidentKernelError::InvalidShape);
         }
         for (projection, field) in plan.projections.iter().zip(&plan.output) {

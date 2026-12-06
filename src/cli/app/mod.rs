@@ -30,10 +30,8 @@ pub(crate) fn terminate_process(code: i32) -> ! {
 }
 
 pub fn run() -> MResult<()> {
-    tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?
-        .block_on(async_main())
+    let outcome = dispatch(build_cli().get_matches())?;
+    apply_outcome(outcome)
 }
 
 pub(crate) fn build_cli() -> Command {
@@ -68,9 +66,9 @@ pub(crate) fn build_cli() -> Command {
         .arg(
             Arg::new("quiet")
                 .long("quiet")
-                .help("Suppress automatic REPL source and value echo")
+                .help("Suppress automatic REPL echo and run status")
                 .long_help(
-                    "Suppress automatic REPL source and value echo for every entry. Explicit commands, program output, and diagnostics remain visible. Also selected by MECH_REPL_QUIET=1 or MECH_QUIET=1. A trailing semicolon suppresses one entry without enabling quiet mode.",
+                    "In batch runs, suppress launcher status and automatic result echo. In the REPL, suppress automatic source and value echo for every entry. Explicit commands, program output, and diagnostics remain visible. REPL quiet mode is also selected by MECH_REPL_QUIET=1 or MECH_QUIET=1. A trailing semicolon suppresses one entry.",
                 )
                 .action(ArgAction::SetTrue),
         )
@@ -130,17 +128,20 @@ fn root_flags(cli_matches: &ArgMatches) -> RootFlags {
     }
 }
 
-async fn async_main() -> MResult<()> {
-    let cli_matches = build_cli().get_matches();
-    let outcome = dispatch(cli_matches).await?;
-    apply_outcome(outcome)
+#[cfg(any(feature = "serve", feature = "formatter"))]
+fn run_async_command<F>(command: F) -> MResult<CliOutcome>
+where
+    F: std::future::Future<Output = MResult<CliOutcome>>,
+{
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?
+        .block_on(command)
 }
 
-pub(crate) async fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
+pub(crate) fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
     #[cfg(any(feature = "build", feature = "run"))]
     let flags = root_flags(&cli_matches);
-    #[cfg(any(feature = "formatter", feature = "serve"))]
-    let resources = WebResourceDefaults::for_current_package();
 
     #[cfg(feature = "bundle_web")]
     if let Some(bundle_matches) = cli_matches.subcommand_matches("bundle-web") {
@@ -154,8 +155,12 @@ pub(crate) async fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
     #[cfg(feature = "serve")]
     if let Some(serve_matches) = cli_matches.subcommand_matches("serve") {
         let args = crate::cli::serve_options::ServeCliArgs::from_matches(serve_matches);
-        let plan = crate::cli::commands::serve::prepare(args, serve_matches, resources)?;
-        return crate::cli::commands::serve::run(plan).await;
+        let plan = crate::cli::commands::serve::prepare(
+            args,
+            serve_matches,
+            WebResourceDefaults::for_current_package(),
+        )?;
+        return run_async_command(crate::cli::commands::serve::run(plan));
     }
 
     #[cfg(feature = "build")]
@@ -172,9 +177,9 @@ pub(crate) async fn dispatch(cli_matches: ArgMatches) -> MResult<CliOutcome> {
         let options = crate::cli::commands::format::FormatOptions::from_matches(
             &cli_matches,
             matches,
-            resources,
+            WebResourceDefaults::for_current_package(),
         )?;
-        return crate::cli::commands::format::run(options).await;
+        return run_async_command(crate::cli::commands::format::run(options));
     }
 
     // A targetless invocation is the interactive resident REPL. It must be

@@ -373,6 +373,7 @@ Mech supports several types of literals, which are used to represent values in t
 - **[Boolean](#21679232488966882)** 
       - `bool` - Represents logical truth values.
 - **[Atom](#63154299616713112)** - A symbolic constant, often used for tags or enums.
+- **Field key** - A leading dot and a field name form an `<id>` value. For example, `.count` is the key used by `inventory.count`. A key can be bound to a variable, passed to a function, or stored in a collection.
 - **[Empty](#70084660282633489)**
       - `_` - Represents an empty value, placeholder, or the absence of a value.
 
@@ -2673,6 +2674,7 @@ literal := (number
           | atom
           | boolean
           | empty
+          | dot-subscript
           | kind-annotation),
           ?kind-annotation ;
 empty := +underscore ;

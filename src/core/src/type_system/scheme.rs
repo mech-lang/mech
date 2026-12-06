@@ -1247,6 +1247,80 @@ fn sequence_buffer(name: &str) -> Result<Vec<KindScheme>, SemanticModelError> {
     .collect()
 }
 
+/// Nominal identity shared by sort criteria, the source checker and the runtime.
+pub fn sort_order_key() -> crate::NominalKey {
+    let path = crate::CanonicalNominalPath::new(vec!["sequence".into(), "sort-order".into()])
+        .expect("maintained sort order has a valid path");
+    crate::NominalKey::from_path(crate::NominalKind::Enum, &path)
+}
+
+pub fn sort_order_schema() -> crate::SchemaBody {
+    crate::SchemaBody::Enum {
+        key: sort_order_key(),
+        variants: ["asc", "desc"]
+            .iter()
+            .map(|name| crate::EnumVariantSchema {
+                name: (*name).into(),
+                payload: None,
+            })
+            .collect(),
+    }
+}
+
+pub fn sort_criterion_schema() -> crate::SchemaBody {
+    crate::SchemaBody::Tuple(vec![crate::SchemaBody::Id, sort_order_schema()].into_boxed_slice())
+}
+
+fn table_sort_indices(inputs: &[ResolvedType]) -> Result<KindScheme, SemanticModelError> {
+    let Some(table) = inputs.first() else {
+        return Err(SemanticModelError::InvalidVariadicKindScheme);
+    };
+    let KindExpr::Table { columns, .. } = table.kind() else {
+        return Err(SemanticModelError::InvalidVariadicKindScheme);
+    };
+    let n = u32::try_from(columns.len()).map_err(|_| SemanticModelError::DimensionOverflowV1)?;
+    let columns = columns
+        .iter()
+        .zip(0..n)
+        .map(|(field, i)| crate::KindField {
+            name: field.name.clone(),
+            kind: kind(i),
+        })
+        .collect();
+    let criterion =
+        KindExpr::Tuple(vec![KindExpr::Id, KindExpr::Enum(sort_order_key())].into_boxed_slice());
+    make(
+        n,
+        2,
+        vec![
+            KindExpr::Table {
+                columns,
+                rows: dim(0),
+            },
+            matrix(criterion, DimensionExpr::Constant(1), dim(1)),
+        ],
+        vec![matrix(KindExpr::Index, DimensionExpr::Constant(1), dim(0))],
+        vec![],
+    )
+}
+
+fn sequence_value_indices() -> Result<KindScheme, SemanticModelError> {
+    let length = DimensionExpr::Multiply(vec![dim(0), dim(1)].into_boxed_slice());
+    make(
+        1,
+        2,
+        vec![
+            matrix(kind(0), dim(0), dim(1)),
+            KindExpr::Enum(sort_order_key()),
+        ],
+        vec![matrix(KindExpr::Index, DimensionExpr::Constant(1), length)],
+        vec![KindConstraint::Satisfies {
+            kind: kind(0),
+            predicate: BuiltinKindPredicate::Ordered,
+        }],
+    )
+}
+
 fn sequence_sort_indices() -> Result<KindScheme, SemanticModelError> {
     let primary_length = DimensionExpr::Multiply(vec![dim(0), dim(1)].into_boxed_slice());
     let secondary_length = DimensionExpr::Multiply(vec![dim(2), dim(3)].into_boxed_slice());
@@ -1629,6 +1703,8 @@ pub fn numeric_binary_for_predicate(
 
 pub fn maintained_source_scheme_template(name: &str) -> Option<SourceSchemeTemplate> {
     match name {
+        "sequence/sort-indices" => Some(SourceSchemeTemplate::SequenceSortIndices),
+        "table/sort-indices" => Some(SourceSchemeTemplate::TableSortIndices),
         "math/add" => Some(SourceSchemeTemplate::Addition),
         "compare/lt" | "compare/lte" | "compare/gt" | "compare/gte" => {
             Some(SourceSchemeTemplate::OrderedComparison)
@@ -1723,6 +1799,10 @@ pub fn instantiate_source_scheme_template(
                 }],
             )?
         }
+        SourceSchemeTemplate::SequenceSortIndices => {
+            return Ok(vec![sequence_value_indices()?, sequence_sort_indices()?]);
+        }
+        SourceSchemeTemplate::TableSortIndices => table_sort_indices(inputs)?,
         SourceSchemeTemplate::TableJoin(mode) => instantiate_table_join_scheme(inputs, mode)?,
         SourceSchemeTemplate::OrderedComparison => {
             unreachable!("ordering returns its scheme family above")
@@ -1904,7 +1984,7 @@ pub fn maintained_source_schemes(
         | "sequence/append-le-bytes"
         | "sequence/append-sublist"
         | "sequence/clear") => sequence_buffer(name)?,
-        "sequence/sort-indices" => vec![sequence_sort_indices()?],
+        "sequence/sort-indices" => vec![sequence_value_indices()?, sequence_sort_indices()?],
         "text/lines" => vec![text_lines()?],
         "text/join" => vec![text_join()?],
         "map/new" => vec![new_map()?],

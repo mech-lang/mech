@@ -44,6 +44,38 @@ fn prepare_binds_actual_bytes_and_returns_overestimate() {
 }
 
 #[test]
+fn dynamic_input_can_grow_its_own_permit_within_the_ledger_quota() {
+    let controller = capacity(2, 16);
+    let mut input = reserve(
+        &controller,
+        RecordEstimate {
+            records: 1,
+            bytes: 4,
+        },
+    )
+    .unwrap();
+    let other = reserve(
+        &controller,
+        RecordEstimate {
+            records: 1,
+            bytes: 8,
+        },
+    )
+    .unwrap();
+    let sequence = input.sequence();
+    assert!(input.cover_captured_bytes(9).is_err());
+    assert_eq!(controller.reserved().bytes, 12);
+    input.cover_captured_bytes(8).unwrap();
+    assert_eq!(controller.reserved().bytes, 16);
+    assert_eq!(input.sequence(), sequence);
+    drop(other);
+    let prepared = prepare(&controller, input, vec![0u8; 8]).unwrap();
+    assert_eq!(prepared.retained_bytes(), 8);
+    drop(prepared);
+    assert_eq!(controller.reserved(), RecordEstimate::default());
+}
+
+#[test]
 fn underestimated_and_wrong_ledger_permits_release_capacity() {
     let first = capacity(1, 8);
     let second = capacity(1, 8);

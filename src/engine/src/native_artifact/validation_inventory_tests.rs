@@ -43,6 +43,32 @@ fn same(plan: &Plan) -> Result<(), &'static str> {
 }
 
 #[test]
+fn same_plan_validation_rechecks_changed_edges_and_definition_table_limits() {
+    for mut plan in plans(SOURCES[1]) {
+        let facts = plan.facts();
+        assert_eq!(facts.validate_current_visits(), Ok(()));
+        assert_eq!(facts.validate_current_visits(), Ok(()));
+        drop(facts);
+
+        let entry = plan.entry;
+        plan.entry = u32::MAX;
+        let invalid = plan.validate_current_visits().unwrap_err();
+        let facts = plan.facts();
+        assert_eq!(facts.validate_current_visits(), Err(invalid));
+        assert_eq!(facts.validate_current_visits(), Err(invalid));
+        drop(facts);
+
+        plan.entry = entry;
+        let limit = plan.definition_table_byte_limit;
+        plan.definition_table_byte_limit = 0;
+        let denied = plan.validate_current_visits().unwrap_err();
+        assert_eq!(plan.facts().validate_current_visits(), Err(denied));
+        plan.definition_table_byte_limit = limit;
+        assert_eq!(plan.facts().validate_current_visits(), Ok(()));
+    }
+}
+
+#[test]
 fn validation_inventory_reuse_matches_fresh_original_and_decoded_plans() {
     for source in SOURCES {
         for plan in plans(source) {

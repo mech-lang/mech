@@ -32,7 +32,7 @@ fn composite_shape_from_children(template: &NativeProgramLibraryTemplate) -> boo
     ) && !template.output().dimension_parameters().is_empty()
         && matches!(
             template.output().body(),
-            mech_core::SchemaBody::Tuple(_) | mech_core::SchemaBody::Record(_)
+            mech_core::SchemaBody::Tuple(_) | mech_core::SchemaBody::Record(_) | mech_core::SchemaBody::Table {..}
         )
 }
 
@@ -50,6 +50,14 @@ fn buffer_shape_follows_input(template: &NativeProgramLibraryTemplate) -> bool {
         let _ = template;
         false
     }
+}
+
+fn projects_table_column(template: &NativeProgramLibraryTemplate) -> bool {
+    template.primitive() == crate::native_artifact::NativeCollectionPrimitive::RecordFieldAccess
+        && matches!(
+            template.inputs().first().map(|input| input.body()),
+            Some(mech_core::SchemaBody::Table { .. })
+        )
 }
 
 fn record_selector(
@@ -695,7 +703,7 @@ pub fn prepare_native_program_library_call_with_descriptors(
         .and_then(|n| n.checked_add(parameters.checked_mul(16)?))
         .and_then(|n| n.checked_add(256))
         .ok_or_else(|| super::invalid(node))?;
-    let output_follows_input = composite_shape_from_children(&template)
+    let output_follows_input = projects_table_column(&template) || composite_shape_from_children(&template)
         || buffer_shape_follows_input(&template)
         || matches!(
             template.contract(),
@@ -1027,7 +1035,15 @@ impl NativePreparedLibraryCall {
             mech_core::OutputConstruction::ReadModifyWrite { base_input, .. } => Some(*base_input),
             _ => None,
         };
-        let output_parameters = if buffer_shape_follows_input(&self.template) {
+        let output_parameters = if projects_table_column(&self.template) {
+            let Some(value) = inputs.first().and_then(Option::as_ref) else { return Err(InvokeError::InvalidInput); };
+            let mech_core::SchemaBody::Table { rows: mech_core::CardinalitySpec::Exact(rows), .. } =
+                self.template.inputs()[0].body() else { return Err(InvokeError::InvalidInput); };
+            let count = value.shape().resolve_dimension(rows).map_err(|_| InvokeError::InvalidInput)?;
+            current_shape = mech_core::shape_for_resolved_extents(self.template.output(), &[count, 1])
+                .map_err(|_| InvokeError::InvalidInput)?;
+            current_shape.parameter_values()
+        } else if buffer_shape_follows_input(&self.template) {
             let source = inputs
                 .first()
                 .and_then(Option::as_ref)

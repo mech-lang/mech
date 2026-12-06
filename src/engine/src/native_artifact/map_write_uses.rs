@@ -17,6 +17,7 @@ enum Step {
     Tuple(u32),
     Record(u32),
     Variant(u32),
+    OptionPayload,
 }
 #[derive(Clone, Debug)]
 pub struct NativeMapWriteUses {
@@ -80,6 +81,11 @@ fn paths(
                 paths(&field.schema, path, out, depth + 1)?;
                 path.pop();
             }
+        }
+        SchemaBody::Option(inner) => {
+            path.push(Step::OptionPayload);
+            paths(inner, path, out, depth + 1)?;
+            path.pop();
         }
         SchemaBody::Enum { variants, .. } => {
             for (index, variant) in variants.iter().enumerate() {
@@ -160,6 +166,7 @@ fn transfer(plan: &Plan, fields: &Fields, action: &Action) -> Option<Transfer> {
                 .map(|step| match step {
                     NativeStructuralStep::TupleItem { ordinal } => Step::Tuple(*ordinal),
                     NativeStructuralStep::EnumPayload { ordinal } => Step::Variant(*ordinal),
+                    NativeStructuralStep::OptionPayload {} => Step::OptionPayload,
                 })
                 .collect::<Vec<_>>();
             let mut pairs = Vec::new();

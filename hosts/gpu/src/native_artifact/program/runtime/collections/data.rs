@@ -18,6 +18,8 @@ pub(super) enum CollectedValues {
     Bool(Vec<bool>),
     I64(Vec<i64>),
     F64(Vec<F64Bits>),
+    // Complete, preadmitted UTF-8 projection; the ordinary finish publishes it.
+    ProjectedStrings(Box<[Box<str>]>),
     Draft(Vec<mech_core::ValueDataDraft>),
 }
 impl Default for CollectedValues {
@@ -32,7 +34,11 @@ impl CollectedValues {
             Self::U16(v) => v.as_mut_ptr() as u64,
             Self::U32(v) => v.as_mut_ptr() as u64,
             Self::U64(v) => v.as_mut_ptr() as u64,
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::Draft(_) => {
+            Self::Bool(_)
+            | Self::I64(_)
+            | Self::F64(_)
+            | Self::ProjectedStrings(_)
+            | Self::Draft(_) => {
                 return Err(invalid("word kernel requires unsigned storage"));
             }
         })
@@ -61,9 +67,11 @@ impl CollectedValues {
                 Self::U16(v) => finish(v, count),
                 Self::U32(v) => finish(v, count),
                 Self::U64(v) => finish(v, count),
-                Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::Draft(_) => {
-                    Err(invalid("word kernel has no unsigned sink"))
-                }
+                Self::Bool(_)
+                | Self::I64(_)
+                | Self::F64(_)
+                | Self::ProjectedStrings(_)
+                | Self::Draft(_) => Err(invalid("word kernel has no unsigned sink")),
             }
         }
     }
@@ -89,7 +97,7 @@ impl CollectedValues {
             Self::U16(_) => Some(2),
             Self::U32(_) => Some(4),
             Self::U64(_) | Self::I64(_) | Self::F64(_) => Some(8),
-            Self::Draft(_) => None,
+            Self::ProjectedStrings(_) | Self::Draft(_) => None,
         }
     }
     pub(super) fn len(&self) -> usize {
@@ -101,6 +109,7 @@ impl CollectedValues {
             Self::Bool(v) => v.len(),
             Self::I64(v) => v.len(),
             Self::F64(v) => v.len(),
+            Self::ProjectedStrings(v) => v.len(),
             Self::Draft(v) => v.len(),
         }
     }
@@ -113,12 +122,17 @@ impl CollectedValues {
             Self::Bool(v) => v.capacity(),
             Self::I64(v) => v.capacity(),
             Self::F64(v) => v.capacity(),
+            Self::ProjectedStrings(v) => v.len(),
             Self::Draft(v) => v.capacity(),
         }
     }
     pub(super) fn element_bytes(&self) -> u64 {
-        self.packed_width()
-            .unwrap_or(core::mem::size_of::<mech_core::ValueDataDraft>() as u64)
+        match self {
+            Self::ProjectedStrings(_) => core::mem::size_of::<Box<str>>() as u64,
+            _ => self
+                .packed_width()
+                .unwrap_or(core::mem::size_of::<mech_core::ValueDataDraft>() as u64),
+        }
     }
     pub(super) fn backing_bytes(&self, capacity: usize, payload: u64) -> Result<u64, Error> {
         let bytes = super::mul(capacity as u64, self.element_bytes())?;
@@ -135,6 +149,24 @@ impl CollectedValues {
         capacity: usize,
         shape_parameters: usize,
     ) -> Result<u64, Error> {
+        let retained_payload = match self {
+            Self::ProjectedStrings(_) => {
+                return mech_core::snapshot::prospective_string_value_footprint(
+                    shape_parameters,
+                    true,
+                    count,
+                    payload,
+                )
+                .map(|footprint| footprint.retained_bytes)
+                .map_err(|_| invalid("String projection footprint overflow"));
+            }
+            Self::U8(_) | Self::U16(_) | Self::U32(_) | Self::U64(_) => {
+                self.backing_bytes(capacity, payload)?
+            }
+            // Canonical boxed slices retain only initialized elements.
+            Self::Bool(_) | Self::I64(_) | Self::F64(_) => super::mul(count, self.element_bytes())?,
+            Self::Draft(_) => payload,
+        };
         let metadata = if self.packed_width().is_some() {
             super::add(
                 (core::mem::size_of::<Value>() + core::mem::size_of::<ValueData>()) as u64,
@@ -143,19 +175,15 @@ impl CollectedValues {
         } else {
             super::add(super::mul(count, 32)?, 256)?
         };
-        let retained_payload = match self {
-            Self::U8(_) | Self::U16(_) | Self::U32(_) | Self::U64(_) => {
-                self.backing_bytes(capacity, payload)?
-            }
-            // Canonical boxed slices retain only initialized elements.
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) => super::mul(count, self.element_bytes())?,
-            Self::Draft(_) => payload,
-        };
         super::add(retained_payload, metadata)
     }
     pub(super) fn finalization_cloned_bytes(&self, payload: u64) -> u64 {
         match self {
-            Self::U8(_) | Self::U16(_) | Self::U32(_) | Self::U64(_) => 0,
+            Self::U8(_)
+            | Self::U16(_)
+            | Self::U32(_)
+            | Self::U64(_)
+            | Self::ProjectedStrings(_) => 0,
             Self::Bool(_) | Self::I64(_) | Self::F64(_) if self.capacity() == self.len() => 0,
             // Vec::into_boxed_slice may move a bank with spare capacity. Fund
             // that complete copy even if this allocator can shrink in place.
@@ -178,7 +206,11 @@ impl CollectedValues {
             Self::U16(v) => v.as_mut_ptr() as u64,
             Self::U32(v) => v.as_mut_ptr() as u64,
             Self::U64(v) => v.as_mut_ptr() as u64,
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::Draft(_) => {
+            Self::Bool(_)
+            | Self::I64(_)
+            | Self::F64(_)
+            | Self::ProjectedStrings(_)
+            | Self::Draft(_) => {
                 return Err(invalid("native fill requires packed unsigned storage"));
             }
         })
@@ -222,7 +254,9 @@ impl CollectedValues {
                 Self::Bool(v) => v.set_len(count),
                 Self::I64(v) => v.set_len(count),
                 Self::F64(v) => v.set_len(count),
-                Self::Draft(_) => unreachable!("exact scalar kind checked"),
+                Self::ProjectedStrings(_) | Self::Draft(_) => {
+                    unreachable!("exact scalar kind checked")
+                }
             }
         }
         Ok(())
@@ -243,7 +277,11 @@ impl CollectedValues {
             Self::U16(v) => unsafe { v.set_len(count) },
             Self::U32(v) => unsafe { v.set_len(count) },
             Self::U64(v) => unsafe { v.set_len(count) },
-            Self::Bool(_) | Self::I64(_) | Self::F64(_) | Self::Draft(_) => {
+            Self::Bool(_)
+            | Self::I64(_)
+            | Self::F64(_)
+            | Self::ProjectedStrings(_)
+            | Self::Draft(_) => {
                 return Err(invalid("native fill initialized nonunsigned storage"));
             }
         }
@@ -316,6 +354,7 @@ impl CollectedValues {
             Self::Bool(v) => grow(v, capacity),
             Self::I64(v) => grow(v, capacity),
             Self::F64(v) => grow(v, capacity),
+            Self::ProjectedStrings(_) => Err(invalid("completed String projection cannot grow")),
             Self::Draft(v) => grow(v, capacity),
         }
     }
@@ -371,6 +410,10 @@ impl CollectedValues {
             Self::Bool(v) => Value::from_bool_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::I64(v) => Value::from_i64_matrix(schema, shape, v.into_boxed_slice(), schemas),
             Self::F64(v) => Value::from_f64_matrix(schema, shape, v.into_boxed_slice(), schemas),
+            Self::ProjectedStrings(v) => {
+                mech_core::snapshot::StringMatrixSnapshotConstructor::bind(schema, shape, schemas)
+                    .and_then(|constructor| constructor.construct(v))
+            }
             Self::Draft(v) => mech_core::ValueDraft {
                 schema,
                 shape_values: shape.parameter_values().to_vec().into_boxed_slice(),
@@ -400,6 +443,7 @@ pub(in crate::native_artifact::program::runtime::collections) enum Element<'a> {
     Scalar(NativeScalarKind, u64),
     // Index keeps its canonical identity; it is not U64 arithmetic transport.
     Index(u64),
+    OptionalU64(Option<u64>),
     Text(&'a str),
 }
 impl Element<'_> {
@@ -410,6 +454,9 @@ impl Element<'_> {
             Self::Scalar(NativeScalarKind::U32, _) => 4,
             Self::Scalar(_, _) => 8,
             Self::Index(_) => 8,
+            Self::OptionalU64(n) => if n.is_some() {
+                core::mem::size_of::<ValueData>() as u64 + 8
+            } else { 1 },
             Self::Text(text) => text.len() as u64,
         }
     }
@@ -436,6 +483,11 @@ fn scalar(value: &ValueData) -> Result<Element<'_>, Error> {
         ValueData::I64(value) => Element::Scalar(NativeScalarKind::I64, *value as u64),
         ValueData::F64(value) => Element::Scalar(NativeScalarKind::F64, value.bits()),
         ValueData::String(value) => Element::Text(value),
+        ValueData::Option(value) => Element::OptionalU64(match value.as_deref() {
+            None => None,
+            Some(ValueData::U64(n)) => Some(*n),
+            Some(_) => return Err(invalid("unsupported optional generator payload")),
+        }),
         _ => return Err(invalid("unsupported native generator element")),
     })
 }
@@ -506,6 +558,11 @@ pub(in crate::native_artifact::program::runtime::collections) fn element(
             ),
             SequenceView::String(values) => Element::Text(
                 values
+                    .get(index)
+                    .ok_or_else(|| invalid("generator index"))?,
+            ),
+            SequenceView::OptionalU64(values) => Element::OptionalU64(
+                *values
                     .get(index)
                     .ok_or_else(|| invalid("generator index"))?,
             ),

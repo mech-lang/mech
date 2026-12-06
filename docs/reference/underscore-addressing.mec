@@ -22,6 +22,30 @@ An annotated result definition still uses ordinary conformance:
 
     keys<{string}> := counts_keys
 
+The built-in sequence length is available without an import. For a matrix it
+counts elements, and for a String it counts graphemes. The adjacent '_length'
+suffix also accepts a complete expression such as a comprehension.
+
+    items := [1u64 2u64 3u64]
+    total := items_length
+    selected := [i | i <- items, i > 1u64]_length
+
+An explicit call supplies the receiver as the first argument. The remaining
+arguments use the same kinds and names as the qualified operation.
+
+    +> table
+    +> sequence
+    values := [10u64 2u64 10u64]
+    indices := values_sort-indices(:asc)
+    inventory := | count<u64> id<u64> | 5 10 | 5 2 | 7 4 |
+    ranking := inventory_sort-indices([(.count, :desc), (.id, :asc)])
+
+The sequence call returns [2 1 3]. It requires a direction. The table call
+returns [3 2 1], comparing columns in the given order. Both operations return
+one-based indices and preserve the input order of complete ties. The equivalent
+qualified calls are 'sequence/sort-indices(values, :asc)' and
+'table/sort-indices(inventory, [(.count, :desc), (.id, :asc)])'.
+
 Suffix matching uses the exported canonical item, not an imported alias.
 For example, '+> len := sequence/length' makes 'text_length' visible and makes
 'len(text)' a valid explicit call; it does not invent 'text_len'. The metadata
@@ -46,12 +70,12 @@ structured compatibility status, and all original semantic contract variants.
 The query observes new module registrations without a separate editor list.
 It does not execute values or grant a runtime/native capability.
 
-The compiler explicitly requests 'ReceiverMemberRole::UnaryPureProjection',
+Bare receiver reads request 'ReceiverMemberRole::UnaryPureProjection',
 which remains pure, unary and single-output. Its resolved receiver conversions
 and output use ordinary full-call resolution and the same selected-output-rule
 consistency helper as explicit calls.
 
-Future completion callers request 'ReceiverMemberRole::Completion'. This role
+Explicit receiver calls and completion use 'ReceiverMemberRole::Completion' for candidate discovery. Explicit calls bind every argument through ordinary call resolution. This role
 also returns visible functions requiring additional arguments, multi-output
 functions and external interactions when their first source argument can be
 the receiver. 'PrefixCompatible' means only that the supplied receiver prefix

@@ -59,6 +59,7 @@ fn selected_template(
         M::CanonicalSortUnique => (7, 0, 0),
         M::PackedStringMatrixOrCanonicalFinalize => (8, 0, 0),
         M::PackedUnsignedMatrixUpdateOrCanonicalFinalize => (9, 0, 0),
+        M::PackedMatrixFinalize => (10, 0, 0),
     };
     for number in [tag as u64, a as u64, b as u64] {
         word(hash, number);
@@ -940,7 +941,7 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
     utf8_reads: &crate::native_artifact::program::prepare::utf8_reads::Layout,
     numeric_maps: &crate::native_artifact::program::prepare::numeric_maps::Layout,
     string_maps: &[mech_engine::native_artifact::NativeStringMapRegion],
-) -> [u8; 32] {
+) -> [u8; 32]{
     let mut hash = Sha256::new();
     hash.update(b"mech.canonical-managed-program-cfg\0");
     word(&mut hash, NATIVE_PROGRAM_TYPED_IR_VERSION); // Separate control IR version.
@@ -1169,6 +1170,9 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                 word(&mut hash, path.len() as u64);
                 for step in path {
                     match step {
+                        mech_engine::native_artifact::NativeStructuralStep::OptionPayload {} => {
+                            hash.update([2]);
+                        }
                         mech_engine::native_artifact::NativeStructuralStep::EnumPayload {
                             ordinal,
                         } => {
@@ -1184,6 +1188,9 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                     }
                 }
                 match observation {
+                    mech_engine::native_artifact::NativeStructuralObservation::OptionPresent => {
+                        hash.update([4]);
+                    }
                     mech_engine::native_artifact::NativeStructuralObservation::CanonicalValue => {
                         hash.update([3]);
                     }
@@ -1235,6 +1242,7 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                     M::CanonicalSortUnique => (7, 0, 0),
                     M::PackedStringMatrixOrCanonicalFinalize => (8, 0, 0),
                     M::PackedUnsignedMatrixUpdateOrCanonicalFinalize => (9, 0, 0),
+                    M::PackedMatrixFinalize => (10, 0, 0),
                 };
                 for n in [tag, a as u64, b as u64] {
                     word(&mut hash, n);
@@ -1639,6 +1647,13 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
             for &site in sites {
                 word(&mut hash, u64::from(site));
             }
+        }
+    }
+    for line in lines {
+        if let Some(site) = line.optional_u64_parse() {
+            bytes(&mut hash, b"mech.text-line-optional-u64.v1");
+            word(&mut hash, u64::from(line.producer()));
+            word(&mut hash, u64::from(site));
         }
     }
     hash.finalize().into()

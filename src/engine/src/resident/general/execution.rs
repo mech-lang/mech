@@ -1513,7 +1513,11 @@ impl ReactiveInstance {
             record_append_count: 1,
             ..ResidentStructuralProbe::default()
         };
-        if let Err(error) = self.execute_candidate(before_epoch, working_epoch, &mut probe) {
+        let limits =
+            budget::ResidentExecutionLimits::from_plan(self.plan.memory_plan.budget_limits);
+        if let Err(error) =
+            limits.with(|| self.execute_candidate(before_epoch, working_epoch, &mut probe))
+        {
             self.abort_candidate(working_epoch);
             return Err(error);
         }

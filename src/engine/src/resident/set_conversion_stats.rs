@@ -38,7 +38,7 @@ fn packed_width(values: SequenceView<'_>) -> Option<u64> {
             SequenceView::Id(_) | SequenceView::Index(_) => size_of::<u64>(),
             SequenceView::String(_) => size_of::<Box<str>>(),
             SequenceView::Unit(_) => 0,
-            SequenceView::Values(_) => return None,
+            SequenceView::OptionalU64(_) | SequenceView::Values(_) => return None,
         }) as u64,
     )
 }
@@ -105,6 +105,10 @@ impl Stats {
     fn scalar(&mut self, step: &Step, count: u64) -> Result<(), Error> {
         match step {
             Step::Identity => Ok(()),
+            Step::ParseOptionalU64 => {
+                self.option_wrappers = sum(&[self.option_wrappers, count])?;
+                Ok(())
+            }
             Step::Scalar(mech_core::ScalarConversion::Builtin { source, target, .. }) => {
                 if *target == mech_core::BuiltinScalarKind::String && source != target {
                     self.string_casts = sum(&[self.string_casts, count])?;
@@ -146,7 +150,7 @@ impl Stats {
     ) -> Result<(), Error> {
         meter.charge_compute_work(64)?;
         match step {
-            Step::Identity | Step::Scalar(_) => self.scalar(step, 1),
+            Step::Identity | Step::Scalar(_) | Step::ParseOptionalU64 => self.scalar(step, 1),
             Step::OptionPayload(inner) => {
                 let (Body::Option(source), Body::Option(target), ValueData::Option(value)) =
                     (source, target, data)

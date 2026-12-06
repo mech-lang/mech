@@ -1797,3 +1797,82 @@ fn native_rectangular_numeric_maps_current_bounds_are_rederived_and_reject_chang
         }
     }
 }
+#[test]
+fn present_filter_keeps_checked_work_at_the_positive_branch_target() {
+    use crate::native_artifact::program::prepare::collection_reductions::{Operation, derive};
+    use mech_engine::native_artifact::{
+        NativeIterationAction as A, NativeIterationTerminator as T, NativeMatchTerminator as End,
+        NativeStructuralObservation, decode_build_owned_native_plan_body,
+        lower_native_program_artifact,
+    };
+
+    let catalog = mech_stdlib::source_catalog();
+    let [artifact, _] = artifacts("out := [n | n<u64> <- input<[u64?]>]\n(out, 0u64, 1u64)\n");
+    let plan = lower_native_program_artifact(&artifact, &catalog).unwrap();
+    let is_present = |plan: &_| {
+        derive(plan)
+            .iter()
+            .any(|r| matches!(r.operation, Operation::PresentU64))
+    };
+    assert!(is_present(&plan));
+    let yes = plan
+        .blocks()
+        .iter()
+        .find_map(|b| match (b.action(), b.terminator()) {
+            (
+                A::Structural {
+                    observation: NativeStructuralObservation::OptionPresent,
+                    ..
+                },
+                T::Scalar(End::Branch { yes, .. }),
+            ) => Some(yes as usize),
+            _ => None,
+        })
+        .unwrap();
+    let T::Scalar(End::Jump(load)) = plan.blocks()[yes].terminator() else {
+        panic!("expected a branch bridge");
+    };
+    let A::Structural {
+        observation: NativeStructuralObservation::U64,
+        output: payload,
+        ..
+    } = plan.blocks()[load as usize].action()
+    else {
+        panic!("expected a U64 payload load");
+    };
+
+    let constant = |n| {
+        plan.constants()
+            .iter()
+            .find(|c| matches!(c.constant().data(), mech_core::ValueData::U64(v) if *v == n))
+            .unwrap()
+            .value()
+            .get()
+    };
+    let mut wire = serde_json::to_value(&plan).unwrap();
+    let scratch = plan.values().len();
+    for field in ["values", "value_scopes"] {
+        let rows = wire[field].as_array_mut().unwrap();
+        rows.push(rows[payload.get() as usize].clone());
+    }
+    // The unused checked subtraction still fails on every present element.
+    // Its successor is exactly the same U64 payload load as the accepted plan.
+    wire["blocks"][yes]["action"] = serde_json::json!({"Scalar":{"Primitive":{
+        "op":"U64Sub", "operands":[constant(0),constant(1)], "output":scratch
+    }}});
+    // SAFETY: this edited fixture is confined to semantic validation and
+    // selection. It never supplies execution metadata to a native entry.
+    let changed = unsafe {
+        decode_build_owned_native_plan_body(
+            &serde_json::to_vec(&wire).unwrap(),
+            artifact.schemas(),
+            &catalog,
+        )
+    }
+    .unwrap();
+    changed.validate_current_visits().unwrap();
+    assert!(
+        !is_present(&changed),
+        "the checked subtraction must remain observable"
+    );
+}

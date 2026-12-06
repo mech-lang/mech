@@ -7,7 +7,7 @@ use mech_core::{
     FunctionCatalogBuilder, ImplementationMemoryClass, MResult, ResidentKernelFactory,
     ResidentKernelFactoryEntry, ResidentOperationKey,
 };
-#[cfg(feature = "native-artifact")]
+#[cfg(any(feature = "native-artifact", feature = "pure_text"))]
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
@@ -28,6 +28,10 @@ pub enum NativeCollectionPrimitive {
     RangeInclusive,
     RangeIncrementExclusive,
     RangeIncrementInclusive,
+    SelectorRangeInclusive,
+    SelectorRangeExclusive,
+    SelectorRangeIncrementInclusive,
+    SelectorRangeIncrementExclusive,
     StringScalarAccess,
     #[cfg(feature = "native-artifact")]
     MatrixScalarAccess,
@@ -92,6 +96,16 @@ pub enum NativeCollectionPrimitive {
     StringMapKeys,
     #[cfg(feature = "map_ops")]
     StringMapValues,
+    #[cfg(feature = "pure_text")]
+    NumberParseU64,
+    #[cfg(feature = "convert")]
+    OptionalU64Conversion,
+    #[cfg(feature = "sequence_sort")]
+    TableSortIndices,
+    #[cfg(feature = "sequence_sort")]
+    SequenceValueSortIndices,
+    #[cfg(feature = "convert")]
+    ScalarTextConversion,
 }
 
 // The complete catalog and the selected linked catalog install the same
@@ -293,6 +307,12 @@ pub mod linkage_factories {
         super::super::sequence_sort::bind,
         NativeCollectionPrimitive::SortIndices
     );
+    #[cfg(feature = "sequence_sort")]
+    factory!(
+        @features TABLE_SORT_INDICES, &["pure_text", "sequence_sort"],
+        &["table"], "sort-indices", CanonicalFinalize,
+        super::super::sequence_sort::bind_table, NativeCollectionPrimitive::TableSortIndices
+    );
     #[cfg(feature = "pure_text")]
     factory!(
         TEXT_LINES,
@@ -310,6 +330,15 @@ pub mod linkage_factories {
         CanonicalFinalize,
         super::super::text_ops::bind_join,
         NativeCollectionPrimitive::TextJoin
+    );
+    #[cfg(feature = "pure_text")]
+    factory!(
+        NUMBER_PARSE_U64,
+        &["number"],
+        "parse-u64",
+        CanonicalFinalize,
+        super::super::pure_text::bind_parse_u64,
+        NativeCollectionPrimitive::NumberParseU64
     );
     #[cfg(feature = "pure_text")]
     factory!(
@@ -461,12 +490,14 @@ pub(super) fn register_sums(builder: &mut FunctionCatalogBuilder) -> MResult<()>
 
 #[cfg(feature = "sequence_sort")]
 pub(super) fn register_sort(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
-    SEQUENCE_SORT_INDICES.install(builder)
+    SEQUENCE_SORT_INDICES.install(builder)?;
+    TABLE_SORT_INDICES.install(builder)
 }
 
-#[cfg(feature = "native-artifact")]
+#[cfg(any(feature = "native-artifact", feature = "pure_text"))]
 struct FactoryWitness {
     primitive: NativeCollectionPrimitive,
+    #[cfg(feature = "native-artifact")]
     linkage: &'static super::native_factory_linkage::NativeLinkedFactory,
 }
 
@@ -488,6 +519,20 @@ pub(in crate::resident) fn make_entry(
     // lowering evidence. Public semantic/cost replacements invalidate both.
     #[cfg(not(feature = "native-artifact"))]
     let _ = (primitive, linkage);
+    #[cfg(all(feature = "pure_text", not(feature = "native-artifact")))]
+    let entry = if matches!(
+        primitive,
+        NativeCollectionPrimitive::StringEqual
+            | NativeCollectionPrimitive::StringNotEqual
+            | NativeCollectionPrimitive::RangeInclusive
+            | NativeCollectionPrimitive::StringScalarAccess
+            | NativeCollectionPrimitive::SequenceLength
+            | NativeCollectionPrimitive::MatrixSubtract
+    ) {
+        entry.with_lowering_witness(Arc::new(FactoryWitness { primitive }))
+    } else {
+        entry
+    };
     #[cfg(feature = "native-artifact")]
     let entry = entry.with_lowering_witness(Arc::new(FactoryWitness { primitive, linkage }));
     entry
@@ -502,7 +547,8 @@ pub(super) fn register_text(builder: &mut FunctionCatalogBuilder) -> MResult<()>
 }
 
 #[cfg(feature = "pure_text")]
-pub(super) fn register_format_and_length(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
+pub(crate) fn register_pure_text(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
+    NUMBER_PARSE_U64.install(builder)?;
     NUMBER_FORMAT.install(builder)?;
     SEQUENCE_LENGTH.install(builder)
 }
@@ -548,7 +594,7 @@ pub(super) fn register_maps(builder: &mut FunctionCatalogBuilder) -> MResult<()>
     MAP_VALUES.install(builder)
 }
 
-#[cfg(feature = "native-artifact")]
+#[cfg(any(feature = "native-artifact", feature = "pure_text"))]
 pub(crate) fn primitive(entry: &ResidentKernelFactoryEntry) -> Option<NativeCollectionPrimitive> {
     entry
         .lowering_witness::<FactoryWitness>()

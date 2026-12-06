@@ -1,6 +1,6 @@
 use crate::document::{
-    AstNode, AtomLiteralSyntax, EmptyLiteralSyntax, NumberSyntax, StringLiteralSyntax, SyntaxKind,
-    SyntaxNode, SyntaxToken,
+    AstNode, AtomLiteralSyntax, DotSubscriptSyntax, EmptyLiteralSyntax, NumberSyntax,
+    StringLiteralSyntax, SyntaxKind, SyntaxNode, SyntaxToken,
 };
 
 use super::{KindAnnotationSyntax, child, direct_token};
@@ -11,6 +11,7 @@ recursive_ast_node!(LiteralSyntax, Literal);
 pub enum LiteralValueSyntax {
     Empty(EmptyLiteralSyntax),
     Atom(AtomLiteralSyntax),
+    Key(DotSubscriptSyntax),
     String(StringLiteralSyntax),
     Number(NumberSyntax),
     KindAnnotation(KindAnnotationSyntax),
@@ -21,6 +22,7 @@ impl AstNode for LiteralValueSyntax {
         matches!(
             kind,
             SyntaxKind::EmptyLiteral
+                | SyntaxKind::DotSubscript
                 | SyntaxKind::AtomLiteral
                 | SyntaxKind::StringLiteral
                 | SyntaxKind::Number
@@ -31,6 +33,7 @@ impl AstNode for LiteralValueSyntax {
     fn cast(syntax: SyntaxNode) -> Option<Self> {
         match syntax.kind() {
             SyntaxKind::EmptyLiteral => EmptyLiteralSyntax::cast(syntax).map(Self::Empty),
+            SyntaxKind::DotSubscript => DotSubscriptSyntax::cast(syntax).map(Self::Key),
             SyntaxKind::AtomLiteral => AtomLiteralSyntax::cast(syntax).map(Self::Atom),
             SyntaxKind::StringLiteral => StringLiteralSyntax::cast(syntax).map(Self::String),
             SyntaxKind::Number => NumberSyntax::cast(syntax).map(Self::Number),
@@ -44,6 +47,7 @@ impl AstNode for LiteralValueSyntax {
     fn syntax(&self) -> &SyntaxNode {
         match self {
             Self::Empty(value) => value.syntax(),
+            Self::Key(value) => value.syntax(),
             Self::Atom(value) => value.syntax(),
             Self::String(value) => value.syntax(),
             Self::Number(value) => value.syntax(),

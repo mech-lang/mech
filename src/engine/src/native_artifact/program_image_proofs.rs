@@ -25,13 +25,14 @@ impl<'de, T: ImageRead> Deserialize<'de> for Image<T> {
 // entry point on a proof is explicitly unsafe, with the same provenance and
 // confinement contract as the enclosing plan/descriptor image reader.
 macro_rules! image_struct {
-    ($name:ident { $($field:ident: $ty:ty),* $(,)? }) => {
+    ($name:ident { $($(#[$attr:meta])* $field:ident: $ty:ty),* $(,)? }) => {
         impl $crate::native_artifact::program_image_proofs::ImageRead for $name {
             fn read<'de, D: serde::Deserializer<'de>>(image: D) -> Result<Self, D::Error> {
                 #[derive(serde::Deserialize)]
                 #[serde(deny_unknown_fields, rename = "mech.native.image.Wire")]
                 struct Wire {
-                    $(#[serde(deserialize_with = "crate::native_artifact::program_image_proofs::field")]
+                    $($(#[$attr])*
+                    #[serde(deserialize_with = "crate::native_artifact::program_image_proofs::field")]
                     $field: $ty,)*
                 }
                 let wire = <Wire as serde::Deserialize>::deserialize(image)?;

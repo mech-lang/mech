@@ -68,10 +68,11 @@ fn compile(
     .unwrap();
     let m = prepared.metadata();
     let inventory = numeric_generators::Layout::derive(
-        &m.plan,
+        &m.plan.facts(),
         &m.buffer_frames,
         &m.scalar_aggregates,
         &m.closed_tails,
+        &m.numeric_binary,
     )
     .unwrap();
     let region = inventory.regions[region].clone();

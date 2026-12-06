@@ -998,7 +998,7 @@ fn render_runtime_config(config: &RuntimeConfig) -> String {
         .validate()
         .expect("native runtime config must be valid");
     format!(
-        "RuntimeConfig {{\n        name: {}.to_string(),\n        resident_durability: ResidentDurabilityPolicy::{},\n        limits: RuntimeLimits {{\n            max_steps_per_turn: {},\n            max_turn_duration_ms: {},\n            max_memory_bytes: {},\n            max_tasks: {},\n            max_actors: {},\n            max_actor_mailbox_len: {},\n            max_source_bytes: {},\n            max_in_memory_events: {},\n        }},\n        diagnostics: DiagnosticsConfig {{\n            trace_enabled: {},\n            profile_enabled: {},\n            debug_enabled: {},\n            log_level: LogLevel::{},\n        }},\n    }}",
+        "RuntimeConfig {{\n        name: {}.to_string(),\n        resident_durability: ResidentDurabilityPolicy::{},\n        limits: RuntimeLimits {{\n            max_steps_per_turn: {},\n            max_output_elements: {},\n            max_retained_nodes: {},\n            max_output_bytes: {},\n            max_cloned_bytes: {},\n            max_temporary_bytes: {},\n            max_compute_work: {},\n            max_comparison_work: {},\n            max_turn_duration_ms: {},\n            max_memory_bytes: {},\n            max_tasks: {},\n            max_actors: {},\n            max_actor_mailbox_len: {},\n            max_source_bytes: {},\n            max_in_memory_events: {},\n        }},\n        diagnostics: DiagnosticsConfig {{\n            trace_enabled: {},\n            profile_enabled: {},\n            debug_enabled: {},\n            log_level: LogLevel::{},\n        }},\n    }}",
         rust_string_literal(&config.name),
         match config.resident_durability {
             mech_runtime::ResidentDurabilityPolicy::Volatile => "Volatile",
@@ -1008,6 +1008,13 @@ fn render_runtime_config(config: &RuntimeConfig) -> String {
             mech_runtime::ResidentDurabilityPolicy::ReplicatedDurable => "ReplicatedDurable",
         },
         render_option_u64(config.limits.max_steps_per_turn),
+        render_option_u64(config.limits.max_output_elements),
+        render_option_u64(config.limits.max_retained_nodes),
+        render_option_u64(config.limits.max_output_bytes),
+        render_option_u64(config.limits.max_cloned_bytes),
+        render_option_u64(config.limits.max_temporary_bytes),
+        render_option_u64(config.limits.max_compute_work),
+        render_option_u64(config.limits.max_comparison_work),
         render_option_u64(config.limits.max_turn_duration_ms),
         render_option_u64(config.limits.max_memory_bytes),
         render_option_u64(config.limits.max_tasks),

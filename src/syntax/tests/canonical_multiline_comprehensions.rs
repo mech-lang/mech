@@ -195,3 +195,27 @@ fn nested_multiline_matrix_heads_are_retained_without_recursive_replay() {
     assert_eq!(count(&parsed.syntax(), SyntaxKind::Matrix), depth);
     assert_eq!(count(&parsed.syntax(), SyntaxKind::MatrixComprehension), 0);
 }
+
+#[test]
+fn sequence_length_suffix_owns_the_adjacent_delimited_operand_across_input_cuts() {
+    for text in [
+        "count := [i | i <- 1u64..=3u64]_length\n",
+        "count := [\r\n  i\r\n  | i <- 1u64..=3u64\r\n]_length\r\n",
+        "count := ([1u64 2u64]')_length + 1u64\n",
+        "values := [[j | j <- 1u64..=i]_length | i <- 1u64..=3u64]\n",
+        "count := \"é🧑‍🚀\"_length\n",
+    ] {
+        let expected = clean(text);
+        assert_eq!(
+            count(&expected.syntax(), SyntaxKind::LengthProjection),
+            1,
+            "{text:?}"
+        );
+        for cut in (0..=text.len()).filter(|&cut| text.is_char_boundary(cut)) {
+            let mut stream = DocumentStream::new(DocumentId(0x4d554c54), ParseConfig::default());
+            support::append(&mut stream, &text[..cut], 17);
+            support::append(&mut stream, &text[cut..], 17);
+            support::equivalent_to(&expected, text, &support::finish(&mut stream, 17));
+        }
+    }
+}

@@ -828,3 +828,38 @@ fn query_and_ordinary_call_reject_merged_overloads_with_conflicting_output_rules
         "source-semantics/unavailable-underscore-address"
     );
 }
+
+#[test]
+fn sequence_length_suffix_uses_the_canonical_call_without_an_import() {
+    let catalog = mech_stdlib::source_catalog();
+    for (source, expected) in [
+        ("values := [1u64 2u64 3u64]\nvalues_length\n", 3),
+        ("values := [1u64 2u64 3u64]\nvalues_length()\n", 3),
+        (
+            "values := [1u64 2u64 3u64]\n[i | i <- values, i > 1u64]_length\n",
+            2,
+        ),
+        (
+            "values := [1u64 2u64 3u64]\n[i | i <- values, i > 3u64]_length\n",
+            0,
+        ),
+        ("(\"é🧑‍🚀\")_length\n", 2),
+        ("[1u64 2u64; 3u64 4u64]_length\n", 4),
+    ] {
+        let (artifact, values) = execute(source, catalog.clone());
+        assert!(operations(&artifact).contains(&"sequence/length".to_owned()));
+        assert!(values.iter().all(|value| {
+            matches!(value.data(), ValueData::U64(actual) if *actual == expected)
+        }));
+    }
+    let (artifact, values) = execute(
+        "values := [1u64 2u64]\nvalues_length := 99u64\nvalues_length\n",
+        catalog,
+    );
+    assert!(!operations(&artifact).contains(&"sequence/length".to_owned()));
+    assert!(
+        values
+            .iter()
+            .all(|value| matches!(value.data(), ValueData::U64(99)))
+    );
+}

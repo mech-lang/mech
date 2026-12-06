@@ -623,7 +623,7 @@ fn conversion_string_payload_bound(step: &ConversionStep) -> Option<u64> {
         | ConversionStep::OptionPresent(inner) => {
             return conversion_string_payload_bound(&inner.step);
         }
-        ConversionStep::Identity | ConversionStep::Scalar(_) => return None,
+        ConversionStep::Identity | ConversionStep::Scalar(_) | ConversionStep::ParseOptionalU64 => return None,
     };
     // These bounds cover the complete `Display` spelling emitted by the
     // selected conversion plan, including fixed decimal spellings of the

@@ -32,6 +32,10 @@ You can slice it in various ways. For a matrix x with `N` rows and `M` columns, 
 | `x[[1,3],[1,3]]`    | Slice specific rows and columns    | `[2 x 2]`        |
 | `x[[1 1 2 2],:]`    | Slice the rows multiple times      | `[4 x M]`        |
 
+A positive position counts from the beginning of its axis. A negative position counts from the end, with `-1` selecting the last element. Zero and positions beyond either end are errors.
+
+For `v := [10 20 30 40]`, `v[-1]` returns `40`, `v[-4]` returns `10`, and `v[-1..=-3]` visits `40`, `30`, then `20`. The `..=` includes both endpoints. In a matrix, `x[-1,:]` selects the last row and `x[:,-1]` selects the last column.
+
 For more, see the [`matrix`](/reference/matrix.mec#Slicing) documentation.
 
 3. Logical Indexing

@@ -900,12 +900,15 @@ impl Builder<'_> {
         // scrutinee type. Such a partial declaration cannot read a previous
         // result, so it uses ordinary total CFG lowering. Genuinely partial
         // (sticky) Match still requires persistent-state support and rejects.
+        let scrutinee = *arguments
+            .get(declaration.scrutinee as usize)
+            .ok_or(Error::InvalidBinding { node: Some(owner) })?;
         let exhaustive = declaration.arms.iter().any(|arm| {
             arm.guard.is_none()
                 && match &arm.pattern {
                     MatchPattern::Wildcard | MatchPattern::Bind => true,
                     MatchPattern::Structural(pattern) => {
-                        super::native_tail_lowering::irrefutable_pattern(pattern)
+                        crate::artifact::structurally_irrefutable_for_schema(self.artifact.schemas(), pattern, self.ty(scrutinee).definition())
                     }
                     _ => false,
                 }
@@ -916,9 +919,6 @@ impl Builder<'_> {
         if declaration.partial && !exhaustive && !tail.is_some_and(|target| target.ancestor == 0) {
             return Err(unsupported(owner, "partial or sticky Match"));
         }
-        let scrutinee = *arguments
-            .get(declaration.scrutinee as usize)
-            .ok_or(Error::InvalidBinding { node: Some(owner) })?;
         for capture in &declaration.captures {
             let value = arguments
                 .get(capture.input as usize)
@@ -943,10 +943,9 @@ impl Builder<'_> {
                         .ok_or(Error::InvalidBinding { node: Some(owner) })?,
                 ),
                 MatchPattern::Structural(crate::CollectionPattern::Wildcard) => None,
-                MatchPattern::Structural(crate::CollectionPattern::Bind { local, schema }) => {
-                    if *schema != self.ty(scrutinee).schema() {
-                        return Err(Error::InvalidBinding { node: Some(owner) });
-                    }
+                MatchPattern::Structural(crate::CollectionPattern::Bind { local, schema })
+                    if *schema == self.ty(scrutinee).schema() =>
+                {
                     bindings.insert(*local, scrutinee);
                     None
                 }

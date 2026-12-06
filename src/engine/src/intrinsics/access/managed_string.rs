@@ -409,14 +409,8 @@ fn check_bitmap_length(length: usize, upper: usize) -> MResult<()> {
     Ok(())
 }
 
-fn positional(one_based: Result<u64, CanonicalSelectorError>, upper: usize) -> MResult<usize> {
-    let one_based = one_based
-        .map_err(|error| invalid(format!("invalid positional access selector: {error:?}")))?;
-    usize::try_from(one_based)
-        .ok()
-        .and_then(|index| index.checked_sub(1))
-        .filter(|index| *index < upper)
-        .ok_or_else(|| invalid(format!("access index {one_based} is outside 1..={upper}")))
+fn positional(result: Result<usize, CanonicalSelectorError>, upper: usize) -> MResult<usize> {
+    result.map_err(|error| invalid(format!("invalid positional access selector for extent {upper}: {error:?}")))
 }
 
 fn visit_dense<T: ManagedElement + Copy>(
@@ -436,7 +430,7 @@ fn visit_dense<T: ManagedElement + Copy>(
                 .get(ordinal / values.columns(), ordinal % values.columns())
                 .ok_or_else(|| invalid("numeric selector has invalid geometry"))?;
             visit(positional(
-                canonical_positional_ordinal(&convert(value)),
+                canonical_positional_index(&convert(value), upper),
                 upper,
             )?)?;
         }
@@ -469,7 +463,7 @@ fn visit_snapshot(
             } else {
                 for ordinal in 0..values.len() {
                     visit(positional(
-                        canonical_positional_ordinal_at(values, ordinal),
+                        mech_core::selector::canonical_positional_index_at(values, ordinal, upper),
                         upper,
                     )?)?;
                 }
@@ -477,7 +471,7 @@ fn visit_snapshot(
         }
         data if matches!(bounds.selection, Selection::Numeric(_)) => {
             check_count(1, bounds.selector_count)?;
-            visit(positional(canonical_positional_ordinal(data), upper)?)?;
+            visit(positional(canonical_positional_index(data, upper), upper)?)?;
         }
         _ => return Err(invalid("String selector has invalid canonical data")),
     }

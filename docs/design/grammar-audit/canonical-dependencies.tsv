@@ -109,7 +109,7 @@ divide	comment-sigil|slash|ws0e	mul-div-operator
 docs-rpl	none	parse-repl-command
 dollar	none	identifier-symbol|symbol
 dot-product	ws0e	matrix-operator
-dot-subscript	identifier|period	subscript
+dot-subscript	identifier|period	literal|subscript
 dot-subscript-int	integer-literal|period	subscript
 element-of	ws0e	set-operator
 emoji	emoji-grapheme|forbidden-emoji	complex-number|identifier|identifier-path-segment-emoji|raw-text|text|unordered-list-item
@@ -288,7 +288,7 @@ left-semi-join	ws0e	table-operator
 less-than	generator-arrow|left-angle1|ws0e	comparison-operator
 less-than-equal	ws0e	comparison-operator
 list-separator	comma|whitespace0	activation-arm|argument-list|brace-subscript|bracket-subscript|context-declaration|fsm-args|fsm-implementation|fsm-specification|fsm-state-definition-variables|function-define|function-out-args|import-group-separator|kind-matrix|kind-record|kind-table|kind-tuple|match-arm|matrix-comprehension|pattern-array|pattern-atom-struct|pattern-tuple|pattern-tuple-struct|set|set-comprehension|tuple|tuple-destructure
-literal	atom|boolean|empty|kind-annotation|number|string	factor|kind-matrix|kind-set|kind-table
+literal	atom|boolean|dot-subscript|empty|kind-annotation|number|string	factor|kind-matrix|kind-set|kind-table
 load-rpl	none	parse-repl-command
 logic-operator	and|or|xor	l1
 ls-rpl	none	parse-repl-command

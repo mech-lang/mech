@@ -35,6 +35,59 @@ fn selected(definition: &str, expression: &str) -> CanonicalSourceProgram {
 }
 
 #[test]
+fn relative_subscript_ranges_keep_directed_selection_geometry() {
+    for (source, operation, rows, columns) in [
+        ("a[-1..=-3]", "access/selector-range-inclusive", 3, 1),
+        ("a[-3..=-1]", "access/selector-range-inclusive", 3, 1),
+        ("a[-1..-3]", "access/selector-range-exclusive", 2, 1),
+        ("a[1..=-1]", "access/selector-range-inclusive", 6, 1),
+        ("a[-1..=1]", "access/selector-range-inclusive", 6, 1),
+        ("a[-1..=2u64]", "access/selector-range-inclusive", 5, 1),
+        ("a[2u64..=-1]", "access/selector-range-inclusive", 5, 1),
+        ("a[:,-1..=-2]", "access/selector-range-inclusive", 2, 2),
+        ("a[-2..=-1,:]", "access/selector-range-inclusive", 2, 3),
+        ("a[1..=3]", "range/inclusive", 3, 1),
+    ] {
+        let lowered = selected("a := [11 12 13; 21 22 23]", source);
+        assert!(
+            lowered.program.nodes.iter().any(|node| node
+                .operation()
+                .is_some_and(|op| op.canonical_name() == operation)),
+            "{source}"
+        );
+        let body = lowered
+            .schemas
+            .get(lowered.program.outputs[0].schema)
+            .unwrap()
+            .body();
+        let SchemaBody::Matrix { dimensions, .. } = body else {
+            panic!("{source}: {body:?}")
+        };
+        assert_eq!(
+            dimensions.as_ref(),
+            &[
+                DimensionExpr::Constant(rows),
+                DimensionExpr::Constant(columns)
+            ],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn proven_relative_ranges_accept_a_runtime_unsigned_endpoint() {
+    let compile = |first: &str| {
+        let source = format!("a := [1 2 3]\nend := input<u64>\na[{first}..=end]\n");
+        CanonicalSourceFrontend.compile_document(&parse::<DocumentSyntax>(&source))
+    };
+    assert!(compile("-1").is_ok());
+    assert_eq!(
+        compile("1.0").err().unwrap().code,
+        "source-semantics/numeric-promotion-failed"
+    );
+}
+
+#[test]
 fn selection_semantics_preserve_element_geometry_and_chaining() {
     for (source, operation, dimensions) in [
         ("a[2]", "access/scalar", vec![]),

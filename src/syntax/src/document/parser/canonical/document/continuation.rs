@@ -7,7 +7,7 @@ use crate::document::parser::delimiter_scan::{DelimiterProgress, DelimiterScan};
 use crate::document::parser::event::Event;
 use crate::document::parser::grapheme_scan::ScanSource;
 use crate::document::parser::literal_scan::{LiteralProgress, LiteralScan};
-use crate::document::parser::marker::Marker;
+use crate::document::parser::marker::{CompletedMarker, Marker};
 use crate::document::{TextRange, TextSize, TokenFlags};
 use alloc::{boxed::Box, string::String, vec::Vec};
 
@@ -82,9 +82,6 @@ enum Frame<'g> {
     RootComplete(Marker, usize),
     Header(Sequence<'g>, TextSize, TextSize, String),
 
-    Missing(recovery::MissingContinuation<'static>),
-    Abandon(recovery::AbandonContinuation<'static>),
-    Nesting(recovery::NestingContinuation),
     NestingResult(&'g DocumentRule, Option<Marker>, usize),
     NestingComplete(&'g DocumentRule, Option<Marker>, usize),
     RuleComplete(RuleExit<'g>),
@@ -92,24 +89,8 @@ enum Frame<'g> {
 
     MikaStart(&'g [(&'g str, &'g str, &'g str)], usize),
     MikaPart(Mika<'g>),
-    MikaScan(Mika<'g>, Marker, usize, LiteralScan<'g>),
     MikaToken(Mika<'g>, Marker, usize, Option<TextSize>),
     CallRule(RuleId),
-    Base(base::continuation::Continuation),
-    String(strings::Continuation),
-    Comment(statements::Continuation),
-    Prose(prose::Continuation),
-    Operator(operators::Continuation),
-    Path(paths::Continuation),
-    Kind(kinds::Continuation),
-    Mechdown(mechdown::Continuation),
-    Number(literals::Continuation),
-    Primitive(primitives::Continuation),
-    Structure(structure_shell::Continuation),
-    Declaration(declarations::Continuation),
-    SourceImport(source_imports::Continuation),
-    ModuleImport(imports::Continuation),
-    Precedence(recursive_core::Continuation),
     RuleExit(RuleExit<'g>),
     NamedRuleResult(RuleId, TextSize),
     LeadingComment,
@@ -121,7 +102,6 @@ enum Frame<'g> {
     FsmCommentExpression(&'g GrammarExpression, ParserCheckpoint, GrammarState, bool),
     Builtin(&'g str),
     Expression(&'g GrammarExpression),
-    Literal(LiteralScan<'g>),
     LiteralResult(Option<TextSize>),
     FenceBody,
     FenceScan(Box<Fence<'g>>),
@@ -144,6 +124,31 @@ enum Frame<'g> {
     SeparatedItem(Separated<'g>, bool),
 }
 
+// At most one delegated continuation is active at a time. Poll it in place,
+// leaving the combinator stack sized for its own phases.
+enum Child<'g> {
+    Missing(recovery::MissingContinuation<'static>),
+    Abandon(recovery::AbandonContinuation<'static>),
+    Nesting(recovery::NestingContinuation),
+    MikaScan(Mika<'g>, Marker, usize, LiteralScan<'g>),
+    Base(base::continuation::Continuation),
+    String(strings::Continuation),
+    Comment(statements::Continuation),
+    Prose(prose::Continuation),
+    Operator(operators::Continuation),
+    Path(paths::Continuation),
+    Kind(kinds::Continuation),
+    Mechdown(mechdown::Continuation),
+    Number(literals::Continuation),
+    Primitive(primitives::Continuation),
+    Structure(structure_shell::Continuation),
+    Declaration(declarations::Continuation),
+    SourceImport(source_imports::Continuation),
+    ModuleImport(imports::Continuation),
+    Precedence(recursive_core::Continuation),
+    Literal(LiteralScan<'g>),
+}
+
 pub(crate) enum Progress {
     Complete(Attempt),
     NeedsProcessing,
@@ -153,6 +158,7 @@ pub(crate) enum Progress {
 
 pub(crate) struct Continuation<'g> {
     frames: Vec<Frame<'g>>,
+    child: Option<Child<'g>>,
     result: Attempt,
     pub(super) state: GrammarState,
     pub steps: u64,
@@ -165,6 +171,7 @@ impl<'g> Continuation<'g> {
     pub(super) fn new(expression: &'g GrammarExpression, state: GrammarState) -> Self {
         Self {
             frames: alloc::vec![Frame::Expression(expression)],
+            child: None,
             result: Attempt::NoMatch,
             state,
             steps: 0,
@@ -180,12 +187,7 @@ impl<'g> Continuation<'g> {
     }
 
     pub fn document_root() -> Self {
-        let mut continuation = Self::for_rule(
-            DOCUMENT_RULES
-                .iter()
-                .find(|spec| spec.rule == rules::PARSE)
-                .expect("document root"),
-        );
+        let mut continuation = Self::for_rule(document_rule(rules::PARSE).expect("document root"));
         continuation.frames.insert(0, Frame::RootResult);
         continuation
     }
@@ -201,7 +203,7 @@ impl<'g> Continuation<'g> {
             parser.state.rules.push_canonical(specification.rule);
             let marker = specification.root.then(|| parser.start());
             self.push(Frame::NestingResult(specification, marker, depth));
-            self.push(Frame::Nesting(recovery::NestingContinuation::new()));
+            self.delegate(Child::Nesting(recovery::NestingContinuation::new()));
             return;
         }
         parser.state.rules.push_canonical(specification.rule);
@@ -255,6 +257,16 @@ impl<'g> Continuation<'g> {
         self.frames.push(frame);
         self.peak_frames = self.peak_frames.max(self.frames.len());
     }
+    fn delegate(&mut self, child: Child<'g>) {
+        debug_assert!(self.child.is_none());
+        self.child = Some(child);
+        self.peak_frames = self.peak_frames.max(self.frames.len() + 1);
+    }
+
+    fn has_phase(&self) -> bool {
+        self.child.is_some() || !self.frames.is_empty()
+    }
+
     fn sequence(&mut self, parser: &mut Parser<'_>, frame: Sequence<'g>) {
         let header = frame.index == 6
             && frame.items.len() == 9
@@ -334,6 +346,188 @@ impl<'g> Continuation<'g> {
     /// The allowance counts grammar-frame transitions. Ordinary rule/recovery
     /// calls still use their existing hard parser limits; converting their own
     /// suspendable phases is required before this becomes the stream API.
+    fn advance_child(
+        &mut self,
+        parser: &mut Parser<'_>,
+        final_input: bool,
+        allowance: &mut u64,
+    ) -> Option<Progress> {
+        use base::continuation as lexical;
+        use recovery::NestingProgress;
+
+        enum Step<'g> {
+            Complete(Attempt),
+            Resume(Frame<'g>),
+            Pause(Progress),
+        }
+
+        macro_rules! poll {
+            ($progress:expr, $module:ident::$kind:ident, $complete:expr) => {
+                match $progress {
+                    $module::$kind::Complete(value) => Step::Complete(($complete)(value)),
+                    $module::$kind::NeedsProcessing => Step::Pause(Progress::NeedsProcessing),
+                    $module::$kind::NeedInput => Step::Pause(Progress::NeedInput),
+                    $module::$kind::Limited => Step::Pause(Progress::Limited),
+                }
+            };
+        }
+
+        let before = *allowance;
+        let step = match self.child.as_mut().expect("active delegated phase") {
+            Child::Missing(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                recovery::MissingProgress,
+                |_| Attempt::Committed
+            ),
+            Child::Abandon(child) => {
+                let progress =
+                    child.advance(parser, final_input, allowance, |_, _, _, allowance| {
+                        if *allowance == 0 {
+                            return recovery::BoundaryProgress::NeedsProcessing;
+                        }
+                        *allowance -= 1;
+                        recovery::BoundaryProgress::Complete(false)
+                    });
+                poll!(progress, recovery::AbandonProgress, |marker: Option<
+                    CompletedMarker,
+                >| {
+                    debug_assert!(marker.is_none_or(|node| node.kind == SyntaxKind::Error));
+                    Attempt::Committed
+                })
+            }
+            Child::Nesting(child) => match child.advance(parser, final_input, allowance) {
+                NestingProgress::Complete => Step::Complete(Attempt::Committed),
+                NestingProgress::NeedsProcessing => Step::Pause(Progress::NeedsProcessing),
+                NestingProgress::NeedInput => Step::Pause(Progress::NeedInput),
+                NestingProgress::Limited => Step::Pause(Progress::Limited),
+            },
+            Child::MikaScan(mika, marker, depth, scan) => {
+                match scan.advance(
+                    parser.source(),
+                    parser.cursor().end(),
+                    parser.cursor().context_end(),
+                    final_input,
+                    allowance,
+                ) {
+                    LiteralProgress::Complete(end) => {
+                        Step::Resume(Frame::MikaToken(*mika, *marker, *depth, end))
+                    }
+                    LiteralProgress::NeedInput => Step::Pause(Progress::NeedInput),
+                    LiteralProgress::NeedsProcessing => Step::Pause(Progress::NeedsProcessing),
+                    LiteralProgress::InvalidSource => {
+                        Step::Resume(Frame::MikaToken(*mika, *marker, *depth, None))
+                    }
+                }
+            }
+            Child::Literal(scan) => {
+                match scan.advance(
+                    parser.source(),
+                    parser.cursor().end(),
+                    parser.cursor().context_end(),
+                    final_input,
+                    allowance,
+                ) {
+                    LiteralProgress::Complete(end) => Step::Resume(Frame::LiteralResult(end)),
+                    LiteralProgress::NeedsProcessing => Step::Pause(Progress::NeedsProcessing),
+                    LiteralProgress::NeedInput => Step::Pause(Progress::NeedInput),
+                    LiteralProgress::InvalidSource => Step::Resume(Frame::LiteralResult(None)),
+                }
+            }
+            Child::Base(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                lexical::Progress,
+                |matched| if matched {
+                    Attempt::Matched
+                } else {
+                    Attempt::NoMatch
+                }
+            ),
+            Child::String(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                strings::Progress,
+                core::convert::identity
+            ),
+            Child::Comment(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                statements::Progress,
+                core::convert::identity
+            ),
+            Child::Prose(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                prose::Progress,
+                core::convert::identity
+            ),
+            Child::Path(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                paths::Progress,
+                core::convert::identity
+            ),
+            Child::Mechdown(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                mechdown::Progress,
+                core::convert::identity
+            ),
+            Child::Number(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                literals::Progress,
+                core::convert::identity
+            ),
+            Child::Primitive(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                primitives::Progress,
+                core::convert::identity
+            ),
+            Child::Structure(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                structure_shell::Progress,
+                core::convert::identity
+            ),
+            Child::Precedence(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                recursive_core::Progress,
+                core::convert::identity
+            ),
+            Child::ModuleImport(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                imports::Progress,
+                core::convert::identity
+            ),
+            Child::SourceImport(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                source_imports::Progress,
+                core::convert::identity
+            ),
+            Child::Declaration(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                declarations::Progress,
+                core::convert::identity
+            ),
+            Child::Kind(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                kinds::Progress,
+                core::convert::identity
+            ),
+            Child::Operator(child) => poll!(
+                child.advance(parser, final_input, allowance),
+                operators::Progress,
+                core::convert::identity
+            ),
+        };
+        self.child_work += before - *allowance;
+        match step {
+            Step::Complete(result) => {
+                self.child = None;
+                self.result = result;
+            }
+            Step::Resume(frame) => {
+                self.child = None;
+                self.push(frame);
+            }
+            Step::Pause(progress) => return Some(progress),
+        }
+        None
+    }
+
     pub fn advance(
         &mut self,
         parser: &mut Parser<'_>,
@@ -341,7 +535,7 @@ impl<'g> Continuation<'g> {
         allowance: &mut u64,
     ) -> Progress {
         self.definition_poll = self.definition_poll.saturating_add(1);
-        while !self.frames.is_empty()
+        while self.has_phase()
             || parser.state.resource_found.is_some()
             || parser.state.tree_cache.pending()
         {
@@ -352,7 +546,7 @@ impl<'g> Continuation<'g> {
                 if !complete {
                     return Progress::NeedsProcessing;
                 }
-                if self.frames.is_empty() {
+                if !self.has_phase() {
                     break;
                 }
             }
@@ -366,7 +560,7 @@ impl<'g> Continuation<'g> {
                 if !complete {
                     return Progress::NeedsProcessing;
                 }
-                if self.frames.is_empty() {
+                if !self.has_phase() {
                     break;
                 }
             }
@@ -374,32 +568,15 @@ impl<'g> Continuation<'g> {
             if *allowance == 0 {
                 return Progress::NeedsProcessing;
             }
+            if self.child.is_some() {
+                if let Some(progress) = self.advance_child(parser, final_input, allowance) {
+                    return progress;
+                }
+                continue;
+            }
             if !matches!(
                 self.frames.last(),
-                Some(
-                    Frame::Missing(_)
-                        | Frame::Abandon(_)
-                        | Frame::Nesting(_)
-                        | Frame::MikaScan(..)
-                        | Frame::Literal(_)
-                        | Frame::Base(_)
-                        | Frame::String(_)
-                        | Frame::Comment(_)
-                        | Frame::Prose(_)
-                        | Frame::Operator(_)
-                        | Frame::Path(_)
-                        | Frame::Kind(_)
-                        | Frame::Mechdown(_)
-                        | Frame::Number(_)
-                        | Frame::Primitive(_)
-                        | Frame::Structure(_)
-                        | Frame::Declaration(_)
-                        | Frame::SourceImport(_)
-                        | Frame::ModuleImport(_)
-                        | Frame::Precedence(_)
-                        | Frame::FenceScan(..)
-                        | Frame::FenceChild(_)
-                )
+                Some(Frame::FenceScan(..) | Frame::FenceChild(_))
             ) {
                 *allowance -= 1;
                 self.steps += 1;
@@ -411,7 +588,7 @@ impl<'g> Continuation<'g> {
                         let depth = parser.state.rules.len();
                         parser.state.rules.push_canonical(rules::PARSE);
                         self.push(Frame::RootComplete(marker, depth));
-                        self.push(Frame::Abandon(recovery::AbandonContinuation::new(
+                        self.delegate(Child::Abandon(recovery::AbandonContinuation::new(
                             rules::PARSE,
                             "syntax/invalid-document",
                             "source does not form a canonical document",
@@ -460,81 +637,11 @@ impl<'g> Continuation<'g> {
                         }
                     }
                 }
-                Frame::Missing(mut child) => {
-                    let before = *allowance;
-                    let progress = child.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        recovery::MissingProgress::Complete(_) => self.result = Attempt::Committed,
-                        recovery::MissingProgress::NeedsProcessing => {
-                            self.push(Frame::Missing(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        recovery::MissingProgress::NeedInput => {
-                            self.push(Frame::Missing(child));
-                            return Progress::NeedInput;
-                        }
-                        recovery::MissingProgress::Limited => {
-                            self.push(Frame::Missing(child));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Abandon(mut child) => {
-                    let before = *allowance;
-                    let progress =
-                        child.advance(parser, final_input, allowance, |_, _, _, allowance| {
-                            if *allowance == 0 {
-                                return recovery::BoundaryProgress::NeedsProcessing;
-                            }
-                            *allowance -= 1;
-                            recovery::BoundaryProgress::Complete(false)
-                        });
-                    self.child_work += before - *allowance;
-                    match progress {
-                        recovery::AbandonProgress::Complete(marker) => {
-                            debug_assert!(marker.is_none_or(|node| node.kind == SyntaxKind::Error));
-                            self.result = Attempt::Committed;
-                        }
-                        recovery::AbandonProgress::NeedsProcessing => {
-                            self.push(Frame::Abandon(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        recovery::AbandonProgress::NeedInput => {
-                            self.push(Frame::Abandon(child));
-                            return Progress::NeedInput;
-                        }
-                        recovery::AbandonProgress::Limited => {
-                            self.push(Frame::Abandon(child));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Nesting(mut child) => {
-                    let before = *allowance;
-                    let progress = child.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        recovery::NestingProgress::Complete => self.result = Attempt::Committed,
-                        recovery::NestingProgress::NeedsProcessing => {
-                            self.push(Frame::Nesting(child));
-                            return Progress::NeedsProcessing;
-                        }
-                        recovery::NestingProgress::NeedInput => {
-                            self.push(Frame::Nesting(child));
-                            return Progress::NeedInput;
-                        }
-                        recovery::NestingProgress::Limited => {
-                            self.push(Frame::Nesting(child));
-                            return Progress::Limited;
-                        }
-                    }
-                }
                 Frame::NestingResult(specification, marker, depth) => {
                     let abandon = marker.is_some() && !parser.is_eof() && !parser.is_halted();
                     self.push(Frame::NestingComplete(specification, marker, depth));
                     if abandon {
-                        self.push(Frame::Abandon(recovery::AbandonContinuation::new(
+                        self.delegate(Child::Abandon(recovery::AbandonContinuation::new(
                             specification.rule,
                             "syntax/unexpected-document-source",
                             "source exceeds the canonical document nesting limit",
@@ -579,36 +686,9 @@ impl<'g> Continuation<'g> {
                         parser.offset(),
                         (!parser.state.context_frontier).then_some(parser.cursor().context_end()),
                     ) {
-                        self.push(Frame::MikaScan(mika, node, depth, scan));
+                        self.delegate(Child::MikaScan(mika, node, depth, scan));
                     } else {
                         self.push(Frame::MikaToken(mika, node, depth, None));
-                    }
-                }
-                Frame::MikaScan(mika, node, depth, mut scan) => {
-                    let before = *allowance;
-                    let progress = scan.advance(
-                        parser.source(),
-                        parser.cursor().end(),
-                        parser.cursor().context_end(),
-                        final_input,
-                        allowance,
-                    );
-                    self.child_work += before - *allowance;
-                    match progress {
-                        LiteralProgress::Complete(end) => {
-                            self.push(Frame::MikaToken(mika, node, depth, end))
-                        }
-                        LiteralProgress::NeedInput => {
-                            self.push(Frame::MikaScan(mika, node, depth, scan));
-                            return Progress::NeedInput;
-                        }
-                        LiteralProgress::NeedsProcessing => {
-                            self.push(Frame::MikaScan(mika, node, depth, scan));
-                            return Progress::NeedsProcessing;
-                        }
-                        LiteralProgress::InvalidSource => {
-                            self.push(Frame::MikaToken(mika, node, depth, None))
-                        }
                     }
                 }
                 Frame::MikaToken(mut mika, node, depth, end) => {
@@ -642,31 +722,6 @@ impl<'g> Continuation<'g> {
                         self.push(Frame::MikaStart(mika.triples, mika.index + 1));
                     }
                 }
-                Frame::Literal(mut scan) => {
-                    let before = *allowance;
-                    let progress = scan.advance(
-                        parser.source(),
-                        parser.cursor().end(),
-                        parser.cursor().context_end(),
-                        final_input,
-                        allowance,
-                    );
-                    self.child_work += before - *allowance;
-                    match progress {
-                        LiteralProgress::Complete(end) => self.push(Frame::LiteralResult(end)),
-                        LiteralProgress::NeedsProcessing => {
-                            self.push(Frame::Literal(scan));
-                            return Progress::NeedsProcessing;
-                        }
-                        LiteralProgress::NeedInput => {
-                            self.push(Frame::Literal(scan));
-                            return Progress::NeedInput;
-                        }
-                        LiteralProgress::InvalidSource => {
-                            self.push(Frame::LiteralResult(None));
-                        }
-                    }
-                }
                 Frame::LiteralResult(end) => {
                     self.result = end
                         .and_then(|end| {
@@ -678,9 +733,7 @@ impl<'g> Continuation<'g> {
                     }
                 }
                 Frame::CallRule(rule) => {
-                    if let Some(specification) =
-                        DOCUMENT_RULES.iter().find(|spec| spec.rule == rule)
-                    {
+                    if let Some(specification) = document_rule(rule) {
                         if specification.rule == rules::EVAL_INLINE_MECH_CODE
                             && !final_input
                             && parser.cursor().starts_with("{")
@@ -691,341 +744,35 @@ impl<'g> Continuation<'g> {
                         }
                         self.enter_rule(parser, specification);
                     } else if recursive_core::continuation_supports(rule) {
-                        self.push(Frame::Precedence(recursive_core::Continuation::new(rule)));
+                        self.delegate(Child::Precedence(recursive_core::Continuation::new(rule)));
                     } else if imports::supports(rule) {
-                        self.push(Frame::ModuleImport(imports::Continuation::new(rule)));
+                        self.delegate(Child::ModuleImport(imports::Continuation::new(rule)));
                     } else if source_imports::supports(rule) {
-                        self.push(Frame::SourceImport(source_imports::Continuation::new(rule)));
+                        self.delegate(Child::SourceImport(source_imports::Continuation::new(rule)));
                     } else if declarations::supports(rule) {
-                        self.push(Frame::Declaration(declarations::Continuation::new(rule)));
+                        self.delegate(Child::Declaration(declarations::Continuation::new(rule)));
                     } else if structure_shell::supports(rule) {
-                        self.push(Frame::Structure(structure_shell::Continuation::new(rule)));
+                        self.delegate(Child::Structure(structure_shell::Continuation::new(rule)));
                     } else if primitives::supports(rule) {
-                        self.push(Frame::Primitive(primitives::Continuation::new(rule)));
+                        self.delegate(Child::Primitive(primitives::Continuation::new(rule)));
                     } else if literals::supports(rule) {
-                        self.push(Frame::Number(literals::Continuation::new(rule)));
+                        self.delegate(Child::Number(literals::Continuation::new(rule)));
                     } else if mechdown::supports(rule) {
-                        self.push(Frame::Mechdown(mechdown::Continuation::new(rule)));
+                        self.delegate(Child::Mechdown(mechdown::Continuation::new(rule)));
                     } else if paths::supports(rule) {
-                        self.push(Frame::Path(paths::Continuation::new(rule)));
+                        self.delegate(Child::Path(paths::Continuation::new(rule)));
                     } else if kinds::supports(rule) {
-                        self.push(Frame::Kind(kinds::Continuation::new(rule)));
+                        self.delegate(Child::Kind(kinds::Continuation::new(rule)));
                     } else if operators::supports(rule) {
-                        self.push(Frame::Operator(operators::Continuation::new(rule)));
+                        self.delegate(Child::Operator(operators::Continuation::new(rule)));
                     } else if rule == rules::PARAGRAPH_TEXT {
-                        self.push(Frame::Prose(prose::Continuation::new(rule)));
+                        self.delegate(Child::Prose(prose::Continuation::new(rule)));
                     } else if statements::supports(rule) {
-                        self.push(Frame::Comment(statements::Continuation::new(rule)));
+                        self.delegate(Child::Comment(statements::Continuation::new(rule)));
                     } else if strings::supports(rule) {
-                        self.push(Frame::String(strings::Continuation::new(rule)));
+                        self.delegate(Child::String(strings::Continuation::new(rule)));
                     } else {
-                        self.push(Frame::Base(base::continuation::Continuation::new(rule)));
-                    }
-                }
-                Frame::Base(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        base::continuation::Progress::Complete(result) => {
-                            self.result = if result {
-                                Attempt::Matched
-                            } else {
-                                Attempt::NoMatch
-                            };
-                        }
-                        base::continuation::Progress::NeedsProcessing => {
-                            self.push(Frame::Base(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        base::continuation::Progress::NeedInput => {
-                            self.push(Frame::Base(continuation));
-                            return Progress::NeedInput;
-                        }
-                        base::continuation::Progress::Limited => {
-                            self.push(Frame::Base(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::String(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        strings::Progress::Complete(result) => self.result = result,
-                        strings::Progress::NeedsProcessing => {
-                            self.push(Frame::String(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        strings::Progress::NeedInput => {
-                            self.push(Frame::String(continuation));
-                            return Progress::NeedInput;
-                        }
-                        strings::Progress::Limited => {
-                            self.push(Frame::String(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Comment(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        statements::Progress::Complete(result) => self.result = result,
-                        statements::Progress::NeedsProcessing => {
-                            self.push(Frame::Comment(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        statements::Progress::NeedInput => {
-                            self.push(Frame::Comment(continuation));
-                            return Progress::NeedInput;
-                        }
-                        statements::Progress::Limited => {
-                            self.push(Frame::Comment(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Prose(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        prose::Progress::Complete(result) => self.result = result,
-                        prose::Progress::NeedsProcessing => {
-                            self.push(Frame::Prose(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        prose::Progress::NeedInput => {
-                            self.push(Frame::Prose(continuation));
-                            return Progress::NeedInput;
-                        }
-                        prose::Progress::Limited => {
-                            self.push(Frame::Prose(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Path(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        paths::Progress::Complete(result) => self.result = result,
-                        paths::Progress::NeedsProcessing => {
-                            self.push(Frame::Path(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        paths::Progress::NeedInput => {
-                            self.push(Frame::Path(continuation));
-                            return Progress::NeedInput;
-                        }
-                        paths::Progress::Limited => {
-                            self.push(Frame::Path(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Mechdown(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        mechdown::Progress::Complete(result) => self.result = result,
-                        mechdown::Progress::NeedsProcessing => {
-                            self.push(Frame::Mechdown(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        mechdown::Progress::NeedInput => {
-                            self.push(Frame::Mechdown(continuation));
-                            return Progress::NeedInput;
-                        }
-                        mechdown::Progress::Limited => {
-                            self.push(Frame::Mechdown(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Number(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        literals::Progress::Complete(result) => self.result = result,
-                        literals::Progress::NeedsProcessing => {
-                            self.push(Frame::Number(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        literals::Progress::NeedInput => {
-                            self.push(Frame::Number(continuation));
-                            return Progress::NeedInput;
-                        }
-                        literals::Progress::Limited => {
-                            self.push(Frame::Number(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Primitive(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        primitives::Progress::Complete(result) => self.result = result,
-                        primitives::Progress::NeedsProcessing => {
-                            self.push(Frame::Primitive(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        primitives::Progress::NeedInput => {
-                            self.push(Frame::Primitive(continuation));
-                            return Progress::NeedInput;
-                        }
-                        primitives::Progress::Limited => {
-                            self.push(Frame::Primitive(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Structure(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        structure_shell::Progress::Complete(result) => self.result = result,
-                        structure_shell::Progress::NeedsProcessing => {
-                            self.push(Frame::Structure(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        structure_shell::Progress::NeedInput => {
-                            self.push(Frame::Structure(continuation));
-                            return Progress::NeedInput;
-                        }
-                        structure_shell::Progress::Limited => {
-                            self.push(Frame::Structure(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Precedence(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        recursive_core::Progress::Complete(result) => self.result = result,
-                        recursive_core::Progress::NeedsProcessing => {
-                            self.push(Frame::Precedence(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        recursive_core::Progress::NeedInput => {
-                            self.push(Frame::Precedence(continuation));
-                            return Progress::NeedInput;
-                        }
-                        recursive_core::Progress::Limited => {
-                            self.push(Frame::Precedence(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::ModuleImport(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        imports::Progress::Complete(result) => self.result = result,
-                        imports::Progress::NeedsProcessing => {
-                            self.push(Frame::ModuleImport(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        imports::Progress::NeedInput => {
-                            self.push(Frame::ModuleImport(continuation));
-                            return Progress::NeedInput;
-                        }
-                        imports::Progress::Limited => {
-                            self.push(Frame::ModuleImport(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::SourceImport(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        source_imports::Progress::Complete(result) => self.result = result,
-                        source_imports::Progress::NeedsProcessing => {
-                            self.push(Frame::SourceImport(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        source_imports::Progress::NeedInput => {
-                            self.push(Frame::SourceImport(continuation));
-                            return Progress::NeedInput;
-                        }
-                        source_imports::Progress::Limited => {
-                            self.push(Frame::SourceImport(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Declaration(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        declarations::Progress::Complete(result) => self.result = result,
-                        declarations::Progress::NeedsProcessing => {
-                            self.push(Frame::Declaration(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        declarations::Progress::NeedInput => {
-                            self.push(Frame::Declaration(continuation));
-                            return Progress::NeedInput;
-                        }
-                        declarations::Progress::Limited => {
-                            self.push(Frame::Declaration(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Kind(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        kinds::Progress::Complete(result) => self.result = result,
-                        kinds::Progress::NeedsProcessing => {
-                            self.push(Frame::Kind(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        kinds::Progress::NeedInput => {
-                            self.push(Frame::Kind(continuation));
-                            return Progress::NeedInput;
-                        }
-                        kinds::Progress::Limited => {
-                            self.push(Frame::Kind(continuation));
-                            return Progress::Limited;
-                        }
-                    }
-                }
-                Frame::Operator(mut continuation) => {
-                    let before = *allowance;
-                    let progress = continuation.advance(parser, final_input, allowance);
-                    self.child_work += before - *allowance;
-                    match progress {
-                        operators::Progress::Complete(result) => self.result = result,
-                        operators::Progress::NeedsProcessing => {
-                            self.push(Frame::Operator(continuation));
-                            return Progress::NeedsProcessing;
-                        }
-                        operators::Progress::NeedInput => {
-                            self.push(Frame::Operator(continuation));
-                            return Progress::NeedInput;
-                        }
-                        operators::Progress::Limited => {
-                            self.push(Frame::Operator(continuation));
-                            return Progress::Limited;
-                        }
+                        self.delegate(Child::Base(base::continuation::Continuation::new(rule)));
                     }
                 }
                 Frame::RuleExit(frame) => {
@@ -1037,7 +784,7 @@ impl<'g> Continuation<'g> {
                         && !parser.is_eof();
                     self.push(Frame::RuleComplete(frame));
                     if abandon {
-                        self.push(Frame::Abandon(recovery::AbandonContinuation::new(
+                        self.delegate(Child::Abandon(recovery::AbandonContinuation::new(
                             rules::PARSE,
                             "syntax/unexpected-document-source",
                             "unexpected source after the canonical document",
@@ -1234,12 +981,8 @@ impl<'g> Continuation<'g> {
                         (!parser.state.cursor_frontier).then_some(parser.cursor().end()),
                     )
                     .expect("fence delimiter");
-                    let mut child = Self::for_rule(
-                        DOCUMENT_RULES
-                            .iter()
-                            .find(|spec| spec.rule == rules::MECH_CODE)
-                            .expect("Mech body rule"),
-                    );
+                    let mut child =
+                        Self::for_rule(document_rule(rules::MECH_CODE).expect("Mech body rule"));
                     child.frames.insert(0, Frame::FenceResult);
                     self.push(Frame::FenceScan(Box::new(Fence {
                         scan: scanner,
@@ -1330,7 +1073,7 @@ impl<'g> Continuation<'g> {
                         self.push(Frame::FenceFallback(body));
                         self.push(Frame::CallRule(rules::WHITESPACE0));
                     } else if !parser.is_eof() {
-                        self.push(Frame::Abandon(recovery::AbandonContinuation::new(
+                        self.delegate(Child::Abandon(recovery::AbandonContinuation::new(
                             rules::MECH_CODE,
                             "syntax/unexpected-fenced-mech-source",
                             "unexpected source after executable fence code",
@@ -1346,7 +1089,7 @@ impl<'g> Continuation<'g> {
                     if parser.is_eof() {
                         self.result = Attempt::Matched;
                     } else {
-                        self.push(Frame::Abandon(recovery::AbandonContinuation::new(
+                        self.delegate(Child::Abandon(recovery::AbandonContinuation::new(
                             rules::MECH_CODE,
                             "syntax/invalid-fenced-mech",
                             "expected canonical Mech code in the executable fence",
@@ -1383,7 +1126,7 @@ impl<'g> Continuation<'g> {
                                 _ => unreachable!("closed codeblock delimiter state"),
                             };
                             self.push(Frame::Sequence(frame));
-                            self.push(Frame::Missing(recovery::MissingContinuation::new(
+                            self.delegate(Child::Missing(recovery::MissingContinuation::new(
                                 "syntax/missing-codeblock-sigil",
                                 "expected a closing codeblock delimiter matching the opener",
                                 ExpectedSyntax::Token(token),
@@ -1395,7 +1138,7 @@ impl<'g> Continuation<'g> {
                             if frame.distinctive && required_sequence_item(item).is_some() =>
                         {
                             self.push(Frame::Sequence(frame));
-                            self.push(Frame::Missing(
+                            self.delegate(Child::Missing(
                                 required_sequence_item(item).expect("required item"),
                             ));
                             continue;
@@ -1600,7 +1343,7 @@ impl<'g> Continuation<'g> {
                     parser.offset(),
                     (!parser.state.context_frontier).then_some(parser.cursor().context_end()),
                 ) {
-                    self.push(Frame::Literal(scan));
+                    self.delegate(Child::Literal(scan));
                 } else {
                     self.result = Attempt::NoMatch;
                 }

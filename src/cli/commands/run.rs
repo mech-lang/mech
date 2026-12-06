@@ -60,6 +60,10 @@ pub(crate) fn command() -> Command {
       .long("trace")
       .help("Print trace output for state-machine arms and function calls")
       .action(ArgAction::SetTrue))
+    .arg(Arg::new("quiet")
+      .long("quiet")
+      .help("Print program output and explicitly requested diagnostics")
+      .action(ArgAction::SetTrue))
     .arg(Arg::new("runtime-info")
       .long("runtime-info")
       .help("Print final production routing diagnostics as JSON")
@@ -247,8 +251,10 @@ fn print_value(value: &RuntimeValueSnapshot) {
 }
 
 fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
-    render_config_event(&plan.config_event);
-    render_capability_events(&plan.filesystem_access.events);
+    if !plan.quiet {
+        render_config_event(&plan.config_event);
+        render_capability_events(&plan.filesystem_access.events);
+    }
     if plan.missing_run_options {
         return Err(MechError::new(
             mech_runtime::ResidentRouteFailure {
@@ -394,10 +400,12 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
     match result {
         Ok(value) => {
             if should_run_live(&runtime)? {
-                if let Some(value) = run_live_runtime(&mut runtime, plan.max_live_turns)? {
+                if let Some(value) = run_live_runtime(&mut runtime, plan.max_live_turns)?
+                    && !plan.quiet
+                {
                     print_value(&value);
                 }
-            } else {
+            } else if !plan.quiet {
                 print_value(&value);
             }
             if plan.runtime_info {
@@ -707,6 +715,7 @@ mod command_outcome_tests {
             debug: false,
             trace: false,
             rounds_per_step: None,
+            quiet: false,
             runtime_info: false,
             max_live_turns: None,
             backend_override: None,

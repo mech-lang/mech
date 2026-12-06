@@ -101,6 +101,117 @@ fn ordinary_pure_text_operations_have_real_exports_contracts_and_native_linkage(
 }
 
 #[test]
+fn text_lines_convert_to_optional_u64_per_cell_across_live_turns() {
+    let (original, output) = compile("+> text\nkeys<[u64?]> := text/lines(input<string>)\nkeys\n");
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    for artifact in [&original, &decoded] {
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x57c, 0),
+            artifact,
+            &mech_stdlib::source_catalog(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        let slot = instance.plan.inputs[0].slot;
+        for (text, expected) in [
+            (
+                "00042\r\nbad\r\n0\r\n18446744073709551615",
+                &[Some(42), None, Some(0), Some(u64::MAX)][..],
+            ),
+            (
+                "18446744073709551616\n\n-1\n3\n",
+                &[None, None, None, Some(3)][..],
+            ),
+            ("", &[][..]),
+            ("8", &[Some(8)][..]),
+        ] {
+            instance
+                .turn(&[CapturedSignalInput {
+                    slot,
+                    value: ResidentValueRef::String(&[text.to_owned()]),
+                }])
+                .unwrap();
+            let value = instance.copied_output(output).unwrap();
+            let ValueData::Matrix(cells) = value.data() else {
+                panic!("expected matrix")
+            };
+            assert_eq!(cells.elements().len(), expected.len());
+            for (i, expected) in expected.iter().enumerate() {
+                let Some(ValueData::Option(payload)) = cells.elements().value_at(i) else {
+                    panic!("expected optional cell {i}")
+                };
+                let actual = payload.as_deref().map(|inner| match inner {
+                    ValueData::U64(n) => *n,
+                    other => panic!("unexpected payload {other:?}"),
+                });
+                assert_eq!(actual, *expected, "cell {i} of {text:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn optional_u64_literal_casts_and_matrix_shape() {
+    check("\"not a number\"<u64?>\n", |value| {
+        assert!(matches!(value, ValueData::Option(None)));
+    });
+    check_value(
+        "keys<[u64?]:2,2> := [\"01\" \"bad\"; \"0\" \"9\"]\nkeys\n",
+        |value| {
+            let ValueData::Matrix(matrix) = value.data() else {
+                panic!("expected matrix")
+            };
+            assert!(matches!(
+                value.schemas().unwrap().get(value.schema()).unwrap().closed_body(value.shape()).unwrap(),
+                SchemaBody::Matrix { dimensions, .. } if dimensions.as_ref() == [const { mech_core::DimensionExpr::Constant(2) }; 2]
+            ));
+            let cells: Vec<_> = (0..4)
+                .map(|i| match matrix.elements().value_at(i).unwrap() {
+                    ValueData::Option(Some(n)) => match n.as_ref() {
+                        ValueData::U64(n) => Some(*n),
+                        other => panic!("unexpected payload {other:?}"),
+                    },
+                    ValueData::Option(None) => None,
+                    other => panic!("unexpected cell {other:?}"),
+                })
+                .collect();
+            assert_eq!(cells, [Some(1), None, Some(0), Some(9)]);
+        },
+    );
+}
+
+#[test]
+fn optional_id_filter_and_default_preserve_zero_and_element_kind() {
+    for (expression, dimensions, expected) in [
+        ("[id | id<u64> <- keys]", [1, 3], &[42, 0, 9][..]),
+        ("keys? | _ => 0 | key => key.", [2, 2], &[42, 0, 0, 9][..]),
+    ] {
+        let source = format!("keys<[u64?]:2,2> := [\"0042\" \"bad\"; \"0\" \"9\"]\n{expression}\n");
+        check_value(&source, |value| {
+            let closed = value
+                .schemas()
+                .unwrap()
+                .get(value.schema())
+                .unwrap()
+                .closed_body(value.shape())
+                .unwrap();
+            assert!(
+                matches!(closed, SchemaBody::Matrix { element, dimensions: axes }
+                if *element == SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+                    && *axes == dimensions.map(mech_core::DimensionExpr::Constant))
+            );
+            let ValueData::Matrix(matrix) = value.data() else {
+                panic!("expected ID matrix");
+            };
+            assert!(
+                matches!(matrix.elements(), mech_core::snapshot::SequenceView::U64(ids) if ids == expected)
+            );
+        });
+    }
+}
+
+#[test]
 fn ordinary_decimal_parser_is_strict_checked_and_atomic_across_live_turns() {
     let (original, output) = compile("+> number\nnumber/parse-u64(text<string>)\n");
     let bytes = mech_engine::encode_program_artifact_bytecode_v1(&original).unwrap();

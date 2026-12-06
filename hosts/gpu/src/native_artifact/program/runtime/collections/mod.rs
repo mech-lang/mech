@@ -34,6 +34,7 @@ mod data;
 mod numeric_generator;
 pub(in crate::native_artifact) mod numeric_map;
 mod numeric_rectangles;
+mod collection_reductions;
 pub(in crate::native_artifact::program::runtime) use numeric_rectangles::Geometry as NumericRectangleGeometry;
 mod numeric_reductions;
 mod numeric_transpose_budget;
@@ -795,13 +796,16 @@ impl State {
                     (Some(kind), data::Element::Scalar(actual, word)) if kind == actual => {
                         Some(word)
                     }
-                    (None, element @ (data::Element::Text(_) | data::Element::Index(_))) => {
+                    (None, element @ (data::Element::Text(_) | data::Element::Index(_) | data::Element::OptionalU64(_))) => {
                         let ty = &plan.values()[output.get() as usize];
                         let valid = matches!(
                             (&element, ty.definition().body()),
                             (data::Element::Text(_), mech_core::SchemaBody::String)
                                 | (data::Element::Index(_), mech_core::SchemaBody::Index)
                         );
+                        let valid = valid || matches!((&element, ty.definition().body()),
+                            (data::Element::OptionalU64(_), mech_core::SchemaBody::Option(inner))
+                                if inner.as_ref() == &mech_core::SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64));
                         if !valid {
                             return Err(invalid("managed generator element schema differs"));
                         }
@@ -818,6 +822,9 @@ impl State {
                         let data = match element {
                             data::Element::Text(text) => ValueDataDraft::String(text.to_owned()),
                             data::Element::Index(index) => ValueDataDraft::Index(index),
+                            data::Element::OptionalU64(n) => ValueDataDraft::Option(mech_core::snapshot::OptionDraft {
+                                present: n.is_some(), value: n.map(|n| Box::new(ValueDataDraft::U64(n))),
+                            }),
                             _ => unreachable!("exact managed element variants selected above"),
                         };
                         let value = ValueDraft {

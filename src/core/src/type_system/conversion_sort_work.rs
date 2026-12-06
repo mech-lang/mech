@@ -100,7 +100,7 @@ fn converted<E>(
 ) -> Result<(), E> {
     observe(charge, 64)?;
     match step {
-        Step::Identity | Step::Scalar(_) => Ok(()),
+        Step::Identity | Step::Scalar(_) | Step::ParseOptionalU64 => Ok(()),
         Step::OptionPresent(inner) => {
             let Body::Option(target) = target else {
                 return Err(Error::InvalidValue);

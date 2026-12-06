@@ -124,21 +124,12 @@ pub(crate) fn canonical_matrix_result_with_fixed_axes(
 }
 
 #[cfg(feature = "semantic-compiler")]
-fn canonical_index(cell: &ValueCell) -> MResult<usize> {
+fn canonical_index(cell: &ValueCell, upper: usize) -> MResult<usize> {
     let snapshot = cell.snapshot()?;
-    let value = mech_core::canonical_positional_ordinal(snapshot.data()).map_err(|error| {
+    mech_core::canonical_positional_index(snapshot.data(), upper).map_err(|error| {
         MechError::new(
             GenericError {
-                msg: format!("invalid positional access selector: {error:?}"),
-            },
-            None,
-        )
-        .with_compiler_loc()
-    })?;
-    usize::try_from(value).map_err(|_| {
-        MechError::new(
-            GenericError {
-                msg: "access selector exceeds the host-independent index range".to_owned(),
+                msg: format!("invalid positional access selector for extent {upper}: {error:?}"),
             },
             None,
         )
@@ -208,41 +199,9 @@ pub(crate) fn canonical_indices(
             }
             elements
                 .iter()
-                .map(canonical_index)
-                .map(|index| {
-                    index.and_then(|index| {
-                        index
-                            .checked_sub(1)
-                            .filter(|index| *index < upper)
-                            .ok_or_else(|| {
-                                MechError::new(
-                                    GenericError {
-                                        msg: format!("access index {index} is outside 1..={upper}"),
-                                    },
-                                    None,
-                                )
-                                .with_compiler_loc()
-                            })
-                    })
-                })
+                .map(|cell| canonical_index(cell, upper))
                 .collect()
         }
-        CanonicalAccessSelector::Cell(cell) => {
-            let index = canonical_index(cell)?;
-            Ok(vec![
-                index
-                    .checked_sub(1)
-                    .filter(|index| *index < upper)
-                    .ok_or_else(|| {
-                        MechError::new(
-                            GenericError {
-                                msg: format!("access index {index} is outside 1..={upper}"),
-                            },
-                            None,
-                        )
-                        .with_compiler_loc()
-                    })?,
-            ])
-        }
+        CanonicalAccessSelector::Cell(cell) => Ok(vec![canonical_index(cell, upper)?]),
     }
 }

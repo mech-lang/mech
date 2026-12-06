@@ -53,6 +53,13 @@ pub struct RuntimeConfigPatch {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RuntimeLimitsPatch {
     pub max_steps_per_turn: Option<u64>,
+    pub max_output_elements: Option<u64>,
+    pub max_retained_nodes: Option<u64>,
+    pub max_output_bytes: Option<u64>,
+    pub max_cloned_bytes: Option<u64>,
+    pub max_temporary_bytes: Option<u64>,
+    pub max_compute_work: Option<u64>,
+    pub max_comparison_work: Option<u64>,
     pub max_turn_duration_ms: Option<u64>,
     pub max_memory_bytes: Option<u64>,
     pub max_tasks: Option<u64>,
@@ -441,13 +448,16 @@ impl ConfigLowerer {
         let mut out = RuntimeLimitsPatch::default();
         for (key, value) in map {
             match key.as_str() {
-                "max-steps-per-turn" => {
-                    out.max_steps_per_turn =
-                        Some(expect_u64("runtime.limits.max-steps-per-turn", value)?)
-                }
+                "max-steps-per-turn" => out.max_steps_per_turn = Some(expect_limit(key, value)?),
+                "max-output-elements" => out.max_output_elements = Some(expect_limit(key, value)?),
+                "max-output-bytes" => out.max_output_bytes = Some(expect_limit(key, value)?),
+                "max-cloned-bytes" => out.max_cloned_bytes = Some(expect_limit(key, value)?),
+                "max-temporary-bytes" => out.max_temporary_bytes = Some(expect_limit(key, value)?),
+                "max-retained-nodes" => out.max_retained_nodes = Some(expect_limit(key, value)?),
+                "max-compute-work" => out.max_compute_work = Some(expect_limit(key, value)?),
+                "max-comparison-work" => out.max_comparison_work = Some(expect_limit(key, value)?),
                 "max-turn-duration-ms" => {
-                    out.max_turn_duration_ms =
-                        Some(expect_u64("runtime.limits.max-turn-duration-ms", value)?)
+                    out.max_turn_duration_ms = Some(expect_limit(key, value)?)
                 }
                 "max-memory-bytes" => {
                     out.max_memory_bytes =
@@ -694,6 +704,14 @@ fn expect_bool(where_: &str, value: &ConfigValue) -> MResult<bool> {
     match value {
         ConfigValue::Bool(b) => Ok(*b),
         other => invalid(format!("{where_} must be a bool, got {}", type_name(other))),
+    }
+}
+
+#[cfg(feature = "source")]
+fn expect_limit(key: &str, value: &ConfigValue) -> MResult<u64> {
+    match value {
+        ConfigValue::String(text) if text == "unlimited" => Ok(u64::MAX),
+        _ => expect_u64(&format!("runtime.limits.{key}"), value),
     }
 }
 

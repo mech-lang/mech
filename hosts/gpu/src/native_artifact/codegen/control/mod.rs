@@ -712,7 +712,9 @@ impl<'plan> CfgDefinition<'plan> {
         #[cfg(feature = "canonical-native-program")]
         let hooks = {
             use crate::native_artifact::codegen::options::OptimizationPass;
-            if self.controls.enabled(OptimizationPass::NumericMatrixArithmetic)
+            if self
+                .controls
+                .enabled(OptimizationPass::NumericMatrixArithmetic)
                 && self.controls.enabled(OptimizationPass::ProductEpilogues)
                 && let plan::CodePlan::Program(program) = plan
                 && program.metadata().numeric_binary.has_product_tree()
@@ -1316,6 +1318,40 @@ impl<'plan> CfgDefinition<'plan> {
                         blocks[exit as usize].expect("reachable collection exit"),
                         error,
                     )?;
+            }
+            #[cfg(feature = "canonical-native-program")]
+            if let crate::native_artifact::codegen::control::plan::CodePlan::Program(prepared) =
+                plan
+                && let NativeIterationTerminator::Header {
+                    iteration, exit, ..
+                } = block.terminator()
+                && controls.enabled(
+                    crate::native_artifact::codegen::options::OptimizationPass::ScalarLoops,
+                )
+                && prepared
+                    .metadata()
+                    .collection_reductions
+                    .iter()
+                    .any(|r| r.header as usize == index)
+            {
+                let hook = hooks
+                    .as_ref()
+                    .ok_or_else(|| backend("collection reduction requires collection hooks"))?;
+                let slot = offset(plan.value_count() + iteration as usize)?;
+                let remaining = b.ins().load(types::I64, MemFlags::new(), locals, slot);
+                let zero = b.ins().iconst(types::I64, 0);
+                hook.collection(b, index, [remaining, zero], error)?;
+                let processed = b.ins().load(types::I64, MemFlags::new(), hook.result, 0);
+                let done = b.create_block();
+                let ordinary = b.create_block();
+                b.ins().brif(processed, done, &[], ordinary, &[]);
+                b.switch_to_block(done);
+                b.ins().store(MemFlags::new(), zero, locals, slot);
+                b.ins().jump(
+                    blocks[exit as usize].expect("reachable counted collection exit"),
+                    &[],
+                );
+                b.switch_to_block(ordinary);
             }
             #[cfg(feature = "canonical-native-program")]
             let generator_ir = if let crate::native_artifact::codegen::control::plan::CodePlan::Program(prepared) =

@@ -360,6 +360,7 @@ impl data::CollectedValues {
                         data::Element::Scalar(NativeScalarKind::F64, x) => {
                             ValueDataDraft::F64(mech_core::snapshot::F64Bits::from_bits(x))
                         }
+                        data::Element::OptionalU64(_) => return Err(invalid("optional row-block output is unsupported")),
                         data::Element::Index(x) => ValueDataDraft::Index(x),
                         data::Element::Text(x) => ValueDataDraft::String(x.to_owned()),
                     };
@@ -384,6 +385,7 @@ impl data::CollectedValues {
                     Self::Bool(values) => values.swap(start, next),
                     Self::I64(values) => values.swap(start, next),
                     Self::F64(values) => values.swap(start, next),
+                    Self::ProjectedStrings(values) => values.swap(start, next),
                     Self::Draft(values) => values.swap(start, next),
                 }
                 cursor = next;

@@ -38,6 +38,7 @@ REQUIRED_EDGES = {
         "string",
         "atom",
         "boolean",
+        "dot-subscript",
         "empty",
         "kind-annotation",
     },

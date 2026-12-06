@@ -1,0 +1,416 @@
+//! Standalone host for a statically authorized Cranelift program.
+//! The linked entry supplies the operations and control flow. Each call owns
+//! one arena of immutable handles; the entry may fill a fresh word buffer.
+#[allow(dead_code)]
+mod positional;
+mod text;
+
+use std::cmp::Ordering;
+use std::ffi::c_void;
+use std::io::{Read, Write};
+
+unsafe extern "C" {
+    fn mech_standalone_entry(context: *mut c_void) -> i32;
+}
+
+type Handle = u64;
+const FAILED: Handle = 0;
+
+enum Value {
+    Text(String),
+    LiteralText(&'static str),
+    Lines(Handle),
+    OptionalU64Lines(Handle),
+    Words(Vec<u64>),
+    Table { columns: Vec<Handle>, rows: usize },
+}
+
+#[derive(Default)]
+struct Context {
+    values: Vec<Value>,
+    input: Option<Handle>,
+    pending_lines: Vec<Handle>,
+    error: Option<String>,
+}
+
+impl Context {
+    fn insert(&mut self, value: Value) -> Handle {
+        self.values.push(value);
+        self.values.len() as Handle
+    }
+
+    fn index(handle: Handle) -> Option<usize> {
+        usize::try_from(handle.checked_sub(1)?).ok()
+    }
+
+    fn get(&self, handle: Handle) -> Option<&Value> {
+        self.values.get(Self::index(handle)?)
+    }
+
+    fn text(&self, handle: Handle) -> Option<&str> {
+        match self.get(handle)? {
+            Value::Text(text) => Some(text),
+            Value::LiteralText(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn words(&self, handle: Handle) -> Option<&[u64]> {
+        match self.get(handle)? {
+            Value::Words(words) => Some(words),
+            _ => None,
+        }
+    }
+
+    fn fail(&mut self, reason: &str) -> Handle {
+        self.error.get_or_insert_with(|| reason.to_owned());
+        FAILED
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_stdin_text(ctx: &mut Context) -> Handle {
+    if let Some(input) = ctx.input {
+        return input;
+    }
+    let mut text = String::new();
+    if let Err(error) = std::io::stdin().lock().read_to_string(&mut text) {
+        return ctx.fail(&error.to_string());
+    }
+    let input = ctx.insert(Value::Text(text));
+    ctx.input = Some(input);
+    input
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_lines(ctx: &mut Context, text: Handle) -> Handle {
+    if ctx.text(text).is_none() {
+        return ctx.fail("text/lines requires text");
+    }
+    ctx.insert(Value::Lines(text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_optional_u64(ctx: &mut Context, lines: Handle) -> Handle {
+    let Some(&Value::Lines(text)) = ctx.get(lines) else {
+        return ctx.fail("optional U64 conversion requires a sequence of lines");
+    };
+    ctx.insert(Value::OptionalU64Lines(text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_present_u64(ctx: &mut Context, options: Handle) -> Handle {
+    let Some(&Value::OptionalU64Lines(text)) = ctx.get(options) else {
+        return ctx.fail("expected optional U64 lines");
+    };
+    let Some(text) = ctx.text(text) else {
+        return ctx.fail("missing source text");
+    };
+    // An ill-formed decimal contributes an absent element to the conversion.
+    // The typed comprehension only consumes present elements, so walking the
+    // borrowed line view can produce its word vector directly.
+    // Before parsing, the number of lines bounds the output length. An
+    // unterminated last line still counts. Blank lines cannot produce words.
+    let newlines = text.bytes().filter(|&byte| byte == b'\n').count();
+    let line_count = newlines + usize::from(!text.is_empty() && !text.ends_with('\n'));
+    let max_words = line_count.min(text.len() - newlines);
+    let mut words = Vec::new();
+    // This is an upper bound. If reserving it fails, a sparse result may
+    // still fit; let the vector grow with the actual number of present IDs.
+    let _ = words.try_reserve_exact(max_words);
+    words.extend(text.lines().filter_map(|line| {
+        if line.is_empty() {
+            return None;
+        }
+        line.bytes().try_fold(0u64, |value, byte| {
+            let digit = byte.wrapping_sub(b'0');
+            if digit > 9 {
+                return None;
+            }
+            value.checked_mul(10)?.checked_add(u64::from(digit))
+        })
+    }));
+    ctx.insert(Value::Words(words))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_unique_u64(ctx: &mut Context, handle: Handle) -> Handle {
+    let Some(input) = ctx.words(handle) else {
+        return ctx.fail("expected U64 elements");
+    };
+    // The canonical key order for unsigned integer sets is ascending.
+    let mut words = input.to_vec();
+    words.sort_unstable();
+    words.dedup();
+    ctx.insert(Value::Words(words))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_zeroed(ctx: &mut Context, count: u64) -> Handle {
+    let Ok(count) = usize::try_from(count) else {
+        return ctx.fail("word count is too large");
+    };
+    let mut words = Vec::new();
+    if words.try_reserve_exact(count).is_err() {
+        return ctx.fail("word buffer is too large");
+    }
+    words.resize(count, 0);
+    ctx.insert(Value::Words(words))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_truncate(ctx: &mut Context, handle: Handle, length: u64) -> i32 {
+    if let Some(words) = Context::index(handle).and_then(|index| ctx.values.get_mut(index))
+        && let Value::Words(words) = words
+        && let Ok(length) = usize::try_from(length)
+        && length <= words.len()
+    {
+        words.truncate(length);
+        return 0;
+    }
+    ctx.fail("invalid thin word buffer length");
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_len(ctx: &mut Context, handle: Handle) -> u64 {
+    match ctx.words(handle) {
+        Some(words) => words.len() as u64,
+        None => ctx.fail("expected a word buffer"),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_data(ctx: &Context, handle: Handle) -> *const u64 {
+    ctx.words(handle).map_or(std::ptr::null(), <[u64]>::as_ptr)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_data_mut(ctx: &mut Context, handle: Handle) -> *mut u64 {
+    let Some(index) = Context::index(handle) else {
+        return std::ptr::null_mut();
+    };
+    match ctx.values.get_mut(index) {
+        Some(Value::Words(words)) => words.as_mut_ptr(),
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_range(ctx: &mut Context, first: u64, last: u64) -> Handle {
+    let Some(len) = last
+        .checked_sub(first)
+        .and_then(|width| width.checked_add(1))
+    else {
+        return ctx.fail("expected a nonempty representable inclusive range");
+    };
+    let Ok(len) = usize::try_from(len) else {
+        return ctx.fail("range length is too large");
+    };
+    let mut indices = Vec::new();
+    if indices.try_reserve_exact(len).is_err() {
+        return ctx.fail("range is too large");
+    }
+    indices.extend(first..=last);
+    ctx.insert(Value::Words(indices))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_selector_range(
+    ctx: &mut Context,
+    upper: u64,
+    first: i64,
+    step: i64,
+    last: i64,
+    flags: u64,
+) -> Handle {
+    let Ok(upper) = usize::try_from(upper) else {
+        return ctx.fail("selector extent is too large");
+    };
+    // Bit 0 includes the last position; bit 1 supplies an explicit step.
+    let step = (flags & 2 != 0).then_some(step);
+    let Ok(range) = positional::canonical_selector_range(upper, first, step, last, flags & 1 != 0)
+    else {
+        return ctx.fail("invalid selector range for this collection");
+    };
+    let mut positions = Vec::new();
+    if positions.try_reserve_exact(range.len()).is_err() {
+        return ctx.fail("selector range is too large");
+    }
+    positions.extend(range.one_based_positions());
+    ctx.insert(Value::Words(positions))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_gather(ctx: &mut Context, handle: Handle, selectors: Handle) -> Handle {
+    let (Some(words), Some(indices)) = (ctx.words(handle), ctx.words(selectors)) else {
+        return ctx.fail("gather requires U64 words and positions");
+    };
+    let mut selected = Vec::with_capacity(indices.len());
+    for &ordinal in indices {
+        if ordinal > positional::PORTABLE_SELECTOR_INDEX_MAX {
+            return ctx.fail("position exceeds the portable index range");
+        }
+        let Some(&value) = Context::index(ordinal).and_then(|i| words.get(i)) else {
+            return ctx.fail("position outside the collection");
+        };
+        selected.push(value);
+    }
+    ctx.insert(Value::Words(selected))
+}
+
+// The emitted entry supplies aligned arrays of exactly count words in
+// the linked object or its stack frame. Callers retain no stack references.
+unsafe fn stack_words<'a>(data: *const u64, count: u64) -> Option<&'a [u64]> {
+    let len = usize::try_from(count).ok()?;
+    if len == 0 {
+        return Some(&[]);
+    }
+    if data.is_null() || len > isize::MAX as usize / size_of::<u64>() {
+        return None;
+    }
+    Some(unsafe { std::slice::from_raw_parts(data, len) })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_table_u64(
+    ctx: &mut Context,
+    data: *const Handle,
+    count: u64,
+) -> Handle {
+    let Some(columns) = (unsafe { stack_words(data, count) }) else {
+        return ctx.fail("invalid table columns");
+    };
+    let Some(rows) = columns
+        .first()
+        .and_then(|col| ctx.words(*col))
+        .map(<[u64]>::len)
+    else {
+        return ctx.fail("expected a table with U64 columns");
+    };
+    if !columns
+        .iter()
+        .all(|col| ctx.words(*col).is_some_and(|v| v.len() == rows))
+    {
+        return ctx.fail("table columns must have equal length");
+    }
+    ctx.insert(Value::Table {
+        columns: columns.to_vec(),
+        rows,
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_sort_indices(
+    ctx: &mut Context,
+    table: Handle,
+    data: *const u64,
+    count: u64,
+) -> Handle {
+    let Some(Value::Table { columns, rows }) = ctx.get(table) else {
+        return ctx.fail("expected a table");
+    };
+    let Some(keys) = (unsafe { stack_words(data, count) }) else {
+        return ctx.fail("invalid sort keys");
+    };
+    let mut order = Vec::with_capacity(keys.len());
+    for &key in keys {
+        let Some(column) = usize::try_from(key >> 1)
+            .ok()
+            .and_then(|index| columns.get(index))
+            .and_then(|col| ctx.words(*col))
+        else {
+            return ctx.fail("unknown table sort column");
+        };
+        order.push((column, key & 1 != 0));
+    }
+    let mut indices: Vec<_> = (1..=*rows as u64).collect();
+    indices.sort_unstable_by(|&left, &right| {
+        for &(words, descending) in &order {
+            let cmp = words[left as usize - 1].cmp(&words[right as usize - 1]);
+            if cmp != Ordering::Equal {
+                return if descending { cmp.reverse() } else { cmp };
+            }
+        }
+        left.cmp(&right)
+    });
+    ctx.insert(Value::Words(indices))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_at(
+    ctx: &mut Context,
+    handle: Handle,
+    ordinal: u64,
+    out: *mut u64,
+) -> i32 {
+    if ordinal > positional::PORTABLE_SELECTOR_INDEX_MAX {
+        ctx.fail("position exceeds the portable index range");
+        return 1;
+    }
+    let value = ctx
+        .words(handle)
+        .and_then(|words| words.get(Context::index(ordinal)?));
+    if let Some(&value) = value
+        && !out.is_null()
+    {
+        unsafe {
+            out.write(value);
+        }
+        return 0;
+    }
+    ctx.fail("position outside the collection");
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_u64(ctx: &mut Context, value: u64) -> Handle {
+    ctx.insert(Value::Text(value.to_string()))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_stdout_line(ctx: &mut Context, text: Handle) -> i32 {
+    if ctx.text(text).is_none() {
+        ctx.fail("stdout/line requires text");
+        return 1;
+    }
+    ctx.pending_lines.push(text);
+    0
+}
+
+fn execute() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ctx = Context::default();
+    // These counts come from the emitted program, including host helpers
+    // that produce handles inside a native operation.
+    ctx.values.try_reserve_exact(VALUE_SLOTS)?;
+    ctx.pending_lines.try_reserve_exact(OUTPUT_LINES)?;
+    // The build links the compiler-owned entry and the version-matched helpers.
+    let status = unsafe { mech_standalone_entry((&raw mut ctx).cast()) };
+    if let Some(error) = ctx.error.take() {
+        return Err(error.into());
+    }
+    match status {
+        0 => {}
+        2 => return Err("arithmetic overflow".into()),
+        _ => return Err("thin native entry failed".into()),
+    }
+    if ctx.pending_lines.is_empty() {
+        return Ok(());
+    }
+    let mut output = std::io::stdout().lock();
+    for &line in &ctx.pending_lines {
+        writeln!(output, "{}", ctx.text(line).ok_or("missing stdout line")?)?;
+    }
+    output.flush()?;
+    Ok(())
+}
+
+fn main() -> std::process::ExitCode {
+    match execute() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

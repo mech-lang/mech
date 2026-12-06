@@ -18,6 +18,11 @@ name = "mech"
 path = "src/bin/mech.rs"
 required-features = ["cli_core"]
 
+[[example]]
+name = "hosted_jit"
+path = "examples/hosted_jit.rs"
+required-features = ["cranelift_build", "standard_compiler", "cli_core"]
+
 [profile.release]
 debug = false
 
@@ -134,7 +139,7 @@ cli_core = []
 cli-product = ["cli_core", "build", "formatter", "serve", "bundle_web", "run"]
 cli = ["cli-product"]
 formatter_core = ["serde", "mech-syntax/mika", "mech-core/mika", "mech-syntax/variable_define", "mech-core/variable_define"]
-cranelift_build = ["build", "dep:mech-gpu", "mech-gpu/canonical-native-program-host", "dep:tempfile"]
+cranelift_build = ["build", "dep:sha2", "dep:mech-gpu", "mech-gpu/canonical-native-program-host", "dep:tempfile"]
 system_gmp = ["mech-gpu/system-gmp"]
 build = [
       "cli_core", "compiler",

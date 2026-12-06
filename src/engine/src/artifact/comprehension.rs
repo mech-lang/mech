@@ -868,7 +868,9 @@ fn validate_pattern(
         CollectionPattern::Wildcard => {}
         CollectionPattern::Bind { local, schema } => {
             let definition = draft.schemas.get(*schema)?;
-            if *local as usize != locals.len() || !compatible(definition) {
+            let present_payload = matches!(expected.body(), SchemaBody::Option(inner)
+                if component_schema(expected, inner).as_ref() == Some(definition));
+            if *local as usize != locals.len() || !(compatible(definition) || present_payload) {
                 return None;
             }
             locals.push(*schema);

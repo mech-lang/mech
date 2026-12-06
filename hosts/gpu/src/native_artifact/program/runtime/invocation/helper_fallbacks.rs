@@ -86,6 +86,7 @@ impl Invocation<'_, '_, '_> {
                         .payload()
                         .ok_or_else(|| invalid("structural enum has no payload"))?
                 }
+                (Step::OptionPayload {}, ValueData::Option(Some(value))) => value,
                 (Step::TupleItem { ordinal }, ValueData::Tuple(values)) => values
                     .get(*ordinal as usize)
                     .ok_or_else(|| invalid("structural tuple index"))?,
@@ -97,6 +98,7 @@ impl Invocation<'_, '_, '_> {
             };
         }
         let word = match (observation, data) {
+            (Observation::OptionPresent, ValueData::Option(value)) => u64::from(value.is_some()),
             (Observation::U64, ValueData::U64(value)) => *value,
             (Observation::EnumOrdinal { ordinal }, ValueData::Enum(value)) => {
                 u64::from(value.ordinal() == *ordinal)
@@ -227,7 +229,22 @@ impl Invocation<'_, '_, '_> {
             NativeIterationTerminator::Header { iteration, .. } => Some(iteration),
             _ => None,
         };
-        let result = if uniform_iteration.is_some() {
+        let counted = uniform_iteration.and_then(|_| {
+            descriptor
+                .metadata()
+                .collection_reductions
+                .iter()
+                .find(|r| r.header as usize == site)
+        });
+        let result = if let Some(region) = counted {
+            if args[1] != 0 {
+                Err(invalid("invalid collection reduction header arguments"))
+            } else {
+                state
+                    .reduce_collection(&mut CollectionExecution::new(self), *region, args[0])
+                    .map(|done| Some(u64::from(done)))
+            }
+        } else if uniform_iteration.is_some() {
             state
                 .fill_uniform_words(&mut CollectionExecution::new(self), site, args[0], args[1])
                 .map(|filled| Some(u64::from(filled)))

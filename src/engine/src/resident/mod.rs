@@ -6,6 +6,8 @@ pub(crate) mod bench;
 pub(crate) mod bits;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod budget;
+#[cfg(feature = "resident-artifact")]
+pub use budget::{ResidentExecutionLimits, ResidentWorkLimits};
 mod candidate;
 #[cfg(feature = "resident-artifact")]
 pub(crate) mod composite;
@@ -46,6 +48,9 @@ pub(crate) mod sequence_sort;
 pub(crate) mod set;
 #[cfg(all(feature = "resident-artifact", feature = "convert"))]
 pub(crate) mod set_conversion;
+#[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
+#[doc(hidden)]
+pub mod collection_reductions;
 #[cfg(any(feature = "resident-artifact", feature = "native-artifact"))]
 pub(crate) mod structural_values;
 #[cfg(all(feature = "resident-artifact", feature = "table"))]

@@ -247,6 +247,7 @@ pub(in crate::native_artifact) fn derive(
             let mut guards = vec![];
             for step in path {
                 match *step {
+                    Step::OptionPayload {} => return Err(backend("optional payload requires a managed value")),
                     Step::TupleItem { ordinal } => {
                         let field = ty
                             .fields()?
@@ -272,6 +273,7 @@ pub(in crate::native_artifact) fn derive(
                 }
             }
             match observation {
+                Observation::OptionPresent => return Err(backend("optional presence requires a managed value")),
                 Observation::EnumOrdinal { ordinal } => {
                     if !matches!(ty.kind, LayoutKind::Tagged(_)) {
                         return Err(backend("compact enum observation requires tag"));

@@ -163,6 +163,12 @@ pub fn conversion_target_schema_body(
 ) -> Result<SchemaBody, ConversionExecutionError> {
     Ok(match step {
         ConversionStep::Identity => source.clone(),
+        ConversionStep::ParseOptionalU64 => {
+            if source != &SchemaBody::String {
+                return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+            }
+            SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(crate::IntegerWidth::W64)))
+        }
         ConversionStep::Scalar(ScalarConversion::Builtin { target, .. }) => target.schema_body(),
         ConversionStep::MatrixElements(inner) => {
             let SchemaBody::Matrix {

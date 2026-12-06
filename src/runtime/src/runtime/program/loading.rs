@@ -64,7 +64,10 @@ impl MechRuntime {
         self.enforce_source_byte_limit(u64::try_from(source.len()).unwrap_or(u64::MAX))?;
         self.load_production_with(durability, |runtime| {
             Ok(Arc::new(
-                runtime.plan_source_product(source)?.into_parts().0,
+                runtime
+                    .compiler_view()?
+                    .compile_source_artifact(source)?
+                    .into_artifact(),
             ))
         })
     }
@@ -115,8 +118,12 @@ impl MechRuntime {
                     )?;
                     Ok(Arc::new(
                         runtime
-                            .plan_resolved_root_source_product(resolved, module_options)?
-                            .into_parts()
+                            .compiler_view()?
+                            .compile_canonical_resolved_root_artifact(
+                                resolved,
+                                false,
+                                Some(module_options),
+                            )?
                             .0,
                     ))
                 }
@@ -322,23 +329,14 @@ impl MechRuntime {
     {
         self.ensure_program_slot_available()?;
         super::ensure_supported_durability(durability)?;
-        let result = resident(self).and_then(|artifact| {
+        let result = self.config.limits.resident_limits().with(|| {
+            let artifact = resident(self)?;
             self.install_resident_artifact(artifact, durability, initial_value_projection)
         });
         if result.is_err() && matches!(self.active_program, ActiveProgramExecution::None) {
             self.program_execution_info = RuntimeProgramExecutionInfo::default();
         }
         result
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_resolved_root_source_product(
-        &mut self,
-        resolved: crate::ResolvedSource,
-        module_options: ModuleBuildOptions<'_>,
-    ) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?
-            .compile_canonical_resolved_root(resolved, false, Some(module_options))
     }
 
     #[cfg(feature = "resident-routing-source")]
@@ -359,11 +357,6 @@ impl MechRuntime {
     ) -> MResult<ProgramCompilationProduct> {
         self.compiler_view()?
             .compile_canonical_resolved_root(resolved, true, Some(module_options))
-    }
-
-    #[cfg(feature = "resident-routing-source")]
-    fn plan_source_product(&mut self, source: &str) -> MResult<ProgramCompilationProduct> {
-        self.compiler_view()?.compile_source(source)
     }
 
     #[cfg(feature = "resident-routing-source")]

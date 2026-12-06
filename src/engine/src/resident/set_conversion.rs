@@ -1,7 +1,9 @@
 //! Shape-changing conversions use the shared schema-aware core executor.
 //! Every nested sort and draft/key/shape staging phase is admitted before copying.
 use super::budget::{PreparedKernel, ResidentBudgetMeter};
-use mech_core::snapshot::{F64Bits, SnapshotValidationContext};
+use mech_core::snapshot::{
+    F64Bits, SequenceView, SnapshotValidationContext, build_u64_set_snapshot,
+};
 use mech_core::*;
 use std::sync::Arc;
 
@@ -279,6 +281,16 @@ fn materialize(
     let candidate_shape =
         conversion_output_shape(source_schema, source_shape, output_schema, &plan.conversion)
             .map_err(|_| ResidentKernelError::InvalidShape)?;
+    if let ConversionStep::MatrixToSet(inner) = &plan.conversion.step
+        && matches!(inner.step, ConversionStep::Identity)
+        && let ResidentValueRef::Snapshot([Some(source)]) = input
+        && let ValueData::Matrix(matrix) = source.data()
+        && let SequenceView::U64(words) = matrix.elements()
+        && let Some(value) = build_u64_set_snapshot(output, words, context)
+            .map_err(|_| ResidentKernelError::InvalidShape)?
+    {
+        return Ok(value);
+    }
     #[cfg(test)]
     SOURCE_DRAFTS.with(|count| count.set(count.get().saturating_add(1)));
     let draft = input_draft(input, plan)?;

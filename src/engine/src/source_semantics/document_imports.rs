@@ -153,6 +153,8 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(syntax),
             });
         }
+        let imports_sort_order = matches!(module.as_str(), "table" | "sequence")
+            && items.iter().any(|(item, _)| item == "sort-indices");
         for (item, alias) in items {
             let export =
                 catalog
@@ -186,6 +188,28 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(syntax),
                 })?;
             self.function_imports.insert(name);
+        }
+        if imports_sort_order && !self.declared_kinds.contains_key("sequence/sort-order") {
+            let schema = SchemaDraft {
+                dimension_parameters: Box::new([]),
+                body: mech_core::sort_order_schema(),
+            };
+            if let SchemaBody::Enum { variants, .. } = &schema.body {
+                for (ordinal, variant) in variants.iter().enumerate() {
+                    self.declared_variants
+                        .entry(variant.name.clone())
+                        .or_default()
+                        .push(DeclaredEnumVariant {
+                            schema: schema.clone(),
+                            ordinal: ordinal as u32,
+                            payload: None,
+                        });
+                }
+            }
+            self.declared_kinds
+                .insert("table/sort-order".into(), schema.clone());
+            self.declared_kinds
+                .insert("sequence/sort-order".into(), schema);
         }
         Ok(())
     }

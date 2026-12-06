@@ -838,6 +838,29 @@ impl SemanticBuilder {
         )
     }
 
+    /// Lift an optional-element match through the same shape-preserving generator
+    /// used by scalar pattern functions. The scrutinee is evaluated only once.
+    pub(in crate::source_semantics) fn lift_optional_match(
+        &mut self,
+        source: PendingValue,
+        source_schema: SchemaDraft,
+        element: &SchemaDraft,
+        arms: &[SourceMatchArm],
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let (lift, item) = self.begin_pattern_lift(
+            source,
+            element,
+            PatternLiftOutput::Matrix { source_schema },
+            syntax,
+        )?;
+        self.comprehension_depth += 1;
+        let result = self.lower_match_expression(item, arms, syntax, false, None, false);
+        self.comprehension_depth -= 1;
+        self.control_depth -= 1;
+        result.and_then(|result| self.finish_pattern_lift(lift, result, "match", syntax))
+    }
+
     fn begin_pattern_lift(
         &mut self,
         source: PendingValue,

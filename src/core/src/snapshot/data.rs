@@ -296,6 +296,13 @@ impl MatrixValue {
         }
     }
 
+    /// Builds a dense optional unsigned matrix payload with an already validated shape.
+    pub fn from_optional_u64_elements(elements: Box<[Option<u64>]>) -> Self {
+        Self {
+            elements: super::sequence::SequenceStorage::OptionalU64(elements),
+        }
+    }
+
     /// Builds a canonical dense string matrix payload from values whose
     /// schema and shape were already validated by resident activation.
     pub fn from_string_elements(elements: Box<[Box<str>]>) -> Self {

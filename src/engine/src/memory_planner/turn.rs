@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use mech_core::{
@@ -143,11 +144,11 @@ fn derive_turn_memory(
         .collect::<Vec<_>>();
     let call_transactions = plan
         .call
-        .map(|call| call.transactions.to_vec())
+        .map(|call| call.transactions.as_ref())
         .unwrap_or_default();
     let transaction_objects = value_transactions
         .iter()
-        .chain(&call_transactions)
+        .chain(call_transactions)
         .filter_map(|transaction| transaction_stage(*transaction))
         .collect::<BTreeSet<_>>();
     let transaction_owners = plan
@@ -194,13 +195,15 @@ fn derive_turn_memory(
                 (fact_node == node).then_some(((direction, port), footprint))
             })
             .collect::<BTreeMap<_, _>>();
-        let mut template = call.clone();
-        for (ordinal, region) in template.output_regions.iter_mut().enumerate() {
-            if let Some(actual) = facts.resolved_regions.get(&(node, ordinal as u16)) {
-                *region = actual.clone();
+        let mut regions = Cow::Borrowed(call.output_regions.as_ref());
+        for (ordinal, region) in call.output_regions.iter().enumerate() {
+            if let Some(actual) = facts.resolved_regions.get(&(node, ordinal as u16))
+                && actual != region
+            {
+                regions.to_mut()[ordinal] = actual.clone();
             }
         }
-        let published = (0..template.outputs.len())
+        let published = (0..call.outputs.len())
             .map(|ordinal| {
                 facts
                     .published_footprints
@@ -214,10 +217,10 @@ fn derive_turn_memory(
                     .unwrap_or_default()
             })
             .collect::<Vec<_>>();
-        let resolved_call = derive_turn_call(&mut template, &resolved, Some(&published))?;
+        let resolved_call = derive_turn_call(call, &regions, &resolved, Some(&published))?;
         refresh_turn_allocations(&mut allocations, call, &resolved_call, node, facts)?;
         demand = checked_demand_add(demand, resolved_call.demand)?;
-        transactions.extend(call_transactions.iter().copied());
+        transactions.extend_from_slice(call_transactions);
         for deferred in &call.deferred_witnesses {
             if deferred.stage != mech_core::MemoryWitnessStage::Turn {
                 continue;
@@ -286,7 +289,7 @@ fn derive_turn_memory(
                     field: "complete turn output bytes",
                 })?;
         }
-        turn_call = Some(scope_turn_call(resolved_call, call, &allocations));
+        turn_call = Some(scope_turn_call(resolved_call, call));
     }
     transactions.extend(value_transactions);
     transactions.sort_by_key(transaction_key);
@@ -542,9 +545,7 @@ pub(crate) fn apply_observed_turn_demand(
     observed: ResourceDemand,
     final_output: Option<CurrentMemoryFootprint>,
 ) -> Result<TurnMemoryPlan, MemoryPlanError> {
-    // This plan is owned for the entire refinement. Borrow its call instead
-    // of rebuilding an immutable template; an unselected refinement keeps it.
-    if let Some(call) = plan.call.as_mut() {
+    if let Some(call) = plan.call.as_ref() {
         if call.outputs.len() == 1
             && (observed.persistent_bytes != 0
                 || observed.output_elements != 0
@@ -603,7 +604,8 @@ pub(crate) fn apply_observed_turn_demand(
                         .unwrap_or_default()
                 })
                 .collect::<Vec<_>>();
-            let complete = derive_turn_call(call, &resolved, Some(&published))?;
+            let complete =
+                derive_turn_call(call, &call.output_regions, &resolved, Some(&published))?;
             refresh_turn_allocations(
                 &mut plan.allocations,
                 call,
@@ -612,7 +614,7 @@ pub(crate) fn apply_observed_turn_demand(
                 &plan.facts,
             )?;
             plan.demand = checked_demand_add(complete.demand, plan.facts.additional_demand)?;
-            plan.call = Some(scope_turn_call(complete, call, &plan.allocations));
+            plan.call = Some(scope_turn_call(complete, call));
         }
     }
     let observed = checked_demand_add(observed, plan.facts.additional_demand)?;
@@ -689,25 +691,31 @@ pub(crate) fn plan_current_resident_turn(
 /// distinct published output footprints. Publication comparison is therefore
 /// derived once by the core planner rather than patched through subtraction.
 fn derive_turn_call(
-    template: &mut mech_core::CallMemoryPlan,
+    template: &mech_core::CallMemoryPlan,
+    regions: &[RegionAccessPlan],
     resolved: &BTreeMap<(PortDirection, u16), CurrentMemoryFootprint>,
     published: Option<&[CurrentMemoryFootprint]>,
 ) -> Result<mech_core::CallMemoryPlan, MemoryPlanError> {
-    // Both callers already own a local template. Restore its limits on errors
-    // as well as success, before the caller can reuse it for scoping.
-    let limits = std::mem::take(&mut template.target.limits);
-    let result =
-        mech_core::resolve_current_call_memory(template, &template.bound_call, resolved, published);
-    template.target.limits = limits;
-    let mut call = result?;
-    call.target = template.target.clone();
+    // The node's limits are enforced on its complete demand after placement.
+    let target = mech_core::TargetMemoryProfile {
+        limits: MemoryBudgetLimits::default(),
+        ..template.target.clone()
+    };
+    let mut call = mech_core::resolve_current_call_memory_in_regions(
+        template,
+        &template.bound_call,
+        resolved,
+        published,
+        regions,
+        &target,
+    )?;
+    call.target.limits = template.target.limits;
     Ok(call)
 }
 
 fn scope_turn_call(
     mut resolved: mech_core::CallMemoryPlan,
     original: &mech_core::CallMemoryPlan,
-    allocations: &[AllocationPlan],
 ) -> mech_core::CallMemoryPlan {
     for (port, global) in resolved
         .inputs
@@ -718,7 +726,6 @@ fn scope_turn_call(
         port.object = global.object;
     }
     resolved.transactions = original.transactions.clone();
-    resolved.allocations = allocations.into();
     resolved
 }
 

@@ -261,7 +261,7 @@ impl Continuation {
                 ))));
             }
             Phase::DelimitedOperator(range, seed, checkpoint, probe) => {
-                if self.result.accepted() {
+                if self.result.accepted() || (probe == 0 && parser.cursor().byte() == Some(b'_')) {
                     parser.rewind(checkpoint);
                     self.expression(Phase::Seeded(range));
                     self.push(Frame::SeedTranspose(seed, false));

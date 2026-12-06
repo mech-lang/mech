@@ -10,15 +10,27 @@ use crate::{
 };
 use mech_core::{
     IntegerWidth, MemoryBudgetLimits, ResourceDemand, SchemaBody, Value, ValueData,
-    snapshot::SequenceView,
+    snapshot::{F64Bits, SequenceView},
 };
 
 impl NativePreparedLibraryCall {
     /// Exact typed reads reuse the admitted scalar-word boundary. No canonical
     /// scalar owner or unsigned view is invented for Bool/I64/F64 storage.
     pub fn scalar_matrix_element_kind(&self) -> Option<Kind> {
+        let (element, selector) = self.scalar_matrix_access_kinds()?;
+        (selector == Kind::U64).then_some(element)
+    }
+
+    /// The exact native element and selector kinds accepted by the word read.
+    /// The U64-only query above is also used for specializations that consume
+    /// integer ordinals directly.
+    pub fn scalar_matrix_access_kinds(&self) -> Option<(Kind, Kind)> {
         let inputs = self.template.inputs();
         let matrix = inputs.first()?;
+        let selector = Kind::from_schema_body(inputs.get(1)?.body())?;
+        if !matches!(selector, Kind::U64 | Kind::F64) {
+            return None;
+        }
         let SchemaBody::Matrix {
             element,
             dimensions,
@@ -34,11 +46,11 @@ impl NativePreparedLibraryCall {
                 (self.template.primitive(), inputs.len()),
                 (Primitive::MatrixScalarAccess, 2) | (Primitive::MatrixCellAccess, 3)
             )
-            && inputs[1..].iter().all(|selector| {
-                selector.body() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
-                    && selector.dimension_parameters().is_empty()
+            && inputs[1..].iter().all(|input| {
+                Kind::from_schema_body(input.body()) == Some(selector)
+                    && input.dimension_parameters().is_empty()
             }))
-        .then_some(kind)
+        .then_some((kind, selector))
     }
 
     /// Selected rank-two transpose for exact plain native scalar storage.
@@ -100,9 +112,17 @@ impl NativePreparedLibraryCall {
         {
             return Err(InvokeError::InvalidInput);
         }
-        self.matrix_element_word(source, indices, Kind::F64, limits, work, coexistence)
+        self.matrix_element_word(
+            source,
+            indices,
+            (Kind::F64, Kind::U64),
+            limits,
+            work,
+            coexistence,
+        )
     }
 
+    /// Read a scalar using words of the selected positional operand kind.
     pub fn scalar_matrix_element(
         &self,
         source: &Value,
@@ -112,13 +132,13 @@ impl NativePreparedLibraryCall {
         coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
         finite_limits(self.template.origin().node(), limits).map_err(InvokeError::Binding)?;
-        let kind = self
-            .scalar_matrix_element_kind()
+        let kinds = self
+            .scalar_matrix_access_kinds()
             .ok_or(InvokeError::InvalidInput)?;
         if indices.len() + 1 != self.template.inputs().len() {
             return Err(InvokeError::InvalidInput);
         }
-        self.matrix_element_word(source, indices, kind, limits, work, coexistence)
+        self.matrix_element_word(source, indices, kinds, limits, work, coexistence)
     }
 
     fn unsigned_matrix_element_width(&self) -> Option<IntegerWidth> {
@@ -197,18 +217,33 @@ impl NativePreparedLibraryCall {
             IntegerWidth::W64 => Kind::U64,
             _ => return Err(InvokeError::InvalidInput),
         };
-        self.matrix_element_word(source, &[index], kind, limits, work, coexistence)
+        self.matrix_element_word(
+            source,
+            &[index],
+            (kind, Kind::U64),
+            limits,
+            work,
+            coexistence,
+        )
     }
 
     fn matrix_element_word(
         &self,
         source: &Value,
         indices: &[u64],
-        kind: Kind,
+        (kind, selector): (Kind, Kind),
         limits: MemoryBudgetLimits,
         work: &NativeLibraryWorkBudget,
         mut coexistence: ResourceDemand,
     ) -> Result<u64, InvokeError> {
+        let index_at = |word, available| {
+            let value = if selector == Kind::F64 {
+                ValueData::F64(F64Bits::from_bits(word))
+            } else {
+                ValueData::U64(word)
+            };
+            crate::resident::numeric::access_index(&value, available)
+        };
         let output_bytes = match kind {
             Kind::Bool | Kind::U8 => 1,
             Kind::U16 => 2,
@@ -290,8 +325,7 @@ impl NativePreparedLibraryCall {
                 // and error, including zero, empty input, and oversized ordinals.
                 let ordinal = match indices {
                     [index] => {
-                        let ordinal =
-                            crate::resident::numeric::available_scalar_index(*index, cells.len())?;
+                        let ordinal = index_at(*index, cells.len())?;
                         let (rows, columns) = crate::resident::numeric::snapshot_matrix_dimensions(
                             source,
                             self.template.inputs()[0].body(),
@@ -308,9 +342,8 @@ impl NativePreparedLibraryCall {
                             source,
                             self.template.inputs()[0].body(),
                         )?;
-                        let row = crate::resident::numeric::available_scalar_index(*row, rows)?;
-                        let column =
-                            crate::resident::numeric::available_scalar_index(*column, columns)?;
+                        let row = index_at(*row, rows)?;
+                        let column = index_at(*column, columns)?;
                         context.charge(16, 0)?;
                         row.checked_mul(columns)
                             .and_then(|index| index.checked_add(column))

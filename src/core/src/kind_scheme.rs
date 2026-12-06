@@ -84,6 +84,8 @@ pub enum SourceSchemeTemplate {
     VerticalConcatenation,
     SetDefinition,
     TableJoin(TableJoinMode),
+    TableSortIndices,
+    SequenceSortIndices,
     OrderedComparison,
     Addition,
 }

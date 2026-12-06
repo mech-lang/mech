@@ -27,6 +27,9 @@ pub enum ImplementationMemoryClass {
     /// the checked typed constructor. Other output/storage kinds retain the
     /// complete canonical draft/finalization bound.
     PackedUnsignedMatrixUpdateOrCanonicalFinalize,
+    /// A checked constructor writes directly into the backing of a String or
+    /// U64 matrix. The ordinary finalization and transaction objects remain.
+    PackedMatrixFinalize,
     CanonicalSortUnique,
 }
 

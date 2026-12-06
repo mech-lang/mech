@@ -76,6 +76,11 @@ fn target_is_string(schema: &SchemaBody) -> bool {
     }
 }
 
+pub(super) fn scalar_text_source(schema: &SchemaBody) -> bool {
+    matches!(schema, SchemaBody::UnsignedInteger(_) | SchemaBody::SignedInteger(_)
+        | SchemaBody::FloatingPoint(_) | SchemaBody::Index | SchemaBody::Bool)
+}
+
 fn logical_input_len(input: ResidentValueRef<'_>) -> Result<usize, ResidentKernelError> {
     match input {
         ResidentValueRef::Snapshot([Some(value)]) => Ok(match value.data() {
@@ -166,7 +171,7 @@ fn resolve_live_matrix_conversion_shape(
     Ok((shape, count))
 }
 
-fn preflight_live_matrix_conversion(
+fn preflight_snapshot_conversion(
     kernel: &BoundResidentKernel,
     input: ResidentValueRef<'_>,
     output: &ResidentValueMut<'_>,
@@ -183,7 +188,7 @@ fn preflight_live_matrix_conversion(
         .snapshot_schemas()
         .ok_or(ResidentKernelError::InvalidInput)?;
     let mut meter = super::budget::ResidentBudgetMeter::default();
-    let input_footprint = match value.data() {
+    let mut input_footprint = match value.data() {
         mech_core::ValueData::Matrix(matrix)
             if !matches!(
                 matrix.elements(),
@@ -196,6 +201,31 @@ fn preflight_live_matrix_conversion(
         }
         _ => super::budget::measure_canonical_value_footprint(&mut meter, value, schemas)?,
     };
+    if let mech_core::ValueData::Matrix(matrix) = value.data()
+        && let SequenceView::OptionalU64(words) = matrix.elements()
+    {
+        // The generic route can expand packed cells into ordinary Option
+        // drafts. Fund the separate payload boxes before expansion.
+        let lanes = super::budget::checked_u64(words.len())?;
+        meter.charge_compute_work(lanes)?;
+        let present = super::budget::checked_u64(words.iter().flatten().count())?;
+        let boxed = super::budget::checked_cost_sum(&[lanes, present])?;
+        let packed = super::budget::checked_cost_product(&[
+            lanes,
+            core::mem::size_of::<Option<u64>>() as u64,
+        ])?;
+        let expanded = super::budget::checked_cost_product(&[
+            boxed,
+            core::mem::size_of::<mech_core::ValueData>() as u64,
+        ])?;
+        input_footprint.retained_bytes = input_footprint
+            .retained_bytes
+            .checked_sub(packed)
+            .and_then(|bytes| bytes.checked_add(expanded))
+            .ok_or(ResidentKernelError::InvalidShape)?;
+        input_footprint.node_count =
+            super::budget::checked_cost_sum(&[input_footprint.node_count, boxed])?;
+    }
     let current_footprint = values
         .first()
         .and_then(|value| value.as_ref())
@@ -599,7 +629,22 @@ fn bind_conversion(
         && request.output.shape == mech_core::ResidentShape::SCALAR
         && matches!(source_schema.body(), SchemaBody::Matrix { dimensions, .. } if dimensions.len() == 2)
         && target_is_matrix;
-    if !resolve_live_matrix_shape
+    let parse_snapshot_string = !wrap_present
+        && input.kind == ResidentValueKind::Snapshot
+        && input.shape == mech_core::ResidentShape::SCALAR
+        && source_schema.body() == &SchemaBody::String
+        && matches!(target_schema.body(), SchemaBody::Option(inner)
+            if inner.as_ref() == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64))
+        && request.output.kind == ResidentValueKind::Snapshot
+        && request.output.shape == mech_core::ResidentShape::SCALAR;
+    let format_snapshot_scalar = !wrap_present
+        && input.kind == ResidentValueKind::Snapshot
+        && request.output.kind == ResidentValueKind::Snapshot
+        && input.shape == mech_core::ResidentShape::SCALAR
+        && request.output.shape == mech_core::ResidentShape::SCALAR
+        && scalar_text_source(source_schema.body())
+        && target_schema.body() == &SchemaBody::String;
+    if !resolve_live_matrix_shape && !parse_snapshot_string && !format_snapshot_scalar
         && (!layout_matches_schema(input.kind, source_schema.body())
             || !layout_matches_schema(request.output.kind, target_schema.body()))
     {
@@ -906,6 +951,7 @@ fn conversion_presence_depth(step: &mech_core::ConversionStep) -> u64 {
     use mech_core::ConversionStep;
     match step {
         ConversionStep::OptionPresent(inner) => 1 + conversion_presence_depth(&inner.step),
+        ConversionStep::ParseOptionalU64 => 1,
         ConversionStep::MatrixElements(inner)
         | ConversionStep::MatrixToSet(inner)
         | ConversionStep::OptionPayload(inner) => conversion_presence_depth(&inner.step),
@@ -938,6 +984,7 @@ fn snapshot_presence_count(
     use super::budget::{checked_cost_product, checked_cost_sum, checked_u64};
     use mech_core::{ConversionStep, ValueData};
     match step {
+        ConversionStep::ParseOptionalU64 => Ok(1),
         ConversionStep::OptionPresent(inner) => {
             checked_cost_sum(&[1, snapshot_presence_count(&inner.step, source)?])
         }
@@ -952,6 +999,29 @@ fn snapshot_presence_count(
                     SequenceView::Values(values) => values.iter().try_fold(0, |count, value| {
                         checked_cost_sum(&[count, snapshot_presence_count(&inner.step, value)?])
                     }),
+                    SequenceView::OptionalU64(values) => {
+                        use ConversionStep::{OptionPayload, OptionPresent, ParseOptionalU64};
+                        let mut step = &inner.step;
+                        let mut depth = 0u64;
+                        while let OptionPresent(nested) = step {
+                            depth = checked_cost_sum(&[depth, 1])?;
+                            step = &nested.step;
+                        }
+                        let count = checked_cost_product(&[checked_u64(values.len())?, depth])?;
+                        match step {
+                            OptionPayload(payload) => checked_cost_sum(&[
+                                count,
+                                checked_cost_product(&[
+                                    checked_u64(values.iter().flatten().count())?,
+                                    conversion_presence_depth(&payload.step),
+                                ])?,
+                            ]),
+                            ParseOptionalU64 => {
+                                checked_cost_sum(&[count, checked_u64(values.len())?])
+                            }
+                            _ => Ok(count),
+                        }
+                    }
                     values => checked_cost_product(&[
                         checked_u64(values.len())?,
                         conversion_presence_depth(&inner.step),
@@ -964,10 +1034,105 @@ fn snapshot_presence_count(
     }
 }
 
+pub(super) fn optional_u64_matrix_footprint(
+    elements: u64,
+    shape_parameters: usize,
+) -> Result<mech_core::snapshot::ValueFootprint, ResidentKernelError> {
+    let output_bytes = super::budget::checked_cost_product(&[
+        elements,
+        core::mem::size_of::<Option<u64>>() as u64,
+    ])?;
+    super::budget::projected_canonical_value_footprint(
+        mech_core::snapshot::ValueFootprint {
+            encoded_bytes: 0,
+            retained_bytes: output_bytes
+                .checked_add(core::mem::size_of::<mech_core::ValueData>() as u64)
+                .ok_or(ResidentKernelError::InvalidShape)?,
+            node_count: 2,
+        },
+        shape_parameters,
+    )
+}
+
+fn parse_string_matrix(
+    kernel: &BoundResidentKernel,
+    strings: &[Box<str>],
+    shape: &mech_core::ShapeInstance,
+    target: &mut Option<mech_core::Value>,
+) -> Result<bool, ResidentKernelError> {
+    use super::budget::{ResidentBudgetMeter, checked_cost_sum, checked_u64};
+    let schemas = kernel
+        .shared_snapshot_schemas()
+        .ok_or(ResidentKernelError::InvalidInput)?;
+    let metadata = kernel
+        .snapshot_output()
+        .ok_or(ResidentKernelError::InvalidOutput)?;
+    let elements = checked_u64(strings.len())?;
+    super::budget::check_output_element_count(elements)?;
+    let mut meter = ResidentBudgetMeter::default();
+    // Fund the scan of the immutable String lengths before inspecting them.
+    meter.charge_compute_work(elements)?;
+    let input_bytes = strings.iter().try_fold(0u64, |bytes, text| {
+        bytes
+            .checked_add(checked_u64(text.len())?)
+            .ok_or(ResidentKernelError::InvalidShape)
+    })?;
+    let footprint = optional_u64_matrix_footprint(elements, shape.parameter_values().len())?;
+    let (comparison, current_bytes, current_nodes) = if let Some(current) = target.as_ref() {
+        let live = super::budget::measure_canonical_value_footprint(&mut meter, current, schemas)?;
+        (elements, live.retained_bytes, live.node_count)
+    } else {
+        (0, 0, 0)
+    };
+    let measured = meter.estimate();
+    let cost = super::budget::resident_cost! {
+        comparison_work: checked_cost_sum(&[measured.comparison_work(), comparison])?,
+        compute_work: checked_cost_sum(&[measured.compute_work(), input_bytes, elements, comparison])?,
+        output_elements: strings.len(),
+        output_bytes: footprint.retained_bytes,
+        temporary_bytes: checked_cost_sum(&[
+            footprint.retained_bytes, mech_core::Value::canonical_owner_allocation_bytes(), current_bytes,
+        ])?,
+        retained_nodes: checked_cost_sum(&[footprint.node_count, current_nodes])?,
+        ..super::budget::KernelCostEstimate::default()
+    };
+    super::budget::PreparedKernel::new((), cost)
+        .admit()?
+        .into_plan();
+    let context = SnapshotValidationContext::with_shared_schemas(schemas);
+    let next = mech_core::snapshot::parse_optional_u64_matrix(
+        metadata.schema,
+        shape.parameter_values().into(),
+        strings,
+        &context,
+    )
+    .map_err(|_| ResidentKernelError::InvalidOutput)?;
+    publish_snapshot_conversion(target, next, schemas, metadata.schema_key)
+}
+
+fn publish_snapshot_conversion(
+    target: &mut Option<mech_core::Value>,
+    next: mech_core::Value,
+    schemas: &mech_core::SchemaTable,
+    schema_key: mech_core::SchemaKey,
+) -> Result<bool, ResidentKernelError> {
+    if next.schema_key() != schema_key {
+        return Err(ResidentKernelError::InvalidOutput);
+    }
+    let changed = match target.as_ref() {
+        Some(current) => !current
+            .snapshot_eq(schemas, &next, schemas)
+            .map_err(|_| ResidentKernelError::InvalidOutput)?,
+        None => true,
+    };
+    *target = Some(next);
+    Ok(changed)
+}
+
 fn execute_kind_conversion(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
-    output: ResidentValueMut<'_>,
+    mut output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
     let Some(input) = inputs.get(0) else {
         return Err(ResidentKernelError::InvalidInput);
@@ -982,13 +1147,28 @@ fn execute_kind_conversion(
         .resolve_live_matrix_shape
         .then(|| resolve_live_matrix_conversion_shape(kernel, input, plan))
         .transpose()?;
+    if let (
+        Some((shape, _)),
+        mech_core::ConversionStep::MatrixElements(element),
+        ResidentValueRef::Snapshot([Some(source)]),
+        ResidentValueMut::Snapshot([target]),
+    ) = (&live_shape, &plan.conversion.step, input, &mut output)
+        && !plan.wrap_present
+        && matches!(element.step, mech_core::ConversionStep::ParseOptionalU64)
+        && let mech_core::ValueData::Matrix(matrix) = source.data()
+        && let SequenceView::String(strings) = matrix.elements()
+    {
+        return parse_string_matrix(kernel, strings, shape, target);
+    }
     if let Some((_, output_elements)) = &live_shape {
         let live_target = match (&plan.target, plan.wrap_present) {
             (SchemaBody::Option(payload), true) => payload.as_ref(),
             (target, false) => target,
             _ => return Err(ResidentKernelError::InvalidOutput),
         };
-        preflight_live_matrix_conversion(kernel, input, &output, *output_elements, live_target)?;
+        preflight_snapshot_conversion(kernel, input, &output, *output_elements, live_target)?;
+    } else if plan.target == SchemaBody::String && matches!(output, ResidentValueMut::Snapshot(_)) {
+        preflight_snapshot_conversion(kernel, input, &output, 1, &plan.target)?;
     } else {
         preflight_string_conversion(kernel, input, &output, &plan.target)?;
     }
@@ -1016,17 +1196,7 @@ fn execute_kind_conversion(
             let next = value
                 .rebind(metadata.schema, shape, schemas)
                 .map_err(|_| ResidentKernelError::InvalidOutput)?;
-            if next.schema_key() != metadata.schema_key {
-                return Err(ResidentKernelError::InvalidOutput);
-            }
-            let changed = match target.as_ref() {
-                Some(current) => !current
-                    .snapshot_eq(schemas, &next, schemas)
-                    .map_err(|_| ResidentKernelError::InvalidOutput)?,
-                None => true,
-            };
-            *target = Some(next);
-            return Ok(changed);
+            return publish_snapshot_conversion(target, next, schemas, metadata.schema_key);
         }
         return Err(ResidentKernelError::InvalidShape);
     }
@@ -1132,7 +1302,7 @@ fn execute_kind_conversion(
                 .snapshot_output()
                 .ok_or(ResidentKernelError::InvalidOutput)?;
             let schemas = kernel
-                .snapshot_schemas()
+                .shared_snapshot_schemas()
                 .ok_or(ResidentKernelError::InvalidOutput)?;
             let next = ValueDraft {
                 schema: metadata.schema,
@@ -1144,19 +1314,9 @@ fn execute_kind_conversion(
                     .into_boxed_slice(),
                 data: converted,
             }
-            .finalize(&SnapshotValidationContext::new(schemas))
+            .finalize(&SnapshotValidationContext::with_shared_schemas(schemas))
             .map_err(|_| ResidentKernelError::InvalidOutput)?;
-            if next.schema_key() != metadata.schema_key {
-                return Err(ResidentKernelError::InvalidOutput);
-            }
-            let changed = match target.as_ref() {
-                Some(current) => !current
-                    .snapshot_eq(schemas, &next, schemas)
-                    .map_err(|_| ResidentKernelError::InvalidOutput)?,
-                None => true,
-            };
-            *target = Some(next);
-            Ok(changed)
+            publish_snapshot_conversion(target, next, schemas, metadata.schema_key)
         }
         ResidentValueMut::Snapshot(_) => Err(ResidentKernelError::InvalidShape),
     }
@@ -1667,6 +1827,74 @@ mod tests {
     }
 
     #[test]
+    fn packed_decimal_parse_checks_byte_work_before_replacing_the_previous_value() {
+        use super::super::budget::{detached_turn_plan, with_resident_turn_plan};
+        let body = SchemaBody::Matrix {
+            element: Box::new(SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(
+                IntegerWidth::W64,
+            )))),
+            dimensions: Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(2)]),
+        };
+        let mut builder = SchemaTableBuilder::new();
+        let pending = builder
+            .insert(
+                SchemaDraft {
+                    dimension_parameters: Box::new([]),
+                    body,
+                }
+                .finalize()
+                .unwrap(),
+            )
+            .unwrap();
+        let built = builder.finish().unwrap();
+        let id = built.resolve(pending).unwrap();
+        let (schemas, _) = built.into_parts();
+        let shape = schemas
+            .get(id)
+            .unwrap()
+            .instantiate_shape(Box::new([]))
+            .unwrap();
+        let kernel = BoundResidentKernel::new(execute_kind_conversion, Box::new([]))
+            .with_snapshot_output(ResidentSnapshotOutput {
+                schema: id,
+                schema_key: schemas.entry(id).unwrap().key(),
+                shape: shape.clone(),
+                exact_cardinality: None,
+                maximum_cardinality: None,
+            })
+            .with_snapshot_schemas(schemas);
+        let mut output = None;
+        let small = ["0", "bad"].map(Box::<str>::from);
+        assert_eq!(
+            parse_string_matrix(&kernel, &small, &shape, &mut output),
+            Ok(true)
+        );
+        assert_eq!(
+            parse_string_matrix(&kernel, &small, &shape, &mut output),
+            Ok(false)
+        );
+        let token = output.as_ref().unwrap().resident_token();
+        let large = ["5".repeat(2000).into_boxed_str(), Box::<str>::from("1")];
+        let mut plan = detached_turn_plan(mech_core::ResourceDemand::default()).unwrap();
+        plan.budget_limits.max_compute_work = Some(256);
+        let result = with_resident_turn_plan(Arc::new(plan), || {
+            parse_string_matrix(&kernel, &large, &shape, &mut output)
+        });
+        assert!(
+            matches!(
+                result,
+                Err(ResidentKernelError::ResourceLimit {
+                    dimension: mech_core::MemoryBudgetDimension::ComputeWork,
+                    limit: 256,
+                    ..
+                })
+            ),
+            "{result:?}"
+        );
+        assert_eq!(output.unwrap().resident_token(), token);
+    }
+
+    #[test]
     fn live_matrix_conversion_is_admitted_before_drafting() {
         let length = super::super::budget::MAX_RESIDENT_OUTPUT_ELEMENTS as usize + 1;
         let matrix = |element| {
@@ -1716,7 +1944,7 @@ mod tests {
             })
             .with_snapshot_schemas(schemas);
         assert_eq!(
-            preflight_live_matrix_conversion(
+            preflight_snapshot_conversion(
                 &kernel,
                 ResidentValueRef::Snapshot(&input),
                 &ResidentValueMut::Snapshot(&mut output),
@@ -1783,7 +2011,7 @@ mod tests {
             })
             .with_snapshot_schemas(schemas);
         assert_eq!(
-            preflight_live_matrix_conversion(
+            preflight_snapshot_conversion(
                 &kernel,
                 ResidentValueRef::Snapshot(&input),
                 &ResidentValueMut::Snapshot(&mut output),

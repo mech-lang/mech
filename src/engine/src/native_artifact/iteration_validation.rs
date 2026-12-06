@@ -437,6 +437,7 @@ fn structural_body<'a>(
     let mut body = schema.body();
     for step in path {
         body = match (step, body) {
+            (Step::OptionPayload {}, SchemaBody::Option(inner)) => inner,
             (Step::EnumPayload { ordinal }, SchemaBody::Enum { variants, .. }) => variants
                 .get(*ordinal as usize)
                 .and_then(|v| v.payload.as_ref())
@@ -701,6 +702,11 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
                         target.dimension_parameters().is_empty()
                             && body == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
                             && target.body() == body
+                    }
+                    Observation::OptionPresent => {
+                        target.dimension_parameters().is_empty()
+                            && matches!(body, SchemaBody::Option(_))
+                            && target.body() == &SchemaBody::Bool
                     }
                     Observation::EnumOrdinal { ordinal } => {
                         target.dimension_parameters().is_empty()

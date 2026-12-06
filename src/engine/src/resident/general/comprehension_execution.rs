@@ -2088,31 +2088,7 @@ fn source_sequence_item(
     sequence: mech_core::snapshot::SequenceView<'_>,
     index: usize,
 ) -> Option<ValueData> {
-    use mech_core::snapshot::SequenceView;
-    Some(match sequence {
-        SequenceView::U8(values) => ValueData::U8(*values.get(index)?),
-        SequenceView::U16(values) => ValueData::U16(*values.get(index)?),
-        SequenceView::U32(values) => ValueData::U32(*values.get(index)?),
-        SequenceView::U64(values) => ValueData::U64(*values.get(index)?),
-        SequenceView::U128(values) => ValueData::U128(*values.get(index)?),
-        SequenceView::I8(values) => ValueData::I8(*values.get(index)?),
-        SequenceView::I16(values) => ValueData::I16(*values.get(index)?),
-        SequenceView::I32(values) => ValueData::I32(*values.get(index)?),
-        SequenceView::I64(values) => ValueData::I64(*values.get(index)?),
-        SequenceView::I128(values) => ValueData::I128(*values.get(index)?),
-        SequenceView::F32(values) => ValueData::F32(*values.get(index)?),
-        SequenceView::F64(values) => ValueData::F64(*values.get(index)?),
-        SequenceView::Complex32(values) => ValueData::Complex32(*values.get(index)?),
-        SequenceView::Complex64(values) => ValueData::Complex64(*values.get(index)?),
-        SequenceView::Rational64(values) => ValueData::Rational64(values.get(index)?.clone()),
-        SequenceView::Bool(values) => ValueData::Bool(*values.get(index)?),
-        SequenceView::String(values) => ValueData::String(values.get(index)?.clone()),
-        SequenceView::Id(values) => ValueData::Id(*values.get(index)?),
-        SequenceView::Index(values) => ValueData::Index(*values.get(index)?),
-        SequenceView::Unit(count) if u64::try_from(index).ok()? < count => ValueData::Atom,
-        SequenceView::Values(values) => values.get(index)?.clone(),
-        SequenceView::Unit(_) => return None,
-    })
+    sequence.value_at(index)
 }
 
 fn source_data_child(data: &ValueData, index: usize) -> Option<ValueData> {
@@ -2144,6 +2120,9 @@ fn source_data_middle(data: &ValueData, prefix: usize, suffix: usize) -> Option<
         }
         SequenceView::String(values) => {
             MatrixValue::from_string_elements(values[prefix..end].to_vec().into_boxed_slice())
+        }
+        SequenceView::OptionalU64(values) => {
+            MatrixValue::from_optional_u64_elements(values[prefix..end].into())
         }
         SequenceView::Values(values) => {
             MatrixValue::from_value_elements(values[prefix..end].to_vec().into_boxed_slice())
@@ -3270,6 +3249,9 @@ fn sequence_item(
         }
         SequenceView::Id(values) => draft!(values, Id),
         SequenceView::Index(values) => draft!(values, Index),
+        SequenceView::OptionalU64(values) => ValueDataDraft::Option(
+            mech_core::snapshot::OptionDraft::from_optional_u64(*values.get(index)?),
+        ),
         SequenceView::Values(values) => {
             canonical_snapshot_data_draft_with_context(element, values.get(index)?, context).ok()?
         }
@@ -4058,6 +4040,19 @@ fn pattern_draft_expansion(
             for value in values {
                 bound = bound.checked_add(pattern_draft_expansion(value, meter)?)?;
             }
+        }
+        if let SequenceView::OptionalU64(values) = values {
+            meter.charge_compute_work(count)?;
+            let present = budget::checked_u64(values.iter().flatten().count())?;
+            bound = bound.checked_add(PatternDraftExpansion {
+                bytes: present
+                    .checked_mul(width)
+                    .ok_or(ResidentKernelError::InvalidShape)?,
+                nodes: present
+                    .checked_mul(if intermediate { 2 } else { 1 })
+                    .ok_or(ResidentKernelError::InvalidShape)?,
+                intermediate_depth: 0,
+            })?;
         }
         bound.intermediate_depth = bound
             .intermediate_depth
@@ -5661,6 +5656,294 @@ fn measure_owned_canonical_value_footprint(
     )
 }
 
+#[cfg(feature = "pure_text")]
+impl ReactiveInstance {
+    fn reduce_collection(
+        &self,
+        control: &ActivatedComprehensionNode,
+        reduction: crate::resident::general::collection_reductions::Reduction,
+        working: InstanceEpoch,
+        schemas: &Arc<SchemaTable>,
+        previous: ValueFootprint,
+        meter: &mut ResidentBudgetMeter,
+        live_bytes: u64,
+        live_nodes: u64,
+    ) -> Result<Option<Value>, ResidentKernelError> {
+        use crate::resident::{
+            general::collection_reductions::Reduction, collection_reductions as counts,
+        };
+        let captures = &self.plan.reads[control.reads.start as usize..control.reads.end as usize];
+        let snapshot =
+            |input: u16| match self.read_location(captures[usize::from(input)], working)? {
+                ResidentValueRef::Snapshot([Some(value)]) => Some(value),
+                _ => None,
+            };
+        let keys = match reduction {
+            Reduction::Count { keys, .. }
+            | Reduction::PresentU64 { keys }
+            | Reduction::Repeat { keys, .. }
+            | Reduction::Gather { keys, .. }
+            | Reduction::AdjacentChanges { keys } => keys,
+        };
+        let Some(key_matrix) = snapshot(keys) else {
+            return Ok(None);
+        };
+        let overflow = || ResidentKernelError::InvalidShape;
+        let schema = schemas
+            .get(control.output_schema)
+            .ok_or(ResidentKernelError::InvalidOutput)?;
+        let SchemaBody::Matrix { element, .. } = schema.body() else {
+            return Ok(None);
+        };
+        let numeric = matches!(
+            reduction,
+            Reduction::Count { .. } | Reduction::Repeat { .. } | Reduction::PresentU64 { .. }
+        );
+        let element_type = if numeric {
+            SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64)
+        } else {
+            SchemaBody::String
+        };
+        if element.as_ref() != &element_type {
+            return Ok(None);
+        }
+        let shape_parameters = schema.dimension_parameters().len();
+        let target = if control.write.storage == ResidentStorageClass::Constant {
+            &self.activation
+        } else {
+            &self.workspace.scratch
+        };
+        let prepare = |len: usize, footprint: ValueFootprint, meter: &mut ResidentBudgetMeter| {
+            let count = budget::checked_u64(len)?;
+            budget::check_output_element_count(count)?;
+            let shape_workspace = schema_shape_resolution_workspace(schema, shape_parameters)?;
+            let owner = budget::checked_cost_sum(&[
+                footprint.retained_bytes,
+                Value::canonical_owner_allocation_bytes(),
+                Value::memory_budget_claim_metadata_bytes(),
+            ])?;
+            if let ResidentValueRef::Snapshot([Some(current)]) = target.read(control.write.region) {
+                let equality = budget::projected_language_equality_work(
+                    schemas,
+                    current,
+                    previous,
+                    control.output_schema,
+                    shape_parameters,
+                    footprint,
+                )?;
+                meter.charge_comparison_work(equality)?;
+            }
+            // One packed allocation becomes the immutable result. Allow a
+            // second buffer for an allocator rounding an exact reservation.
+            // Captures, locals, any old publication and shape work coexist.
+            let measured = meter.estimate();
+            let temporary = budget::checked_cost_sum(&[
+                measured.temporary_bytes(),
+                live_bytes,
+                shape_workspace,
+                owner,
+                footprint.retained_bytes,
+            ])?;
+            let nodes = budget::checked_cost_sum(&[
+                measured.retained_nodes(),
+                live_nodes,
+                footprint.node_count,
+                2,
+            ])?;
+            let work =
+                budget::checked_cost_sum(&[measured.compute_work(), shape_workspace, owner])?;
+            PreparedKernel::new(
+                (),
+                budget::resident_cost! {
+                    output_elements: count, output_bytes: owner, temporary_bytes: temporary,
+                    retained_nodes: nodes, compute_work: work, ..measured
+                },
+            )
+            .admit_packed_matrix(budget::PublishedOutputFootprint {
+                elements: count,
+                retained_bytes: owner,
+                retained_nodes: footprint.node_count,
+            })?
+            .into_plan();
+            completed_matrix_shape(
+                schema,
+                element_type.clone(),
+                Box::new([DimensionExpr::Constant(1), DimensionExpr::Constant(count)]),
+            )
+        };
+        let packed_output = |len: usize, meter: &mut ResidentBudgetMeter| {
+            let footprint = mech_core::snapshot::prospective_u64_matrix_footprint(
+                budget::checked_u64(len)?,
+                shape_parameters,
+            )
+            .map_err(|_| overflow())?;
+            let shape = prepare(len, footprint, meter)?;
+            let mut words = Vec::new();
+            words.try_reserve_exact(len).map_err(|_| overflow())?;
+            Ok::<_, ResidentKernelError>((shape, words))
+        };
+        let (shape, result) = match reduction {
+            Reduction::Count { probes, kind, .. } => {
+                let Some(inputs) = snapshot(probes)
+                    .and_then(|probes| counts::CountInputs::new(kind, key_matrix, probes))
+                else {
+                    return Ok(None);
+                };
+                let plan = inputs.prepare(
+                    |work| match work {
+                        counts::CountWork::Metadata(work) => meter.charge_compute_work(work),
+                        counts::CountWork::Compare(work) => meter.charge_comparison_work(work),
+                    },
+                    overflow,
+                )?;
+                let (shape, mut result) = packed_output(inputs.probe_count(), meter)?;
+                result.resize(inputs.probe_count(), 0);
+                plan.fill(&mut result);
+                (shape, result)
+            }
+            Reduction::Repeat { value, .. } => {
+                let Some(keys) = counts::strings(key_matrix) else {
+                    return Ok(None);
+                };
+                let (shape, mut result) = packed_output(keys.len(), meter)?;
+                result.resize(keys.len(), value);
+                (shape, result)
+            }
+            Reduction::PresentU64 { .. } => {
+                if !counts::unrestricted_row(schema, counts::CountKeyKind::U64) {
+                    return Ok(None);
+                }
+                let owner = key_matrix.schemas();
+                let source_schemas = owner.as_deref().unwrap_or(schemas);
+                if let ValueData::Set(set) = key_matrix.data() {
+                    let source = key_matrix
+                        .validate_against(source_schemas)
+                        .map_err(|_| ResidentKernelError::InvalidInput)?;
+                    if !matches!(source.body(), SchemaBody::Set { element, .. }
+                        if counts::CountKeyKind::U64.matches(element))
+                    {
+                        return Ok(None);
+                    }
+                    // Every key in this canonical set matches the typed binding.
+                    // Preserve generator order and admit the entire result before copying.
+                    let keys = set.elements();
+                    meter.charge_compute_work(budget::checked_u64(keys.len())?)?;
+                    let (shape, mut result) = packed_output(keys.len(), meter)?;
+                    for key in keys {
+                        let ValueData::U64(word) = key.data() else {
+                            return Err(ResidentKernelError::InvalidInput);
+                        };
+                        result.push(*word);
+                    }
+                    (shape, result)
+                } else {
+                    let Some(elements) = counts::OptionalU64s::new(key_matrix, source_schemas) else {
+                        return Ok(None);
+                    };
+                    meter.charge_compute_work(
+                        budget::checked_u64(elements.element_count())?
+                            .checked_mul(2)
+                            .ok_or_else(overflow)?,
+                    )?;
+                    let accepted = elements.present().count();
+                    let (shape, mut result) = packed_output(accepted, meter)?;
+                    result.extend(elements.present());
+                    (shape, result)
+                }
+            }
+            Reduction::Gather { .. } | Reduction::AdjacentChanges { .. } => {
+                let Some(keys) = counts::strings(key_matrix) else {
+                    return Ok(None);
+                };
+                let shape = self
+                    .plan
+                    .schemas
+                    .get(key_matrix.schema())
+                    .ok_or_else(overflow)?;
+                let (rows, columns) =
+                    crate::resident::numeric::snapshot_matrix_dimensions(key_matrix, shape.body())?;
+                if rows != 1 && columns != 1 {
+                    return Ok(None);
+                }
+                let select = if let Reduction::Gather { indices, .. } = reduction {
+                    let Some(indices) = snapshot(indices) else {
+                        return Ok(None);
+                    };
+                    let ValueData::Matrix(matrix) = indices.data() else {
+                        return Ok(None);
+                    };
+                    let indices = match matrix.elements() {
+                        mech_core::snapshot::SequenceView::Index(values)
+                        | mech_core::snapshot::SequenceView::U64(values) => values,
+                        _ => return Ok(None),
+                    };
+                    meter.charge_compute_work(
+                        (indices.len() as u64).checked_mul(2).ok_or_else(overflow)?,
+                    )?;
+                    counts::Selection::Gather(indices)
+                } else {
+                    if keys.len() < 2 {
+                        return Ok(None);
+                    }
+                    meter.charge_compute_work(keys.len() as u64)?;
+                    let comparisons = ((keys.len() - 1) as u64)
+                        .checked_mul(2)
+                        .and_then(|n| n.checked_mul(counts::maximum_key_bytes(keys, &[])))
+                        .ok_or_else(overflow)?;
+                    meter.charge_comparison_work(comparisons)?;
+                    counts::Selection::Changes
+                };
+                let mut total = ValueFootprint::zero();
+                if !select.visit(keys, |text| {
+                    total = total
+                        .checked_add(scalar_footprint(text.len())?)
+                        .map_err(|_| overflow())?;
+                    Ok::<(), ResidentKernelError>(())
+                })? {
+                    return Ok(None);
+                }
+                charge_matrix_yield_copy(total, meter)?;
+                let len = usize::try_from(total.node_count).map_err(|_| overflow())?;
+                let footprint = mech_core::snapshot::prospective_string_value_footprint(
+                    shape_parameters,
+                    true,
+                    total.node_count,
+                    total.retained_bytes,
+                )
+                .map_err(|_| overflow())?;
+                let shape = prepare(len, footprint, meter)?;
+                let constructor = mech_core::snapshot::StringMatrixSnapshotConstructor::bind(
+                    control.output_schema,
+                    shape,
+                    Arc::clone(schemas),
+                )
+                .map_err(|_| ResidentKernelError::InvalidOutput)?;
+                let mut values = Vec::new();
+                values.try_reserve_exact(len).map_err(|_| overflow())?;
+                select.visit(keys, |text| {
+                    let mut copy = String::new();
+                    copy.try_reserve_exact(text.len()).map_err(|_| overflow())?;
+                    copy.push_str(text);
+                    values.push(copy.into_boxed_str());
+                    Ok::<(), ResidentKernelError>(())
+                })?;
+                return constructor
+                    .construct(values.into_boxed_slice())
+                    .map(Some)
+                    .map_err(|_| ResidentKernelError::InvalidOutput);
+            }
+        };
+        Value::from_u64_matrix(
+            control.output_schema,
+            shape,
+            result.into_boxed_slice(),
+            Arc::clone(schemas),
+        )
+        .map(Some)
+        .map_err(|_| ResidentKernelError::InvalidOutput)
+    }
+}
+
 impl ReactiveInstance {
     fn resident_value_footprint(
         value: ResidentValueRef<'_>,
@@ -6416,6 +6699,42 @@ impl ReactiveInstance {
                 None
             };
         let mut touched_local_end = 0;
+        #[cfg(feature = "pure_text")]
+        if let Some(reduction) = control.collection_reduction {
+            let locals = self
+                .comprehension_live_local_footprint(&control.locals, None, &schemas, &mut meter)
+                .map_err(fail)?;
+            let live_bytes = budget::checked_cost_sum(&[
+                schema_arena_bytes,
+                captured_total.retained_bytes,
+                inherited_live_bytes,
+                locals.retained_bytes,
+            ])
+            .map_err(fail)?;
+            let live_nodes = budget::checked_cost_sum(&[
+                captured_total.node_count,
+                inherited_live_nodes,
+                locals.node_count,
+            ])
+            .map_err(fail)?;
+            if let Some(value) = self
+                .reduce_collection(
+                    control,
+                    reduction,
+                    working,
+                    &schemas,
+                    published_output_footprint,
+                    &mut meter,
+                    live_bytes,
+                    live_nodes,
+                )
+                .map_err(fail)?
+            {
+                return self
+                    .publish_collection_snapshot(index, control, &schemas, value)
+                    .map_err(fail);
+            }
+        }
         self.collection_from(
             control,
             0,
@@ -6732,21 +7051,31 @@ impl ReactiveInstance {
                 .with_canonicalization_budget(&canonical_budget),
         )
         .map_err(|_| fail(ResidentKernelError::InvalidOutput))?;
+        self.publish_collection_snapshot(index, control, &schemas, next)
+            .map_err(fail)
+    }
+
+    fn publish_collection_snapshot(
+        &mut self,
+        index: ActivatedNodeIndex,
+        control: &ActivatedComprehensionNode,
+        schemas: &SchemaTable,
+        next: Value,
+    ) -> Result<bool, ResidentKernelError> {
         let target = if control.write.storage == ResidentStorageClass::Constant {
             &mut self.activation
         } else {
             &mut self.workspace.scratch
         };
         let ResidentValueMut::Snapshot([target]) = target.write(control.write.region) else {
-            return Err(fail(ResidentKernelError::InvalidOutput));
+            return Err(ResidentKernelError::InvalidOutput);
         };
         let changed = target
             .as_ref()
             .map_or(Ok(true), |old| {
-                old.snapshot_eq(&schemas, &next, &schemas)
-                    .map(|equal| !equal)
+                old.snapshot_eq(schemas, &next, schemas).map(|equal| !equal)
             })
-            .map_err(|_| fail(ResidentKernelError::InvalidOutput))?;
+            .map_err(|_| ResidentKernelError::InvalidOutput)?;
         *target = Some(next);
         set_bit(
             &mut self.workspace.initialized_output_bits,

@@ -286,6 +286,22 @@ impl CliBackend for BoundedStdin {
         StdCliBackend.write_stderr_bytes(bytes)
     }
 }
+
+/// CLI provider for a single hosted native invocation. Eligible text input
+/// streams through the checked capture session; other reads use bounded stdin.
+pub fn hosted_cli_factory(
+    input_text_bytes: u64,
+    arguments: Vec<OsString>,
+) -> mech_core::MResult<Box<dyn mech_runtime::RuntimeHostFactory>> {
+    let backend = ArgumentSnapshotCliBackend::new(
+        BoundedStdin {
+            limit: input_text_bytes,
+        },
+        arguments,
+    );
+    Ok(Box::new(CliHostFactory::with_backend(backend)?))
+}
+
 fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -360,17 +376,14 @@ fn run<P: LaunchPolicy>(
         "host effect carrier allocation exceeds admitted capacity",
     )?;
 
-    let backend = ArgumentSnapshotCliBackend::new(
-        BoundedStdin {
-            limit: launch.input_text_bytes,
-        },
+    let cli = hosted_cli_factory(
+        launch.input_text_bytes,
         std::mem::take(&mut payload_arguments.arguments),
-    );
+    )
+    .map_err(diagnostic)?;
     let mut builder = policy
         .builder(launch.grants.len(), &memory)?
-        .host_factory(Box::new(
-            CliHostFactory::with_backend(backend).map_err(diagnostic)?,
-        ))
+        .host_factory(cli)
         .map_err(diagnostic)?
         .host_instance(HostInstanceConfig {
             name: "cli".into(),

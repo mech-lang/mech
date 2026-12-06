@@ -3,7 +3,7 @@
 use crate::{
     CardinalitySpec, DimensionExpr, DimensionLifetime, DimensionParameterId, ExtentEvolution,
     FloatWidth, IntegerWidth, MemoryTopology, Schema, SchemaBody, ShapeInstance, StorageTopology,
-    check_schema_storage_compatibility,
+    check_resolved_type_storage_compatibility,
 };
 
 #[cfg(all(feature = "no_std", feature = "functions"))]
@@ -33,7 +33,7 @@ use super::{
 #[cfg(feature = "functions")]
 use crate::{
     AliasPolicy, BoundCall, ChangeDetectionPolicy, ExecutionTarget, OutputConstruction,
-    PortDirection, PublicationRequirement, check_port_storage_compatibility,
+    PortDirection, PortMemoryRequirement, PublicationRequirement,
 };
 
 #[cfg(feature = "functions")]
@@ -84,19 +84,15 @@ pub fn plan_call_memory(
         .zip(requirements.inputs.iter())
         .enumerate()
     {
-        check_port_storage_compatibility(
-            descriptor.schema(),
-            descriptor.shape(),
+        let value = plan_port_layout(
+            ValueLayoutPlanningRequest {
+                descriptor,
+                storage,
+                witness: *witness,
+                target: request.target,
+            },
             requirement,
-            &storage.capabilities,
-        )
-        .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
-        let value = plan_value_layout(ValueLayoutPlanningRequest {
-            descriptor,
-            storage,
-            witness: *witness,
-            target: request.target,
-        })?;
+        )?;
         let owner = MemoryObjectOwner::DirectCallPort {
             call: 0,
             direction: PortDirection::Input,
@@ -131,19 +127,15 @@ pub fn plan_call_memory(
         .zip(request.regions)
         .enumerate()
     {
-        check_port_storage_compatibility(
-            descriptor.schema(),
-            descriptor.shape(),
+        let value = plan_port_layout(
+            ValueLayoutPlanningRequest {
+                descriptor,
+                storage,
+                witness: *witness,
+                target: request.target,
+            },
             requirement,
-            &storage.capabilities,
-        )
-        .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
-        let value = plan_value_layout(ValueLayoutPlanningRequest {
-            descriptor,
-            storage,
-            witness: *witness,
-            target: request.target,
-        })?;
+        )?;
         let owner = MemoryObjectOwner::DirectCallPort {
             call: 0,
             direction: PortDirection::Output,
@@ -732,25 +724,47 @@ pub fn derive_dimension_capacity(
     expression: &DimensionExpr,
 ) -> Result<DimensionCapacity, MemoryPlanError> {
     schema
-        .instantiate_shape(shape.parameter_values().to_vec().into_boxed_slice())
+        .validate_shape(shape)
         .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
     evaluate_dimension_capacity(schema, shape, expression, &mut BTreeSet::new())
+}
+
+#[cfg(feature = "functions")]
+fn plan_port_layout(
+    request: ValueLayoutPlanningRequest<'_>,
+    requirement: &PortMemoryRequirement,
+) -> Result<ValueLayoutPlan, MemoryPlanError> {
+    let contract = crate::checked_port_memory_contract(
+        request.descriptor.schema(),
+        request.descriptor.shape(),
+        requirement,
+        &request.storage.capabilities,
+    )
+    .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
+    plan_validated_layout(request, contract.topology)
 }
 
 pub fn plan_value_layout(
     request: ValueLayoutPlanningRequest<'_>,
 ) -> Result<ValueLayoutPlan, MemoryPlanError> {
-    let descriptor = request.descriptor;
-    check_schema_storage_compatibility(
-        descriptor.schema(),
-        descriptor.shape(),
+    let schema = request.descriptor.schema();
+    let contract = schema
+        .resolved_type_memory_contract(request.descriptor.shape())
+        .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
+    check_resolved_type_storage_compatibility(
+        schema.body(),
+        &contract,
         &request.storage.capabilities,
     )
     .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
-    let contract = descriptor
-        .schema()
-        .resolved_type_memory_contract(descriptor.shape())
-        .map_err(|_| MemoryPlanError::DescriptorMismatch)?;
+    plan_validated_layout(request, contract.topology)
+}
+
+fn plan_validated_layout(
+    request: ValueLayoutPlanningRequest<'_>,
+    topology: MemoryTopology,
+) -> Result<ValueLayoutPlan, MemoryPlanError> {
+    let descriptor = request.descriptor;
     // A template/call plan is allowed to retain an explicit deferred witness.
     // The zero-valued payload below is not an estimate: the stage remains on
     // `CallMemoryPlan::deferred_witnesses` and must be replaced by the
@@ -762,13 +776,13 @@ pub fn plan_value_layout(
     let slot = target_slot_layout(request.target, request.storage.slot)?;
     super::validate_alignment(slot.alignment)?;
     let storage = storage_layout(
-        contract.topology,
+        topology,
         request.storage.capabilities.topology,
         request.storage.slot,
     )?;
     let axes = derive_axes(descriptor, footprint)?;
     let (current_elements, capacity_elements) =
-        derive_element_capacity(descriptor, contract.topology, &axes, footprint)?;
+        derive_element_capacity(descriptor, topology, &axes, footprint)?;
     let payload = derive_payload_capacity(request.storage.slot, storage, footprint)?;
     let element_stride = align_up(slot.bytes, slot.alignment)?;
     let (strides_bytes, current_address_span_bytes, capacity_bytes) = match storage {
@@ -1018,7 +1032,9 @@ fn derive_axes(
             let current = footprint.map_or(0, |footprint| footprint.logical_elements);
             let maximum = upper_bound
                 .as_ref()
-                .map(|bound| derive_dimension_capacity(schema, shape, bound))
+                .map(|bound| {
+                    evaluate_dimension_capacity(schema, shape, bound, &mut BTreeSet::new())
+                })
                 .transpose()?
                 .and_then(|bound| bound.maximum);
             if let Some(maximum) = maximum
@@ -1045,7 +1061,9 @@ fn derive_axis(
     shape: &ShapeInstance,
     expression: &DimensionExpr,
 ) -> Result<AxisCapacityPlan, MemoryPlanError> {
-    let dimension = derive_dimension_capacity(schema, shape, expression)?;
+    // Both callers of plan_validated_layout already checked every bound and
+    // body extent for this shape. Resolve only this axis's capacity here.
+    let dimension = evaluate_dimension_capacity(schema, shape, expression, &mut BTreeSet::new())?;
     Ok(AxisCapacityPlan {
         current: dimension.current,
         capacity: capacity_for(dimension.current, dimension.maximum, dimension.evolution),
@@ -1099,12 +1117,13 @@ fn derive_element_capacity(
     if !axes.is_empty() {
         let current = checked_axis_product(axes.iter().map(|axis| axis.current))?;
         let required = checked_axis_product(axes.iter().map(|axis| axis.capacity.required))?;
-        let maximum = axes
-            .iter()
-            .map(|axis| axis.capacity.maximum)
-            .collect::<Option<Vec<_>>>()
-            .map(|values| checked_axis_product(values.into_iter()))
-            .transpose()?;
+        let maximum = if axes.iter().all(|axis| axis.capacity.maximum.is_some()) {
+            Some(checked_axis_product(
+                axes.iter().filter_map(|axis| axis.capacity.maximum),
+            )?)
+        } else {
+            None
+        };
         let evolution = axes.iter().fold(ExtentEvolution::Fixed, |combined, axis| {
             join_evolution(combined, axis.evolution)
         });
@@ -1825,6 +1844,7 @@ fn derive_scratch_allocations(
         ImplementationMemoryClass::CanonicalFinalize
         | ImplementationMemoryClass::PackedStringMatrixOrCanonicalFinalize
         | ImplementationMemoryClass::PackedUnsignedMatrixUpdateOrCanonicalFinalize
+        | ImplementationMemoryClass::PackedMatrixFinalize
         | ImplementationMemoryClass::CanonicalSortUnique => {
             for (ordinal, output) in outputs.iter().enumerate() {
                 if request.implementation_memory
@@ -1854,7 +1874,13 @@ fn derive_scratch_allocations(
                         == PlannedSlotKind::CanonicalValueHandle
                     && matches!(output.descriptor.schema().body(), SchemaBody::Matrix { element, .. }
                         if matches!(element.as_ref(), SchemaBody::UnsignedInteger(_)));
-                let draft_size = if packed_unsigned_update {
+                let packed_matrix = request.implementation_memory
+                    == ImplementationMemoryClass::PackedMatrixFinalize
+                    && request.output_storage[ordinal].slot
+                        == PlannedSlotKind::CanonicalValueHandle
+                    && matches!(output.descriptor.schema().body(), SchemaBody::Matrix { element, .. }
+                        if matches!(element.as_ref(), SchemaBody::String | SchemaBody::UnsignedInteger(crate::IntegerWidth::W64)));
+                let draft_size = if packed_unsigned_update || packed_matrix {
                     0
                 } else {
                     value_required_bytes(&output.value)?
@@ -2126,6 +2152,7 @@ fn apply_implementation_demand(
         ImplementationMemoryClass::CanonicalFinalize
         | ImplementationMemoryClass::PackedStringMatrixOrCanonicalFinalize
         | ImplementationMemoryClass::PackedUnsignedMatrixUpdateOrCanonicalFinalize
+        | ImplementationMemoryClass::PackedMatrixFinalize
         | ImplementationMemoryClass::CanonicalSortUnique => {
             let contribution = canonical_footprint_demand(
                 request.implementation_memory,
@@ -2389,6 +2416,28 @@ pub fn resolve_current_call_memory(
     resolved: &BTreeMap<(PortDirection, u16), CurrentMemoryFootprint>,
     published_outputs: Option<&[CurrentMemoryFootprint]>,
 ) -> Result<CallMemoryPlan, MemoryPlanError> {
+    resolve_current_call_memory_in_regions(
+        call,
+        current,
+        resolved,
+        published_outputs,
+        &call.output_regions,
+        &call.target,
+    )
+}
+
+/// Runs the complete current-footprint derivation with the supplied output
+/// regions and target. Turn planning can resolve a deferred region and account
+/// for the node's shared budget after placement without copying the template.
+#[cfg(feature = "functions")]
+pub fn resolve_current_call_memory_in_regions(
+    call: &CallMemoryPlan,
+    current: &crate::BoundCall,
+    resolved: &BTreeMap<(PortDirection, u16), CurrentMemoryFootprint>,
+    published_outputs: Option<&[CurrentMemoryFootprint]>,
+    regions: &[RegionAccessPlan],
+    target: &TargetMemoryProfile,
+) -> Result<CallMemoryPlan, MemoryPlanError> {
     if call.inputs.len() != call.input_witnesses.len()
         || call.inputs.len() != call.input_lifetimes.len()
         || call.outputs.len() != call.output_witnesses.len()
@@ -2449,8 +2498,8 @@ pub fn resolve_current_call_memory(
         output_witnesses: &output_witnesses,
         published_output_witnesses: &published_output_witnesses,
         implementation_memory: call.implementation_memory,
-        target: &call.target,
-        regions: &call.output_regions,
+        target,
+        regions,
     })
 }
 

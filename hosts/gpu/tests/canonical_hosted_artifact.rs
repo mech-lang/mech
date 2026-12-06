@@ -54,6 +54,10 @@ mod plan_image;
 mod prepared_metadata;
 #[path = "support/canonical_hosted_text_capture.rs"]
 mod text_capture;
+#[path = "support/canonical_hosted_thin.rs"]
+mod thin;
+#[path = "support/canonical_hosted_jit_strategy.rs"]
+mod jit_strategy;
 #[test]
 fn larger_scalar_string_observation_uses_real_secured_capture_and_atomic_publication() {
     let (variants, catalog) = artifacts(ECHO);

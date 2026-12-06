@@ -1,0 +1,18 @@
+use sha2::{Digest, Sha256};
+use std::{env, fs, path::PathBuf};
+
+const INPUTS: &[(&str, &str)] = &[
+@INPUT_PINS@
+];
+
+fn main() {
+    assert_eq!(env::var_os("HOST"), env::var_os("TARGET"), "thin Mech Object is host-only");
+    let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    for (path, expected) in INPUTS {
+        let contents = fs::read(root.join(path)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(contents)), *expected, "changed generated input {path}");
+        println!("cargo:rerun-if-changed={path}");
+    }
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rustc-link-arg={}", root.join("program.o").display());
+}

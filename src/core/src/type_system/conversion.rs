@@ -61,6 +61,7 @@ pub struct ConversionPlan {
 pub enum ConversionStep {
     Identity,
     Scalar(ScalarConversion),
+    ParseOptionalU64,
     MatrixElements(Box<ConversionPlan>),
     MatrixToSet(Box<ConversionPlan>),
     OptionPayload(Box<ConversionPlan>),
@@ -75,7 +76,7 @@ impl ConversionStep {
             Self::MatrixElements(inner)
             | Self::OptionPayload(inner)
             | Self::OptionPresent(inner) => inner.step.contains_matrix_to_set(),
-            Self::Identity | Self::Scalar(_) => false,
+            Self::Identity | Self::Scalar(_) | Self::ParseOptionalU64 => false,
         }
     }
 }
@@ -266,6 +267,13 @@ fn plan_conversion(
                 mode,
             )?))
         }
+        (KindExpr::Named(source_kind), KindExpr::Option(payload))
+            if mode == ConversionMode::Explicit
+                && *source_kind == BuiltinScalarKind::String.kind_id()
+                && **payload == BuiltinScalarKind::U64.kind_expr() =>
+        {
+            ConversionStep::ParseOptionalU64
+        }
         (KindExpr::Option(source_payload), KindExpr::Option(target_payload)) => {
             let source_payload = ResolvedType::new(
                 *source_payload.clone(),
@@ -302,6 +310,7 @@ fn plan_conversion(
 fn conversion_step_cost(step: &ConversionStep) -> Result<u32, TypeResolutionError> {
     match step {
         ConversionStep::Identity => Ok(0),
+        ConversionStep::ParseOptionalU64 => Ok(scalar_conversion_cost(BuiltinScalarKind::String, BuiltinScalarKind::U64) + 1),
         ConversionStep::Scalar(ScalarConversion::Builtin { source, target, .. }) => {
             Ok(if source == target {
                 0
@@ -584,6 +593,13 @@ fn execute_conversion_draft_impl(
 ) -> Result<ValueDataDraft, ConversionExecutionError> {
     match step {
         ConversionStep::Identity => Ok(draft),
+        ConversionStep::ParseOptionalU64 => {
+            let ValueDataDraft::String(text) = draft else {
+                return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+            };
+            let value = parse_decimal_u64(&text).ok().map(|n| Box::new(ValueDataDraft::U64(n)));
+            Ok(ValueDataDraft::Option(OptionDraft { present: value.is_some(), value }))
+        }
         ConversionStep::Scalar(ScalarConversion::Builtin { source, target, .. }) => {
             execute_scalar_conversion(draft, *source, *target)
         }
@@ -718,6 +734,22 @@ fn execute_conversion_draft_impl(
             }))
         }
     }
+}
+
+/// Parses unsigned decimal text without interpreting signs, whitespace or prefixes.
+pub fn parse_decimal_u64(text: &str) -> Result<u64, core::num::IntErrorKind> {
+    use core::num::IntErrorKind;
+    if text.is_empty() {
+        return Err(IntErrorKind::Empty);
+    }
+    let mut value = Some(0u64);
+    for digit in text.bytes() {
+        if !digit.is_ascii_digit() {
+            return Err(IntErrorKind::InvalidDigit);
+        }
+        value = value.and_then(|n| n.checked_mul(10)?.checked_add(u64::from(digit - b'0')));
+    }
+    value.ok_or(IntErrorKind::PosOverflow)
 }
 
 #[derive(Clone, Copy)]

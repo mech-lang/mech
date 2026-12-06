@@ -105,13 +105,17 @@ pub(in crate::native_artifact) struct Layout {
 }
 impl Layout {
     pub fn derive(plan: &Plan) -> Result<Self, &'static str> {
-        plan.validate_current_visits()?;
+        Self::derive_with_facts(&plan.facts())
+    }
+
+    pub fn derive_with_facts(facts: &Facts<'_>) -> Result<Self, &'static str> {
+        facts.validate_current_visits()?;
+        let plan = facts.plan();
         // This is an optional proof, with bounded immutable scratch and image
         // metadata. An oversized plan keeps its complete ordinary loop.
         if plan.blocks().len() > MAX_SITES || plan.values().len() > MAX_VALUES {
             return Ok(Self::default());
         }
-        let facts = plan.facts();
         let mut out = Self {
             headers: vec![None; plan.blocks().len()],
             ..Self::default()
@@ -151,7 +155,7 @@ impl Layout {
                 )
                 .is_none()
                 || !scalar(plan, element, &SchemaBody::String)
-                || !immutable_before(&facts, *source, generator.initialize(), generator.parent())?
+                || !immutable_before(facts, *source, generator.initialize(), generator.parent())?
                 || !matches!(plan.blocks()[generator.initialize() as usize].action(),
                     Action::Initialize { iteration: owner } if *owner == iteration)
                 || plan.blocks()[generator.initialize() as usize].terminator()
@@ -169,7 +173,7 @@ impl Layout {
             {
                 continue;
             }
-            let Some(region) = derive_body(&facts, id as u32, iteration, *source, element)? else {
+            let Some(region) = derive_body(facts, id as u32, iteration, *source, element)? else {
                 continue;
             };
             let header = region.header as usize;

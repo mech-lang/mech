@@ -90,7 +90,7 @@ pub fn set_resident_metadata_demand(
 pub fn plan_resident_arenas(
     inputs: &[ResidentValuePlanInput],
 ) -> Result<ResidentArenaProjection, MemoryPlanError> {
-    let target = TargetMemoryProfile::current_resident_cpu()?;
+    let target = crate::resident::budget::resident_target()?;
     let mut ordered = inputs.to_vec();
     ordered.sort_by(|left, right| left.owner.cmp(&right.owner));
     let mut cursors = BTreeMap::<(PlannedValueClass, ResidentValueKind, u8), u64>::new();

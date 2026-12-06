@@ -16,16 +16,9 @@ fn invalid(message: &'static str) -> MechError {
 }
 
 pub(crate) fn parse_u64(text: &str) -> MResult<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(invalid(
-            "number/parse-u64 expects nonempty unsigned decimal text",
-        ));
-    }
-    text.bytes().try_fold(0_u64, |value, byte| {
-        value
-            .checked_mul(10)
-            .and_then(|value| value.checked_add(u64::from(byte - b'0')))
-            .ok_or_else(|| invalid("number/parse-u64 value exceeds u64::MAX"))
+    mech_core::parse_decimal_u64(text).map_err(|error| match error {
+        core::num::IntErrorKind::PosOverflow => invalid("number/parse-u64 value exceeds u64::MAX"),
+        _ => invalid("number/parse-u64 expects nonempty unsigned decimal text"),
     })
 }
 

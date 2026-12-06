@@ -334,7 +334,7 @@ fn validate_structural_pattern(
     Some(())
 }
 
-fn structurally_irrefutable_for_schema<V>(
+pub(crate) fn structurally_irrefutable_for_schema<V>(
     schemas: &mech_core::SchemaTable,
     pattern: &super::CollectionPattern<SchemaId, V>,
     expected: &mech_core::Schema,
@@ -435,6 +435,7 @@ fn structurally_irrefutable_for_schema<V>(
 
 fn structural_coverage_space(expected: &mech_core::Schema) -> StructuralCoverageSpace {
     match expected.body() {
+        mech_core::SchemaBody::Option(_) => StructuralCoverageSpace::Bool,
         mech_core::SchemaBody::Bool => StructuralCoverageSpace::Bool,
         mech_core::SchemaBody::Enum { variants, .. } => StructuralCoverageSpace::Enum(
             variants
@@ -485,6 +486,8 @@ fn structural_coverage_pattern(
         return StructuralCoveragePattern::Wildcard;
     }
     match (pattern, expected.body()) {
+        (super::CollectionPattern::Bind{schema,..}, mech_core::SchemaBody::Option(inner)) if component_schema(expected,inner).as_ref() == draft.schemas.get(*schema) => StructuralCoveragePattern::Bool(true),
+        (super::CollectionPattern::Equal(MatchPatternValue::Literal(id)), mech_core::SchemaBody::Option(_)) if matches!(draft.constants.get(*id).map(|v|v.data()),Some(mech_core::ValueData::Option(None))) => StructuralCoveragePattern::Bool(false),
         (
             super::CollectionPattern::Equal(MatchPatternValue::Literal(constant)),
             mech_core::SchemaBody::Bool,
@@ -1744,6 +1747,7 @@ pub(crate) fn is_control_fixed_aggregate_element(body: &mech_core::SchemaBody) -
     match body {
         B::Record(fields) => fields.iter().all(|entry| field(&entry.schema)),
         B::Tuple(fields) => fields.iter().all(field),
+        B::Option(payload) => is_builtin_control_scalar_body(payload),
         _ => false,
     }
 }

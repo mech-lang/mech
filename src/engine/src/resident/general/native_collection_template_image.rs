@@ -20,6 +20,7 @@ enum MemoryClassImage {
     CanonicalFinalize,
     PackedStringMatrixOrCanonicalFinalize,
     PackedUnsignedMatrixUpdateOrCanonicalFinalize,
+    PackedMatrixFinalize,
     CanonicalSortUnique,
 }
 impl From<ImplementationMemoryClass> for MemoryClassImage {
@@ -37,6 +38,7 @@ impl From<ImplementationMemoryClass> for MemoryClassImage {
             M::PackedUnsignedMatrixUpdateOrCanonicalFinalize => {
                 Self::PackedUnsignedMatrixUpdateOrCanonicalFinalize
             }
+            M::PackedMatrixFinalize => Self::PackedMatrixFinalize,
             M::CanonicalSortUnique => Self::CanonicalSortUnique,
         }
     }
@@ -79,6 +81,10 @@ fn memory_class_image_preserves_all_descriptive_tags_and_full_width_fields() {
         (M::MatrixSolve, serde_json::json!("MatrixSolve")),
         (M::CanonicalFinalize, serde_json::json!("CanonicalFinalize")),
         (
+            M::PackedMatrixFinalize,
+            serde_json::json!("PackedMatrixFinalize"),
+        ),
+        (
             M::PackedStringMatrixOrCanonicalFinalize,
             serde_json::json!("PackedStringMatrixOrCanonicalFinalize"),
         ),
@@ -109,9 +115,15 @@ pub(super) fn specialize_primitive(
 ) -> NativeCollectionPrimitive {
     use NativeCollectionPrimitive as P;
     match primitive {
+        #[cfg(feature = "sequence_sort")]
+        P::SortIndices if inputs.len() == 2 => P::SequenceValueSortIndices,
         P::CompositePack(_) => P::CompositePack(inputs.len()),
         P::MatrixHorizontal(_) => P::MatrixHorizontal(inputs.len()),
         P::MatrixVertical(_) => P::MatrixVertical(inputs.len()),
+        #[cfg(feature = "convert")]
+        P::MatrixConversion if is_scalar_text_conversion(inputs, _output) => P::ScalarTextConversion,
+        #[cfg(feature = "convert")]
+        P::MatrixConversion if is_optional_u64_conversion(inputs, _output) => P::OptionalU64Conversion,
         #[cfg(feature = "convert")]
         P::MatrixConversion if is_unsigned_word_conversion(inputs, _output) => {
             P::UnsignedWordConversion

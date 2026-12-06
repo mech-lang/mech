@@ -89,8 +89,8 @@ fn footprint(call: &CallMemoryPlan, payload_bytes: u64) -> CurrentMemoryFootprin
 }
 
 #[test]
-fn owned_turn_template_restores_limits_and_uses_each_current_payload() {
-    let mut call = template();
+fn borrowed_turn_template_preserves_limits_and_uses_each_current_payload() {
+    let call = template();
     let original = call.clone();
     let published = [footprint(&call, 7)];
     for bytes in [0, 13, 5] {
@@ -98,7 +98,8 @@ fn owned_turn_template_restores_limits_and_uses_each_current_payload() {
             ((PortDirection::Input, 0), footprint(&call, bytes + 1)),
             ((PortDirection::Output, 0), footprint(&call, bytes)),
         ]);
-        let result = derive_turn_call(&mut call, &resolved, Some(&published)).unwrap();
+        let result =
+            derive_turn_call(&call, &call.output_regions, &resolved, Some(&published)).unwrap();
         assert_eq!(result.inputs[0].value.payload.current_bytes, bytes + 1);
         assert_eq!(result.outputs[0].value.payload.current_bytes, bytes);
         assert_eq!(result.target, original.target);
@@ -107,15 +108,15 @@ fn owned_turn_template_restores_limits_and_uses_each_current_payload() {
 }
 
 #[test]
-fn owned_turn_template_restores_limits_after_rejections_and_retries() {
-    let mut call = template();
+fn borrowed_turn_template_preserves_limits_after_rejections_and_retries() {
+    let call = template();
     let original = call.clone();
     let published = [footprint(&call, 7)];
     let resolved = BTreeMap::from([
         ((PortDirection::Input, 0), footprint(&call, 11)),
         ((PortDirection::Output, 0), footprint(&call, 13)),
     ]);
-    assert!(derive_turn_call(&mut call, &resolved, Some(&published)).is_ok());
+    assert!(derive_turn_call(&call, &call.output_regions, &resolved, Some(&published)).is_ok());
     for (facts, outputs, expected) in [
         (
             BTreeMap::new(),
@@ -131,11 +132,12 @@ fn owned_turn_template_restores_limits_after_rejections_and_retries() {
         ),
     ] {
         assert_eq!(
-            derive_turn_call(&mut call, &facts, Some(outputs)),
+            derive_turn_call(&call, &call.output_regions, &facts, Some(outputs)),
             Err(expected)
         );
         assert_eq!(call, original);
-        let recovered = derive_turn_call(&mut call, &resolved, Some(&published)).unwrap();
+        let recovered =
+            derive_turn_call(&call, &call.output_regions, &resolved, Some(&published)).unwrap();
         assert_eq!(recovered.outputs[0].value.payload.current_bytes, 13);
         assert_eq!(recovered.target, original.target);
         assert_eq!(call, original);
@@ -250,6 +252,41 @@ fn borrowed_single_call_projection_keeps_current_facts_scratch_and_finite_violat
             );
         }
     }
+}
+
+#[test]
+fn borrowed_turn_resolves_only_the_current_nodes_output_region() {
+    let node = mech_core::NodeId(3);
+    let mut call = scratch_template();
+    let deferred = RegionAccessPlan::Deferred(mech_core::RegionPolicy::WholeValue);
+    call.output_regions[0] = deferred.clone();
+    call.outputs[0].region = deferred.clone();
+    let mut facts = super::TurnMemoryFacts {
+        resolved_footprints: BTreeMap::from([
+            ((node, PortDirection::Input, 0), footprint(&call, 3)),
+            ((node, PortDirection::Output, 0), footprint(&call, 7)),
+        ]),
+        ..Default::default()
+    };
+    facts
+        .resolved_regions
+        .insert((mech_core::NodeId(4), 0), RegionAccessPlan::WholeValue);
+    assert_eq!(
+        super::plan_single_call_turn_memory(&call, node, &facts),
+        Err(MemoryPlanError::MissingFootprintWitness {
+            stage: MemoryWitnessStage::Turn
+        })
+    );
+    facts
+        .resolved_regions
+        .insert((node, 0), RegionAccessPlan::WholeValue);
+    let turn = super::plan_single_call_turn_memory(&call, node, &facts).unwrap();
+    let current = turn.call.unwrap();
+    assert_eq!(current.output_regions[0], RegionAccessPlan::WholeValue);
+    assert_eq!(current.outputs[0].region, RegionAccessPlan::WholeValue);
+    assert_eq!(call.output_regions[0], deferred);
+    assert_eq!(current.allocations, turn.allocations);
+    assert_eq!(current.target.limits, call.target.limits);
 }
 
 #[test]

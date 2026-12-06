@@ -70,39 +70,9 @@ fn normalize_set_conversion_drafts_impl(
         let value = finalize_data(body, draft, shape, context, &path)?;
         values.push(normalized_key_data(body, value)?);
     }
-    // Bounded, allocation-free heapsort; no comparator-owned payload copies
-    // and no host-stack recursion. All comparisons use canonical key identity.
-    fn sift(
-        body: &crate::SchemaBody,
-        values: &mut [ValueData],
-        mut root: usize,
-        end: usize,
-    ) -> Result<(), SnapshotValueError> {
-        while let Some(left) = root
-            .checked_mul(2)
-            .and_then(|n| n.checked_add(1))
-            .filter(|n| *n < end)
-        {
-            let mut next = left;
-            if left + 1 < end && compare_key_data(body, &values[left], &values[left + 1])?.is_lt() {
-                next = left + 1;
-            }
-            if !compare_key_data(body, &values[root], &values[next])?.is_lt() {
-                break;
-            }
-            values.swap(root, next);
-            root = next;
-        }
-        Ok(())
-    }
-    for start in (0..values.len() / 2).rev() {
-        let end = values.len();
-        sift(body, &mut values, start, end)?;
-    }
-    for end in (1..values.len()).rev() {
-        values.swap(0, end);
-        sift(body, &mut values, 0, end)?;
-    }
+    heap_sort(&mut values, |left, right| {
+        compare_key_data(body, left, right).map(|order| order.is_lt())
+    })?;
     let mut retained = 0;
     for next in 0..values.len() {
         if retained == 0 || !compare_key_data(body, &values[retained - 1], &values[next])?.is_eq() {
@@ -115,4 +85,44 @@ fn normalize_set_conversion_drafts_impl(
         .iter()
         .map(|value| canonical_snapshot_data_draft(body, value))
         .collect()
+}
+
+/// Allocation-free heapsort with the comparison bound used by conversion
+/// admission. The caller supplies canonical ordering for the selected kind.
+pub(super) fn heap_sort<T, E>(
+    values: &mut [T],
+    mut less: impl FnMut(&T, &T) -> Result<bool, E>,
+) -> Result<(), E> {
+    fn sift<T, E>(
+        values: &mut [T],
+        mut root: usize,
+        end: usize,
+        less: &mut impl FnMut(&T, &T) -> Result<bool, E>,
+    ) -> Result<(), E> {
+        while let Some(left) = root
+            .checked_mul(2)
+            .and_then(|n| n.checked_add(1))
+            .filter(|n| *n < end)
+        {
+            let mut next = left;
+            if left + 1 < end && less(&values[left], &values[left + 1])? {
+                next = left + 1;
+            }
+            if !less(&values[root], &values[next])? {
+                break;
+            }
+            values.swap(root, next);
+            root = next;
+        }
+        Ok(())
+    }
+    let len = values.len();
+    for start in (0..len / 2).rev() {
+        sift(values, start, len, &mut less)?;
+    }
+    for end in (1..len).rev() {
+        values.swap(0, end);
+        sift(values, 0, end, &mut less)?;
+    }
+    Ok(())
 }

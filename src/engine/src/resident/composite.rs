@@ -1,3 +1,4 @@
+mod table_vectors;
 use mech_core::snapshot::{EnumDraft, F64Bits, MatrixValue};
 use mech_core::{
     AccessMode, AliasPolicy, BoundResidentKernel, CardinalitySpec, ChangeDetectionPolicy,
@@ -393,6 +394,7 @@ pub(super) fn bind_composite_pack(
     let ResolvedOperationContract::Declared(contract) = request.contract else {
         return Err(ResidentKernelBindError::UnsupportedContract);
     };
+    let column_vectors = table_vectors::matches(request);
     let empty_matrix = matches!(
         request
             .schemas
@@ -426,7 +428,7 @@ pub(super) fn bind_composite_pack(
             .iter()
             .zip(request.inputs.iter())
             .any(|(contract, input)| contract.schema != input.schema_id)
-        || (!empty_matrix && !composite_children_match_output_schema(request))
+        || (!empty_matrix && !column_vectors && !composite_children_match_output_schema(request))
         || request
             .inputs
             .iter()
@@ -455,6 +457,9 @@ pub(super) fn bind_composite_pack(
             construct_empty_matrix,
             Box::new([]),
         ));
+    }
+    if column_vectors {
+        return table_vectors::bind(request);
     }
     let plan = composite_pack_plan(request).ok_or(ResidentKernelBindError::UnsupportedLayout)?;
     Ok(BoundResidentKernel::new(composite_pack, Box::new([])).with_retained_state(Arc::new(plan)))

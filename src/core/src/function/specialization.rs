@@ -351,6 +351,7 @@ fn output_cell_physical_storage_descriptor(
         implementation_memory,
         ImplementationMemoryClass::CanonicalFinalize
             | ImplementationMemoryClass::PackedUnsignedMatrixUpdateOrCanonicalFinalize
+            | ImplementationMemoryClass::PackedMatrixFinalize
             | ImplementationMemoryClass::CanonicalSortUnique
             | ImplementationMemoryClass::CanonicalCloneInput { .. }
     ) && cell.has_managed_canonical_storage()?

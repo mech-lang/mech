@@ -3257,7 +3257,8 @@ impl KernelMemoryFrame<'_> {
                     .with_compiler_loc());
                 }
             },
-            ConversionStep::MatrixToSet(_)
+            ConversionStep::ParseOptionalU64
+            | ConversionStep::MatrixToSet(_)
             | ConversionStep::OptionPayload(_)
             | ConversionStep::OptionPresent(_) => {
                 return Err(crate::MechError::new(

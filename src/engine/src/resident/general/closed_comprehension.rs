@@ -305,7 +305,7 @@ fn fold_declaration(
     // Admit canonical output, the Vec-to-box overlap, shape resolution and set
     // sorting before any of them runs. Every yielded draft was admitted earlier.
     let count = values.len() as u64;
-    if footprint.node_count > mech_core::RESIDENT_MAX_RETAINED_NODES {
+    if footprint.node_count > ResidentExecutionLimits::current().retained_nodes {
         return Ok(None);
     }
     let string_set = control.kind == ComprehensionKind::Set

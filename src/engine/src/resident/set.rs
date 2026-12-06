@@ -1,7 +1,7 @@
 use super::budget::{
-    KernelCostEstimate, MAX_RESIDENT_OUTPUT_ELEMENTS, PreparedKernel, PreparedMutationPlan,
-    PublishedOutputFootprint, ResidentBudgetMeter, checked_cost_product, checked_cost_sum,
-    checked_product, checked_sum, checked_u64,
+    KernelCostEstimate, PreparedKernel, PreparedMutationPlan, PublishedOutputFootprint,
+    ResidentBudgetMeter, checked_cost_product, checked_cost_sum, checked_product, checked_sum,
+    checked_u64,
 };
 use mech_core::snapshot::{
     F64Bits, SnapshotCanonicalizationBudget, SnapshotValidationContext, SnapshotValueError, Value,
@@ -1629,7 +1629,9 @@ fn prepare_powerset(
     };
     let member_copies = checked_product(&[element_count, copies_per_element])?;
     let output_elements = checked_sum(&[subset_count, member_copies])?;
-    if checked_u64(output_elements)? > MAX_RESIDENT_OUTPUT_ELEMENTS {
+    if checked_u64(output_elements)?
+        > super::budget::ResidentExecutionLimits::current().output_elements
+    {
         return Err(ResidentKernelError::InvalidShape);
     }
     // Bound the complete borrowed tree incrementally before any second

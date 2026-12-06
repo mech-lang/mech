@@ -82,6 +82,7 @@ struct Graph {
 /// getter, persistent validated flag, or cross-rewrite cache is exposed.
 pub struct NativeProgramFacts<'p> {
     inputs: SemanticInputs<'p, Plan>,
+    current_visits: OnceCell<Result<(), &'static str>>,
     graph: OnceCell<Result<Graph, &'static str>>,
     reads: OnceCell<Result<Vec<Vec<NativeProgramReadRole>>, &'static str>>,
     definitions: OnceCell<Result<Vec<Vec<NativeProgramDefinition>>, &'static str>>,
@@ -103,6 +104,7 @@ impl Plan {
     pub fn facts(&self) -> NativeProgramFacts<'_> {
         NativeProgramFacts {
             inputs: SemanticInputs::new(self),
+            current_visits: OnceCell::new(),
             graph: OnceCell::new(),
             reads: OnceCell::new(),
             definitions: OnceCell::new(),
@@ -123,6 +125,15 @@ impl Plan {
     }
 }
 impl<'p> NativeProgramFacts<'p> {
+    /// Share the full current-visit check only while this plan is immutably
+    /// borrowed. A rewritten plan or a new definition-table limit is checked
+    /// independently when its own facts are requested.
+    pub fn validate_current_visits(&self) -> Result<(), &'static str> {
+        *self
+            .current_visits
+            .get_or_init(|| self.plan().validate_current_visits())
+    }
+
     #[cfg(any(
         feature = "pure_text",
         feature = "map_ops",

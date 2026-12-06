@@ -92,6 +92,15 @@ pub enum ExecutionTarget {
     GpuBatch,
 }
 
+impl ExecutionTarget {
+    const ALL: [Self; 4] = [
+        Self::DirectRuntime,
+        Self::ResidentCpu,
+        Self::Native,
+        Self::GpuBatch,
+    ];
+}
+
 /// Compact target availability for one concrete runtime signature. Semantic
 /// contract presence never adds a target implicitly.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -125,14 +134,9 @@ impl ExecutionTargetSet {
     }
 
     pub fn iter(self) -> impl Iterator<Item = ExecutionTarget> {
-        [
-            ExecutionTarget::DirectRuntime,
-            ExecutionTarget::ResidentCpu,
-            ExecutionTarget::Native,
-            ExecutionTarget::GpuBatch,
-        ]
-        .into_iter()
-        .filter(move |target| self.contains(*target))
+        ExecutionTarget::ALL
+            .into_iter()
+            .filter(move |target| self.contains(*target))
     }
 }
 
@@ -182,7 +186,7 @@ impl RuntimeOperationBinding {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum RuntimeBindingSelector {
     Operation(OperationId),
     CompilerFamily(RuntimeFamilyId),
@@ -208,11 +212,13 @@ impl NativeFunctionLinkage {
         installer_path: &'static str,
         extra_cargo_features: &[&'static str],
     ) -> MResult<Self> {
-        let mut cargo_features = F::SIGNATURE
-            .required_native_features()
-            .into_iter()
-            .map(NativeValueFeature::cargo_feature)
-            .collect::<Vec<_>>();
+        let mut cargo_features = Vec::with_capacity(extra_cargo_features.len() + 5);
+        F::SIGNATURE.visit_native_features(|feature| {
+            let feature = feature.cargo_feature();
+            if !cargo_features.contains(&feature) {
+                cargo_features.push(feature);
+            }
+        });
         for feature in extra_cargo_features {
             if NativeValueFeature::from_cargo_feature(feature).is_some() {
                 return Err(MechError::new(
@@ -255,7 +261,8 @@ pub struct RuntimeFunctionEntry {
     invocation_factory: RuntimeFunctionInvocationFactory,
     signature: RuntimeFunctionSignature,
     contract: RuntimeFunctionContract,
-    operation_contracts: BTreeMap<OperationId, RuntimeOperationContractAuthority>,
+    // Fixed bindings share one declaration from the runtime factory.
+    operation_contract: Option<&'static OperationContractDeclaration>,
     operation_binding: RuntimeOperationBinding,
     execution_targets: ExecutionTargetSet,
     implementation_memory: ImplementationMemoryClass,
@@ -272,7 +279,7 @@ impl Clone for RuntimeFunctionEntry {
             invocation_factory: self.invocation_factory,
             signature: self.signature,
             contract: self.contract,
-            operation_contracts: self.operation_contracts.clone(),
+            operation_contract: self.operation_contract,
             operation_binding: self.operation_binding.clone(),
             execution_targets: self.execution_targets,
             implementation_memory: self.implementation_memory,
@@ -280,11 +287,6 @@ impl Clone for RuntimeFunctionEntry {
             native_linkage: self.native_linkage.clone(),
         }
     }
-}
-
-#[derive(Clone, Copy)]
-enum RuntimeOperationContractAuthority {
-    Static(&'static OperationContractDeclaration),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -323,23 +325,15 @@ impl RuntimeFunctionEntry {
     }
 
     pub fn semantic_contract(&self) -> Option<&'static OperationContractDeclaration> {
-        let mut contracts = self.operation_contracts.values().filter_map(|authority| {
-            let RuntimeOperationContractAuthority::Static(contract) = authority;
-            Some(*contract)
-        });
-        let first = contracts.next()?;
-        contracts
-            .all(|contract| core::ptr::eq(contract, first))
-            .then_some(first)
+        self.operation_contract
     }
 
     pub fn operation_contract(
         &self,
         operation: OperationId,
     ) -> Option<&'static OperationContractDeclaration> {
-        match self.operation_contracts.get(&operation)? {
-            RuntimeOperationContractAuthority::Static(contract) => Some(*contract),
-        }
+        let contract = self.operation_contract?;
+        self.operation_binding.permits(operation).then_some(contract)
     }
 
     pub fn execution_capability(&self) -> RuntimeExecutionCapability {
@@ -426,11 +420,7 @@ impl RuntimeFunctionEntry {
         invocation
             .validate_contract(self.contract)
             .map_err(|error| self.wrap_contract_error(error))?;
-        let authority = match &self.operation_binding {
-            RuntimeOperationBinding::Fixed(_) => self.operation_contracts.get(&operation),
-            RuntimeOperationBinding::CompilerResolved(_) => None,
-        }
-        .ok_or_else(|| {
+        let operation_contract = self.operation_contract.ok_or_else(|| {
             MechError::new(
                 RuntimeOperationBindingMismatch {
                     operation: Some(operation),
@@ -443,9 +433,6 @@ impl RuntimeFunctionEntry {
             )
             .with_compiler_loc()
         })?;
-        let operation_contract = match authority {
-            RuntimeOperationContractAuthority::Static(contract) => *contract,
-        };
         invocation
             .check_operation_memory_contract(operation_contract)
             .map_err(|error| self.wrap_contract_error(error))?;
@@ -700,6 +687,12 @@ pub fn maintained_source_type_declaration(
             declaration.parameter_names =
                 Some(vec!["left".into(), "right".into()].into_boxed_slice());
         }
+        if template == SourceSchemeTemplate::SequenceSortIndices {
+            declaration.parameter_names = Some(vec!["values".into(), "direction".into()].into_boxed_slice());
+        }
+        if template == SourceSchemeTemplate::TableSortIndices {
+            declaration.parameter_names = Some(vec!["table".into(), "by".into()].into_boxed_slice());
+        }
         return Ok(declaration);
     }
     let Some(schemes) = crate::type_system::maintained_source_schemes(canonical_name)? else {
@@ -744,17 +737,6 @@ pub fn maintained_source_type_declaration(
         }
         "sequence/clear" => {
             declaration.parameter_names = Some(vec!["values".into()].into_boxed_slice())
-        }
-        "sequence/sort-indices" => {
-            declaration.parameter_names = Some(
-                vec![
-                    "primary".into(),
-                    "primary-order".into(),
-                    "secondary".into(),
-                    "secondary-order".into(),
-                ]
-                .into_boxed_slice(),
-            )
         }
         "text/lines" => declaration.parameter_names = Some(vec!["text".into()].into_boxed_slice()),
         "text/join" => {
@@ -833,10 +815,15 @@ pub struct FunctionExport {
 }
 
 pub struct FunctionCatalog {
+    /// The standard source surface can resolve concrete factories on first legacy use.
+    /// Source declarations and resident kernels are complete in either representation.
+    deferred_runtime: Option<fn() -> &'static FunctionCatalog>,
     runtime_factories: BTreeMap<RuntimeFunctionId, RuntimeFunctionEntry>,
+    runtime_by_binding: BTreeMap<RuntimeBindingSelector, Vec<RuntimeFunctionId>>,
     specializers: BTreeMap<OperationId, FunctionSpecializerEntry>,
     intrinsic_specializers: BTreeMap<OperationId, FunctionSpecializerEntry>,
-    resident_factories: BTreeMap<ResidentOperationKey, ResidentKernelFactoryEntry>,
+    // Built in ResidentOperationKey order. Each entry already owns its key.
+    resident_factories: Vec<ResidentKernelFactoryEntry>,
     exports_by_module_item: BTreeMap<(String, String), FunctionExport>,
     exports_by_module: BTreeMap<String, Vec<FunctionExport>>,
     exports_by_operation: BTreeMap<OperationId, Vec<FunctionExport>>,
@@ -847,10 +834,12 @@ impl FunctionCatalog {
     /// Constructs a catalog with no runtime factories, source specializers, or exports.
     pub fn empty() -> Self {
         Self {
+            deferred_runtime: None,
             runtime_factories: BTreeMap::new(),
+            runtime_by_binding: BTreeMap::new(),
             specializers: BTreeMap::new(),
             intrinsic_specializers: BTreeMap::new(),
-            resident_factories: BTreeMap::new(),
+            resident_factories: Vec::new(),
             exports_by_module_item: BTreeMap::new(),
             exports_by_module: BTreeMap::new(),
             exports_by_operation: BTreeMap::new(),
@@ -858,8 +847,12 @@ impl FunctionCatalog {
         }
     }
 
+    fn concrete_catalog(&self) -> &Self {
+        self.deferred_runtime.map_or(self, |load| load())
+    }
+
     pub fn runtime_entry(&self, id: RuntimeFunctionId) -> Option<&RuntimeFunctionEntry> {
-        self.runtime_factories.get(&id)
+        self.concrete_catalog().runtime_factories.get(&id)
     }
 
     pub fn runtime_entry_by_raw(&self, raw: u64) -> Option<&RuntimeFunctionEntry> {
@@ -868,7 +861,7 @@ impl FunctionCatalog {
     }
 
     pub fn runtime_entries(&self) -> impl ExactSizeIterator<Item = &RuntimeFunctionEntry> + '_ {
-        self.runtime_factories.values()
+        self.concrete_catalog().runtime_factories.values()
     }
 
     pub fn runtime_entries_for_binding(
@@ -876,22 +869,17 @@ impl FunctionCatalog {
         selector: RuntimeBindingSelector,
         target: ExecutionTarget,
     ) -> impl Iterator<Item = &RuntimeFunctionEntry> {
-        self.runtime_factories.values().filter(move |entry| {
-            if !entry.execution_targets.contains(target) {
-                return false;
-            }
-            match (selector, &entry.operation_binding) {
-                (
-                    RuntimeBindingSelector::Operation(operation),
-                    RuntimeOperationBinding::Fixed(operations),
-                ) => operations.binary_search(&operation).is_ok(),
-                (
-                    RuntimeBindingSelector::CompilerFamily(expected),
-                    RuntimeOperationBinding::CompilerResolved(actual),
-                ) => expected == *actual,
-                _ => false,
-            }
-        })
+        let catalog = self.concrete_catalog();
+        catalog.runtime_by_binding
+            .get(&selector)
+            .map(Vec::as_slice)
+            .unwrap_or_else(|| {
+                direct_family_id(&catalog.runtime_factories, selector)
+                    .map_or(&[], core::slice::from_ref)
+            })
+            .iter()
+            .map(|id| &catalog.runtime_factories[id])
+            .filter(move |entry| entry.execution_targets.contains(target))
     }
 
     /// Revalidates one immutable semantic binding before a lower execution
@@ -954,7 +942,7 @@ impl FunctionCatalog {
     pub fn runtime_execution_capabilities(
         &self,
     ) -> impl ExactSizeIterator<Item = RuntimeExecutionCapability> + '_ {
-        self.runtime_factories
+        self.concrete_catalog().runtime_factories
             .values()
             .map(RuntimeFunctionEntry::execution_capability)
     }
@@ -1009,8 +997,21 @@ impl FunctionCatalog {
     }
 
     pub fn module_export(&self, module: &str, item: &str) -> Option<&FunctionExport> {
-        self.exports_by_module_item
-            .get(&(String::from(module), String::from(item)))
+        let exports = self.exports_by_module.get(module)?;
+        let index = exports
+            .binary_search_by(|export| export.item.as_deref().cmp(&Some(item)))
+            .ok()?;
+        Some(&exports[index])
+    }
+
+    fn exported_specializer(&self, canonical_name: &str) -> Option<&FunctionSpecializerEntry> {
+        let id = OperationId::from_name(canonical_name);
+        let export = self.exports_for_operation(id).first()?;
+        // An unregistered name could hash to the ID of a registered export.
+        if export.canonical_name != canonical_name {
+            return None;
+        }
+        self.specializer(id)
     }
 
     /// Returns the source type declaration registered for one canonical
@@ -1020,11 +1021,7 @@ impl FunctionCatalog {
         &self,
         canonical_name: &str,
     ) -> Option<&FunctionTypeDeclaration> {
-        let export = self
-            .all_exports
-            .iter()
-            .find(|export| export.canonical_name == canonical_name)?;
-        let entry = self.specializer(export.operation)?;
+        let entry = self.exported_specializer(canonical_name)?;
         match &entry.type_authority {
             SourceTypeAuthority::Schemes(declaration) => Some(declaration),
             SourceTypeAuthority::SyntaxDirectedIntrinsic => None,
@@ -1041,11 +1038,7 @@ impl FunctionCatalog {
         input_count: usize,
         output_is_matrix: bool,
     ) -> Option<&OperationContractDeclaration> {
-        let export = self
-            .all_exports
-            .iter()
-            .find(|export| export.canonical_name == canonical_name)?;
-        self.specializer(export.operation)?
+        self.exported_specializer(canonical_name)?
             .operation_contract_for_output_shape(input_count, output_is_matrix)
     }
 
@@ -1072,7 +1065,7 @@ impl FunctionCatalog {
     }
 
     pub fn runtime_factory_count(&self) -> usize {
-        self.runtime_factories.len()
+        self.concrete_catalog().runtime_factories.len()
     }
 
     pub fn specializer_count(&self) -> usize {
@@ -1088,10 +1081,17 @@ impl FunctionCatalog {
         module_path: &[String],
         operation_name: &str,
     ) -> Option<&ResidentKernelFactoryEntry> {
-        self.resident_factories.iter().find_map(|(key, entry)| {
-            (key.module_path.as_ref() == module_path && key.operation_name == operation_name)
-                .then_some(entry)
-        })
+        let index = self
+            .resident_factories
+            .binary_search_by(|entry| {
+                let key = entry.key();
+                key.module_path
+                    .as_ref()
+                    .cmp(module_path)
+                    .then_with(|| key.operation_name.as_str().cmp(operation_name))
+            })
+            .ok()?;
+        self.resident_factories.get(index)
     }
 
     pub fn resident_factory_count(&self) -> usize {
@@ -1103,7 +1103,9 @@ impl FunctionCatalog {
     pub fn resident_factories(
         &self,
     ) -> impl ExactSizeIterator<Item = (&ResidentOperationKey, &ResidentKernelFactoryEntry)> {
-        self.resident_factories.iter()
+        self.resident_factories
+            .iter()
+            .map(|entry| (entry.key(), entry))
     }
 }
 
@@ -1524,10 +1526,57 @@ impl MechErrorKind for FunctionOperationUnavailable {
     }
 }
 
+// A compiler family named after its only factory is already indexed by the
+// runtime ID. Keep a separate candidate list only for differently named members.
+fn direct_family_id(
+    factories: &BTreeMap<RuntimeFunctionId, RuntimeFunctionEntry>,
+    selector: RuntimeBindingSelector,
+) -> Option<&RuntimeFunctionId> {
+    let RuntimeBindingSelector::CompilerFamily(family) = selector else {
+        return None;
+    };
+    let entry = factories.get(&RuntimeFunctionId::from_raw(family.raw()))?;
+    (entry.operation_binding == RuntimeOperationBinding::CompilerResolved(family))
+        .then_some(&entry.id)
+}
+
+type RuntimeCapabilityIndex = BTreeMap<
+    (OperationId, RuntimeFunctionSignature),
+    [Option<RuntimeFunctionId>; ExecutionTarget::ALL.len()],
+>;
+
+fn index_runtime_capability(
+    index: &mut RuntimeCapabilityIndex,
+    operation: OperationId,
+    entry: &RuntimeFunctionEntry,
+) {
+    let owners = index.entry((operation, entry.signature)).or_default();
+    for target in entry.execution_targets.iter() {
+        owners[target as usize] = Some(entry.id);
+    }
+}
+
+struct DeferredRuntimeRegistration {
+    load: fn() -> &'static FunctionCatalog,
+    contracts: BTreeMap<OperationId, Vec<&'static OperationContractDeclaration>>,
+}
+
+impl DeferredRuntimeRegistration {
+    fn record(&mut self, operation: OperationId, contract: &'static OperationContractDeclaration) {
+        let variants = self.contracts.entry(operation).or_default();
+        if !variants.iter().any(|old| core::ptr::eq(*old, contract) || *old == contract) {
+            variants.push(contract);
+        }
+    }
+}
+
 pub struct FunctionCatalogBuilder {
-    runtime_capabilities:
-        BTreeMap<(OperationId, RuntimeFunctionSignature, ExecutionTarget), RuntimeFunctionId>,
+    deferred_runtime: Option<DeferredRuntimeRegistration>,
+    #[cfg(feature = "native-plan")]
+    include_generated_linkage: bool,
+    runtime_capabilities: RuntimeCapabilityIndex,
     runtime_factories: BTreeMap<RuntimeFunctionId, RuntimeFunctionEntry>,
+    runtime_by_binding: BTreeMap<RuntimeBindingSelector, Vec<RuntimeFunctionId>>,
     specializers: BTreeMap<OperationId, FunctionSpecializerEntry>,
     intrinsic_specializers: BTreeMap<OperationId, FunctionSpecializerEntry>,
     resident_factories: BTreeMap<ResidentOperationKey, ResidentKernelFactoryEntry>,
@@ -1544,8 +1593,12 @@ impl Default for FunctionCatalogBuilder {
 impl FunctionCatalogBuilder {
     pub fn new() -> Self {
         Self {
+            deferred_runtime: None,
+            #[cfg(feature = "native-plan")]
+            include_generated_linkage: true,
             runtime_capabilities: BTreeMap::new(),
             runtime_factories: BTreeMap::new(),
+            runtime_by_binding: BTreeMap::new(),
             specializers: BTreeMap::new(),
             intrinsic_specializers: BTreeMap::new(),
             resident_factories: BTreeMap::new(),
@@ -1554,25 +1607,83 @@ impl FunctionCatalogBuilder {
         }
     }
 
+    /// Build a catalog for in-process execution. Generated factories keep their
+    /// native execution targets and omit their Cargo packaging metadata.
+    #[cfg(feature = "native-plan")]
+    pub fn for_execution() -> Self {
+        Self { include_generated_linkage: false, ..Self::new() }
+    }
+
+    /// First pass of a frozen standard-library registrar. Its loader replays
+    /// that same registrar with an ordinary builder when concrete factories are needed.
+    #[doc(hidden)]
+    pub fn with_deferred_runtime(mut self, load: fn() -> &'static FunctionCatalog) -> Self {
+        self.deferred_runtime = Some(DeferredRuntimeRegistration {
+            load,
+            contracts: BTreeMap::new(),
+        });
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn defers_runtime_factories(&self) -> bool {
+        self.deferred_runtime.is_some()
+    }
+
+    /// Generated fixed-operation registrars have semantic authority even when
+    /// their concrete calling convention and packaging metadata are deferred.
+    #[doc(hidden)]
+    pub fn record_deferred_factory_contract<F: MechFunctionFactory>(
+        &mut self,
+        operations: impl IntoIterator<Item = OperationId>,
+    ) -> MResult<()> {
+        let mut operations = operations.into_iter().peekable();
+        let first = operations.peek().copied();
+        let contract = F::declared_operation_contract().ok_or_else(|| MechError::new(
+            RuntimeOperationBindingMismatch {
+                operation: first,
+                reason: format!("fixed runtime factory {} has no authoritative operation contract", core::any::type_name::<F>()),
+            },
+            None,
+        ).with_compiler_loc())?;
+        if first.is_none() {
+            return Err(MechError::new(RuntimeOperationBindingMismatch {
+                operation: None,
+                reason: "a fixed runtime binding must declare at least one operation".into(),
+            }, None).with_compiler_loc());
+        }
+        let deferred = self.deferred_runtime.as_mut().expect("deferred registration");
+        for operation in operations {
+            deferred.record(operation, contract);
+        }
+        Ok(())
+    }
+
     /// Extend an immutable catalog while retaining every existing binding and
     /// linkage. Building the result applies the ordinary collision checks.
     pub fn from_catalog(catalog: &FunctionCatalog) -> Self {
+        let catalog = catalog.concrete_catalog();
         let mut runtime_capabilities = BTreeMap::new();
-        for (id, entry) in &catalog.runtime_factories {
+        for entry in catalog.runtime_factories.values() {
             if let RuntimeOperationBinding::Fixed(operations) = &entry.operation_binding {
                 for operation in operations {
-                    for target in entry.execution_targets.iter() {
-                        runtime_capabilities.insert((*operation, entry.signature, target), *id);
-                    }
+                    index_runtime_capability(&mut runtime_capabilities, *operation, entry);
                 }
             }
         }
         Self {
+            deferred_runtime: None,
+            #[cfg(feature = "native-plan")]
+            include_generated_linkage: true,
             runtime_capabilities,
             runtime_factories: catalog.runtime_factories.clone(),
+            runtime_by_binding: catalog.runtime_by_binding.clone(),
             specializers: catalog.specializers.clone(),
             intrinsic_specializers: catalog.intrinsic_specializers.clone(),
-            resident_factories: catalog.resident_factories.clone(),
+            resident_factories: catalog
+                .resident_factories()
+                .map(|(key, entry)| (key.clone(), entry.clone()))
+                .collect(),
             exports_by_module_item: catalog.exports_by_module_item.clone(),
             exports_by_operation: catalog.exports_by_operation.clone(),
         }
@@ -1599,7 +1710,7 @@ impl FunctionCatalogBuilder {
             invocation_factory: F::new_invocation,
             signature: F::SIGNATURE,
             contract,
-            operation_contracts: BTreeMap::new(),
+            operation_contract: None,
             operation_binding: RuntimeOperationBinding::CompilerResolved(compiler_family),
             execution_targets: ExecutionTargetSet::DIRECT_RUNTIME,
             implementation_memory: F::implementation_memory_class(),
@@ -1632,23 +1743,13 @@ impl FunctionCatalogBuilder {
             )
             .with_compiler_loc()
         })?;
-        let operation_contracts = operations
-            .iter()
-            .copied()
-            .map(|operation| {
-                (
-                    operation,
-                    RuntimeOperationContractAuthority::Static(semantic_contract),
-                )
-            })
-            .collect();
         self.insert_runtime_entry(RuntimeFunctionEntry {
             id,
             name,
             invocation_factory: F::new_invocation,
             signature: F::SIGNATURE,
             contract,
-            operation_contracts,
+            operation_contract: Some(semantic_contract),
             operation_binding: RuntimeOperationBinding::fixed(operations)?,
             execution_targets: ExecutionTargetSet::DIRECT_RUNTIME,
             implementation_memory: F::implementation_memory_class(),
@@ -1742,12 +1843,7 @@ impl FunctionCatalogBuilder {
             invocation_factory: F::new_invocation,
             signature: F::SIGNATURE,
             contract,
-            operation_contracts: [(
-                semantic_operation,
-                RuntimeOperationContractAuthority::Static(semantic_contract),
-            )]
-            .into_iter()
-            .collect(),
+            operation_contract: Some(semantic_contract),
             operation_binding: RuntimeOperationBinding::fixed([semantic_operation])?,
             execution_targets: ExecutionTargetSet::DIRECT_RUNTIME,
             implementation_memory: F::implementation_memory_class(),
@@ -1767,6 +1863,36 @@ impl FunctionCatalogBuilder {
     where
         F: MechFunctionFactory,
     {
+        self.insert_native_factory::<F>(name, contract, Some(linkage), compiler_family)
+    }
+
+    #[doc(hidden)]
+    #[cfg(feature = "native-plan")]
+    pub fn insert_declared_native_factory<F>(
+        &mut self,
+        name: impl Into<String>,
+        contract: RuntimeFunctionContract,
+        linkage: impl FnOnce() -> MResult<NativeFunctionLinkage>,
+        compiler_family: RuntimeFamilyId,
+    ) -> MResult<()>
+    where
+        F: MechFunctionFactory,
+    {
+        let linkage = self.include_generated_linkage.then(linkage).transpose()?;
+        self.insert_native_factory::<F>(name, contract, linkage, compiler_family)
+    }
+
+    #[cfg(feature = "native-plan")]
+    fn insert_native_factory<F>(
+        &mut self,
+        name: impl Into<String>,
+        contract: RuntimeFunctionContract,
+        linkage: Option<NativeFunctionLinkage>,
+        compiler_family: RuntimeFamilyId,
+    ) -> MResult<()>
+    where
+        F: MechFunctionFactory,
+    {
         let name = name.into();
         let id = RuntimeFunctionId::from_name(&name);
         self.insert_runtime_entry(RuntimeFunctionEntry {
@@ -1775,11 +1901,11 @@ impl FunctionCatalogBuilder {
             invocation_factory: F::new_invocation,
             signature: F::SIGNATURE,
             contract,
-            operation_contracts: BTreeMap::new(),
+            operation_contract: None,
             operation_binding: RuntimeOperationBinding::CompilerResolved(compiler_family),
             execution_targets: ExecutionTargetSet::DIRECT_RUNTIME.with(ExecutionTarget::Native),
             implementation_memory: F::implementation_memory_class(),
-            native_linkage: Some(linkage),
+            native_linkage: linkage,
         })
     }
 
@@ -1789,6 +1915,36 @@ impl FunctionCatalogBuilder {
         name: impl Into<String>,
         contract: RuntimeFunctionContract,
         linkage: NativeFunctionLinkage,
+        operations: impl IntoIterator<Item = OperationId>,
+    ) -> MResult<()>
+    where
+        F: MechFunctionFactory,
+    {
+        self.insert_native_factory_for_operations::<F>(name, contract, Some(linkage), operations)
+    }
+
+    #[doc(hidden)]
+    #[cfg(feature = "native-plan")]
+    pub fn insert_declared_native_factory_for_operations<F>(
+        &mut self,
+        name: impl Into<String>,
+        contract: RuntimeFunctionContract,
+        linkage: impl FnOnce() -> MResult<NativeFunctionLinkage>,
+        operations: impl IntoIterator<Item = OperationId>,
+    ) -> MResult<()>
+    where
+        F: MechFunctionFactory,
+    {
+        let linkage = self.include_generated_linkage.then(linkage).transpose()?;
+        self.insert_native_factory_for_operations::<F>(name, contract, linkage, operations)
+    }
+
+    #[cfg(feature = "native-plan")]
+    fn insert_native_factory_for_operations<F>(
+        &mut self,
+        name: impl Into<String>,
+        contract: RuntimeFunctionContract,
+        linkage: Option<NativeFunctionLinkage>,
         operations: impl IntoIterator<Item = OperationId>,
     ) -> MResult<()>
     where
@@ -1809,27 +1965,17 @@ impl FunctionCatalogBuilder {
             )
             .with_compiler_loc()
         })?;
-        let operation_contracts = operations
-            .iter()
-            .copied()
-            .map(|operation| {
-                (
-                    operation,
-                    RuntimeOperationContractAuthority::Static(semantic_contract),
-                )
-            })
-            .collect();
         self.insert_runtime_entry(RuntimeFunctionEntry {
             id,
             name,
             invocation_factory: F::new_invocation,
             signature: F::SIGNATURE,
             contract,
-            operation_contracts,
+            operation_contract: Some(semantic_contract),
             operation_binding: RuntimeOperationBinding::fixed(operations)?,
             execution_targets: ExecutionTargetSet::DIRECT_RUNTIME.with(ExecutionTarget::Native),
             implementation_memory: F::implementation_memory_class(),
-            native_linkage: Some(linkage),
+            native_linkage: linkage,
         })
     }
 
@@ -1853,12 +1999,7 @@ impl FunctionCatalogBuilder {
             invocation_factory: F::new_invocation,
             signature: F::SIGNATURE,
             contract,
-            operation_contracts: [(
-                semantic_operation,
-                RuntimeOperationContractAuthority::Static(semantic_contract),
-            )]
-            .into_iter()
-            .collect(),
+            operation_contract: Some(semantic_contract),
             operation_binding: RuntimeOperationBinding::fixed([semantic_operation])?,
             execution_targets: ExecutionTargetSet::DIRECT_RUNTIME.with(ExecutionTarget::Native),
             implementation_memory: F::implementation_memory_class(),
@@ -1955,13 +2096,25 @@ impl FunctionCatalogBuilder {
         operation: OperationId,
         canonical_name: &str,
     ) -> MResult<Box<[OperationContractDeclaration]>> {
-        let mut contracts = self
-            .runtime_factories
-            .values()
-            .filter_map(|entry| entry.operation_contract(operation))
+        let mut contracts = self.deferred_runtime.as_ref()
+            .and_then(|deferred| deferred.contracts.get(&operation))
             .cloned()
-            .collect::<Vec<_>>();
-        contracts.sort();
+            .unwrap_or_default();
+        for contract in self
+            .runtime_by_binding
+            .get(&RuntimeBindingSelector::Operation(operation))
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.runtime_factories[id].semantic_contract())
+        {
+            if !contracts
+                .last()
+                .is_some_and(|previous| core::ptr::eq(*previous, contract))
+            {
+                contracts.push(contract);
+            }
+        }
+        contracts.sort_unstable();
         contracts.dedup();
         if contracts.is_empty() {
             return Err(MechError::new(
@@ -1975,7 +2128,7 @@ impl FunctionCatalogBuilder {
             )
             .with_compiler_loc());
         }
-        Ok(contracts.into_boxed_slice())
+        Ok(contracts.into_iter().cloned().collect())
     }
 
     pub fn insert_export(&mut self, export: FunctionExport) -> MResult<()> {
@@ -2091,11 +2244,23 @@ impl FunctionCatalogBuilder {
             .cloned()
             .collect();
 
+        // Bindings have always been offered in ascending runtime ID order,
+        // independently of installation order and of extensions to a catalog.
+        for (selector, ids) in &mut self.runtime_by_binding {
+            if let Some(id) = direct_family_id(&self.runtime_factories, *selector)
+                && !ids.contains(id)
+            {
+                ids.push(*id);
+            }
+            ids.sort_unstable();
+        }
         let catalog = FunctionCatalog {
+            deferred_runtime: self.deferred_runtime.map(|registration| registration.load),
             runtime_factories: self.runtime_factories,
+            runtime_by_binding: self.runtime_by_binding,
             specializers: self.specializers,
             intrinsic_specializers: self.intrinsic_specializers,
-            resident_factories: self.resident_factories,
+            resident_factories: self.resident_factories.into_values().collect(),
             exports_by_module_item: self.exports_by_module_item,
             exports_by_module,
             exports_by_operation: self.exports_by_operation,
@@ -2123,11 +2288,8 @@ impl FunctionCatalogBuilder {
             validate_native_linkage(entry.id, &entry.name, linkage)?;
         }
 
-        if let RuntimeOperationBinding::Fixed(operations) = &entry.operation_binding
-            && (operations.len() != entry.operation_contracts.len()
-                || operations
-                    .iter()
-                    .any(|operation| !entry.operation_contracts.contains_key(operation)))
+        if matches!(&entry.operation_binding, RuntimeOperationBinding::Fixed(_))
+            != entry.operation_contract.is_some()
         {
             return Err(MechError::new(
                 RuntimeOperationBindingMismatch {
@@ -2142,52 +2304,47 @@ impl FunctionCatalogBuilder {
             .with_compiler_loc());
         }
 
-        if let RuntimeOperationBinding::Fixed(incoming_operations) = &entry.operation_binding {
-            // Only factories bound to an incoming operation can collide. Keep
-            // the same ID order as the complete scan so error selection is stable.
-            let candidates = incoming_operations
-                .iter()
-                .flat_map(|operation| {
-                    entry.execution_targets.iter().filter_map(|target| {
-                        self.runtime_capabilities
-                            .get(&(*operation, entry.signature, target))
-                            .copied()
-                    })
-                })
-                .collect::<BTreeSet<_>>();
-            for id in candidates {
-                let existing = &self.runtime_factories[&id];
-                let RuntimeOperationBinding::Fixed(existing_operations) =
-                    &existing.operation_binding
-                else {
-                    continue;
-                };
-                if existing.signature != entry.signature {
-                    continue;
+        if let Some(deferred) = &mut self.deferred_runtime {
+            if let (RuntimeOperationBinding::Fixed(operations), Some(contract)) =
+                (&entry.operation_binding, entry.operation_contract)
+            {
+                for &operation in operations {
+                    deferred.record(operation, contract);
                 }
-                for operation in incoming_operations
-                    .iter()
-                    .copied()
-                    .filter(|operation| existing_operations.binary_search(operation).is_ok())
-                {
-                    if let Some(target) = entry
+            }
+            return Ok(());
+        }
+
+        if let RuntimeOperationBinding::Fixed(incoming_operations) = &entry.operation_binding {
+            // Choose the same first conflict as a scan in runtime ID,
+            // operation ID, and then execution target order.
+            let conflict = incoming_operations
+                .iter()
+                .filter_map(|&operation| {
+                    let owners = self.runtime_capabilities.get(&(operation, entry.signature))?;
+                    Some((operation, owners))
+                })
+                .flat_map(|(operation, owners)| {
+                    entry
                         .execution_targets
                         .iter()
-                        .find(|target| existing.execution_targets.contains(*target))
-                    {
-                        return Err(MechError::new(
-                            FunctionCatalogDuplicateRuntimeCapability {
-                                operation,
-                                target,
-                                signature: entry.signature,
-                                existing_name: existing.name.clone(),
-                                incoming_name: entry.name.clone(),
-                            },
-                            None,
-                        )
-                        .with_compiler_loc());
-                    }
-                }
+                        .filter_map(move |target| {
+                            owners[target as usize].map(|id| (id, operation, target))
+                        })
+                })
+                .min();
+            if let Some((id, operation, target)) = conflict {
+                return Err(MechError::new(
+                    FunctionCatalogDuplicateRuntimeCapability {
+                        operation,
+                        target,
+                        signature: entry.signature,
+                        existing_name: self.runtime_factories[&id].name.clone(),
+                        incoming_name: entry.name,
+                    },
+                    None,
+                )
+                .with_compiler_loc());
             }
         }
 
@@ -2213,13 +2370,23 @@ impl FunctionCatalogBuilder {
             return Err(kind.with_compiler_loc());
         }
 
-        if let RuntimeOperationBinding::Fixed(operations) = &entry.operation_binding {
-            for operation in operations {
-                for target in entry.execution_targets.iter() {
-                    self.runtime_capabilities
-                        .insert((*operation, entry.signature, target), entry.id);
+        match &entry.operation_binding {
+            RuntimeOperationBinding::Fixed(operations) => {
+                for operation in operations {
+                    self.runtime_by_binding
+                        .entry(RuntimeBindingSelector::Operation(*operation))
+                        .or_default()
+                        .push(entry.id);
+                    index_runtime_capability(&mut self.runtime_capabilities, *operation, &entry);
                 }
             }
+            RuntimeOperationBinding::CompilerResolved(family) if family.raw() != entry.id.raw() => {
+                self.runtime_by_binding
+                    .entry(RuntimeBindingSelector::CompilerFamily(*family))
+                    .or_default()
+                    .push(entry.id);
+            }
+            RuntimeOperationBinding::CompilerResolved(_) => {}
         }
         self.runtime_factories.insert(entry.id, entry);
         Ok(())
@@ -2370,7 +2537,7 @@ fn validate_type_declaration(
     if let Some(names) = &declaration.parameter_names {
         let unique = names.iter().collect::<BTreeSet<_>>();
         if declaration.template.is_some_and(|template| {
-            template != SourceSchemeTemplate::Addition || names.len() != 2
+            !matches!(template, SourceSchemeTemplate::Addition | SourceSchemeTemplate::TableSortIndices | SourceSchemeTemplate::SequenceSortIndices) || names.len() != 2
         }) || unique.len() != names.len() || names.iter().any(|name| name.is_empty())
             || declaration.overloads.iter().any(|overload| {
                 !matches!(overload.scheme.inputs(), InputKindScheme::Fixed(inputs) if inputs.len() == names.len())
@@ -2458,12 +2625,10 @@ fn validate_native_linkage(
         ));
     }
 
-    let installer_components = linkage.installer_path.split("::").collect::<Vec<_>>();
-    if installer_components.len() < 2
-        || installer_components
-            .iter()
-            .any(|component| !is_rust_identifier(component))
-    {
+    let valid_installer = linkage.installer_path.split_once("::").is_some_and(|(first, rest)| {
+        is_rust_identifier(first) && rest.split("::").all(is_rust_identifier)
+    });
+    if !valid_installer {
         return Err(invalid_native_linkage_error(
             id,
             name,
@@ -2592,17 +2757,17 @@ macro_rules! declare_native_runtime_factory {
         pub(crate) fn $registration(
             builder: &mut $crate::FunctionCatalogBuilder,
         ) -> $crate::MResult<()> {
+            if builder.defers_runtime_factories() {
+                return Ok(());
+            }
             #[cfg(feature = "native-plan")]
             {
-                return builder.insert_runtime_factory_with_linkage::<$factory>(
+                return builder.insert_declared_native_factory::<$factory>(
                     $name,
                     $contract,
-                    $crate::NativeFunctionLinkage::for_factory::<$factory>(
-                        $package,
-                        $crate_name,
-                        $installer_path,
-                        &[$($cargo_feature),*],
-                    )?,
+                    || $crate::NativeFunctionLinkage::for_factory::<$factory>(
+                        $package, $crate_name, $installer_path, &[$($cargo_feature),*],
+                    ),
                     $compiler_family,
                 );
             }
@@ -2652,17 +2817,17 @@ macro_rules! declare_native_runtime_factory {
         pub(crate) fn $registration(
             builder: &mut $crate::FunctionCatalogBuilder,
         ) -> $crate::MResult<()> {
+            if builder.defers_runtime_factories() {
+                return builder.record_deferred_factory_contract::<$factory>($operations);
+            }
             #[cfg(feature = "native-plan")]
             {
-                return builder.insert_runtime_factory_with_linkage_for_operations::<$factory>(
+                return builder.insert_declared_native_factory_for_operations::<$factory>(
                     $name,
                     $contract,
-                    $crate::NativeFunctionLinkage::for_factory::<$factory>(
-                        $package,
-                        $crate_name,
-                        $installer_path,
-                        &[$($cargo_feature),*],
-                    )?,
+                    || $crate::NativeFunctionLinkage::for_factory::<$factory>(
+                        $package, $crate_name, $installer_path, &[$($cargo_feature),*],
+                    ),
                     $operations,
                 );
             }

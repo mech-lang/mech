@@ -1298,7 +1298,12 @@ impl ResidentExternalCoordinator {
 
         let input_permit = batch
             .as_ref()
-            .map(|_| self.input_ledger.reserve(self.input_estimate()))
+            .map(|batch| {
+                self.input_ledger.reserve(RecordEstimate {
+                    records: 1,
+                    bytes: batch.retained_bytes(),
+                })
+            })
             .transpose()?;
         let receipt_permit = self.receipt_ledger.reserve(self.receipt_estimate())?;
         let turn = TurnId::new(self.next_turn).ok_or_else(sequence_exhausted)?;
@@ -2732,9 +2737,10 @@ impl ResidentExternalCoordinator {
 
     fn append_input_batch(
         &mut self,
-        permit: LedgerPermit,
+        mut permit: LedgerPermit,
         batch: CapturedInputBatch,
     ) -> MResult<()> {
+        permit.cover_captured_bytes(batch.retained_bytes())?;
         let prepared = self.input_ledger.prepare_append(permit, batch)?;
         self.append_prepared_input(prepared);
         Ok(())
