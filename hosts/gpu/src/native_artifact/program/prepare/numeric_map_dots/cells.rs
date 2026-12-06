@@ -494,8 +494,55 @@ fn combine_float_choice(paths: Vec<ClosedPath>) -> Option<CellPath> {
     Some(cell)
 }
 
+/// Two complementary row spans copy current cells from distinct map arms.
+pub(in crate::native_artifact) struct RowSelection {
+    pub prefix: usize,
+    pub suffix: usize,
+    pub includes_diagonal: bool,
+}
+
+impl RowSelection {
+    pub fn derive(plan: &Plan, region: &Region) -> Option<Self> {
+        if region.reads.len() != 2 {
+            return None;
+        }
+        let row = region.rectangle.as_ref()?.inner_element;
+        let [a, b] = <[CellPath; 2]>::try_from(
+            CellProgram::derive_with_row_bound(plan, region, true)?.paths,
+        ).ok()?;
+        let arm = |path: &CellPath| {
+            let ([predicate], [read], [CellValue::Read(0)]) = (
+                path.predicates.as_slice(), path.reads.as_slice(), path.values.as_slice(),
+            ) else { return None; };
+            let [r, c] = read.indices.as_slice() else { return None; };
+            (path.result == 0
+                && predicate.axis == 0
+                && predicate.bound == row
+                && r.expr == Expr::Coordinate(1)
+                && c.expr == Expr::Coordinate(0)
+                && region.matrices.get(read.matrix)?.width == 8)
+                .then_some((predicate.op, read.matrix))
+        };
+        let (a_op, a_matrix) = arm(&a)?;
+        let (b_op, b_matrix) = arm(&b)?;
+        use NativeScalarOp::*;
+        let (prefix, suffix, includes_diagonal) = match (a_op, b_op) {
+            (U64Le, U64Gt) => (a_matrix, b_matrix, true),
+            (U64Lt, U64Ge) => (a_matrix, b_matrix, false),
+            (U64Gt, U64Le) => (b_matrix, a_matrix, true),
+            (U64Ge, U64Lt) => (b_matrix, a_matrix, false),
+            _ => return None,
+        };
+        Some(Self { prefix, suffix, includes_diagonal })
+    }
+}
+
 impl CellProgram {
     pub fn derive(plan: &Plan, region: &Region) -> Option<Self> {
+        Self::derive_with_row_bound(plan, region, false)
+    }
+
+    fn derive_with_row_bound(plan: &Plan, region: &Region, row_bound: bool) -> Option<Self> {
         if !region.range
             || region.reduction.is_some()
             || !region.nested.is_empty()
@@ -519,7 +566,8 @@ impl CellProgram {
             .latch();
         let mut tags = BTreeMap::from([(region.element, Tag::Axis(0))]);
         if let Some(r) = &region.rectangle {
-            tags.insert(r.inner_element, Tag::Axis(1));
+            let tag = if row_bound { Tag::Bound(r.inner_element) } else { Tag::Axis(1) };
+            tags.insert(r.inner_element, tag);
         }
         for &id in &region.captures {
             if plan.values().get(id as usize)?.scalar_kind() == Some(NativeScalarKind::U64) {

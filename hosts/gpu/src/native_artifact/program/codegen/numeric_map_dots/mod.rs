@@ -23,6 +23,7 @@ pub(super) use compact_vectors::{OpposingDot, ReflectedDotCarry, ReflectedDotUpd
 pub(in crate::native_artifact) use compact_vectors::ReflectedPrefix;
 pub(super) use cells::SameCell;
 pub(super) mod paired_terms;
+pub(super) mod row_selection;
 mod streams;
 mod windows;
 

@@ -591,6 +591,15 @@ fn emit_selected(
         }
     }
     if affine_cells {
+        if recorded.is_none()
+            && selection.is_none()
+            && let Some(rows) = crate::native_artifact::program::prepare::numeric_maps::dots::RowSelection::derive(plan, region)
+        {
+            super::numeric_map_dots::row_selection::emit(
+                b, frame, &rows, &matrices, [start, inner_start], [source_count, inner_count],
+                count, output, complete,
+            );
+        }
         if let Some(maximum) = maximum {
             loop_bounds.extend(super::numeric_map_dots::cells::emit_recorded(
                 b,

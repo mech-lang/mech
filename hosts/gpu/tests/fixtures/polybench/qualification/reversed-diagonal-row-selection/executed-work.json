@@ -1,0 +1,26 @@
+{
+  "syrk": {
+    "rows": 30,
+    "columns": 30,
+    "source_cell_selections": 900,
+    "row_cutoffs": 30,
+    "prefix_cells_copied": 465,
+    "suffix_cells_copied": 435,
+    "entry_code_bytes": {
+      "previous": 11460,
+      "current": 12000
+    }
+  },
+  "syr2k": {
+    "rows": 30,
+    "columns": 30,
+    "source_cell_selections": 900,
+    "row_cutoffs": 30,
+    "prefix_cells_copied": 465,
+    "suffix_cells_copied": 435,
+    "entry_code_bytes": {
+      "previous": 15632,
+      "current": 16204
+    }
+  }
+}

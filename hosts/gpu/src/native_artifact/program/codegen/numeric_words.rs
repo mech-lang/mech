@@ -540,3 +540,47 @@ pub(super) fn cell_address(
     let physical = row_major_cell(b, position, columns);
     element_address(b, physical, width, |_| base)
 }
+
+/// Copy disjoint, admitted F64 spans with one bulk loop.
+/// Each remaining bit selects a fixed 32-, 16- or 8-byte tail.
+pub(in crate::native_artifact::program) fn copy_f64_span(b: &mut FunctionBuilder<'_>, [from, to]: [Value; 2], bytes: Value) {
+    let bulk = b.ins().band_imm(bytes, -64);
+    let end = b.ins().iadd(from, bulk);
+    let chunks = b.create_block();
+    let tail = b.create_block();
+    for block in [chunks, tail] {
+        b.append_block_param(block, types::I64);
+        b.append_block_param(block, types::I64);
+    }
+    b.ins().brif(bulk, chunks, &[from.into(), to.into()], tail, &[from.into(), to.into()]);
+    b.switch_to_block(chunks);
+    let pointers = [b.block_params(chunks)[0], b.block_params(chunks)[1]];
+    let [source, output] = copy_span_chunk(b, pointers, 64);
+    let more = b.ins().icmp(IntCC::NotEqual, source, end);
+    b.ins().brif(more, chunks, &[source.into(), output.into()], tail, &[source.into(), output.into()]);
+    b.switch_to_block(tail);
+    let mut pointers = [b.block_params(tail)[0], b.block_params(tail)[1]];
+    for width in [32, 16, 8] {
+        let transfer = b.create_block();
+        let next = b.create_block();
+        b.append_block_param(next, types::I64);
+        b.append_block_param(next, types::I64);
+        let present = b.ins().band_imm(bytes, width);
+        b.ins().brif(present, transfer, &[], next, &[pointers[0].into(), pointers[1].into()]);
+        b.switch_to_block(transfer);
+        let [source, output] = copy_span_chunk(b, pointers, width);
+        b.ins().jump(next, &[source.into(), output.into()]);
+        b.switch_to_block(next);
+        pointers = [b.block_params(next)[0], b.block_params(next)[1]];
+    }
+}
+
+fn copy_span_chunk(b: &mut FunctionBuilder<'_>, [from, to]: [Value; 2], bytes: i64) -> [Value; 2] {
+    let flags = MemFlags::new().with_notrap();
+    let kind = if bytes == 8 { types::I64 } else { types::I64X2 };
+    for offset in (0..bytes as i32).step_by(16) {
+        let bits = b.ins().load(kind, flags, from, offset);
+        b.ins().store(flags, bits, to, offset);
+    }
+    [b.ins().iadd_imm(from, bytes), b.ins().iadd_imm(to, bytes)]
+}
