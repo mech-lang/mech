@@ -966,6 +966,92 @@ extern "C" fn mech_thin_flow_parse_pair_rows(
     })
 }
 
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_parse_flat_pairs(
+    ctx: &mut Context, links: Handle, labels: Handle, owner: Handle, start: u64, length: u64,
+    delimiters: u64,
+) -> u64 {
+    let parsed = (|| {
+        let line_separator = char::from((delimiters & 255) as u8);
+        let word_separator = ((delimiters >> 8) & 255) as u8;
+        let include_targets = delimiters >> 16 != 0;
+        let text = span(ctx, owner, start, length).ok_or("invalid thin word source")?;
+        let ascii = text.is_ascii();
+        let mut pairs = Vec::new();
+        let mut keys = Vec::new();
+        let _ = pairs.try_reserve(text.len() / 2);
+        let _ = keys.try_reserve(text.len() / 4);
+        for line in text.lines() {
+            let Some((left, right)) = line.split_once(line_separator) else { continue };
+            let key = decimal_word(left).ok_or("thin native entry failed")?;
+            keys.try_reserve(1).map_err(|_| "thin label set is too large")?;
+            keys.push(key);
+            let mut append = |value| {
+                if include_targets {
+                    keys.try_reserve(1).map_err(|_| "thin label set is too large")?;
+                    keys.push(value);
+                }
+                pairs.try_reserve(2).map_err(|_| "thin word pairs are too large")?;
+                pairs.extend_from_slice(&[key, value]);
+                Ok::<(), &'static str>(())
+            };
+            if ascii {
+                parse_ascii_words(right.as_bytes(), word_separator, &mut append)?;
+            } else {
+                let separator = char::from(word_separator);
+                for word in right.split(|character| word_delimiter(character, separator))
+                    .filter(|word| !word.is_empty())
+                {
+                    append(decimal_word(word).ok_or("thin native entry failed")?)?;
+                }
+            }
+        }
+        let links = Context::index(links).ok_or("invalid thin pair output")?;
+        let labels = Context::index(labels).ok_or("invalid thin label output")?;
+        let Some((Value::Words(link_output), Value::Words(label_output))) =
+            ctx.values.two_mut(links, labels)
+        else { return Err("invalid thin pair or label output") };
+        *link_output = pairs;
+        *label_output = keys;
+        Ok(())
+    })();
+    match parsed {
+        Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
+}
+
+fn parse_ascii_words(
+    text: &[u8], separator: u8, mut append: impl FnMut(u64) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let mut value = 0u64;
+    let mut digits = 0;
+    for &byte in text {
+        let digit = byte.wrapping_sub(b'0');
+        if digit <= 9 && byte != separator {
+            value = if digits < 19 {
+                value.wrapping_mul(10).wrapping_add(u64::from(digit))
+            } else {
+                value.checked_mul(10).and_then(|value| value.checked_add(u64::from(digit)))
+                    .ok_or("thin native entry failed")?
+            };
+            digits += 1;
+        } else if byte == separator || byte.is_ascii_whitespace() || byte == b'\x0b' {
+            if digits != 0 {
+                append(value)?;
+                value = 0;
+                digits = 0;
+            }
+        } else {
+            return Err("thin native entry failed");
+        }
+    }
+    if digits != 0 {
+        append(value)?;
+    }
+    Ok(())
+}
+
 fn pair_index_slice(index: &[u64], key: u64) -> Option<&[u64]> {
     let [first, count, entries @ ..] = index else { return None };
     let (slot, offsets, values) = if *count == 0 {

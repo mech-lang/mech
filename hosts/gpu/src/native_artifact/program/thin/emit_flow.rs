@@ -150,7 +150,7 @@ struct Flow<'a, 'm, 'f> {
     carriers: Vec<Option<carriers::Storage>>,
     private_rows: private_rows::Rows,
     pair_indices: pair_index::Indices,
-    pair_text: Vec<Option<pair_text::Input>>,
+    pair_text: pair_text::Batches,
     seen_sets: seen_sets::Edits,
     invariant_lanes: Vec<Vec<usize>>,
     stable_word_views: Vec<Option<(Variable, Variable)>>,
@@ -674,7 +674,7 @@ impl Flow<'_, '_, '_> {
             if !matches!(collection.result(), NativeCollectionResult::Materialized) || !supported {
                 return Err(backend("thin control requires a materialized word collection"));
             }
-            if self.pair_indices.discarded(output) {
+            if self.pair_indices.discarded(output) || self.pair_text.discards(output) {
                 continue;
             }
             if !set && super::super::lower::only_length_is_used(self.plan, output) {
@@ -690,6 +690,7 @@ impl Flow<'_, '_, '_> {
                 if self.singleton_cells[output.get() as usize].is_some()
                     || self.pair_indices.view(*output).is_some()
                     || self.seen_sets.union(*output).is_some()
+                    || self.pair_text.union_source(*output).is_some()
                 {
                     continue;
                 }
@@ -883,7 +884,9 @@ impl Flow<'_, '_, '_> {
             }
             Action::CollectionBegin { collection } => {
                 let output = self.plan.collections()[*collection as usize].output();
-                if self.pair_indices.discarded(output) {
+                if self.pair_indices.discarded(output) || self.pair_text.discards(output)
+                    || self.pair_text.prebuilds(output)
+                {
                     return Ok(());
                 }
                 let zero = self.iconst(0);
@@ -897,7 +900,7 @@ impl Flow<'_, '_, '_> {
             }
             Action::CollectionPush { collection, value } => {
                 let output = self.plan.collections()[*collection as usize].output();
-                if self.pair_indices.discarded(output) {
+                if self.pair_indices.discarded(output) || self.pair_text.discards(output) {
                     return Ok(());
                 }
                 if self.lengths[output.get() as usize] {
@@ -937,7 +940,9 @@ impl Flow<'_, '_, '_> {
             Action::CollectionFinish { collection } => {
                 let collection = &self.plan.collections()[*collection as usize];
                 let output = collection.output();
-                if self.lengths[output.get() as usize] || self.pair_indices.discarded(output) {
+                if self.lengths[output.get() as usize] || self.pair_indices.discarded(output)
+                    || self.pair_text.discards(output)
+                {
                     return Ok(());
                 }
                 let handle = self.buffer(output)?;
@@ -1037,13 +1042,29 @@ impl Flow<'_, '_, '_> {
             let output = self.plan.collections()[generator.collection() as usize].output();
             return self.query_pair_index(query, output);
         }
-        if let Some(pairs) = self.pair_text[iteration as usize] {
+        if let Some(pairs) = self.pair_text.inputs[iteration as usize] {
+            if matches!(pairs, pair_text::Input::Ready) {
+                return Ok(());
+            }
             let Loop::Collection(generator) = plan else {
                 return Err(backend("thin word pairs require a collection generator"));
             };
             let output = self.plan.collections()[generator.collection() as usize].output();
             if let Some(target) = self.buffers[output.get() as usize] {
                 let status = match pairs {
+                    pair_text::Input::Ready => unreachable!("ready thin pairs handled above"),
+                    pair_text::Input::FoldedPairs {
+                        lines, line_separator, item_separator, labels, include_targets,
+                    } => {
+                        let [owner, start, length] = self.get(lines).try_into()
+                            .map_err(|_| backend("invalid thin line span"))?;
+                        let labels = self.buffer(labels)?;
+                        let delimiters = self.iconst(u64::from(line_separator)
+                            | (u64::from(item_separator) << 8)
+                            | (u64::from(include_targets) << 16));
+                        self.call("mech_thin_flow_parse_flat_pairs",
+                            &[target, labels, owner, start, length, delimiters])?
+                    }
                     pair_text::Input::ParsePairs { rows, separator } => {
                         let rows = self.word(rows)?;
                         let separator = self.iconst(u64::from(separator));
@@ -1421,7 +1442,8 @@ impl Flow<'_, '_, '_> {
                     if self.uniform_words[index].is_some()
                         || self.pair_indices.query_at(iteration).is_some()
                         || self.pair_indices.appends(iteration)
-                        || (self.pair_text[index].is_some() && self.buffers[output.get() as usize].is_some())
+                        || matches!(self.pair_text.inputs[index], Some(pair_text::Input::Ready))
+                        || (self.pair_text.inputs[index].is_some() && self.buffers[output.get() as usize].is_some())
                         || (self.ascii_projections[index].is_some()
                             && !self.lengths[output.get() as usize])
                     {

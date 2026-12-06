@@ -295,20 +295,33 @@ fn decimal_word(text: &str) -> Option<u64> {
     if text.is_empty() {
         return None;
     }
-    // At most nineteen decimal digits always fit in a U64.
-    if text.len() < 20 {
-        return text.bytes().try_fold(0u64, |value, byte| {
-            let digit = byte.wrapping_sub(b'0');
-            (digit <= 9).then(|| value.wrapping_mul(10).wrapping_add(u64::from(digit)))
-        });
+    let digits = if text.len() > 19 {
+        text.trim_start_matches('0').as_bytes()
+    } else {
+        text.as_bytes()
+    };
+    if digits.len() > 20 {
+        return None;
     }
-    text.bytes().try_fold(0u64, |value, byte| {
+    // At most nineteen digits always fit. Only the twentieth needs an
+    // overflow check. Arbitrarily many leading zeroes are still accepted.
+    let (prefix, last) = digits.split_at(digits.len().min(19));
+    let mut value = 0u64;
+    for &byte in prefix {
         let digit = byte.wrapping_sub(b'0');
         if digit > 9 {
             return None;
         }
-        value.checked_mul(10)?.checked_add(u64::from(digit))
-    })
+        value = value.wrapping_mul(10).wrapping_add(u64::from(digit));
+    }
+    if let &[byte] = last {
+        let digit = byte.wrapping_sub(b'0');
+        if digit > 9 {
+            return None;
+        }
+        return value.checked_mul(10)?.checked_add(u64::from(digit));
+    }
+    Some(value)
 }
 
 fn decimal_words(text: &str) -> Vec<u64> {

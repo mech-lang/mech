@@ -735,3 +735,29 @@ answer := spread(start, start)
         }
     }
 }
+
+#[test]
+fn standalone_fuses_split_rows_with_numeric_pair_and_label_consumers() {
+    let source = r#"+> text/*
++> number/parse-u64
++> stats/sum
++> @input := cli/stdin
++> @output := cli/stdout
+
+rows := [pair | line <- lines(@input/text), pair<(string,string)> <- [split-once(line, "=")]]
+pairs := [(a, b) | (left, right) <- rows, a := parse-u64(left), word <- split(replace(right, ";", " ")), b := parse-u64(word)]
+origins := {parse-u64(left) | (left, right) <- rows}
+targets := {b | (a, b) <- pairs}
+labels := origins ∪ targets
+answer := sum(labels<[u64]>)
+@output/line <- answer<string>
+"#;
+    let (variants, catalog) = artifacts(source);
+    for artifact in variants {
+        let object = emit_thin_program_object_with_limits(
+            &artifact, &catalog, NativeCompileLimits::default(),
+        ).unwrap();
+        let symbol = b"mech_thin_flow_parse_flat_pairs";
+        assert!(object.object.windows(symbol.len()).any(|bytes| bytes == symbol));
+    }
+}

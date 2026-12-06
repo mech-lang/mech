@@ -436,6 +436,10 @@ impl Flow<'_, '_, '_> {
                 }
                 self.write(output, &[target])
             }
+            (P::SetUnion, [_, _], _) if self.pair_text.union_source(output).is_some() => {
+                let source = self.pair_text.union_source(output).expect("proved thin input label union");
+                self.copy(source, output)
+            }
             (P::SetUnion, [_, _], _) if self.pair_indices.union_at(output).is_some() => {
                 let query = self.pair_indices.union_at(output).expect("proved thin pair union");
                 self.query_pair_index(query, output)?;
