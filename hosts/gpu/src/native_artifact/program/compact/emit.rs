@@ -1557,6 +1557,7 @@ fn define_entry<M: Module>(
                     // Repeated checked paths can revisit a spill cell whose
                     // word is still held in an allocated integer register.
                     b.func.forward_spill_reloads = true;
+                    b.func.forward_jump_arguments = true;
                 }
             }
             for proof in &first_rectangles {

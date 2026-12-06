@@ -192,6 +192,13 @@ impl Context {
             self.egraph_pass(isa, ctrl_plane)?;
         }
 
+        if self.func.forward_jump_arguments
+            && crate::block_arguments::forward_chains(&mut self.func, &self.cfg) != 0
+        {
+            self.compute_flowgraph_and_cleanup(isa)?;
+            self.func.dfg.resolve_all_aliases();
+        }
+
         let prefetches = self.func.aarch64_hoist_prefetch_bases;
         let indexed_loads = self.func.aarch64_hoist_indexed_load_bases;
         if (prefetches || indexed_loads) && isa.name() == "aarch64" {

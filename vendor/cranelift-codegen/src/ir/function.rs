@@ -198,6 +198,8 @@ pub struct FunctionStencil {
 
     /// Allow AArch64 to forward known values held in private spill slots.
     pub forward_spill_reloads: bool,
+    /// Compose jump-only arguments after data optimization and before allocation.
+    pub forward_jump_arguments: bool,
 
     /// Prefer the existing preserved integer register pool for Apple AArch64.
     /// Allocatable registers, call clobbers, and ABI preservation are unchanged.
@@ -293,6 +295,7 @@ impl FunctionStencil {
         self.aarch64_share_cold_tails = false;
         self.aarch64_share_frame_copies = false;
         self.forward_spill_reloads = false;
+        self.forward_jump_arguments = false;
         self.aarch64_prefer_preserved_regs = false;
         self.regalloc_block_frequencies = None;
         self.aarch64_branch_on_zero = false;
@@ -514,6 +517,7 @@ impl Function {
                 aarch64_share_cold_tails: false,
                 aarch64_share_frame_copies: false,
                 forward_spill_reloads: false,
+                forward_jump_arguments: false,
                 aarch64_prefer_preserved_regs: false,
                 regalloc_block_frequencies: None,
                 aarch64_branch_on_zero: false,

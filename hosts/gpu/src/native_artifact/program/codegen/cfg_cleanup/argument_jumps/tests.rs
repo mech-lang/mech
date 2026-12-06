@@ -1,6 +1,7 @@
 use super::*;
 use cranelift_codegen::{
-    ir::{AbiParam, Inst, InstBuilder, types},
+    flowgraph::ControlFlowGraph,
+    ir::{AbiParam, Block, Function, Inst, InstBuilder, Value, ValueDef, types},
     settings, verify_function,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
@@ -16,7 +17,9 @@ fn edges(function: &Function, inst: Inst) -> Vec<(Block, Vec<Value>)> {
         .map(|&call| {
             (
                 call.block(&function.dfg.value_lists),
-                arguments(function, call).unwrap(),
+                call.args(&function.dfg.value_lists)
+                    .map(|arg| function.dfg.resolve_aliases(arg.as_value().unwrap()))
+                    .collect(),
             )
         })
         .collect()
@@ -212,4 +215,185 @@ fn refuses_unextracted_union_uses_of_a_transport_parameter() {
     // leave this intermediate representation alone instead of hiding a use.
     assert_eq!(forward(&mut function), 0);
     assert_eq!(edges(&function, incoming), [(via, vec![input])]);
+}
+
+#[test]
+fn composes_latch_arguments_used_by_a_later_relay() {
+    let mut function = Function::new();
+    function
+        .signature
+        .params
+        .extend([AbiParam::new(types::I64); 3]);
+    function
+        .signature
+        .returns
+        .extend([AbiParam::new(types::I64); 2]);
+    let mut state = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut function, &mut state);
+    let entry = b.create_block();
+    let header = b.create_block();
+    let body = b.create_block();
+    let latch = b.create_block();
+    let relay = b.create_block();
+    let done = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    for block in [header, latch] {
+        for _ in 0..3 {
+            b.append_block_param(block, types::I64);
+        }
+    }
+    b.switch_to_block(entry);
+    let initial = b
+        .block_params(entry)
+        .iter()
+        .copied()
+        .map(Into::into)
+        .collect::<Vec<_>>();
+    b.ins().jump(header, &initial);
+    b.switch_to_block(header);
+    let [left, right, remaining] = <[Value; 3]>::try_from(b.block_params(header)).unwrap();
+    let more = b.ins().icmp_imm(
+        cranelift_codegen::ir::condcodes::IntCC::NotEqual,
+        remaining,
+        0,
+    );
+    b.ins().brif(more, body, &[], done, &[]);
+    b.switch_to_block(body);
+    let next = b.ins().iadd_imm(remaining, -1);
+    let jump = b
+        .ins()
+        .jump(latch, &[left.into(), right.into(), next.into()]);
+    b.switch_to_block(latch);
+    let [a, b_value, count] = <[Value; 3]>::try_from(b.block_params(latch)).unwrap();
+    b.ins().jump(relay, &[]);
+    b.switch_to_block(relay);
+    b.ins()
+        .jump(header, &[b_value.into(), a.into(), count.into()]);
+    b.switch_to_block(done);
+    b.ins().return_(&[left, right]);
+    b.seal_all_blocks();
+    b.finalize();
+    verify(&function);
+
+    assert!(forward_chains(&mut function) > 0);
+    assert_eq!(edges(&function, jump), [(header, vec![right, left, next])]);
+    verify(&function);
+}
+
+fn forward_chains(function: &mut Function) -> usize {
+    let cfg = ControlFlowGraph::with_function(function);
+    cranelift_codegen::block_arguments::forward_chains(function, &cfg)
+}
+
+#[test]
+fn retains_parameter_definition_when_a_relay_can_be_reentered() {
+    let mut function = Function::new();
+    function
+        .signature
+        .params
+        .extend([AbiParam::new(types::I64); 2]);
+    function.signature.returns.push(AbiParam::new(types::I64));
+    let mut state = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut function, &mut state);
+    let entry = b.create_block();
+    let owner = b.create_block();
+    let relay = b.create_block();
+    let header = b.create_block();
+    let done = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    for block in [owner, header] {
+        b.append_block_param(block, types::I64);
+        b.append_block_param(block, types::I64);
+    }
+    b.append_block_param(relay, types::I64);
+
+    b.switch_to_block(entry);
+    let [value, count] = <[Value; 2]>::try_from(b.block_params(entry)).unwrap();
+    let initial = b.ins().jump(owner, &[value.into(), count.into()]);
+    b.switch_to_block(owner);
+    let [seed, limit] = <[Value; 2]>::try_from(b.block_params(owner)).unwrap();
+    b.ins().jump(relay, &[limit.into()]);
+    b.switch_to_block(relay);
+    let count = b.block_params(relay)[0];
+    b.ins().jump(header, &[seed.into(), count.into()]);
+    b.switch_to_block(header);
+    let [value, count] = <[Value; 2]>::try_from(b.block_params(header)).unwrap();
+    let more = b
+        .ins()
+        .icmp_imm(cranelift_codegen::ir::condcodes::IntCC::NotEqual, count, 0);
+    let next = b.ins().iadd_imm(count, -1);
+    b.ins().brif(more, relay, &[next.into()], done, &[]);
+    b.switch_to_block(done);
+    b.ins().return_(&[value]);
+    b.seal_all_blocks();
+    b.finalize();
+    verify(&function);
+
+    assert!(forward_chains(&mut function) > 0);
+    assert_eq!(edges(&function, initial)[0].0, owner);
+    verify(&function);
+}
+
+#[test]
+fn retains_a_definition_needed_by_the_previous_iteration() {
+    let mut function = Function::new();
+    function
+        .signature
+        .params
+        .extend([AbiParam::new(types::I64); 3]);
+    function
+        .signature
+        .returns
+        .extend([AbiParam::new(types::I64); 2]);
+    let mut state = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut function, &mut state);
+    let entry = b.create_block();
+    let owner = b.create_block();
+    let header = b.create_block();
+    let latch = b.create_block();
+    let done = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    for block in [owner, header] {
+        for _ in 0..3 {
+            b.append_block_param(block, types::I64);
+        }
+    }
+    b.append_block_param(latch, types::I64);
+
+    b.switch_to_block(entry);
+    let initial = b
+        .block_params(entry)
+        .iter()
+        .copied()
+        .map(Into::into)
+        .collect::<Vec<_>>();
+    b.ins().jump(owner, &initial);
+    b.switch_to_block(owner);
+    let [left, right, limit] = <[Value; 3]>::try_from(b.block_params(owner)).unwrap();
+    b.ins()
+        .jump(header, &[left.into(), right.into(), limit.into()]);
+    b.switch_to_block(header);
+    let [result_left, result_right, count] =
+        <[Value; 3]>::try_from(b.block_params(header)).unwrap();
+    let more = b
+        .ins()
+        .icmp_imm(cranelift_codegen::ir::condcodes::IntCC::NotEqual, count, 0);
+    let next = b.ins().iadd_imm(count, -1);
+    let branch = b.ins().brif(more, latch, &[next.into()], done, &[]);
+    b.switch_to_block(latch);
+    let count = b.block_params(latch)[0];
+    b.ins()
+        .jump(owner, &[right.into(), left.into(), count.into()]);
+    b.switch_to_block(done);
+    b.ins().return_(&[result_left, result_right]);
+    b.seal_all_blocks();
+    b.finalize();
+    verify(&function);
+
+    assert!(forward_chains(&mut function) > 0);
+    assert_eq!(
+        edges(&function, branch)[0],
+        (owner, vec![right, left, next])
+    );
+    verify(&function);
 }
