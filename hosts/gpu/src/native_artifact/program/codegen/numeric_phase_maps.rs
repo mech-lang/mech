@@ -353,8 +353,13 @@ pub(super) fn emit_private_bank(
     Ok(Some(placement))
 }
 
-/// A boundary split specialized to the fixed current geometry. It writes
-/// the current unpublished owner only after checking the actual binding.
+pub(super) enum FixedWindowEmission {
+    Guarded,
+    Exact,
+}
+
+/// A boundary split specialized to the admitted geometry and any current
+/// selector binding. It writes only to the unpublished destination.
 pub(super) fn emit_fixed_windows(
     b: &mut FunctionBuilder<'_>,
     words: &Words,
@@ -365,7 +370,7 @@ pub(super) fn emit_fixed_windows(
     banks: &BankViews,
     done: Block,
     miss: Block,
-) -> Result<bool, NativeCompileError> {
+) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
     use crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows;
     let source = &replacement.source;
     let width = if source.region.rectangle.is_some() {
@@ -374,16 +379,16 @@ pub(super) fn emit_fixed_windows(
         source.elements
     };
     if literal_start(plan, source) != Some(1) || source.count != width {
-        return Ok(false);
+        return Ok(None);
     }
     let mut targets = replacement.arrays.iter().enumerate()
         .filter_map(|(index, &array)| (array == replacement.target).then_some(index));
-    let Some(target) = targets.next() else { return Ok(false); };
+    let Some(target) = targets.next() else { return Ok(None); };
     if targets.next().is_some() {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(grid) = FixedCellWindows::derive(plan, &source.region, source.extents, target)
-    else { return Ok(false); };
+    else { return Ok(None); };
     let (_, admitted) = child_views(
         b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
     )?;
@@ -391,15 +396,17 @@ pub(super) fn emit_fixed_windows(
     if admitted.len() != source.region.matrices.len()
         || admitted[target].geometry != [source.elements, rows, columns]
     {
-        return Ok(false);
+        return Ok(None);
     }
     let captures = staged_captures(b, words, source);
-    let value = captures[&grid.binding];
-    let exact = b.ins().icmp_imm(IntCC::Equal, value, grid.value as i64);
-    let selected = b.create_block();
-    let ordinary = b.create_block();
-    b.ins().brif(exact, selected, &[], ordinary, &[]);
-    b.switch_to_block(selected);
+    let ordinary = grid.binding.map(|binding| {
+        let exact = b.ins().icmp_imm(IntCC::Equal, captures[&binding], grid.columns as i64);
+        let selected = b.create_block();
+        let ordinary = b.create_block();
+        b.ins().brif(exact, selected, &[], ordinary, &[]);
+        b.switch_to_block(selected);
+        ordinary
+    });
     let matrices = admitted.iter().map(|view| view.words()).collect::<Vec<_>>();
     let destination = words.read(b, shadow + proof.view(replacement.target));
     // All staged banks are separate. The one equal view was proved to be
@@ -408,8 +415,13 @@ pub(super) fn emit_fixed_windows(
         b, plan, &source.region, &captures, &matrices, &grid, destination, miss,
     )?;
     b.ins().jump(done, &[]);
-    b.switch_to_block(ordinary);
-    Ok(true)
+    let result = if let Some(ordinary) = ordinary {
+        b.switch_to_block(ordinary);
+        FixedWindowEmission::Guarded
+    } else {
+        FixedWindowEmission::Exact
+    };
+    Ok(Some(result))
 }
 
 /// Evaluate every cell from the old view into its disjoint alternating bank.

@@ -567,11 +567,11 @@ pub(in crate::native_artifact) struct FixedCellWindow {
     pub path: CellPath,
 }
 
-/// A fixed map whose boundary selector is determined by one current
-/// integer binding. The emitter checks this binding before use.
+/// Fixed cells whose selectors are determined by their coordinates and
+/// literals, optionally with one checked current integer binding.
 pub(in crate::native_artifact) struct FixedCellWindows {
-    pub binding: u32,
-    pub value: u64,
+    pub binding: Option<u32>,
+    pub columns: u64,
     pub windows: Vec<FixedCellWindow>,
 }
 
@@ -596,7 +596,7 @@ impl FixedCellWindows {
                 let row = boundary_binding(plan, region, rectangle.inner_element)?;
                 let column = boundary_binding(plan, region, region.element)?;
                 (row == column && rows == columns).then_some(row)
-            })?;
+            });
             (rows, columns, binding, rectangle.inner_iteration)
         } else {
             // A vector transpose keeps its complete physical element order.
@@ -604,10 +604,19 @@ impl FixedCellWindows {
                 ([1, count], false) | ([count, 1], true) => count,
                 _ => return None,
             };
-            (1, columns, boundary_binding(plan, region, region.element)?, region.iteration)
+            (1, columns, Some(boundary_binding(plan, region, region.element)?), region.iteration)
         };
+        if binding.is_none() && !region.body.iter().any(|&site| {
+            matches!(
+                plan.blocks()[site as usize].terminator(),
+                Terminator::Scalar(Term::Branch { .. } | Term::LiteralBranch { .. })
+            )
+        }) {
+            return None;
+        }
         let latch = plan.iterations().get(iteration as usize)?.as_ref().latch();
-        let mut tags = BTreeMap::from([(binding, Tag::Known(columns))]);
+        let mut tags = binding.into_iter().map(|value| (value, Tag::Known(columns)))
+            .collect::<BTreeMap<_, _>>();
         for c in plan.constants() {
             let tag = match c.constant().data() {
                 mech_core::ValueData::Bool(v) => Tag::Bool(*v),
@@ -667,7 +676,10 @@ impl FixedCellWindows {
                 merged.push(window);
             }
         }
-        (merged.len() <= 16).then_some(Self { binding, value: columns, windows: merged })
+        if binding.is_none() && matches!(merged.as_slice(), [window] if window.count == [columns, rows]) {
+            return None;
+        }
+        (merged.len() <= 16).then_some(Self { binding, columns, windows: merged })
     }
 }
 

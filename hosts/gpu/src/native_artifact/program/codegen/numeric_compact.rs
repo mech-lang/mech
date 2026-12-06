@@ -920,14 +920,23 @@ pub(in crate::native_artifact) fn emit(
                     if phase.projection.is_none()
                         && controls.enabled(OptimizationPass::AffineMapCells)
                         && let Some(banks) = &private_bank_views
-                        && super::numeric_phase_maps::emit_fixed_windows(
+                        && let Some(fixed) = super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan,
                             banks, target(replacement.source.after), bailout,
                         )?
                     {
+                        use super::numeric_phase_maps::FixedWindowEmission;
+                        let name = match fixed {
+                            FixedWindowEmission::Guarded => "guarded-fixed-windows",
+                            FixedWindowEmission::Exact => "fixed-windows",
+                        };
                         report.direct_private_maps.push((
-                            site, replacement.target, replacement.source.elements, "guarded-fixed-windows",
+                            site, replacement.target, replacement.source.elements, name,
                         ));
+                        if matches!(fixed, FixedWindowEmission::Exact) {
+                            report.summary_instructions(b.func.dfg.num_insts() - before, proof, &[site])?;
+                            continue;
+                        }
                     }
                     if let Some(group) = projection {
                         if site == group.column_update {

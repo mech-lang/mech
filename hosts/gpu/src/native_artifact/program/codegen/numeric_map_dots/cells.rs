@@ -499,8 +499,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     miss: Block,
 ) -> Result<(), NativeCompileError> {
     let mut captures = captures.clone();
-    let columns = b.ins().iconst(types::I64, grid.value as i64);
-    captures.insert(grid.binding, columns);
+    let columns = b.ins().iconst(types::I64, grid.columns as i64);
+    if let Some(binding) = grid.binding {
+        captures.insert(binding, columns);
+    }
     let arithmetic = b.create_block();
     b.append_block_param(arithmetic, types::I64);
     let context = Context {
