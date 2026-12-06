@@ -161,8 +161,29 @@ impl<'a> Window<'a> {
         let pitch = columns as i64 * 8;
         let first_row = (self.start[1] as i64 - 1) * pitch;
         let first_col = (self.start[0] as i64 - 1) * 8;
+        let width = self.count[0];
+        let supports_pairs = cfg!(target_arch = "aarch64") && masks.is_none();
+        let pair_immediate = |offset| offset & !15;
+        let shifted_origins = |prefix: i32| {
+            self.reads.iter().filter_map(|read| {
+                let [offset, step] = read.column;
+                let offset = offset + prefix * step;
+                (step == 8 && offset % 16 != 0 && pair_immediate(offset) <= MAX_PAIRED_OFFSET)
+                    .then_some((read.matrix, read.row, offset % 16))
+            }).collect::<BTreeSet<_>>().len()
+        };
+        // For an odd-width finite window, a leading scalar reaches the same
+        // cells as a trailing scalar. Prefer it when the packed middle starts
+        // on the destination's pair boundary and needs fewer shifted origins.
+        let prefix = u64::from(
+            supports_pairs && width >= 5 && width % 2 == 1
+                && pitch % 16 == 0 && first_col % 16 == 8
+                && shifted_origins(1) < shifted_origins(0),
+        );
+        let positions = || (0..prefix).chain((prefix..width).step_by(2));
+        let packed_at = |at| at >= prefix && at + 1 < width;
         let count = b.ins().iconst(types::I64, self.count[1] as i64);
-        let output_start = b.ins().iadd_imm(destination, first_row + first_col);
+        let output_start = b.ins().iadd_imm(destination, first_row + first_col + 8 * prefix as i64);
         let output = b.append_block_param(rows, types::I64);
         let mut initial = vec![count.into(), output_start.into()];
         let mut advances = vec![(output, pitch)];
@@ -189,14 +210,13 @@ impl<'a> Window<'a> {
                 })
             })
             .collect::<Vec<_>>();
-        let supports_pairs = cfg!(target_arch = "aarch64") && masks.is_none();
         let mut carried = Vec::new();
         if supports_pairs && let Some([earlier, later]) = self.adjacent_rows(target) {
             let read = &self.reads[earlier];
             let source = views[read.matrix].words().0;
             let base = b.ins().iadd_imm(source, read.row[0]);
-            for at in (0..self.count[0]).step_by(2) {
-                let packed = at + 1 < self.count[0];
+            for at in positions() {
+                let packed = packed_at(at);
                 let kind = if packed { types::F64X2 } else { types::F64 };
                 let offset = read.column[0] + 8 * at as i32;
                 let value = b.ins().load(kind, MemFlags::new(), base, offset);
@@ -210,14 +230,9 @@ impl<'a> Window<'a> {
 
         // The destination can alias only a same-cell input. In a proved
         // finite row, both packs can read before either pack is stored.
-        let pair_immediate = |offset| offset & !15;
         // An adjusted origin occupies an additional integer register.
         // Bound that live state before selecting the wider memory schedule.
-        let rebase = supports_pairs && self.reads.iter().filter_map(|read| {
-            let [offset, step] = read.column;
-            (step == 8 && offset % 16 != 0 && pair_immediate(offset) <= MAX_PAIRED_OFFSET)
-                .then_some((read.matrix, read.row, offset % 16))
-        }).collect::<BTreeSet<_>>().len() <= 2;
+        let rebase = supports_pairs && shifted_origins(prefix as i32) <= 2;
         let pair_displacement = |offset| {
             let displacement = pair_immediate(offset);
             (displacement <= MAX_PAIRED_OFFSET && (rebase || displacement == offset))
@@ -226,17 +241,18 @@ impl<'a> Window<'a> {
         let paired = supports_pairs
             && self.reads.iter().filter_map(|read| {
                 let [offset, step] = read.column;
+                let offset = offset + prefix as i32 * step;
                 (step == 8 && pair_displacement(offset).is_some())
                     .then_some((read.matrix, read.row))
             }).collect::<BTreeSet<_>>().len() >= 2;
         let mut loaded = carried.iter().map(|&(key, value, _)| (key, value))
             .collect::<BTreeMap<_, _>>();
         let mut pending = None;
-        for at in (0..self.count[0]).step_by(2) {
-            let vector = at + 1 < self.count[0];
+        for at in positions() {
+            let vector = packed_at(at);
             // Balance the longer pack lifetimes against the load and store
             // savings from grouping at least two independent input streams.
-            let together = paired && at % 4 == 0 && at + 3 < self.count[0];
+            let together = paired && vector && (at - prefix) % 4 == 0 && at + 3 < width;
             let value = evaluate(b, context.captures, self.path, vector, |b, index| {
                 let read = &self.reads[index];
                 let [first, step] = read.column;
@@ -280,7 +296,7 @@ impl<'a> Window<'a> {
             if let Some(masks) = masks {
                 masks.push(b, value, vector);
             }
-            let offset = (at * 8) as i32;
+            let offset = 8 * (at as i32 - prefix as i32);
             if let Some(first) = pending.take() {
                 b.ins().store_f64x2_pair(MemFlags::new(), first, value, output, offset - 16);
             } else if together {

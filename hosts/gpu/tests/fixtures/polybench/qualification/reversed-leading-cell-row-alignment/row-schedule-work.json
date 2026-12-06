@@ -1,0 +1,158 @@
+{
+  "previous": {
+    "first electric map": {
+      "offsets": [
+        1796,
+        2156
+      ],
+      "executions": 380,
+      "instructions_per_row": 90,
+      "input_bytes_per_row": 480,
+      "integer_origin_adds_per_row": 0,
+      "stack_accesses": 0,
+      "opcodes": {
+        "ldp": 14,
+        "fsub.2d": 30,
+        "fmul.2d": 15,
+        "stp": 7,
+        "ldr": 2,
+        "str": 1,
+        "sub": 1,
+        "add": 3,
+        "cbz": 1,
+        "mov.16b": 15,
+        "b": 1
+      }
+    },
+    "second electric map": {
+      "offsets": [
+        2900,
+        3236
+      ],
+      "executions": 400,
+      "instructions_per_row": 84,
+      "input_bytes_per_row": 696,
+      "integer_origin_adds_per_row": 2,
+      "stack_accesses": 0,
+      "opcodes": {
+        "add": 5,
+        "ldp": 21,
+        "fsub.2d": 28,
+        "fmul.2d": 14,
+        "stp": 7,
+        "ldr": 3,
+        "fsub": 2,
+        "fmul": 1,
+        "str": 1,
+        "sub": 1,
+        "cbnz": 1
+      }
+    },
+    "magnetic map": {
+      "offsets": [
+        4280,
+        4832
+      ],
+      "executions": 380,
+      "instructions_per_row": 138,
+      "input_bytes_per_row": 928,
+      "integer_origin_adds_per_row": 1,
+      "stack_accesses": 0,
+      "opcodes": {
+        "ldp": 28,
+        "add": 5,
+        "fsub.2d": 42,
+        "fadd.2d": 14,
+        "fmul.2d": 14,
+        "stp": 7,
+        "ldr": 4,
+        "fsub": 3,
+        "fadd": 1,
+        "fmul": 1,
+        "str": 1,
+        "sub": 1,
+        "cbz": 1,
+        "mov.16b": 15,
+        "b": 1
+      }
+    }
+  },
+  "current": {
+    "first electric map": {
+      "offsets": [
+        1796,
+        2156
+      ],
+      "executions": 380,
+      "instructions_per_row": 90,
+      "input_bytes_per_row": 480,
+      "integer_origin_adds_per_row": 0,
+      "stack_accesses": 0,
+      "opcodes": {
+        "ldp": 14,
+        "fsub.2d": 30,
+        "fmul.2d": 15,
+        "stp": 7,
+        "ldr": 2,
+        "str": 1,
+        "sub": 1,
+        "add": 3,
+        "cbz": 1,
+        "mov.16b": 15,
+        "b": 1
+      }
+    },
+    "second electric map": {
+      "offsets": [
+        2900,
+        3232
+      ],
+      "executions": 400,
+      "instructions_per_row": 83,
+      "input_bytes_per_row": 696,
+      "integer_origin_adds_per_row": 1,
+      "stack_accesses": 0,
+      "opcodes": {
+        "ldr": 3,
+        "fsub": 2,
+        "fmul": 1,
+        "stur": 1,
+        "ldp": 21,
+        "add": 4,
+        "fsub.2d": 28,
+        "fmul.2d": 14,
+        "stp": 7,
+        "sub": 1,
+        "cbnz": 1
+      }
+    },
+    "magnetic map": {
+      "offsets": [
+        4276,
+        4828
+      ],
+      "executions": 380,
+      "instructions_per_row": 138,
+      "input_bytes_per_row": 928,
+      "integer_origin_adds_per_row": 1,
+      "stack_accesses": 0,
+      "opcodes": {
+        "ldp": 28,
+        "add": 5,
+        "fsub.2d": 42,
+        "fadd.2d": 14,
+        "fmul.2d": 14,
+        "stp": 7,
+        "ldr": 4,
+        "fsub": 3,
+        "fadd": 1,
+        "fmul": 1,
+        "str": 1,
+        "sub": 1,
+        "cbz": 1,
+        "mov.16b": 15,
+        "b": 1
+      }
+    }
+  }
+}

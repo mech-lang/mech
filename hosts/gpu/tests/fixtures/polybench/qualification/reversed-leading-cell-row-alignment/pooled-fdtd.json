@@ -1,0 +1,168 @@
+{
+  "whole": {
+    "previous_ratio": 0.9924614797122906,
+    "new_ratio": 0.9721795148332898,
+    "speedup_percent": 2.086236602350011,
+    "speedup_percent_interval95": [
+      0.14474772438508587,
+      3.452360606143823
+    ],
+    "runs": {
+      "focused": {
+        "previous_ratio": 0.9973188595343969,
+        "new_ratio": 1.0026157467957102,
+        "speedup_percent": -0.5283068092877707,
+        "speedup_interval95": [
+          0.9531875000000001,
+          1.068092877641534
+        ]
+      },
+      "confirmation": {
+        "previous_ratio": 0.9511963122850662,
+        "new_ratio": 0.9359771712885051,
+        "speedup_percent": 1.6260162601626105,
+        "speedup_interval95": [
+          0.974552380952381,
+          1.0555294117647058
+        ]
+      },
+      "precision-1": {
+        "previous_ratio": 0.9788363636363635,
+        "new_ratio": 0.9666909090909092,
+        "speedup_percent": 1.2563948239542544,
+        "speedup_interval95": [
+          0.9817064247036441,
+          1.0408301886792453
+        ]
+      },
+      "precision-2": {
+        "previous_ratio": 0.9999294134255663,
+        "new_ratio": 0.9940707277475823,
+        "speedup_percent": 0.5893630618476031,
+        "speedup_interval95": [
+          0.9710458382753087,
+          1.0209199025648374
+        ]
+      },
+      "precision-3": {
+        "previous_ratio": 0.9823521106875617,
+        "new_ratio": 0.9647748129323732,
+        "speedup_percent": 1.8219067827613955,
+        "speedup_interval95": [
+          0.9727292560541051,
+          1.0588761365330155
+        ]
+      },
+      "precision-4": {
+        "previous_ratio": 0.9726457071996498,
+        "new_ratio": 0.9512728864249762,
+        "speedup_percent": 2.2467602177747237,
+        "speedup_interval95": [
+          0.9662813811381876,
+          1.04815186356972
+        ]
+      },
+      "integration": {
+        "previous_ratio": 1.026871676965081,
+        "new_ratio": 0.9700387986779709,
+        "speedup_percent": 5.858825272202051,
+        "speedup_interval95": [
+          1.000216888374783,
+          1.1063612489057484
+        ]
+      },
+      "integration-repeat": {
+        "previous_ratio": 1.033207656612529,
+        "new_ratio": 0.9939095127610209,
+        "speedup_percent": 3.9538955354537553,
+        "speedup_interval95": [
+          0.9969547563805106,
+          1.0715514018691588
+        ]
+      }
+    }
+  },
+  "entry": {
+    "previous_ratio": 0.9817138742350403,
+    "new_ratio": 0.9646175810831812,
+    "speedup_percent": 1.7723389545379664,
+    "speedup_percent_interval95": [
+      0.12899285872636224,
+      3.293717244297878
+    ],
+    "runs": {
+      "focused": {
+        "previous_ratio": 1.0398284296607234,
+        "new_ratio": 1.0141882625695364,
+        "speedup_percent": 2.5281466999258484,
+        "speedup_interval95": [
+          0.9420539680434926,
+          1.0755546253662618
+        ]
+      },
+      "confirmation": {
+        "previous_ratio": 0.9722232030630196,
+        "new_ratio": 0.9505935516120175,
+        "speedup_percent": 2.275383776201978,
+        "speedup_interval95": [
+          0.9968051118210861,
+          1.0629420646904553
+        ]
+      },
+      "precision-1": {
+        "previous_ratio": 0.9629307196467991,
+        "new_ratio": 0.953597698825607,
+        "speedup_percent": 0.9787167935373597,
+        "speedup_interval95": [
+          0.9688478163660754,
+          1.0471919191919192
+        ]
+      },
+      "precision-2": {
+        "previous_ratio": 0.981516327561228,
+        "new_ratio": 0.9629971515695067,
+        "speedup_percent": 1.9230769230769384,
+        "speedup_interval95": [
+          0.9697454545454545,
+          1.045348293595138
+        ]
+      },
+      "precision-3": {
+        "previous_ratio": 0.9755265474492595,
+        "new_ratio": 0.9601389966253427,
+        "speedup_percent": 1.6026378345219028,
+        "speedup_interval95": [
+          0.9689696425901001,
+          1.058222359863735
+        ]
+      },
+      "precision-4": {
+        "previous_ratio": 0.9692810234189622,
+        "new_ratio": 0.9323560320506208,
+        "speedup_percent": 3.960396039603964,
+        "speedup_interval95": [
+          0.9998471415469274,
+          1.0670800450958284
+        ]
+      },
+      "integration": {
+        "previous_ratio": 0.9819381269163862,
+        "new_ratio": 0.9818658405407298,
+        "speedup_percent": 0.007362143856304293,
+        "speedup_interval95": [
+          0.972393992932862,
+          1.044356676287407
+        ]
+      },
+      "integration-repeat": {
+        "previous_ratio": 0.9724925095184388,
+        "new_ratio": 0.9633180518814725,
+        "speedup_percent": 0.952380952380949,
+        "speedup_interval95": [
+          0.9749512524373781,
+          1.0576923076923077
+        ]
+      }
+    }
+  }
+}
