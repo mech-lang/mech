@@ -372,6 +372,29 @@ fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCel
     Some((target, grid))
 }
 
+/// Select magnitude admission only when its consumers can all use the
+/// fixed rectangular emitter. The proof is the same one used at emission.
+pub(super) fn supports_finite_rows(plan: &Plan, proof: &Proof, banks: &BankViews) -> bool {
+    use crate::native_artifact::program::prepare::readonly_numeric::Operation;
+    proof.actions.iter().all(|(_, action)| {
+        let Operation::Map { replacement } = action else { return true };
+        let source = &replacement.source;
+        let Some((target, grid)) = fixed_grid(plan, replacement) else { return false };
+        if replacement.arrays.len() != source.region.matrices.len() {
+            return false;
+        }
+        let Some(geometries) = replacement.arrays.iter().zip(&source.region.matrices)
+            .map(|(&root, child)| banks.proved_geometry(plan, proof, root, child))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        let [rows, columns] = source.extents;
+        geometries[target] == [source.elements, rows, columns]
+            && super::numeric_map_dots::cells::rectangular_rows_proved(&grid, &geometries)
+    })
+}
+
 pub(super) enum VectorWindows {
     Register(RegisterBank),
     Stream { pair: StencilPair, returned: RegisterBank },

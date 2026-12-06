@@ -225,6 +225,12 @@ impl BankViews {
     }
 
     fn geometry(&self, plan: &Plan, proof: &Proof, root: usize, child: &SourceMatrix) -> Option<[u64; 3]> {
+        let geometry = self.proved_geometry(plan, proof, root, child)?;
+        self.used.borrow_mut().insert((child.witness, root, geometry));
+        Some(geometry)
+    }
+
+    pub(super) fn proved_geometry(&self, plan: &Plan, proof: &Proof, root: usize, child: &SourceMatrix) -> Option<[u64; 3]> {
         let geometry = *self.private.get(&root)?;
         let array = proof.arrays.get(root)?;
         if array.appends || !array.writable {
@@ -238,11 +244,7 @@ impl BankViews {
         // Exact selected schemas cover the original owner as well as the new
         // bank. The checked phase versions prove the same current root and, for
         // a local, a completed producer before its first possible use.
-        if source_geometry(plan, array, child)? != geometry {
-            return None;
-        }
-        self.used.borrow_mut().insert((child.witness, root, geometry));
-        Some(geometry)
+        (source_geometry(plan, array, child)? == geometry).then_some(geometry)
     }
 }
 

@@ -86,6 +86,8 @@ pub(in crate::native_artifact) struct Report {
     pub reflected_maps: Vec<(usize, u32, u64)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub direct_private_maps: Vec<(usize, usize, u64, &'static str)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rectangular_finite_budget: Option<u64>,
     #[serde(skip)]
     pub complete_columns: Option<CompleteColumns>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -313,12 +315,14 @@ pub(in crate::native_artifact) fn emit(
     let private_bank_views = shadow_phase
         .filter(|_| controls.enabled(OptimizationPass::TransactionalBankViews))
         .map(|_| super::numeric_phase_reductions::BankViews::derive(proof, None));
-    let bounded_fixed_maps = shadow_phase.filter(|phase| {
+    let magnitude_phase = shadow_phase.filter(|phase| {
         phase.projection.is_none() && phase.local_bytes == 0
-            && phase.banks.iter().map(|bank| bank.elements).sum::<u64>() <= 96
             && phase.banks.iter().all(|bank| bank.local_offset.is_none())
             && private_bank_views.is_some()
             && controls.enabled(OptimizationPass::AffineMapCells)
+    });
+    let bounded_fixed_maps = magnitude_phase.filter(|phase| {
+        phase.banks.iter().map(|bank| bank.elements).sum::<u64>() <= 96
     }).and_then(|phase| {
         let staged = phase.banks.iter().map(|bank| bank.array).collect();
         super::numeric_phase_magnitude::closed_maps(&program.metadata().plan, proof, &staged).then(|| {
@@ -344,6 +348,20 @@ pub(in crate::native_artifact) fn emit(
         Some(VectorWindows::Register(bank)) => Some(bank),
         _ => None,
     };
+    let rectangular_finite = magnitude_phase
+        .filter(|_| compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
+        .and_then(|phase| {
+            let staged = phase.banks.iter().map(|bank| bank.array).collect();
+            let plan = &program.metadata().plan;
+            let steps = super::numeric_phase_magnitude::rectangular_budget(plan, proof, &staged)?;
+            if !super::numeric_phase_maps::supports_finite_rows(plan, proof, private_bank_views.as_ref()?) {
+                return None;
+            }
+            let banks = phase.banks.iter().map(|bank| {
+                (words.read(b, shadow + proof.view(bank.array)), bank.elements)
+            }).collect::<Vec<_>>();
+            Some(super::numeric_phase_magnitude::FiniteMaps::at_entry(b, &banks, steps))
+        });
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let exit = b.create_block();
     let bailout = b.create_block();
@@ -638,6 +656,7 @@ pub(in crate::native_artifact) fn emit(
         store_observers: BTreeSet::new(),
         reflected_maps: Vec::new(),
         direct_private_maps: Vec::new(),
+        rectangular_finite_budget: rectangular_finite.map(|budget| budget.steps),
         complete_columns,
         deferred_projection_residual: deferred_projection.map(|(bank, _)| (bank.array, bank.elements)),
         typed_stores: Vec::new(),
@@ -1015,12 +1034,13 @@ pub(in crate::native_artifact) fn emit(
                         [group.producer, group.row_store, group.column_update].contains(&site)
                             || forwarded_column.is_some()
                     });
+                    let magnitude = rectangular_finite.map(|budget| budget.visit(b)).or(bounded_fixed_maps);
                     if phase.projection.is_none()
                         && controls.enabled(OptimizationPass::AffineMapCells)
                         && let Some(banks) = &private_bank_views
                         && let Some(fixed) = super::numeric_phase_maps::emit_fixed_windows(
                             b, &words, shadow, proof, replacement, &program.metadata().plan,
-                            banks, bounded_fixed_maps, register_bank, target(replacement.source.after), bailout,
+                            banks, magnitude, register_bank, target(replacement.source.after), bailout,
                         )?
                     {
                         use super::numeric_phase_maps::FixedWindowEmission;

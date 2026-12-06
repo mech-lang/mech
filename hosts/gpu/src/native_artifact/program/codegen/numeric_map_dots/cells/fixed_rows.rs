@@ -53,13 +53,13 @@ impl Read {
         operand: &Operand,
         start: [u64; 2],
         count: [u64; 2],
-        views: &[AdmittedView],
+        geometries: &[[u64; 3]],
         binding: Selector,
     ) -> Option<Self> {
         let [row, column] = operand.indices.as_slice() else {
             return None;
         };
-        let [_, rows, columns] = views.get(operand.matrix)?.geometry;
+        let &[_, rows, columns] = geometries.get(operand.matrix)?;
         let [y, dy] = span(row, 1, [start[1], count[1]], rows, binding)?;
         let [x, dx] = span(column, 0, [start[0], count[0]], columns, binding)?;
         let pitch = columns.checked_mul(8)?;
@@ -89,7 +89,7 @@ impl<'a> Window<'a> {
         start: [u64; 2],
         count: [u64; 2],
         path: &'a CellPath,
-        views: &[AdmittedView],
+        geometries: &[[u64; 3]],
         binding: Selector,
         budget: &mut u64,
     ) -> Option<Self> {
@@ -104,7 +104,7 @@ impl<'a> Window<'a> {
         let reads = path
             .reads
             .iter()
-            .map(|operand| Read::derive(operand, start, count, views, binding))
+            .map(|operand| Read::derive(operand, start, count, geometries, binding))
             .collect::<Option<Vec<_>>>()?;
         *budget -= cost;
         Some(Self {
@@ -119,7 +119,7 @@ impl<'a> Window<'a> {
         &self,
         b: &mut FunctionBuilder<'_>,
         context: &Context<'_>,
-        masks: ResultMasks,
+        masks: Option<ResultMasks>,
         views: &[AdmittedView],
         columns: u64,
         destination: Value,
@@ -182,7 +182,9 @@ impl<'a> Window<'a> {
                     value
                 }
             })?;
-            masks.push(b, value, vector);
+            if let Some(masks) = masks {
+                masks.push(b, value, vector);
+            }
             b.ins()
                 .store(MemFlags::new(), value, output, (at * 8) as i32);
         }

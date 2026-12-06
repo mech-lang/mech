@@ -506,6 +506,24 @@ pub(in crate::native_artifact::program::codegen) fn register_window(
     (count % 2 == 0 && count <= 32).then_some((first, count))
 }
 
+fn rectangular_windows<'a>(
+    grid: &'a crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
+    geometries: &[[u64; 3]],
+) -> Option<Vec<fixed_rows::Window<'a>>> {
+    let binding = grid.binding.map(|id| (id, grid.columns));
+    let mut budget = fixed_rows::NODE_BUDGET;
+    grid.windows.iter().map(|tile| {
+        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, geometries, binding, &mut budget)
+    }).collect()
+}
+
+pub(in crate::native_artifact::program::codegen) fn rectangular_rows_proved(
+    grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
+    geometries: &[[u64; 3]],
+) -> bool {
+    rectangular_windows(grid, geometries).is_some()
+}
+
 /// Emit the guarded, fixed partition using the existing affine SIMD paths.
 pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     b: &mut FunctionBuilder<'_>,
@@ -535,7 +553,28 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     let one = b.ins().iconst(types::I64, 1);
     let row_start = b.ins().iconst(types::I64, i64::from(rectangular));
     let masks = ResultMasks::new(b);
-    if !rectangular && let Some(windows) = fixed_line::Window::derive(grid, views, target) {
+    let geometries = views.iter().map(|view| view.geometry).collect::<Vec<_>>();
+    let bounded_rows = bounded.filter(|_| rectangular)
+        .and_then(|admitted| Some((admitted, rectangular_windows(grid, &geometries)?)));
+    if let Some((admitted, rows)) = bounded_rows {
+        let fast = b.create_block();
+        let checked = b.create_block();
+        let join = b.create_block();
+        b.set_cold_block(checked);
+        b.ins().brif(admitted, fast, &[], checked, &[]);
+        b.switch_to_block(fast);
+        for row in &rows {
+            row.emit(b, &context, None, views, grid.columns, destination)?;
+        }
+        b.ins().jump(join, &[]);
+        b.switch_to_block(checked);
+        for row in &rows {
+            row.emit(b, &context, Some(masks), views, grid.columns, destination)?;
+        }
+        masks.validate(b, miss);
+        b.ins().jump(join, &[]);
+        b.switch_to_block(join);
+    } else if !rectangular && let Some(windows) = fixed_line::Window::derive(grid, views, target) {
         let registered = if let Some((bank, index)) = registers {
             use fixed_line::RegisterUse;
             let fast = b.create_block();
@@ -591,9 +630,9 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         let mut row_budget = fixed_rows::NODE_BUDGET;
         for tile in &grid.windows {
             if rectangular && let Some(rows) = fixed_rows::Window::derive(
-                tile.start, tile.count, &tile.path, views, binding, &mut row_budget,
+                tile.start, tile.count, &tile.path, &geometries, binding, &mut row_budget,
             ) {
-                rows.emit(b, &context, masks, views, grid.columns, destination)?;
+                rows.emit(b, &context, Some(masks), views, grid.columns, destination)?;
                 continue;
             }
             let first_col = b.ins().iconst(types::I64, tile.start[0] as i64);
