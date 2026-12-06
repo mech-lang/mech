@@ -1,0 +1,42 @@
+{
+  "focused": {
+    "whole": {
+      "previous_ratio": 0.7345739471106758,
+      "new_ratio": 0.7037218413320274,
+      "speedup_percent": 4.384133611691032,
+      "speedup_interval95": [
+        0.9276270006958942,
+        1.2124408875954893
+      ]
+    },
+    "entry": {
+      "previous_ratio": 1.1616391893256401,
+      "new_ratio": 1.2263037708647673,
+      "speedup_percent": -5.273129144300592,
+      "speedup_interval95": [
+        0.8378728923476005,
+        1.1175017642907552
+      ]
+    }
+  },
+  "confirmation": {
+    "whole": {
+      "previous_ratio": 0.7346782431052092,
+      "new_ratio": 0.7660878447395301,
+      "speedup_percent": -4.100000000000015,
+      "speedup_interval95": [
+        0.8414403032217309,
+        1.1460832745236416
+      ]
+    },
+    "entry": {
+      "previous_ratio": 1.0827396605139665,
+      "new_ratio": 1.1452246363054002,
+      "speedup_percent": -5.456132693147087,
+      "speedup_interval95": [
+        0.7970742685671418,
+        1.0830000000000002
+      ]
+    }
+  }
+}

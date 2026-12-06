@@ -1,4 +1,5 @@
 //! Share the already solved prefix across two consecutive triangular solves.
+//! Carry an admitted run through the same stable matrix and RHS spans.
 //! Each pair is checked before either private result cell is committed.
 use super::super::super::{
     numeric_cell_prefix::row_runs::proved_solve_step, numeric_map::fixed_geometry,
@@ -246,32 +247,49 @@ impl Solve {
     ) {
         let row = words.read(b, self.row as usize);
         let limit = words.read(b, self.limit as usize);
-        let row0 = b.ins().iadd_imm(row, -1);
-        let next = b.ins().iadd_imm(row, 1);
-        let nonempty = b.ins().icmp_imm(IntCC::NotEqual, row, 1);
-        let fits = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, row0, (self.maximum - 1) as i64);
-        let active = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, next, limit);
+        let maximum = b.ins().iconst(types::I64, self.maximum as i64);
+        let within_shape = b.ins().icmp(IntCC::UnsignedLessThan, limit, maximum);
+        let bound = b.ins().select(within_shape, limit, maximum);
+        let nonempty = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, row, 1);
+        let fits = b.ins().icmp(IntCC::UnsignedLessThan, row, bound);
         let fit = b.ins().band(nonempty, fits);
-        let fit = b.ins().band(fit, active);
         let fit = b.ins().band(fit, views.validated);
+        let admitted = b.create_block();
+        b.ins().brif(fit, admitted, &[], ordinary, &[]);
+        b.switch_to_block(admitted);
+
+        // The source latch advances only the row and the private solution.
+        // All pairs before this bound take the same proved prefix arm.
+        let start = b.ins().iadd_imm(row, -1);
+        let last_start = b.ins().iadd_imm(bound, -1);
+        let pitch = (self.matrix_shape[2] * 8) as i64;
+        let offset = b.ins().imul_imm(start, pitch);
+        let matrix_row = b.ins().iadd(views.matrix, offset);
         let body = b.create_block();
-        b.ins().brif(fit, body, &[], ordinary, &[]);
+        let row0 = b.append_block_param(body, types::I64);
+        let first_row = b.append_block_param(body, types::I64);
+        let finish = b.create_block();
+        let last = b.append_block_param(finish, types::I64);
+        let result = b.append_block_param(finish, types::F64);
+        let miss = b.create_block();
+        b.set_cold_block(miss);
+        b.ins().jump(body, &[start.into(), matrix_row.into()]);
         b.switch_to_block(body);
 
-        let pitch = (self.matrix_shape[2] * 8) as i64;
-        let offset = b.ins().imul_imm(row0, pitch);
-        let first_row = b.ins().iadd(views.matrix, offset);
         let second_row = b.ins().iadd_imm(first_row, pitch);
-        let [first_sum, second_prefix] = paired_terms::emit_contiguous_rows(
+        let prefix = if self.maximum >= 16 && pitch % 16 == 0 {
+            paired_terms::emit_blocked_contiguous_rows
+        } else {
+            paired_terms::emit_contiguous_rows
+        };
+        let [first_sum, second_prefix] = prefix(
             b,
             [first_row, second_row],
             views.solution,
             row0,
             self.solution_is_left,
         );
-        finite(b, first_sum, false, ordinary);
+        finite(b, first_sum, false, miss);
         let bytes = b.ins().ishl_imm(row0, 3);
         let first_diagonal = b.ins().iadd(first_row, bytes);
         let second_coefficient = b.ins().iadd(second_row, bytes);
@@ -283,7 +301,7 @@ impl Solve {
         let first_diagonal = load(b, first_diagonal, 0);
         let difference = f64_arithmetic(b, F64Sub, first_rhs, first_sum);
         let first = f64_arithmetic(b, F64Div, difference, first_diagonal);
-        finite(b, first, false, ordinary);
+        finite(b, first, false, miss);
         let coefficient = load(b, second_coefficient, 0);
         let (left, right) = if self.solution_is_left {
             (first, coefficient)
@@ -292,20 +310,43 @@ impl Solve {
         };
         let term = f64_arithmetic(b, F64Mul, left, right);
         let second_sum = f64_arithmetic(b, F64Add, second_prefix, term);
-        finite(b, second_sum, false, ordinary);
+        finite(b, second_sum, false, miss);
         let second_diagonal = load(b, second_coefficient, 8);
         let second_rhs = load(b, rhs, 8);
         let difference = f64_arithmetic(b, F64Sub, second_rhs, second_sum);
         let second = f64_arithmetic(b, F64Div, difference, second_diagonal);
-        finite(b, second, false, ordinary);
+        finite(b, second, false, miss);
 
         let destination = b.ins().iadd(views.solution, bytes);
         b.ins().store(MemFlags::new(), first, destination, 0);
         b.ins().store(MemFlags::new(), second, destination, 8);
-        // The original writer's successor increments the row and reconstructs
-        // the tagged state using the just-completed second row.
-        words.write(b, self.row as usize, next);
-        let bits = b.ins().bitcast(types::I64, MemFlags::new(), second);
+        let future = b.ins().iadd_imm(row0, 2);
+        let future_row = b.ins().iadd_imm(first_row, 2 * pitch);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, future, last_start);
+        b.ins().brif(
+            more,
+            body,
+            &[future.into(), future_row.into()],
+            finish,
+            &[future.into(), second.into()],
+        );
+
+        b.switch_to_block(miss);
+        let first_pair = b.ins().icmp(IntCC::Equal, row0, start);
+        let resume = b.create_block();
+        b.set_cold_block(resume);
+        b.ins().brif(first_pair, ordinary, &[], resume, &[]);
+        b.switch_to_block(resume);
+        // The missed pair has written nothing. Reconstruct the actual last
+        // successful source state so the normal latch reaches the missed row.
+        let bytes = b.ins().ishl_imm(row0, 3);
+        let at = b.ins().iadd(views.solution, bytes);
+        let previous = load(b, at, -8);
+        b.ins().jump(finish, &[row0.into(), previous.into()]);
+
+        b.switch_to_block(finish);
+        words.write(b, self.row as usize, last);
+        let bits = b.ins().bitcast(types::I64, MemFlags::new(), result);
         words.write(b, self.incoming as usize, bits);
         b.ins().jump(after_write, &[]);
     }

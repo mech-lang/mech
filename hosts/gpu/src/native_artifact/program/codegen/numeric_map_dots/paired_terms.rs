@@ -207,13 +207,50 @@ pub(in crate::native_artifact::program::codegen) fn add_pair(b: &mut FunctionBui
 /// A shared load supplies both independent dots in their original term order.
 pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
     b: &mut FunctionBuilder<'_>,
-    [row0, row1]: [Value; 2],
+    rows: [Value; 2],
     shared: Value,
     count: Value,
     shared_is_left: bool,
 ) -> [Value; 2] {
+    contiguous_rows(b, rows, shared, count, shared_is_left, false)
+}
+
+/// Load two adjacent packs per stream when the admitted prefix has
+/// enough terms to amortize the two- and one-term tails.
+pub(in crate::native_artifact::program::codegen) fn emit_blocked_contiguous_rows(
+    b: &mut FunctionBuilder<'_>,
+    rows: [Value; 2],
+    shared: Value,
+    count: Value,
+    shared_is_left: bool,
+) -> [Value; 2] {
+    contiguous_rows(b, rows, shared, count, shared_is_left, true)
+}
+
+fn contiguous_rows(
+    b: &mut FunctionBuilder<'_>,
+    [row0, row1]: [Value; 2],
+    shared: Value,
+    count: Value,
+    shared_is_left: bool,
+    blocked: bool,
+) -> [Value; 2] {
     let operands = |row, shared| if shared_is_left { (shared, row) } else { (row, shared) };
-    let pairs = b.ins().ushr_imm(count, 1);
+    let groups = b.ins().ushr_imm(count, if blocked { 2 } else { 1 });
+    let stride = if blocked { 32 } else { 16 };
+    let add = |b: &mut FunctionBuilder<'_>, sums: [Value; 2], term: Value, rows: [Value; 2]| {
+        let [row0, row1] = rows;
+        let [sum0, sum1] = sums;
+        let (left0, right0) = operands(row0, term);
+        let (left1, right1) = operands(row1, term);
+        [add_pair(b, sum0, left0, right0), add_pair(b, sum1, left1, right1)]
+    };
+    let add_one_pack = |b: &mut FunctionBuilder<'_>, [row0, row1, shared]: [Value; 3], sums: [Value; 2]| {
+        let term = load_pair(b, shared, Direction::Forward);
+        let part0 = load_pair(b, row0, Direction::Forward);
+        let part1 = load_pair(b, row1, Direction::Forward);
+        add(b, sums, term, [part0, part1])
+    };
     let odd = b.ins().band_imm(count, 1);
     let zero = b.ins().f64const(0.0);
     let body = b.create_block();
@@ -230,25 +267,30 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
         b.append_block_param(done, types::F64);
     }
     b.ins().brif(
-        pairs,
+        groups,
         body,
-        &[row0.into(), row1.into(), shared.into(), pairs.into(), zero.into(), zero.into()],
+        &[row0.into(), row1.into(), shared.into(), groups.into(), zero.into(), zero.into()],
         remainder,
         &[row0.into(), row1.into(), shared.into(), zero.into(), zero.into()],
     );
     b.switch_to_block(body);
     let [row0, row1, shared, remaining, sum0, sum1] =
         <[Value; 6]>::try_from(b.block_params(body)).unwrap();
-    let term = load_pair(b, shared, Direction::Forward);
-    let part0 = load_pair(b, row0, Direction::Forward);
-    let part1 = load_pair(b, row1, Direction::Forward);
-    let (left0, right0) = operands(part0, term);
-    let (left1, right1) = operands(part1, term);
-    let sum0 = add_pair(b, sum0, left0, right0);
-    let sum1 = add_pair(b, sum1, left1, right1);
-    let row0 = b.ins().iadd_imm(row0, 16);
-    let row1 = b.ins().iadd_imm(row1, 16);
-    let shared = b.ins().iadd_imm(shared, 16);
+    let [sum0, sum1] = if blocked {
+        let pair = |b: &mut FunctionBuilder<'_>, pointer| {
+            b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), pointer, 0)
+        };
+        let (early, late) = pair(b, shared);
+        let (first0, second0) = pair(b, row0);
+        let (first1, second1) = pair(b, row1);
+        let sums = add(b, [sum0, sum1], early, [first0, first1]);
+        add(b, sums, late, [second0, second1])
+    } else {
+        add_one_pack(b, [row0, row1, shared], [sum0, sum1])
+    };
+    let [row0, row1, shared] = [row0, row1, shared].map(|pointer| {
+        b.ins().iadd_imm(pointer, stride)
+    });
     let remaining = b.ins().iadd_imm(remaining, -1);
     b.ins().brif(
         remaining,
@@ -258,7 +300,27 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_rows(
         &[row0.into(), row1.into(), shared.into(), sum0.into(), sum1.into()],
     );
     b.switch_to_block(remainder);
-    let [row0, row1, shared, sum0, sum1] = <[Value; 5]>::try_from(b.block_params(remainder)).unwrap();
+    let mut rest = <[Value; 5]>::try_from(b.block_params(remainder)).unwrap();
+    if blocked {
+        let extra_pack = b.ins().band_imm(count, 2);
+        let pack = b.create_block();
+        let final_tail = b.create_block();
+        for ty in [types::I64, types::I64, types::I64, types::F64, types::F64] {
+            b.append_block_param(final_tail, ty);
+        }
+        b.ins().brif(extra_pack, pack, &[], final_tail, &rest.map(Into::into));
+        b.switch_to_block(pack);
+        let [row0, row1, shared, sum0, sum1] = rest;
+        let [sum0, sum1] = add_one_pack(b, [row0, row1, shared], [sum0, sum1]);
+        let [row0, row1, shared] = [row0, row1, shared].map(|pointer| {
+            b.ins().iadd_imm(pointer, 16)
+        });
+        rest = [row0, row1, shared, sum0, sum1];
+        b.ins().jump(final_tail, &rest.map(Into::into));
+        b.switch_to_block(final_tail);
+        rest = <[Value; 5]>::try_from(b.block_params(final_tail)).unwrap();
+    }
+    let [row0, row1, shared, sum0, sum1] = rest;
     b.ins().brif(odd, tail, &[], done, &[sum0.into(), sum1.into()]);
     b.switch_to_block(tail);
     let term = b.ins().load(types::F64, MemFlags::new(), shared, 0);
