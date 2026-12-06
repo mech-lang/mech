@@ -1,0 +1,570 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "short-selected-row-windows/confirmation",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "7c0904c504e24febfb6fdf05b651163e6bb3e3cf7172be0b85d210fc66bb331c"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/uniform-rectangular-fills/arm-optimization/arm.json",
+      "sha256": "534f91f5caa42cd5b4db54807ecd3e9232952c119315d130b3829c635f3bb235"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/short-selected-row-windows/arm-adi/arm.json",
+      "sha256": "8a222e44b747943cace86f8a06ebd82e86a4c1a2cec47c058cb4431ef0d77751"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/uniform-rectangular-fills/compiler",
+      "sha256": "25235fd10f1a0536ec389420a92d103175f3c2fd00f05ba66f7407a9b91f12c6"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/short-selected-row-windows/compiler",
+      "sha256": "87909a70d15cd8c91d1ba93fc528928f484b99de48aa9d33b49c46139f933a26"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "adi"
+  ],
+  "actors": {
+    "whole": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/uniform-rectangular-fills/arm-optimization/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "f9eec90fedfd1265a3da36805746def0033fa3791abf3e05e32447749165cd53",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/short-selected-row-windows/arm-adi/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "aebacc4121d9e6473bcd156c24265c934dcb4481aef6fa4efabbc2127bd35e7b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+            "whole"
+          ],
+          "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/uniform-rectangular-fills/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "8a1e60381c5a82347b8fb35f9f9fb0133876e0483f3640256d610d878d5a6621",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/short-selected-row-windows/entry-adi/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "723369f18044f3171fead413b64c6943c548a06a9a6acffaf76ece6162c9e2d3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/adi",
+            "1"
+          ],
+          "sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {}
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "adi"
+      ],
+      "population": [
+        "adi"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 12806735312192890751,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "adi"
+      ],
+      "population": [
+        "adi"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 6269040088220156741,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BAC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "BCA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "CBA",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ABC",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "ACB",
+          "cases": [
+            "adi"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CAB",
+          "cases": [
+            "adi"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

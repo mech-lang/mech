@@ -1,0 +1,126 @@
+{
+  "object_sha256": "8442c41820587014c76cb777bf3be01b1947bca4eb8b4028835c575d6441d9fb",
+  "previous_object_sha256": "a2cb18490c9890e8ea90da83c45fe46a16b18818c9d85f2735c914257ea1a880",
+  "entry_code_bytes": [
+    94168,
+    94692
+  ],
+  "stack_bytes": [
+    15488,
+    14816
+  ],
+  "reached_selected_rows": 1440,
+  "computed_cells": 25920,
+  "identity_cells": 2880,
+  "reached_row_bodies": [
+    {
+      "first_pc": "0x32e0",
+      "last_pc": "0x3674",
+      "instructions": 230,
+      "packed_stores": 9,
+      "scalar_stores": 2,
+      "instruction_counts": {
+        "ldr": 65,
+        "str": 11,
+        "add": 38,
+        "fmul.2d": 36,
+        "fadd.2d": 9,
+        "fsub.2d": 18,
+        "fdiv.2d": 9,
+        "mov.d": 3,
+        "and": 2,
+        "mov": 2,
+        "cmp": 3,
+        "cset": 3,
+        "orr": 2,
+        "and.16b": 9,
+        "cmeq.2d": 9,
+        "orr.16b": 9,
+        "umaxp.4s": 1,
+        "uxtb": 1
+      }
+    },
+    {
+      "first_pc": "0x9408",
+      "last_pc": "0x9734",
+      "instructions": 204,
+      "packed_stores": 9,
+      "scalar_stores": 2,
+      "instruction_counts": {
+        "ldr": 39,
+        "str": 11,
+        "add": 38,
+        "fmul.2d": 36,
+        "fadd.2d": 9,
+        "fsub.2d": 18,
+        "fdiv.2d": 9,
+        "mov.d": 3,
+        "and": 2,
+        "mov": 2,
+        "cmp": 3,
+        "cset": 3,
+        "orr": 2,
+        "and.16b": 9,
+        "cmeq.2d": 9,
+        "orr.16b": 9,
+        "umaxp.4s": 1,
+        "uxtb": 1
+      }
+    },
+    {
+      "first_pc": "0xe3ac",
+      "last_pc": "0xe5d4",
+      "instructions": 139,
+      "packed_stores": 9,
+      "scalar_stores": 2,
+      "instruction_counts": {
+        "ldr": 36,
+        "str": 11,
+        "add": 29,
+        "dup.2d": 1,
+        "fmul.2d": 9,
+        "fadd.2d": 9,
+        "mov.d": 3,
+        "and": 2,
+        "mov": 2,
+        "cmp": 3,
+        "cset": 3,
+        "orr": 2,
+        "and.16b": 9,
+        "cmeq.2d": 9,
+        "orr.16b": 9,
+        "umaxp.4s": 1,
+        "uxtb": 1
+      }
+    },
+    {
+      "first_pc": "0x125e8",
+      "last_pc": "0x1280c",
+      "instructions": 138,
+      "packed_stores": 9,
+      "scalar_stores": 2,
+      "instruction_counts": {
+        "ldr": 35,
+        "str": 11,
+        "add": 29,
+        "dup.2d": 1,
+        "fmul.2d": 9,
+        "fadd.2d": 9,
+        "mov.d": 3,
+        "and": 2,
+        "mov": 2,
+        "cmp": 3,
+        "cset": 3,
+        "orr": 2,
+        "and.16b": 9,
+        "cmeq.2d": 9,
+        "orr.16b": 9,
+        "umaxp.4s": 1,
+        "uxtb": 1
+      }
+    }
+  ],
+  "payload_requests": 180,
+  "requested_payload_bytes": 454400,
+  "peak_payload_bytes": 16160
+}

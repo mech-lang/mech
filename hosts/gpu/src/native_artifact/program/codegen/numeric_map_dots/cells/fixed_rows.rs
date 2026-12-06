@@ -8,7 +8,7 @@ pub(super) const NODE_BUDGET: u64 = 256;
 
 type Selector = Option<(u32, u64)>;
 
-fn span(
+pub(super) fn span(
     index: &Index,
     axis: usize,
     [start, count]: [u64; 2],

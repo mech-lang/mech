@@ -5,6 +5,8 @@ use super::*;
 mod fixed_line;
 mod fixed_rows;
 mod row_pairs;
+mod selected_row;
+pub(in crate::native_artifact::program::codegen) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{

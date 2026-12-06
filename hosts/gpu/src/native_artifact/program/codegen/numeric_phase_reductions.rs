@@ -712,6 +712,22 @@ pub(in crate::native_artifact) fn emit_compact_map(
                 .map(|(reuse, _)| b.ins().icmp_imm(IntCC::Equal, reuse, 0))
         }
     });
+    let computed = if let (Some(mask), Some(output)) = (mask, output.as_ref())
+        && !output.deferred && output.current_rectangle.is_none()
+        && let Some(row) = super::numeric_map_dots::cells::SelectedRow::derive(plan, region, mask)
+    {
+        let ordinary = b.create_block();
+        let computed = b.create_block();
+        b.set_cold_block(ordinary);
+        row.emit(
+            b, plan, captures, matrices, [first, count], [output.data, output.bytes], ordinary,
+        )?;
+        b.ins().jump(computed, &[]);
+        b.switch_to_block(ordinary);
+        Some(computed)
+    } else {
+        None
+    };
     let (frame, _) = emit_region_selected(
         b,
         region,
@@ -733,6 +749,10 @@ pub(in crate::native_artifact) fn emit_compact_map(
         miss,
         None,
     )?;
+    if let Some(computed) = computed {
+        b.ins().jump(computed, &[]);
+        b.switch_to_block(computed);
+    }
     if let Some((scratch, (reuse, base))) =
         output.and_then(|output| output.write_back.map(|route| (output.data, route)))
     {

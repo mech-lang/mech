@@ -1,0 +1,320 @@
+//! Exact column spans of a source-proved, runtime-selected row.
+use super::*;
+use crate::native_artifact::program::{
+    codegen::numeric_map::fixed_geometry,
+    prepare::numeric_phase::masks::{Axis, Comparison, Mask},
+};
+use NativeScalarOp::{U64Eq, U64Ge, U64Gt, U64Le, U64Lt, U64Ne};
+
+#[derive(PartialEq, Eq)]
+struct RowIndex {
+    index: Index,
+    limit: u64,
+    pitch: u64,
+}
+
+struct Read {
+    matrix: usize,
+    row: Option<RowIndex>,
+    column: [i32; 2],
+}
+
+impl Read {
+    fn derive(operand: &Operand, [start, count]: [u64; 2], geometry: &[[u64; 3]]) -> Option<Self> {
+        let [cells, rows, columns] = geometry[operand.matrix];
+        let (index, extent, row) = match operand.indices.as_slice() {
+            [y, x] if !y.dependencies[0] => {
+                let row = RowIndex {
+                    index: y.clone(),
+                    limit: rows,
+                    pitch: columns * 8,
+                };
+                (Some(x), columns, Some(row))
+            }
+            [linear] if rows == 1 || columns == 1 => {
+                if linear.dependencies[0] {
+                    (Some(linear), cells, None)
+                } else {
+                    let row = RowIndex {
+                        index: linear.clone(),
+                        limit: cells,
+                        pitch: 8,
+                    };
+                    (None, cells, Some(row))
+                }
+            }
+            _ => return None,
+        };
+        let column = if let Some(index) = index {
+            let [first, step] = fixed_rows::span(index, 0, [start, count], extent, None)?;
+            i32::try_from((first + step * (count - 1)).checked_mul(8)?).ok()?;
+            [(first * 8) as i32, (step * 8) as i32]
+        } else {
+            [0, 0]
+        };
+        Some(Self {
+            matrix: operand.matrix,
+            row,
+            column,
+        })
+    }
+}
+
+struct Span {
+    path: usize,
+    start: u64,
+    count: u64,
+    reads: Vec<Read>,
+}
+
+pub(in crate::native_artifact::program::codegen) struct Recipe {
+    paths: Vec<CellPath>,
+    spans: Vec<Span>,
+    geometry: Vec<[u64; 3]>,
+    rows: u64,
+    columns: u64,
+    selector: u32,
+}
+
+fn compares(op: NativeScalarOp, left: u64, right: u64) -> Option<bool> {
+    Some(match op {
+        U64Eq => left == right,
+        U64Ne => left != right,
+        U64Lt => left < right,
+        U64Le => left <= right,
+        U64Gt => left > right,
+        U64Ge => left >= right,
+        _ => return None,
+    })
+}
+
+impl Recipe {
+    pub(in crate::native_artifact::program::codegen) fn derive(
+        plan: &Plan,
+        region: &Region,
+        mask: &Mask,
+    ) -> Option<Self> {
+        if !mask.rectangular()
+            || mask.axis() != Axis::Row
+            || mask.comparison() != Comparison::Eq
+            || region.transpose.is_some()
+            || mask.columns() > fixed_rows::NODE_BUDGET
+        {
+            return None;
+        }
+        let [1, _, rows] = region.rectangle.as_ref()?.fixed()? else {
+            return None;
+        };
+        if rows != mask.rows() || rows.checked_mul(mask.columns())? > isize::MAX as u64 / 8 {
+            return None;
+        }
+        let recipe = CellProgram::derive(plan, region)?;
+        let constants: BTreeMap<_, _> = plan
+            .constants()
+            .iter()
+            .filter_map(|item| {
+                let mech_core::ValueData::U64(value) = item.constant().data() else {
+                    return None;
+                };
+                Some((item.value().get(), *value))
+            })
+            .collect();
+        let geometry = region
+            .matrices
+            .iter()
+            .map(|matrix| {
+                let shape = fixed_geometry(
+                    plan.values()
+                        .get(matrix.value as usize)?
+                        .definition()
+                        .body(),
+                )?;
+                (matrix.width == 8 && shape[0] > 0 && shape[0] <= isize::MAX as u64 / 8)
+                    .then_some(shape)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let mut spans: Vec<Span> = Vec::new();
+        for column in 1..=mask.columns() {
+            let mut selected = None;
+            for (at, path) in recipe.paths.iter().enumerate() {
+                let mut active = true;
+                for predicate in &path.predicates {
+                    active &= match predicate.axis {
+                        0 => compares(predicate.op, column, *constants.get(&predicate.bound)?)?,
+                        1 if predicate.bound == mask.bound() => compares(predicate.op, 1, 1)?,
+                        _ => return None,
+                    };
+                }
+                if active && selected.replace(at).is_some() {
+                    return None;
+                }
+            }
+            let path = selected?;
+            if let Some(previous) = spans.last_mut()
+                && previous.path == path
+            {
+                previous.count += 1;
+            } else {
+                spans.push(Span {
+                    path,
+                    start: column,
+                    count: 1,
+                    reads: Vec::new(),
+                });
+            }
+        }
+        let mut cost = 0;
+        for span in &mut spans {
+            let path = &recipe.paths[span.path];
+            cost += span.count.div_ceil(2) * (path.values.len() as u64 + 4);
+            if cost > fixed_rows::NODE_BUDGET {
+                return None;
+            }
+            span.reads = path
+                .reads
+                .iter()
+                .map(|read| Read::derive(read, [span.start, span.count], &geometry))
+                .collect::<Option<Vec<_>>>()?;
+        }
+        Some(Self {
+            paths: recipe.paths,
+            spans,
+            geometry,
+            rows,
+            columns: mask.columns(),
+            selector: mask.bound(),
+        })
+    }
+
+    pub(in crate::native_artifact::program::codegen) fn emit(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        plan: &Plan,
+        captures: &BTreeMap<u32, Value>,
+        views: &[[Value; 4]],
+        [first, count]: [Value; 2],
+        [output, bytes]: [Value; 2],
+        decline: Block,
+    ) -> Result<(), NativeCompileError> {
+        let row = captures[&self.selector];
+        let ordinal = b.ins().iadd_imm(row, -1);
+        let row_valid = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, ordinal, self.rows as i64);
+        let first_valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
+        let count_valid = b.ins().icmp_imm(IntCC::Equal, count, self.columns as i64);
+        let size_valid =
+            b.ins()
+                .icmp_imm(IntCC::Equal, bytes, (self.rows * self.columns * 8) as i64);
+        let mut geometry = b.ins().band(row_valid, first_valid);
+        geometry = b.ins().band(geometry, count_valid);
+        geometry = b.ins().band(geometry, size_valid);
+        let (end, overflow) = b.ins().uadd_overflow(output, bytes);
+        let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        let present = b.ins().icmp_imm(IntCC::NotEqual, output, 0);
+        let span_valid = b.ins().band(fits, present);
+        geometry = b.ins().band(geometry, span_valid);
+        require(b, geometry, decline);
+
+        // The destination may be fresh backing or reused private scratch.
+        // An input covering that storage must enter the ordinary map.
+        for (&[pointer, cells, rows, columns], expected) in views.iter().zip(&self.geometry) {
+            let mut admitted = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+            for (value, exact) in [cells, rows, columns].into_iter().zip(expected) {
+                let same = b.ins().icmp_imm(IntCC::Equal, value, *exact as i64);
+                admitted = b.ins().band(admitted, same);
+            }
+            let capacity = b.ins().iconst(types::I64, (expected[0] * 8) as i64);
+            let (input_end, overflow) = b.ins().uadd_overflow(pointer, capacity);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, pointer);
+            let after = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, input_end, output);
+            let disjoint = b.ins().bor(before, after);
+            let safe = b.ins().band(fits, disjoint);
+            let valid = b.ins().band(admitted, safe);
+            require(b, valid, decline);
+        }
+
+        let arithmetic = b.create_block();
+        b.append_block_param(arithmetic, types::I64);
+        let context = Context {
+            plan,
+            captures,
+            slow: decline,
+            arithmetic,
+            maximum: None,
+            loops: std::cell::RefCell::new(Vec::new()),
+        };
+        let zero = b.ins().iconst(types::I64, 0);
+        let mut origins: Vec<(&Read, Value)> = Vec::new();
+        let mut bases = Vec::new();
+        for span in &self.spans {
+            let mut inputs = Vec::new();
+            for read in &span.reads {
+                if let Some((_, base)) = origins
+                    .iter()
+                    .find(|(earlier, _)| earlier.matrix == read.matrix && earlier.row == read.row)
+                {
+                    inputs.push(*base);
+                    continue;
+                }
+                let mut base = views[read.matrix][0];
+                if let Some(axis) = &read.row {
+                    let y = streams::expression(b, &context, &axis.index, [zero, row])?;
+                    let physical = b.ins().iadd_imm(y, -1);
+                    let valid =
+                        b.ins()
+                            .icmp_imm(IntCC::UnsignedLessThan, physical, axis.limit as i64);
+                    require(b, valid, decline);
+                    let displacement = b.ins().imul_imm(physical, axis.pitch as i64);
+                    base = b.ins().iadd(base, displacement);
+                }
+                origins.push((read, base));
+                inputs.push(base);
+            }
+            bases.push(inputs);
+        }
+
+        let displacement = b.ins().imul_imm(ordinal, (self.columns * 8) as i64);
+        let target = b.ins().iadd(output, displacement);
+        let masks = ResultMasks::new(b);
+        let mut loaded = BTreeMap::new();
+        for (span, inputs) in self.spans.iter().zip(bases) {
+            let path = &self.paths[span.path];
+            for at in (0..span.count).step_by(2) {
+                let vector = at + 1 < span.count;
+                let value = evaluate(b, &context, path, vector, |b, index| {
+                    let [first, step] = span.reads[index].column;
+                    let offset = first + step * at as i32;
+                    let packed = vector && step == 8;
+                    let base = inputs[index];
+                    let fetched = *loaded.entry((base, offset, packed)).or_insert_with(|| {
+                        let ty = if packed { types::F64X2 } else { types::F64 };
+                        b.ins().load(ty, MemFlags::new(), base, offset)
+                    });
+                    if vector && !packed {
+                        b.ins().splat(types::F64X2, fetched)
+                    } else {
+                        fetched
+                    }
+                })?;
+                masks.push(b, value, vector);
+                b.ins().store(
+                    MemFlags::new(),
+                    value,
+                    target,
+                    ((span.start - 1 + at) * 8) as i32,
+                );
+            }
+        }
+        masks.validate(b, decline);
+        let done = b.create_block();
+        b.ins().jump(done, &[]);
+        b.switch_to_block(arithmetic);
+        b.ins().jump(decline, &[]);
+        b.switch_to_block(done);
+        Ok(())
+    }
+}
