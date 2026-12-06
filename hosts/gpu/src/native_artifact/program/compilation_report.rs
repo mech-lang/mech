@@ -166,9 +166,15 @@ impl Measurements<'_> {
         }
     }
 
-    pub(super) fn finish_attempt(
+    pub(super) fn checked_resources(&mut self) -> Option<&mut serde_json::Value> {
+        let report = self.0.as_deref_mut()?;
+        let index = report.active_attempt?;
+        Some(&mut report.attempts[index]["checked_resources"])
+    }
+
+    pub(super) fn finish_attempt<T>(
         &mut self,
-        result: &Result<(Vec<u8>, serde_json::Value), crate::native_artifact::NativeCompileError>,
+        result: &Result<T, crate::native_artifact::NativeCompileError>,
     ) {
         if let Some(report) = &mut self.0
             && let Some(at) = report.active_attempt.take()

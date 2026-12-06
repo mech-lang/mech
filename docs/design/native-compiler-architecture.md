@@ -7,8 +7,11 @@ diagnostic captures raw compiler settings and optional typed policy requests
 at entry. Its coordinator resolves profile files when the corresponding
 consumers select them. Both object
 attempts share those bytes and read errors. The host report records this
-configuration and the actual native worker entries alongside the descriptor. The proposed library boundary records separate
-admission, ownership and resource guarantees for callers.
+configuration and the actual native worker entries alongside the descriptor.
+Finite scalar and row-byte Programs can also emit a checked compact object.
+Its local adapter and immutable port and resource contract share a single module
+export. A Rust caller binds that export once and lends arguments and accounts on
+each call. [Checked compact invocation](native-compact-checked-invocation-review.md)
 [Compiler inputs](native-compiler-inputs.md) · [Closed library contract](native-closed-library.md)
 
 ## Responsibilities and authority

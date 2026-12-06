@@ -1,6 +1,7 @@
 //! Existing same-Plan numeric phases through a compact concrete array boundary.
 //! The generic source CFG remains the fallback when an actual writable owner
 //! is shared. Real unit append growth uses the existing concrete array helper.
+use super::checked_entry::resources::ResourceModule;
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::Arrays,
@@ -1032,7 +1033,7 @@ struct PhaseFamily {
 }
 
 impl PhaseFamily {
-    fn admit_dense<M: Module>(
+    fn admit_dense<M: ResourceModule>(
         &mut self,
         module: &mut M,
         recorded: RecordedModule,
@@ -1052,7 +1053,7 @@ impl PhaseFamily {
         Ok(true)
     }
 
-    fn finish_parallel<M: Module>(
+    fn finish_parallel<M: ResourceModule>(
         &mut self,
         module: &mut M,
         pool: &Pool,
@@ -1077,7 +1078,7 @@ impl PhaseFamily {
     }
 }
 
-pub(super) fn define<M: Module>(
+pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,

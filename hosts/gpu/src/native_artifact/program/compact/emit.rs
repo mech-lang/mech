@@ -1,4 +1,5 @@
 //! Native typed CFG using the shared scalar, aggregate and branch emitters.
+use super::checked_entry::{CheckedDefinition, Root, resources::ResourceModule};
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::{self, Arrays},
@@ -68,6 +69,7 @@ pub(super) struct Shared<'a> {
     compiler_inputs: &'a CompilationInputs,
     selected_profiles: &'a SelectedProfiles,
     route_work: Option<&'a RouteWorkCollector>,
+    checked: bool,
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
@@ -79,7 +81,7 @@ pub(super) struct Shared<'a> {
     pub classes: Vec<super::utf8_classes::Proof>,
 }
 
-pub(in crate::native_artifact) fn define<M: Module>(
+pub(in crate::native_artifact) fn define<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -97,10 +99,11 @@ pub(in crate::native_artifact) fn define<M: Module>(
         prepared.compiler_inputs(),
         selected_profiles,
         route_work,
+        None,
     )
 }
 
-pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
+pub(in crate::native_artifact::program) fn define_with_isa<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -111,9 +114,10 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
     direct_literals: bool,
     selected_profiles: &SelectedProfiles,
     route_work: Option<&RouteWorkCollector>,
+    checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let compiler_inputs = prepared.compiler_inputs();
-    let pool = (threads != 0)
+    let mut pool = (threads != 0)
         .then(|| {
             super::compile_jobs::Pool::new(
                 isa,
@@ -125,6 +129,9 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
             )
         })
         .transpose()?;
+    if let Some(pool) = &mut pool {
+        pool.checked = checked.is_some();
+    }
     define_with_pool(
         module,
         prepared,
@@ -135,10 +142,11 @@ pub(in crate::native_artifact::program) fn define_with_isa<M: Module>(
         compiler_inputs,
         selected_profiles,
         route_work,
+        checked,
     )
 }
 
-fn define_with_pool<M: Module>(
+fn define_with_pool<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -148,6 +156,7 @@ fn define_with_pool<M: Module>(
     compiler_inputs: &CompilationInputs,
     selected_profiles: &SelectedProfiles,
     route_work: Option<&RouteWorkCollector>,
+    checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let plan = prepared.plan();
     let layout = Layout::derive(plan)?;
@@ -219,6 +228,7 @@ fn define_with_pool<M: Module>(
     .then(|| word_packs::define_matrix_word(module))
     .transpose()?;
     let shared = Shared {
+        checked: checked.is_some(),
         compiler_inputs,
         selected_profiles,
         route_work,
@@ -235,7 +245,16 @@ fn define_with_pool<M: Module>(
     let mut workers = Vec::new();
     for region in &prepared.metadata().parallel.regions {
         let entry = super::parallel::Entry::derive(plan, region)?;
-        let report = define_entry(module, prepared, observe, &shared, Some(&entry), &[], false)?;
+        let report = define_entry(
+            module,
+            prepared,
+            observe,
+            &shared,
+            Some(&entry),
+            &[],
+            false,
+            None,
+        )?;
         workers.push(super::parallel::Worker::new(
             module, plan, region, entry, report,
         )?);
@@ -248,6 +267,7 @@ fn define_with_pool<M: Module>(
         None,
         &workers,
         direct_literals,
+        checked,
     )?;
     report["native_worker_entries"] =
         serde_json::json!(workers.iter().map(|w| &w.report).collect::<Vec<_>>());
@@ -358,7 +378,7 @@ fn nonowner_field_homes(
     eligible
 }
 
-fn define_entry<M: Module>(
+fn define_entry<M: ResourceModule>(
     module: &mut M,
     prepared: &PreparedNativeProgram,
     observe: bool,
@@ -366,6 +386,7 @@ fn define_entry<M: Module>(
     worker: Option<&super::parallel::Entry>,
     workers: &[super::parallel::Worker],
     direct_literals: bool,
+    checked: Option<&mut CheckedDefinition>,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let compiler_inputs = shared.compiler_inputs;
     let plan = prepared.plan();
@@ -392,10 +413,18 @@ fn define_entry<M: Module>(
     eprintln!("compact-stage: typed layout");
     let layout = &shared.layout;
     eprintln!("compact-stage: flow proof");
-    let flow = if let Some(worker) = worker {
-        worker.flow(plan)?
+    let mut output_definition = None;
+    let diagnostic_flow;
+    let flow = if let Some(definition) = checked {
+        output_definition = Some(&mut definition.root);
+        &definition.flow
     } else {
-        Flow::derive(plan)?
+        diagnostic_flow = if let Some(worker) = worker {
+            worker.flow(plan)?
+        } else {
+            Flow::derive(plan)?
+        };
+        &diagnostic_flow
     };
     eprintln!("compact-stage: operation recipes");
     if !plan.observations().is_empty() || !plan.effects().is_empty() {
@@ -655,8 +684,8 @@ fn define_entry<M: Module>(
     } else {
         BTreeMap::new()
     };
-    let emit_body = |module: &mut M,
-                     #[cfg(feature = "early-region-emission")] unit: Option<
+    let mut emit_body = |module: &mut M,
+                         #[cfg(feature = "early-region-emission")] unit: Option<
         super::early_units::View<'_>,
     >|
      -> Result<serde_json::Value, NativeCompileError> {
@@ -726,9 +755,13 @@ fn define_entry<M: Module>(
         let phase_geometry = phase_storage::Geometry::derive(packet_requirements)?;
         let mut inputs = BTreeMap::new();
         let mut input_words = 0;
+        let mut checked_ports = Vec::new();
         let mut ports = vec![];
         for &id in &flow.inputs {
             let ty = layout.ty(id);
+            if shared.checked && !is_helper {
+                checked_ports.push((id, input_words, ty.words));
+            }
             ports.push(serde_json::json!({"name":plan.inputs().iter().find(|p|p.value().get()==id).map(|p|p.name()),"value":id,"input_offset":input_words,"type":ty.summary()}));
             for index in 0..ty.words {
                 inputs.insert(layout.slot(id) + index, input_words + index);
@@ -792,7 +825,7 @@ fn define_entry<M: Module>(
             let checked = module
                 .declare_function(checked_symbol, Linkage::Local, &signature)
                 .map_err(backend)?;
-            let report = appends.define(module, symbol, &signature, checked)?;
+            let report = appends.define(module, symbol, &signature, checked, shared.checked)?;
             Some((checked, report))
         } else {
             None
@@ -1373,22 +1406,35 @@ fn define_entry<M: Module>(
                         operation,
                         operands,
                         output,
-                    } => arrays.as_ref().expect("concrete allocation entry").emit(
-                        b,
-                        &words,
-                        &layout,
-                        plan.values()[operands[0].get() as usize]
-                            .definition()
-                            .body(),
-                        consuming[site],
-                        &retire_before_change[site],
-                        site,
-                        private,
-                        *operation,
-                        operands,
-                        *output,
-                        error,
-                    )?,
+                    } => {
+                        let certified=shared.checked && *operation==mech_engine::native_artifact::NativeCollectionPrimitive::SequenceAppend;
+                        if certified {
+                            b.set_srcloc(super::checked_entry::resources::append_location(site)?);
+                        }
+                        arrays.as_ref().expect("concrete allocation entry").emit(
+                            b,
+                            &words,
+                            &layout,
+                            plan.values()[operands[0].get() as usize]
+                                .definition()
+                                .body(),
+                            consuming[site],
+                            &retire_before_change[site],
+                            site,
+                            private,
+                            *operation,
+                            operands,
+                            *output,
+                            error,
+                        )?;
+                        if certified {
+                            b.set_srcloc(if route_locations {
+                                cranelift_codegen::ir::SourceLoc::new(site as u32)
+                            } else {
+                                Default::default()
+                            });
+                        }
+                    }
                     Recipe::Pending(_) => {
                         return Err(backend("compact unresolved operation passed preflight"));
                     }
@@ -2703,13 +2749,24 @@ fn define_entry<M: Module>(
         let code_bytes = compiled.code_info().total_size;
         let stack_bytes = compiled_stack_bytes(&compiled.buffer)?;
         eprintln!("compact-stage: machine code complete");
-        let terminal_report = if let Some((_, report)) = early_entry {
+        let terminal = if let Some((_, report)) = early_entry {
             Some(report)
         } else {
             terminal_appends
-                .map(|appends| appends.define(module, symbol, &signature, function))
+                .map(|appends| appends.define(module, symbol, &signature, function, shared.checked))
                 .transpose()?
         };
+        let final_function = terminal.as_ref().map_or(function, |(id, _)| *id);
+        if let Some(root) = output_definition.as_deref_mut().filter(|_| !is_helper) {
+            *root = Some(Root {
+                function: final_function,
+                heap_abi: memory,
+                ports: checked_ports,
+                input_words,
+                output_words,
+            });
+        }
+        let terminal_report = terminal.map(|(_, report)| report);
         Ok({
             let mut report = serde_json::json!({"private_indexed_chains":chains.iter().map(|chain|chain.summary()).collect::<Vec<_>>(),"phase_call_storage":phase_geometry.map(|g|g.summary()),"symbol":symbol,"buffer_result_sites":buffer_results.iter().enumerate().filter_map(|(site, value)|value.map(|(source, destination, allowed)|serde_json::json!({"site":site,"source_owner_slot":source,"result_owner_slot":destination,"consume":consuming[site],"can_finish_source":allowed}))).collect::<Vec<_>>(),"omitted_copy_owner_lanes":omitted_copy_owners,"prechange_retirement_sites":retire_before_change.iter().enumerate().filter_map(|(site, slots)|(!slots.is_empty()).then_some(serde_json::json!({"site":site,"slots":slots}))).collect::<Vec<_>>(),"source_error_origins":"cold-return constants","owner_transfer_lanes":transfers.iter().map(Vec::len).sum::<usize>(),"owner_transfer_sites":transfers.iter().enumerate().filter_map(|(site, lanes)|(!lanes.is_empty()).then_some(serde_json::json!({"site":site,"lanes":lanes}))).collect::<Vec<_>>(),"phase_observer":observe,"word_pack_sites":packs.iter().map(|p|serde_json::json!({"first":p.first,"last":p.last,"width":p.width,"next":p.next})).collect::<Vec<_>>(),"word_collections":word_kernels.iter().map(|k|&k.summary).collect::<Vec<_>>(),"numeric_phases":phases.iter().map(|p|p.summary(&owner_flow)).collect::<Vec<_>>(),"concrete_heap_context":memory,"inputs":ports,"input_words":input_words,"output_words":output_words,"output_types":flow.outputs.iter().map(|&v|layout.ty(v).summary()).collect::<Vec<_>>(),"code_bytes":code_bytes,"stack_bytes":stack_bytes,"source_blocks":plan.blocks().len(),"reachable_blocks":cfg_reachable.iter().filter(|&&v|v).count(),"all_path_initialization_proved":true,"calls":calls,"guarded_consuming_sites":consuming.iter().enumerate().filter_map(|(site, &yes)| yes.then_some(site)).collect::<Vec<_>>(),"cleanup":cleanup,"origins":plan.blocks().iter().map(|b|b.origin()).collect::<Vec<_>>(),"typed_ir_version":crate::native_artifact::program::image::identity::NATIVE_PROGRAM_TYPED_IR_VERSION,"contract":"Diagnostic typed closed computation; ordinary exact resource/admission/recovery contract omitted. Not NoLimits or qualified ordinary entry."});
             if let Some(checked_traversals) = checked_traversals {

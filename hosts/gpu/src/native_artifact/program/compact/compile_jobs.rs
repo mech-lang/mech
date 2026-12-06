@@ -1,4 +1,5 @@
 //! Function-local machine compilation, with coordinator-owned Object publication.
+use super::checked_entry::resources::{self, FunctionFacts, ResourceModule};
 use super::{
     function_unit::{MachineFunction, ReadyFunction},
     object::DirectRuntimeCalls,
@@ -26,6 +27,7 @@ pub(super) struct Pool {
     cleanup_submitted: std::cell::Cell<usize>,
     direct_runtime_calls: DirectRuntimeCalls,
     log_jobs: bool,
+    pub(super) checked: bool,
 }
 
 pub(super) struct Ticket<T>(mpsc::Receiver<Result<T, NativeCompileError>>);
@@ -48,6 +50,7 @@ impl Pool {
             cleanup_submitted: std::cell::Cell::new(0),
             direct_runtime_calls,
             log_jobs,
+            checked: false,
         };
         for index in 0..count {
             let jobs = jobs.clone();
@@ -71,7 +74,8 @@ impl Pool {
         &self,
         ready: ReadyFunction,
     ) -> Result<Ticket<MachineFunction>, NativeCompileError> {
-        self.enqueue(move |isa| ready.compile(isa))
+        let checked = self.checked;
+        self.enqueue(move |isa| ready.compile(isa, checked))
     }
 
     pub(super) fn submit_work<T: Send + 'static>(
@@ -103,12 +107,14 @@ impl Pool {
         &self,
         module: &M,
     ) -> Result<RecordedModule, NativeCompileError> {
-        RecordedModule::new(
+        let mut recorded = RecordedModule::new(
             module.declarations(),
             self.isa.clone(),
             self.direct_runtime_calls,
         )
-        .map_err(backend)
+        .map_err(backend)?;
+        recorded.checked = self.checked;
+        Ok(recorded)
     }
 }
 
@@ -385,7 +391,7 @@ pub(super) mod tests {
             let ticket = pool
                 .submit_work(move |isa| {
                     let ir = clean(&mut context, isa, &controls)?;
-                    let machine = ReadyFunction::new(function, context).compile(isa)?;
+                    let machine = ReadyFunction::new(function, context).compile(isa, false)?;
                     Ok((machine, ir))
                 })
                 .unwrap();
@@ -472,11 +478,13 @@ enum Event {
     AnonymousData(DataId, bool, bool),
     DefineFunction(FuncId, u64, Vec<u8>, Vec<ModuleReloc>),
     DefineData(DataId, DataDescription),
+    Summary(FuncId, Result<FunctionFacts, NativeCompileError>),
 }
 
 /// Prepare a later variant without publishing any events ahead of an earlier
 /// function. Local IDs mirror the coordinator's declarations; replay checks them.
 pub(super) struct RecordedModule {
+    checked: bool,
     isa: OwnedTargetIsa,
     declarations: ModuleDeclarations,
     events: Vec<Event>,
@@ -519,11 +527,15 @@ impl RecordedModule {
             isa,
             declarations,
             events: Vec::new(),
+            checked: false,
             direct_runtime_calls,
         })
     }
 
-    pub(super) fn replay<M: Module>(self, module: &mut M) -> Result<(), NativeCompileError> {
+    pub(super) fn replay<M: ResourceModule>(
+        self,
+        module: &mut M,
+    ) -> Result<(), NativeCompileError> {
         for event in self.events {
             match event {
                 Event::Function(expected, name, linkage, signature) => {
@@ -555,6 +567,7 @@ impl RecordedModule {
                         .define_function_bytes(id, alignment, &bytes, &relocs)
                         .map_err(backend)?;
                 }
+                Event::Summary(id, facts) => module.published_summary(id, facts),
                 Event::DefineData(id, description) => {
                     module.define_data(id, &description).map_err(backend)?;
                 }
@@ -564,6 +577,14 @@ impl RecordedModule {
     }
 }
 
+impl ResourceModule for RecordedModule {
+    fn checked_resources(&self) -> bool {
+        self.checked
+    }
+    fn published_summary(&mut self, id: FuncId, s: Result<FunctionFacts, NativeCompileError>) {
+        self.events.push(Event::Summary(id, s));
+    }
+}
 impl Module for RecordedModule {
     fn declare_func_in_func(
         &mut self,
@@ -641,6 +662,9 @@ impl Module for RecordedModule {
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
             .collect::<Vec<_>>();
+        if self.checked {
+            self.published_summary(id, resources::summarize(context, id, &relocs));
+        }
         let bytes = context.compiled_code().unwrap().buffer.data().to_vec();
         self.events
             .push(Event::DefineFunction(id, alignment, bytes, relocs));

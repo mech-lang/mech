@@ -1,15 +1,10 @@
 //! Link the actual configured compact objects to their runtime-only host.
 use super::artifacts;
-use mech_build::{
-    CargoInvocation, GeneratedDependency, NativeProjectManifest, parse_cargo_build_messages,
-    render_native_project_manifest,
-};
+use super::compact_linked_host::{Host, digest};
 use mech_gpu::native_artifact::{
     NativeCompilerConfiguration, emit_compact_closed_object_with_configuration_for_diagnostic,
 };
-use sha2::{Digest, Sha256};
-use std::{fs, io::Cursor, path::Path, process::Command};
-
+use std::fs;
 const SOURCE: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../tests/fixtures/compiler/compact-profile-package/checked-append.mec"
@@ -17,62 +12,7 @@ const SOURCE: &str = include_str!(concat!(
 
 #[test]
 fn linked_append_denies_and_recovers_with_retained_output() {
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap();
-    let temporary = tempfile::tempdir().unwrap();
-    let project = temporary.path();
-    let binary = "compact-memory-witness";
-    let manifest = NativeProjectManifest::new(
-        binary,
-        binary,
-        vec![
-            GeneratedDependency::workspace("mech-core", "mech_core", "src/core", [] as [&str; 0])
-                .unwrap(),
-            GeneratedDependency::workspace(
-                "mech-gpu",
-                "mech_gpu",
-                "hosts/gpu",
-                ["canonical-native-program-runtime"],
-            )
-            .unwrap(),
-        ],
-    )
-    .unwrap();
-    let manifest_path = project.join("Cargo.toml");
-    fs::write(
-        &manifest_path,
-        render_native_project_manifest(&manifest, project, Some(workspace)).unwrap(),
-    )
-    .unwrap();
-    fs::copy(workspace.join("Cargo.lock"), project.join("Cargo.lock")).unwrap();
-    fs::create_dir(project.join("src")).unwrap();
-    fs::write(project.join("src/main.rs"), DRIVER).unwrap();
-    fs::write(project.join("build.rs"), LINK).unwrap();
-    fs::write(project.join("program.o"), []).unwrap();
-
-    let mut resolve = CargoInvocation::resolve_lockfile(&manifest_path, true)
-        .with_current_dir(project)
-        .command();
-    capture(&mut resolve);
-    let mut build = CargoInvocation::build(
-        &manifest_path,
-        binary,
-        None,
-        project.join("target"),
-        true,
-        true,
-    )
-    .unwrap()
-    .with_current_dir(project)
-    .command();
-    build
-        .env("CARGO_BUILD_JOBS", "1")
-        .env("RUSTFLAGS", "-D warnings")
-        .env_remove("MECH_INLINE_OWNER_RECORDS");
-
+    let mut host = Host::new("compact-memory-witness", DRIVER, LINK);
     let config = NativeCompilerConfiguration::capture([
         ("MECH_COMPACT_BRANCH_ON_ZERO".into(), "".into()),
         ("MECH_TERMINAL_BYTE_APPENDS".into(), "".into()),
@@ -91,42 +31,10 @@ fn linked_append_denies_and_recovers_with_retained_output() {
             metadata["terminal_byte_appends"]["routes"][0]["allocation_site"],
             8
         );
-        fs::write(project.join("program.o"), &object).unwrap();
-        let messages = capture(&mut build);
-        let linked = parse_cargo_build_messages(Cursor::new(messages))
-            .unwrap()
-            .select_binary(binary)
-            .unwrap()
-            .executable;
-        println!(
-            "input={input} object_sha256={} runtime_host_sha256={}",
-            digest(&object),
-            digest(&fs::read(&linked).unwrap()),
-        );
-        let output = capture(&mut Command::new(linked));
-        print!("{}", String::from_utf8(output).unwrap());
+        fs::write(host.project().join("program.o"), &object).unwrap();
+        println!("input={input} object_sha256={}", digest(&object));
+        host.run(input);
     }
-}
-
-fn digest(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-fn capture(command: &mut Command) -> Vec<u8> {
-    println!("{command:?}");
-    let output = command.output().unwrap();
-    assert!(
-        output.status.success(),
-        "{command:?} exited {}\n{}\n{}",
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    );
-    println!("exit=0");
-    output.stdout
 }
 
 const LINK: &str = r#"

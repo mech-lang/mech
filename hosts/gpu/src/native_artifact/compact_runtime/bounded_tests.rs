@@ -1,20 +1,16 @@
 use super::*;
 use mech_core::ManagedMemoryBudget;
 use std::{
-    alloc::{GlobalAlloc, System},
     cell::Cell,
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-#[derive(Clone, Copy, Default)]
-struct Backing {
-    allocated: usize,
-    freed: usize,
-}
+#[path = "../../../tests/support/compact_backing_probe.rs"]
+mod compact_backing_probe;
+use compact_backing_probe::measured;
 
 thread_local! {
     static DENY_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
-    static BACKING: Cell<Option<Backing>> = const { Cell::new(None) };
 }
 
 pub(super) fn deny_backing_allocation() -> bool {
@@ -29,68 +25,6 @@ pub(super) fn deny_backing_allocation() -> bool {
         }
         None => false,
     })
-}
-
-struct ObservedAllocator;
-
-#[global_allocator]
-static ALLOCATOR: ObservedAllocator = ObservedAllocator;
-
-fn observe(allocated: usize, freed: usize) {
-    let _ = BACKING.try_with(|current| {
-        if let Some(mut backing) = current.get() {
-            backing.allocated = backing.allocated.saturating_add(allocated);
-            backing.freed = backing.freed.saturating_add(freed);
-            current.set(Some(backing));
-        }
-    });
-}
-
-// SAFETY: all requests and deallocations retain their original pointer and
-// layout. Thread-local counters observe sizes without inspecting allocations.
-unsafe impl GlobalAlloc for ObservedAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let data = unsafe { System.alloc(layout) };
-        if !data.is_null() {
-            observe(layout.size(), 0);
-        }
-        data
-    }
-
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        let data = unsafe { System.alloc_zeroed(layout) };
-        if !data.is_null() {
-            observe(layout.size(), 0);
-        }
-        data
-    }
-
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        let data = unsafe { System.realloc(pointer, layout, size) };
-        if !data.is_null() {
-            observe(size, layout.size());
-        }
-        data
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) };
-        observe(0, layout.size());
-    }
-}
-
-fn measured<T>(run: impl FnOnce() -> T) -> (T, Backing) {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            BACKING.with(|state| state.set(None));
-        }
-    }
-    BACKING.with(|state| assert!(state.replace(Some(Backing::default())).is_none()));
-    let _reset = Reset;
-    let result = run();
-    let backing = BACKING.with(|state| state.get().unwrap());
-    (result, backing)
 }
 
 fn reserve_except(budget: &ManagedMemoryBudget, bytes: u64) -> mech_core::ManagedMemoryReservation {
