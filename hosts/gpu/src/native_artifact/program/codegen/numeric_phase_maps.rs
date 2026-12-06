@@ -12,7 +12,7 @@ use cranelift_codegen::ir::{
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::numeric_phase_reductions::{BankViews, FoldViews, child_views};
 #[path = "numeric_phase_column_division.rs"]
@@ -470,14 +470,48 @@ pub(super) fn emit_fixed_windows(
 ) -> Result<Option<FixedWindowEmission>, NativeCompileError> {
     let source = &replacement.source;
     let Some((target, grid)) = fixed_grid(plan, replacement) else { return Ok(None) };
+    // A read-only capture can be used by one boundary path while the
+    // interior reads only staged banks. Admit the capture's current span
+    // once so the numerical rows can use the exact fixed-window schedule.
+    let stable_captures = replacement.arrays.iter().copied().filter(|&array| {
+        source.region.rectangle.is_some() && proof.arrays[array].immutable_capture()
+    }).collect::<BTreeSet<_>>();
     let (_, admitted) = child_views(
-        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices, None, Some(banks),
+        b, words, shadow, plan, proof, &replacement.arrays, &source.region.matrices,
+        Some(&stable_captures), Some(banks),
     )?;
     let [rows, columns] = source.extents;
     if admitted.len() != source.region.matrices.len()
         || admitted[target].geometry != [source.elements, rows, columns]
     {
         return Ok(None);
+    }
+    let destination = words.read(b, shadow + proof.view(replacement.target));
+    if !stable_captures.is_empty() {
+        let destination_end = b.ins().iadd_imm(destination, (source.elements * 8) as i64);
+        for view in &admitted {
+            let array = replacement.arrays[view.index];
+            if !stable_captures.contains(&array) {
+                continue;
+            }
+            let home = shadow + proof.view(array);
+            let pointer = words.read(b, home);
+            let size = b.ins().iconst(types::I64, (view.geometry[0] * 8) as i64);
+            let (end, overflow) = b.ins().uadd_overflow(pointer, size);
+            let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, destination);
+            let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, destination_end, pointer);
+            let disjoint = b.ins().bor(before, after);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let address = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+            let valid = b.ins().band(disjoint, fits);
+            let mut valid = b.ins().band(valid, address);
+            for (i, expected) in view.geometry.into_iter().enumerate() {
+                let actual = words.read(b, home + i + 1);
+                let matches = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                valid = b.ins().band(valid, matches);
+            }
+            require(b, valid, miss);
+        }
     }
     let captures = staged_captures(b, words, source);
     let ordinary = grid.binding.map(|binding| {
@@ -488,7 +522,6 @@ pub(super) fn emit_fixed_windows(
         b.switch_to_block(selected);
         ordinary
     });
-    let destination = words.read(b, shadow + proof.view(replacement.target));
     // All staged banks are separate. The one equal view was proved to be
     // read only at the current cell even when the current bank alternates.
     let register_view = registers.and_then(|bank| {
