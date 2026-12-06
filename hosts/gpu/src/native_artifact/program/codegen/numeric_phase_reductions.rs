@@ -131,7 +131,7 @@ impl AdmittedView {
         Self::capture_geometry(plan, array, child, stable.contains(&root))
     }
 
-    fn capture_geometry(
+    pub(super) fn capture_geometry(
         plan: &Plan,
         array: &Array,
         child: &SourceMatrix,

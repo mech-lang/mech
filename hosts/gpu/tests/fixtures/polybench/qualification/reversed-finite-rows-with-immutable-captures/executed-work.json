@@ -1,0 +1,298 @@
+{
+  "previous": {
+    "object_sha256": "2eb084dfa0fa822401d55424fdde949871aa069205abda892dc0df5636bc598c",
+    "symbol": "mech_compact_numeric_5",
+    "phase_code_bytes": 2912,
+    "phase_frame_bytes": 144,
+    "finite_budget": null,
+    "phase_samples": 3768,
+    "packed_mask_mnemonic_samples": {
+      "and.16b": 351,
+      "cmeq.2d": 446,
+      "orr.16b": 292
+    },
+    "row_loops": [
+      {
+        "sweep": "y-interior",
+        "start": "0x1f4",
+        "end": "0x460",
+        "rows_per_step": 19,
+        "instructions_per_row": 156,
+        "packed_masks_per_row": 45,
+        "arithmetic": {
+          "fmul.2d": 15,
+          "fsub.2d": 30,
+          "fadd.2d": 0,
+          "fmul": 0,
+          "fsub": 0,
+          "fadd": 0
+        },
+        "samples": 1195
+      },
+      {
+        "sweep": "x-interior",
+        "start": "0x494",
+        "end": "0x70c",
+        "rows_per_step": 20,
+        "instructions_per_row": 159,
+        "packed_masks_per_row": 42,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 28,
+          "fadd.2d": 0,
+          "fmul": 1,
+          "fsub": 2,
+          "fadd": 0
+        },
+        "samples": 1137
+      },
+      {
+        "sweep": "z-interior",
+        "start": "0x768",
+        "end": "0xad8",
+        "rows_per_step": 19,
+        "instructions_per_row": 221,
+        "packed_masks_per_row": 42,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul": 1,
+          "fsub": 3,
+          "fadd": 1
+        },
+        "samples": 1346
+      }
+    ],
+    "reached": {
+      "y-interior": {
+        "sweep": "y-interior",
+        "start": "0x1f4",
+        "end": "0x460",
+        "rows_per_step": 19,
+        "instructions_per_row": 156,
+        "packed_masks_per_row": 45,
+        "arithmetic": {
+          "fmul.2d": 15,
+          "fsub.2d": 30,
+          "fadd.2d": 0,
+          "fmul": 0,
+          "fsub": 0,
+          "fadd": 0
+        },
+        "samples": 1195
+      },
+      "x-interior": {
+        "sweep": "x-interior",
+        "start": "0x494",
+        "end": "0x70c",
+        "rows_per_step": 20,
+        "instructions_per_row": 159,
+        "packed_masks_per_row": 42,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 28,
+          "fadd.2d": 0,
+          "fmul": 1,
+          "fsub": 2,
+          "fadd": 0
+        },
+        "samples": 1137
+      },
+      "z-interior": {
+        "sweep": "z-interior",
+        "start": "0x768",
+        "end": "0xad8",
+        "rows_per_step": 19,
+        "instructions_per_row": 221,
+        "packed_masks_per_row": 42,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul": 1,
+          "fsub": 3,
+          "fadd": 1
+        },
+        "samples": 1346
+      }
+    }
+  },
+  "current": {
+    "object_sha256": "d916d1384765b7f1b6e7738ff301e5c0978fb48e89d6c672b034849b30b4b279",
+    "symbol": "mech_compact_numeric_5",
+    "phase_code_bytes": 5048,
+    "phase_frame_bytes": 192,
+    "finite_budget": 127,
+    "phase_samples": 2941,
+    "packed_mask_mnemonic_samples": {
+      "and.16b": 10,
+      "cmeq.2d": 0,
+      "orr.16b": 4
+    },
+    "row_loops": [
+      {
+        "sweep": "y-interior",
+        "start": "0x354",
+        "end": "0x5c0",
+        "rows_per_step": 19,
+        "instructions_per_row": 156,
+        "packed_masks_per_row": 45,
+        "arithmetic": {
+          "fmul.2d": 15,
+          "fsub.2d": 30,
+          "fadd.2d": 0,
+          "fmul": 0,
+          "fsub": 0,
+          "fadd": 0
+        },
+        "samples": 0
+      },
+      {
+        "sweep": "y-interior",
+        "start": "0x5e0",
+        "end": "0x798",
+        "rows_per_step": 19,
+        "instructions_per_row": 111,
+        "packed_masks_per_row": 0,
+        "arithmetic": {
+          "fmul.2d": 15,
+          "fsub.2d": 30,
+          "fadd.2d": 0,
+          "fmul": 0,
+          "fsub": 0,
+          "fadd": 0
+        },
+        "samples": 746
+      },
+      {
+        "sweep": "x-interior",
+        "start": "0x7d0",
+        "end": "0xa48",
+        "rows_per_step": 20,
+        "instructions_per_row": 159,
+        "packed_masks_per_row": 42,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 28,
+          "fadd.2d": 0,
+          "fmul": 1,
+          "fsub": 2,
+          "fadd": 0
+        },
+        "samples": 0
+      },
+      {
+        "sweep": "x-interior",
+        "start": "0xa84",
+        "end": "0xc38",
+        "rows_per_step": 20,
+        "instructions_per_row": 110,
+        "packed_masks_per_row": 0,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 28,
+          "fadd.2d": 0,
+          "fmul": 1,
+          "fsub": 2,
+          "fadd": 0
+        },
+        "samples": 748
+      },
+      {
+        "sweep": "z-interior",
+        "start": "0xc54",
+        "end": "0xfc4",
+        "rows_per_step": 19,
+        "instructions_per_row": 221,
+        "packed_masks_per_row": 42,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul": 1,
+          "fsub": 3,
+          "fadd": 1
+        },
+        "samples": 0
+      },
+      {
+        "sweep": "z-interior",
+        "start": "0x1018",
+        "end": "0x12c4",
+        "rows_per_step": 19,
+        "instructions_per_row": 172,
+        "packed_masks_per_row": 0,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul": 1,
+          "fsub": 3,
+          "fadd": 1
+        },
+        "samples": 1167
+      }
+    ],
+    "reached": {
+      "y-interior": {
+        "sweep": "y-interior",
+        "start": "0x5e0",
+        "end": "0x798",
+        "rows_per_step": 19,
+        "instructions_per_row": 111,
+        "packed_masks_per_row": 0,
+        "arithmetic": {
+          "fmul.2d": 15,
+          "fsub.2d": 30,
+          "fadd.2d": 0,
+          "fmul": 0,
+          "fsub": 0,
+          "fadd": 0
+        },
+        "samples": 746
+      },
+      "x-interior": {
+        "sweep": "x-interior",
+        "start": "0xa84",
+        "end": "0xc38",
+        "rows_per_step": 20,
+        "instructions_per_row": 110,
+        "packed_masks_per_row": 0,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 28,
+          "fadd.2d": 0,
+          "fmul": 1,
+          "fsub": 2,
+          "fadd": 0
+        },
+        "samples": 748
+      },
+      "z-interior": {
+        "sweep": "z-interior",
+        "start": "0x1018",
+        "end": "0x12c4",
+        "rows_per_step": 19,
+        "instructions_per_row": 172,
+        "packed_masks_per_row": 0,
+        "arithmetic": {
+          "fmul.2d": 14,
+          "fsub.2d": 42,
+          "fadd.2d": 14,
+          "fmul": 1,
+          "fsub": 3,
+          "fadd": 1
+        },
+        "samples": 1167
+      }
+    }
+  },
+  "recorded_work": {
+    "time_steps": 20,
+    "source_maps": 60,
+    "input_values_scanned_once": 1820,
+    "packed_mask_instructions_removed_in_interior_sweeps": 49860,
+    "basis": "The three reached interior loops on the recorded geometry. The count excludes scalar and boundary checks, the admission scan and map-level guards."
+  }
+}

@@ -126,20 +126,23 @@ fn rectangular_growth(nodes: &[CellValue]) -> Option<u32> {
     Some(maximum)
 }
 
-/// Every operation can grow the current shared exponent by at most the
+/// Each map can grow the current shared exponent by at most the
 /// maximum of its cell bounds. A representable power-of-two bound is also
 /// an upper bound after rounding. Retain the checks once this window ends.
 pub(super) fn rectangular_budget(
     plan: &Plan,
     proof: &Proof,
     staged: &BTreeSet<usize>,
+    captures: &BTreeSet<usize>,
 ) -> Option<u64> {
     let mut maximum = None::<u32>;
     for (_, action) in &proof.actions {
         match action {
             Operation::Map { replacement } => {
                 if !staged.contains(&replacement.target)
-                    || !replacement.arrays.iter().all(|array| staged.contains(array))
+                    || !replacement.arrays.iter().all(|array| {
+                        staged.contains(array) || captures.contains(array)
+                    })
                     || replacement.source.region.rectangle.is_none()
                 {
                     return None;
@@ -170,8 +173,22 @@ impl FiniteMaps {
         b: &mut FunctionBuilder<'_>,
         banks: &[(Value, u64)],
         steps: u64,
+        capture_guard: Option<Value>,
     ) -> Self {
-        let admitted = admit(b, banks);
+        let admitted = if let Some(guard) = capture_guard {
+            let scan = b.create_block();
+            let ready = b.create_block();
+            let admitted = b.append_block_param(ready, types::I8);
+            let declined = b.ins().iconst(types::I8, 0);
+            b.ins().brif(guard, scan, &[], ready, &[declined.into()]);
+            b.switch_to_block(scan);
+            let finite = admit(b, banks);
+            b.ins().jump(ready, &[finite.into()]);
+            b.switch_to_block(ready);
+            admitted
+        } else {
+            admit(b, banks)
+        };
         let amount = b.ins().iconst(types::I64, steps as i64);
         let zero = b.ins().iconst(types::I64, 0);
         let initial = b.ins().select(admitted, amount, zero);

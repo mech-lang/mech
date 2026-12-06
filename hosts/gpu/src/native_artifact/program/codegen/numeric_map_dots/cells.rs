@@ -521,7 +521,12 @@ pub(in crate::native_artifact::program::codegen) fn rectangular_rows_proved(
     grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
     geometries: &[[u64; 3]],
 ) -> bool {
-    rectangular_windows(grid, geometries).is_some()
+    let binding = grid.binding.map(|id| (id, grid.columns));
+    let mut budget = fixed_rows::NODE_BUDGET;
+    grid.windows.iter().any(|tile| {
+        fixed_rows::Window::derive(tile.start, tile.count, &tile.path, geometries, binding, &mut budget)
+            .is_some()
+    })
 }
 
 /// Emit the guarded, fixed partition using the existing affine SIMD paths.
@@ -632,7 +637,25 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             if rectangular && let Some(rows) = fixed_rows::Window::derive(
                 tile.start, tile.count, &tile.path, &geometries, binding, &mut row_budget,
             ) {
+                let join = if let Some(admitted) = bounded {
+                    let fast = b.create_block();
+                    let checked = b.create_block();
+                    let join = b.create_block();
+                    b.set_cold_block(checked);
+                    b.ins().brif(admitted, fast, &[], checked, &[]);
+                    b.switch_to_block(fast);
+                    rows.emit(b, &context, None, views, grid.columns, destination)?;
+                    b.ins().jump(join, &[]);
+                    b.switch_to_block(checked);
+                    Some(join)
+                } else {
+                    None
+                };
                 rows.emit(b, &context, Some(masks), views, grid.columns, destination)?;
+                if let Some(join) = join {
+                    b.ins().jump(join, &[]);
+                    b.switch_to_block(join);
+                }
                 continue;
             }
             let first_col = b.ins().iconst(types::I64, tile.start[0] as i64);

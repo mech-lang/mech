@@ -352,15 +352,17 @@ pub(in crate::native_artifact) fn emit(
         .filter(|_| compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none())
         .and_then(|phase| {
             let staged = phase.banks.iter().map(|bank| bank.array).collect();
-            let plan = &program.metadata().plan;
-            let steps = super::numeric_phase_magnitude::rectangular_budget(plan, proof, &staged)?;
-            if !super::numeric_phase_maps::supports_finite_rows(plan, proof, private_bank_views.as_ref()?) {
-                return None;
-            }
+            let plan = super::numeric_phase_maps::FiniteRowPlan::derive(
+                &program.metadata().plan, proof, private_bank_views.as_ref()?, &staged,
+            )?;
             let banks = phase.banks.iter().map(|bank| {
                 (words.read(b, shadow + proof.view(bank.array)), bank.elements)
-            }).collect::<Vec<_>>();
-            Some(super::numeric_phase_magnitude::FiniteMaps::at_entry(b, &banks, steps))
+            }).collect();
+            let spare = alternating.map(|(array, _, bytes)| {
+                let home = proof.map_bank(array).expect("alternating private bank");
+                (words.read(b, shadow + home), u64::from(bytes / 8))
+            });
+            Some(plan.at_entry(b, &words, shadow, proof, banks, spare))
         });
     let setup_work = b.func.dfg.num_insts() - setup_start;
     let exit = b.create_block();
@@ -986,6 +988,7 @@ pub(in crate::native_artifact) fn emit(
                     super::numeric_phase_maps::guard_map_shape(
                         b, &words, &replacement.source, bailout,
                     );
+                    let magnitude = rectangular_finite.map(|budget| budget.visit(b)).or(bounded_fixed_maps);
                     if let Some(row) = row_prefixes.get(&site).copied() {
                         let base = words.read(b, shadow + proof.view(row.array));
                         let pivot = words.read(b, row.pivot as usize);
@@ -1034,7 +1037,6 @@ pub(in crate::native_artifact) fn emit(
                         [group.producer, group.row_store, group.column_update].contains(&site)
                             || forwarded_column.is_some()
                     });
-                    let magnitude = rectangular_finite.map(|budget| budget.visit(b)).or(bounded_fixed_maps);
                     if phase.projection.is_none()
                         && controls.enabled(OptimizationPass::AffineMapCells)
                         && let Some(banks) = &private_bank_views

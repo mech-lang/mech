@@ -14,7 +14,8 @@ use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeProgramArtifactPlan as Plan;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::numeric_phase_reductions::{BankViews, FoldViews, child_views};
+use super::numeric_phase_magnitude::FiniteMaps;
+use super::numeric_phase_reductions::{AdmittedView, BankViews, FoldViews, child_views};
 #[path = "numeric_phase_column_division.rs"]
 mod column_division;
 #[path = "numeric_phase_projection_column.rs"]
@@ -372,27 +373,114 @@ fn fixed_grid(plan: &Plan, replacement: &Replacement) -> Option<(usize, FixedCel
     Some((target, grid))
 }
 
-/// Select magnitude admission only when its consumers can all use the
-/// fixed rectangular emitter. The proof is the same one used at emission.
-pub(super) fn supports_finite_rows(plan: &Plan, proof: &Proof, banks: &BankViews) -> bool {
-    use crate::native_artifact::program::prepare::readonly_numeric::Operation;
-    proof.actions.iter().all(|(_, action)| {
-        let Operation::Map { replacement } = action else { return true };
-        let source = &replacement.source;
-        let Some((target, grid)) = fixed_grid(plan, replacement) else { return false };
-        if replacement.arrays.len() != source.region.matrices.len() {
-            return false;
+pub(super) struct FiniteRowPlan {
+    steps: u64,
+    captures: BTreeMap<usize, [u64; 3]>,
+}
+
+impl FiniteRowPlan {
+    /// Admit only exact, immutable F64 captures and use the same affine row
+    /// proof that will select the numerical emitter for each rectangle.
+    pub(super) fn derive(
+        plan: &Plan,
+        proof: &Proof,
+        banks: &BankViews,
+        staged: &BTreeSet<usize>,
+    ) -> Option<Self> {
+        use crate::native_artifact::program::prepare::readonly_numeric::Operation;
+        let mut captures = BTreeMap::new();
+        let mut has_rows = false;
+        for (_, action) in &proof.actions {
+            let Operation::Map { replacement } = action else { continue };
+            let source = &replacement.source;
+            if source.region.rectangle.is_none()
+                || replacement.arrays.len() != source.region.matrices.len()
+            {
+                return None;
+            }
+            let geometries = replacement.arrays.iter().zip(&source.region.matrices)
+                .map(|(&root, child)| {
+                    if staged.contains(&root) {
+                        return banks.proved_geometry(plan, proof, root, child);
+                    }
+                    let geometry = AdmittedView::capture_geometry(
+                        plan, proof.arrays.get(root)?, child, true,
+                    )?;
+                    match captures.insert(root, geometry) {
+                        Some(old) if old != geometry => None,
+                        _ => Some(geometry),
+                    }
+                }).collect::<Option<Vec<_>>>()?;
+            if let Some((target, grid)) = fixed_grid(plan, replacement) {
+                let [rows, columns] = source.extents;
+                has_rows |= geometries[target] == [source.elements, rows, columns]
+                    && super::numeric_map_dots::cells::rectangular_rows_proved(&grid, &geometries);
+            }
         }
-        let Some(geometries) = replacement.arrays.iter().zip(&source.region.matrices)
-            .map(|(&root, child)| banks.proved_geometry(plan, proof, root, child))
-            .collect::<Option<Vec<_>>>()
-        else {
-            return false;
-        };
-        let [rows, columns] = source.extents;
-        geometries[target] == [source.elements, rows, columns]
-            && super::numeric_map_dots::cells::rectangular_rows_proved(&grid, &geometries)
-    })
+        if !has_rows {
+            return None;
+        }
+        let steps = super::numeric_phase_magnitude::rectangular_budget(
+            plan, proof, staged, &captures.keys().copied().collect(),
+        )?;
+        Some(Self { steps, captures })
+    }
+
+    /// A malformed or overlapping capture declines magnitude admission
+    /// before the scan. The existing map guards still order source errors.
+    pub(super) fn at_entry(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        shadow: usize,
+        proof: &Proof,
+        mut banks: Vec<(Value, u64)>,
+        alternate: Option<(Value, u64)>,
+    ) -> FiniteMaps {
+        if self.captures.is_empty() {
+            return FiniteMaps::at_entry(b, &banks, self.steps, None);
+        }
+        let writable = banks.iter().copied().chain(alternate).map(|(base, count)| {
+            let end = b.ins().iadd_imm(base, (count * 8) as i64);
+            (base, end)
+        }).collect::<Vec<_>>();
+        let mut valid = b.ins().iconst(types::I8, 1);
+        for (&array, &geometry) in &self.captures {
+            let home = shadow + proof.view(array);
+            let base = words.read(b, home);
+            let count = geometry[0];
+            let bytes = b.ins().iconst(types::I64, (count * 8) as i64);
+            let (end, overflow) = b.ins().uadd_overflow(base, bytes);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            let address = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
+            valid = b.ins().band(valid, fits);
+            valid = b.ins().band(valid, address);
+            valid = capture_geometry_matches(b, words, home, geometry, valid);
+            for &(start, limit) in &writable {
+                let before = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, end, start);
+                let after = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, limit, base);
+                let disjoint = b.ins().bor(before, after);
+                valid = b.ins().band(valid, disjoint);
+            }
+            banks.push((base, count));
+        }
+        FiniteMaps::at_entry(b, &banks, self.steps, Some(valid))
+    }
+}
+
+fn capture_geometry_matches(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    home: usize,
+    geometry: [u64; 3],
+    mut valid: Value,
+) -> Value {
+    for (i, expected) in geometry.into_iter().enumerate() {
+        let actual = words.read(b, home + i + 1);
+        let matches = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+        valid = b.ins().band(valid, matches);
+    }
+    valid
 }
 
 pub(super) enum VectorWindows {
@@ -547,12 +635,8 @@ pub(super) fn emit_fixed_windows(
             let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
             let address = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
             let valid = b.ins().band(disjoint, fits);
-            let mut valid = b.ins().band(valid, address);
-            for (i, expected) in view.geometry.into_iter().enumerate() {
-                let actual = words.read(b, home + i + 1);
-                let matches = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
-                valid = b.ins().band(valid, matches);
-            }
+            let valid = b.ins().band(valid, address);
+            let valid = capture_geometry_matches(b, words, home, view.geometry, valid);
             require(b, valid, miss);
         }
     }
