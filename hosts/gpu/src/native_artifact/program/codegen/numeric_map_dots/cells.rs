@@ -569,12 +569,12 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
         b.ins().brif(admitted, fast, &[], checked, &[]);
         b.switch_to_block(fast);
         for row in &rows {
-            row.emit(b, &context, None, views, grid.columns, destination)?;
+            row.emit(b, &context, None, views, grid.columns, destination, target)?;
         }
         b.ins().jump(join, &[]);
         b.switch_to_block(checked);
         for row in &rows {
-            row.emit(b, &context, Some(masks), views, grid.columns, destination)?;
+            row.emit(b, &context, Some(masks), views, grid.columns, destination, target)?;
         }
         masks.validate(b, miss);
         b.ins().jump(join, &[]);
@@ -644,14 +644,14 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
                     b.set_cold_block(checked);
                     b.ins().brif(admitted, fast, &[], checked, &[]);
                     b.switch_to_block(fast);
-                    rows.emit(b, &context, None, views, grid.columns, destination)?;
+                    rows.emit(b, &context, None, views, grid.columns, destination, target)?;
                     b.ins().jump(join, &[]);
                     b.switch_to_block(checked);
                     Some(join)
                 } else {
                     None
                 };
-                rows.emit(b, &context, Some(masks), views, grid.columns, destination)?;
+                rows.emit(b, &context, Some(masks), views, grid.columns, destination, target)?;
                 if let Some(join) = join {
                     b.ins().jump(join, &[]);
                     b.switch_to_block(join);

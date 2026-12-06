@@ -117,6 +117,29 @@ impl<'a> Window<'a> {
         })
     }
 
+    /// A one-row shift in an immutable stream lets the next iteration
+    /// consume the same packed words. Limit the carried row so the numerical
+    /// body still has registers for its other streams and result packs.
+    fn adjacent_rows(&self, target: usize) -> Option<[usize; 2]> {
+        if self.count[0].div_ceil(2) > 16 || self.count[1] < 4 {
+            return None;
+        }
+        self.reads.iter().enumerate().find_map(|(earlier, read)| {
+            if read.matrix == target || read.column[1] != 8 || read.row[1] == 0 {
+                return None;
+            }
+            let mut others = self.reads.iter().enumerate().filter(|(i, other)| {
+                *i != earlier && other.matrix == read.matrix
+            });
+            let (later, next) = others.next()?;
+            (others.next().is_none()
+                && read.column == next.column
+                && read.row[1] == next.row[1]
+                && read.row[0].checked_add(read.row[1]) == Some(next.row[0]))
+                .then_some([earlier, later])
+        })
+    }
+
     pub(super) fn emit(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -125,6 +148,7 @@ impl<'a> Window<'a> {
         views: &[AdmittedView],
         columns: u64,
         destination: Value,
+        target: usize,
     ) -> Result<(), NativeCompileError> {
         let rows = b.create_block();
         let finished = b.create_block();
@@ -160,13 +184,28 @@ impl<'a> Window<'a> {
                 })
             })
             .collect::<Vec<_>>();
+        let supports_pairs = cfg!(target_arch = "aarch64") && masks.is_none();
+        let mut carried = Vec::new();
+        if supports_pairs && let Some([earlier, later]) = self.adjacent_rows(target) {
+            let read = &self.reads[earlier];
+            let source = views[read.matrix].words().0;
+            let base = b.ins().iadd_imm(source, read.row[0]);
+            for at in (0..self.count[0]).step_by(2) {
+                let packed = at + 1 < self.count[0];
+                let kind = if packed { types::F64X2 } else { types::F64 };
+                let offset = read.column[0] + 8 * at as i32;
+                let value = b.ins().load(kind, MemFlags::new(), base, offset);
+                let prior = b.append_block_param(rows, kind);
+                initial.push(value.into());
+                carried.push(((bases[earlier], offset, packed), prior, (bases[later], offset, packed)));
+            }
+        }
         b.ins().jump(rows, &initial);
         b.switch_to_block(rows);
 
         // The destination can alias only a same-cell input. In a proved
         // finite row, both packs can read before either pack is stored.
         let pair_immediate = |offset| offset & !15;
-        let supports_pairs = cfg!(target_arch = "aarch64") && masks.is_none();
         // An adjusted origin occupies an additional integer register.
         // Bound that live state before selecting the wider memory schedule.
         let rebase = supports_pairs && self.reads.iter().filter_map(|read| {
@@ -185,7 +224,8 @@ impl<'a> Window<'a> {
                 (step == 8 && pair_displacement(offset).is_some())
                     .then_some((read.matrix, read.row))
             }).collect::<BTreeSet<_>>().len() >= 2;
-        let mut loaded = BTreeMap::new();
+        let mut loaded = carried.iter().map(|&(key, value, _)| (key, value))
+            .collect::<BTreeMap<_, _>>();
         let mut pending = None;
         for at in (0..self.count[0]).step_by(2) {
             let vector = at + 1 < self.count[0];
@@ -251,6 +291,7 @@ impl<'a> Window<'a> {
             let address = b.ins().iadd_imm(base, step);
             BlockArg::from(address)
         }));
+        next.extend(carried.iter().map(|(_, _, key)| BlockArg::from(loaded[key])));
         b.ins().brif(remaining, rows, &next, finished, &[]);
         b.switch_to_block(finished);
         Ok(())
