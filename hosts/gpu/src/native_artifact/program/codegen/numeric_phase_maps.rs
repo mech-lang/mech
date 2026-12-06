@@ -407,12 +407,11 @@ pub(super) fn emit_fixed_windows(
         b.switch_to_block(selected);
         ordinary
     });
-    let matrices = admitted.iter().map(|view| view.words()).collect::<Vec<_>>();
     let destination = words.read(b, shadow + proof.view(replacement.target));
     // All staged banks are separate. The one equal view was proved to be
     // read only at the current cell even when the current bank alternates.
     super::numeric_map_dots::cells::emit_fixed_windows(
-        b, plan, &source.region, &captures, &matrices, &grid, destination, miss,
+        b, plan, &source.region, &captures, &admitted, target, &grid, destination, miss,
     )?;
     b.ins().jump(done, &[]);
     let result = if let Some(ordinary) = ordinary {

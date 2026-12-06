@@ -2,6 +2,7 @@
 //! admission is unchanged. A failed speculative window restarts the checked
 //! DAG over immutable sources; only its private disjoint scratch was touched.
 use super::*;
+mod fixed_line;
 mod row_pairs;
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
@@ -493,7 +494,8 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     plan: &Plan,
     region: &Region,
     captures: &BTreeMap<u32, Value>,
-    matrices: &[(Value, Value, Value, Value)],
+    views: &[super::super::numeric_phase_reductions::AdmittedView],
+    target: usize,
     grid: &crate::native_artifact::program::prepare::numeric_maps::dots::FixedCellWindows,
     destination: Value,
     miss: Block,
@@ -513,18 +515,25 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
     let one = b.ins().iconst(types::I64, 1);
     let row_start = b.ins().iconst(types::I64, i64::from(rectangular));
     let masks = ResultMasks::new(b);
-    for tile in &grid.windows {
-        let first_col = b.ins().iconst(types::I64, tile.start[0] as i64);
-        let first_row = if rectangular {
-            b.ins().iconst(types::I64, tile.start[1] as i64)
-        } else {
-            row_start
-        };
-        let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
-        window(
-            b, &context, masks, &tile.path, matrices, [first_col, first_row], count,
-            [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
-        )?;
+    if !rectangular && let Some(windows) = fixed_line::Window::derive(grid, views, target) {
+        for window in windows {
+            window.emit(b, &context, masks, views, destination)?;
+        }
+    } else {
+        let matrices = views.iter().map(|view| view.words()).collect::<Vec<_>>();
+        for tile in &grid.windows {
+            let first_col = b.ins().iconst(types::I64, tile.start[0] as i64);
+            let first_row = if rectangular {
+                b.ins().iconst(types::I64, tile.start[1] as i64)
+            } else {
+                row_start
+            };
+            let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
+            window(
+                b, &context, masks, &tile.path, &matrices, [first_col, first_row], count,
+                [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
+            )?;
+        }
     }
     masks.validate(b, miss);
     let complete = b.create_block();
