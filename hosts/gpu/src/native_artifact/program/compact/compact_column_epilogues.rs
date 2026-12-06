@@ -296,6 +296,7 @@ impl<'a> ColumnEpilogue<'a> {
             result[0],
             [rows, inner],
             &epilogue,
+            None,
             done,
         );
         b.switch_to_block(done);

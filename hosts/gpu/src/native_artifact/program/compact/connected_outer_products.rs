@@ -242,6 +242,10 @@ impl<'a> ConnectedUpdate<'a> {
             let axes = self
                 .shape
                 .map(|extent| b.ins().iconst(types::I64, extent as i64));
+            let inner = self.shape[1];
+            let pitch = (cfg!(target_arch = "aarch64") && inner >= 4).then(|| {
+                i32::try_from(inner * 8).ok().filter(|&bytes| bytes <= i32::MAX / 3)
+            }).flatten();
             numeric_product::emit_column_epilogue(
                 &mut b,
                 updated,
@@ -249,6 +253,7 @@ impl<'a> ConnectedUpdate<'a> {
                 output,
                 axes,
                 &last,
+                pitch,
                 done,
             );
             b.switch_to_block(done);

@@ -1,0 +1,54 @@
+{
+  "identical-1": {
+    "optimization-whole": {
+      "worker_sha256": "19ccb1ac36e1ece74a476802c928fede2940095c06690517a6a29d4bf9b960bc",
+      "result": {
+        "previous_ratio": 1.3609599208312715,
+        "new_ratio": 1.370856011875309,
+        "speedup_percent": -0.721891355351012,
+        "speedup_interval95": [
+          0.9306666666666666,
+          1.139260424862313
+        ]
+      }
+    },
+    "optimization-entry": {
+      "worker_sha256": "f79a705e9cd8a0bd68147a2622c48a675d2860109e90d23e20fef71595b69878",
+      "result": {
+        "previous_ratio": 1.028130149595868,
+        "new_ratio": 1.0659323809878782,
+        "speedup_percent": -3.5464005096623508,
+        "speedup_interval95": [
+          0.8831999999999999,
+          1.0799136069114472
+        ]
+      }
+    }
+  },
+  "identical-2": {
+    "optimization-whole": {
+      "worker_sha256": "19ccb1ac36e1ece74a476802c928fede2940095c06690517a6a29d4bf9b960bc",
+      "result": {
+        "previous_ratio": 1.2288025045656144,
+        "new_ratio": 1.3263762066266631,
+        "speedup_percent": -7.356412273800139,
+        "speedup_interval95": [
+          0.8544891640866872,
+          0.9915305505142166
+        ]
+      }
+    },
+    "optimization-entry": {
+      "worker_sha256": "f79a705e9cd8a0bd68147a2622c48a675d2860109e90d23e20fef71595b69878",
+      "result": {
+        "previous_ratio": 1.0923602083540953,
+        "new_ratio": 1.0105373086926763,
+        "speedup_percent": 8.09696969696969,
+        "speedup_interval95": [
+          0.9625476564252073,
+          1.205128205128205
+        ]
+      }
+    }
+  }
+}

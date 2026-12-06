@@ -1,0 +1,10 @@
+{
+  "case": "gemver",
+  "labels": [
+    "precision-1",
+    "precision-2",
+    "precision-3"
+  ],
+  "candidate_object": "41dc234f0917036d535d88c09def97c72e5371e5947b2ddb6aba58ccdf792046",
+  "reason": "Repeat the two matched GEMVER clocks after the first five estimates remained imprecise."
+}

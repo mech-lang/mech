@@ -1,0 +1,13 @@
+{
+  "previous": {
+    "compiled_entry_bytes": 27592,
+    "compiled_entry_sha256": "b529389e2f8a3c43167198901da7bdcde65b1906f14ce9f5e354eecc15a53a1c",
+    "metadata_entry_stack_bytes": 976
+  },
+  "current": {
+    "compiled_entry_bytes": 27592,
+    "compiled_entry_sha256": "b529389e2f8a3c43167198901da7bdcde65b1906f14ce9f5e354eecc15a53a1c",
+    "metadata_entry_stack_bytes": 976
+  },
+  "changed_instruction_words": []
+}

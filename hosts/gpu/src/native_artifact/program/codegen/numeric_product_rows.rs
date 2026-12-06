@@ -122,6 +122,7 @@ pub(in crate::native_artifact::program) fn emit_column_epilogue(
     output: Value,
     [rows, inner]: [Value; 2],
     epilogue: &CompactProductCell<'_>,
+    contiguous_pitch: Option<i32>,
     done: Block,
 ) {
     let scalar_step = b.ins().iconst(types::I64, 8);
@@ -141,9 +142,17 @@ pub(in crate::native_artifact::program) fn emit_column_epilogue(
         let first = if transposed { row } else { b.ins().imul(row, inner) };
         let first = Stream { pointer: address(b, left, first), step: stride, vector: packed };
         let spacing = if packed { packed_step } else { row_pitch };
-        let sums = numeric_dot_core::emit_strided_rows(
-            b, first, spacing, width / lanes, right, inner, packed,
-        );
+        let sums = if !transposed && width == PRODUCT_TILE_ROWS
+            && let Some(pitch) = contiguous_pitch
+        {
+            super::super::numeric_map_dots::paired_terms::emit_contiguous_four_rows(
+                b, first.pointer, right.pointer, inner, pitch, false,
+            ).to_vec()
+        } else {
+            numeric_dot_core::emit_strided_rows(
+                b, first, spacing, width / lanes, right, inner, packed,
+            )
+        };
         let destination = address(b, output, row);
         for (pack, sum) in sums.into_iter().enumerate() {
             let offset = (pack * lanes) as i64;
