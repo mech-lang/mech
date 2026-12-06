@@ -170,6 +170,9 @@ pub(super) mod storage;
 #[path = "ordered_reductions.rs"]
 pub(super) mod reductions;
 
+#[path = "scaled_pointwise.rs"]
+pub(super) mod scaled_pointwise;
+
 /// The optional bounded-allocator adapter uses the same source graph as the
 /// automatic planner and preserves its existing metadata shape.
 pub(super) fn workspace_allocation_graph(
@@ -350,6 +353,17 @@ impl View {
         Self::validate(b, data, len, capacity, rows, columns, error);
         Self { data, len, capacity, rows, columns, owner }
     }
+    fn disjoint(&self, b: &mut FunctionBuilder<'_>, peer: &Self) -> Value {
+        // The complete current spans passed the overflow check.
+        let source_bytes = b.ins().ishl_imm(self.len, 3);
+        let peer_bytes = b.ins().ishl_imm(peer.len, 3);
+        let source_end = b.ins().iadd(self.data, source_bytes);
+        let peer_end = b.ins().iadd(peer.data, peer_bytes);
+        let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, peer.data);
+        let peer_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, peer_end, self.data);
+        b.ins().bor(source_first, peer_first)
+    }
+
     fn validate(
         b: &mut FunctionBuilder<'_>, data: Value, len: Value, capacity: Value,
         rows: Value, columns: Value, error: Block,
@@ -656,13 +670,7 @@ pub(super) fn emit(
             let same_rows = b.ins().icmp(IntCC::Equal, rows, source.rows);
             let same_columns = b.ins().icmp(IntCC::Equal, columns, source.columns);
             let same_shape = b.ins().band(same_rows, same_columns);
-            let source_bytes = b.ins().ishl_imm(source.len, 3);
-            let peer_bytes = b.ins().ishl_imm(peer.len, 3);
-            let source_end = b.ins().iadd(source.data, source_bytes);
-            let peer_end = b.ins().iadd(peer.data, peer_bytes);
-            let source_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, source_end, peer.data);
-            let peer_first = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, peer_end, source.data);
-            let disjoint = b.ins().bor(source_first, peer_first);
+            let disjoint = source.disjoint(b, peer);
             Some(b.ins().band(same_shape, disjoint))
         } else {
             // A scalar has no backing that can alias the matrix, and it

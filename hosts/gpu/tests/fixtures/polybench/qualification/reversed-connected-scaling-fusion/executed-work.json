@@ -1,0 +1,264 @@
+{
+  "syr2k": {
+    "previous": {
+      "storage": {
+        "requests": 5,
+        "requested_bytes": 31200,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 19200
+      },
+      "code_bytes": 16848,
+      "stack_bytes": 1440,
+      "fused_matrix_scaling": []
+    },
+    "current": {
+      "storage": {
+        "requests": 4,
+        "requested_bytes": 24000,
+        "copied_bytes_runtime_counter": 0,
+        "zeroed_bytes": 0,
+        "peak_payload_bytes": 19200
+      },
+      "code_bytes": 18428,
+      "stack_bytes": 1424,
+      "fused_matrix_scaling": [
+        {
+          "consumer": 8,
+          "entry": 7,
+          "exit": 9
+        },
+        {
+          "consumer": 10,
+          "entry": 9,
+          "exit": 11
+        }
+      ]
+    },
+    "elided_scale_stores": 1800,
+    "elided_intermediate_loads": 1800
+  },
+  "broad_probe": {
+    "symm": {
+      "previous": {
+        "storage": {
+          "requests": 3,
+          "requested_bytes": 12800,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 9600
+        },
+        "code_bytes": 10088,
+        "stack_bytes": 1232,
+        "fused_matrix_scaling": []
+      },
+      "broad": {
+        "storage": {
+          "requests": 2,
+          "requested_bytes": 8000,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 8000
+        },
+        "code_bytes": 10792,
+        "stack_bytes": 1216,
+        "fused_matrix_scaling": [
+          {
+            "consumer": 39,
+            "entry": 38,
+            "exit": 40
+          }
+        ]
+      },
+      "focused": {
+        "optimization-whole": {
+          "previous_ratio": 1.563781818181818,
+          "new_ratio": 2.0548363636363636,
+          "speedup_percent": -23.897501238762665,
+          "speedup_interval95": [
+            0.7298303682250724,
+            0.8370308357750802
+          ]
+        },
+        "optimization-entry": {
+          "previous_ratio": 1.8367939784036902,
+          "new_ratio": 2.1448329503249526,
+          "speedup_percent": -14.3619097177052,
+          "speedup_interval95": [
+            0.7237260273972602,
+            0.9936603773584906
+          ]
+        }
+      },
+      "confirmation": {
+        "optimization-whole": {
+          "previous_ratio": 1.5415714285714281,
+          "new_ratio": 2.0949999999999998,
+          "speedup_percent": -26.41663825434709,
+          "speedup_interval95": [
+            0.6921266021449125,
+            0.8089703268152605
+          ]
+        },
+        "optimization-entry": {
+          "previous_ratio": 2.022937871882852,
+          "new_ratio": 2.298786766937444,
+          "speedup_percent": -11.999760004799908,
+          "speedup_interval95": [
+            0.7241878750258638,
+            1.0445805440820395
+          ]
+        }
+      }
+    },
+    "syrk": {
+      "previous": {
+        "storage": {
+          "requests": 2,
+          "requested_bytes": 14400,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 14400
+        },
+        "code_bytes": 12620,
+        "stack_bytes": 1248,
+        "fused_matrix_scaling": []
+      },
+      "broad": {
+        "storage": {
+          "requests": 1,
+          "requested_bytes": 7200,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 7200
+        },
+        "code_bytes": 13572,
+        "stack_bytes": 1264,
+        "fused_matrix_scaling": [
+          {
+            "consumer": 6,
+            "entry": 5,
+            "exit": 7
+          }
+        ]
+      },
+      "focused": {
+        "optimization-whole": {
+          "previous_ratio": 1.0196523053665911,
+          "new_ratio": 1.5274943310657596,
+          "speedup_percent": -33.246737180676675,
+          "speedup_interval95": [
+            0.6399855994239769,
+            0.9192421052631579
+          ]
+        },
+        "optimization-entry": {
+          "previous_ratio": 0.851717667587845,
+          "new_ratio": 0.9180061298274537,
+          "speedup_percent": -7.220917168828523,
+          "speedup_interval95": [
+            0.8932821874692634,
+            0.9732161988429396
+          ]
+        }
+      },
+      "confirmation": {
+        "optimization-whole": {
+          "previous_ratio": 1.0,
+          "new_ratio": 1.3255529411764704,
+          "speedup_percent": -24.55978415222947,
+          "speedup_interval95": [
+            0.6289354858662708,
+            0.9286816389507973
+          ]
+        },
+        "optimization-entry": {
+          "previous_ratio": 0.8662842422069436,
+          "new_ratio": 0.9196828162402116,
+          "speedup_percent": -5.806194602131276,
+          "speedup_interval95": [
+            0.8481777777777778,
+            1.0168414683340057
+          ]
+        }
+      }
+    },
+    "syr2k": {
+      "previous": {
+        "storage": {
+          "requests": 5,
+          "requested_bytes": 31200,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 19200
+        },
+        "code_bytes": 16848,
+        "stack_bytes": 1440,
+        "fused_matrix_scaling": []
+      },
+      "broad": {
+        "storage": {
+          "requests": 4,
+          "requested_bytes": 24000,
+          "copied_bytes_runtime_counter": 0,
+          "zeroed_bytes": 0,
+          "peak_payload_bytes": 19200
+        },
+        "code_bytes": 18428,
+        "stack_bytes": 1424,
+        "fused_matrix_scaling": [
+          {
+            "consumer": 8,
+            "entry": 7,
+            "exit": 9
+          },
+          {
+            "consumer": 10,
+            "entry": 9,
+            "exit": 11
+          }
+        ]
+      },
+      "focused": {
+        "optimization-whole": {
+          "previous_ratio": 1.5810285714285712,
+          "new_ratio": 1.4602666666666666,
+          "speedup_percent": 8.269852864447458,
+          "speedup_interval95": [
+            1.051776754771634,
+            1.107939528491384
+          ]
+        },
+        "optimization-entry": {
+          "previous_ratio": 1.6375057958980073,
+          "new_ratio": 1.3883420813772651,
+          "speedup_percent": 17.946853146853158,
+          "speedup_interval95": [
+            1.1279861576244699,
+            1.2180522300796257
+          ]
+        }
+      },
+      "confirmation": {
+        "optimization-whole": {
+          "previous_ratio": 1.5780710964451776,
+          "new_ratio": 1.4810259487025648,
+          "speedup_percent": 6.5525622847883325,
+          "speedup_interval95": [
+            1.0401032963694363,
+            1.1161636621430018
+          ]
+        },
+        "optimization-entry": {
+          "previous_ratio": 1.6246193808625018,
+          "new_ratio": 1.3912005370187561,
+          "speedup_percent": 16.77823129251701,
+          "speedup_interval95": [
+            1.128094493285152,
+            1.2027206370272063
+          ]
+        }
+      }
+    }
+  }
+}

@@ -855,23 +855,29 @@ fn define_entry<M: Module>(
             .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
             .flatten();
         let shared_product_entry = shared_products.as_ref().filter(|p| p.reuses_column_extent());
-        let fused_sums = if worker.is_none() && memory && !partitioned && !is_helper
+        let (fused_sums, fused_scaling) = if worker.is_none() && memory && !partitioned && !is_helper
             && automatic.is_none() && shared_products.is_none()
         {
             let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
                 .collect::<BTreeSet<_>>();
-            super::numeric_matrices::reductions::Reduction::derive_all(
-                prepared, actions, layout, &owner_flow, &pointwise_reuses, &product_views, |site| {
-                    owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site)
-                        && !phase_destinations.contains(&site)
-                        && phases.iter().all(|phase| !phase.covers_source(plan, site))
-                        && projections.iter().all(|p| !p.sites.contains(&site)
-                            && p.preceding.as_ref().is_none_or(|map| !map.sites.contains(&site)))
-                },
-                |site| owns_source(site) && cfg_reachable[site],
-            )
+            let available = |site| {
+                owns_source(site) && cfg_reachable[site] && !product_views.contains_key(&site)
+                    && !phase_destinations.contains(&site)
+                    && phases.iter().all(|phase| !phase.covers_source(plan, site))
+                    && projections.iter().all(|p| !p.sites.contains(&site)
+                        && p.preceding.as_ref().is_none_or(|map| !map.sites.contains(&site)))
+            };
+            let can_resume = |site| owns_source(site) && cfg_reachable[site];
+            let sums = super::numeric_matrices::reductions::Reduction::derive_all(
+                prepared, actions, layout, &owner_flow, &pointwise_reuses, &product_views,
+                &available, &can_resume,
+            );
+            let scaling = super::numeric_matrices::scaled_pointwise::ScaleAndCombine::derive_all(
+                prepared, actions, layout, &owner_flow, &pointwise_reuses, &available, &can_resume,
+            );
+            (sums, scaling)
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
             && pointwise_reuses.iter().any(Option::is_some);
@@ -1354,6 +1360,9 @@ fn define_entry<M: Module>(
                 for sum in &fused_sums {
                     required.extend([sum.entry(), sum.exit()]);
                 }
+                for scaling in &fused_scaling {
+                    required.extend([scaling.entry, scaling.exit]);
+                }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
                 }
@@ -1426,6 +1435,9 @@ fn define_entry<M: Module>(
             }
             for sum in &fused_sums {
                 remaining[sum.exit()] += 1;
+            }
+            for scaling in &fused_scaling {
+                remaining[scaling.exit] += 1;
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -1997,6 +2009,17 @@ fn define_entry<M: Module>(
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
                         b.seal_block(blocks[exit].unwrap());
+                    }
+                }
+                if let Some(scaling) = fused_scaling.iter().find(|scaling| scaling.entry == site) {
+                    scaling.emit(
+                        &mut b, &words, layout, arrays.as_ref().expect("scaling retains current views"),
+                        source_allocations.expect("scaling has a last-use matrix"), right_loan,
+                        blocks[scaling.exit].expect("scaling continuation"), error,
+                    )?;
+                    remaining[scaling.exit] -= 1;
+                    if remaining[scaling.exit] == 0 {
+                        b.seal_block(blocks[scaling.exit].unwrap());
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
@@ -3164,6 +3187,11 @@ fn define_entry<M: Module>(
             if !fused_sums.is_empty() {
                 report["fused_ordered_sums"] = serde_json::json!(
                     fused_sums.iter().map(|sum| sum.summary()).collect::<Vec<_>>()
+                );
+            }
+            if !fused_scaling.is_empty() {
+                report["fused_matrix_scaling"] = serde_json::json!(
+                    fused_scaling.iter().map(|scaling| scaling.summary()).collect::<Vec<_>>()
                 );
             }
             if !projections.is_empty() {

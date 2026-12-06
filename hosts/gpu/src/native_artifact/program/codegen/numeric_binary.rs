@@ -73,6 +73,36 @@ pub(in crate::native_artifact::program) fn flat(
     let scalar_right = b.ins().bitcast(types::F64, MemFlags::new(), sright);
     let splat_left = left_scalar.then(|| b.ins().splat(vector_type, scalar_left));
     let splat_right = right_scalar.then(|| b.ins().splat(vector_type, scalar_right));
+    flat_cells(b, output, count, done, |b, at, vector| {
+        let kind = if vector { vector_type } else { types::F64 };
+        let a = if left_scalar {
+            if vector { splat_left.unwrap() } else { scalar_left }
+        } else {
+            let pointer = address(b, left, at);
+            b.ins().load(kind, MemFlags::new(), pointer, 0)
+        };
+        let c = if right_scalar {
+            if vector { splat_right.unwrap() } else { scalar_right }
+        } else {
+            let pointer = address(b, right, at);
+            b.ins().load(kind, MemFlags::new(), pointer, 0)
+        };
+        if let Some(miss) = reject_nan {
+            super::numeric_product_epilogues::not_nan(b, a, vector, miss);
+            super::numeric_product_epilogues::not_nan(b, c, vector, miss);
+        }
+        f64_arithmetic(b, op, a, c)
+    });
+}
+
+/// The same flat packed traversal for exact views and scalar broadcasts.
+fn flat_cells(
+    b: &mut FunctionBuilder<'_>,
+    output: Value,
+    count: Value,
+    done: Block,
+    mut value: impl FnMut(&mut FunctionBuilder<'_>, Value, bool) -> Value,
+) {
     let index = b.declare_var(types::I64);
     let zero = b.ins().iconst(types::I64, 0);
     b.def_var(index, zero);
@@ -88,24 +118,7 @@ pub(in crate::native_artifact::program) fn flat(
         .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
     b.ins().brif(pair, body, &[], tail, &[]);
     b.switch_to_block(body);
-    let a = if let Some(value) = splat_left {
-        value
-    } else {
-        let p = address(b, left, at);
-        b.ins().load(vector_type, MemFlags::new(), p, 0)
-    };
-    let c = if let Some(value) = splat_right {
-        value
-    } else {
-        let p = address(b, right, at);
-        b.ins().load(vector_type, MemFlags::new(), p, 0)
-    };
-    if let Some(miss) = reject_nan {
-        super::numeric_product_epilogues::not_nan(b, a, true, miss);
-        super::numeric_product_epilogues::not_nan(b, c, true, miss);
-    }
-
-    let next = f64_arithmetic(b, op, a, c);
+    let next = value(b, at, true);
     let p = address(b, output, at);
     b.ins().store(MemFlags::new(), next, p, 0);
     let advanced = b.ins().iadd_imm(at, 2);
@@ -117,27 +130,39 @@ pub(in crate::native_artifact::program) fn flat(
     let single = b.create_block();
     b.ins().brif(has_tail, single, &[], done, &[]);
     b.switch_to_block(single);
-    let a = if left_scalar {
-        scalar_left
-    } else {
-        let p = address(b, left, at);
-        b.ins().load(types::F64, MemFlags::new(), p, 0)
-    };
-    let c = if right_scalar {
-        scalar_right
-    } else {
-        let p = address(b, right, at);
-        b.ins().load(types::F64, MemFlags::new(), p, 0)
-    };
-    if let Some(miss) = reject_nan {
-        super::numeric_product_epilogues::not_nan(b, a, false, miss);
-        super::numeric_product_epilogues::not_nan(b, c, false, miss);
-    }
-
-    let next = f64_arithmetic(b, op, a, c);
+    let next = value(b, at, false);
     let p = address(b, output, at);
     b.ins().store(MemFlags::new(), next, p, 0);
     b.ins().jump(done, &[]);
+}
+
+/// Consume a scalar multiplication in registers. The separate floating
+/// operations and both operand orders are the same as in the source.
+pub(in crate::native_artifact::program) fn emit_scaled_binary(
+    b: &mut FunctionBuilder<'_>,
+    operation: NativeScalarOp,
+    [matrix, peer]: [Value; 2],
+    factor_bits: Value,
+    factor_first: bool,
+    scaled_first: bool,
+    output: Value,
+    count: Value,
+    done: Block,
+) {
+    let vector_type = types::F64.by(2).expect("two F64 lanes");
+    let factor = b.ins().bitcast(types::F64, MemFlags::new(), factor_bits);
+    let packed_factor = b.ins().splat(vector_type, factor);
+    flat_cells(b, output, count, done, |b, at, vector| {
+        let (kind, factor) = if vector { (vector_type, packed_factor) } else { (types::F64, factor) };
+        let pointer = address(b, matrix, at);
+        let cell = b.ins().load(kind, MemFlags::new(), pointer, 0);
+        let (left, right) = if factor_first { (factor, cell) } else { (cell, factor) };
+        let scaled = f64_arithmetic(b, NativeScalarOp::F64Mul, left, right);
+        let pointer = address(b, peer, at);
+        let other = b.ins().load(kind, MemFlags::new(), pointer, 0);
+        let (left, right) = if scaled_first { (scaled, other) } else { (other, scaled) };
+        f64_arithmetic(b, operation, left, right)
+    });
 }
 /// Validate both physical spans before any typed unary kernel access. Current
 /// owner/shape authority comes from the exact synchronous prepare/finish loan.
