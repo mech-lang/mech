@@ -483,6 +483,33 @@ impl ShadowPhase {
     }
 }
 
+/// Snapshot a small fixed input bank in the caller’s registers before
+/// writing its staged copy. This retains the same raw bits and COPY event as
+/// the general memmove path.
+fn copy_small_seed(
+    b: &mut FunctionBuilder<'_>,
+    storage: &Arrays,
+    destination: Value,
+    source: Value,
+    elements: u64,
+    bytes: Value,
+) {
+    let flags = MemFlags::new();
+    let pairs = elements / 2;
+    let mut values = (0..pairs).map(|pair| {
+        let offset = (pair * 16) as i32;
+        (offset, b.ins().load(types::I64X2, flags, source, offset))
+    }).collect::<Vec<_>>();
+    if elements % 2 != 0 {
+        let offset = (pairs * 16) as i32;
+        values.push((offset, b.ins().load(types::I64, flags, source, offset)));
+    }
+    for (offset, value) in values {
+        b.ins().store(flags, value, destination, offset);
+    }
+    storage.work(b, super::super::arrays::work_events::COPY, |_| bytes);
+}
+
 struct InheritedTriangle {
     complete: Value,
     source: Value,
@@ -552,7 +579,11 @@ impl Staged {
             b.switch_to_block(ready);
             if residual { b.block_params(ready)[0] } else { data }
         } else {
-            storage.copy(b, data, previous, bytes);
+            if seed.is_none() && cfg!(target_arch = "aarch64") && bank.elements <= 32 {
+                copy_small_seed(b, storage, data, previous, bank.elements, bytes);
+            } else {
+                storage.copy(b, data, previous, bytes);
+            }
             data
         };
         if residual {

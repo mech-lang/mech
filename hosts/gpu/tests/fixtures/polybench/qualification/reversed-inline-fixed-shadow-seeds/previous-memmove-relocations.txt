@@ -1,0 +1,4 @@
+00003fcc False long True GOTLDPOFFalse _memmove
+00003fc8 True long True GOTLDP False _memmove
+00003fb4 False long True GOTLDPOFFalse _memmove
+00003fb0 True long True GOTLDP False _memmove

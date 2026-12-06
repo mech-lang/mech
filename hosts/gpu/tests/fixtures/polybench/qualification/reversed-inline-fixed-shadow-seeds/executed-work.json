@@ -1,0 +1,32 @@
+{
+  "previous": {
+    "qualified_object_sha256": "3ba0507e61f974a1a90ad08be28e3b7f86b7a1562e5e7ff9fd08e910e053c16f",
+    "caller_code_bytes": 5872,
+    "caller_frame_bytes": 880,
+    "phase_code_bytes": 5504,
+    "phase_frame_bytes": 256,
+    "memmove_calls_in_caller_offsets": [
+      "0x3fc0",
+      "0x3fd8"
+    ]
+  },
+  "current": {
+    "qualified_object_sha256": "41f20b8b5387e9b4957cf2c193fc5eff23ebe93adf48c1edf4185ce05032e7f6",
+    "caller_code_bytes": 6040,
+    "caller_frame_bytes": 864,
+    "phase_code_bytes": 5504,
+    "phase_frame_bytes": 256,
+    "memmove_calls_in_caller_offsets": []
+  },
+  "seeds": {
+    "count": 2,
+    "bytes_per_seed": 240,
+    "current_load_instructions": 30,
+    "current_store_instructions": 30,
+    "current_instruction_range": [
+      "0x3fa8",
+      "0x4098"
+    ],
+    "numeric_disassembly_equal": true
+  }
+}
