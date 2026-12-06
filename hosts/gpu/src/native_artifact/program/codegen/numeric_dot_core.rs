@@ -240,6 +240,91 @@ pub(super) fn emit_carried_dot(
     (result, audited)
 }
 
+/// Expand complete groups of four terms over the same checked streams.
+/// Each product and every addition retains the original scalar order.
+pub(super) fn emit_grouped_dot(
+    b: &mut FunctionBuilder<'_>,
+    streams: [Stream; 2],
+    count: Value,
+    maximum: Option<u64>,
+) -> (Value, Option<super::numeric_transaction::LoopBound>) {
+    fn update(
+        b: &mut FunctionBuilder<'_>,
+        [left, right]: [Stream; 2],
+        pointers: [Value; 2],
+        mut sum: Value,
+        count: usize,
+    ) -> Value {
+        let streams = [Stream { pointer: pointers[0], ..left }, Stream { pointer: pointers[1], ..right }];
+        for at in 0..count {
+            let at = b.ins().iconst(types::I64, at as i64);
+            let lhs = streams[0].load(b, at, false);
+            let rhs = streams[1].load(b, at, false);
+            let term = f64_arithmetic(b, NativeScalarOp::F64Mul, lhs, rhs);
+            sum = f64_arithmetic(b, NativeScalarOp::F64Add, sum, term);
+        }
+        sum
+    }
+
+    let body = b.create_block();
+    let tail = b.create_block();
+    let pair = b.create_block();
+    let odd = b.create_block();
+    let single = b.create_block();
+    let done = b.create_block();
+    for ty in [types::I64, types::I64, types::I64, types::F64] {
+        b.append_block_param(body, ty);
+    }
+    for block in [tail, odd] {
+        for ty in [types::I64, types::I64, types::F64] {
+            b.append_block_param(block, ty);
+        }
+    }
+    let result = b.append_block_param(done, types::F64);
+    let groups = b.ins().ushr_imm(count, 2);
+    let zero = b.ins().f64const(0.0);
+    let [left, right] = streams.map(|stream| stream.pointer);
+    b.ins().brif(groups, body, &[left.into(), right.into(), groups.into(), zero.into()],
+        tail, &[left.into(), right.into(), zero.into()]);
+    b.switch_to_block(body);
+    let [left, right, groups, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
+    let sum = update(b, streams, [left, right], sum, 4);
+    let left_step = b.ins().imul_imm(streams[0].step, 4);
+    let right_step = b.ins().imul_imm(streams[1].step, 4);
+    let left = b.ins().iadd(left, left_step);
+    let right = b.ins().iadd(right, right_step);
+    let groups = b.ins().iadd_imm(groups, -1);
+    b.ins().brif(groups, body, &[left.into(), right.into(), groups.into(), sum.into()],
+        tail, &[left.into(), right.into(), sum.into()]);
+
+    b.switch_to_block(tail);
+    let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
+    let two = b.ins().band_imm(count, 2);
+    b.ins().brif(two, pair, &[], odd, &[left.into(), right.into(), sum.into()]);
+    b.switch_to_block(pair);
+    let sum = update(b, streams, [left, right], sum, 2);
+    let left_step = b.ins().imul_imm(streams[0].step, 2);
+    let right_step = b.ins().imul_imm(streams[1].step, 2);
+    let left = b.ins().iadd(left, left_step);
+    let right = b.ins().iadd(right, right_step);
+    b.ins().jump(odd, &[left.into(), right.into(), sum.into()]);
+
+    b.switch_to_block(odd);
+    let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(odd)).unwrap();
+    let one = b.ins().band_imm(count, 1);
+    b.ins().brif(one, single, &[], done, &[sum.into()]);
+    b.switch_to_block(single);
+    let sum = update(b, streams, [left, right], sum, 1);
+    b.ins().jump(done, &[sum.into()]);
+    b.switch_to_block(done);
+
+    (result, maximum.map(|maximum| super::numeric_transaction::LoopBound {
+        header: body,
+        latches: std::collections::BTreeSet::from([body]),
+        maximum: maximum / 4,
+    }))
+}
+
 /// Four adjacent output columns share each broadcast in a dense row tile.
 /// The two packed accumulators per row each keep their own ordered sum.
 pub(super) fn emit_four_columns(

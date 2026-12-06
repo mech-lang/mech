@@ -184,9 +184,15 @@ fn emit_inner(
                 let second = view(matrices[right.matrix]);
                 let a = first_line.prepare(b, &context, first, start, count)?;
                 let c = second_line.prepare(b, &context, second, start, count)?;
-                let (sum, audited) = numeric_dot_core::emit_carried_dot(b, [a, c], count, maximum);
-                context.loops.borrow_mut().extend(audited);
-                sum
+                if cfg!(target_arch = "aarch64") && maximum.is_none_or(|maximum| maximum >= 4) {
+                    let (sum, audited) = numeric_dot_core::emit_grouped_dot(b, [a, c], count, maximum);
+                    context.loops.borrow_mut().extend(audited);
+                    sum
+                } else {
+                    let (sum, audited) = numeric_dot_core::emit_carried_dot(b, [a, c], count, maximum);
+                    context.loops.borrow_mut().extend(audited);
+                    sum
+                }
             } else {
                 let mut streams = Vec::new();
                 for operand in &dot.operands {
