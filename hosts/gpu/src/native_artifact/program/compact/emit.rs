@@ -855,7 +855,7 @@ fn define_entry<M: Module>(
             .then(|| super::numeric_matrices::shared_products::Plan::derive(prepared, layout, &flow, actions))
             .flatten();
         let shared_product_entry = shared_products.as_ref().filter(|p| p.reuses_column_extent());
-        let (fused_sums, fused_scaling) = if worker.is_none() && memory && !partitioned && !is_helper
+        let (fused_sums, fused_scaling, fused_outer_updates) = if worker.is_none() && memory && !partitioned && !is_helper
             && automatic.is_none() && shared_products.is_none()
         {
             let phase_destinations = phases.iter().flat_map(|phase| phase.destinations())
@@ -875,9 +875,16 @@ fn define_entry<M: Module>(
             let scaling = super::numeric_matrices::scaled_pointwise::ScaleAndCombine::derive_all(
                 prepared, actions, layout, &owner_flow, &pointwise_reuses, &available, &can_resume,
             );
-            (sums, scaling)
+            let outer_updates = if observe {
+                Vec::new()
+            } else {
+                super::numeric_matrices::outer_updates::OuterUpdates::derive_all(
+                    prepared, actions, layout, &owner_flow, &available, &can_resume,
+                )
+            };
+            (sums, scaling, outer_updates)
         } else {
-            (Vec::new(), Vec::new())
+            (Vec::new(), Vec::new(), Vec::new())
         };
         let reuse_pointwise_matrices = !partitioned && !is_helper && automatic.is_none()
             && pointwise_reuses.iter().any(Option::is_some);
@@ -1097,7 +1104,8 @@ fn define_entry<M: Module>(
                 module, &mut b, zero, prepared, &flow, layout, actions, &owner_flow, &phases,
                 &product_views, worker.is_none() && !partitioned,
             )?;
-            let source_allocations = (reuse_pointwise_matrices || right_transposes).then(|| {
+            let source_allocations = (reuse_pointwise_matrices || right_transposes
+                || !fused_outer_updates.is_empty()).then(|| {
                 super::arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)
             }).transpose()?.map(|id| module.declare_func_in_func(id, b.func));
             let right_loan = source_allocations.filter(|_| right_transposes).map(|mode| {
@@ -1363,6 +1371,9 @@ fn define_entry<M: Module>(
                 for scaling in &fused_scaling {
                     required.extend([scaling.entry, scaling.exit]);
                 }
+                for updates in &fused_outer_updates {
+                    required.extend([updates.entry, updates.exit]);
+                }
                 for pack in &packs {
                     required.extend([pack.first, pack.next as usize]);
                 }
@@ -1438,6 +1449,9 @@ fn define_entry<M: Module>(
             }
             for scaling in &fused_scaling {
                 remaining[scaling.exit] += 1;
+            }
+            for updates in &fused_outer_updates {
+                remaining[updates.exit] += 1;
             }
             for pack in &packs {
                 remaining[pack.next as usize] += 1;
@@ -2020,6 +2034,17 @@ fn define_entry<M: Module>(
                     remaining[scaling.exit] -= 1;
                     if remaining[scaling.exit] == 0 {
                         b.seal_block(blocks[scaling.exit].unwrap());
+                    }
+                }
+                if let Some(updates) = fused_outer_updates.iter().find(|updates| updates.entry == site) {
+                    updates.emit(
+                        &mut b, &words, layout, arrays.as_ref().expect("outer updates own a result"),
+                        source_allocations.expect("outer updates preserve workspace reservations"),
+                        right_loan, blocks[updates.exit].expect("outer update continuation"), error,
+                    )?;
+                    remaining[updates.exit] -= 1;
+                    if remaining[updates.exit] == 0 {
+                        b.seal_block(blocks[updates.exit].unwrap());
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
@@ -3192,6 +3217,11 @@ fn define_entry<M: Module>(
             if !fused_scaling.is_empty() {
                 report["fused_matrix_scaling"] = serde_json::json!(
                     fused_scaling.iter().map(|scaling| scaling.summary()).collect::<Vec<_>>()
+                );
+            }
+            if !fused_outer_updates.is_empty() {
+                report["fused_outer_updates"] = serde_json::json!(
+                    fused_outer_updates.iter().map(|updates| updates.summary()).collect::<Vec<_>>()
                 );
             }
             if !projections.is_empty() {

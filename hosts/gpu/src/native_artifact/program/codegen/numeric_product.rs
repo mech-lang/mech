@@ -14,6 +14,9 @@ pub(in crate::native_artifact::program) mod packed_rows;
 #[path = "numeric_product_rows.rs"]
 mod rows;
 
+#[path = "numeric_product_outer_updates.rs"]
+pub(in crate::native_artifact::program) mod outer_updates;
+
 pub(in crate::native_artifact::program) use rows::{
     MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, PairOperands, emit_paired_full_width,
     emit_interleaved_row_pair, emit_peeled_full_width_pair, row_bands,

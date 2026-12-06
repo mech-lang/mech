@@ -1,0 +1,368 @@
+{
+  "gemver": {
+    "original": {
+      "A": {
+        "system": {
+          "stream": "160e9473e4f92439a202d3d2ebdea03111a7ebb7f87e0a5f0277fca1f097be33",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 4 26240 0 25600"
+        },
+        "bounded": {
+          "stream": "51ec1c6c95a5468266471bcd9a999e3b77f8b4012d51bd632bbce70b9da4efbc",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 11 53440 0 38400"
+        },
+        "small": {
+          "stream": "89724cc984913d068c8e92873233064516a5a9df11eede7fe2a121643f6f2be1",
+          "statuses": [
+            "status recorded 103426 4",
+            "status rectangular 103426 13",
+            "status one-row 103426 13",
+            "status one-column 103426 13",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 103426 11",
+            "status mixed-rank 103426 12",
+            "status bad-second-product 103427 6",
+            "status signed-zero 103426 4",
+            "status quiet-nan 103426 4",
+            "status signaling-nan 103426 4",
+            "status infinity 103426 4",
+            "status large-cancellation 103426 4",
+            "status alias 103426 4",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 1 12800 0 12800"
+        },
+        "denied": {
+          "stream": "fe70986ca6584c2b19c1096d376873cca246059d107e90f7234eeea77937e99e",
+          "statuses": [
+            "status recorded 103426 3",
+            "status rectangular 103426 3",
+            "status one-row 103426 4",
+            "status one-column 103426 4",
+            "status empty-rows 103426 10",
+            "status empty-columns 103426 14",
+            "status rank-two 103426 2",
+            "status mixed-rank 103426 3",
+            "status bad-second-product 103426 3",
+            "status signed-zero 103426 3",
+            "status quiet-nan 103426 3",
+            "status signaling-nan 103426 3",
+            "status infinity 103426 3",
+            "status large-cancellation 103426 3",
+            "status alias 103426 3",
+            "status invalid-shape 103426 3"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "f2ecd61e01e912e5ed05326ecdd9c76cd0b57075c0413bfca6f3a6619a32c664",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 3 13440 0 13440"
+        },
+        "bounded": {
+          "stream": "51ec1c6c95a5468266471bcd9a999e3b77f8b4012d51bd632bbce70b9da4efbc",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 11 53440 0 38400"
+        },
+        "small": {
+          "stream": "89724cc984913d068c8e92873233064516a5a9df11eede7fe2a121643f6f2be1",
+          "statuses": [
+            "status recorded 103426 4",
+            "status rectangular 103426 13",
+            "status one-row 103426 13",
+            "status one-column 103426 13",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 103426 11",
+            "status mixed-rank 103426 12",
+            "status bad-second-product 103427 6",
+            "status signed-zero 103426 4",
+            "status quiet-nan 103426 4",
+            "status signaling-nan 103426 4",
+            "status infinity 103426 4",
+            "status large-cancellation 103426 4",
+            "status alias 103426 4",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 1 12800 0 12800"
+        },
+        "denied": {
+          "stream": "fe70986ca6584c2b19c1096d376873cca246059d107e90f7234eeea77937e99e",
+          "statuses": [
+            "status recorded 103426 3",
+            "status rectangular 103426 3",
+            "status one-row 103426 4",
+            "status one-column 103426 4",
+            "status empty-rows 103426 10",
+            "status empty-columns 103426 14",
+            "status rank-two 103426 2",
+            "status mixed-rank 103426 3",
+            "status bad-second-product 103426 3",
+            "status signed-zero 103426 3",
+            "status quiet-nan 103426 3",
+            "status signaling-nan 103426 3",
+            "status infinity 103426 3",
+            "status large-cancellation 103426 3",
+            "status alias 103426 3",
+            "status invalid-shape 103426 3"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      }
+    },
+    "decoded": {
+      "A": {
+        "system": {
+          "stream": "160e9473e4f92439a202d3d2ebdea03111a7ebb7f87e0a5f0277fca1f097be33",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 4 26240 0 25600"
+        },
+        "bounded": {
+          "stream": "51ec1c6c95a5468266471bcd9a999e3b77f8b4012d51bd632bbce70b9da4efbc",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 11 53440 0 38400"
+        },
+        "small": {
+          "stream": "89724cc984913d068c8e92873233064516a5a9df11eede7fe2a121643f6f2be1",
+          "statuses": [
+            "status recorded 103426 4",
+            "status rectangular 103426 13",
+            "status one-row 103426 13",
+            "status one-column 103426 13",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 103426 11",
+            "status mixed-rank 103426 12",
+            "status bad-second-product 103427 6",
+            "status signed-zero 103426 4",
+            "status quiet-nan 103426 4",
+            "status signaling-nan 103426 4",
+            "status infinity 103426 4",
+            "status large-cancellation 103426 4",
+            "status alias 103426 4",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 1 12800 0 12800"
+        },
+        "denied": {
+          "stream": "fe70986ca6584c2b19c1096d376873cca246059d107e90f7234eeea77937e99e",
+          "statuses": [
+            "status recorded 103426 3",
+            "status rectangular 103426 3",
+            "status one-row 103426 4",
+            "status one-column 103426 4",
+            "status empty-rows 103426 10",
+            "status empty-columns 103426 14",
+            "status rank-two 103426 2",
+            "status mixed-rank 103426 3",
+            "status bad-second-product 103426 3",
+            "status signed-zero 103426 3",
+            "status quiet-nan 103426 3",
+            "status signaling-nan 103426 3",
+            "status infinity 103426 3",
+            "status large-cancellation 103426 3",
+            "status alias 103426 3",
+            "status invalid-shape 103426 3"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      },
+      "B": {
+        "system": {
+          "stream": "f2ecd61e01e912e5ed05326ecdd9c76cd0b57075c0413bfca6f3a6619a32c664",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 3 13440 0 13440"
+        },
+        "bounded": {
+          "stream": "51ec1c6c95a5468266471bcd9a999e3b77f8b4012d51bd632bbce70b9da4efbc",
+          "statuses": [
+            "status recorded 0 0",
+            "status rectangular 0 0",
+            "status one-row 0 0",
+            "status one-column 0 0",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 0 0",
+            "status mixed-rank 0 0",
+            "status bad-second-product 103427 6",
+            "status signed-zero 0 0",
+            "status quiet-nan 0 0",
+            "status signaling-nan 0 0",
+            "status infinity 0 0",
+            "status large-cancellation 0 0",
+            "status alias 0 0",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 11 53440 0 38400"
+        },
+        "small": {
+          "stream": "89724cc984913d068c8e92873233064516a5a9df11eede7fe2a121643f6f2be1",
+          "statuses": [
+            "status recorded 103426 4",
+            "status rectangular 103426 13",
+            "status one-row 103426 13",
+            "status one-column 103426 13",
+            "status empty-rows 0 0",
+            "status empty-columns 0 0",
+            "status rank-two 103426 11",
+            "status mixed-rank 103426 12",
+            "status bad-second-product 103427 6",
+            "status signed-zero 103426 4",
+            "status quiet-nan 103426 4",
+            "status signaling-nan 103426 4",
+            "status infinity 103426 4",
+            "status large-cancellation 103426 4",
+            "status alias 103426 4",
+            "status invalid-shape 103427 4"
+          ],
+          "recorded": "storage recorded 1 12800 0 12800"
+        },
+        "denied": {
+          "stream": "fe70986ca6584c2b19c1096d376873cca246059d107e90f7234eeea77937e99e",
+          "statuses": [
+            "status recorded 103426 3",
+            "status rectangular 103426 3",
+            "status one-row 103426 4",
+            "status one-column 103426 4",
+            "status empty-rows 103426 10",
+            "status empty-columns 103426 14",
+            "status rank-two 103426 2",
+            "status mixed-rank 103426 3",
+            "status bad-second-product 103426 3",
+            "status signed-zero 103426 3",
+            "status quiet-nan 103426 3",
+            "status signaling-nan 103426 3",
+            "status infinity 103426 3",
+            "status large-cancellation 103426 3",
+            "status alias 103426 3",
+            "status invalid-shape 103426 3"
+          ],
+          "recorded": "storage recorded 0 0 0 0"
+        }
+      }
+    }
+  }
+}

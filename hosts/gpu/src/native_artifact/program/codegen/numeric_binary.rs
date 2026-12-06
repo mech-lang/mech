@@ -96,7 +96,7 @@ pub(in crate::native_artifact::program) fn flat(
 }
 
 /// The same flat packed traversal for exact views and scalar broadcasts.
-fn flat_cells(
+pub(super) fn flat_cells(
     b: &mut FunctionBuilder<'_>,
     output: Value,
     count: Value,

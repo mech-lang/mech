@@ -1,0 +1,163 @@
+{
+  "benchmark": "gemver",
+  "recorded_update_geometry": [
+    40,
+    40
+  ],
+  "update_passes": {
+    "previous": 4,
+    "current": 1
+  },
+  "eliminated_update_intermediate_cells_read": 4800,
+  "eliminated_update_intermediate_cells_written": 4800,
+  "previous": {
+    "object_sha256": "21f574c38bd124c67ef46fbe67e70eeddb6cfe95397ab54198a0c87487278ff2",
+    "entry_code_bytes": 19752,
+    "entry_stack_bytes": 800,
+    "storage": {
+      "requests": 4,
+      "requested_bytes": 26240,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 25600
+    },
+    "fused_outer_updates": [],
+    "profile": {
+      "qualified_object_sha256": "21f574c38bd124c67ef46fbe67e70eeddb6cfe95397ab54198a0c87487278ff2",
+      "worker_sha256": "856df19f7032f4a5046cff52014e9ecccbc22c84eeea0700fe2d2e035bc7e05a",
+      "phase": "compiled invocation",
+      "periods": {
+        "101": {
+          "stage_samples": 1047,
+          "samples": {
+            "generated entry": 993,
+            "mach_absolute_time": 9,
+            "_xzm_xzone_malloc_small_freelist": 6,
+            "_free": 4,
+            "_xzm_xzone_malloc": 4,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 4,
+            "_malloc_zone_malloc": 4,
+            "_platform_memset": 4,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 4,
+            "_xzm_free_outlined": 3,
+            "mech_compact_allocate": 2,
+            "xzm_malloc": 2,
+            "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime14owner_registryNtB2_13OwnerRegistry6insert": 2,
+            "_xzm_xzone_malloc_tiny": 2,
+            "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire": 1,
+            "unknown": 1,
+            "_xzm_free": 1,
+            "_RNvCsfBzVIH1HIC6_7___rustc35___rust_no_alloc_shim_is_unstable_v2": 1
+          }
+        },
+        "173": {
+          "stage_samples": 373,
+          "samples": {
+            "generated entry": 357,
+            "_malloc_zone_malloc": 3,
+            "xzm_malloc": 2,
+            "_free": 2,
+            "_xzm_xzone_malloc": 2,
+            "_xzm_free": 2,
+            "mach_absolute_time": 1,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 1,
+            "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime14owner_registryNtB2_13OwnerRegistry6insert": 1,
+            "_xzm_free_outlined": 1,
+            "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 1
+          }
+        }
+      }
+    }
+  },
+  "current": {
+    "object_sha256": "0b07f8f68c07287de17d74496ff4995c0c1bd9bf0ff699cac1726e87a2883293",
+    "entry_code_bytes": 21744,
+    "entry_stack_bytes": 880,
+    "storage": {
+      "requests": 3,
+      "requested_bytes": 13440,
+      "copied_bytes_runtime_counter": 0,
+      "zeroed_bytes": 0,
+      "peak_payload_bytes": 13440
+    },
+    "fused_outer_updates": [
+      {
+        "entry": 2,
+        "exit": 8,
+        "updates": [
+          {
+            "consumer": 4,
+            "product": 3,
+            "right_transposed": true
+          },
+          {
+            "consumer": 7,
+            "product": 6,
+            "right_transposed": true
+          }
+        ]
+      }
+    ],
+    "profile": {
+      "qualified_object_sha256": "0b07f8f68c07287de17d74496ff4995c0c1bd9bf0ff699cac1726e87a2883293",
+      "worker_sha256": "2a5370e25daebc7349523be0b3965433549428220e76d1276342725f2aff4af2",
+      "phase": "compiled invocation",
+      "periods": {
+        "101": {
+          "stage_samples": 761,
+          "samples": {
+            "generated entry": 731,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 5,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 3,
+            "_xzm_xzone_malloc_small_freelist": 3,
+            "_xzm_xzone_malloc": 2,
+            "_xzm_xzone_malloc_tiny": 2,
+            "_xzm_free_outlined": 2,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap11remove_slot": 2,
+            "_malloc_zone_malloc": 2,
+            "_free": 2,
+            "unknown": 1,
+            "xzm_malloc": 1,
+            "_RNCNvCstlmcjI6hCd_4main4mains0_0B3_": 1,
+            "_xzm_xzone_free_freelist": 1,
+            "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7release": 1,
+            "_RNvCsfBzVIH1HIC6_7___rustc11___rdl_alloc": 1,
+            "_RNvMNtNtCstlmcjI6hCd_4main15compact_runtime13small_scratchNtB2_12SmallScratch7acquire": 1
+          }
+        },
+        "173": {
+          "stage_samples": 230,
+          "samples": {
+            "generated entry": 219,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 4,
+            "_xzm_xzone_malloc": 1,
+            "unknown": 1,
+            "_free": 1,
+            "_xzm_xzone_malloc_small_freelist": 1,
+            "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap7release": 1,
+            "mech_compact_allocate": 1,
+            "xzm_malloc": 1
+          }
+        }
+      }
+    }
+  },
+  "ordinary_vector_update_body": [
+    "00000000000007a4\tldur\tx11, [sp, #0x70]",
+    "00000000000007a8\tldr\tq6, [x11, x6]",
+    "00000000000007ac\tldr\tq19, [x26, x6]",
+    "00000000000007b0\tldr\tx2, [sp, #0x2a0]",
+    "00000000000007b4\tldr\tq18, [x2, x6]",
+    "00000000000007b8\tdup.2d\tv20, v17[0]",
+    "00000000000007bc\tfmul.2d\tv19, v20, v19",
+    "00000000000007c0\tfadd.2d\tv19, v7, v19",
+    "00000000000007c4\tfadd.2d\tv6, v6, v19",
+    "00000000000007c8\tdup.2d\tv19, v16[0]",
+    "00000000000007cc\tfmul.2d\tv18, v19, v18",
+    "00000000000007d0\tfadd.2d\tv18, v7, v18",
+    "00000000000007d4\tfadd.2d\tv6, v6, v18",
+    "00000000000007d8\tstr\tq6, [x3, x6]",
+    "00000000000007dc\tadd\tx7, x7, #0x2",
+    "00000000000007e0\tb\t0x5f0"
+  ]
+}
