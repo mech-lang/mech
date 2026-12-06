@@ -739,8 +739,8 @@ fn wrapper<M: Module>(
                 // disjointly from the heap. The raw entry checks each span.
                 let fields = if borrowed_f64 { 0 } else { matrix_fields };
                 let fields = b.ins().iconst(types::I64, fields as i64);
-                arrays::allocate_row_product_output(
-                    module, &mut b, args[0], ready.result.count, ready.result.rows,
+                arrays::allocate_checked_f64_output(
+                    module, &mut b, "mech_compact_allocate_owned_row_product_output", args[0], ready.result.count, ready.result.rows,
                     ready.result.columns, [input, fields], allocation_error,
                 )?
             } else {

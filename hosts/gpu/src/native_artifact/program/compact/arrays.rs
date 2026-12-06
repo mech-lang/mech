@@ -1399,10 +1399,11 @@ pub(super) fn allocate_exact_borrowed_product_output<M: Module>(
     Ok([data, count, count, rows, columns, owner])
 }
 
-/// Reserve the final F64 bank with the existing already-owned backing return.
-pub(super) fn allocate_row_product_output<M: Module>(
+/// Reserve an owned F64 bank after checking it against the input spans.
+pub(super) fn allocate_checked_f64_output<M: Module>(
     module: &mut M,
     b: &mut FunctionBuilder<'_>,
+    symbol: &str,
     heap: Value,
     count: Value,
     rows: Value,
@@ -1410,7 +1411,7 @@ pub(super) fn allocate_row_product_output<M: Module>(
     input_layout: [Value; 2],
     error: Block,
 ) -> Result<[Value; 6], NativeCompileError> {
-    let alloc = declare_import(module, "mech_compact_allocate_owned_row_product_output", 4, 2)?;
+    let alloc = declare_import(module, symbol, 4, 2)?;
     let alloc = module.declare_func_in_func(alloc, b.func);
     let call = b.ins().call(alloc, &[heap, count, input_layout[0], input_layout[1]]);
     let (data, owner) = backing_result(b, call, error);

@@ -23,6 +23,7 @@ use mech_engine::native_artifact::{
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "numeric_phase_paired_cells.rs"]
 mod paired_cells;
+pub(in crate::native_artifact) use paired_cells::solve::CompleteSolve;
 
 pub(in crate::native_artifact) use super::numeric_map_dots::ReflectedPrefix;
 pub(in crate::native_artifact) use super::numeric_phase_reductions::row_dots::fixed_row_fold_spans;

@@ -30,7 +30,7 @@ use mech_engine::native_artifact::{
 };
 
 #[path = "numeric_phase_paired_solve.rs"]
-pub(super) mod solve;
+pub(in crate::native_artifact) mod solve;
 
 pub(super) struct Run {
     pub site: usize,

@@ -1,0 +1,329 @@
+{
+  "target": "AArch64 macOS",
+  "compiler_sha256": "c4b8ecb4c836d54104d54803fe724f861516ddfe4e361ab1c53dbecd72c5b087",
+  "comparator_compiler_sha256": "c92959ed464b96a91d69a206f405e79203b6388020dd37e3848b50e504152a8b",
+  "qualification": {
+    "identical_previous_objects": 60,
+    "equivalent_outputs": 60,
+    "identical_link_configuration": 60,
+    "changed_objects": [
+      [
+        "trisolv",
+        "decoded"
+      ],
+      [
+        "trisolv",
+        "original"
+      ]
+    ],
+    "link": [
+      "rustc",
+      "--cfg",
+      "feature=\"compact-native-paired-outputs\"",
+      "--cfg",
+      "feature=\"compact-native-inline-pair\"",
+      "--cfg",
+      "feature=\"compact-native-inline-single\"",
+      "--edition=2024",
+      "-C",
+      "opt-level=3",
+      "-C",
+      "panic=abort",
+      "-C",
+      "link-arg=entry.o",
+      "main.rs",
+      "-o",
+      "worker"
+    ]
+  },
+  "unchanged_timing_workers": {
+    "integration": {
+      "whole": 14,
+      "entry": 14
+    },
+    "integration-repeat": {
+      "whole": 14,
+      "entry": 14
+    }
+  },
+  "storage_and_outputs": {
+    "original": {
+      "previous": {
+        "calls": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 320,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 320,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          }
+        },
+        "source_sha256": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+        "object_sha256": "a4705d7ab2d485528a63ec20b6e4f13abfb7db78116a63e0f06c0553a146bb9c",
+        "worker_sha256": "68db7eed50a55d6c13bd2545d060008903e671d2ec7f71b6ec92fa3cb82fee77",
+        "metadata_sha256": "186df4dc8654bea9f0203defa092923f0c1e1de96952d80cdb0dca2239b830f2",
+        "stdout_sha256": "2168c3bea92f144c142632b40c7dab50473b78e7e0cd40291957eee13be795dc",
+        "link": [
+          "rustc",
+          "--cfg",
+          "feature=\"compact-native-paired-outputs\"",
+          "--cfg",
+          "feature=\"compact-native-inline-pair\"",
+          "--cfg",
+          "feature=\"compact-native-inline-single\"",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "main.rs",
+          "-o",
+          "worker"
+        ]
+      },
+      "current": {
+        "calls": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          }
+        },
+        "source_sha256": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+        "object_sha256": "1490f51d642064af3808e165ca24eeecda7a255208192486785b40c3fb8d10d8",
+        "worker_sha256": "a26e29395812be644a4e717a425096596e2b0b63d11149744442216bf8758bc2",
+        "metadata_sha256": "21f6ee1146531ec15cc539ac15f04c26f435d408645acefc5ca2e02b55dfcde3",
+        "stdout_sha256": "95ed7b9c48e6795e9219983f916ae4bbbc9bbb83c345be270b85012622d7b9f6",
+        "link": [
+          "rustc",
+          "--cfg",
+          "feature=\"compact-native-paired-outputs\"",
+          "--cfg",
+          "feature=\"compact-native-inline-pair\"",
+          "--cfg",
+          "feature=\"compact-native-inline-single\"",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "main.rs",
+          "-o",
+          "worker"
+        ]
+      }
+    },
+    "decoded": {
+      "previous": {
+        "calls": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 320,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 320,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          }
+        },
+        "source_sha256": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+        "object_sha256": "a4705d7ab2d485528a63ec20b6e4f13abfb7db78116a63e0f06c0553a146bb9c",
+        "worker_sha256": "68db7eed50a55d6c13bd2545d060008903e671d2ec7f71b6ec92fa3cb82fee77",
+        "metadata_sha256": "186df4dc8654bea9f0203defa092923f0c1e1de96952d80cdb0dca2239b830f2",
+        "stdout_sha256": "2168c3bea92f144c142632b40c7dab50473b78e7e0cd40291957eee13be795dc",
+        "link": [
+          "rustc",
+          "--cfg",
+          "feature=\"compact-native-paired-outputs\"",
+          "--cfg",
+          "feature=\"compact-native-inline-pair\"",
+          "--cfg",
+          "feature=\"compact-native-inline-single\"",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "main.rs",
+          "-o",
+          "worker"
+        ]
+      },
+      "current": {
+        "calls": {
+          "warm": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          },
+          "actual": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "max_absolute_error": 6.63358257213531e-15,
+            "storage": {
+              "requests": 1,
+              "requested_bytes": 320,
+              "copied_bytes_runtime_counter": 0,
+              "zeroed_bytes": 0,
+              "peak_payload_bytes": 320
+            },
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b"
+          }
+        },
+        "source_sha256": "be9fde0ca616e82d3a37a511a6a9cfba29026c42eae5d66d45956d8ca3aacb11",
+        "object_sha256": "1490f51d642064af3808e165ca24eeecda7a255208192486785b40c3fb8d10d8",
+        "worker_sha256": "a26e29395812be644a4e717a425096596e2b0b63d11149744442216bf8758bc2",
+        "metadata_sha256": "21f6ee1146531ec15cc539ac15f04c26f435d408645acefc5ca2e02b55dfcde3",
+        "stdout_sha256": "95ed7b9c48e6795e9219983f916ae4bbbc9bbb83c345be270b85012622d7b9f6",
+        "link": [
+          "rustc",
+          "--cfg",
+          "feature=\"compact-native-paired-outputs\"",
+          "--cfg",
+          "feature=\"compact-native-inline-pair\"",
+          "--cfg",
+          "feature=\"compact-native-inline-single\"",
+          "--edition=2024",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "panic=abort",
+          "-C",
+          "link-arg=entry.o",
+          "main.rs",
+          "-o",
+          "worker"
+        ]
+      }
+    }
+  },
+  "runtime_tests": 41,
+  "runtime_source_sha256": "1d969780c8b02a1e0d11835e5753e4bbbf6e9ae6f0d684e5e84a202f622eaecc"
+}

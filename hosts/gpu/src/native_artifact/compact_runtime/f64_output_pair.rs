@@ -919,6 +919,39 @@ mod inline_writable_tests {
     use crate::native_artifact::compact_runtime::OwnerStorage;
 
     #[test]
+    fn checked_inline_result_leaves_overlapping_input_intact() {
+        let mut storage = OwnerStorage::default();
+        let inline = ptr::addr_of_mut!(storage.inline_pair).cast::<u64>();
+        let mut heap = Heap::with_owner_storage(&mut storage);
+        let seed = [0x8000_0000_0000_0000u64, 0x7ff8_0000_0000_004e];
+        let input = [seed.as_ptr() as u64, seed.len() as u64];
+
+        let result = unsafe {
+            mech_compact_allocate_checked_inline_f64_output(&mut heap, 2, input.as_ptr(), 1)
+        };
+        assert_eq!(result.data, inline as u64);
+        let owner = result.owner_or_status as *mut Owner;
+        assert_eq!(unsafe { (*owner).references }, 1);
+        unsafe { inline.cast::<[u64; 2]>().write(seed) };
+        assert_eq!(unsafe { super::super::mech_compact_release_owner(&mut heap, owner) }, 0);
+
+        let overlapping = [inline as u64, seed.len() as u64];
+        let result = unsafe {
+            mech_compact_allocate_checked_inline_f64_output(&mut heap, 2, overlapping.as_ptr(), 1)
+        };
+        assert_ne!(result.data, 0);
+        assert_ne!(result.data, inline as u64);
+        unsafe { (result.data as *mut [u64; 2]).write([0, 0]) };
+        assert_eq!(unsafe { inline.cast::<[u64; 2]>().read() }, seed);
+        assert_eq!(
+            unsafe { super::super::mech_compact_release_owner(&mut heap, result.owner_or_status as *mut Owner) },
+            0,
+        );
+        assert_eq!(heap.counters.initialized_bytes_copied, 0);
+        assert_eq!(heap.counters.live_payload_bytes, 0);
+    }
+
+    #[test]
     fn inline_f64_copy_preserves_the_borrow_and_original_release_contract() {
         let mut storage = OwnerStorage::default();
         let inline = ptr::addr_of_mut!(storage.inline_pair).cast::<u64>();
@@ -1023,6 +1056,45 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_row_product_output(
     allocate_owned_single(heap, length)
 }
 
+/// Reserve a fully overwritten result using the ordinary inline capacity.
+///
+/// # Safety
+/// The caller owns the heap exclusively and proves a positive cell count.
+/// The packet contains readable data/length pairs at the supplied field bits
+/// and is disjoint from the heap loan. The result stays private until filled.
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-single")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_checked_inline_f64_output(
+    context: *mut Heap<'_>,
+    length: usize,
+    input: *const u64,
+    matrix_fields: u64,
+) -> super::BackingResult {
+    let Some(heap) = (unsafe { context.as_mut() }) else {
+        return Err(INVALID).into();
+    };
+    if length == 0 || heap.workspace().is_some() {
+        return Err(INVALID).into();
+    }
+    if let Some(data) = length
+        .checked_mul(size_of::<f64>())
+        .and_then(|bytes| OutputPair::inline_block(heap, bytes))
+    {
+        let owner = heap.owner_storage().expect("inline backing has owner storage");
+        let start = owner.addr().get();
+        if let Some(end) = start.checked_add(size_of::<super::OwnerStorage>())
+            && unsafe { disjoint_product_inputs(input, matrix_fields, start, end) }
+        {
+            // SAFETY: the guarded reservation is vacant and disjoint from all input spans.
+            return unsafe { initialize_inline_single(heap, owner, data.cast(), length) };
+        }
+    }
+    allocate_owned_single(heap, length)
+}
+
 /// Reserve a positive, fully overwritten result for an exact borrowed product.
 /// The packet has already been admitted by the compact entry.
 ///
@@ -1060,7 +1132,11 @@ pub unsafe extern "C" fn mech_compact_allocate_exact_borrowed_product_output(
 /// Each reached span is checked independently against the owner loan.
 #[cfg(all(
     target_arch = "aarch64", target_os = "macos",
-    any(feature = "canonical-native-runtime", feature = "compact-native-inline-wide")
+    any(
+        feature = "canonical-native-runtime",
+        feature = "compact-native-inline-wide",
+        feature = "compact-native-inline-single"
+    )
 ))]
 unsafe fn disjoint_product_inputs(
     input: *const u64, mut fields: u64, start: usize, end: usize,

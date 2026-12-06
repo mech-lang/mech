@@ -16,7 +16,7 @@ use crate::native_artifact::codegen::{
     options::{CompilationControls, OptimizationOptions},
 };
 use crate::native_artifact::program::{
-    codegen::{cfg_cleanup, numeric_minimal},
+    codegen::{cfg_cleanup, numeric_compact, numeric_minimal},
     prepare::{
         PreparedNativeProgram,
         readonly_numeric::{ArrayStorage, Operation, Proof},
@@ -44,6 +44,8 @@ mod function;
 mod private;
 #[path = "phase_seed.rs"]
 mod seeded_histograms;
+#[path = "seedless_solve.rs"]
+mod seedless_solve;
 #[path = "shadow_phase.rs"]
 mod shadow_phase;
 #[path = "shadow_return.rs"]
@@ -311,6 +313,7 @@ pub(super) struct Phase {
     histogram: Option<function::Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
     fixed_transform_scalars: Option<usize>,
+    seedless_solve: Option<seedless_solve::SeedlessSolve>,
 }
 // A handoff may start at the producer. Entering a later site would let
 // the product read a canonical transpose as a virtual one.
@@ -683,6 +686,9 @@ impl Phase {
             let admitted = b.create_block();
             b.ins().brif(matches, admitted, &[], fallback, &[]);
             b.switch_to_block(admitted);
+        }
+        if root_entry && let Some(solve) = &self.seedless_solve {
+            solve.emit(module, b, words, storage, owners, [self.header, self.exit], destination, error)?;
         }
         let shadow = self.private.as_ref().and_then(|phase| phase.shadow.as_ref());
         if let Some(shadow) = shadow {
@@ -2354,6 +2360,29 @@ pub(super) fn define<M: Module>(
             row["output_owner_slots"] = serde_json::json!(output_owners);
             row["current_unique_owner_guards"] = serde_json::json!(arrays.iter().filter(|(_, w)| *w).map(|(slot,_)| slot + super::layout::ARRAY_OWNER).collect::<Vec<_>>());
         }
+        let seedless_solve = (|| {
+            let private = private.as_ref().filter(|p| p.shadow.is_none())?;
+            let entry = tagged.as_ref()?;
+            if observe || module.isa().name() != "aarch64"
+                || module.isa().default_call_conv() != cranelift_codegen::isa::CallConv::AppleAarch64
+                || !CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs)
+                    .enabled(crate::native_artifact::codegen::options::OptimizationPass::OrderedMapDots)
+                || compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some()
+            {
+                return None;
+            }
+            let solve = numeric_compact::CompleteSolve::derive(
+                &facts, &prepared.metadata().buffer_frames, proof, &region.tail, private,
+            )?;
+            let row = entry.fields.get(solve.row_field)?.0;
+            let limit = layout.slot(solve.limit);
+            Some((solve, row, limit))
+        })().map(|(solve, row, limit)| {
+            seedless_solve::SeedlessSolve::define(module, solve, &arrays, row, limit, layout.slot(target), header)
+        }).transpose()?;
+        if let Some(solve) = &seedless_solve {
+            summary["unseeded_ordered_solve"] = serde_json::json!({"fully_initialized_cells": solve.cells()});
+        }
         result.push(Phase {
             compiler_inputs: compiler_inputs.clone(),
             header,
@@ -2385,6 +2414,7 @@ pub(super) fn define<M: Module>(
             histogram,
             seeded,
             fixed_transform_scalars,
+            seedless_solve,
         });
         covered.extend(source_sites);
     }

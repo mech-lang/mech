@@ -14,7 +14,8 @@ use crate::native_artifact::{
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
-    NativeBufferFrames, NativeIterationAction as Action, NativeMatchAction as Scalar,
+    NativeBufferFrames, NativeIterationAction as Action, NativeIterationTerminator as Term,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
     NativeProgramFacts as Facts,
     NativeScalarOp::{F64Add, F64Div, F64Mul, F64Sub},
     NativeTailLoop,
@@ -26,13 +27,15 @@ pub(in crate::native_artifact::program::codegen) struct Solve {
     pub after_write: u32,
     pub row: u32,
     pub incoming: u32,
+    sum: u32,
+    difference: u32,
     pub reads: [usize; 2],
     limit: u32,
     matrix: usize,
     solution: usize,
     rhs: usize,
     matrix_shape: [u64; 3],
-    solution_cells: u64,
+    solution_shape: [u64; 3],
     rhs_shape: [u64; 3],
     maximum: u64,
     solution_is_left: bool,
@@ -182,13 +185,15 @@ impl Solve {
                 after_write: suffix.at,
                 row,
                 incoming: *incoming,
+                sum: output.get(),
+                difference: difference.get(),
                 reads: [read_rhs, diagonal_site],
                 limit,
                 matrix,
                 solution,
                 rhs: *rhs,
                 matrix_shape,
-                solution_cells: solution_shape[0],
+                solution_shape,
                 rhs_shape,
                 maximum,
                 solution_is_left,
@@ -220,7 +225,7 @@ impl Solve {
         // Current matrix and solution spans passed their caller's checks.
         // Preserve both immutable operands across all grouped writes.
         let matrix_end = b.ins().iadd_imm(matrix, (self.matrix_shape[0] * 8) as i64);
-        let solution_end = b.ins().iadd_imm(solution, (self.solution_cells * 8) as i64);
+        let solution_end = b.ins().iadd_imm(solution, (self.solution_shape[0] * 8) as i64);
         for (start, end) in [(matrix, matrix_end), (rhs, rhs_end)] {
             let before = b
                 .ins()
@@ -262,7 +267,7 @@ impl Solve {
         // All pairs before this bound take the same proved prefix arm.
         let start = b.ins().iadd_imm(row, -1);
         let last_start = b.ins().iadd_imm(bound, -1);
-        let pitch = (self.matrix_shape[2] * 8) as i64;
+        let pitch = self.pitch();
         let offset = b.ins().imul_imm(start, pitch);
         let matrix_row = b.ins().iadd(views.matrix, offset);
         let body = b.create_block();
@@ -276,46 +281,8 @@ impl Solve {
         b.ins().jump(body, &[start.into(), matrix_row.into()]);
         b.switch_to_block(body);
 
-        let second_row = b.ins().iadd_imm(first_row, pitch);
-        let prefix = if self.maximum >= 16 && pitch % 16 == 0 {
-            paired_terms::emit_blocked_contiguous_rows
-        } else {
-            paired_terms::emit_contiguous_rows
-        };
-        let [first_sum, second_prefix] = prefix(
-            b,
-            [first_row, second_row],
-            views.solution,
-            row0,
-            self.solution_is_left,
-        );
-        finite(b, first_sum, false, miss);
+        let [first, second] = self.pair(b, first_row, views.rhs, views.solution, row0, miss);
         let bytes = b.ins().ishl_imm(row0, 3);
-        let first_diagonal = b.ins().iadd(first_row, bytes);
-        let second_coefficient = b.ins().iadd(second_row, bytes);
-        let rhs = b.ins().iadd(views.rhs, bytes);
-        let load = |b: &mut FunctionBuilder<'_>, address, offset| {
-            b.ins().load(types::F64, MemFlags::new(), address, offset)
-        };
-        let first_rhs = load(b, rhs, 0);
-        let first_diagonal = load(b, first_diagonal, 0);
-        let difference = f64_arithmetic(b, F64Sub, first_rhs, first_sum);
-        let first = f64_arithmetic(b, F64Div, difference, first_diagonal);
-        finite(b, first, false, miss);
-        let coefficient = load(b, second_coefficient, 0);
-        let (left, right) = if self.solution_is_left {
-            (first, coefficient)
-        } else {
-            (coefficient, first)
-        };
-        let term = f64_arithmetic(b, F64Mul, left, right);
-        let second_sum = f64_arithmetic(b, F64Add, second_prefix, term);
-        finite(b, second_sum, false, miss);
-        let second_diagonal = load(b, second_coefficient, 8);
-        let second_rhs = load(b, rhs, 8);
-        let difference = f64_arithmetic(b, F64Sub, second_rhs, second_sum);
-        let second = f64_arithmetic(b, F64Div, difference, second_diagonal);
-        finite(b, second, false, miss);
 
         let destination = b.ins().iadd(views.solution, bytes);
         b.ins().store(MemFlags::new(), first, destination, 0);
@@ -341,7 +308,7 @@ impl Solve {
         // successful source state so the normal latch reaches the missed row.
         let bytes = b.ins().ishl_imm(row0, 3);
         let at = b.ins().iadd(views.solution, bytes);
-        let previous = load(b, at, -8);
+        let previous = b.ins().load(types::F64, MemFlags::new(), at, -8);
         b.ins().jump(finish, &[row0.into(), previous.into()]);
 
         b.switch_to_block(finish);
@@ -349,5 +316,341 @@ impl Solve {
         let bits = b.ins().bitcast(types::I64, MemFlags::new(), result);
         words.write(b, self.incoming as usize, bits);
         b.ins().jump(after_write, &[]);
+    }
+
+    fn pitch(&self) -> i64 {
+        (self.matrix_shape[2] * 8) as i64
+    }
+
+    fn pair(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        first_row: Value,
+        rhs: Value,
+        solution: Value,
+        row0: Value,
+        miss: Block,
+    ) -> [Value; 2] {
+        let pitch = self.pitch();
+        let second_row = b.ins().iadd_imm(first_row, pitch);
+        let prefix = if self.maximum >= 16 && pitch % 16 == 0 {
+            paired_terms::emit_blocked_contiguous_rows
+        } else {
+            paired_terms::emit_contiguous_rows
+        };
+        let [first_sum, second_prefix] = prefix(
+            b,
+            [first_row, second_row],
+            solution,
+            row0,
+            self.solution_is_left,
+        );
+        finite(b, first_sum, false, miss);
+        let bytes = b.ins().ishl_imm(row0, 3);
+        let first_diagonal = b.ins().iadd(first_row, bytes);
+        let second_coefficient = b.ins().iadd(second_row, bytes);
+        let rhs = b.ins().iadd(rhs, bytes);
+        let load = |b: &mut FunctionBuilder<'_>, address, offset| {
+            b.ins().load(types::F64, MemFlags::new(), address, offset)
+        };
+        let first_rhs = load(b, rhs, 0);
+        let first_diagonal = load(b, first_diagonal, 0);
+        let difference = f64_arithmetic(b, F64Sub, first_rhs, first_sum);
+        let first = f64_arithmetic(b, F64Div, difference, first_diagonal);
+        finite(b, first, false, miss);
+        let coefficient = load(b, second_coefficient, 0);
+        let (left, right) = if self.solution_is_left {
+            (first, coefficient)
+        } else {
+            (coefficient, first)
+        };
+        let term = f64_arithmetic(b, F64Mul, left, right);
+        let second_sum = f64_arithmetic(b, F64Add, second_prefix, term);
+        finite(b, second_sum, false, miss);
+        let second_diagonal = load(b, second_coefficient, 8);
+        let second_rhs = load(b, rhs, 8);
+        let difference = f64_arithmetic(b, F64Sub, second_rhs, second_sum);
+        let second = f64_arithmetic(b, F64Div, difference, second_diagonal);
+        finite(b, second, false, miss);
+        [first, second]
+    }
+}
+
+// A complete fixed traversal owns a fresh uninitialized destination. The
+// ordinary paired phase remains available for shorter shapes and cold replay.
+pub(in crate::native_artifact) struct CompleteSolve {
+    solve: Solve,
+    pub row_field: usize,
+    pub limit: u32,
+}
+
+impl CompleteSolve {
+    pub fn derive(
+        facts: &Facts<'_>,
+        frames: &NativeBufferFrames,
+        proof: &Proof,
+        tail: &NativeTailLoop,
+        private: &PrivatePhase,
+    ) -> Option<Self> {
+        use crate::native_artifact::program::prepare::numeric_phase::fixed_state::Source;
+        use mech_engine::native_artifact::NativeProgramProducerRole as Role;
+
+        let solve = Solve::derive(facts, frames, proof, tail, private)?;
+        let plan = facts.plan();
+        let cells = solve.solution_shape[0];
+        // Limit the compile-time control proof to small fixed destinations.
+        if cells < 3 || cells > 128 || solve.maximum < cells
+            || proof.result.direct_array() != Some(solve.solution)
+            || !matches!(facts.definition_sites(solve.limit).ok()?, [d]
+                if matches!(d.role(), Role::Input | Role::Constant))
+            || proof.actions.iter().any(|(site, action)| match action {
+                Operation::Frame | Operation::Aggregate | Operation::ArrayCopy => false,
+                Operation::Read { .. } | Operation::CellRead { .. } => !solve.reads.contains(site),
+                Operation::Reduce { .. } => *site != solve.site,
+                Operation::Write { .. } => *site != solve.write,
+                _ => true,
+            })
+        {
+            return None;
+        }
+        let iteration = plan.blocks().get(tail.header() as usize)?.iteration()?;
+        let source = Source { facts, frames, tail, iteration };
+        let active = proof.tagged.as_ref()?.prefix.as_ref()?.longest;
+        let row_field = carrier_field(facts, tail, solve.row, active)?;
+        let ArrayStorage::TaggedCarrier { value, field } = proof.arrays[solve.solution].storage else {
+            return None;
+        };
+        if value != tail.carrier().get() {
+            return None;
+        }
+        let constructors = source.constructors(tail.next())?;
+        let mut terminal = constructors.iter().filter(|state| state.tag != Some(active));
+        let ended = terminal.next()?;
+        let ended_tag = ended.tag?;
+        if terminal.next().is_some()
+            || carrier_field(facts, tail, ended.payload.get(), active) != Some(field)
+        {
+            return None;
+        }
+
+        let route = |row, tag| Trace { facts, tail, proof, solve: &solve, row, tag }.walk();
+        let first = route(1, active)?;
+        let definitions = facts.definition_sites(solve.sum).ok()?;
+        let mut sum_definitions = definitions.iter()
+            .filter_map(|definition| definition.site().map(|site| site as usize))
+            .filter(|site| first.contains(site));
+        let sum = sum_definitions.next()?;
+        let Action::Scalar(Scalar::Copy { source, .. }) = plan.blocks()[sum].action() else {
+            return None;
+        };
+        if first.last() != Some(&solve.write)
+            || !solve.reads.iter().all(|site| first.contains(site))
+            || [solve.incoming, solve.difference].into_iter().any(|value| {
+                !matches!(facts.definition_sites(value), Ok([definition])
+                    if definition.site().is_some_and(|site| first.contains(&(site as usize))))
+            })
+            || sum_definitions.next().is_some()
+            || !plan.constants().iter().any(|constant| {
+                constant.value() == *source
+                    && matches!(constant.constant().data(),
+                        mech_core::ValueData::F64(bits) if bits.bits() == 0)
+            })
+        {
+            return None;
+        }
+        // The fixed runtime extent equals the proof extent. Check every
+        // admissible row state, including the exact terminal transition.
+        for row in 2..=cells {
+            if route(row, active)?.last() != Some(&solve.site) {
+                return None;
+            }
+        }
+        let past = route(cells + 1, active)?;
+        let end = route(cells + 1, ended_tag)?;
+        if past.last() != Some(&(tail.latch() as usize))
+            || !past.contains(&ended.site)
+            || constructors.iter().any(|state| state.site != ended.site && past.contains(&state.site))
+            || end.last() != Some(&(tail.exit() as usize))
+            || past.iter().chain(&end).any(|site| solve.reads.contains(site))
+        {
+            return None;
+        }
+        Some(Self { row_field, limit: solve.limit, solve })
+    }
+
+    pub fn input_shapes(&self) -> [(usize, [u64; 3]); 3] {
+        [
+            (self.solve.matrix, self.solve.matrix_shape),
+            (self.solve.rhs, self.solve.rhs_shape),
+            (self.solve.solution, self.solve.solution_shape),
+        ]
+    }
+
+    pub fn first(&self, b: &mut FunctionBuilder<'_>, matrix: Value, rhs: Value, miss: Block) -> Value {
+        let flags = MemFlags::new();
+        let rhs = b.ins().load(types::F64, flags, rhs, 0);
+        let zero = b.ins().f64const(0.0);
+        let difference = f64_arithmetic(b, F64Sub, rhs, zero);
+        let diagonal = b.ins().load(types::F64, flags, matrix, 0);
+        let result = f64_arithmetic(b, F64Div, difference, diagonal);
+        finite(b, result, false, miss);
+        result
+    }
+
+    pub fn emit(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        [matrix, rhs, output]: [Value; 3],
+        first: Value,
+        miss: Block,
+    ) {
+        let flags = MemFlags::new();
+        let cells = self.solve.solution_shape[0] as i64;
+        let pitch = self.solve.pitch();
+        b.ins().store(flags, first, output, 0);
+        let body = b.create_block();
+        let row = b.append_block_param(body, types::I64);
+        let coefficients = b.append_block_param(body, types::I64);
+        let finish = b.create_block();
+        let row_one = b.ins().iconst(types::I64, 1);
+        let second = b.ins().iadd_imm(matrix, pitch);
+        b.ins().jump(body, &[row_one.into(), second.into()]);
+        b.switch_to_block(body);
+        let [a, c] = self.solve.pair(b, coefficients, rhs, output, row, miss);
+        let bytes = b.ins().ishl_imm(row, 3);
+        let dest = b.ins().iadd(output, bytes);
+        b.ins().store(flags, a, dest, 0);
+        b.ins().store(flags, c, dest, 8);
+        let next = b.ins().iadd_imm(row, 2);
+        let coefficients = b.ins().iadd_imm(coefficients, 2 * pitch);
+        let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, cells - 1);
+        b.ins().brif(more, body, &[next.into(), coefficients.into()], finish, &[]);
+        b.switch_to_block(finish);
+        if cells % 2 == 0 {
+            // The even extent leaves one final row after row one and all
+            // complete pairs. Its exclusive dot reads only published prefix cells.
+            let row = cells - 1;
+            let count = b.ins().iconst(types::I64, row);
+            let coefficients = b.ins().iadd_imm(matrix, row * pitch);
+            let (l, r) = if self.solve.solution_is_left { (output, coefficients) } else { (coefficients, output) };
+            let sum = paired_terms::emit_contiguous(b, l, r, count, false);
+            finite(b, sum, false, miss);
+            let rhs = b.ins().load(types::F64, flags, rhs, (row * 8) as i32);
+            let difference = f64_arithmetic(b, F64Sub, rhs, sum);
+            let diagonal = b.ins().load(types::F64, flags, coefficients, (row * 8) as i32);
+            let result = f64_arithmetic(b, F64Div, difference, diagonal);
+            finite(b, result, false, miss);
+            b.ins().store(flags, result, output, (row * 8) as i32);
+        }
+    }
+}
+
+fn carrier_field(facts: &Facts<'_>, tail: &NativeTailLoop, value: u32, tag: u32) -> Option<usize> {
+    use mech_engine::native_artifact::NativeStructuralStep as Step;
+    let [definition] = facts.definition_sites(value).ok()? else { return None };
+    let Action::Structural { source, path, .. } =
+        facts.plan().blocks().get(definition.site()? as usize)?.action() else { return None };
+    let [Step::EnumPayload { ordinal }, Step::TupleItem { ordinal: field }] = path.as_ref() else {
+        return None;
+    };
+    (*source == tail.carrier() && *ordinal == tag).then_some(*field as usize)
+}
+
+/// Inspect only the finite region's scalar selectors. Its proved fold
+/// supplies the exact prefix, and its ordinary write proof supplies the
+/// successor row, so neither the map body nor the write suffix is replayed.
+struct Trace<'a, 'p> {
+    facts: &'a Facts<'p>,
+    tail: &'a NativeTailLoop,
+    proof: &'a Proof,
+    solve: &'a Solve,
+    row: u64,
+    tag: u32,
+}
+
+impl Trace<'_, '_> {
+    fn walk(&self) -> Option<Vec<usize>> {
+        use mech_engine::native_artifact::NativeStructuralObservation as Observation;
+        use mech_engine::native_artifact::NativeScalarOp as Op;
+        use std::collections::BTreeMap;
+
+        let plan = self.facts.plan();
+        let number = |word| {
+            if word == self.solve.row {
+                Some(self.row)
+            } else if word == self.solve.limit {
+                Some(self.solve.solution_shape[0])
+            } else {
+                plan.constants().iter().find_map(|constant| match constant.constant().data() {
+                    mech_core::ValueData::U64(value) if constant.value().get() == word => Some(*value),
+                    _ => None,
+                })
+            }
+        };
+        let mut selectors = BTreeMap::new();
+        let mut sites = Vec::new();
+        let mut at = self.tail.header() as usize;
+        let boolean = |selectors: &BTreeMap<_, _>, word| {
+            selectors.get(&word).copied().or_else(|| {
+                plan.constants().iter().find_map(|constant| match constant.constant().data() {
+                    mech_core::ValueData::Bool(value) if constant.value().get() == word => Some(*value),
+                    _ => None,
+                })
+            })
+        };
+        for _ in 0..self.proof.sites.len() + 1 {
+            sites.push(at);
+            if [self.solve.site, self.solve.write, self.tail.latch() as usize, self.tail.exit() as usize]
+                .contains(&at)
+            {
+                return Some(sites);
+            }
+            if !self.proof.sites.contains(&at) {
+                return None;
+            }
+            let block = plan.blocks().get(at)?;
+            match block.action() {
+                Action::Structural { source, path, observation: Observation::EnumOrdinal { ordinal }, output }
+                    if *source == self.tail.carrier() && path.is_empty() =>
+                {
+                    selectors.insert(output.get(), *ordinal == self.tag);
+                }
+                Action::Scalar(Scalar::Primitive { op, operands, output })
+                    if matches!(op, Op::U64Eq | Op::U64Ne | Op::U64Le | Op::U64Lt | Op::U64Ge | Op::U64Gt) =>
+                {
+                    let [left, right] = operands.as_ref() else { return None };
+                    let (left, right) = (number(left.get())?, number(right.get())?);
+                    let test = match op {
+                        Op::U64Eq => left == right,
+                        Op::U64Ne => left != right,
+                        Op::U64Le => left <= right,
+                        Op::U64Lt => left < right,
+                        Op::U64Ge => left >= right,
+                        Op::U64Gt => left > right,
+                        _ => unreachable!("admitted selector"),
+                    };
+                    selectors.insert(output.get(), test);
+                }
+                Action::Scalar(Scalar::None | Scalar::Copy { .. }
+                    | Scalar::Primitive { op: Op::F64Sub | Op::F64Div, .. }) => {}
+                _ if self.proof.action(at).is_some_and(|op| {
+                    matches!(op, Operation::Frame | Operation::Aggregate | Operation::ArrayCopy
+                        | Operation::Read { .. } | Operation::CellRead { .. })
+                }) => {}
+                _ => return None,
+            }
+            at = match block.terminator() {
+                Term::TailHeader { body, .. } if at == self.tail.header() as usize => body,
+                Term::Scalar(Branch::Jump(next)) => next,
+                Term::Scalar(Branch::Branch { condition, yes, no }) => {
+                    if boolean(&selectors, condition.get())? { yes } else { no }
+                }
+                Term::Scalar(Branch::LiteralBranch { left, right, yes, no }) => {
+                    if boolean(&selectors, left.get())? == boolean(&selectors, right.get())? { yes } else { no }
+                }
+                _ => return None,
+            } as usize;
+        }
+        None
     }
 }

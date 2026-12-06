@@ -34,8 +34,11 @@ def compact_runtime_flags(obj):
         "mech_compact_allocate_owned_row_product_output",
         "mech_compact_allocate_exact_borrowed_product_output",
     })
-    single = wide or bool(symbols & {"mech_compact_allocate_owned_inline_f64_output",
-                             "mech_compact_writable_inline_f64"})
+    single = wide or bool(symbols & {
+        "mech_compact_allocate_owned_inline_f64_output",
+        "mech_compact_allocate_checked_inline_f64_output",
+        "mech_compact_writable_inline_f64",
+    })
     inline = inline_group or single or bool(symbols & {"mech_compact_allocate_inline_f64_output_pair",
                              "mech_compact_allocate_owned_inline_f64_output_pair"})
     if not (grouped or inline or "mech_compact_allocate_f64_output_pair" in symbols):
