@@ -379,6 +379,36 @@ impl ShadowPhase {
         staged
     }
 
+    /// The stencil reads both immutable seeds and writes the result at its
+    /// terminal. The caller supplies an already checked, unpublished span.
+    pub(super) fn stage_stencil_into(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        read: impl Fn(&mut FunctionBuilder<'_>, usize) -> Value,
+        arrays: &[(usize, bool)],
+        output: Value,
+        stencil: numeric_compact::StencilSeeds,
+    ) -> Staged {
+        let sources = [stencil.returned, stencil.temporary].map(|array| read(b, arrays[array].0));
+        let zero = b.ins().iconst(types::I64, 0);
+        let mut views = BTreeMap::new();
+        for bank in &self.banks {
+            let base = arrays[bank.array].0;
+            let data = if bank.array == stencil.returned { output } else { sources[1] };
+            let len = b.ins().iconst(types::I64, bank.elements as i64);
+            let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
+            views.extend((base..base + 6).zip([data, len, len, rows, columns, zero]));
+        }
+        Staged {
+            views,
+            owners: Vec::new(),
+            initial_residual: None,
+            residual_coverage: None,
+            inherited_triangle: None,
+            stencil_inputs: Some(sources),
+        }
+    }
+
     fn stack_result(&self, seed: Option<&ProjectionSeed>) -> Option<usize> {
         // The sole exported bank may outlive the synchronous phase.
         self.direct_result.filter(|&result| seed.is_none() && self.banks.iter()

@@ -375,7 +375,9 @@ impl Details {
             summary["input_words"] = serde_json::json!(words.len());
             summary["packed_input_words"] = serde_json::json!(words);
         }
-        let heap_independent = self.complete_columns.is_some()
+        let may_use_caller_output = self.complete_columns.is_some()
+            || self.stencil_seeds.is_some_and(|plan| plan.borrowed_vector);
+        let heap_independent = may_use_caller_output
             && context.func.layout.entry_block().is_some_and(|entry| {
                 let heap = context.func.dfg.block_params(entry)[0];
                 context.func.layout.blocks().all(|block| {

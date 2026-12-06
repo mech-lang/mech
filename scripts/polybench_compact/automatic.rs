@@ -63,9 +63,15 @@ fn seconds(start: Option<Instant>) -> Duration {
 }
 
 #[cfg(compact_f64_group_into)]
-const GROUP_OUTPUT_CELLS: usize = match *OUTPUTS {
-    [Output::Matrix(_, a, b), Output::Matrix(_, c, d), Output::Matrix(_, e, f)] => a*b + c*d + e*f,
-    _ => panic!("direct result group requires three matrix outputs"),
+const GROUP_OUTPUT_CELLS: usize = {
+    let mut outputs = OUTPUTS;
+    let mut cells = 0;
+    while let [Output::Matrix(_, rows, columns), rest @ ..] = outputs {
+        cells += *rows * *columns;
+        outputs = rest;
+    }
+    assert!(outputs.is_empty(), "direct results require matrix outputs");
+    cells
 };
 
 #[cfg(compact_f64_group_into)]

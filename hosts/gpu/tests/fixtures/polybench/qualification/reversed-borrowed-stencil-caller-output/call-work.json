@@ -1,0 +1,174 @@
+{
+  "jacobi-1d": {
+    "previous": {
+      "original": {
+        "object_sha256": "4b1c0fb3826a85aa767e381e1c8e1dc3ed7aa90b96b21d8102de6b797597a672",
+        "ordinary_entry_code": {
+          "instruction_sha256": "4a5933f721afe6a4dc4c4d6981f81cc9a74def2c963890cde1ed94da905acbd8",
+          "bytes": 1528
+        },
+        "ordinary_entry_stack_bytes": 304,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 1,
+        "heap_payload_bytes": 240,
+        "heap_peak_payload_bytes": 240,
+        "checked_output_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+      },
+      "decoded": {
+        "object_sha256": "4b1c0fb3826a85aa767e381e1c8e1dc3ed7aa90b96b21d8102de6b797597a672",
+        "ordinary_entry_code": {
+          "instruction_sha256": "4a5933f721afe6a4dc4c4d6981f81cc9a74def2c963890cde1ed94da905acbd8",
+          "bytes": 1528
+        },
+        "ordinary_entry_stack_bytes": 304,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 1,
+        "heap_payload_bytes": 240,
+        "heap_peak_payload_bytes": 240,
+        "checked_output_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831"
+      }
+    },
+    "current": {
+      "original": {
+        "object_sha256": "b36a47978b59948a583b3415143e6016d3f12f9ff2879e9661cc94625171d483",
+        "ordinary_entry_code": {
+          "instruction_sha256": "4a5933f721afe6a4dc4c4d6981f81cc9a74def2c963890cde1ed94da905acbd8",
+          "bytes": 1528
+        },
+        "ordinary_entry_stack_bytes": 304,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 0,
+        "heap_payload_bytes": 0,
+        "heap_peak_payload_bytes": 0,
+        "checked_output_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+        "direct_entry": {
+          "code_bytes": 1412,
+          "forwarded_phase_input_words": 7,
+          "header": 5,
+          "inlined_private_phase": true,
+          "stack_bytes": 240,
+          "symbol": "mech_compact_f64_group_into_v1",
+          "terminal": 111,
+          "threaded_inlined_phase_edges": 1
+        }
+      },
+      "decoded": {
+        "object_sha256": "b36a47978b59948a583b3415143e6016d3f12f9ff2879e9661cc94625171d483",
+        "ordinary_entry_code": {
+          "instruction_sha256": "4a5933f721afe6a4dc4c4d6981f81cc9a74def2c963890cde1ed94da905acbd8",
+          "bytes": 1528
+        },
+        "ordinary_entry_stack_bytes": 304,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 0,
+        "heap_payload_bytes": 0,
+        "heap_peak_payload_bytes": 0,
+        "checked_output_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+        "direct_entry": {
+          "code_bytes": 1412,
+          "forwarded_phase_input_words": 7,
+          "header": 5,
+          "inlined_private_phase": true,
+          "stack_bytes": 240,
+          "symbol": "mech_compact_f64_group_into_v1",
+          "terminal": 111,
+          "threaded_inlined_phase_edges": 1
+        }
+      }
+    }
+  },
+  "gramschmidt": {
+    "previous": {
+      "original": {
+        "object_sha256": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "ordinary_entry_code": {
+          "instruction_sha256": "8270cabdaa6351cd297a78a093c1f2515f997def536f37f8061bee6f253d3ab3",
+          "bytes": 1432
+        },
+        "ordinary_entry_stack_bytes": 288,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 0,
+        "heap_payload_bytes": 0,
+        "heap_peak_payload_bytes": 0,
+        "checked_output_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "direct_entry": {
+          "code_bytes": 900,
+          "header": 5,
+          "stack_bytes": 240,
+          "symbol": "mech_compact_f64_group_into_v1",
+          "terminal": 233
+        }
+      },
+      "decoded": {
+        "object_sha256": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "ordinary_entry_code": {
+          "instruction_sha256": "8270cabdaa6351cd297a78a093c1f2515f997def536f37f8061bee6f253d3ab3",
+          "bytes": 1432
+        },
+        "ordinary_entry_stack_bytes": 288,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 0,
+        "heap_payload_bytes": 0,
+        "heap_peak_payload_bytes": 0,
+        "checked_output_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "direct_entry": {
+          "code_bytes": 900,
+          "header": 5,
+          "stack_bytes": 240,
+          "symbol": "mech_compact_f64_group_into_v1",
+          "terminal": 233
+        }
+      }
+    },
+    "current": {
+      "original": {
+        "object_sha256": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "ordinary_entry_code": {
+          "instruction_sha256": "8270cabdaa6351cd297a78a093c1f2515f997def536f37f8061bee6f253d3ab3",
+          "bytes": 1432
+        },
+        "ordinary_entry_stack_bytes": 288,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 0,
+        "heap_payload_bytes": 0,
+        "heap_peak_payload_bytes": 0,
+        "checked_output_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "direct_entry": {
+          "code_bytes": 900,
+          "header": 5,
+          "stack_bytes": 240,
+          "symbol": "mech_compact_f64_group_into_v1",
+          "terminal": 233
+        }
+      },
+      "decoded": {
+        "object_sha256": "1e888a46575fc3d2b988d9f021af7a66f395b6a56d25b46678eb73b7b6ec6cbd",
+        "ordinary_entry_code": {
+          "instruction_sha256": "8270cabdaa6351cd297a78a093c1f2515f997def536f37f8061bee6f253d3ab3",
+          "bytes": 1432
+        },
+        "ordinary_entry_stack_bytes": 288,
+        "global_allocator_calls": 0,
+        "global_allocator_bytes": 0,
+        "heap_payload_requests": 0,
+        "heap_payload_bytes": 0,
+        "heap_peak_payload_bytes": 0,
+        "checked_output_sha256": "da3703a0a02a1dab716641386ff92abaee453d512907aaee7cde93e254b3652b",
+        "direct_entry": {
+          "code_bytes": 900,
+          "header": 5,
+          "stack_bytes": 240,
+          "symbol": "mech_compact_f64_group_into_v1",
+          "terminal": 233
+        }
+      }
+    }
+  }
+}

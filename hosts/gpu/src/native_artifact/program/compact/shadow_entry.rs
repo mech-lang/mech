@@ -1,10 +1,11 @@
 //! Bind a proven borrowed prefix and leave the checked source frame on replay.
-use super::shadow_phase::require;
+use super::shadow_phase::{ProjectionSeed, require};
 use super::shadow_return::{ShadowReturn, Source, copy_recipe, copy_words};
 use super::{
     Arrays, InstBuilder, MemFlags, Module, NativeCompileError, Phase, backend,
     compiled_stack_bytes, offset, phase_storage, types,
 };
+use crate::native_artifact::program::codegen::numeric_compact::StencilSeeds;
 use crate::native_artifact::program::compact::{
     constants::Initial,
     flow::Flow,
@@ -25,9 +26,15 @@ pub(in crate::native_artifact::program::compact) struct ShadowEntry<'a> {
     phase: &'a Phase,
     bindings: BTreeMap<usize, Source>,
     input_owners: Vec<usize>,
-    inline_fields: Option<u64>,
+    borrowed_f64_fields: Option<u64>,
     input_words: usize,
     terminal: ShadowReturn,
+}
+
+#[derive(Clone, Copy)]
+enum DirectResult<'a> {
+    Projection(&'a ProjectionSeed),
+    VectorStencil(StencilSeeds),
 }
 
 impl<'a> ShadowEntry<'a> {
@@ -141,11 +148,8 @@ impl<'a> ShadowEntry<'a> {
                     .map(move |&lane| input_offsets[&(layout.slot(value) + lane)])
             })
             .collect();
-        // Every live loan must have a data and length pair in the raw
-        // input packet. Other layouts retain the general staged allocator.
-        let inline_fields = if cfg!(all(target_arch = "aarch64", target_os = "macos"))
-            && phase.compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none()
-        {
+        // Record every borrowed F64 descriptor in the raw input packet.
+        let borrowed_f64_fields = if phase.compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_none() {
             flow.inputs.iter().try_fold(0u64, |fields, &value| {
                 match &layout.ty(value).kind {
                     LayoutKind::Scalar { .. } => Some(fields),
@@ -166,7 +170,7 @@ impl<'a> ShadowEntry<'a> {
             phase,
             bindings,
             input_owners,
-            inline_fields,
+            borrowed_f64_fields,
             input_words: input_offsets.values().copied().max()?.checked_add(1)?,
             terminal,
         })
@@ -184,33 +188,63 @@ impl<'a> ShadowEntry<'a> {
         replay: FuncId,
     ) -> Result<serde_json::Value, NativeCompileError> {
         let mut report = self.define_entry(module, symbol, signature, replay, None)?;
-        if let Some(total) = self.direct_result_cells() {
+        if let Some(result) = self.direct_result() {
             let mut direct = signature.clone();
             direct.params.clear();
             direct.params.extend([AbiParam::new(types::I64); 3]);
             report["direct_results"] = self.define_entry(
-                module, "mech_compact_f64_group_into_v1", &direct, replay, Some(total),
+                module, "mech_compact_f64_group_into_v1", &direct, replay, Some(result),
             )?;
         }
         Ok(report)
     }
 
-    fn direct_result_cells(&self) -> Option<u64> {
+    fn direct_result(&self) -> Option<(u64, DirectResult<'_>)> {
+        if !self.phase.heap_independent {
+            return None;
+        }
+        let shadow = self.phase.private.as_ref()?.shadow.as_ref()?;
+        if let Some(stencil) = self.phase.stencil_seeds.filter(|plan| plan.borrowed_vector) {
+            if shadow.direct_result != Some(stencil.returned)
+                || shadow.banks.len() != 2
+                || shadow.banks.iter().any(|bank| {
+                    bank.local_offset.is_some() || ![stencil.returned, stencil.temporary].contains(&bank.array)
+                })
+            {
+                return None;
+            }
+            // The destination disjointness check must cover every raw loan.
+            let fields = shadow.banks.iter().try_fold(0u64, |fields, bank| {
+                let base = self.phase.arrays[bank.array].0;
+                let Source::Packet(at) = *self.bindings.get(&base)? else { return None };
+                let complete = (0..ARRAY_WORDS - 1).all(|i| {
+                    self.bindings.get(&(base + i)) == Some(&Source::Packet(at + i))
+                });
+                let bit = 1u64.checked_shl(u32::try_from(at).ok()?)?;
+                complete.then_some(fields | bit)
+            })?;
+            if Some(fields) != self.borrowed_f64_fields {
+                return None;
+            }
+            let result = shadow.banks.iter().find(|bank| bank.array == stencil.returned)?;
+            return (result.elements <= isize::MAX as u64 / 8)
+                .then_some((result.elements, DirectResult::VectorStencil(stencil)));
+        }
         let seed = self.phase.projection_seed.as_ref()?;
         seed.complete?;
         let upper = seed.upper?;
-        if !seed.validates_residual || !self.phase.heap_independent {
+        if !seed.validates_residual {
             return None;
         }
-        let banks = &self.phase.private.as_ref()?.shadow.as_ref()?.banks;
         let written = BTreeSet::from([seed.residual, seed.orthogonal, upper]);
-        let mut results = banks.iter().filter(|bank| bank.local_offset.is_none());
+        let mut results = shadow.banks.iter().filter(|bank| bank.local_offset.is_none());
         if results.clone().map(|bank| bank.array).collect::<BTreeSet<_>>() != written {
             return None;
         }
         results
             .try_fold(0u64, |count, bank| count.checked_add(bank.elements))
             .filter(|&count| count <= isize::MAX as u64 / 8)
+            .map(|cells| (cells, DirectResult::Projection(seed)))
     }
 
     fn define_entry<M: Module>(
@@ -219,9 +253,9 @@ impl<'a> ShadowEntry<'a> {
         symbol: &str,
         signature: &Signature,
         replay: FuncId,
-        direct_cells: Option<u64>,
+        direct_result: Option<(u64, DirectResult<'_>)>,
     ) -> Result<serde_json::Value, NativeCompileError> {
-        let direct = direct_cells.is_some();
+        let direct = direct_result.is_some();
         let phase = self.phase;
         let private = phase.private.as_ref().expect("proved private phase");
         let shadow = private.shadow.as_ref().expect("proved staged banks");
@@ -275,28 +309,31 @@ impl<'a> ShadowEntry<'a> {
             let read = |_: &mut FunctionBuilder<'_>, slot| bound[&slot];
             shadow.guard_geometry(&mut b, read, &phase.arrays, fallback);
             let storage = Arrays::new(&phase.compiler_inputs, module, &mut b, heap, false)?;
-            let inline_fields = self.inline_fields.filter(|_| module.isa().name() == "aarch64");
+            let inline_fields = self.borrowed_f64_fields.filter(|_| {
+                cfg!(all(target_arch = "aarch64", target_os = "macos")) && module.isa().name() == "aarch64"
+            });
             let checked_inline = inline_fields.is_some()
                 && shadow.checked_inline_result(phase.projection_seed.as_ref()).is_some();
             // The checked inline allocator refuses a bounded heap before any
             // reservation or numerical work. Its refusal replays the source.
-            if shadow.direct_result.is_some() && !checked_inline {
+            if !direct && shadow.direct_result.is_some() && !checked_inline {
                 shadow.guard_automatic(module, &mut b, &storage, fallback)?;
             }
             let replayed = b.declare_var(types::I64);
             b.def_var(replayed, zero);
-            // The checked three-result allocator already rejects a bounded
-            // workspace. The prefix leaves every temporary collection empty.
             let stage = if let Some((data, cells)) = destination {
-                let seed = phase.projection_seed.as_ref().expect("admitted projection seed");
-                let (counter, limit, columns) = seed.complete.expect("complete projection binding");
-                let first = read(&mut b, counter);
-                let count = read(&mut b, limit);
-                let first = b.ins().icmp_imm(IntCC::Equal, first, 1);
-                let full = b.ins().icmp_imm(IntCC::Equal, count, columns as i64);
-                let complete = b.ins().band(first, full);
+                let (total, result) = direct_result.expect("proved direct result");
+                let complete = if let DirectResult::Projection(seed) = result {
+                    let (counter, limit, columns) = seed.complete.expect("complete projection binding");
+                    let first = read(&mut b, counter);
+                    let count = read(&mut b, limit);
+                    let first = b.ins().icmp_imm(IntCC::Equal, first, 1);
+                    let full = b.ins().icmp_imm(IntCC::Equal, count, columns as i64);
+                    b.ins().band(first, full)
+                } else {
+                    b.ins().iconst(types::I8, 1)
+                };
                 let banks = shadow.banks.iter().filter(|bank| bank.local_offset.is_none());
-                let total = direct_cells.expect("fixed direct result extent");
                 let capacity = b.ins().icmp_imm(IntCC::Equal, cells, total as i64);
                 let present = b.ins().icmp_imm(IntCC::NotEqual, data, 0);
                 let low = b.ins().band_imm(data, 7);
@@ -318,7 +355,14 @@ impl<'a> ShadowEntry<'a> {
                 let separate = packet_disjoint(&mut b, data, end, input, self.input_words);
                 good = b.ins().band(good, separate);
                 require(&mut b, good, fallback);
-                shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
+                match result {
+                    DirectResult::Projection(seed) => {
+                        shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
+                    }
+                    DirectResult::VectorStencil(stencil) => {
+                        shadow.stage_stencil_into(&mut b, read, &phase.arrays, data, stencil)
+                    }
+                }
             } else {
                 let inline = inline_fields
                     .map(|fields| [input, b.ins().iconst(types::I64, fields as i64)]);
@@ -368,10 +412,10 @@ impl<'a> ShadowEntry<'a> {
             stage.abandon(&mut b, &storage, replayed, fallback, error);
             b.switch_to_block(success);
             stage.finish_seed(&mut b, &storage);
-            shadow.release_unreturned(&mut b, &storage, &phase.arrays, &stage, error);
             if direct {
                 b.ins().return_(&[zero, zero]);
             } else {
+                shadow.release_unreturned(&mut b, &storage, &phase.arrays, &stage, error);
                 self.terminal.emit(&mut b, &stage, output)?;
             }
 
@@ -393,7 +437,7 @@ impl<'a> ShadowEntry<'a> {
             b.seal_all_blocks();
             b.finalize();
         }
-        let inlined = if let Some(body) = phase.inline_body.as_deref().filter(|_| !direct) {
+        let inlined = if let Some(body) = phase.inline_body.as_deref() {
             let bodies = BTreeMap::from([(phase.function, body)]);
             context.inline(super::super::inlining::OnceCalled(&bodies)).map_err(backend)?
         } else {
