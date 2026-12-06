@@ -1,0 +1,62 @@
+{
+  "focused": {
+    "optimization-whole": {
+      "previous_ratio": 1.4169999999999998,
+      "new_ratio": 1.6037499999999998,
+      "speedup_percent": -11.644583008573662,
+      "speedup_interval95": [
+        0.8365283018867925,
+        0.9868940470551081
+      ]
+    },
+    "optimization-entry": {
+      "previous_ratio": 1.0762564418548008,
+      "new_ratio": 1.123805579472855,
+      "speedup_percent": -4.231082180634671,
+      "speedup_interval95": [
+        0.8908834207341669,
+        1.0517277053589904
+      ]
+    }
+  },
+  "confirmation": {
+    "optimization-whole": {
+      "previous_ratio": 1.4345295829291949,
+      "new_ratio": 1.3840931134820564,
+      "speedup_percent": 3.6440084092501657,
+      "speedup_interval95": [
+        0.9707024355806566,
+        1.1028763013940357
+      ]
+    },
+    "optimization-entry": {
+      "previous_ratio": 1.0375202992603838,
+      "new_ratio": 1.0565365997486822,
+      "speedup_percent": -1.7998714377544411,
+      "speedup_interval95": [
+        0.8851298190401259,
+        1.053353331904864
+      ]
+    }
+  },
+  "confirmation-2": {
+    "optimization-whole": {
+      "previous_ratio": 1.411764705882353,
+      "new_ratio": 1.3727058823529412,
+      "speedup_percent": 2.845389098388762,
+      "speedup_interval95": [
+        0.9206803369893499,
+        1.0987153482082488
+      ]
+    },
+    "optimization-entry": {
+      "previous_ratio": 1.0380749807478646,
+      "new_ratio": 1.0663819992019403,
+      "speedup_percent": -2.654491399447856,
+      "speedup_interval95": [
+        0.8717948717948718,
+        1.065261269342902
+      ]
+    }
+  }
+}

@@ -19,10 +19,10 @@ impl Update {
         current: Value,
         left: Value,
         right: Value,
-        zero: Value,
+        zero: Option<Value>,
     ) -> Value {
         let term = b.ins().fmul(left, right);
-        let product = b.ins().fadd(zero, term);
+        let product = zero.map_or(term, |seed| b.ins().fadd(seed, term));
         let (left, right) = if self.product_first {
             (product, current)
         } else {
@@ -86,8 +86,8 @@ pub(in crate::native_artifact::program) fn emit_fixed_rows(
             let (first, second) =
                 b.ins()
                     .load_f64x2_pair(types::F64X2, flags, update.right, offset);
-            values[0] = update.apply(b, values[0], left, first, zero_pair);
-            values[1] = update.apply(b, values[1], left, second, zero_pair);
+            values[0] = update.apply(b, values[0], left, first, Some(zero_pair));
+            values[1] = update.apply(b, values[1], left, second, Some(zero_pair));
         }
         b.ins()
             .store_f64x2_pair(flags, values[0], values[1], destination, offset);
@@ -100,7 +100,7 @@ pub(in crate::native_artifact::program) fn emit_fixed_rows(
             for (update, &(scalar, pair)) in updates.iter().zip(&factors) {
                 let left = if width == 2 { pair } else { scalar };
                 let right = b.ins().load(kind, flags, update.right, offset);
-                value = update.apply(b, value, left, right, initial);
+                value = update.apply(b, value, left, right, Some(initial));
             }
             b.ins().store(flags, value, destination, offset);
             column += width;
@@ -173,7 +173,7 @@ pub(in crate::native_artifact::program) fn emit(
                 let left = if vector { pair } else { scalar };
                 let at = address(b, update.right, column);
                 let right = b.ins().load(kind, MemFlags::new(), at, 0);
-                update.apply(b, current, left, right, initial)
+                update.apply(b, current, left, right, Some(initial))
             })
     });
     b.switch_to_block(next);

@@ -232,13 +232,30 @@ impl<'a> ConnectedUpdate<'a> {
                 .stack_addr(types::I64, scratch, self.column_offset as i32);
             let vector = read(self.leading.source.external[self.leading.roots[1]]);
             let updates = self.updates.lowered_updates(read);
-            numeric_product::updated_column::emit(
-                &mut b,
-                [read(self.updates.base()), updated, vector, next_column],
-                self.shape.map(|extent| extent as usize),
-                &updates,
-                &first,
-            );
+            let operands = [read(self.updates.base()), updated, vector, next_column];
+            let shape @ [rows, columns] = self.shape.map(|extent| extent as usize);
+            if cfg!(target_arch = "aarch64") && rows * columns > 4 * (rows + columns) {
+                let seeded = b.create_block();
+                let ready = b.create_block();
+                b.set_cold_block(seeded);
+                numeric_product::updated_column::guard_nonnegative_factors(
+                    &mut b, shape, &updates, seeded,
+                );
+                numeric_product::updated_column::emit(
+                    &mut b, operands, shape, &updates, true, &first,
+                );
+                b.ins().jump(ready, &[]);
+                b.switch_to_block(seeded);
+                numeric_product::updated_column::emit(
+                    &mut b, operands, shape, &updates, false, &first,
+                );
+                b.ins().jump(ready, &[]);
+                b.switch_to_block(ready);
+            } else {
+                numeric_product::updated_column::emit(
+                    &mut b, operands, shape, &updates, false, &first,
+                );
+            }
             let axes = self
                 .shape
                 .map(|extent| b.ins().iconst(types::I64, extent as i64));

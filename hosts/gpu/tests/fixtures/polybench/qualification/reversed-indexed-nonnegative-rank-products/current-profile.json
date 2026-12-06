@@ -1,0 +1,29 @@
+{
+  "qualified_object_sha256": "dd8c02f11465b5f072f50bcbde2de65b50898ebe05ff6acef489c0e9dd5cd799",
+  "worker_sha256": "b2d7ac4044c380eb1a8f9dabbf651e1110d110d090707a84774efaeea910517e",
+  "phase": "compiled invocation",
+  "periods": {
+    "101": {
+      "stage_samples": 398,
+      "samples": {
+        "mech_compact_closed_v2_updated_products_2": 379,
+        "_RNvMs0_NtCstlmcjI6hCd_4main15compact_runtimeNtB5_4Heap8allocate": 6,
+        "_xzm_xzone_malloc_tiny": 4,
+        "generated entry": 4,
+        "_malloc_zone_malloc": 2,
+        "mech_compact_requires_source_allocations": 2,
+        "mech_compact_allocate": 1
+      },
+      "phase_offsets": {}
+    },
+    "173": {
+      "stage_samples": 110,
+      "samples": {
+        "mech_compact_closed_v2_updated_products_2": 107,
+        "generated entry": 2,
+        "xzm_malloc": 1
+      },
+      "phase_offsets": {}
+    }
+  }
+}
