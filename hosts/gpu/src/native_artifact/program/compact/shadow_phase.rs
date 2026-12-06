@@ -391,6 +391,22 @@ impl ShadowPhase {
         staged
     }
 
+    fn stack_result(&self, seed: Option<&ProjectionSeed>) -> Option<usize> {
+        // The sole exported bank may outlive the synchronous phase.
+        self.direct_result.filter(|&result| seed.is_none() && self.banks.iter()
+            .filter(|bank| bank.local_offset.is_none() && bank.array != result)
+            .map(|bank| bank.elements * 8)
+            .sum::<u64>() <= MAX_CALLER_STACK_BYTES)
+    }
+
+    pub(super) fn checked_inline_result(&self, seed: Option<&ProjectionSeed>) -> Option<usize> {
+        let result = self.stack_result(seed)?;
+        let bank = self.banks.iter().find(|bank| bank.array == result)?;
+        (bank.elements != 0
+            && bank.elements <= crate::native_artifact::compact_runtime::INLINE_F64_CELLS as u64)
+            .then_some(result)
+    }
+
     pub(super) fn stage<M: Module>(
         &self,
         module: &mut M,
@@ -423,13 +439,9 @@ impl ShadowPhase {
             stencil_inputs: None,
         };
         let banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
-        // The exact direct handoff exports only this result bank. Other
-        // staged banks can use fixed caller slots for the synchronous call.
-        let stack_except = self.direct_result.filter(|&result| {
-            seed.is_none() && banks.clone()
-                .filter(|bank| bank.array != result)
-                .map(|bank| bank.elements * 8)
-                .sum::<u64>() <= MAX_CALLER_STACK_BYTES
+        let stack_except = self.stack_result(seed);
+        let checked_inline = inline.and_then(|packet| {
+            Some((self.checked_inline_result(seed)?, packet))
         });
         let vector_seeds = stencil.filter(|plan| plan.borrowed_vector);
         let stencil = stencil.filter(|plan| !plan.borrowed_vector);
@@ -556,10 +568,9 @@ impl ShadowPhase {
             b.append_block_param(denied, types::I64);
             b.set_cold_block(denied);
             storage.source(bank.origin);
-            let checked = inline.filter(|_| stack_except == Some(bank.array)
-                && bank.elements != 0
-                && bank.elements <= crate::native_artifact::compact_runtime::INLINE_F64_CELLS as u64);
-            let (data, owner) = if let Some(packet) = checked {
+            let (data, owner) = if let Some((_, packet)) =
+                checked_inline.filter(|(result, _)| *result == bank.array)
+            {
                 let [rows, columns] = bank.shape.map(|n| b.ins().iconst(types::I64, n as i64));
                 let [data, _, _, _, _, owner] = super::super::arrays::allocate_checked_f64_output(
                     module, b, "mech_compact_allocate_checked_inline_f64_output",

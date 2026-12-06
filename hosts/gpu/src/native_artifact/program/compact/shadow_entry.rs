@@ -274,7 +274,12 @@ impl<'a> ShadowEntry<'a> {
             let read = |_: &mut FunctionBuilder<'_>, slot| bound[&slot];
             shadow.guard_geometry(&mut b, read, &phase.arrays, fallback);
             let storage = Arrays::new(&phase.compiler_inputs, module, &mut b, heap, false)?;
-            if shadow.direct_result.is_some() {
+            let inline_fields = self.inline_fields.filter(|_| module.isa().name() == "aarch64");
+            let checked_inline = inline_fields.is_some()
+                && shadow.checked_inline_result(phase.projection_seed.as_ref()).is_some();
+            // The checked inline allocator refuses a bounded heap before any
+            // reservation or numerical work. Its refusal replays the source.
+            if shadow.direct_result.is_some() && !checked_inline {
                 shadow.guard_automatic(module, &mut b, &storage, fallback)?;
             }
             let replayed = b.declare_var(types::I64);
@@ -314,7 +319,7 @@ impl<'a> ShadowEntry<'a> {
                 require(&mut b, good, fallback);
                 shadow.stage_into(&mut b, read, &storage, &phase.arrays, data, self.terminal.banks(), seed)
             } else {
-                let inline = self.inline_fields.filter(|_| module.isa().name() == "aarch64")
+                let inline = inline_fields
                     .map(|fields| [input, b.ins().iconst(types::I64, fields as i64)]);
                 shadow.stage(
                     module,
