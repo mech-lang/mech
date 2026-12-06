@@ -64,6 +64,7 @@ impl DirectRuntimeCalls {
         match name {
             Some(
                 "mech_compact_allocate"
+                | "mech_compact_allocate_reusable"
                 | "mech_compact_allocate_backing"
                 | "mech_compact_allocate_f64_output_pair"
                 | "mech_compact_allocate_inline_f64_output_pair"

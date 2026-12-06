@@ -71,6 +71,8 @@ mod gap_kernel;
 mod owner_registry;
 mod owner_storage;
 mod small_scratch;
+#[cfg(feature = "canonical-native-program")]
+pub(crate) use small_scratch::reusable_payload_size;
 mod workspace;
 mod workspace_plan;
 use owner_registry::{OwnerRegistry, SecondaryOwners};
@@ -246,6 +248,16 @@ impl<'storage> Heap<'storage> {
         alignment: usize,
         zeroed: bool,
     ) -> Result<View, u64> {
+        self.allocate_numeric_scratch::<false>(capacity, stride, alignment, zeroed)
+    }
+
+    fn allocate_numeric_scratch<const PREFER_REUSE: bool>(
+        &mut self,
+        capacity: usize,
+        stride: usize,
+        alignment: usize,
+        zeroed: bool,
+    ) -> Result<View, u64> {
         if stride == 0 || alignment == 0 || !alignment.is_power_of_two() {
             return Err(INVALID);
         }
@@ -269,7 +281,7 @@ impl<'storage> Heap<'storage> {
             && self.owner_storage().is_some()
             && (owner_storage::RECORDS == 1 || self.counters.live_payload_bytes <= 2 * 1024 * 1024)
         {
-            self.registry().scratch.acquire(layout)
+            self.registry().scratch.acquire(layout, PREFER_REUSE)
         } else {
             None
         };
@@ -550,10 +562,40 @@ pub unsafe extern "C" fn mech_compact_allocate(
     zeroed: u64,
     output: *mut u64,
 ) -> u64 {
+    // SAFETY: the caller supplied this invocation's heap and output lane.
+    unsafe { allocate_view::<false>(context, capacity, stride, alignment, zeroed, output) }
+}
+
+/// Prefer reusable backing for a numeric allocation reached inside a loop.
+/// The bounded workspace and logical allocation checks use the usual policy.
+///
+/// # Safety
+/// Current owning Heap and a disjoint six-word output lane outlive the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_reusable(
+    context: *mut Heap,
+    capacity: u64,
+    stride: u64,
+    alignment: u64,
+    zeroed: u64,
+    output: *mut u64,
+) -> u64 {
+    // SAFETY: the caller supplied this invocation's heap and output lane.
+    unsafe { allocate_view::<true>(context, capacity, stride, alignment, zeroed, output) }
+}
+
+unsafe fn allocate_view<const PREFER_REUSE: bool>(
+    context: *mut Heap,
+    capacity: u64,
+    stride: u64,
+    alignment: u64,
+    zeroed: u64,
+    output: *mut u64,
+) -> u64 {
     if context.is_null() || output.is_null() {
         return INVALID;
     }
-    let result = unsafe { &mut *context }.allocate(
+    let result = unsafe { &mut *context }.allocate_numeric_scratch::<PREFER_REUSE>(
         capacity as usize,
         stride as usize,
         alignment as usize,

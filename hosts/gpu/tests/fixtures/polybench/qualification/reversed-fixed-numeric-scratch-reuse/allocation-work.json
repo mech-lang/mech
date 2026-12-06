@@ -1,0 +1,85 @@
+{
+  "baseline": {
+    "object_sha256": "1427f561d5d8bdea7529b130760ec378b853611b811897f74a9f38ca163c4316",
+    "calls": {
+      "warm": {
+        "logical": [
+          141,
+          329600,
+          0,
+          6400,
+          16160
+        ],
+        "size_counts": {
+          "160": 20,
+          "280": 1,
+          "3200": 101,
+          "48": 81,
+          "21504": 1
+        },
+        "system_allocations": 204,
+        "total_requested_bytes": 352072
+      },
+      "actual": {
+        "logical": [
+          141,
+          329600,
+          0,
+          6400,
+          16160
+        ],
+        "size_counts": {
+          "160": 20,
+          "280": 1,
+          "3200": 101,
+          "48": 81,
+          "21504": 1
+        },
+        "system_allocations": 204,
+        "total_requested_bytes": 352072
+      }
+    }
+  },
+  "candidate": {
+    "object_sha256": "7987af4a0db826c8aa172f44bba0be6884eb98fa987ac0ef3cecfc8c3a9a83a5",
+    "calls": {
+      "warm": {
+        "logical": [
+          141,
+          329600,
+          0,
+          6400,
+          16160
+        ],
+        "size_counts": {
+          "160": 20,
+          "280": 1,
+          "16384": 1,
+          "3200": 20,
+          "21504": 1
+        },
+        "system_allocations": 43,
+        "total_requested_bytes": 105368
+      },
+      "actual": {
+        "logical": [
+          141,
+          329600,
+          0,
+          6400,
+          16160
+        ],
+        "size_counts": {
+          "160": 20,
+          "280": 1,
+          "16384": 1,
+          "3200": 20,
+          "21504": 1
+        },
+        "system_allocations": 43,
+        "total_requested_bytes": 105368
+      }
+    }
+  },
+  "selected_allocation_sites_per_form": 12
+}

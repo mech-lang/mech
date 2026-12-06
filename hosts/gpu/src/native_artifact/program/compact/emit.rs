@@ -3120,6 +3120,13 @@ fn define_entry<M: Module>(
             let folded = cfg_cleanup::defaulted_loads::fold(module, &mut context)?;
             eprintln!("compact root defaulted loads folded: {folded}");
         }
+        if outline_allowed && memory && !is_helper {
+            let reused = super::allocation_stubs::reuse_in_loops(module, &mut context)?;
+            if reused != 0 {
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("compact loop allocations with reusable backing: {reused}");
+            }
+        }
         if let Some(folder) = compiler_inputs.var_os("MECH_COMPACT_ROUTE_DUMP") {
             std::fs::write(
                 std::path::PathBuf::from(folder).join("after-cleanup.clif"),

@@ -1,0 +1,3145 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "fixed-numeric-scratch-reuse/integration",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "54482df76ed66f895fc1f6204efc312f9a06883d71914c01ef7a15bf8d16bb75"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/arm.json",
+      "sha256": "1714e2b7141821c3f72a2af8548f1296b0bd6aa577f5c317c3684cc72d03482f"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/arm.json",
+      "sha256": "18db00438a1235f2913b46a0a6d6100386ff36143d8dfe035d1d208f437f355d"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/connected-caller-interval-check/compiler",
+      "sha256": "5caa42a58296e25b849db440fc80e5cd4be087173542d1d0438cdb384ca8519b"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/compiler",
+      "sha256": "060a6590ecd492b00fa9f8daac034cc0e6ac383b5631e6865ec5ddee120dd7c8"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "adi"
+  ],
+  "actors": {
+    "whole": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "16cfb0401c0abb3d74ed509e7a773349deb5a77e9345567262ec352d173fe1d8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "f5ef4dd7f47b53d4a256ff2916cfe62acb7785f4e1ee0c582d44d80fa8bba92f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+            "whole"
+          ],
+          "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "ca88a75035f5d9bf8d2a04f970cdd6675df847680e08ba442f3586370e1b99d1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "ca88a75035f5d9bf8d2a04f970cdd6675df847680e08ba442f3586370e1b99d1",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "3ecca44018cdda639cafdda16d81b4f3025fedbd1828494bfff7b5ba7366b01f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "3ecca44018cdda639cafdda16d81b4f3025fedbd1828494bfff7b5ba7366b01f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/strict-complete",
+            "whole"
+          ],
+          "sha256": "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "9e3ce8fb804f70be1342d25be15ad48dcda276f7f4c4a02cc5ffa6d97012b178",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "9e3ce8fb804f70be1342d25be15ad48dcda276f7f4c4a02cc5ffa6d97012b178",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/strict-complete",
+            "whole"
+          ],
+          "sha256": "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "0564b0c15890e8c43b313f9036af476ea5d551ea9e48b1872624684a88682791",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "0564b0c15890e8c43b313f9036af476ea5d551ea9e48b1872624684a88682791",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/strict-complete",
+            "whole"
+          ],
+          "sha256": "7978df364699e48680a419b87f7deb7ab64029f8ccb0816b8e1101b351ba1043",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "90073b2df98704811700afed70c6802af52f9146d0400b1909f3e9cecb915730",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "90073b2df98704811700afed70c6802af52f9146d0400b1909f3e9cecb915730",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/strict-complete",
+            "whole"
+          ],
+          "sha256": "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "a70451ad23c7a506e970411bbdff0a605f973cd918d5d00cb8274cb13e742337",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "a70451ad23c7a506e970411bbdff0a605f973cd918d5d00cb8274cb13e742337",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/strict-complete",
+            "whole"
+          ],
+          "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "82c23e4a190cf7003188929701daee9ac17693bfff6e5392ca3cc99626e395ae",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "82c23e4a190cf7003188929701daee9ac17693bfff6e5392ca3cc99626e395ae",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "9c8ee8ec0e05a806a47a248dfa0c90507df4b96f078b4c3ff268dc1920a99f45",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "9c8ee8ec0e05a806a47a248dfa0c90507df4b96f078b4c3ff268dc1920a99f45",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/strict-complete",
+            "whole"
+          ],
+          "sha256": "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "4d15e865f6b23e44e52aa93a515a2c6cb446f9751be8c1e9e8d790d47bd776ce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "4d15e865f6b23e44e52aa93a515a2c6cb446f9751be8c1e9e8d790d47bd776ce",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/strict-complete",
+            "whole"
+          ],
+          "sha256": "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "f0b111d29ce65fc29fa9ab8cf39d8cc01f6656b3a0bc6d014c6b2610f387c8f5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "f0b111d29ce65fc29fa9ab8cf39d8cc01f6656b3a0bc6d014c6b2610f387c8f5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/strict-complete",
+            "whole"
+          ],
+          "sha256": "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "9c0f1b46cd49bf16e3704c2084d4bb3e2ccc0a4eddb1f9d87412968836451ccf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "9c0f1b46cd49bf16e3704c2084d4bb3e2ccc0a4eddb1f9d87412968836451ccf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/strict-complete",
+            "whole"
+          ],
+          "sha256": "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "fa51bb38b47c055902974c69ad727763de8178d06f6084e0dabc9f8ca0db1197",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "fa51bb38b47c055902974c69ad727763de8178d06f6084e0dabc9f8ca0db1197",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/strict-complete",
+            "whole"
+          ],
+          "sha256": "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trisolv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "276486dc67aab790d86bc4943c2d8016d38db72e1e308059391625783b1c8a1a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "276486dc67aab790d86bc4943c2d8016d38db72e1e308059391625783b1c8a1a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/strict-complete",
+            "whole"
+          ],
+          "sha256": "2a601beaf54686b5242effc052b03ef9703d681e48c0059af9e7c3e114dc9c11",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trmm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/whole/arm/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "78c4b12f79341ef3a37e5e805b7fac4d1545e7275cdba4fa683c4ed25a125cf8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/whole/arm/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "78c4b12f79341ef3a37e5e805b7fac4d1545e7275cdba4fa683c4ed25a125cf8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/strict-complete",
+            "whole"
+          ],
+          "sha256": "ff8896036afcaea4706b35f0e387d362a9bc08e01359b1a7287082645ecb93e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "770428cef366c9fa8fd82fbbd1b284699c33ca20942cc72bb67bfe1fffa1d964",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "0f375e7ad6547bd1137b654835e1014c93669c90c2414c7d4b980bb6581c4b64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/adi",
+            "1"
+          ],
+          "sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "0e94948cbc700e8d41e53658df083755ae04ac0bfed12eb35263e4e27a28b028",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "0e94948cbc700e8d41e53658df083755ae04ac0bfed12eb35263e4e27a28b028",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/fdtd-2d",
+            "1"
+          ],
+          "sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "cda912854c57ddae23432a7ca048ec905292c1a08ea42f0b98e3a86a9138791b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "cda912854c57ddae23432a7ca048ec905292c1a08ea42f0b98e3a86a9138791b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/floyd-warshall",
+            "1"
+          ],
+          "sha256": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "ad3db694c12ca6136917d24a32b59a7d07f021eaf4da0c4627e338cab0586e56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "ad3db694c12ca6136917d24a32b59a7d07f021eaf4da0c4627e338cab0586e56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemver",
+            "1"
+          ],
+          "sha256": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/gesummv/original/worker",
+            "sample"
+          ],
+          "sha256": "2cf499acda71dc536e84688b68af73d4c63059a6ab72f5c110d5823b8a96bb81",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/gesummv/original/worker",
+            "sample"
+          ],
+          "sha256": "2cf499acda71dc536e84688b68af73d4c63059a6ab72f5c110d5823b8a96bb81",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gesummv",
+            "1"
+          ],
+          "sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "3dec7ce10e8a4ddaa581e3647d3de7fe16af7d34fe0b3cfc2d750b3208580b91",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "3dec7ce10e8a4ddaa581e3647d3de7fe16af7d34fe0b3cfc2d750b3208580b91",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/heat-3d",
+            "1"
+          ],
+          "sha256": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "21bd37428fafc63c8cb437dc9bdddd94b52b36567bc42fe49ce5623488adebf7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "21bd37428fafc63c8cb437dc9bdddd94b52b36567bc42fe49ce5623488adebf7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-1d",
+            "1"
+          ],
+          "sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "8006f85a91e05a3cf6a2214a92af6144173af0b79cfdc5fe3d79122ba4d75b23",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "8006f85a91e05a3cf6a2214a92af6144173af0b79cfdc5fe3d79122ba4d75b23",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-2d",
+            "1"
+          ],
+          "sha256": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "04c4608b3f6be487f913ccdc19c6e95d347a45a19421a234c7f1d8081dd5db64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "04c4608b3f6be487f913ccdc19c6e95d347a45a19421a234c7f1d8081dd5db64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/lu",
+            "1"
+          ],
+          "sha256": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "a4611c0273214d1c536ccd91be1ec786fad675f6a90f5ef701346260998d0212",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "a4611c0273214d1c536ccd91be1ec786fad675f6a90f5ef701346260998d0212",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/ludcmp",
+            "1"
+          ],
+          "sha256": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "83236a738ae34d9143602db7a5d51eda434a84fa64fde7a333d613a44dd6f2d9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "83236a738ae34d9143602db7a5d51eda434a84fa64fde7a333d613a44dd6f2d9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/symm",
+            "1"
+          ],
+          "sha256": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "2d923d1f6bb0b3396ffdfcae3255803d3087588aa239726d65d4e2e0070023eb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "2d923d1f6bb0b3396ffdfcae3255803d3087588aa239726d65d4e2e0070023eb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syr2k",
+            "1"
+          ],
+          "sha256": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "b6966494c2b3f232bed4fb6692a8f65df978819bc277215ed7a8e873ab8d5452",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "b6966494c2b3f232bed4fb6692a8f65df978819bc277215ed7a8e873ab8d5452",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syrk",
+            "1"
+          ],
+          "sha256": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trisolv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/trisolv/original/worker",
+            "sample"
+          ],
+          "sha256": "61481e1438536161c6d8cc98bdde716757dc01f8f66341ffd4273e6b3e694eab",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/trisolv/original/worker",
+            "sample"
+          ],
+          "sha256": "61481e1438536161c6d8cc98bdde716757dc01f8f66341ffd4273e6b3e694eab",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/trisolv",
+            "1"
+          ],
+          "sha256": "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trmm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-entry/trmm/original/worker",
+            "sample"
+          ],
+          "sha256": "09cd457b13a47d04324165a94ba2bc97f648478a44f9ec9c2a1987819c608018",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/entry/trmm/original/worker",
+            "sample"
+          ],
+          "sha256": "09cd457b13a47d04324165a94ba2bc97f648478a44f9ec9c2a1987819c608018",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/trmm",
+            "1"
+          ],
+          "sha256": "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/baseline-arm/direct/arm/gesummv/original/score-raw",
+            "raw"
+          ],
+          "sha256": "940ac77b193a951916b15aef545cae4cff31b4b05fbea5d53bbdc8dad011200d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fixed-numeric-scratch-reuse/arm-optimization/direct/arm/gesummv/original/score-raw",
+            "raw"
+          ],
+          "sha256": "940ac77b193a951916b15aef545cae4cff31b4b05fbea5d53bbdc8dad011200d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gesummv",
+            "1"
+          ],
+          "sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    }
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 8535454834823620103,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "CAB",
+          "cases": [
+            "trisolv",
+            "trmm",
+            "symm",
+            "lu",
+            "fdtd-2d",
+            "syr2k",
+            "jacobi-2d",
+            "ludcmp",
+            "jacobi-1d",
+            "floyd-warshall",
+            "adi",
+            "gemver",
+            "gesummv",
+            "heat-3d",
+            "syrk"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BCA",
+          "cases": [
+            "syr2k",
+            "fdtd-2d",
+            "jacobi-1d",
+            "trisolv",
+            "gemver",
+            "heat-3d",
+            "trmm",
+            "syrk",
+            "adi",
+            "jacobi-2d",
+            "symm",
+            "gesummv",
+            "lu",
+            "floyd-warshall",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ABC",
+          "cases": [
+            "adi",
+            "jacobi-1d",
+            "heat-3d",
+            "jacobi-2d",
+            "trmm",
+            "floyd-warshall",
+            "ludcmp",
+            "syr2k",
+            "lu",
+            "fdtd-2d",
+            "gesummv",
+            "gemver",
+            "syrk",
+            "trisolv",
+            "symm"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CBA",
+          "cases": [
+            "trisolv",
+            "floyd-warshall",
+            "syr2k",
+            "trmm",
+            "jacobi-1d",
+            "heat-3d",
+            "adi",
+            "syrk",
+            "gesummv",
+            "fdtd-2d",
+            "jacobi-2d",
+            "gemver",
+            "symm",
+            "ludcmp",
+            "lu"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "trisolv",
+            "heat-3d",
+            "floyd-warshall",
+            "gemver",
+            "lu",
+            "symm",
+            "trmm",
+            "syrk",
+            "jacobi-1d",
+            "gesummv",
+            "ludcmp",
+            "adi",
+            "syr2k",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "BAC",
+          "cases": [
+            "gemver",
+            "jacobi-1d",
+            "adi",
+            "floyd-warshall",
+            "symm",
+            "jacobi-2d",
+            "syr2k",
+            "ludcmp",
+            "heat-3d",
+            "gesummv",
+            "trisolv",
+            "fdtd-2d",
+            "syrk",
+            "lu",
+            "trmm"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ABC",
+          "cases": [
+            "syrk",
+            "jacobi-2d",
+            "trmm",
+            "symm",
+            "syr2k",
+            "jacobi-1d",
+            "adi",
+            "floyd-warshall",
+            "lu",
+            "trisolv",
+            "ludcmp",
+            "fdtd-2d",
+            "gesummv",
+            "gemver",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "ACB",
+          "cases": [
+            "symm",
+            "jacobi-1d",
+            "floyd-warshall",
+            "trmm",
+            "fdtd-2d",
+            "syr2k",
+            "gemver",
+            "jacobi-2d",
+            "ludcmp",
+            "trisolv",
+            "gesummv",
+            "adi",
+            "syrk",
+            "lu",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "heat-3d",
+            "jacobi-1d",
+            "ludcmp",
+            "adi",
+            "lu",
+            "gemver",
+            "trisolv",
+            "fdtd-2d",
+            "floyd-warshall",
+            "trmm",
+            "syr2k",
+            "syrk",
+            "gesummv",
+            "jacobi-2d",
+            "symm"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CBA",
+          "cases": [
+            "symm",
+            "ludcmp",
+            "jacobi-1d",
+            "syr2k",
+            "lu",
+            "syrk",
+            "trisolv",
+            "gemver",
+            "gesummv",
+            "heat-3d",
+            "adi",
+            "trmm",
+            "jacobi-2d",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "adi",
+            "fdtd-2d",
+            "lu",
+            "syrk",
+            "syr2k",
+            "jacobi-1d",
+            "ludcmp",
+            "gemver",
+            "trisolv",
+            "heat-3d",
+            "jacobi-2d",
+            "floyd-warshall",
+            "trmm",
+            "gesummv",
+            "symm"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "CAB",
+          "cases": [
+            "adi",
+            "symm",
+            "ludcmp",
+            "fdtd-2d",
+            "trmm",
+            "gesummv",
+            "floyd-warshall",
+            "trisolv",
+            "syrk",
+            "syr2k",
+            "jacobi-2d",
+            "jacobi-1d",
+            "lu",
+            "heat-3d",
+            "gemver"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "symm",
+            "adi",
+            "trisolv",
+            "heat-3d",
+            "syr2k",
+            "syrk",
+            "floyd-warshall",
+            "gesummv",
+            "trmm",
+            "jacobi-1d",
+            "ludcmp",
+            "fdtd-2d",
+            "gemver",
+            "jacobi-2d",
+            "lu"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "jacobi-2d",
+            "lu",
+            "heat-3d",
+            "gesummv",
+            "jacobi-1d",
+            "gemver",
+            "syrk",
+            "fdtd-2d",
+            "syr2k",
+            "floyd-warshall",
+            "trisolv",
+            "trmm",
+            "ludcmp",
+            "symm",
+            "adi"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "BCA",
+          "cases": [
+            "ludcmp",
+            "fdtd-2d",
+            "floyd-warshall",
+            "trisolv",
+            "symm",
+            "syrk",
+            "gesummv",
+            "syr2k",
+            "lu",
+            "jacobi-2d",
+            "jacobi-1d",
+            "adi",
+            "trmm",
+            "heat-3d",
+            "gemver"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d",
+            "symm",
+            "gesummv",
+            "gemver",
+            "syrk",
+            "trmm",
+            "syr2k",
+            "lu",
+            "jacobi-2d",
+            "ludcmp",
+            "fdtd-2d",
+            "trisolv",
+            "heat-3d",
+            "floyd-warshall",
+            "adi"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "jacobi-2d",
+            "gemver",
+            "fdtd-2d",
+            "jacobi-1d",
+            "trmm",
+            "gesummv",
+            "syr2k",
+            "symm",
+            "syrk",
+            "lu",
+            "ludcmp",
+            "adi",
+            "floyd-warshall",
+            "trisolv"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "gesummv",
+            "trmm",
+            "heat-3d",
+            "trisolv",
+            "jacobi-2d",
+            "adi",
+            "fdtd-2d",
+            "syrk",
+            "symm",
+            "lu",
+            "floyd-warshall",
+            "jacobi-1d",
+            "ludcmp",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "heat-3d",
+            "gemver",
+            "syrk",
+            "jacobi-2d",
+            "gesummv",
+            "floyd-warshall",
+            "fdtd-2d",
+            "syr2k",
+            "ludcmp",
+            "trisolv",
+            "adi",
+            "jacobi-1d",
+            "trmm",
+            "symm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CBA",
+          "cases": [
+            "symm",
+            "jacobi-1d",
+            "syr2k",
+            "jacobi-2d",
+            "floyd-warshall",
+            "trisolv",
+            "syrk",
+            "gesummv",
+            "lu",
+            "trmm",
+            "ludcmp",
+            "gemver",
+            "heat-3d",
+            "adi",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d",
+            "floyd-warshall",
+            "symm",
+            "adi",
+            "gemver",
+            "syr2k",
+            "trmm",
+            "ludcmp",
+            "trisolv",
+            "fdtd-2d",
+            "syrk",
+            "gesummv",
+            "lu",
+            "heat-3d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "floyd-warshall",
+            "syr2k",
+            "jacobi-1d",
+            "symm",
+            "syrk",
+            "gesummv",
+            "fdtd-2d",
+            "jacobi-2d",
+            "ludcmp",
+            "gemver",
+            "adi",
+            "trisolv",
+            "trmm",
+            "heat-3d",
+            "lu"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "lu",
+            "syrk",
+            "trisolv",
+            "jacobi-1d",
+            "fdtd-2d",
+            "gesummv",
+            "adi",
+            "heat-3d",
+            "syr2k",
+            "floyd-warshall",
+            "gemver",
+            "jacobi-2d",
+            "symm",
+            "ludcmp",
+            "trmm"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "trmm",
+            "syr2k",
+            "jacobi-2d",
+            "heat-3d",
+            "symm",
+            "jacobi-1d",
+            "trisolv",
+            "lu",
+            "syrk",
+            "adi",
+            "gemver",
+            "floyd-warshall",
+            "ludcmp",
+            "fdtd-2d",
+            "gesummv"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 4246385798185654180,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ABC",
+          "cases": [
+            "adi",
+            "jacobi-2d",
+            "gesummv",
+            "trmm",
+            "syr2k",
+            "floyd-warshall",
+            "heat-3d",
+            "ludcmp",
+            "syrk",
+            "gemver",
+            "trisolv",
+            "symm",
+            "fdtd-2d",
+            "jacobi-1d",
+            "lu"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "BAC",
+          "cases": [
+            "ludcmp",
+            "floyd-warshall",
+            "gemver",
+            "lu",
+            "heat-3d",
+            "syr2k",
+            "symm",
+            "fdtd-2d",
+            "gesummv",
+            "jacobi-1d",
+            "trisolv",
+            "trmm",
+            "syrk",
+            "jacobi-2d",
+            "adi"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "adi",
+            "symm",
+            "floyd-warshall",
+            "trisolv",
+            "syr2k",
+            "heat-3d",
+            "trmm",
+            "gesummv",
+            "ludcmp",
+            "gemver",
+            "lu",
+            "jacobi-2d",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BCA",
+          "cases": [
+            "fdtd-2d",
+            "gemver",
+            "lu",
+            "ludcmp",
+            "trisolv",
+            "syr2k",
+            "floyd-warshall",
+            "gesummv",
+            "trmm",
+            "jacobi-2d",
+            "jacobi-1d",
+            "adi",
+            "symm",
+            "syrk",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "heat-3d",
+            "gemver",
+            "syrk",
+            "symm",
+            "adi",
+            "ludcmp",
+            "syr2k",
+            "gesummv",
+            "trisolv",
+            "floyd-warshall",
+            "lu",
+            "jacobi-2d",
+            "trmm",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CAB",
+          "cases": [
+            "jacobi-2d",
+            "floyd-warshall",
+            "syrk",
+            "gemver",
+            "adi",
+            "symm",
+            "ludcmp",
+            "jacobi-1d",
+            "fdtd-2d",
+            "heat-3d",
+            "trisolv",
+            "trmm",
+            "lu",
+            "syr2k",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "CBA",
+          "cases": [
+            "jacobi-1d",
+            "gesummv",
+            "trmm",
+            "syrk",
+            "floyd-warshall",
+            "heat-3d",
+            "lu",
+            "ludcmp",
+            "jacobi-2d",
+            "trisolv",
+            "syr2k",
+            "gemver",
+            "fdtd-2d",
+            "symm",
+            "adi"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CAB",
+          "cases": [
+            "trmm",
+            "fdtd-2d",
+            "syr2k",
+            "ludcmp",
+            "symm",
+            "adi",
+            "jacobi-1d",
+            "gesummv",
+            "gemver",
+            "jacobi-2d",
+            "floyd-warshall",
+            "syrk",
+            "lu",
+            "trisolv",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "BCA",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "lu",
+            "syrk",
+            "adi",
+            "trisolv",
+            "symm",
+            "trmm",
+            "gemver",
+            "ludcmp",
+            "gesummv",
+            "syr2k",
+            "jacobi-1d",
+            "heat-3d",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "syr2k",
+            "heat-3d",
+            "adi",
+            "jacobi-1d",
+            "floyd-warshall",
+            "gemver",
+            "fdtd-2d",
+            "trmm",
+            "symm",
+            "trisolv",
+            "syrk",
+            "jacobi-2d",
+            "ludcmp",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ABC",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "heat-3d",
+            "trmm",
+            "syrk",
+            "jacobi-2d",
+            "jacobi-1d",
+            "symm",
+            "syr2k",
+            "ludcmp",
+            "gemver",
+            "trisolv",
+            "lu",
+            "gesummv",
+            "adi"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "jacobi-1d",
+            "gesummv",
+            "floyd-warshall",
+            "symm",
+            "syrk",
+            "syr2k",
+            "heat-3d",
+            "ludcmp",
+            "trisolv",
+            "lu",
+            "gemver",
+            "jacobi-2d",
+            "adi",
+            "trmm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "ABC",
+          "cases": [
+            "adi",
+            "gesummv",
+            "gemver",
+            "trmm",
+            "symm",
+            "syrk",
+            "syr2k",
+            "ludcmp",
+            "jacobi-2d",
+            "fdtd-2d",
+            "lu",
+            "heat-3d",
+            "jacobi-1d",
+            "trisolv",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BCA",
+          "cases": [
+            "trmm",
+            "ludcmp",
+            "fdtd-2d",
+            "syrk",
+            "gesummv",
+            "lu",
+            "floyd-warshall",
+            "heat-3d",
+            "gemver",
+            "adi",
+            "symm",
+            "trisolv",
+            "syr2k",
+            "jacobi-2d",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CAB",
+          "cases": [
+            "adi",
+            "syr2k",
+            "gemver",
+            "syrk",
+            "fdtd-2d",
+            "ludcmp",
+            "jacobi-1d",
+            "heat-3d",
+            "floyd-warshall",
+            "trisolv",
+            "gesummv",
+            "symm",
+            "trmm",
+            "lu",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "BAC",
+          "cases": [
+            "syr2k",
+            "adi",
+            "fdtd-2d",
+            "floyd-warshall",
+            "jacobi-1d",
+            "trmm",
+            "syrk",
+            "symm",
+            "heat-3d",
+            "gemver",
+            "trisolv",
+            "ludcmp",
+            "gesummv",
+            "jacobi-2d",
+            "lu"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "CBA",
+          "cases": [
+            "syr2k",
+            "trmm",
+            "floyd-warshall",
+            "symm",
+            "jacobi-2d",
+            "syrk",
+            "gesummv",
+            "heat-3d",
+            "ludcmp",
+            "jacobi-1d",
+            "trisolv",
+            "lu",
+            "fdtd-2d",
+            "adi",
+            "gemver"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "heat-3d",
+            "adi",
+            "gesummv",
+            "symm",
+            "trisolv",
+            "gemver",
+            "jacobi-2d",
+            "syrk",
+            "jacobi-1d",
+            "trmm",
+            "fdtd-2d",
+            "floyd-warshall",
+            "syr2k",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "ABC",
+          "cases": [
+            "adi",
+            "syrk",
+            "lu",
+            "gesummv",
+            "trmm",
+            "symm",
+            "ludcmp",
+            "gemver",
+            "trisolv",
+            "jacobi-1d",
+            "jacobi-2d",
+            "heat-3d",
+            "syr2k",
+            "floyd-warshall",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "heat-3d",
+            "gesummv",
+            "lu",
+            "trisolv",
+            "syrk",
+            "symm",
+            "fdtd-2d",
+            "syr2k",
+            "jacobi-2d",
+            "gemver",
+            "floyd-warshall",
+            "adi",
+            "ludcmp",
+            "jacobi-1d",
+            "trmm"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ACB",
+          "cases": [
+            "heat-3d",
+            "adi",
+            "jacobi-2d",
+            "jacobi-1d",
+            "syr2k",
+            "trisolv",
+            "symm",
+            "trmm",
+            "floyd-warshall",
+            "ludcmp",
+            "gesummv",
+            "fdtd-2d",
+            "lu",
+            "syrk",
+            "gemver"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CBA",
+          "cases": [
+            "floyd-warshall",
+            "lu",
+            "symm",
+            "jacobi-2d",
+            "fdtd-2d",
+            "gesummv",
+            "syrk",
+            "ludcmp",
+            "trmm",
+            "syr2k",
+            "jacobi-1d",
+            "trisolv",
+            "adi",
+            "heat-3d",
+            "gemver"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "trmm",
+            "heat-3d",
+            "floyd-warshall",
+            "syr2k",
+            "gesummv",
+            "fdtd-2d",
+            "ludcmp",
+            "jacobi-1d",
+            "jacobi-2d",
+            "syrk",
+            "gemver",
+            "trisolv",
+            "adi",
+            "symm",
+            "lu"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "BAC",
+          "cases": [
+            "symm",
+            "adi",
+            "ludcmp",
+            "floyd-warshall",
+            "lu",
+            "trmm",
+            "syr2k",
+            "jacobi-1d",
+            "gesummv",
+            "trisolv",
+            "gemver",
+            "fdtd-2d",
+            "jacobi-2d",
+            "syrk",
+            "heat-3d"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  }
+}

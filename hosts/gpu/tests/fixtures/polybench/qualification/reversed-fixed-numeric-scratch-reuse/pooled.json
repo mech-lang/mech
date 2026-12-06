@@ -1,0 +1,26 @@
+{
+  "optimization-whole": {
+    "adi": {
+      "matched_sweeps": 4,
+      "previous_ratio": 1.027932689129718,
+      "new_ratio": 0.925661004011513,
+      "speedup_percent": 11.048503142618404,
+      "speedup_percent_interval95": [
+        9.135059561667337,
+        12.566985758348427
+      ]
+    }
+  },
+  "optimization-entry": {
+    "adi": {
+      "matched_sweeps": 4,
+      "previous_ratio": 1.0223945522493247,
+      "new_ratio": 0.9305989457742208,
+      "speedup_percent": 9.864142538731734,
+      "speedup_percent_interval95": [
+        8.112278252136962,
+        11.6062342765888
+      ]
+    }
+  }
+}

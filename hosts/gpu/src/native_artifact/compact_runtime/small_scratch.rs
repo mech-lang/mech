@@ -1,4 +1,4 @@
-//! Fixed size classes for the invocation's small numeric allocations.
+//! Fixed size classes for reusable numeric allocations within an invocation.
 use super::Owner;
 use std::{
     alloc::{Layout, alloc, dealloc},
@@ -6,7 +6,10 @@ use std::{
     ptr::NonNull,
 };
 
-const CLASSES: [(usize, u8); 4] = [(128, 8), (256, 4), (1536, 6), (2560, 4)];
+const CLASSES: [(usize, u8); 5] = [(128, 8), (256, 4), (1536, 6), (2560, 4), (4096, 4)];
+// The last class has its own lazy backing so a short invocation keeps the
+// original scratch reservation.
+const MEDIUM_CLASS: usize = CLASSES.len() - 1;
 const HEADER: usize = size_of::<Owner>();
 const STARTS: [usize; CLASSES.len() + 1] = {
     let mut bases = [0; CLASSES.len() + 1];
@@ -18,20 +21,25 @@ const STARTS: [usize; CLASSES.len() + 1] = {
     }
     bases
 };
-const STORAGE_BYTES: usize = STARTS[CLASSES.len()];
+const SMALL_BYTES: usize = STARTS[MEDIUM_CLASS];
+const BANK_BYTES: [usize; 2] = [SMALL_BYTES, STARTS[CLASSES.len()] - SMALL_BYTES];
 
 #[derive(Default)]
 pub(super) struct SmallScratch {
-    storage: Option<NonNull<u8>>,
+    storage: [Option<NonNull<u8>>; BANK_BYTES.len()],
     occupied: [u8; CLASSES.len()],
 }
 
 impl SmallScratch {
-    fn layout() -> Layout {
-        Layout::from_size_align(STORAGE_BYTES, align_of::<Owner>()).unwrap()
+    fn layout(bank: usize) -> Layout {
+        Layout::from_size_align(BANK_BYTES[bank], align_of::<Owner>()).unwrap()
     }
 
-    pub(super) fn acquire(&mut self, requested: Layout) -> Option<NonNull<Owner>> {
+    pub(super) fn acquire(
+        &mut self,
+        requested: Layout,
+        prefer_reuse: bool,
+    ) -> Option<NonNull<Owner>> {
         if requested.align() > align_of::<Owner>() {
             return None;
         }
@@ -41,36 +49,42 @@ impl SmallScratch {
         if available == 0 {
             return None;
         }
-        let storage = match self.storage {
+        let bank = usize::from(class == MEDIUM_CLASS);
+        let storage = match self.storage[bank] {
             Some(storage) => storage,
+            None if class == MEDIUM_CLASS && !prefer_reuse => return None,
             None => {
                 // SAFETY: the fixed layout is nonempty. Every slot remains
                 // inside the exclusively owned invocation backing.
-                let storage = NonNull::new(unsafe { alloc(Self::layout()) })?;
-                self.storage = Some(storage);
+                let storage = NonNull::new(unsafe { alloc(Self::layout(bank)) })?;
+                self.storage[bank] = Some(storage);
                 storage
             }
         };
         let slot = available.trailing_zeros() as usize;
         self.occupied[class] |= 1 << slot;
-        let offset = STARTS[class] + slot * stride;
+        let offset = STARTS[class] - bank * SMALL_BYTES + slot * stride;
         // SAFETY: the selected slot covers the whole header and payload, is
         // naturally aligned, and is now owned by this allocation only.
         Some(unsafe { storage.add(offset) }.cast())
     }
 
     pub(super) fn contains(&self, owner: *mut Owner) -> bool {
-        self.storage.is_some_and(|storage| {
-            owner.addr().wrapping_sub(storage.as_ptr().addr()) < STORAGE_BYTES
+        self.storage.iter().zip(BANK_BYTES).any(|(storage, bytes)| {
+            storage.is_some_and(|storage| {
+                owner.addr().wrapping_sub(storage.as_ptr().addr()) < bytes
+            })
         })
     }
 
     /// The heap checked the registered owner and its exact layout.
     pub(super) fn release(&mut self, owner: *mut Owner, payload_bytes: usize) {
-        let storage = self.storage.expect("live scratch has backing");
         let class = size_class(payload_bytes).expect("known scratch payload layout");
+        let bank = usize::from(class == MEDIUM_CLASS);
+        let storage = self.storage[bank].expect("live scratch has backing");
         let stride = CLASSES[class].0;
-        let offset = owner.addr() - storage.as_ptr().addr() - STARTS[class];
+        let base = STARTS[class] - bank * SMALL_BYTES;
+        let offset = owner.addr() - storage.as_ptr().addr() - base;
         let slot = offset / stride;
         let mask = 1 << slot;
         debug_assert_eq!(offset % stride, 0);
@@ -84,12 +98,19 @@ fn size_class(payload: usize) -> Option<usize> {
     CLASSES.iter().position(|&(stride, _)| size <= stride)
 }
 
+#[cfg(feature = "canonical-native-program")]
+pub(crate) fn reusable_payload_size(bytes: usize) -> bool {
+    size_class(bytes) == Some(MEDIUM_CLASS)
+}
+
 impl Drop for SmallScratch {
     fn drop(&mut self) {
         debug_assert_eq!(self.occupied, [0; CLASSES.len()]);
-        if let Some(storage) = self.storage {
-            // SAFETY: the heap has retired each owner before this field drops.
-            unsafe { dealloc(storage.as_ptr(), Self::layout()) };
+        for (bank, storage) in self.storage.into_iter().enumerate() {
+            if let Some(storage) = storage {
+                // SAFETY: the heap retired each owner before this field dropped.
+                unsafe { dealloc(storage.as_ptr(), Self::layout(bank)) };
+            }
         }
     }
 }
@@ -102,11 +123,15 @@ mod tests {
     fn class_slots_are_disjoint_and_return_only_after_release() {
         let mut scratch = SmallScratch::default();
         let mut occupied = Vec::new();
-        for (bytes, number) in CLASSES {
+        for (class, (bytes, number)) in CLASSES.into_iter().enumerate() {
             let payload = bytes - HEADER;
             let layout = Layout::from_size_align(payload, align_of::<Owner>()).unwrap();
+            if class == MEDIUM_CLASS {
+                assert!(scratch.acquire(layout, false).is_none());
+            }
             for _ in 0..number {
-                let owner = scratch.acquire(layout).unwrap();
+                let owner = scratch.acquire(layout, true).unwrap();
+                assert!(scratch.contains(owner.as_ptr()));
                 let at = owner.as_ptr().addr();
                 assert!(
                     occupied
@@ -115,13 +140,13 @@ mod tests {
                 );
                 occupied.push((at, payload, bytes));
             }
-            assert!(scratch.acquire(layout).is_none());
+            assert!(scratch.acquire(layout, true).is_none());
         }
         for (address, payload, _) in occupied {
             let loan = std::ptr::without_provenance_mut::<Owner>(address);
             scratch.release(loan, payload);
             let layout = Layout::from_size_align(payload, align_of::<Owner>()).unwrap();
-            let replacement = scratch.acquire(layout).unwrap();
+            let replacement = scratch.acquire(layout, false).unwrap();
             scratch.release(replacement.as_ptr(), payload);
         }
     }
