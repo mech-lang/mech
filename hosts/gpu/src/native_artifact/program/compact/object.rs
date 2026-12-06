@@ -148,6 +148,7 @@ impl PreparedObject {
         &mut self,
         entry: FuncId,
         sites: &BTreeSet<u32>,
+        bounded: Option<&super::checked_entry::provenance::LoopSites>,
         observation: Option<&mut serde_json::Value>,
     ) -> Result<super::checked_entry::resources::Totals, crate::native_artifact::NativeCompileError>
     {
@@ -197,6 +198,7 @@ impl PreparedObject {
             self.summaries.as_ref().expect("checked emission"),
             &self.declarations,
             sites,
+            bounded,
             &sizes,
             self.isa().default_call_conv(),
             observation,

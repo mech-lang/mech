@@ -44,16 +44,26 @@ fn configuration() -> NativeCompilerConfiguration {
 }
 #[test]
 fn linked_source_and_decoded_checked_calls() {
-    let mut host = Host::new(
-        "compact-invocation-witness",
-        include_str!("compact_checked_driver.rs"),
-        LINK,
-    );
+    let driver = include_str!("compact_checked_driver.rs");
+    let mut host = Host::new("compact-invocation-witness", driver, LINK);
     fs::write(
         host.project().join("src/compact_backing_probe.rs"),
         include_str!("compact_backing_probe.rs"),
     )
     .unwrap();
+    let parent = std::env::var_os("MECH_TEST_COMPACT_PARENT_OBJECTS").map(std::path::PathBuf::from);
+    if let Some(parent) = &parent {
+        for form in ["source", "bytecode"] {
+            let dir = parent.join(form);
+            let origins = fs::read_to_string(dir.join("origins.rs")).unwrap();
+            host.write_driver_with_constants(driver, &origins);
+            for (name, _) in WITNESSES {
+                let file = format!("{name}.o");
+                fs::copy(dir.join(&file), host.project().join(file)).unwrap();
+            }
+            host.run(&format!("parent-{form}"));
+        }
+    }
     let config = configuration();
     let catalog = mech_stdlib::source_catalog();
     let mut sources = Vec::new();
@@ -186,6 +196,40 @@ fn linked_source_and_decoded_checked_calls() {
             }
             let path = host.project().join(format!("{name}.o"));
             fs::write(&path, object.object_bytes()).unwrap();
+            if let Some(dir) = std::env::var_os("MECH_TEST_COMPACT_EXPORT") {
+                let dir = std::path::PathBuf::from(dir).join(form);
+                fs::create_dir_all(&dir).unwrap();
+                fs::copy(&path, dir.join(format!("{name}.o"))).unwrap();
+                fs::write(
+                    dir.join(format!("{name}.mbc")),
+                    mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap(),
+                )
+                .unwrap();
+            }
+            if let Some(parent) = &parent {
+                let dir = parent.join(form);
+                let raw = object.object_bytes();
+                assert_eq!(
+                    fs::read(dir.join(format!("{name}.o"))).unwrap(),
+                    raw,
+                    "{form} {name} object changed"
+                );
+                assert_eq!(
+                    fs::read(dir.join(format!("{name}.mbc"))).unwrap(),
+                    mech_engine::encode_program_artifact_bytecode_v1(artifact).unwrap(),
+                    "{form} {name} bytecode changed"
+                );
+                let offset = raw
+                    .windows(8)
+                    .position(|magic| magic == b"MCCTRT01")
+                    .unwrap();
+                let length = 136 + 56 * (1 + contract.input_count());
+                let contract_hash = digest(&raw[offset..offset + length]);
+                println!(
+                    "v1-compatible form={form} witness={name} object={} contract={contract_hash}",
+                    digest(raw)
+                );
+            }
             if cfg!(target_os = "macos") {
                 let output = Command::new("nm")
                     .args(["-gUj"])
@@ -199,7 +243,20 @@ fn linked_source_and_decoded_checked_calls() {
                 );
             }
         }
-        fs::write(host.project().join("src/origins.rs"), origins).unwrap();
+        if let Some(dir) = std::env::var_os("MECH_TEST_COMPACT_EXPORT") {
+            fs::write(
+                std::path::PathBuf::from(dir).join(form).join("origins.rs"),
+                &origins,
+            )
+            .unwrap();
+        }
+        if let Some(parent) = &parent {
+            assert_eq!(
+                fs::read_to_string(parent.join(form).join("origins.rs")).unwrap(),
+                origins
+            );
+        }
+        host.write_driver_with_constants(driver, &origins);
         host.run(form);
     }
 }
