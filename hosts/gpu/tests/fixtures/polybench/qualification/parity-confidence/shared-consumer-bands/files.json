@@ -1,0 +1,17 @@
+{
+  "README.md": "4567fdbb7f68199bfc626f5924ee3c4fad09b2d30d71ab1c869213986ace8371",
+  "alternate-qualification.json": "2f558a57e1e5513055e846137f6473a5c0a16d57f74c3e66b8342ec6af151603",
+  "baseline-entry.s": "eeb8c3e03d0df3c6b050b399913aa9d41ce7e148b15f94171e86202d075d802f",
+  "baseline-whole.s": "e1d146060dd2f02f27e8b743869c849c7ebe2719b9a22bd47042fc615d8efa88",
+  "campaign.json": "0b3d89e6242377b8228014f18b84a6a71b2bb2d744cabd56f800257f1a6e05fc",
+  "candidate-entry.s": "e936d95d4922042c72a729953ca3d242bdd06f0be9802c11b1f291c81b64a598",
+  "candidate-whole.s": "bbbff701a165ea121e5caeebbc35d837d64f9c238fe8fc79e8449166ad43ab4d",
+  "candidate.patch.gz": "8d6c2538ee5e364629b2ea1c9ee836f3808ddd6166aee9f436a5fecadc708714",
+  "confidence.json": "b629d5b86347d0354897288837f77717425a0533fdc2d38ee90994e5b553287d",
+  "experiments.json": "a70aad1d67ae1f6929c77edcd9e325ab3745a1169b8bd2e5c08f24fcd01422a7",
+  "fixed-qualification.json": "789a39c331207233e7e3f5b6e66603286561563b313016fef1941ab2b72a3fee",
+  "inspect-bands.py": "1ffc1f333dc8acd4f6ef16ca9d1d3b122965b1f01e1d1c08b2fe2f89f90fa51f",
+  "other-geometry.json": "46f81e474a9515193e20fcfc2638f422588c87d9892a863251f49ab3ceb2a079",
+  "reached-work.json": "7813388cef8d02216fccdf2ce8e95e41a6d49f8ce390562b508ad8df8cbff554",
+  "timing-receipts.tar.gz": "508f360a9401debc581989a931762e55e44ef599eddfe39b0b803c0e1ac33803"
+}

@@ -1,0 +1,126 @@
+{
+  "entry": {
+    "baseline": {
+      "worker_sha256": "d84b0dbab9334e82522172ad7336bd06c688870d49b19d2a018cd2f6a9c74e1e",
+      "rows_per_band": 2,
+      "shared_coefficients_per_load": 4,
+      "uses_per_coefficient": 1,
+      "consumer_columns_per_tile": 8,
+      "total_instructions_per_tile": 403,
+      "tile_executions": 24,
+      "coefficient_loads_per_tile": 36,
+      "coefficient_loads_per_call": 864,
+      "ordered_products_per_call": 3456,
+      "loop_address": [
+        "0x100040680",
+        "0x100040cc8"
+      ],
+      "op_counts": {
+        "ldur": 16,
+        "lsl": 8,
+        "add": 15,
+        "ldp": 36,
+        "fmul.2d": 152,
+        "fadd.2d": 152,
+        "ldr": 10,
+        "uzp1.2d": 4,
+        "stp": 4,
+        "uzp2.2d": 4,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    },
+    "candidate": {
+      "worker_sha256": "c395b39e70338afe14062ec37ce69295a823067e897c254dfae3ebb4d6aaeeb0",
+      "rows_per_band": 4,
+      "shared_coefficients_per_load": 4,
+      "uses_per_coefficient": 2,
+      "consumer_columns_per_tile": 8,
+      "total_instructions_per_tile": 765,
+      "tile_executions": 12,
+      "coefficient_loads_per_tile": 36,
+      "coefficient_loads_per_call": 432,
+      "ordered_products_per_call": 3456,
+      "loop_address": [
+        "0x100040074",
+        "0x100040c64"
+      ],
+      "op_counts": {
+        "ldur": 16,
+        "ldr": 36,
+        "lsl": 16,
+        "add": 27,
+        "ldp": 36,
+        "fmul.2d": 304,
+        "fadd.2d": 304,
+        "uzp1.2d": 8,
+        "stp": 8,
+        "uzp2.2d": 8,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    }
+  },
+  "whole": {
+    "baseline": {
+      "worker_sha256": "31d018aec33472913c2198175ed97eedb4a772a983cd201f370bb401b78d10ca",
+      "rows_per_band": 2,
+      "shared_coefficients_per_load": 4,
+      "uses_per_coefficient": 1,
+      "consumer_columns_per_tile": 8,
+      "total_instructions_per_tile": 403,
+      "tile_executions": 24,
+      "coefficient_loads_per_tile": 36,
+      "coefficient_loads_per_call": 864,
+      "ordered_products_per_call": 3456,
+      "loop_address": [
+        "0x100041380",
+        "0x1000419c8"
+      ],
+      "op_counts": {
+        "ldur": 16,
+        "lsl": 8,
+        "add": 15,
+        "ldp": 36,
+        "fmul.2d": 152,
+        "fadd.2d": 152,
+        "ldr": 10,
+        "uzp1.2d": 4,
+        "stp": 4,
+        "uzp2.2d": 4,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    },
+    "candidate": {
+      "worker_sha256": "6b0743020583d17fcb93d5546e2ce968462f48f0be93c5a17ce17b7cd180dfe7",
+      "rows_per_band": 4,
+      "shared_coefficients_per_load": 4,
+      "uses_per_coefficient": 2,
+      "consumer_columns_per_tile": 8,
+      "total_instructions_per_tile": 765,
+      "tile_executions": 12,
+      "coefficient_loads_per_tile": 36,
+      "coefficient_loads_per_call": 432,
+      "ordered_products_per_call": 3456,
+      "loop_address": [
+        "0x100040d74",
+        "0x100041964"
+      ],
+      "op_counts": {
+        "ldur": 16,
+        "ldr": 36,
+        "lsl": 16,
+        "add": 27,
+        "ldp": 36,
+        "fmul.2d": 304,
+        "fadd.2d": 304,
+        "uzp1.2d": 8,
+        "stp": 8,
+        "uzp2.2d": 8,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    }
+  }
+}
