@@ -1,5 +1,6 @@
 //! A closed two-field result can share the resident ordered matrix-vector
 //! traversal. The ordinary entry handles every case outside these proofs.
+use super::super::caller_output;
 use super::{
     Kernel, Layout, Operation, PreparedNativeProgram, ProductSource, ProductStep, Recipe,
     Source, View, Words, arrays,
@@ -92,6 +93,11 @@ enum ViewSource<'a> {
 struct InputViews<'a> {
     source: ViewSource<'a>,
     layout: &'a Layout,
+}
+
+enum OutputStorage {
+    Owned { heap: Value, packet: Value },
+    Caller { data: Value, capacity: Value, input: Value, input_words: usize },
 }
 
 impl InputViews<'_> {
@@ -449,8 +455,69 @@ impl Plan {
         let mut entry = entry["ordinary_entry"].clone();
         if let Some(shape) = shape {
             entry["guarded_matrix_shape"] = json!(shape);
+            let cells = shape[0] + shape[1];
+            if cells <= (isize::MAX / 8) as u64
+                && flow.inputs.iter().all(|&id| self.input_ports().any(|port| port.get() == id))
+            {
+                entry["direct_results"] =
+                    self.define_caller_output(module, layout, input, signature, shape)?;
+            }
         }
         Ok(Some(entry))
+    }
+
+    /// Use the borrowed F64 packet ABI and publish only the finished payloads.
+    /// Shape and destination refusal leave the entire caller output untouched.
+    fn define_caller_output<M: Module>(
+        &self,
+        module: &mut M,
+        layout: &Layout,
+        input_layout: InputPacket<'_>,
+        signature: &Signature,
+        shape: [u64; 2],
+    ) -> Result<Json, NativeCompileError> {
+        let symbol = caller_output::SYMBOL;
+        let signature = caller_output::signature(signature);
+        let entry = module.declare_function(symbol, Linkage::Export, &signature).map_err(backend)?;
+        let mut context = module.make_context();
+        context.func.signature = signature;
+        let mut builder = FunctionBuilderContext::new();
+        {
+            let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+            let start = b.create_block();
+            b.append_block_params_for_function_params(start);
+            b.switch_to_block(start);
+            let [packet, data, capacity] = <[Value; 3]>::try_from(b.block_params(start))
+                .map_err(|_| backend("invalid shared product destination signature"))?;
+            let input_words = input_layout.borrowed_f64_count
+                .expect("caller output uses typed input loans") * BorrowedF64Input::WORDS;
+            let inputs = InputViews {
+                source: ViewSource::Packet { value: packet, layout: input_layout },
+                layout,
+            };
+            let storage = OutputStorage::Caller { data, capacity, input: packet, input_words };
+            let rejected = b.create_block();
+            let status = b.append_block_param(rejected, types::I64);
+            b.set_cold_block(rejected);
+            let fixed = FixedMatrix { shape, mismatch: rejected };
+            self.emit(module, &mut b, &inputs, storage, rejected, Some(fixed))?;
+            // Refusal precedes any write. The caller can use the ordinary entry.
+            b.switch_to_block(rejected);
+            let origin = b.ins().iconst(types::I64, 0);
+            b.ins().return_(&[status, origin]);
+            b.seal_all_blocks();
+            b.finalize();
+        }
+        module.define_function(entry, &mut context).map_err(backend)?;
+        let compiled = context.compiled_code()
+            .ok_or_else(|| backend("shared product destination entry lacks native code"))?;
+        Ok(json!({
+            "symbol": symbol,
+            "cells": shape[0] + shape[1],
+            "input_layout": "borrowed_f64_inputs",
+            "code_bytes": compiled.code_info().total_size,
+            "stack_bytes": compiled_stack_bytes(&compiled.buffer)?,
+        }))
     }
 
     fn define_entry<M: Module>(
@@ -491,7 +558,8 @@ impl Plan {
                 b.set_cold_block(mismatch);
                 FixedMatrix { shape, mismatch }
             });
-            self.emit(module, &mut b, &inputs, heap, output, rejected, fixed)?;
+            let storage = OutputStorage::Owned { heap, packet: output };
+            self.emit(module, &mut b, &inputs, storage, rejected, fixed)?;
             if let Some((fixed, (_, dynamic))) = fixed.zip(geometry) {
                 // The original typed entry admits other geometries. Any
                 // shape miss happens before reserving a visible result.
@@ -549,11 +617,18 @@ impl Plan {
         b.append_block_param(rejected, types::I64);
         b.set_cold_block(rejected);
         let inputs = InputViews { source: ViewSource::Bound(words), layout };
-        self.emit(module, b, &inputs, heap, output, rejected, None)?;
+        let storage = OutputStorage::Owned { heap, packet: output };
+        self.emit(module, b, &inputs, storage, rejected, None)?;
         b.switch_to_block(rejected);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
         Ok(())
+    }
+
+    fn input_ports(&self) -> impl Iterator<Item = Source> + '_ {
+        std::iter::once(self.matrix)
+            .chain(self.fields.iter().map(|field| field.factor))
+            .chain(self.fields.iter().filter_map(|field| field.bias.map(|bias| bias.value)))
     }
 
     fn emit<M: Module>(
@@ -561,8 +636,7 @@ impl Plan {
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         inputs: &InputViews<'_>,
-        heap: Value,
-        output: Value,
+        storage: OutputStorage,
         rejected: Block,
         fixed: Option<FixedMatrix>,
     ) -> Result<(), NativeCompileError> {
@@ -573,14 +647,7 @@ impl Plan {
         // the existing admission for smaller and aliased operand sets.
         let reuse_column_extent = inputs.is_borrowed_f64() || self.reuses_column_extent();
         let mut views = BTreeMap::new();
-        let ports = std::iter::once(self.matrix)
-            .chain(self.fields.iter().map(|f| f.factor))
-            .chain(
-                self.fields
-                    .iter()
-                    .filter_map(|f| f.bias.map(|bias| bias.value)),
-            );
-        for port in ports {
+        for port in self.input_ports() {
             if reuse_column_extent && port != self.matrix {
                 continue;
             }
@@ -695,13 +762,43 @@ impl Plan {
                 b.ins().prefetch_read(source);
             }
         }
-        let results = arrays::allocate_f64_output_pair(module, b, lengths, heap, rejected)?;
-        let destinations = [self.forward, reverse].map(|i| results[i][0]);
+        let (data, owned) = match storage {
+            OutputStorage::Owned { heap, packet } => {
+                let results = arrays::allocate_f64_output_pair(module, b, lengths, heap, rejected)?;
+                ([results[0][0], results[1][0]], Some((packet, results)))
+            }
+            OutputStorage::Caller { data, capacity, input, input_words } => {
+                let [height, width] = fixed.expect("caller output has guarded geometry").shape;
+                let (end, mut valid) = caller_output::extent_guard(
+                    b, data, capacity, height + width,
+                );
+                for view in views.values() {
+                    // Typed slice admission already covers the source size and address.
+                    let bytes = b.ins().ishl_imm(view.len, 3);
+                    let limit = b.ins().iadd(view.data, bytes);
+                    let separate = caller_output::disjoint(b, data, end, view.data, limit);
+                    valid = b.ins().band(valid, separate);
+                }
+                let separate = caller_output::packet_disjoint(b, data, end, input, input_words);
+                let valid = b.ins().band(valid, separate);
+                guard(b, valid, rejected, INVALID);
+
+                // The compact ABI packs results in published packet order.
+                let [a, b_field] = &self.fields;
+                let first = usize::from(a.packet_offset > b_field.packet_offset);
+                let first_length = if first == self.forward { height } else { width };
+                let second = b.ins().iadd_imm(data, (first_length * 8) as i64);
+                let mut ordered = [second; 2];
+                ordered[first] = data;
+                (ordered, None)
+            }
+        };
+        let destinations = [self.forward, reverse].map(|i| data[i]);
         shared_matvec::ordered_pair(b, matrix_data, factors, destinations, rows, columns, true);
         for (i, f) in self.fields.iter().enumerate() {
             if let Some(bias) = f.bias {
                 let source = views[&bias.value.get()].data;
-                let result = results[i][0];
+                let result = data[i];
                 let [a, c] = if bias.before_product {
                     [source, result]
                 } else {
@@ -725,14 +822,16 @@ impl Plan {
                 b.switch_to_block(done);
             }
         }
-        for (field, view) in self.fields.iter().zip(&results) {
-            for (lane, value) in view.iter().enumerate() {
-                b.ins().store(
-                    MemFlags::new(),
-                    *value,
-                    output,
-                    offset(field.packet_offset + lane)?,
-                );
+        if let Some((output, results)) = owned {
+            for (field, view) in self.fields.iter().zip(&results) {
+                for (lane, value) in view.iter().enumerate() {
+                    b.ins().store(
+                        MemFlags::new(),
+                        *value,
+                        output,
+                        offset(field.packet_offset + lane)?,
+                    );
+                }
             }
         }
         b.ins().return_(&[zero, zero]);

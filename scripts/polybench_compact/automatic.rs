@@ -96,7 +96,7 @@ fn try_group_into(
     let mut allocations = AllocationCount::default();
     let status = allocations.track(|| unsafe {
         mech_compact_f64_group_into_v1(
-            black_box(input.as_ptr()),
+            black_box(input.as_ptr().cast()),
             black_box(result.as_mut_ptr().cast()),
             GROUP_OUTPUT_CELLS as u64,
         )
