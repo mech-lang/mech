@@ -1,0 +1,3147 @@
+{
+  "schema": "mech.polybench.prospective-boundaries.v1",
+  "kind": "trial",
+  "id": "paired-shadow-allocator-admission/parity-confirmation/sweep-06",
+  "sources": {
+    "statistics": {
+      "path": "/private/tmp/mech-polybench-optimization/b-stream-timing/campaign.py",
+      "sha256": "fa071780f93499cf287a04ef20f45a1754d884c076c0077493261fb6ad154e44"
+    },
+    "validation": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/qualify-polybench-compact-call.py",
+      "sha256": "54482df76ed66f895fc1f6204efc312f9a06883d71914c01ef7a15bf8d16bb75"
+    },
+    "cases": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/cases.json",
+      "sha256": "acc2a0b76f458eafca9beffb1eb2830f7fe87e6c5bc0dd46af817285202cf488"
+    },
+    "split": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol-reversed.json",
+      "sha256": "f79f9936b0954a46879ae02caecc79c915191e0a502e4fc6f3e18c575dc033ad"
+    },
+    "strict": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/baseline-m3-mini.json",
+      "sha256": "96e5867a9bd7a1cde6c6dea266766ae3f4b23d51092e9f07911ca9266ec1f976"
+    },
+    "runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-boundaries.py",
+      "sha256": "f561db3577b845d89ae1ba91aa8425743913d605f949254dd233ec2e67528069"
+    },
+    "study_runner": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/benchmark-polybench-studies.py",
+      "sha256": "c1f798dc8708f46b0b7dd5f9764110b348ea15242dd553ef12f0df106297593c"
+    },
+    "reporter": {
+      "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/scripts/report-polybench-boundaries.py",
+      "sha256": "556ae4f714671a4f07fe1af2a2031fcea9a85e3f7a057013c5b7c8d0410ee0a4"
+    }
+  },
+  "host": {
+    "machine": "arm64",
+    "system": "Darwin"
+  },
+  "arms": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/arm.json",
+      "sha256": "2f02c4135a3f9094f858f2eb50e31b21646ef8c020ab0a10c4a385a71eba53ed"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/arm.json",
+      "sha256": "d452873897ef46889b42dedfc32f4f03c481336249d2fddc5b0a1cff30c3b296"
+    }
+  },
+  "compilers": {
+    "A": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/compiler",
+      "sha256": "dc6230daea0aaca07dcc44750ac9c443cdbcce5059e3af494c354dc99b752436"
+    },
+    "B": {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/compiler",
+      "sha256": "3492b070f5bf86d6595a0bc6709fe2eeefc1173993b46e3fe08c9e5249418ec5"
+    }
+  },
+  "c_index": {
+    "path": "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/index.json",
+    "sha256": "3c8f807dd1c49867b5c9010b1bf4fea6bdfa1659215d7714de55aa5a24ebcaba"
+  },
+  "cases_with_changed_objects": [
+    "heat-3d",
+    "jacobi-2d"
+  ],
+  "actors": {
+    "whole": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "f5ef4dd7f47b53d4a256ff2916cfe62acb7785f4e1ee0c582d44d80fa8bba92f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/adi/original/worker",
+            "whole"
+          ],
+          "sha256": "f5ef4dd7f47b53d4a256ff2916cfe62acb7785f4e1ee0c582d44d80fa8bba92f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/adi/strict-complete",
+            "whole"
+          ],
+          "sha256": "72052cfdaddc724a063a6125201e10b1203bcf0bfa60137eb767f562e8b3b839",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "eb1c5dec291bce916a4127f7ebaeb4e4eee22f1d6bda3ac5676cf0ab71219f9a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/fdtd-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "eb1c5dec291bce916a4127f7ebaeb4e4eee22f1d6bda3ac5676cf0ab71219f9a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/fdtd-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "e7a03836a350a9b0c33597ee5fa1f7b13922c051eae8ea67fba12ac1764538b6",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "3ecca44018cdda639cafdda16d81b4f3025fedbd1828494bfff7b5ba7366b01f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/floyd-warshall/original/worker",
+            "whole"
+          ],
+          "sha256": "3ecca44018cdda639cafdda16d81b4f3025fedbd1828494bfff7b5ba7366b01f",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/floyd-warshall/strict-complete",
+            "whole"
+          ],
+          "sha256": "7de71a777054dca036c5eccddc2e7859deadf547705959d2d54c799e65fe7f9c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "9e3ce8fb804f70be1342d25be15ad48dcda276f7f4c4a02cc5ffa6d97012b178",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/gemver/original/worker",
+            "whole"
+          ],
+          "sha256": "9e3ce8fb804f70be1342d25be15ad48dcda276f7f4c4a02cc5ffa6d97012b178",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gemver/strict-complete",
+            "whole"
+          ],
+          "sha256": "5f2c820e28f07a5612c5d3a66ee8ece0ec9beeadd4cfe339064f1f2d89198b56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "0564b0c15890e8c43b313f9036af476ea5d551ea9e48b1872624684a88682791",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/gesummv/original/worker",
+            "whole"
+          ],
+          "sha256": "0564b0c15890e8c43b313f9036af476ea5d551ea9e48b1872624684a88682791",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/gesummv/strict-complete",
+            "whole"
+          ],
+          "sha256": "7978df364699e48680a419b87f7deb7ab64029f8ccb0816b8e1101b351ba1043",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "90073b2df98704811700afed70c6802af52f9146d0400b1909f3e9cecb915730",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/heat-3d/original/worker",
+            "whole"
+          ],
+          "sha256": "ca1bd8bb58f7f3160f9a28092660a3418d24da4e4bd663e94d5c9755c809e8bd",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/heat-3d/strict-complete",
+            "whole"
+          ],
+          "sha256": "09a3676b50ac7ab3754fc385ecf187e68fdad32a776a72259372084f812fcad0",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "a70451ad23c7a506e970411bbdff0a605f973cd918d5d00cb8274cb13e742337",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/jacobi-1d/original/worker",
+            "whole"
+          ],
+          "sha256": "a70451ad23c7a506e970411bbdff0a605f973cd918d5d00cb8274cb13e742337",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-1d/strict-complete",
+            "whole"
+          ],
+          "sha256": "28a1a23b5f72a545961272c604bae8074cf783fd410186a15e67492b17f8bad3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "82c23e4a190cf7003188929701daee9ac17693bfff6e5392ca3cc99626e395ae",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/jacobi-2d/original/worker",
+            "whole"
+          ],
+          "sha256": "700a43099b21ac94d27f3ba577e73ab4f66eee6cd5bb1cdd6d49cd523afb81b7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/jacobi-2d/strict-complete",
+            "whole"
+          ],
+          "sha256": "328744085c880b84e6e32305f74632500f60fd59687aa484bc557291ad12b28e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "9c8ee8ec0e05a806a47a248dfa0c90507df4b96f078b4c3ff268dc1920a99f45",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/lu/original/worker",
+            "whole"
+          ],
+          "sha256": "9c8ee8ec0e05a806a47a248dfa0c90507df4b96f078b4c3ff268dc1920a99f45",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/lu/strict-complete",
+            "whole"
+          ],
+          "sha256": "a33d6522895d198cd9b38dfc8b844c05a26001209874eec5f14de574037edc5c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "3a434b223b63bd1f69c5692d46d687fb916585a28365208fad9b44806ca6435e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/ludcmp/original/worker",
+            "whole"
+          ],
+          "sha256": "3a434b223b63bd1f69c5692d46d687fb916585a28365208fad9b44806ca6435e",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/ludcmp/strict-complete",
+            "whole"
+          ],
+          "sha256": "aaad6ca91c24bf47550096c87cb397ebca895f1bfa8c523d15b85ac6004523e5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "f0b111d29ce65fc29fa9ab8cf39d8cc01f6656b3a0bc6d014c6b2610f387c8f5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/symm/original/worker",
+            "whole"
+          ],
+          "sha256": "f0b111d29ce65fc29fa9ab8cf39d8cc01f6656b3a0bc6d014c6b2610f387c8f5",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/symm/strict-complete",
+            "whole"
+          ],
+          "sha256": "07fc6fb2ba23b436f445dcbe130e11f867ae7b4b73d0e5b2ce83c9b484de5adf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "9c0f1b46cd49bf16e3704c2084d4bb3e2ccc0a4eddb1f9d87412968836451ccf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/syr2k/original/worker",
+            "whole"
+          ],
+          "sha256": "9c0f1b46cd49bf16e3704c2084d4bb3e2ccc0a4eddb1f9d87412968836451ccf",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syr2k/strict-complete",
+            "whole"
+          ],
+          "sha256": "a9e6cfbc784304d5adbdf6be6219d6c9db0f965303d2f4a094b843347e0ebdf4",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "fa51bb38b47c055902974c69ad727763de8178d06f6084e0dabc9f8ca0db1197",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/syrk/original/worker",
+            "whole"
+          ],
+          "sha256": "fa51bb38b47c055902974c69ad727763de8178d06f6084e0dabc9f8ca0db1197",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/syrk/strict-complete",
+            "whole"
+          ],
+          "sha256": "335645f58d6941ee3ba4afffc184ea1127d0bb2bc0d72206ac97ef24845c611a",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trisolv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "e65e8c82d5759983a74948ee2e403a8aa60fc7d774189ec9bf147594dcd6845b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/trisolv/original/worker",
+            "whole"
+          ],
+          "sha256": "e65e8c82d5759983a74948ee2e403a8aa60fc7d774189ec9bf147594dcd6845b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trisolv/strict-complete",
+            "whole"
+          ],
+          "sha256": "2a601beaf54686b5242effc052b03ef9703d681e48c0059af9e7c3e114dc9c11",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trmm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/whole/arm/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "78c4b12f79341ef3a37e5e805b7fac4d1545e7275cdba4fa683c4ed25a125cf8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/whole/arm/trmm/original/worker",
+            "whole"
+          ],
+          "sha256": "78c4b12f79341ef3a37e5e805b7fac4d1545e7275cdba4fa683c4ed25a125cf8",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/full-ordinary-controls/qualified/trmm/strict-complete",
+            "whole"
+          ],
+          "sha256": "ff8896036afcaea4706b35f0e387d362a9bc08e01359b1a7287082645ecb93e2",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "entry": {
+      "adi": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "0f375e7ad6547bd1137b654835e1014c93669c90c2414c7d4b980bb6581c4b64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/adi/original/worker",
+            "sample"
+          ],
+          "sha256": "0f375e7ad6547bd1137b654835e1014c93669c90c2414c7d4b980bb6581c4b64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/adi",
+            "1"
+          ],
+          "sha256": "2cb99d1df6fc1a5875490651e63fc5eec8ff33b7a3acc3d6ebd90bdcd31dd004",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                20
+              ]
+            ],
+            "cells": 400,
+            "liveout_sha256": "e34b8d4c407ea972a7f3834712c774d3e98fa3925fef07f7a3051572402830dd",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "fdtd-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "d2cc419713b65db0e48a3558795dbe99dc5e0889ed7a8f3b6040f2c08bfccd01",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/fdtd-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "d2cc419713b65db0e48a3558795dbe99dc5e0889ed7a8f3b6040f2c08bfccd01",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/fdtd-2d",
+            "1"
+          ],
+          "sha256": "3c55e67a42a3939c265dfa17ae9a1e9a0a2ddc9758d840b8ef335046cb528151",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ],
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 1800,
+            "liveout_sha256": "a499ae5139f56ea6766ca234ad2bb73dd2d58a5777fdc8193fde3d4f0a991618",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "floyd-warshall": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "cda912854c57ddae23432a7ca048ec905292c1a08ea42f0b98e3a86a9138791b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/floyd-warshall/original/worker",
+            "sample"
+          ],
+          "sha256": "cda912854c57ddae23432a7ca048ec905292c1a08ea42f0b98e3a86a9138791b",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/floyd-warshall",
+            "1"
+          ],
+          "sha256": "485f53dc282a4022595c61993d3de18a276a6f4b8ec319072cb94652191f8a20",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                60,
+                60
+              ]
+            ],
+            "cells": 3600,
+            "liveout_sha256": "072389809eb71ecd4473689c23fee265e528a2063c45a8bb3442332a06c7e9a5",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gemver": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "ad3db694c12ca6136917d24a32b59a7d07f021eaf4da0c4627e338cab0586e56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/gemver/original/worker",
+            "sample"
+          ],
+          "sha256": "ad3db694c12ca6136917d24a32b59a7d07f021eaf4da0c4627e338cab0586e56",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "4a039970494e0140c52874347e4a49a5d29b4854e5f9abbed4db337d616738eb",
+            "max_absolute_error": 1.3642420526593924e-12
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gemver",
+            "1"
+          ],
+          "sha256": "37ff7d7b8f8e5b20a469e7f80483b6c7296f80a2e4e59e53a01868a598c582e7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "664e1174e3e38588946e4df3d2f18ed4b89883958d4b8aa7d137978dc5eb2fbe",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/gesummv/original/worker",
+            "sample"
+          ],
+          "sha256": "2cf499acda71dc536e84688b68af73d4c63059a6ab72f5c110d5823b8a96bb81",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/gesummv/original/worker",
+            "sample"
+          ],
+          "sha256": "2cf499acda71dc536e84688b68af73d4c63059a6ab72f5c110d5823b8a96bb81",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gesummv",
+            "1"
+          ],
+          "sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "heat-3d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "3dec7ce10e8a4ddaa581e3647d3de7fe16af7d34fe0b3cfc2d750b3208580b91",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/heat-3d/original/worker",
+            "sample"
+          ],
+          "sha256": "6296fc85b47d0d398809bc2768ece5e5e148d507316705ed7006904334754b37",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/heat-3d",
+            "1"
+          ],
+          "sha256": "b5a4fe7de657ccfd79a986db121e27094261a4a243beb35f9ac6f7c58ce60821",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                100,
+                10
+              ]
+            ],
+            "cells": 1000,
+            "liveout_sha256": "b0cec5410910efaaa673d5039c9789e3c25b981946e40a6b7fefe08cd70bef8b",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-1d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "21bd37428fafc63c8cb437dc9bdddd94b52b36567bc42fe49ce5623488adebf7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/jacobi-1d/original/worker",
+            "sample"
+          ],
+          "sha256": "21bd37428fafc63c8cb437dc9bdddd94b52b36567bc42fe49ce5623488adebf7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-1d",
+            "1"
+          ],
+          "sha256": "37faea5e754f4d6cd39c60ab914df36c9ba00f46425084aa8ee4fa2c50192d63",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "d3b6e8211093c77b2dd99e957467d3cb42b563debfebbf444505bf089e3cb831",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "jacobi-2d": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "8006f85a91e05a3cf6a2214a92af6144173af0b79cfdc5fe3d79122ba4d75b23",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/jacobi-2d/original/worker",
+            "sample"
+          ],
+          "sha256": "70424df744a8923af193a7d7c87c698d3a68a479b52ef3beab0ca12b05e69e6c",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/jacobi-2d",
+            "1"
+          ],
+          "sha256": "9a7e086656a25f37b77a9b157f1a6a6f246395b7500d1cb208b0dec597c93ec7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "f99d9122887e57c9cbea57625a8a288b9b368ee733fb9f6c86633b3c6ad994cc",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "lu": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "04c4608b3f6be487f913ccdc19c6e95d347a45a19421a234c7f1d8081dd5db64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/lu/original/worker",
+            "sample"
+          ],
+          "sha256": "04c4608b3f6be487f913ccdc19c6e95d347a45a19421a234c7f1d8081dd5db64",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "1df01388c58e15d03a4ed0651c4cca0d114c79c308db1b6527f7f1f63737d057",
+            "max_absolute_error": 3.9968028886505635e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/lu",
+            "1"
+          ],
+          "sha256": "6ff3dfb2337b60de20055820e3d8fd332d8fda64a56e3fc18d3aa32880fa33d7",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                40
+              ]
+            ],
+            "cells": 1600,
+            "liveout_sha256": "ba200c71712b1b190f90d61e183595d1b7ddd285a2a102bf159011f83a18253e",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "ludcmp": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "546936aec33d6ba325a21335dd4437e5e0a20aa838e044fbf06f6b9702a52a4d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/ludcmp/original/worker",
+            "sample"
+          ],
+          "sha256": "546936aec33d6ba325a21335dd4437e5e0a20aa838e044fbf06f6b9702a52a4d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "0a42bef66413ddad9104ae71b5e71f1d17f091fb6da5952b1a061a998e583210",
+            "max_absolute_error": 7.495089618392292e-16
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/ludcmp",
+            "1"
+          ],
+          "sha256": "777200bf9eda48aba5c175cc890f81e62314bd0939216e49085c4fe84ca58034",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "c6450565bd8b3991440e1f08cd7c4548fa324c11f64925ca3e937c039b148bf1",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "symm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "83236a738ae34d9143602db7a5d51eda434a84fa64fde7a333d613a44dd6f2d9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/symm/original/worker",
+            "sample"
+          ],
+          "sha256": "83236a738ae34d9143602db7a5d51eda434a84fa64fde7a333d613a44dd6f2d9",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "8ea9089693dacda0da641eaedc5f58d4feee9a9be810d1cf77193bfc46b9a19b",
+            "max_absolute_error": 2.842170943040401e-14
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/symm",
+            "1"
+          ],
+          "sha256": "a69ae6185b42e898ed754a774ca5fe9208984ee1157b6ea02e1424e0a0f3c537",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "6afcc1c46e332a9efe219756ad1cd75cd11fea48c18dc66733ebeef4e18137d0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syr2k": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "2d923d1f6bb0b3396ffdfcae3255803d3087588aa239726d65d4e2e0070023eb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/syr2k/original/worker",
+            "sample"
+          ],
+          "sha256": "2d923d1f6bb0b3396ffdfcae3255803d3087588aa239726d65d4e2e0070023eb",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "fe5d745d46eaa4431315f26512700ba8a18e7df07db0d3f7b2c321a6d2cc5649",
+            "max_absolute_error": 7.105427357601002e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syr2k",
+            "1"
+          ],
+          "sha256": "acd1ecf30e61385124159b208405d27c3e4bcab42a094f9b7963d65ec0c71a87",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "168d803373b17d720ed0d0a54ec18d1cee2ca835e47e8e2de8363c2bb6f3adc3",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "syrk": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "b6966494c2b3f232bed4fb6692a8f65df978819bc277215ed7a8e873ab8d5452",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/syrk/original/worker",
+            "sample"
+          ],
+          "sha256": "b6966494c2b3f232bed4fb6692a8f65df978819bc277215ed7a8e873ab8d5452",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "e9b717243872b166b64d9119c343179b9ae53754a3b0c65ff743d0fb42cf0757",
+            "max_absolute_error": 5.329070518200751e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/syrk",
+            "1"
+          ],
+          "sha256": "2559a74cac6957dcf7ffa9070a095130610b5e4453857874c527eaaeda2e242d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                30
+              ]
+            ],
+            "cells": 900,
+            "liveout_sha256": "225cb42c12dc0746b32f0575b0d7977b23c4e9949de89b40ca0f6d6477958df0",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trisolv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/trisolv/original/worker",
+            "sample"
+          ],
+          "sha256": "8b264177914d1a22616fee7bc3ecc5ceff51fc7bc68141afa06a75d375894aad",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/trisolv/original/worker",
+            "sample"
+          ],
+          "sha256": "8b264177914d1a22616fee7bc3ecc5ceff51fc7bc68141afa06a75d375894aad",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "42e191947d1f68432191aaf2ee358fc574064c93283b051aee89885ac23eb42b",
+            "max_absolute_error": 6.63358257213531e-15
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/trisolv",
+            "1"
+          ],
+          "sha256": "8441d7845a4a986f17497f7f28f92b878634b9730e3ddde40fd3c0575e26d638",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                40,
+                1
+              ]
+            ],
+            "cells": 40,
+            "liveout_sha256": "030c3e16e0e5d18e76ac3a44031707059e869b08a06093f0e9664ffa1aeefa37",
+            "max_absolute_error": 0.0
+          }
+        }
+      },
+      "trmm": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/entry/trmm/original/worker",
+            "sample"
+          ],
+          "sha256": "09cd457b13a47d04324165a94ba2bc97f648478a44f9ec9c2a1987819c608018",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/entry/trmm/original/worker",
+            "sample"
+          ],
+          "sha256": "09cd457b13a47d04324165a94ba2bc97f648478a44f9ec9c2a1987819c608018",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/trmm",
+            "1"
+          ],
+          "sha256": "50dae4618452c8d83110ad406844f4b56f5f1e8fc65e5075ffb994aa6d30fae3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                20,
+                30
+              ]
+            ],
+            "cells": 600,
+            "liveout_sha256": "71c64a24257cb0baee9fe103932c36c4d04c7e0af7893d180b93fcbdf0f6cc1e",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    },
+    "direct": {
+      "gesummv": {
+        "A": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/fused-rectangular-seed-admission/arm-optimization/direct/arm/gesummv/original/score-raw",
+            "raw"
+          ],
+          "sha256": "940ac77b193a951916b15aef545cae4cff31b4b05fbea5d53bbdc8dad011200d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "B": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/reversed-optimization/paired-shadow-allocator-admission/arm-optimization/direct/arm/gesummv/original/score-raw",
+            "raw"
+          ],
+          "sha256": "940ac77b193a951916b15aef545cae4cff31b4b05fbea5d53bbdc8dad011200d",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        },
+        "C": {
+          "argv": [
+            "/private/tmp/mech-polybench-optimization/rebuilt-c/gesummv",
+            "1"
+          ],
+          "sha256": "e151f433035736b57a34cda2ce28b7333d71aeb2cafaf282da31b27792dd4db3",
+          "expected": {
+            "status": 0,
+            "origin": 0,
+            "shapes": [
+              [
+                30,
+                1
+              ]
+            ],
+            "cells": 30,
+            "liveout_sha256": "dcf15d1c9fc2e4124ef01693bf7d5c125a9df9866d72836c3e147b9272c93ded",
+            "max_absolute_error": 0.0
+          }
+        }
+      }
+    }
+  },
+  "stages": {
+    "optimization-whole": {
+      "scope": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "group": "optimization",
+      "lane": "whole",
+      "seed": 13244136637299070729,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "BCA",
+          "cases": [
+            "floyd-warshall",
+            "jacobi-1d",
+            "syr2k",
+            "trisolv",
+            "gemver",
+            "symm",
+            "jacobi-2d",
+            "heat-3d",
+            "ludcmp",
+            "trmm",
+            "syrk",
+            "adi",
+            "gesummv",
+            "fdtd-2d",
+            "lu"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "ABC",
+          "cases": [
+            "lu",
+            "floyd-warshall",
+            "trmm",
+            "syrk",
+            "jacobi-1d",
+            "ludcmp",
+            "jacobi-2d",
+            "syr2k",
+            "heat-3d",
+            "adi",
+            "symm",
+            "gemver",
+            "fdtd-2d",
+            "trisolv",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "syr2k",
+            "trisolv",
+            "jacobi-2d",
+            "floyd-warshall",
+            "adi",
+            "jacobi-1d",
+            "symm",
+            "syrk",
+            "trmm",
+            "gesummv",
+            "heat-3d",
+            "lu",
+            "gemver",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "CAB",
+          "cases": [
+            "lu",
+            "syrk",
+            "adi",
+            "floyd-warshall",
+            "trisolv",
+            "ludcmp",
+            "fdtd-2d",
+            "symm",
+            "trmm",
+            "jacobi-1d",
+            "syr2k",
+            "gesummv",
+            "jacobi-2d",
+            "heat-3d",
+            "gemver"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ACB",
+          "cases": [
+            "gesummv",
+            "lu",
+            "jacobi-2d",
+            "syr2k",
+            "adi",
+            "trmm",
+            "heat-3d",
+            "syrk",
+            "ludcmp",
+            "gemver",
+            "trisolv",
+            "symm",
+            "fdtd-2d",
+            "floyd-warshall",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "symm",
+            "syrk",
+            "jacobi-1d",
+            "syr2k",
+            "trisolv",
+            "gesummv",
+            "ludcmp",
+            "gemver",
+            "adi",
+            "jacobi-2d",
+            "fdtd-2d",
+            "lu",
+            "trmm",
+            "floyd-warshall",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "BCA",
+          "cases": [
+            "syr2k",
+            "floyd-warshall",
+            "jacobi-1d",
+            "trmm",
+            "lu",
+            "fdtd-2d",
+            "jacobi-2d",
+            "adi",
+            "symm",
+            "syrk",
+            "gemver",
+            "trisolv",
+            "heat-3d",
+            "ludcmp",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": [
+            "floyd-warshall",
+            "gesummv",
+            "gemver",
+            "adi",
+            "fdtd-2d",
+            "ludcmp",
+            "lu",
+            "jacobi-2d",
+            "syr2k",
+            "trisolv",
+            "heat-3d",
+            "symm",
+            "syrk",
+            "trmm",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "ABC",
+          "cases": [
+            "symm",
+            "gemver",
+            "floyd-warshall",
+            "trisolv",
+            "fdtd-2d",
+            "lu",
+            "trmm",
+            "syr2k",
+            "gesummv",
+            "syrk",
+            "ludcmp",
+            "jacobi-1d",
+            "jacobi-2d",
+            "heat-3d",
+            "adi"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "CAB",
+          "cases": [
+            "jacobi-1d",
+            "trmm",
+            "syr2k",
+            "gesummv",
+            "floyd-warshall",
+            "ludcmp",
+            "trisolv",
+            "gemver",
+            "heat-3d",
+            "syrk",
+            "lu",
+            "jacobi-2d",
+            "symm",
+            "fdtd-2d",
+            "adi"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "ACB",
+          "cases": [
+            "gesummv",
+            "jacobi-2d",
+            "gemver",
+            "fdtd-2d",
+            "trisolv",
+            "syr2k",
+            "ludcmp",
+            "jacobi-1d",
+            "symm",
+            "adi",
+            "lu",
+            "syrk",
+            "heat-3d",
+            "trmm",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d",
+            "heat-3d",
+            "symm",
+            "ludcmp",
+            "floyd-warshall",
+            "fdtd-2d",
+            "trmm",
+            "gesummv",
+            "syrk",
+            "gemver",
+            "jacobi-2d",
+            "trisolv",
+            "lu",
+            "adi",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CBA",
+          "cases": [
+            "lu",
+            "symm",
+            "syr2k",
+            "jacobi-2d",
+            "fdtd-2d",
+            "gesummv",
+            "ludcmp",
+            "floyd-warshall",
+            "syrk",
+            "heat-3d",
+            "gemver",
+            "adi",
+            "jacobi-1d",
+            "trmm",
+            "trisolv"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d",
+            "lu",
+            "trmm",
+            "trisolv",
+            "syrk",
+            "symm",
+            "ludcmp",
+            "jacobi-2d",
+            "syr2k",
+            "adi",
+            "floyd-warshall",
+            "gesummv",
+            "fdtd-2d",
+            "heat-3d",
+            "gemver"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "ABC",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "trisolv",
+            "lu",
+            "adi",
+            "heat-3d",
+            "syrk",
+            "jacobi-2d",
+            "gesummv",
+            "gemver",
+            "jacobi-1d",
+            "symm",
+            "syr2k",
+            "trmm",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "fdtd-2d",
+            "trmm",
+            "gesummv",
+            "adi",
+            "jacobi-2d",
+            "heat-3d",
+            "syrk",
+            "jacobi-1d",
+            "trisolv",
+            "gemver",
+            "ludcmp",
+            "syr2k",
+            "floyd-warshall",
+            "lu",
+            "symm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "BCA",
+          "cases": [
+            "symm",
+            "syr2k",
+            "fdtd-2d",
+            "jacobi-1d",
+            "gemver",
+            "jacobi-2d",
+            "trisolv",
+            "ludcmp",
+            "lu",
+            "gesummv",
+            "heat-3d",
+            "trmm",
+            "adi",
+            "syrk",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "CAB",
+          "cases": [
+            "ludcmp",
+            "jacobi-2d",
+            "trisolv",
+            "gemver",
+            "jacobi-1d",
+            "trmm",
+            "lu",
+            "fdtd-2d",
+            "syr2k",
+            "syrk",
+            "adi",
+            "floyd-warshall",
+            "gesummv",
+            "heat-3d",
+            "symm"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "BCA",
+          "cases": [
+            "heat-3d",
+            "ludcmp",
+            "gesummv",
+            "syrk",
+            "trisolv",
+            "lu",
+            "symm",
+            "jacobi-2d",
+            "fdtd-2d",
+            "adi",
+            "trmm",
+            "floyd-warshall",
+            "jacobi-1d",
+            "gemver",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "CAB",
+          "cases": [
+            "lu",
+            "symm",
+            "jacobi-2d",
+            "floyd-warshall",
+            "adi",
+            "syr2k",
+            "jacobi-1d",
+            "heat-3d",
+            "gemver",
+            "fdtd-2d",
+            "trisolv",
+            "trmm",
+            "syrk",
+            "ludcmp",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d",
+            "syr2k",
+            "gemver",
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk",
+            "trmm",
+            "jacobi-2d",
+            "symm",
+            "ludcmp",
+            "lu",
+            "trisolv",
+            "adi",
+            "heat-3d",
+            "gesummv"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "ACB",
+          "cases": [
+            "adi",
+            "fdtd-2d",
+            "floyd-warshall",
+            "gemver",
+            "syrk",
+            "heat-3d",
+            "jacobi-1d",
+            "symm",
+            "gesummv",
+            "jacobi-2d",
+            "ludcmp",
+            "trmm",
+            "trisolv",
+            "lu",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BAC",
+          "cases": [
+            "floyd-warshall",
+            "jacobi-1d",
+            "jacobi-2d",
+            "gemver",
+            "trisolv",
+            "fdtd-2d",
+            "lu",
+            "heat-3d",
+            "adi",
+            "trmm",
+            "syrk",
+            "gesummv",
+            "ludcmp",
+            "symm",
+            "syr2k"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "CBA",
+          "cases": [
+            "lu",
+            "floyd-warshall",
+            "symm",
+            "ludcmp",
+            "jacobi-1d",
+            "gemver",
+            "heat-3d",
+            "trmm",
+            "fdtd-2d",
+            "adi",
+            "syr2k",
+            "trisolv",
+            "jacobi-2d",
+            "gesummv",
+            "syrk"
+          ]
+        }
+      ]
+    },
+    "optimization-entry": {
+      "scope": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "population": [
+        "adi",
+        "fdtd-2d",
+        "floyd-warshall",
+        "gemver",
+        "gesummv",
+        "heat-3d",
+        "jacobi-1d",
+        "jacobi-2d",
+        "lu",
+        "ludcmp",
+        "symm",
+        "syr2k",
+        "syrk",
+        "trisolv",
+        "trmm"
+      ],
+      "group": "optimization",
+      "lane": "entry",
+      "seed": 1503015465437764919,
+      "schedule": [
+        {
+          "block": 0,
+          "order": "ACB",
+          "cases": [
+            "lu",
+            "gemver",
+            "trmm",
+            "jacobi-2d",
+            "adi",
+            "ludcmp",
+            "fdtd-2d",
+            "gesummv",
+            "syr2k",
+            "jacobi-1d",
+            "symm",
+            "heat-3d",
+            "syrk",
+            "trisolv",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 1,
+          "order": "CAB",
+          "cases": [
+            "jacobi-2d",
+            "fdtd-2d",
+            "gesummv",
+            "syr2k",
+            "heat-3d",
+            "syrk",
+            "lu",
+            "symm",
+            "jacobi-1d",
+            "floyd-warshall",
+            "gemver",
+            "trmm",
+            "ludcmp",
+            "adi",
+            "trisolv"
+          ]
+        },
+        {
+          "block": 2,
+          "order": "BCA",
+          "cases": [
+            "syrk",
+            "symm",
+            "gemver",
+            "syr2k",
+            "trisolv",
+            "floyd-warshall",
+            "trmm",
+            "ludcmp",
+            "heat-3d",
+            "gesummv",
+            "jacobi-1d",
+            "lu",
+            "fdtd-2d",
+            "jacobi-2d",
+            "adi"
+          ]
+        },
+        {
+          "block": 3,
+          "order": "BAC",
+          "cases": [
+            "trisolv",
+            "floyd-warshall",
+            "syr2k",
+            "syrk",
+            "heat-3d",
+            "fdtd-2d",
+            "jacobi-1d",
+            "gesummv",
+            "symm",
+            "gemver",
+            "ludcmp",
+            "lu",
+            "adi",
+            "trmm",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 4,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d",
+            "ludcmp",
+            "gemver",
+            "heat-3d",
+            "syrk",
+            "lu",
+            "syr2k",
+            "jacobi-2d",
+            "trmm",
+            "adi",
+            "gesummv",
+            "fdtd-2d",
+            "trisolv",
+            "symm",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 5,
+          "order": "CBA",
+          "cases": [
+            "trisolv",
+            "syrk",
+            "ludcmp",
+            "jacobi-1d",
+            "fdtd-2d",
+            "gemver",
+            "trmm",
+            "gesummv",
+            "syr2k",
+            "jacobi-2d",
+            "adi",
+            "lu",
+            "floyd-warshall",
+            "symm",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 6,
+          "order": "ACB",
+          "cases": [
+            "trisolv",
+            "gemver",
+            "syrk",
+            "gesummv",
+            "heat-3d",
+            "symm",
+            "lu",
+            "floyd-warshall",
+            "ludcmp",
+            "jacobi-2d",
+            "trmm",
+            "jacobi-1d",
+            "syr2k",
+            "fdtd-2d",
+            "adi"
+          ]
+        },
+        {
+          "block": 7,
+          "order": "CBA",
+          "cases": [
+            "fdtd-2d",
+            "trisolv",
+            "ludcmp",
+            "gemver",
+            "lu",
+            "syr2k",
+            "jacobi-2d",
+            "floyd-warshall",
+            "gesummv",
+            "trmm",
+            "heat-3d",
+            "symm",
+            "syrk",
+            "adi",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 8,
+          "order": "CAB",
+          "cases": [
+            "fdtd-2d",
+            "syrk",
+            "gemver",
+            "heat-3d",
+            "trmm",
+            "floyd-warshall",
+            "gesummv",
+            "syr2k",
+            "symm",
+            "jacobi-2d",
+            "adi",
+            "lu",
+            "trisolv",
+            "jacobi-1d",
+            "ludcmp"
+          ]
+        },
+        {
+          "block": 9,
+          "order": "ABC",
+          "cases": [
+            "syr2k",
+            "jacobi-2d",
+            "symm",
+            "gemver",
+            "adi",
+            "gesummv",
+            "lu",
+            "floyd-warshall",
+            "heat-3d",
+            "syrk",
+            "trmm",
+            "ludcmp",
+            "fdtd-2d",
+            "jacobi-1d",
+            "trisolv"
+          ]
+        },
+        {
+          "block": 10,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d",
+            "syr2k",
+            "trisolv",
+            "ludcmp",
+            "floyd-warshall",
+            "jacobi-2d",
+            "syrk",
+            "gesummv",
+            "fdtd-2d",
+            "adi",
+            "trmm",
+            "gemver",
+            "lu",
+            "symm",
+            "heat-3d"
+          ]
+        },
+        {
+          "block": 11,
+          "order": "BCA",
+          "cases": [
+            "gesummv",
+            "ludcmp",
+            "jacobi-2d",
+            "symm",
+            "lu",
+            "trisolv",
+            "floyd-warshall",
+            "syr2k",
+            "adi",
+            "gemver",
+            "jacobi-1d",
+            "heat-3d",
+            "fdtd-2d",
+            "syrk",
+            "trmm"
+          ]
+        },
+        {
+          "block": 12,
+          "order": "CAB",
+          "cases": [
+            "adi",
+            "gemver",
+            "symm",
+            "lu",
+            "syrk",
+            "heat-3d",
+            "syr2k",
+            "jacobi-1d",
+            "gesummv",
+            "ludcmp",
+            "trmm",
+            "trisolv",
+            "fdtd-2d",
+            "floyd-warshall",
+            "jacobi-2d"
+          ]
+        },
+        {
+          "block": 13,
+          "order": "BAC",
+          "cases": [
+            "jacobi-1d",
+            "floyd-warshall",
+            "syrk",
+            "heat-3d",
+            "trisolv",
+            "symm",
+            "gesummv",
+            "trmm",
+            "syr2k",
+            "jacobi-2d",
+            "ludcmp",
+            "fdtd-2d",
+            "adi",
+            "gemver",
+            "lu"
+          ]
+        },
+        {
+          "block": 14,
+          "order": "CBA",
+          "cases": [
+            "floyd-warshall",
+            "lu",
+            "adi",
+            "jacobi-2d",
+            "trisolv",
+            "syr2k",
+            "trmm",
+            "fdtd-2d",
+            "ludcmp",
+            "jacobi-1d",
+            "symm",
+            "heat-3d",
+            "gesummv",
+            "gemver",
+            "syrk"
+          ]
+        },
+        {
+          "block": 15,
+          "order": "ACB",
+          "cases": [
+            "trmm",
+            "floyd-warshall",
+            "syr2k",
+            "heat-3d",
+            "lu",
+            "trisolv",
+            "jacobi-1d",
+            "gemver",
+            "gesummv",
+            "jacobi-2d",
+            "syrk",
+            "ludcmp",
+            "adi",
+            "fdtd-2d",
+            "symm"
+          ]
+        },
+        {
+          "block": 16,
+          "order": "ABC",
+          "cases": [
+            "heat-3d",
+            "adi",
+            "gemver",
+            "symm",
+            "jacobi-1d",
+            "gesummv",
+            "floyd-warshall",
+            "fdtd-2d",
+            "trisolv",
+            "syrk",
+            "trmm",
+            "jacobi-2d",
+            "ludcmp",
+            "syr2k",
+            "lu"
+          ]
+        },
+        {
+          "block": 17,
+          "order": "BCA",
+          "cases": [
+            "fdtd-2d",
+            "floyd-warshall",
+            "syr2k",
+            "symm",
+            "adi",
+            "lu",
+            "trisolv",
+            "ludcmp",
+            "gesummv",
+            "gemver",
+            "jacobi-1d",
+            "jacobi-2d",
+            "heat-3d",
+            "trmm",
+            "syrk"
+          ]
+        },
+        {
+          "block": 18,
+          "order": "CBA",
+          "cases": [
+            "lu",
+            "gesummv",
+            "heat-3d",
+            "adi",
+            "gemver",
+            "fdtd-2d",
+            "syr2k",
+            "trisolv",
+            "floyd-warshall",
+            "symm",
+            "ludcmp",
+            "jacobi-2d",
+            "syrk",
+            "jacobi-1d",
+            "trmm"
+          ]
+        },
+        {
+          "block": 19,
+          "order": "ACB",
+          "cases": [
+            "gesummv",
+            "trisolv",
+            "jacobi-2d",
+            "syr2k",
+            "jacobi-1d",
+            "lu",
+            "ludcmp",
+            "heat-3d",
+            "trmm",
+            "adi",
+            "symm",
+            "floyd-warshall",
+            "gemver",
+            "syrk",
+            "fdtd-2d"
+          ]
+        },
+        {
+          "block": 20,
+          "order": "BAC",
+          "cases": [
+            "fdtd-2d",
+            "trisolv",
+            "ludcmp",
+            "syrk",
+            "floyd-warshall",
+            "gesummv",
+            "heat-3d",
+            "trmm",
+            "symm",
+            "adi",
+            "syr2k",
+            "jacobi-2d",
+            "gemver",
+            "lu",
+            "jacobi-1d"
+          ]
+        },
+        {
+          "block": 21,
+          "order": "CAB",
+          "cases": [
+            "trisolv",
+            "adi",
+            "jacobi-2d",
+            "trmm",
+            "gesummv",
+            "lu",
+            "gemver",
+            "syr2k",
+            "ludcmp",
+            "syrk",
+            "heat-3d",
+            "symm",
+            "fdtd-2d",
+            "jacobi-1d",
+            "floyd-warshall"
+          ]
+        },
+        {
+          "block": 22,
+          "order": "BCA",
+          "cases": [
+            "trmm",
+            "floyd-warshall",
+            "heat-3d",
+            "jacobi-2d",
+            "adi",
+            "fdtd-2d",
+            "jacobi-1d",
+            "syr2k",
+            "symm",
+            "gemver",
+            "lu",
+            "ludcmp",
+            "gesummv",
+            "trisolv",
+            "syrk"
+          ]
+        },
+        {
+          "block": 23,
+          "order": "ABC",
+          "cases": [
+            "jacobi-1d",
+            "heat-3d",
+            "adi",
+            "lu",
+            "ludcmp",
+            "gesummv",
+            "fdtd-2d",
+            "floyd-warshall",
+            "syrk",
+            "gemver",
+            "syr2k",
+            "symm",
+            "jacobi-2d",
+            "trisolv",
+            "trmm"
+          ]
+        }
+      ]
+    }
+  },
+  "boundaries": {
+    "whole": "Ordinary complete Mech and strict C calls including required setup, kernel and reclamation, pausing for output inspection.",
+    "entry": "Prepared compact entry versus the original strict C kernel, with binding, outer preparation, inspections and release excluded.",
+    "direct": "Only measured mech_compact_f64_into_v1 leaf versus strict C kernel; caller inputs/visible destination ready. No extrapolation."
+  },
+  "confirmation_sweep": 6
+}

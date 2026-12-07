@@ -313,9 +313,12 @@ impl<'a> ShadowEntry<'a> {
             });
             let checked_inline = inline_fields.is_some()
                 && shadow.checked_inline_result(phase.projection_seed.as_ref()).is_some();
-            // The checked inline allocator refuses a bounded heap before any
-            // reservation or numerical work. Its refusal replays the source.
-            if !direct && shadow.direct_result.is_some() && !checked_inline {
+            let checked_pair = shadow.private_pair(
+                phase.projection_seed.as_ref(), storage.observes_source_work(),
+            ).is_some();
+            // Both allocator paths refuse a bounded heap before any
+            // reservation or numerical work. Their refusal replays the source.
+            if !direct && shadow.direct_result.is_some() && !checked_inline && !checked_pair {
                 shadow.guard_automatic(module, &mut b, &storage, fallback)?;
             }
             let replayed = b.declare_var(types::I64);

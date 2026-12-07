@@ -1,0 +1,45 @@
+{
+  "aggregate": {
+    "previous_ratio": 0.8988300388786085,
+    "new_ratio": 0.8984941348503417,
+    "speedup_percent": 0.03738522214422613,
+    "speedup_interval95": [
+      0.9900099512541304,
+      1.018504826669091
+    ]
+  },
+  "programs": {
+    "fdtd-2d": {
+      "previous_ratio": 0.9401303593680196,
+      "new_ratio": 0.9639857001896477,
+      "speedup_percent": -2.4746571258199124,
+      "speedup_interval95": [
+        0.9638169820897687,
+        1.0096465503935792
+      ]
+    },
+    "jacobi-2d": {
+      "previous_ratio": 0.9118590706325543,
+      "new_ratio": 0.8870659186975771,
+      "speedup_percent": 2.7949616158604584,
+      "speedup_interval95": [
+        1.0031851851851852,
+        1.0562471876406179
+      ]
+    },
+    "heat-3d": {
+      "previous_ratio": 0.8470653839270446,
+      "new_ratio": 0.8482409874996194,
+      "speedup_percent": -0.13859311090829163,
+      "speedup_interval95": [
+        0.9831322043065275,
+        1.0268092884706521
+      ]
+    }
+  },
+  "coverage": 3,
+  "population": 3,
+  "observations": 216,
+  "observations_sha256": "566c7fb4fc8118ec852d945d9b537b5eadaace0988b6a892be0eaeedb04a8930",
+  "plan_sha256": "8c7aecee1c906865becb41a56aa89b230aaec1332154e9ce155156db2d317e88"
+}

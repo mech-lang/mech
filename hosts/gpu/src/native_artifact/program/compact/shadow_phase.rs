@@ -419,6 +419,22 @@ impl ShadowPhase {
             .sum::<u64>() <= MAX_CALLER_STACK_BYTES)
     }
 
+    /// The paired allocator refuses an explicit workspace before reservation.
+    pub(super) fn private_pair(
+        &self,
+        seed: Option<&ProjectionSeed>,
+        observes_source_work: bool,
+    ) -> Option<[Bank; 2]> {
+        if seed.is_some() || observes_source_work || self.stack_result(seed).is_some() {
+            return None;
+        }
+        let mut banks = self.banks.iter().copied().filter(|bank| bank.local_offset.is_none());
+        let [Some(first), Some(second), None] = std::array::from_fn(|_| banks.next()) else {
+            return None;
+        };
+        Some([first, second])
+    }
+
     pub(super) fn checked_inline_result(&self, seed: Option<&ProjectionSeed>) -> Option<usize> {
         let result = self.stack_result(seed)?;
         let bank = self.banks.iter().find(|bank| bank.array == result)?;
@@ -475,11 +491,7 @@ impl ShadowPhase {
                 read(b, arrays[array].0)
             }));
         }
-        let mut pair = banks.clone();
-        if stack_except.is_none() && seed.is_none() && !storage.observes_source_work()
-            && let [Some(first), Some(second), None] = std::array::from_fn(|_| pair.next())
-        {
-            let pair = [first, second];
+        if let Some(pair) = self.private_pair(seed, storage.observes_source_work()) {
             let lengths = pair.map(|bank| b.ins().iconst(types::I64, bank.elements as i64));
             let denied = b.create_block();
             b.append_block_param(denied, types::I64);

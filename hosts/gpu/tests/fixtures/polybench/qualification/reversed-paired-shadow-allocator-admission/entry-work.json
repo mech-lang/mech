@@ -1,0 +1,66 @@
+{
+  "jacobi-2d": {
+    "original": {
+      "previous": {
+        "object_sha256": "749ebac39d09046c0d54cdfbe7eb190fae2cbe41dcc682b878788989c02975d9",
+        "workspace_queries": 5,
+        "numeric_bytes": 1716,
+        "numeric_sha256": "5fba71b0d521fabac0d5ea42f4438d0292f85261fe3bb744cfae725d73efcb95"
+      },
+      "current": {
+        "object_sha256": "af0c3de3fb828734c4ede372c36532681d6e84a7314efea5a67eb575217eaf63",
+        "workspace_queries": 4,
+        "numeric_bytes": 1716,
+        "numeric_sha256": "5fba71b0d521fabac0d5ea42f4438d0292f85261fe3bb744cfae725d73efcb95"
+      },
+      "numerical_bytes_equal": true
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "749ebac39d09046c0d54cdfbe7eb190fae2cbe41dcc682b878788989c02975d9",
+        "workspace_queries": 5,
+        "numeric_bytes": 1716,
+        "numeric_sha256": "5fba71b0d521fabac0d5ea42f4438d0292f85261fe3bb744cfae725d73efcb95"
+      },
+      "current": {
+        "object_sha256": "af0c3de3fb828734c4ede372c36532681d6e84a7314efea5a67eb575217eaf63",
+        "workspace_queries": 4,
+        "numeric_bytes": 1716,
+        "numeric_sha256": "5fba71b0d521fabac0d5ea42f4438d0292f85261fe3bb744cfae725d73efcb95"
+      },
+      "numerical_bytes_equal": true
+    }
+  },
+  "heat-3d": {
+    "original": {
+      "previous": {
+        "object_sha256": "98c608fe9f382ad88071f95f7cc1843ec8f7b8986ccb77a86c76ce3acd48db06",
+        "workspace_queries": 3,
+        "numeric_bytes": 9932,
+        "numeric_sha256": "53c1ded0fc2c59787fa4451b84a33fd1fa517501bfd4f0751c16a1066973db64"
+      },
+      "current": {
+        "object_sha256": "64c98be71062ae17f86bcfb0f3c54560b7a7105ab990d08c1522cdc673eb3f2c",
+        "workspace_queries": 2,
+        "numeric_bytes": 9932,
+        "numeric_sha256": "53c1ded0fc2c59787fa4451b84a33fd1fa517501bfd4f0751c16a1066973db64"
+      },
+      "numerical_bytes_equal": true
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "98c608fe9f382ad88071f95f7cc1843ec8f7b8986ccb77a86c76ce3acd48db06",
+        "workspace_queries": 3,
+        "numeric_bytes": 9932,
+        "numeric_sha256": "53c1ded0fc2c59787fa4451b84a33fd1fa517501bfd4f0751c16a1066973db64"
+      },
+      "current": {
+        "object_sha256": "64c98be71062ae17f86bcfb0f3c54560b7a7105ab990d08c1522cdc673eb3f2c",
+        "workspace_queries": 2,
+        "numeric_bytes": 9932,
+        "numeric_sha256": "53c1ded0fc2c59787fa4451b84a33fd1fa517501bfd4f0751c16a1066973db64"
+      },
+      "numerical_bytes_equal": true
+    }
+  }
+}
