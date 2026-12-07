@@ -1,0 +1,14 @@
+#Sweep(a<[f64]:7,9>, row<u64>, first<u64>, bottom<u64>, last<u64>, divisor<f64>) => <[f64]:7,9>
+  | :Run(a<[f64]:7,9>, i<u64>, j<u64>)
+  | :Done(a<[f64]:7,9>).
+#Sweep(a,row,first,bottom,last,divisor) -> :Run(a,row,first)
+  :Run(a,i,j)
+    | i >= bottom -> :Done(a)
+    | j >= last -> :Run(a,i + 1u64,2u64)
+    | * -> {
+        value := (((a[i - 1u64,j - 1u64] + a[i - 1u64,j]) + a[i,j - 1u64]) - a[i + 1u64,j + 1u64]) / divisor
+        ~next := a
+        next[i,j] = value
+      } -> :Run(next,i,j + 1u64)
+  :Done(a) => a.
+#Sweep(A<[f64]:7,9>, row<u64>, first<u64>, bottom<u64>, last<u64>, divisor<f64>)

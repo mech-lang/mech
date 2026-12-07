@@ -1,0 +1,11 @@
+{
+  "2mm-profile.json": "ab966cbde9bd33f00de4d9909e80c2f95b6469e962b53a96f32dbfa82a670930",
+  "README.md": "c7056c4c251a209b0eb2fd77b17697833f10a2fdb57bd663f1bc845699c119d6",
+  "experiments.json": "e1c5a8efb996bcf475f53c705b34fd5786c5511926fa5854a9c71e3f260fb484",
+  "qualification.json": "05cd6f55589f07f565b739409a068019dc3975711f1f4546381ecf88b9c8f3af",
+  "seidel-2d-compiler.s": "b6e28b56bbdb271053f64b8ff292a4290c9f1737d0717c6587fed678ae908d40",
+  "seidel-2d-previous.s": "7122c965bf32f4db30cdc23d3ce722311a5464ea9857e0b6f06b189cfa7887bf",
+  "stencil-witness.mec": "1bf3462ef0fc671c20a0bf73ec7401fd1a88badacce7386f39dfe4f9406f14e7",
+  "timing-receipts.tar.gz": "a21804cce452bf752c8909103575e017980c06a764656d424fc0df749dd85d42",
+  "verify.py": "3f2eefe23712d948aa929f0f45a093acc0bde1ac5bb1836549b1810d48352cbf"
+}
