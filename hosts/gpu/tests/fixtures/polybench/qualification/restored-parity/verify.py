@@ -49,8 +49,12 @@ for group in groups:
                 assert set(values) == set('ABC') and all(len(v) == 24 for v in values.values())
                 a, b, reference = (median(values[actor]) for actor in 'ABC')
                 observed[name].append((float(a / reference), float(b / reference)))
-                for field, ratio in zip(('previous_ratio', 'new_ratio'), observed[name][-1]):
-                    assert abs(ratio - result['programs'][name][field]) < 1e-12
+                if 'programs' in result:
+                    for field, ratio in zip(('previous_ratio', 'new_ratio'), observed[name][-1]):
+                        assert abs(ratio - result['programs'][name][field]) < 1e-12
+            for index, field in enumerate(('previous_ratio', 'new_ratio')):
+                sweep_mean = geometric_mean(observed[name][-1][index] for name in names)
+                assert abs(sweep_mean - result['aggregate'][field]) < 1e-12
         fields = ('previous_ratio', 'new_ratio')
         rows = {name: dict(zip(fields, map(geometric_mean, zip(*values)))) for name, values in observed.items()}
         aggregate = {field: geometric_mean(rows[name][field] for name in names) for field in fields}

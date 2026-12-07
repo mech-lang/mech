@@ -1,0 +1,171 @@
+{
+  "holdout-whole": {
+    "programs": {
+      "adi": {
+        "previous_ratio": 0.9244622108143757,
+        "new_ratio": 0.924278660603678
+      },
+      "fdtd-2d": {
+        "previous_ratio": 0.9828581493457472,
+        "new_ratio": 0.977978422896118
+      },
+      "floyd-warshall": {
+        "previous_ratio": 0.9415262683060028,
+        "new_ratio": 0.9428179515889266
+      },
+      "gemver": {
+        "previous_ratio": 0.9135226488321425,
+        "new_ratio": 0.9842912317916768
+      },
+      "gesummv": {
+        "previous_ratio": 0.7992685142877265,
+        "new_ratio": 0.7747230574213052
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8812357929519874,
+        "new_ratio": 0.8800380487539256
+      },
+      "jacobi-1d": {
+        "previous_ratio": 0.9611270827349369,
+        "new_ratio": 0.9076626433726681
+      },
+      "jacobi-2d": {
+        "previous_ratio": 0.9991206889020995,
+        "new_ratio": 1.0038110543592245
+      },
+      "lu": {
+        "previous_ratio": 0.6934996451826364,
+        "new_ratio": 0.6962645349893113
+      },
+      "ludcmp": {
+        "previous_ratio": 0.8447786427779572,
+        "new_ratio": 0.8386581822802158
+      },
+      "symm": {
+        "previous_ratio": 0.8334384303918724,
+        "new_ratio": 0.8543146162046341
+      },
+      "syr2k": {
+        "previous_ratio": 0.7206318097588024,
+        "new_ratio": 0.7094008945882392
+      },
+      "syrk": {
+        "previous_ratio": 0.7516175978014563,
+        "new_ratio": 0.7315648991984594
+      },
+      "trisolv": {
+        "previous_ratio": 0.8488354248191741,
+        "new_ratio": 0.8536255696260099
+      },
+      "trmm": {
+        "previous_ratio": 0.7874002557650185,
+        "new_ratio": 0.7918104983625024
+      }
+    },
+    "wins": [
+      "adi",
+      "fdtd-2d",
+      "floyd-warshall",
+      "gemver",
+      "gesummv",
+      "heat-3d",
+      "jacobi-1d",
+      "lu",
+      "ludcmp",
+      "symm",
+      "syr2k",
+      "syrk",
+      "trisolv",
+      "trmm"
+    ],
+    "aggregate": {
+      "previous_ratio": 0.8538216541529153,
+      "new_ratio": 0.8524349073715402
+    }
+  },
+  "holdout-entry": {
+    "programs": {
+      "adi": {
+        "previous_ratio": 0.9289168225844917,
+        "new_ratio": 0.9249591593796811
+      },
+      "fdtd-2d": {
+        "previous_ratio": 0.948870512569434,
+        "new_ratio": 0.9549002059851281
+      },
+      "floyd-warshall": {
+        "previous_ratio": 0.951545917580016,
+        "new_ratio": 0.9533998352634079
+      },
+      "gemver": {
+        "previous_ratio": 0.7187785865637621,
+        "new_ratio": 0.7333422009397834
+      },
+      "gesummv": {
+        "previous_ratio": 0.8725008471439064,
+        "new_ratio": 0.8736897502254548
+      },
+      "heat-3d": {
+        "previous_ratio": 0.8499628956492825,
+        "new_ratio": 0.8519415459320806
+      },
+      "jacobi-1d": {
+        "previous_ratio": 0.8585775207501246,
+        "new_ratio": 0.7940031680049359
+      },
+      "jacobi-2d": {
+        "previous_ratio": 0.8805524026183669,
+        "new_ratio": 0.8824302232200569
+      },
+      "lu": {
+        "previous_ratio": 0.6874192144063426,
+        "new_ratio": 0.6861568002169036
+      },
+      "ludcmp": {
+        "previous_ratio": 0.9278210548141738,
+        "new_ratio": 0.9177659488309355
+      },
+      "symm": {
+        "previous_ratio": 0.8828015623540579,
+        "new_ratio": 0.8638663256567806
+      },
+      "syr2k": {
+        "previous_ratio": 0.8481465351817499,
+        "new_ratio": 0.8243682839278164
+      },
+      "syrk": {
+        "previous_ratio": 0.7653291155299916,
+        "new_ratio": 0.7717740990683439
+      },
+      "trisolv": {
+        "previous_ratio": 0.959792765694975,
+        "new_ratio": 0.9585250115925864
+      },
+      "trmm": {
+        "previous_ratio": 0.6199132025757249,
+        "new_ratio": 0.5939613017774137
+      }
+    },
+    "wins": [
+      "adi",
+      "fdtd-2d",
+      "floyd-warshall",
+      "gemver",
+      "gesummv",
+      "heat-3d",
+      "jacobi-1d",
+      "jacobi-2d",
+      "lu",
+      "ludcmp",
+      "symm",
+      "syr2k",
+      "syrk",
+      "trisolv",
+      "trmm"
+    ],
+    "aggregate": {
+      "previous_ratio": 0.840270361081538,
+      "new_ratio": 0.8320839115314564
+    }
+  }
+}
