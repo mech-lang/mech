@@ -1,0 +1,46 @@
+{
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-01/plan.json",
+      "sha256": "b5e2a41b44b7886da2e1a4b614ad55fd97f70ae16d70ca159718b201dbff72fe"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-02/plan.json",
+      "sha256": "36644ada964fbeb857d1cecffce4e64325ada8396345efced29034467113df21"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-03/plan.json",
+      "sha256": "edf1da2417befbf09b88808c540dfbef237616229cf1cb60811f1ca35f71ed13"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-04/plan.json",
+      "sha256": "96669a73cd008b1121194b23b29fb42c69a2272929e8fabe5d292758a6c9141f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-05/plan.json",
+      "sha256": "2f82080d72f6d50b4b2f3840f79574cf3ef153def2a965c5f6b99c94f69ec5ec"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-06/plan.json",
+      "sha256": "b2f2d1e5ea8095574c0dfea5d1282b0a348882bf6f69281037af3bfee500ed08"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-07/plan.json",
+      "sha256": "6cd02ec6f10e6d43d086d007fec6566571c8ad16c281f53389e6543cb189c23e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-08/plan.json",
+      "sha256": "1b5883ce395c979bb3ffc87de916cc8a28efb83e07d70c83ee4ed644697ae06d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/restored-optimization/wide-dense-product/confirmation/sweep-09/plan.json",
+      "sha256": "126e54e1d4db64c7d130ce034b761a070e5191abced08b24d52a364038e7b426"
+    }
+  ],
+  "split": {
+    "path": "/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu/tests/fixtures/polybench/optimization-protocol.json",
+    "sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30"
+  },
+  "pooling": "Geometric mean of each planned sweep's ratios of medians",
+  "threshold": "Unrounded Mech/C strictly below one"
+}
