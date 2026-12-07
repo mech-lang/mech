@@ -9,7 +9,7 @@ use crate::native_artifact::{
     program::prepare::readonly_numeric::Proof,
 };
 use cranelift_codegen::ir::{
-    Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+    Block, BlockArg, InstBuilder, MemFlags, Type, Value, condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarKind as Kind;
@@ -62,7 +62,9 @@ struct RowState {
 }
 
 impl RowState {
-    fn parameters(b: &mut FunctionBuilder<'_>, block: Block, shape: &Footprint) -> Self {
+    fn parameters(
+        b: &mut FunctionBuilder<'_>, block: Block, shape: &Footprint, kind: Type,
+    ) -> Self {
         Self {
             origins: shape
                 .rows
@@ -72,7 +74,7 @@ impl RowState {
             carried: shape
                 .carried
                 .keys()
-                .map(|&point| (point, b.append_block_param(block, types::F64)))
+                .map(|&point| (point, b.append_block_param(block, kind)))
                 .collect(),
         }
     }
@@ -87,6 +89,24 @@ impl RowState {
 }
 
 impl Window {
+    /// Place the lower row behind the upper one. Every cross-row read of an
+    /// updated cell then observes the same version as the row-major traversal.
+    pub(in crate::native_artifact::program) fn adjacent_row_lag(&self) -> Option<i32> {
+        if !cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            return None;
+        }
+        let lag = self.reads.values().try_fold(1, |lag, &[row, column]| {
+            let distance = match row {
+                -1 => column,
+                1 => column.checked_neg()?,
+                _ => return Some(lag),
+            };
+            Some(lag.max(distance.checked_add(1)?))
+        })?;
+        // Short peeled ends bound the extra code around the paired loop.
+        (lag <= 3).then_some(lag)
+    }
+
     pub(in crate::native_artifact::program) fn row_run_geometry(&self) -> (usize, [u32; 2], usize) {
         let shape = Footprint::new(self.reads.values().copied());
         (
@@ -156,13 +176,37 @@ impl Window {
             })
             .collect();
 
-        let carried = shape
-            .carried
-            .keys()
+        let count = b.ins().isub(stop, column);
+        if let Some(pair) = &run.pair {
+            let second = b.ins().iadd_imm(row, 1);
+            let row_limit = words.read(b, pair.stop as usize);
+            let restart = words.read(b, pair.restart as usize);
+            let below_limit = b.ins().icmp(IntCC::UnsignedLessThan, second, row_limit);
+            let valid_row = self.axes[0].admit(b, second, rows);
+            let full_row = b.ins().icmp(IntCC::Equal, column, restart);
+            let wide_enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, count, i64::from(pair.lag));
+            let valid = b.ins().band(below_limit, valid_row);
+            let full = b.ins().band(full_row, wide_enough);
+            let pair_ready = b.ins().band(valid, full);
+            let paired = b.create_block();
+            let single = b.create_block();
+            b.ins().brif(pair_ready, paired, &[], single, &[]);
+            b.switch_to_block(paired);
+            let result = self.emit_adjacent_rows(
+                b, &shape, &captured, &origins, stride, count, pair.lag,
+            );
+            let bits = b.ins().bitcast(types::I64, MemFlags::new(), result);
+            words.write(b, self.prefix.exports[0] as usize, bits);
+            words.write(b, run.column as usize, last);
+            words.write(b, pair.row as usize, second);
+            b.ins().jump(after_write, &[]);
+            b.switch_to_block(single);
+        }
+
+        let carried = shape.carried.keys()
             .map(|&point| (point, load_cell(b, &origins, point, 0)))
             .collect();
         let state = RowState { origins, carried };
-        let count = b.ins().isub(stop, column);
         let done = b.create_block();
         let last_result = b.append_block_param(done, types::F64);
         if shape.carried.len() >= 2
@@ -175,7 +219,7 @@ impl Window {
         } else {
             let body = b.create_block();
             let remaining = b.append_block_param(body, types::I64);
-            let current = RowState::parameters(b, body, &shape);
+            let current = RowState::parameters(b, body, &shape, types::F64);
             let enter = std::iter::once(count.into())
                 .chain(state.arguments())
                 .collect::<Vec<_>>();
@@ -209,8 +253,8 @@ impl Window {
         let body = b.create_block();
         let tail = b.create_block();
         let pairs_left = b.append_block_param(body, types::I64);
-        let current = RowState::parameters(b, body, shape);
-        let last = RowState::parameters(b, tail, shape);
+        let current = RowState::parameters(b, body, shape, types::F64);
+        let last = RowState::parameters(b, tail, shape, types::F64);
         let pairs = b.ins().ushr_imm(count, 1);
         let odd = b.ins().band_imm(count, 1);
         let initial = seed.arguments().collect::<Vec<_>>();
@@ -240,6 +284,91 @@ impl Window {
         b.ins().jump(done, &[result.into()]);
     }
 
+    /// Peel the leading cells of the upper row and the trailing cells of
+    /// the lower row. In the shared interval the lanes are staggered, so
+    /// neither lane reads the cell currently being written by the other.
+    fn emit_adjacent_rows(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        shape: &Footprint,
+        captured: &BTreeMap<u32, Value>,
+        origins: &BTreeMap<i32, Value>,
+        stride: Value,
+        count: Value,
+        lag: i32,
+    ) -> Value {
+        let pack = |b: &mut FunctionBuilder<'_>, top: Value, bottom: Value| {
+            let vector = b.ins().scalar_to_vector(types::F64X2, top);
+            b.ins().insertlane(vector, bottom, 1)
+        };
+        let mut top_carry = shape.carried.keys()
+            .map(|&point| (point, load_cell(b, origins, point, 0)))
+            .collect();
+        for offset in 0..lag {
+            (_, top_carry) = self.emit_cell(b, shape, captured, origins, top_carry, offset * 8);
+        }
+        let top_origins = origins.iter().map(|(&row, &address)| {
+            (row, b.ins().iadd_imm(address, i64::from(lag) * 8))
+        }).collect::<BTreeMap<_, _>>();
+        let bottom_origins = origins.iter().map(|(&row, &address)| {
+            (row, b.ins().iadd(address, stride))
+        }).collect::<BTreeMap<_, _>>();
+        let carry = top_carry.into_iter().map(|(point, top)| {
+            let bottom = load_cell(b, &bottom_origins, point, 0);
+            (point, pack(b, top, bottom))
+        }).collect();
+        let seed = RowState { origins: top_origins, carried: carry };
+        let packed_captures = captured.iter().map(|(&id, &value)| {
+            (id, b.ins().splat(types::F64X2, value))
+        }).collect();
+        let body = b.create_block();
+        let tail = b.create_block();
+        let left = b.append_block_param(body, types::I64);
+        let top = RowState::parameters(b, body, shape, types::F64X2);
+        let bottom: BTreeMap<_, _> = shape.rows.iter().map(|&row| {
+            (row, b.append_block_param(body, types::I64))
+        }).collect();
+        let args = |left, top: &RowState, bottom: &BTreeMap<i32, Value>| {
+            std::iter::once(BlockArg::from(left)).chain(top.arguments())
+                .chain(bottom.values().copied().map(BlockArg::from))
+                .collect::<Vec<_>>()
+        };
+        let count = b.ins().iadd_imm(count, -i64::from(lag));
+        b.ins().jump(body, &args(count, &seed, &bottom_origins));
+        b.switch_to_block(body);
+        let mut cells = top.carried;
+        for &point in &shape.points {
+            cells.entry(point).or_insert_with(|| {
+                let a = load_cell(b, &top.origins, point, 0);
+                let z = load_cell(b, &bottom, point, 0);
+                pack(b, a, z)
+            });
+        }
+        let result = self.evaluate_cells(b, &packed_captures, &cells);
+        let first = b.ins().extractlane(result, 0);
+        let second = b.ins().extractlane(result, 1);
+        b.ins().store(MemFlags::new(), first, top.origins[&0], 0);
+        b.ins().store(MemFlags::new(), second, bottom[&0], 0);
+        let carry = Self::carry_cells(shape, &cells, result);
+        let top = Self::advance(b, top.origins, carry, 8);
+        let bottom = bottom.into_iter().map(|(row, address)| (row, b.ins().iadd_imm(address, 8)))
+            .collect::<BTreeMap<_, _>>();
+        let left = b.ins().iadd_imm(left, -1);
+        b.ins().brif(left, body, &args(left, &top, &bottom), tail, &[]);
+
+        b.switch_to_block(tail);
+        let mut carried = top.carried.into_iter().map(|(point, value)| {
+            (point, b.ins().extractlane(value, 1))
+        }).collect();
+        let mut result = second;
+        for offset in 0..lag {
+            (result, carried) = self.emit_cell(
+                b, shape, captured, &bottom, carried, offset * 8,
+            );
+        }
+        result
+    }
+
     fn advance(
         b: &mut FunctionBuilder<'_>,
         origins: BTreeMap<i32, Value>,
@@ -267,6 +396,15 @@ impl Window {
                 .entry(point)
                 .or_insert_with(|| load_cell(b, origins, point, offset));
         }
+        let result = self.evaluate_cells(b, captured, &cells);
+        b.ins().store(MemFlags::new(), result, origins[&0], offset);
+        (result, Self::carry_cells(shape, &cells, result))
+    }
+
+    fn evaluate_cells(
+        &self, b: &mut FunctionBuilder<'_>, captured: &BTreeMap<u32, Value>,
+        cells: &BTreeMap<Point, Value>,
+    ) -> Value {
         let mut values = captured.clone();
         for (id, step) in &self.prefix.steps {
             if self.prefix.kinds[id] != Kind::F64 {
@@ -283,10 +421,13 @@ impl Window {
             };
             values.insert(*id, value);
         }
-        let result = values[&self.prefix.exports[0]];
-        b.ins().store(MemFlags::new(), result, origins[&0], offset);
-        let carried = shape
-            .carried
+        values[&self.prefix.exports[0]]
+    }
+
+    fn carry_cells(
+        shape: &Footprint, cells: &BTreeMap<Point, Value>, result: Value,
+    ) -> BTreeMap<Point, Value> {
+        shape.carried
             .iter()
             .map(|(&point, &source)| {
                 let value = if source == [0, 0] {
@@ -296,8 +437,7 @@ impl Window {
                 };
                 (point, value)
             })
-            .collect();
-        (result, carried)
+            .collect()
     }
 }
 

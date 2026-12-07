@@ -496,9 +496,12 @@ pub(in crate::native_artifact) fn emit(
         &facts,&program.metadata().buffer_frames,proof,&region.tail,
     );
     let row_runs = cell_windows.iter().filter_map(|window| {
-        let run = super::numeric_cell_prefix::row_runs::RowRun::derive(
+        let mut run = super::numeric_cell_prefix::row_runs::RowRun::derive(
             &facts, &program.metadata().buffer_frames, proof, &region.tail, window,
         )?;
+        if compiler_inputs.var_os("MECH_COMPACT_SOURCE_WORK").is_some() {
+            run.pair = None;
+        }
         Some((window.prefix.first, run))
     }).collect::<BTreeMap<_, _>>();
     let paired_solve = if controls.enabled(OptimizationPass::OrderedMapDots)
@@ -526,7 +529,9 @@ pub(in crate::native_artifact) fn emit(
     let row_run_words: BTreeSet<_> = cell_windows.iter().filter_map(|window| {
         let run = row_runs.get(&window.prefix.first)?;
         Some([run.column as usize, window.prefix.exports[0] as usize])
-    }).flatten().chain(conditional_folds.iter().flat_map(|f| [f.next_k as usize,f.selected as usize]))
+    }).flatten().chain(row_runs.values().filter_map(|run| {
+        run.pair.as_ref().map(|pair| pair.row as usize)
+    })).chain(conditional_folds.iter().flat_map(|f| [f.next_k as usize,f.selected as usize]))
         .chain(paired_solve.iter().flat_map(|solve| [solve.row as usize, solve.incoming as usize]))
         .collect();
     let pack_snapshot_sites = read_packs

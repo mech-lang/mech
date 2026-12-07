@@ -413,7 +413,8 @@ impl Fold {
             *frontier,
             None,
             false,
-        )?;
+            None,
+        )?.columns.stop;
         if stop != bound.get() {
             return None;
         }
