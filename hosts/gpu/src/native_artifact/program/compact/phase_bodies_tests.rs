@@ -3,7 +3,7 @@ use crate::native_artifact::codegen::compilation_policy::CompactCompilationPolic
 use cranelift_codegen::ir::{AbiParam, InstBuilder, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
-use cranelift_module::{Linkage, default_libcall_names};
+use cranelift_module::{Linkage, Module, default_libcall_names};
 
 fn define_leaf(module: &mut JITModule, name: &str, result: i64) -> FuncId {
     let mut context = module.make_context();

@@ -616,7 +616,8 @@ impl TerminalAppends {
         symbol: &str,
         signature: &Signature,
         original: FuncId,
-    ) -> Result<serde_json::Value, NativeCompileError> {
+        checked: bool,
+    ) -> Result<(FuncId, serde_json::Value), NativeCompileError> {
         let mut helper_sig = module.make_signature();
         helper_sig.params = vec![AbiParam::new(types::I64); 7];
         helper_sig.returns = vec![AbiParam::new(types::I64)];
@@ -765,6 +766,17 @@ impl TerminalAppends {
                     helper,
                     &[heap, output, prefix, word, count_word, span, count],
                 );
+                if checked {
+                    if route.span.is_some() {
+                        return Err(super::checked_entry::invalid(
+                            "terminal span append outside checked contract",
+                        ));
+                    }
+                    b.func.set_srcloc(
+                        call,
+                        super::checked_entry::resources::append_location(route.origin as usize)?,
+                    );
+                }
                 let status = b.inst_results(call)[0];
                 let success = b.ins().icmp_imm(IntCC::Equal, status, 0);
                 let origin = b.ins().iconst(types::I64, route.origin as i64);
@@ -785,16 +797,19 @@ impl TerminalAppends {
         module
             .define_function(entry_id, &mut context)
             .map_err(backend)?;
-        Ok(serde_json::json!({
-            "code_bytes": context.compiled_code().map(|c| c.code_info().total_size),
-            "routes": self.routes.iter().map(|route| serde_json::json!({
-                "length_port": route.lengths.port / 6,
-                "lower": route.lengths.range.0,
-                "upper": route.lengths.range.1,
-                "allocation_site": route.origin,
-                "packed_bytes": route.packed.iter().map(|(_, width)| usize::from(*width)).sum::<usize>(),
-                "source_span": route.span.as_ref().map(|(port, _)| port / 6),
-            })).collect::<Vec<_>>(),
-        }))
+        Ok((
+            entry_id,
+            serde_json::json!({
+                "code_bytes": context.compiled_code().map(|c| c.code_info().total_size),
+                "routes": self.routes.iter().map(|route| serde_json::json!({
+                    "length_port": route.lengths.port / 6,
+                    "lower": route.lengths.range.0,
+                    "upper": route.lengths.range.1,
+                    "allocation_site": route.origin,
+                    "packed_bytes": route.packed.iter().map(|(_, width)| usize::from(*width)).sum::<usize>(),
+                    "source_span": route.span.as_ref().map(|(port, _)| port / 6),
+                })).collect::<Vec<_>>(),
+            }),
+        ))
     }
 }

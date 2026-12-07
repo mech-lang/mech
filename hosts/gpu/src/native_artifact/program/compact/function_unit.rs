@@ -1,4 +1,5 @@
 //! Bound compact units compile to machine information before publication.
+use super::checked_entry::resources::{self, FunctionFacts, ResourceModule};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
 use cranelift_module::{FuncId, Module, ModuleError, ModuleReloc};
@@ -13,6 +14,7 @@ pub(super) struct ReadyFunction {
 
 pub(super) struct MachineFunction {
     function: FuncId,
+    summary: Option<Result<FunctionFacts, NativeCompileError>>,
     signature: ir::Signature,
     code: CompiledCode,
     relocs: Vec<ModuleReloc>,
@@ -44,6 +46,7 @@ impl ReadyFunction {
     pub(super) fn compile(
         mut self,
         isa: &dyn TargetIsa,
+        checked: bool,
     ) -> Result<MachineFunction, NativeCompileError> {
         self.context
             .compile(isa, &mut ControlPlane::default())
@@ -58,11 +61,13 @@ impl ReadyFunction {
             .relocs()
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
-            .collect();
+            .collect::<Vec<_>>();
+        let summary = checked.then(|| resources::summarize(&self.context, self.function, &relocs));
         let signature = &mut self.context.func.signature;
         let call_conv = signature.call_conv;
         let signature = std::mem::replace(signature, ir::Signature::new(call_conv));
         let machine = MachineFunction {
+            summary,
             function: self.function,
             signature,
             code: self
@@ -115,7 +120,7 @@ impl MachineFunction {
         &self.relocs
     }
 
-    pub(super) fn publish<M: Module>(
+    pub(super) fn publish<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<DefinedFunction, NativeCompileError> {
@@ -123,7 +128,7 @@ impl MachineFunction {
             .map(|(defined, _, _)| defined)
     }
 
-    pub(super) fn publish_with_body_identity<M: Module>(
+    pub(super) fn publish_with_body_identity<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<(DefinedFunction, ir::Signature, Vec<ModuleReloc>), NativeCompileError> {
@@ -132,6 +137,7 @@ impl MachineFunction {
             signature,
             code,
             relocs,
+            summary,
         } = self;
         module
             .define_function_bytes(
@@ -141,6 +147,9 @@ impl MachineFunction {
                 &relocs,
             )
             .map_err(backend)?;
+        if let Some(s) = summary {
+            module.published_summary(function, s);
+        }
         Ok((
             DefinedFunction {
                 function,

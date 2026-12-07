@@ -1,4 +1,5 @@
 //! Retain one definition for identical local direct-call numeric bodies.
+use super::checked_entry::resources::ResourceModule;
 use super::{
     body_relocations::matching_relocations,
     function_unit::{DefinedFunction, ReadyFunction},
@@ -7,7 +8,7 @@ use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
 use crate::native_artifact::codegen::compilation_policy::PhaseBodySharing;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{Context, ir::Signature};
-use cranelift_module::{FuncId, Module, ModuleReloc};
+use cranelift_module::{FuncId, ModuleReloc};
 use std::collections::BTreeMap;
 
 struct PhaseBody {
@@ -32,7 +33,7 @@ impl PhaseBodies {
     }
 }
 
-pub(super) fn define_body<M: Module>(
+pub(super) fn define_body<M: ResourceModule>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     function: FuncId,
@@ -68,7 +69,7 @@ pub(super) fn prepare_body(
     Ok(())
 }
 
-pub(super) fn define_prepared_body<M: Module>(
+pub(super) fn define_prepared_body<M: ResourceModule>(
     module: &mut M,
     ready: ReadyFunction,
     symbol: &str,
@@ -78,7 +79,7 @@ pub(super) fn define_prepared_body<M: Module>(
         return Ok((ready.define(module)?, symbol.into()));
     };
 
-    let machine = ready.compile(module.isa())?;
+    let machine = ready.compile(module.isa(), module.checked_resources())?;
     let function = machine.function();
     let buffer = &machine.code().buffer;
     let bytes = buffer.data();

@@ -102,6 +102,16 @@ pub(in crate::native_artifact::program) struct PreparedObject {
     definition_order: Vec<FuncOrDataId>,
     bodies: BTreeMap<FuncOrDataId, Body>,
     direct_runtime_calls: DirectRuntimeCalls,
+    checked_record: Option<(DataId, String)>,
+    summaries: Option<
+        BTreeMap<
+            FuncId,
+            Result<
+                super::checked_entry::resources::FunctionFacts,
+                crate::native_artifact::NativeCompileError,
+            >,
+        >,
+    >,
     inline_bodies: Option<BTreeMap<FuncId, ir::Function>>,
 }
 
@@ -120,12 +130,78 @@ impl PreparedObject {
             definition_order: Vec::new(),
             bodies: BTreeMap::new(),
             direct_runtime_calls: DirectRuntimeCalls::Disabled,
+            checked_record: None,
+            summaries: None,
             inline_bodies: compiler_inputs
                 .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
                 .map(|_| BTreeMap::new()),
         }
     }
 
+    pub(in crate::native_artifact::program) fn enable_checked_resources(&mut self) {
+        self.summaries = Some(BTreeMap::new());
+    }
+    pub(super) fn export_record(&mut self, id: DataId, symbol: &str) {
+        self.checked_record = Some((id, symbol.to_owned()));
+    }
+    pub(super) fn resource_totals(
+        &mut self,
+        entry: FuncId,
+        sites: &BTreeSet<u32>,
+        observation: Option<&mut serde_json::Value>,
+    ) -> Result<super::checked_entry::resources::Totals, crate::native_artifact::NativeCompileError>
+    {
+        let mut sizes = BTreeMap::new();
+        let profiles = (self.isa().name() == "aarch64"
+            && self.isa().flags().enable_regalloc_spill_pairs())
+        .then(|| phase_layout::profiles(&self.compiler_inputs))
+        .flatten();
+        let retained = self
+            .reachable_from(vec![FuncOrDataId::Func(entry)])
+            .map_err(crate::native_artifact::compiler::backend)?;
+        for id in retained {
+            if let FuncOrDataId::Data(data) = id {
+                let decl = self.declarations.get_data_decl(data);
+                if decl.linkage != Linkage::Local || decl.writable || decl.tls {
+                    return Err(super::checked_entry::invalid(
+                        "unsupported external or mutable compact data",
+                    ));
+                }
+                if let Some(Body::Data(body)) = self.bodies.get(&id)
+                    && !body.function_decls.is_empty()
+                {
+                    return Err(super::checked_entry::invalid(
+                        "generated data contains an unaccounted callable",
+                    ));
+                }
+            }
+            if let (FuncOrDataId::Func(id), Some(Body::Text(text))) = (id, self.bodies.get_mut(&id))
+            {
+                let decl = self.declarations.get_function_decl(id);
+                if let (Some(profiles), Some(name)) = (&profiles, &decl.name)
+                    && decl.linkage == Linkage::Local
+                {
+                    phase_layout::pad_object_tail(
+                        &self.selected_profiles,
+                        profiles,
+                        name,
+                        &mut text.bytes,
+                    )
+                    .map_err(crate::native_artifact::compiler::backend)?;
+                }
+                sizes.insert(id, text.bytes.len() as u64);
+            }
+        }
+        super::checked_entry::resources::compose(
+            entry,
+            self.summaries.as_ref().expect("checked emission"),
+            &self.declarations,
+            sites,
+            &sizes,
+            self.isa().default_call_conv(),
+            observation,
+        )
+    }
     fn inline_private_helpers(
         &self,
         id: FuncId,
@@ -381,14 +457,24 @@ impl PreparedObject {
     }
 
     fn reachable(&self) -> ModuleResult<BTreeSet<FuncOrDataId>> {
-        let mut pending = self
+        if let Some((record, _)) = &self.checked_record {
+            return self.reachable_from(vec![FuncOrDataId::Data(*record)]);
+        }
+        let pending = self
             .declaration_order
             .iter()
             .copied()
             // Keep nonlocal functions and all data, including function pointers
             // in data that can be passed outside this module.
             .filter(|&id| matches!(id, FuncOrDataId::Data(_)) || self.linkage(id) != Linkage::Local)
-            .collect::<Vec<_>>();
+            .collect();
+        self.reachable_from(pending)
+    }
+
+    fn reachable_from(
+        &self,
+        mut pending: Vec<FuncOrDataId>,
+    ) -> ModuleResult<BTreeSet<FuncOrDataId>> {
         let mut reachable = BTreeSet::new();
         while let Some(id) = pending.pop() {
             if !reachable.insert(id) {
@@ -443,7 +529,11 @@ impl PreparedObject {
             let emitted = match id {
                 FuncOrDataId::Func(id) => {
                     let decl = self.declarations.get_function_decl(id);
-                    let emitted = match &decl.name {
+                    let collision = self
+                        .checked_record
+                        .as_ref()
+                        .is_some_and(|(_, s)| decl.name.as_ref() == Some(s));
+                    let emitted = match decl.name.as_ref().filter(|_| !collision) {
                         Some(name) => {
                             self.object
                                 .declare_function(name, linkage, &decl.signature)?
@@ -454,7 +544,18 @@ impl PreparedObject {
                 }
                 FuncOrDataId::Data(id) => {
                     let decl = self.declarations.get_data_decl(id);
-                    let emitted = match &decl.name {
+                    let record = self.checked_record.as_ref();
+                    let export = record.filter(|(public, _)| *public == id);
+                    let collision = record.is_some_and(|(_, s)| decl.name.as_ref() == Some(s));
+                    let name = export
+                        .map(|(_, s)| s)
+                        .or_else(|| decl.name.as_ref().filter(|_| !collision));
+                    let linkage = if export.is_some() {
+                        Linkage::Export
+                    } else {
+                        linkage
+                    };
+                    let emitted = match name {
                         Some(name) => {
                             self.object
                                 .declare_data(name, linkage, decl.writable, decl.tls)?
@@ -468,7 +569,8 @@ impl PreparedObject {
             };
             symbols.insert(id, emitted);
         }
-        let tail_layout = (self.isa().name() == "aarch64"
+        let tail_layout = (self.summaries.is_none()
+            && self.isa().name() == "aarch64"
             && self.isa().flags().enable_regalloc_spill_pairs())
         .then(|| phase_layout::profiles(&self.compiler_inputs))
         .flatten();
@@ -549,6 +651,23 @@ fn relocate(
     Ok(())
 }
 
+impl super::checked_entry::resources::ResourceModule for PreparedObject {
+    fn checked_resources(&self) -> bool {
+        self.summaries.is_some()
+    }
+    fn published_summary(
+        &mut self,
+        id: FuncId,
+        summary: Result<
+            super::checked_entry::resources::FunctionFacts,
+            crate::native_artifact::NativeCompileError,
+        >,
+    ) {
+        if let Some(summaries) = &mut self.summaries {
+            summaries.insert(id, summary);
+        }
+    }
+}
 impl Module for PreparedObject {
     fn isa(&self) -> &dyn TargetIsa {
         self.object.isa()
@@ -569,6 +688,11 @@ impl Module for PreparedObject {
         linkage: Linkage,
         signature: &Signature,
     ) -> ModuleResult<FuncId> {
+        let linkage = if self.summaries.is_some() && linkage == Linkage::Export {
+            Linkage::Local
+        } else {
+            linkage
+        };
         let known = self.declarations.get_name(name).is_some();
         let (id, _) = self
             .declarations
@@ -592,6 +716,11 @@ impl Module for PreparedObject {
         writable: bool,
         tls: bool,
     ) -> ModuleResult<DataId> {
+        let linkage = if self.summaries.is_some() && linkage == Linkage::Export {
+            Linkage::Local
+        } else {
+            linkage
+        };
         let known = self.declarations.get_name(name).is_some();
         let (id, _) = self
             .declarations
@@ -677,7 +806,13 @@ impl Module for PreparedObject {
             .relocs()
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
-            .collect();
+            .collect::<Vec<_>>();
+        if let Some(summaries) = &mut self.summaries {
+            summaries.insert(
+                id,
+                super::checked_entry::resources::summarize(context, id, &relocs),
+            );
+        }
         self.record(
             FuncOrDataId::Func(id),
             Body::Text(Text {
