@@ -4,6 +4,8 @@ use std::ptr;
 
 const INLINE: usize = 24;
 const INLINE_MASK: u32 = (1 << INLINE) - 1;
+#[cfg(feature = "canonical-native-program-runtime")]
+pub(super) const BOUNDED_OWNERS: usize = 1 + INLINE;
 
 #[derive(Default)]
 pub(super) struct OwnerRegistry {
@@ -13,9 +15,22 @@ pub(super) struct OwnerRegistry {
     free: Vec<usize>,
     pub(super) scratch: SmallScratch,
     pub(super) fixed_transforms: Option<Box<FixedTransforms>>,
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(super) bounded: Option<Box<super::bounded::Bounded>>,
 }
 
 impl OwnerRegistry {
+    pub(super) fn is_bounded(&self) -> bool {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        {
+            self.bounded.is_some()
+        }
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        {
+            false
+        }
+    }
+
     pub(super) fn get(&self, slot: usize) -> Option<*mut Owner> {
         let index = slot - 1;
         if index < INLINE {
@@ -25,21 +40,28 @@ impl OwnerRegistry {
         }
     }
 
-    pub(super) fn next_slot(&self) -> usize {
+    pub(super) fn next_inline_slot(&self) -> Option<usize> {
         let available = INLINE_MASK & !self.live;
-        if available != 0 {
-            available.trailing_zeros() as usize + 1
-        } else {
+        (available != 0).then(|| available.trailing_zeros() as usize + 1)
+    }
+
+    pub(super) fn next_slot(&self) -> usize {
+        self.next_inline_slot().unwrap_or_else(|| {
             INLINE + 1 + self.free.last().copied().unwrap_or(self.overflow.len())
-        }
+        })
+    }
+
+    pub(super) fn insert_inline(&mut self, slot: usize, owner: *mut Owner) {
+        let index = slot - 1;
+        self.inline[index] = owner;
+        self.live |= 1 << index;
     }
 
     pub(super) fn insert(&mut self, owner: *mut Owner) -> usize {
         let slot = self.next_slot();
         let index = slot - 1;
         if index < INLINE {
-            self.inline[index] = owner;
-            self.live |= 1 << index;
+            self.insert_inline(slot, owner);
         } else if let Some(vacant) = self.free.pop() {
             self.overflow[vacant] = owner;
         } else {
