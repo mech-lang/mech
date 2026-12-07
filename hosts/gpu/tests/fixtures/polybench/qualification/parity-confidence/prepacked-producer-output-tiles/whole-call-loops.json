@@ -1,0 +1,212 @@
+{
+  "baseline": {
+    "sha256": "31d018aec33472913c2198175ed97eedb4a772a983cd201f370bb401b78d10ca",
+    "loops": [
+      {
+        "start": "0x100041250",
+        "end": "0x10004130c",
+        "instructions": 48,
+        "fits_page": true,
+        "op_counts": {
+          "ldr": 2,
+          "add": 3,
+          "ld1.d": 1,
+          "ldp": 4,
+          "fmul.2d": 18,
+          "fadd.2d": 18,
+          "sub": 1,
+          "cbnz": 1
+        }
+      },
+      {
+        "start": "0x100041380",
+        "end": "0x1000419c8",
+        "instructions": 403,
+        "fits_page": true,
+        "op_counts": {
+          "ldur": 16,
+          "lsl": 8,
+          "add": 15,
+          "ldp": 36,
+          "fmul.2d": 152,
+          "fadd.2d": 152,
+          "ldr": 10,
+          "uzp1.2d": 4,
+          "stp": 4,
+          "uzp2.2d": 4,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      },
+      {
+        "start": "0x100041194",
+        "end": "0x1000419dc",
+        "instructions": 531,
+        "fits_page": true,
+        "op_counts": {
+          "ldr": 14,
+          "add": 24,
+          "ld1.d": 2,
+          "ldp": 44,
+          "fmul.2d": 206,
+          "fadd.2d": 188,
+          "mov": 2,
+          "sub": 2,
+          "cbnz": 2,
+          "stp": 13,
+          "ldur": 16,
+          "lsl": 8,
+          "uzp1.2d": 4,
+          "uzp2.2d": 4,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      }
+    ],
+    "producer": {
+      "start": "0x100041250",
+      "end": "0x10004130c",
+      "instructions": 48,
+      "fits_page": true,
+      "op_counts": {
+        "ldr": 2,
+        "add": 3,
+        "ld1.d": 1,
+        "ldp": 4,
+        "fmul.2d": 18,
+        "fadd.2d": 18,
+        "sub": 1,
+        "cbnz": 1
+      }
+    },
+    "consumer": {
+      "start": "0x100041380",
+      "end": "0x1000419c8",
+      "instructions": 403,
+      "fits_page": true,
+      "op_counts": {
+        "ldur": 16,
+        "lsl": 8,
+        "add": 15,
+        "ldp": 36,
+        "fmul.2d": 152,
+        "fadd.2d": 152,
+        "ldr": 10,
+        "uzp1.2d": 4,
+        "stp": 4,
+        "uzp2.2d": 4,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    }
+  },
+  "candidate": {
+    "sha256": "910cff3c24f3386f1a48eb212b026a42994bd362fc7ae1790c68315f0fd4b29a",
+    "loops": [
+      {
+        "start": "0x1000401f0",
+        "end": "0x1000407b4",
+        "instructions": 370,
+        "fits_page": true,
+        "op_counts": {
+          "ldr": 44,
+          "lsl": 1,
+          "add": 28,
+          "ldp": 22,
+          "fmul.2d": 138,
+          "fadd.2d": 132,
+          "stp": 3,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      },
+      {
+        "start": "0x1000407bc",
+        "end": "0x100040e04",
+        "instructions": 403,
+        "fits_page": true,
+        "op_counts": {
+          "ldur": 16,
+          "lsl": 8,
+          "add": 15,
+          "ldp": 36,
+          "fmul.2d": 152,
+          "fadd.2d": 152,
+          "ldr": 10,
+          "uzp1.2d": 4,
+          "stp": 4,
+          "uzp2.2d": 4,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      },
+      {
+        "start": "0x100040108",
+        "end": "0x100040e18",
+        "instructions": 837,
+        "fits_page": true,
+        "op_counts": {
+          "ldr": 76,
+          "uzp1.2d": 15,
+          "uzp2.2d": 15,
+          "stp": 18,
+          "mov": 3,
+          "movi.16b": 1,
+          "lsl": 9,
+          "add": 46,
+          "ldp": 58,
+          "fmul.2d": 290,
+          "fadd.2d": 284,
+          "cmp": 2,
+          "b.lo": 2,
+          "ldur": 16,
+          "sub": 1,
+          "cbnz": 1
+        }
+      }
+    ],
+    "producer": {
+      "start": "0x1000401f0",
+      "end": "0x1000407b4",
+      "instructions": 370,
+      "fits_page": true,
+      "op_counts": {
+        "ldr": 44,
+        "lsl": 1,
+        "add": 28,
+        "ldp": 22,
+        "fmul.2d": 138,
+        "fadd.2d": 132,
+        "stp": 3,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    },
+    "consumer": {
+      "start": "0x1000407bc",
+      "end": "0x100040e04",
+      "instructions": 403,
+      "fits_page": true,
+      "op_counts": {
+        "ldur": 16,
+        "lsl": 8,
+        "add": 15,
+        "ldp": 36,
+        "fmul.2d": 152,
+        "fadd.2d": 152,
+        "ldr": 10,
+        "uzp1.2d": 4,
+        "stp": 4,
+        "uzp2.2d": 4,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    }
+  },
+  "producer_tile": 6,
+  "producer_branches": {
+    "baseline_reduction": 168,
+    "candidate_reduction": 0,
+    "candidate_column_tiles": 24
+  }
+}

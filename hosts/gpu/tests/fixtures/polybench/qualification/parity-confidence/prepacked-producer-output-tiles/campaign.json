@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-prepacked-producer-tiles/matched-prepacked-producer-tiles/sweep-01/plan.json",
+      "sha256": "5a21cf08498ece6e41cee482eaca142c8cfa912c87d07d0321b8ce5b6d31db92"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-prepacked-producer-tiles/matched-prepacked-producer-tiles/sweep-02/plan.json",
+      "sha256": "4e13a57a07dda171b4bd8ecc74e28a41e05abd1fdffda88dea08add8023092fa"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-prepacked-producer-tiles/matched-prepacked-producer-tiles/sweep-03/plan.json",
+      "sha256": "241e86b737284b7dde38ae8bf2de861dba42352f2c6893f7226020bfbd649292"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-prepacked-producer-tiles/matched-prepacked-producer-tiles/sweep-04/plan.json",
+      "sha256": "3bad453d435289eb33478fd1b41112dc8dcc27c3b66578459b5e27b33d54ca49"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-prepacked-producer-tiles/matched-prepacked-producer-tiles/sweep-05/plan.json",
+      "sha256": "f526afbf7d5da9a96b436731310c9da4e7db6ade464ef6a541c10cfbc29bca72"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-prepacked-producer-tiles/matched-prepacked-producer-tiles/sweep-06/plan.json",
+      "sha256": "d27c29b93a0ffcf600d6311804216e65eb93cee6ef6c3f3c94c2569345979309"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}
