@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-fused-stencil-seed-io/matched-fused-stencil-seed-io/sweep-01/plan.json",
+      "sha256": "b3ff1121c896dfed2ee0917fb5138f5a5ea985b3ff0e0fad4c793d64aa6f9eda"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-fused-stencil-seed-io/matched-fused-stencil-seed-io/sweep-02/plan.json",
+      "sha256": "333eeef8a868866448583afdeff8309660300adc948749e587e459daed115ecb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-fused-stencil-seed-io/matched-fused-stencil-seed-io/sweep-03/plan.json",
+      "sha256": "76adc62ca30ca188bbd78b54b9cf04ab7ccc3f955689a57bc819021e3d193683"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-fused-stencil-seed-io/matched-fused-stencil-seed-io/sweep-04/plan.json",
+      "sha256": "21c51c47c927145e2cd7b85de99f4fb4cbee729f727ec7e999c2b253083cd85d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-fused-stencil-seed-io/matched-fused-stencil-seed-io/sweep-05/plan.json",
+      "sha256": "1775cd34136d42a7d22f6954c77270e527bee50cb32a985e569b6ffa58d0f398"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-fused-stencil-seed-io/matched-fused-stencil-seed-io/sweep-06/plan.json",
+      "sha256": "a8d055e2f6ea11557c2542f9378047ea4a5d89933839848e34c748562755e5cd"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}
