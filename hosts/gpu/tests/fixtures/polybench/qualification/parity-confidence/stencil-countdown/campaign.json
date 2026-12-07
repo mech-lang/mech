@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-stencil-countdown/matched-stencil-countdown/sweep-01/plan.json",
+      "sha256": "0b6935252e3c2e1a61ff8fa0bc111b692d925382a857284755b47786fa1ea284"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-countdown/matched-stencil-countdown/sweep-02/plan.json",
+      "sha256": "7793439ff2672b6366c3f1d7f7f7b94b19ce1ee8541e31e7adfeb1fc8c13008b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-countdown/matched-stencil-countdown/sweep-03/plan.json",
+      "sha256": "4d39d3765ad4bba6e77954babd0e9f2569a1883a636a393c4c81140d023a999e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-countdown/matched-stencil-countdown/sweep-04/plan.json",
+      "sha256": "d242de77684b3650818d60895e2719edc5cc7767946fc60ee6cedb9702555c7f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-countdown/matched-stencil-countdown/sweep-05/plan.json",
+      "sha256": "ae17f3f17157c8205c28657ce9491c92aedee77000ebc4797fd90f56534edaa7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-stencil-countdown/matched-stencil-countdown/sweep-06/plan.json",
+      "sha256": "0b92263cff49abf2289a6fdc5b4e87e569511c9439886c4463f0db919dc77f58"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}
