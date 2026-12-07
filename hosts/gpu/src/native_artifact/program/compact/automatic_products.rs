@@ -506,10 +506,10 @@ fn body<M: Module>(
                 .iter()
                 .map(|p| (pointers[&p.value], !p.matrix))
                 .collect();
-            let buffered_chain = plan.scratch_slots > 0
-                && plan.epilogues.is_empty()
-                && product_count(plan) > 1
-                && !plan.steps.iter().any(|step| step.transposed_left);
+            let wide_dense_tiles = plan.epilogues.is_empty()
+                && !plan.steps.iter().any(|step| step.transposed_left)
+                && (plan.steps.len() == 1
+                    || (plan.scratch_slots > 0 && product_count(plan) > 1));
             let private_right = packed_edge.and_then(|(left, consumer, _)| {
                 let right = plan.steps[consumer].operands[1];
                 plan.steps[..consumer].iter().enumerate().position(|(i, step)| {
@@ -550,8 +550,8 @@ fn body<M: Module>(
                     numeric_product::emit_private_right_product(
                         &mut b, left, right, destination, count, columns, inner, done,
                     );
-                } else if buffered_chain {
-                    numeric_product::emit_buffered_chain(
+                } else if wide_dense_tiles {
+                    numeric_product::emit_wide_dense(
                         &mut b, left, right, destination, count, columns, inner, done,
                     );
                 } else if let Some(epilogue) = epilogue {

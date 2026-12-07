@@ -908,6 +908,19 @@ fn define_entry<M: Module>(
         } else {
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new())
         };
+        let gram_divisions = if worker.is_none() && memory && !partitioned && !is_helper
+            && !observe && automatic.is_none() && shared_products.is_none() && phases.is_empty()
+        {
+            let available = |site| owns_source(site) && cfg_reachable[site]
+                && projections.iter().all(|plan| !plan.sites.contains(&site)
+                    && plan.preceding.as_ref().is_none_or(|map| !map.sites.contains(&site)));
+            let can_resume = |site| owns_source(site) && cfg_reachable[site];
+            super::numeric_matrices::gram_division::GramDivision::derive_all(
+                prepared, actions, layout, &owner_flow, &product_views, &available, &can_resume,
+            )
+        } else {
+            Vec::new()
+        };
         let connected_updates = super::numeric_matrices::connected_outer_products::ConnectedUpdate::derive_all(
             prepared, &flow, layout, &owner_flow, compiler_inputs, &fused_outer_updates, &fused_columns,
         );
@@ -932,6 +945,7 @@ fn define_entry<M: Module>(
         let reuse_owned_matrices = !partitioned && !is_helper && automatic.is_none()
             && matrix_reuses.iter().any(Option::is_some);
         let shared_source_allocation_mode = !selected_grams.is_empty()
+            || !gram_divisions.is_empty()
             || !triangular_products.is_empty()
             || !connected_updates.is_empty()
             || product_views.values().any(|view| {
@@ -1434,6 +1448,9 @@ fn define_entry<M: Module>(
                 for gram in &selected_grams {
                     required.extend([gram.entry(), gram.exit]);
                 }
+                for division in &gram_divisions {
+                    required.extend([division.entry(), division.exit()]);
+                }
                 for product in &triangular_products {
                     required.extend([product.entry(), product.exit]);
                 }
@@ -1524,6 +1541,9 @@ fn define_entry<M: Module>(
             }
             for gram in &selected_grams {
                 remaining[gram.exit] += 1;
+            }
+            for division in &gram_divisions {
+                remaining[division.exit()] += 1;
             }
             for product in &triangular_products {
                 remaining[product.exit] += 1;
@@ -2165,6 +2185,18 @@ fn define_entry<M: Module>(
                         &mut b, &words, layout, arrays.as_ref().expect("column epilogue owns a result"),
                         source_allocations.expect("column epilogue preserves workspace reservations"),
                         right_loan, blocks[exit].expect("column epilogue continuation"), error,
+                    )?;
+                    remaining[exit] -= 1;
+                    if remaining[exit] == 0 {
+                        b.seal_block(blocks[exit].unwrap());
+                    }
+                }
+                if let Some(division) = gram_divisions.iter().find(|division| division.entry() == site) {
+                    let exit = division.exit();
+                    division.emit(
+                        &mut b, &words, layout, arrays.as_ref().expect("Gram division owns a result"),
+                        right_loan.expect("Gram division preserves allocation modes"),
+                        blocks[exit].expect("Gram division continuation"), error,
                     )?;
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
@@ -3436,6 +3468,11 @@ fn define_entry<M: Module>(
             if !triangular_products.is_empty() {
                 report["triangular_products"] = serde_json::json!(
                     triangular_products.iter().map(|product| product.summary()).collect::<Vec<_>>()
+                );
+            }
+            if !gram_divisions.is_empty() {
+                report["gram_divisions"] = serde_json::json!(
+                    gram_divisions.iter().map(|division| division.summary()).collect::<Vec<_>>()
                 );
             }
             if !selected_grams.is_empty() {

@@ -190,6 +190,8 @@ pub(super) mod column_epilogues;
 
 #[path = "selected_gram.rs"]
 pub(super) mod selected_gram;
+#[path = "gram_division.rs"]
+pub(super) mod gram_division;
 #[path = "triangular_product.rs"]
 pub(super) mod triangular_product;
 

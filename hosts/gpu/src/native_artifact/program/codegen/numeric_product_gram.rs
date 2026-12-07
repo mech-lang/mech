@@ -18,9 +18,18 @@ struct Gram {
     stride: Value,
     ordinary: Block,
     diagonal_fill: Option<Value>,
+    divisor: Option<[Value; 2]>,
 }
 
 impl Gram {
+    fn normalize(&self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) -> Value {
+        if let Some(divisor) = self.divisor {
+            b.ins().fdiv(value, divisor[usize::from(vector)])
+        } else {
+            value
+        }
+    }
+
     fn store(&self, b: &mut FunctionBuilder<'_>, row: Value, column: Value, value: Value) {
         let base = b.ins().imul(row, self.columns);
         let index = b.ins().iadd(base, column);
@@ -52,17 +61,24 @@ impl Gram {
 
     fn diagonal(&self, b: &mut FunctionBuilder<'_>, row: Value, pair: bool) {
         let upper = self.sums(b, row, row, 1, pair)[0];
-        self.store(b, row, row, upper);
+        let normalized = self.normalize(b, upper, pair);
+        self.store(b, row, row, normalized);
         if pair {
             let next = b.ins().iadd_imm(row, 1);
             let mirrored = b.ins().extractlane(upper, 1);
             // Operand order can select a different NaN payload in the reflected
             // sum. The ordinary product overwrites the still-private result.
             not_nan(b, mirrored, false, self.ordinary);
-            self.store(b, next, row, mirrored);
+            let reflected = if self.divisor.is_some() {
+                b.ins().extractlane(normalized, 1)
+            } else {
+                mirrored
+            };
+            self.store(b, next, row, reflected);
             let last = self
                 .diagonal_fill
                 .unwrap_or_else(|| self.sums(b, next, next, 1, false)[0]);
+            let last = self.normalize(b, last, false);
             self.store(b, next, next, last);
         }
     }
@@ -75,11 +91,12 @@ impl Gram {
         rows: usize,
         vector: bool,
     ) {
-        let sums = self.sums(b, row, column, rows, vector);
-        for (i, &sum) in sums.iter().enumerate() {
-            not_nan(b, sum, vector, self.ordinary);
+        let mut sums = self.sums(b, row, column, rows, vector);
+        for (i, sum) in sums.iter_mut().enumerate() {
+            not_nan(b, *sum, vector, self.ordinary);
+            *sum = self.normalize(b, *sum, vector);
             let r = b.ins().iadd_imm(row, i as i64);
-            self.store(b, r, column, sum);
+            self.store(b, r, column, *sum);
         }
         // Transpose each two-by-two register tile into contiguous reflected
         // stores. The last odd column still has a full pair of output rows.
@@ -153,6 +170,33 @@ pub(in crate::native_artifact::program) fn emit(
     diagonal_fill: Option<u64>,
     done: Block,
 ) {
+    emit_impl(b, input, output, count, columns, inner, diagonal_fill, None, done);
+}
+
+pub(in crate::native_artifact::program) fn emit_divided(
+    b: &mut FunctionBuilder<'_>,
+    input: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    inner: Value,
+    divisor: Value,
+    done: Block,
+) {
+    emit_impl(b, input, output, count, columns, inner, None, Some(divisor), done);
+}
+
+fn emit_impl(
+    b: &mut FunctionBuilder<'_>,
+    input: Value,
+    output: Value,
+    count: Value,
+    columns: Value,
+    inner: Value,
+    diagonal_fill: Option<u64>,
+    divisor: Option<Value>,
+    done: Block,
+) {
     let ordinary = b.create_block();
     let header = b.create_block();
     b.append_block_param(header, types::I64);
@@ -167,6 +211,7 @@ pub(in crate::native_artifact::program) fn emit(
         stride,
         ordinary,
         diagonal_fill: diagonal_fill.map(|fill| b.ins().iconst(types::I64, fill as i64)),
+        divisor: divisor.map(|scalar| [scalar, b.ins().splat(types::F64X2, scalar)]),
     };
     b.ins().jump(header, &[zero.into()]);
     b.switch_to_block(header);
@@ -195,9 +240,22 @@ pub(in crate::native_artifact::program) fn emit(
     gram.diagonal(b, row, false);
     b.ins().jump(done, &[]);
     b.switch_to_block(ordinary);
+    let normalize = divisor.map(|_| b.create_block()).unwrap_or(done);
     super::emit(
-        b, input, input, output, count, columns, inner, true, true, true, done,
+        b, input, input, output, count, columns, inner, true, true, true, normalize,
     );
+    if let Some(divisor) = divisor {
+        // A NaN in a dot may distinguish the two operand orders. Replay
+        // the original ordered product and divide both orientations.
+        b.switch_to_block(normalize);
+        let zero = b.ins().iconst(types::I64, 0);
+        let exact = b.ins().iconst(types::I64, 1);
+        let bits = b.ins().bitcast(types::I64, MemFlags::new(), divisor);
+        super::super::numeric_broadcast_rows::emit(
+            b, mech_engine::native_artifact::NativeScalarOp::F64Div,
+            output, output, zero, bits, output, count, columns, exact, zero, done,
+        );
+    }
 }
 
 /// Same-source proof for A ** A' over row-major input storage. Each ordered

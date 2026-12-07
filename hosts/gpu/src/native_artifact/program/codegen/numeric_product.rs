@@ -260,7 +260,7 @@ pub(in crate::native_artifact::program) fn emit_right_transpose(
 
 /// In a dense automatic chain, each admitted left term can serve four
 /// neighboring output columns within the existing row tile.
-pub(in crate::native_artifact::program) fn emit_buffered_chain(
+pub(in crate::native_artifact::program) fn emit_wide_dense(
     b: &mut FunctionBuilder<'_>,
     left: Value,
     right: Value,
@@ -303,7 +303,7 @@ pub(in crate::native_artifact::program) fn emit_private_right_product(
         rows::emit_full_width(b, left, right, output, count, inner, pairs, done);
     }
     b.switch_to_block(ordinary);
-    emit_buffered_chain(b, left, right, output, count, columns, inner, done);
+    emit_wide_dense(b, left, right, output, count, columns, inner, done);
 }
 
 /// Ordinary products use consumed-input coverage only with this checked
