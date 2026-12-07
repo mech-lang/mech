@@ -126,15 +126,9 @@ impl SeedlessSolve {
         let old = b.ins().load(types::I64, MemFlags::new(), initial, 0);
         let change = b.ins().icmp(IntCC::NotEqual, bits, old);
         require(b, change, ordinary);
-        let mode = arrays::declare_import(module, "mech_compact_requires_source_allocations", 1, 1)?;
-        let mode = module.declare_func_in_func(mode, b.func);
-        let mode = b.ins().call(mode, &[storage.heap]);
-        let mode = b.inst_results(mode)[0];
-        let automatic = b.ins().icmp_imm(IntCC::Equal, mode, 0);
-        require(b, automatic, ordinary);
-
-        // The checked allocator admits the output span against all
-        // retained inputs before any write to inline owner storage.
+        // The checked allocator refuses a caller-funded workspace before
+        // reservation and admits the output span against every retained input.
+        // Its refusal enters the original source continuation.
         let packet = b.create_sized_stack_slot(StackSlotData::new(
             StackSlotKind::ExplicitSlot, 6 * 8, 3,
         ));

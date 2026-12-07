@@ -1,0 +1,84 @@
+{
+  "purpose": "Confirm all 15 optimization programs on both clocks using frozen actors and schedules",
+  "pooling": "Equal weight geometric mean of all eighteen matched ratios of medians per case and boundary",
+  "sample_resolution": "Timings read at the clocks' recorded nanosecond resolution",
+  "threshold": "Strictly below 1.0 per program at each boundary",
+  "driver": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extend-parity.py",
+    "sha256": "42198a17dca03a418954e7fe7cd3eaa846dd26d98bf968c329bdbc6d4a77d8b1"
+  },
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-01/plan.json",
+      "sha256": "5d939a5a01e79a0e244d7366e2f296357519625a022f323672d09586e0654624"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-02/plan.json",
+      "sha256": "e935fdc6c06c7b363fa264e6c171551b3854e93c17f2a8ceda4bd49954d5bad7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-03/plan.json",
+      "sha256": "72ac9b9d7b19f32b4e8b22327ec6c6455de77518cfb5b474a2a3c783a16717f3"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-04/plan.json",
+      "sha256": "093446ec560defe3ea2dc43983daba7b56bf4e5514bffc581e1436289762f7e1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-05/plan.json",
+      "sha256": "b08e8e533925ef02c6acd357e401df82c3bb6d3a800d9790e70953589c781f14"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-06/plan.json",
+      "sha256": "72150ce70ce81302ae7ccdfa263b8996fbcadd697e71791fa469254774ce46f1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-07/plan.json",
+      "sha256": "a71f0fbc87aa05f39103db07499d220ff030c780e635bc9c3d1ab6857a969094"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-08/plan.json",
+      "sha256": "68b37d58bb78ef46410ba26ff1cc97ba9c92da43f1239e0e8a15ab2005c7295a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-confirmation/sweep-09/plan.json",
+      "sha256": "e165b63e9e7d1f5ce66c78abdd7354e63907d9ff4dd7afbb52a06e7b2629b666"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-10/plan.json",
+      "sha256": "6e6c1e7b3a1c29849a33e3298c82f8bca885e6c4ba8a9cc1ea5a80933752e53e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-11/plan.json",
+      "sha256": "88394decbd2e092cd48cbf0d5c7076e57bb9c1fd67afb3caf9f4222d2ee6a4e9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-12/plan.json",
+      "sha256": "952c0ed58c2b705df83d62011b285f60285994cb0b259801e6ecba0926085d4d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-13/plan.json",
+      "sha256": "e289814e588dfc9b3965dd666a28c5285066d1d0a8788b60a0a74b69213aa82a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-14/plan.json",
+      "sha256": "6cdb8a1397ea6fd0a7655dac8aed68dfd5ad4c0f6991acadfb478034f8174479"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-15/plan.json",
+      "sha256": "9ae1c5e5fee304779793caec658b98ac7d3bb72a74b73ee4060680a4be35d7f8"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-16/plan.json",
+      "sha256": "02dfa88909b7db698ea0d4a47945435c118fdd770fdb76827abb27ac83c11ded"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-17/plan.json",
+      "sha256": "d1b792fb7cdd6b9a15fa3d178a399aa80dd0494bbbc123009ae007d42e67b38d"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/sweep-18/plan.json",
+      "sha256": "740f213f1a9e4db3e4fd7ad2c47242d0c8ae54e085d26dc86c487ba6580bc24a"
+    }
+  ]
+}

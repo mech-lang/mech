@@ -1,0 +1,34 @@
+{
+  "trisolv": {
+    "original": {
+      "previous": {
+        "object_sha256": "891cf2f738f4b5dd64c657f0bec57143467936099130d9987e71bde64ea3ad2d",
+        "workspace_queries": 1,
+        "numeric_bytes": 2024,
+        "numeric_sha256": "1d7129014ddc3ab78d45e2c70942ea4d6ba547ee36ce26bbf1c7396d7bdd14b8"
+      },
+      "current": {
+        "object_sha256": "6c5ff232afd8104767671210c35969a3a18cfd9b04278f8e9b8859ee7f1efc47",
+        "workspace_queries": 0,
+        "numeric_bytes": 2024,
+        "numeric_sha256": "1d7129014ddc3ab78d45e2c70942ea4d6ba547ee36ce26bbf1c7396d7bdd14b8"
+      },
+      "numerical_bytes_equal": true
+    },
+    "decoded": {
+      "previous": {
+        "object_sha256": "891cf2f738f4b5dd64c657f0bec57143467936099130d9987e71bde64ea3ad2d",
+        "workspace_queries": 1,
+        "numeric_bytes": 2024,
+        "numeric_sha256": "1d7129014ddc3ab78d45e2c70942ea4d6ba547ee36ce26bbf1c7396d7bdd14b8"
+      },
+      "current": {
+        "object_sha256": "6c5ff232afd8104767671210c35969a3a18cfd9b04278f8e9b8859ee7f1efc47",
+        "workspace_queries": 0,
+        "numeric_bytes": 2024,
+        "numeric_sha256": "1d7129014ddc3ab78d45e2c70942ea4d6ba547ee36ce26bbf1c7396d7bdd14b8"
+      },
+      "numerical_bytes_equal": true
+    }
+  }
+}
