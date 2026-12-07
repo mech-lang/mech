@@ -1,0 +1,40 @@
+{
+  "entry/original": {
+    "locations": [
+      "000000010003c180",
+      "000000010003c100"
+    ],
+    "changed_instruction_offsets": [
+      336
+    ]
+  },
+  "entry/decoded": {
+    "locations": [
+      "000000010003c180",
+      "000000010003c100"
+    ],
+    "changed_instruction_offsets": [
+      336
+    ]
+  },
+  "whole/original": {
+    "locations": [
+      "000000010003c680",
+      "000000010003b880"
+    ],
+    "changed_instruction_offsets": [
+      332,
+      336
+    ]
+  },
+  "whole/decoded": {
+    "locations": [
+      "000000010003c680",
+      "000000010003b880"
+    ],
+    "changed_instruction_offsets": [
+      332,
+      336
+    ]
+  }
+}
