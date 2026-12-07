@@ -1,0 +1,13 @@
+{
+  "README.md": "538fac0c4ea77a361242e9c0c1d1729fe5caf2fffee7b2f9998cb5c97ca5b9a1",
+  "alternate-qualification.json": "43c73422c5c30140a5de8518adb4718f24e8460d48d831f92f9e99b7a5e8aedf",
+  "baseline.s": "1ea8f3278cec7a848d633857641b455fea0081899a08c6bc506a77f016fc23fc",
+  "campaign.json": "e5922d93b1156c034209a895ada9c3736963c65e2625974d2d343d513c82353d",
+  "candidate.s": "eeb8c3e03d0df3c6b050b399913aa9d41ce7e148b15f94171e86202d075d802f",
+  "confidence.json": "ec07eeb111df737bca8a8b34df2f3a265323baaf868fd97bb3b95b37bf356d44",
+  "experiments.json": "815f634801e4199a3c046e980c28eccc21937a62b435452d55d9d8ec1a1f2a65",
+  "fixed-qualification.json": "f711f446931ad7124c36b9b9109f113f50a25c7c5f91930db0570a0e5a910421",
+  "inspect-product-loop.py": "a142a0bed0f592fee5171b54e05cba145d9b53d6fc698ee4457d121b48387069",
+  "reached-loops.json": "2387acd7a0bea02642a61fa0adbd8c498d248f8efbc0cd26108f781a79d6afd7",
+  "timing-receipts.tar.gz": "210e11b1fc1af69743cb5b28f0bf341bb3acc5e92d206fc7036dbb14acc6b744"
+}
