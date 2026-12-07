@@ -1,0 +1,234 @@
+{
+  "baseline": {
+    "sha256": "d84b0dbab9334e82522172ad7336bd06c688870d49b19d2a018cd2f6a9c74e1e",
+    "loops": [
+      {
+        "start": "0x100040550",
+        "end": "0x10004060c",
+        "instructions": 48,
+        "fits_page": true,
+        "stack_vector_loads": 0,
+        "op_counts": {
+          "ldr": 2,
+          "add": 3,
+          "ld1.d": 1,
+          "ldp": 4,
+          "fmul.2d": 18,
+          "fadd.2d": 18,
+          "sub": 1,
+          "cbnz": 1
+        }
+      },
+      {
+        "start": "0x100040680",
+        "end": "0x100040cc8",
+        "instructions": 403,
+        "fits_page": true,
+        "stack_vector_loads": 18,
+        "op_counts": {
+          "ldur": 16,
+          "lsl": 8,
+          "add": 15,
+          "ldp": 36,
+          "fmul.2d": 152,
+          "fadd.2d": 152,
+          "ldr": 10,
+          "uzp1.2d": 4,
+          "stp": 4,
+          "uzp2.2d": 4,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      },
+      {
+        "start": "0x100040494",
+        "end": "0x100040cdc",
+        "instructions": 531,
+        "fits_page": true,
+        "stack_vector_loads": 18,
+        "op_counts": {
+          "ldr": 14,
+          "add": 24,
+          "ld1.d": 2,
+          "ldp": 44,
+          "fmul.2d": 206,
+          "fadd.2d": 188,
+          "mov": 2,
+          "sub": 2,
+          "cbnz": 2,
+          "stp": 13,
+          "ldur": 16,
+          "lsl": 8,
+          "uzp1.2d": 4,
+          "uzp2.2d": 4,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      }
+    ],
+    "producer": {
+      "start": "0x100040550",
+      "end": "0x10004060c",
+      "instructions": 48,
+      "fits_page": true,
+      "stack_vector_loads": 0,
+      "op_counts": {
+        "ldr": 2,
+        "add": 3,
+        "ld1.d": 1,
+        "ldp": 4,
+        "fmul.2d": 18,
+        "fadd.2d": 18,
+        "sub": 1,
+        "cbnz": 1
+      }
+    },
+    "consumer": {
+      "start": "0x100040680",
+      "end": "0x100040cc8",
+      "instructions": 403,
+      "fits_page": true,
+      "stack_vector_loads": 18,
+      "op_counts": {
+        "ldur": 16,
+        "lsl": 8,
+        "add": 15,
+        "ldp": 36,
+        "fmul.2d": 152,
+        "fadd.2d": 152,
+        "ldr": 10,
+        "uzp1.2d": 4,
+        "stp": 4,
+        "uzp2.2d": 4,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    }
+  },
+  "candidate": {
+    "sha256": "9a3eb6f24b6e7ff28ea7c06b0f875b1d5c9879738ad549ab258eb676e5507979",
+    "loops": [
+      {
+        "start": "0x100040430",
+        "end": "0x1000404ec",
+        "instructions": 48,
+        "fits_page": true,
+        "stack_vector_loads": 0,
+        "op_counts": {
+          "ldr": 2,
+          "add": 3,
+          "ld1.d": 1,
+          "ldp": 4,
+          "fmul.2d": 18,
+          "fadd.2d": 18,
+          "sub": 1,
+          "cbnz": 1
+        }
+      },
+      {
+        "start": "0x10004058c",
+        "end": "0x100040be8",
+        "instructions": 408,
+        "fits_page": true,
+        "stack_vector_loads": 17,
+        "op_counts": {
+          "uxtb": 2,
+          "cbz": 2,
+          "mov.16b": 8,
+          "b": 1,
+          "add": 16,
+          "ldp": 36,
+          "fmul.2d": 152,
+          "ldur": 15,
+          "lsl": 8,
+          "fadd.2d": 144,
+          "ldr": 10,
+          "uzp1.2d": 4,
+          "stp": 4,
+          "uzp2.2d": 4,
+          "cmp": 1,
+          "b.lo": 1
+        }
+      },
+      {
+        "start": "0x100040338",
+        "end": "0x100040bfc",
+        "instructions": 562,
+        "fits_page": true,
+        "stack_vector_loads": 18,
+        "op_counts": {
+          "ldr": 14,
+          "add": 25,
+          "ld1.d": 2,
+          "cmhs.2d": 2,
+          "umaxp.4s": 2,
+          "mov.d": 2,
+          "cmp": 5,
+          "cset": 4,
+          "uxtb": 6,
+          "and": 4,
+          "cbz": 4,
+          "mov.16b": 26,
+          "b": 2,
+          "ldp": 44,
+          "fmul.2d": 206,
+          "mov": 2,
+          "fadd.2d": 162,
+          "sub": 2,
+          "cbnz": 2,
+          "stp": 13,
+          "ldur": 16,
+          "lsl": 8,
+          "uzp1.2d": 4,
+          "uzp2.2d": 4,
+          "b.lo": 1
+        }
+      }
+    ],
+    "producer": {
+      "start": "0x100040430",
+      "end": "0x1000404ec",
+      "instructions": 48,
+      "fits_page": true,
+      "stack_vector_loads": 0,
+      "op_counts": {
+        "ldr": 2,
+        "add": 3,
+        "ld1.d": 1,
+        "ldp": 4,
+        "fmul.2d": 18,
+        "fadd.2d": 18,
+        "sub": 1,
+        "cbnz": 1
+      }
+    },
+    "consumer": {
+      "start": "0x10004058c",
+      "end": "0x100040be8",
+      "instructions": 408,
+      "fits_page": true,
+      "stack_vector_loads": 17,
+      "op_counts": {
+        "uxtb": 2,
+        "cbz": 2,
+        "mov.16b": 8,
+        "b": 1,
+        "add": 16,
+        "ldp": 36,
+        "fmul.2d": 152,
+        "ldur": 15,
+        "lsl": 8,
+        "fadd.2d": 144,
+        "ldr": 10,
+        "uzp1.2d": 4,
+        "stp": 4,
+        "uzp2.2d": 4,
+        "cmp": 1,
+        "b.lo": 1
+      }
+    }
+  },
+  "row_pairs": 8,
+  "consumer_tiles": 3,
+  "consumer_first_adds_removed": 192
+}

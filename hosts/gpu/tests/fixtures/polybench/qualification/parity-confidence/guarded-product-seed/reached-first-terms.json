@@ -1,0 +1,11 @@
+{
+  "row_pairs": 8,
+  "producer": {
+    "first_term_vector_products_removed": 144,
+    "first_term_vector_additions_removed": 144
+  },
+  "consumer": {
+    "first_term_vector_products_removed": 0,
+    "first_term_vector_additions_removed": 192
+  }
+}
