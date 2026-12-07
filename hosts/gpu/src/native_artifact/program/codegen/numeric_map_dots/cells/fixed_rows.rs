@@ -163,6 +163,14 @@ impl<'a> Window<'a> {
         let first_col = (self.start[0] as i64 - 1) * 8;
         let width = self.count[0];
         let supports_pairs = cfg!(target_arch = "aarch64") && masks.is_none();
+        let adjacent = if supports_pairs { self.adjacent_rows(target) } else { None };
+        // Carry packs directly between two rows when the extent proves that
+        // every group is complete. The next group needs just one backedge.
+        let row_group = if adjacent.is_some() && self.count[1] >= 8 && self.count[1] % 2 == 0 {
+            2
+        } else {
+            1
+        };
         let pair_immediate = |offset| offset & !15;
         let shifted_origins = |prefix: i32| {
             self.reads.iter().filter_map(|read| {
@@ -182,7 +190,7 @@ impl<'a> Window<'a> {
         );
         let positions = || (0..prefix).chain((prefix..width).step_by(2));
         let packed_at = |at| at >= prefix && at + 1 < width;
-        let count = b.ins().iconst(types::I64, self.count[1] as i64);
+        let count = b.ins().iconst(types::I64, (self.count[1] / row_group) as i64);
         let output_start = b.ins().iadd_imm(destination, first_row + first_col + 8 * prefix as i64);
         let output = b.append_block_param(rows, types::I64);
         let mut initial = vec![count.into(), output_start.into()];
@@ -191,7 +199,7 @@ impl<'a> Window<'a> {
         // A row base is an induction value. Keep its fixed displacement out
         // of every cell address and share it among identical input streams.
         let mut origins = BTreeMap::new();
-        let bases = self
+        let mut bases = self
             .reads
             .iter()
             .map(|read| {
@@ -211,7 +219,7 @@ impl<'a> Window<'a> {
             })
             .collect::<Vec<_>>();
         let mut carried = Vec::new();
-        if supports_pairs && let Some([earlier, later]) = self.adjacent_rows(target) {
+        if let Some([earlier, later]) = adjacent {
             let read = &self.reads[earlier];
             let source = views[read.matrix].words().0;
             let base = b.ins().iadd_imm(source, read.row[0]);
@@ -222,7 +230,7 @@ impl<'a> Window<'a> {
                 let value = b.ins().load(kind, MemFlags::new(), base, offset);
                 let prior = b.append_block_param(rows, kind);
                 initial.push(value.into());
-                carried.push(((bases[earlier], offset, packed), prior, (bases[later], offset, packed)));
+                carried.push(([earlier, later], offset, packed, prior));
             }
         }
         b.ins().jump(rows, &initial);
@@ -245,74 +253,98 @@ impl<'a> Window<'a> {
                 (step == 8 && pair_displacement(offset).is_some())
                     .then_some((read.matrix, read.row))
             }).collect::<BTreeSet<_>>().len() >= 2;
-        let mut loaded = carried.iter().map(|&(key, value, _)| (key, value))
-            .collect::<BTreeMap<_, _>>();
-        let mut pending = None;
-        for at in positions() {
-            let vector = packed_at(at);
-            // Balance the longer pack lifetimes against the load and store
-            // savings from grouping at least two independent input streams.
-            let together = paired && vector && (at - prefix) % 4 == 0 && at + 3 < width;
-            let value = evaluate(b, context.captures, self.path, vector, |b, index| {
-                let read = &self.reads[index];
-                let [first, step] = read.column;
-                let offset = first + step * at as i32;
-                let packed = vector && step == 8;
-                let base = bases[index];
-                let key = (base, offset, packed);
-                let value = if let Some(&cached) = loaded.get(&key) {
-                    cached
-                } else {
-                    let flags = MemFlags::new();
-                    let pair = pair_displacement(offset).filter(|_| together && packed)
-                        .map(|displacement| ((base, offset + 16, packed), displacement));
-                    let value = if let Some((next, displacement)) =
-                        pair.filter(|(key, _)| !loaded.contains_key(key))
-                    {
-                        // Share the adjusted base across the stream's pairs.
-                        let origin = if offset == displacement {
-                            base
-                        } else {
-                            b.ins().iadd_imm(base, i64::from(offset - displacement))
-                        };
-                        let (first, second) = b.ins().load_f64x2_pair(
-                            types::F64X2, flags, origin, displacement,
-                        );
-                        loaded.insert(next, second);
-                        first
+        let source_slots = bases.iter().map(|base| {
+            advances.iter().position(|(address, _)| address == base)
+        }).collect::<Vec<_>>();
+        let mut addresses = advances.iter().map(|&(address, _)| address).collect::<Vec<_>>();
+        let mut previous = carried.iter().map(|&(_, _, _, value)| value).collect::<Vec<_>>();
+        for pass in 0..row_group {
+            let output = addresses[0];
+            let mut loaded = carried.iter().zip(&previous).map(|(&([earlier, _], offset, packed, _), &value)| {
+                ((bases[earlier], offset, packed), value)
+            }).collect::<BTreeMap<_, _>>();
+            let mut pending = None;
+            for at in positions() {
+                let vector = packed_at(at);
+                // Balance the longer pack lifetimes against the load and store
+                // savings from grouping at least two independent input streams.
+                let together = paired && vector && (at - prefix) % 4 == 0 && at + 3 < width;
+                let value = evaluate(b, context.captures, self.path, vector, |b, index| {
+                    let read = &self.reads[index];
+                    let [first, step] = read.column;
+                    let offset = first + step * at as i32;
+                    let packed = vector && step == 8;
+                    let base = bases[index];
+                    let key = (base, offset, packed);
+                    let value = if let Some(&cached) = loaded.get(&key) {
+                        cached
                     } else {
-                        let kind = if packed { types::F64X2 } else { types::F64 };
-                        b.ins().load(kind, flags, base, offset)
+                        let flags = MemFlags::new();
+                        let pair = pair_displacement(offset).filter(|_| together && packed)
+                            .map(|displacement| ((base, offset + 16, packed), displacement));
+                        let value = if let Some((next, displacement)) =
+                            pair.filter(|(key, _)| !loaded.contains_key(key))
+                        {
+                            // Share the adjusted base across the stream's pairs.
+                            let origin = if offset == displacement {
+                                base
+                            } else {
+                                b.ins().iadd_imm(base, i64::from(offset - displacement))
+                            };
+                            let (first, second) = b.ins().load_f64x2_pair(
+                                types::F64X2, flags, origin, displacement,
+                            );
+                            loaded.insert(next, second);
+                            first
+                        } else {
+                            let kind = if packed { types::F64X2 } else { types::F64 };
+                            b.ins().load(kind, flags, base, offset)
+                        };
+                        loaded.insert(key, value);
+                        value
                     };
-                    loaded.insert(key, value);
-                    value
-                };
-                if vector && !packed {
-                    b.ins().splat(types::F64X2, value)
-                } else {
-                    value
+                    if vector && !packed {
+                        b.ins().splat(types::F64X2, value)
+                    } else {
+                        value
+                    }
+                })?;
+                if let Some(masks) = masks {
+                    masks.push(b, value, vector);
                 }
-            })?;
-            if let Some(masks) = masks {
-                masks.push(b, value, vector);
+                let offset = 8 * (at as i32 - prefix as i32);
+                if let Some(first) = pending.take() {
+                    b.ins().store_f64x2_pair(MemFlags::new(), first, value, output, offset - 16);
+                } else if together {
+                    pending = Some(value);
+                } else {
+                    b.ins().store(MemFlags::new(), value, output, offset);
+                }
             }
-            let offset = 8 * (at as i32 - prefix as i32);
-            if let Some(first) = pending.take() {
-                b.ins().store_f64x2_pair(MemFlags::new(), first, value, output, offset - 16);
-            } else if together {
-                pending = Some(value);
-            } else {
-                b.ins().store(MemFlags::new(), value, output, offset);
+            for (&([_, later], offset, packed, _), value) in carried.iter().zip(&mut previous) {
+                *value = loaded[&(bases[later], offset, packed)];
+            }
+            if pass + 1 < row_group {
+                for (address, &(_, step)) in addresses.iter_mut().zip(&advances) {
+                    *address = b.ins().iadd_imm(*address, step);
+                    // Later packs share this row base. Folding its adjustment
+                    // into each load can exceed the signed offset encoding.
+                    b.func.preserve_value_placement(*address);
+                }
+                for (base, slot) in bases.iter_mut().zip(&source_slots) {
+                    if let Some(slot) = slot {
+                        *base = addresses[*slot];
+                    }
+                }
             }
         }
 
         let remaining = b.ins().iadd_imm(remaining, -1);
         let mut next = vec![remaining.into()];
-        next.extend(advances.into_iter().map(|(base, step)| {
-            let address = b.ins().iadd_imm(base, step);
-            BlockArg::from(address)
+        next.extend(addresses.into_iter().zip(advances).map(|(address, (_, step))| {
+            BlockArg::from(b.ins().iadd_imm(address, step))
         }));
-        next.extend(carried.iter().map(|(_, _, key)| BlockArg::from(loaded[key])));
+        next.extend(previous.into_iter().map(BlockArg::from));
         b.ins().brif(remaining, rows, &next, finished, &[]);
         b.switch_to_block(finished);
         Ok(())

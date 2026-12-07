@@ -4007,10 +4007,14 @@
 ;; directly when it fits instead of rebuilding the base for each access.
 (decl pure partial placed_address (Value) Unit)
 (extern constructor placed_address placed_address)
-(rule 4 (amode ty base offset)
+(rule 5 (amode ty base offset)
       (if-let _ (placed_address base))
       (if-let scaled (uimm12_scaled_from_i64 offset ty))
       (AMode.UnsignedOffset base scaled))
+(rule 4 (amode _ base offset)
+      (if-let _ (placed_address base))
+      (if-let signed (simm9_from_i64 offset))
+      (AMode.Unscaled base signed))
 
 (decl amode_no_more_iconst (Type Value i32) AMode)
 ;; Base case: move the `offset` into a register and add it to `val` via the
