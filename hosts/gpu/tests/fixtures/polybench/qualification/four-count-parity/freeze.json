@@ -1,0 +1,75 @@
+{
+  "source_commit": "c780a6bd9545e1691c375da8bde2d9124bf66d4d",
+  "previous_publication": "61e5558d4218693fb049c88da19177caa6cf887d",
+  "split_sha256": "36915d7e0623ced0b1282fa59c1d3de4ac4ea7995b18c34f4790299e479dcc30",
+  "boundaries": [
+    "whole",
+    "entry"
+  ],
+  "partitions": {
+    "optimization": {
+      "prior_plan_sha256": "57cd8521fbd29e3b8c783b69bad35b461dc5c3dfd22248650aa554ec514483ae",
+      "prior_sweeps": 9,
+      "additional_sweeps": [
+        {
+          "sweep": "sweep-10",
+          "sha256": "6b4a37962074607024276f5d9bc3eb3ebf336bb1228249d2c19486c8134c14b4"
+        },
+        {
+          "sweep": "sweep-11",
+          "sha256": "23ef7eec8dc0ea9e9c7e4f0cc1102c77c8840f0f1b8f1fade7544e6319121dda"
+        },
+        {
+          "sweep": "sweep-12",
+          "sha256": "9254ac1d33c2467a5f6782ee9d101c2334dc86601abe4144f001b311ea59238b"
+        },
+        {
+          "sweep": "sweep-13",
+          "sha256": "e5041687c27d6905fb1678132706c2eebe81ffafe044ede7a13a97da8a6dfb56"
+        },
+        {
+          "sweep": "sweep-14",
+          "sha256": "3ee6e985bcb227c6d331649d8630c12e0e30f806c07362fd2e26c9abfaad98c8"
+        },
+        {
+          "sweep": "sweep-15",
+          "sha256": "45a64d15fa7c49e8593265efb58d2f417fe6828991be90a14f9b9d444a9956b1"
+        }
+      ]
+    },
+    "holdout": {
+      "prior_plan_sha256": "0ce2626d0081f2c34dfeb4c9606caee8a7d7aefd860ec112613664cdc0530080",
+      "prior_sweeps": 3,
+      "additional_sweeps": [
+        {
+          "sweep": "sweep-04",
+          "sha256": "d72bf6ba3af678c4ab8570820750633e107bb62352833507d4c134a0dda91617"
+        },
+        {
+          "sweep": "sweep-05",
+          "sha256": "e00e08328492645654f7a37e82c67d187d59b6793318c1bacb1ac8d20a448e71"
+        },
+        {
+          "sweep": "sweep-06",
+          "sha256": "d12e2272207e6525134b834d26f18ccb229aff1261900514c0f6ed9069957a4c"
+        },
+        {
+          "sweep": "sweep-07",
+          "sha256": "49f73d054c2214df5fbe2d005fd187e96a873dc58c83b007909ec8fc769f1afe"
+        },
+        {
+          "sweep": "sweep-08",
+          "sha256": "fb0c82430fab49f263f9f8954f62228de424d4df0be77868993c16fec01d20be"
+        },
+        {
+          "sweep": "sweep-09",
+          "sha256": "6d68a98d3ff41e2dbe25b1755f8a7d777e068b036052d9c1feead59254557bd1"
+        }
+      ]
+    }
+  },
+  "recorded_extension_observations_before_freeze": 0,
+  "replicates_per_sweep_per_program_and_boundary": 24,
+  "pooling": "Equal geometric weight for every original and extension ratio of sweep medians.",
+  "threshold": "Unrounded current Mech/C strictly below 1.0."
+}
