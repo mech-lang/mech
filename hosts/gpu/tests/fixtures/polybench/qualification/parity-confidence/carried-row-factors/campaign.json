@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-carried-factors/matched-carried-factors/sweep-01/plan.json",
+      "sha256": "aa9c340dc9b727a7366e7fd3e746804f73902bc5fadd774201f7a33eba72874e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-carried-factors/matched-carried-factors/sweep-02/plan.json",
+      "sha256": "b7400f4be4ae60ba78f3103ab34e457606080de8da682b7aae1818486a91daeb"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-carried-factors/matched-carried-factors/sweep-03/plan.json",
+      "sha256": "a8df1a5b10172b518e3690b1c94ec40977f9988611b59c792430d777b967a32c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-carried-factors/matched-carried-factors/sweep-04/plan.json",
+      "sha256": "b22b7491f97a10fb31c2338ccd47534a87d60fc3abeceb6a0137b5e62bcbf612"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-carried-factors/matched-carried-factors/sweep-05/plan.json",
+      "sha256": "d2af90aa9221ad3891060b7144cc628a71831634bb5c8abbf1b1756d75dd5094"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-carried-factors/matched-carried-factors/sweep-06/plan.json",
+      "sha256": "bacbbe3f0529d530684cb4703998b4da0169d209439693c588906b9423601a66"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}
