@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-adjacent-row-terms/matched-adjacent-row-terms/sweep-01/plan.json",
+      "sha256": "ccbba98d5fe71bf85dee51916a330b9ba122815493cd7d3029e71eb4deb60eb9"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-adjacent-row-terms/matched-adjacent-row-terms/sweep-02/plan.json",
+      "sha256": "fa19c5aebc72ce46aec0e0007ca399f0d5712fd9575e0f952edaacc5e28b4f1e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-adjacent-row-terms/matched-adjacent-row-terms/sweep-03/plan.json",
+      "sha256": "94de12ecf3dd96defbfeaf4ca8d79b9e006f4690fb320f5b49ecffb534cd101f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-adjacent-row-terms/matched-adjacent-row-terms/sweep-04/plan.json",
+      "sha256": "beacaed5b68d8f90559919fff81e22c01fa360fbe968f30b3b2b40a9ac083a1a"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-adjacent-row-terms/matched-adjacent-row-terms/sweep-05/plan.json",
+      "sha256": "1e1e8474f38d196c36e2c3ae7cc2906f9b82435b18a19ecd4a2d2a3d2d62720e"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-adjacent-row-terms/matched-adjacent-row-terms/sweep-06/plan.json",
+      "sha256": "01c011bb3f74b50f55dceaed26e96e4b7128a163448d2c465b355adc69023871"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}
