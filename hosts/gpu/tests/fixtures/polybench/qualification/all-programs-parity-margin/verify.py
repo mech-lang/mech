@@ -5,9 +5,10 @@ import json
 from math import isclose, isfinite
 from pathlib import Path
 from statistics import geometric_mean, median
+import sys
 from tarfile import open as open_tar
 
-root = Path(__file__).parent
+root = Path(sys.argv[1]) if len(sys.argv) == 2 else Path(__file__).parent
 for filename, expected in json.loads((root / "files.json").read_text()).items():
     assert sha256((root / filename).read_bytes()).hexdigest() == expected, filename
 manifest = json.loads((root / "experiments.json").read_text())
