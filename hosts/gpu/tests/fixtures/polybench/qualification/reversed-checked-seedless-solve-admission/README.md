@@ -42,8 +42,8 @@ A win requires an unrounded pooled ratio below 1.0.
 | lu | 0.6875× | 0.6894× |
 | syrk | 0.6830× | 0.7526× |
 
-The parity-holdout reference is the December 5 measurement.
-[Frozen holdout reference](../complete-and-compiled-entry-parity/README.md#nine-matched-optimization-sweeps)
+The parity holdout was retimed after the compiler selection was published.
+[Frozen holdout results](parity-holdout/README.md)
 
 The optimization sweeps determine selection. Run `python3 verify.py` to recompute the pooled ratios and win counts.
 [Locked plan](extended-confirmation/plan.json) · [Pooled scores](extended-confirmation/pooled.json)

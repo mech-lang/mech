@@ -1,0 +1,27 @@
+{
+  "source_commit": "1a23db998d0afdf63ed5442fc6c99bbf4bf887f7",
+  "plans": [
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-holdout-release/sweep-01/plan.json",
+      "sha256": "13bfd236565b9dd720c92ab2d2268ce291787c28a8bc61f91a92240cbea4fce4"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-holdout-release/sweep-02/plan.json",
+      "sha256": "a734a4d7e5c213e73acb7842713fab427d79ef91fbd4cb54c7fb242e0a343f22"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/parity-holdout-release/sweep-03/plan.json",
+      "sha256": "f8fee716651c048e9f33f823d2253eb72ccd03bcd338736c37fc4c2da522f5b3"
+    }
+  ],
+  "released_after": {
+    "path": "/private/tmp/mech-polybench-optimization/reversed-optimization/checked-seedless-solve-admission/extended-confirmation/pooled.json",
+    "sha256": "314e70168b317d8271eb18dc55d25abcc59e17c26e9f8f70f40dec2f0476eb5d"
+  },
+  "purpose": "Retime the original parity compiler and the selected compiler on strict C",
+  "reference_compiler": {
+    "path": "/private/tmp/mech-polybench-optimization/both-clock-parity/direct-aarch64-row-factor-load/compiler",
+    "sha256": "01f4d053cc7ef38a4937f5db4239d7a9dfa19cf4459af5dbc42e8eadc59eb99a"
+  },
+  "holdout_timing_observations_before_freeze": 0
+}

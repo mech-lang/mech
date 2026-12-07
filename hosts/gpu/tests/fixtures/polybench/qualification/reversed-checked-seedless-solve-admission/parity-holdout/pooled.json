@@ -1,0 +1,402 @@
+{
+  "holdout-whole": {
+    "programs": {
+      "bicg": {
+        "previous_ratio": 0.5621423611253995,
+        "new_ratio": 0.5420103191526979
+      },
+      "atax": {
+        "previous_ratio": 0.6887517741343273,
+        "new_ratio": 0.6886826207659433
+      },
+      "2mm": {
+        "previous_ratio": 0.8248053991851877,
+        "new_ratio": 0.8338941346801153
+      },
+      "mvt": {
+        "previous_ratio": 0.9475743498323911,
+        "new_ratio": 0.9941602621525537
+      },
+      "gramschmidt": {
+        "previous_ratio": 0.9620155847948996,
+        "new_ratio": 0.9619921758951542
+      },
+      "deriche": {
+        "previous_ratio": 0.9329337248222205,
+        "new_ratio": 0.9348727261872528
+      },
+      "seidel-2d": {
+        "previous_ratio": 0.9963093412905022,
+        "new_ratio": 1.0002141731199714
+      },
+      "durbin": {
+        "previous_ratio": 0.9953380353490768,
+        "new_ratio": 0.999771031761139
+      },
+      "3mm": {
+        "previous_ratio": 0.7580687390398132,
+        "new_ratio": 0.756138911554451
+      },
+      "gemm": {
+        "previous_ratio": 0.6460720589476205,
+        "new_ratio": 0.6656911789996431
+      },
+      "nussinov": {
+        "previous_ratio": 0.9280965928891516,
+        "new_ratio": 0.8678160975389605
+      },
+      "cholesky": {
+        "previous_ratio": 0.9331808532980632,
+        "new_ratio": 0.9342918448415997
+      },
+      "covariance": {
+        "previous_ratio": 0.6739119340128258,
+        "new_ratio": 0.6814741763283314
+      },
+      "doitgen": {
+        "previous_ratio": 1.0762205001634628,
+        "new_ratio": 1.1187718038638559
+      },
+      "correlation": {
+        "previous_ratio": 0.92063200806862,
+        "new_ratio": 0.8611176899778265
+      }
+    },
+    "previous_wins": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "current_wins": [
+      "2mm",
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov"
+    ],
+    "aggregate": {
+      "previous_ratio": 0.8423528263545641,
+      "new_ratio": 0.8410787175138548
+    },
+    "snapshots": [
+      {
+        "sweep": "sweep-01",
+        "previous_wins": [
+          "2mm",
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ],
+        "current_wins": [
+          "2mm",
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ]
+      },
+      {
+        "sweep": "sweep-02",
+        "previous_wins": [
+          "2mm",
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "durbin",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ],
+        "current_wins": [
+          "2mm",
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "durbin",
+          "gemm",
+          "gramschmidt",
+          "nussinov"
+        ]
+      },
+      {
+        "sweep": "sweep-03",
+        "previous_wins": [
+          "2mm",
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "durbin",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ],
+        "current_wins": [
+          "2mm",
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ]
+      }
+    ]
+  },
+  "holdout-entry": {
+    "programs": {
+      "cholesky": {
+        "previous_ratio": 0.8838615345496672,
+        "new_ratio": 0.8606506434075352
+      },
+      "covariance": {
+        "previous_ratio": 0.9179964033741238,
+        "new_ratio": 1.0198623309533692
+      },
+      "doitgen": {
+        "previous_ratio": 0.742405254806927,
+        "new_ratio": 0.7401873003664505
+      },
+      "atax": {
+        "previous_ratio": 0.8689026243931708,
+        "new_ratio": 0.9053372807240399
+      },
+      "bicg": {
+        "previous_ratio": 0.668540264486077,
+        "new_ratio": 0.6264694289312216
+      },
+      "nussinov": {
+        "previous_ratio": 0.8555849176111155,
+        "new_ratio": 0.850089711600412
+      },
+      "3mm": {
+        "previous_ratio": 0.9968173772291823,
+        "new_ratio": 0.9918539485959151
+      },
+      "gemm": {
+        "previous_ratio": 0.6049328834693412,
+        "new_ratio": 0.6344805159913581
+      },
+      "mvt": {
+        "previous_ratio": 0.7262091316728562,
+        "new_ratio": 0.7316802414618024
+      },
+      "2mm": {
+        "previous_ratio": 1.0419371043260954,
+        "new_ratio": 1.0170270136077777
+      },
+      "durbin": {
+        "previous_ratio": 0.9733066321198948,
+        "new_ratio": 0.9413005664638757
+      },
+      "seidel-2d": {
+        "previous_ratio": 0.9891889413825662,
+        "new_ratio": 0.9876035106968484
+      },
+      "deriche": {
+        "previous_ratio": 0.9317875231455124,
+        "new_ratio": 0.9320428179577261
+      },
+      "correlation": {
+        "previous_ratio": 0.9484338403791129,
+        "new_ratio": 0.9765800360883948
+      },
+      "gramschmidt": {
+        "previous_ratio": 0.9937408192670028,
+        "new_ratio": 0.9918105307021292
+      }
+    },
+    "previous_wins": [
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "covariance",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "current_wins": [
+      "3mm",
+      "atax",
+      "bicg",
+      "cholesky",
+      "correlation",
+      "deriche",
+      "doitgen",
+      "durbin",
+      "gemm",
+      "gramschmidt",
+      "mvt",
+      "nussinov",
+      "seidel-2d"
+    ],
+    "aggregate": {
+      "previous_ratio": 0.8659749642810636,
+      "new_ratio": 0.8696661272004249
+    },
+    "snapshots": [
+      {
+        "sweep": "sweep-01",
+        "previous_wins": [
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "doitgen",
+          "durbin",
+          "gemm",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ],
+        "current_wins": [
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "deriche",
+          "doitgen",
+          "durbin",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ]
+      },
+      {
+        "sweep": "sweep-02",
+        "previous_wins": [
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "doitgen",
+          "durbin",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ],
+        "current_wins": [
+          "3mm",
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "deriche",
+          "doitgen",
+          "durbin",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ]
+      },
+      {
+        "sweep": "sweep-03",
+        "previous_wins": [
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "doitgen",
+          "durbin",
+          "gemm",
+          "gramschmidt",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ],
+        "current_wins": [
+          "atax",
+          "bicg",
+          "cholesky",
+          "correlation",
+          "covariance",
+          "deriche",
+          "doitgen",
+          "durbin",
+          "gemm",
+          "mvt",
+          "nussinov",
+          "seidel-2d"
+        ]
+      }
+    ]
+  }
+}

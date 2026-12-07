@@ -59,20 +59,26 @@ for kind in ("whole", "entry"):
             observations[name][role].append(round(duration) if kind == "whole" else duration)
         assert set(observations) == set(programs)
         wins, ties, previous_wins = [], [], []
+        sweep = {}
         for name in programs:
             roles = observations[name]
             assert set(roles) == set("ABC") and all(len(values) == 24 for values in roles.values())
             previous, current, c = (median(roles[role]) for role in "ABC")
             ratios = float(previous / c), float(current / c)
             estimates[name].append(ratios)
-            for field, ratio in zip(("previous_ratio", "new_ratio"), ratios):
-                assert abs(ratio - result["programs"][name][field]) < 1e-12
+            sweep[name] = ratios
+            if "programs" in result:
+                for field, ratio in zip(("previous_ratio", "new_ratio"), ratios):
+                    assert abs(ratio - result["programs"][name][field]) < 1e-12
             if ratios[0] < 1:
                 previous_wins.append(name)
             if ratios[1] < 1:
                 wins.append(name)
             elif ratios[1] == 1:
                 ties.append(name)
+        for at, field in enumerate(("previous_ratio", "new_ratio")):
+            aggregate = geometric_mean(ratios[at] for ratios in sweep.values())
+            assert abs(aggregate - result["aggregate"][field]) < 1e-12
         if holdout:
             snapshots.append({"sweep": folder.name, "previous_wins": previous_wins, "current_wins": wins})
         else:
