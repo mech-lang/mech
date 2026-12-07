@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-producer-fixed-offsets/matched-unrolled-producer-tiles/sweep-01/plan.json",
+      "sha256": "dfaa37b5f5cbc759b24cf717aded61cf5388d918e9ad7f94adbeffb092245fd1"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-producer-fixed-offsets/matched-unrolled-producer-tiles/sweep-02/plan.json",
+      "sha256": "545b380d09ac309e32c4eb3837d59378dcddf6b35166660cbd594b952ead4be2"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-producer-fixed-offsets/matched-unrolled-producer-tiles/sweep-03/plan.json",
+      "sha256": "0c6056bbf49ee5b8e424cfef5caa76b77bca11bef0af012db3833cf8d727c71c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-producer-fixed-offsets/matched-unrolled-producer-tiles/sweep-04/plan.json",
+      "sha256": "4d1754d61e40eec199ab68c04a17137ed6f1e74c37089dcf36be61f60f151063"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-producer-fixed-offsets/matched-unrolled-producer-tiles/sweep-05/plan.json",
+      "sha256": "b0d57b3b9ffc765c9e8b64e0804deacf4164c3f2839ac935d970c9bc080363fc"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-unrolled-producer-fixed-offsets/matched-unrolled-producer-tiles/sweep-06/plan.json",
+      "sha256": "4b86c023d9e5dbc00f2e3659118c93ea7789a3c3395a53f1475564f13703e1cf"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}
