@@ -478,6 +478,32 @@ pub(super) fn emit_peeled_register_pair(
     )
 }
 
+/// Fold a bounded tile of independent admitted columns. The packed producer bank holds two
+/// rows for each term, and the right-hand stride is the complete matrix width.
+pub(super) fn emit_unrolled_packed_tile(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    stride_bytes: i64,
+    terms: i64,
+    columns: i64,
+) -> Vec<Value> {
+    let zero = b.ins().f64const(0.0);
+    let zero = b.ins().splat(types::F64X2, zero);
+    let mut sums = vec![zero; columns as usize];
+    // Keep every paired load within the target's signed scaled displacement.
+    let max_pack_offset = 8 * (columns - 4);
+    let terms_per_base = 1 + (1008 - max_pack_offset) / stride_bytes;
+    for term in 0..terms {
+        let factors = b.ins().load(types::F64X2, MemFlags::new(), left, (term * 16) as i32);
+        let relative_term = term % terms_per_base;
+        let base = b.ins().iadd_imm(right, (term - relative_term) * stride_bytes);
+        let offset = (relative_term * stride_bytes) as i32;
+        sums = RowTile::row_lane_updates(b, factors, base, offset, &sums);
+    }
+    sums
+}
+
 /// Shared ordered term for a tile of independent outputs. Each operand view is
 /// fully admitted by the caller. A stream stride may be signed or zero.
 struct RowTile {
@@ -594,10 +620,20 @@ impl RowTile {
             }
             PairLanes::Columns { .. } | PairLanes::StreamedColumns => unreachable!("row-lane schedule required"),
         };
+        Self::row_lane_updates(b, factors, rhs, 0, previous)
+    }
+
+    fn row_lane_updates(
+        b: &mut FunctionBuilder<'_>,
+        factors: Value,
+        rhs: Value,
+        base_offset: i32,
+        previous: &[Value],
+    ) -> Vec<Value> {
         b.func.preserve_value_placement(factors);
         let mut sums = Vec::with_capacity(previous.len());
         for (group, accumulators) in previous.chunks(4).enumerate() {
-            let offset = (group * 32) as i32;
+            let offset = base_offset + (group * 32) as i32;
             let weights = if accumulators.len() == 4 {
                 let (first, second) = b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
                 [first, second]

@@ -469,6 +469,17 @@ pub(in crate::native_artifact::program) fn emit_interleaved_row_pair(
     done: Block,
 ) {
     use numeric_dot_core::PairLanes::{InterleavedRows, SeparateRows};
+    const MAX_TILE_INSTRUCTIONS: i64 = 384;
+    if interleaved_input
+        && let Some(columns) = [8, 4].into_iter().find(|&columns| {
+            // Budget the unrolled arithmetic, weight loads and base updates.
+            let term_instructions = 2 * columns + columns / 4 + 2;
+            width % columns == 0 && inner <= MAX_TILE_INSTRUCTIONS / term_instructions
+        })
+    {
+        emit_unrolled_consumer_tiles(b, left, right, output, width, inner, columns, epilogue, done);
+        return;
+    }
     let lanes = if interleaved_input {
         InterleavedRows
     } else {
@@ -485,6 +496,49 @@ pub(in crate::native_artifact::program) fn emit_interleaved_row_pair(
         }
     }
     b.ins().jump(done, &[]);
+}
+
+fn emit_unrolled_consumer_tiles(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    width: i64,
+    inner: i64,
+    columns: i64,
+    epilogue: &CompactProductCell<'_>,
+    done: Block,
+) {
+    let tile = b.create_block();
+    let column = b.append_block_param(tile, types::I64);
+    let zero = b.ins().iconst(types::I64, 0);
+    b.ins().jump(tile, &[zero.into()]);
+    b.switch_to_block(tile);
+
+    let offset = b.ins().ishl_imm(column, 3);
+    let right = b.ins().iadd(right, offset);
+    let sums = numeric_dot_core::emit_unrolled_packed_tile(
+        b, left, right, width * 8, inner, columns,
+    );
+    for (group, sums) in sums.chunks_exact(4).enumerate() {
+        let low = packed_rows::interleave(b, sums[0], sums[1]);
+        let high = packed_rows::interleave(b, sums[2], sums[3]);
+        let first_column = b.ins().iadd_imm(column, (group * 4) as i64);
+        let next_column = b.ins().iadd_imm(first_column, 2);
+        for row in 0..2 {
+            let row_index = b.ins().iconst(types::I64, row as i64);
+            let index = b.ins().iadd_imm(first_column, row as i64 * width);
+            let next_index = b.ins().iadd_imm(index, 2);
+            let low = epilogue.apply(b, low[row], row_index, first_column, index, true);
+            let high = epilogue.apply(b, high[row], row_index, next_column, next_index, true);
+            let offset = b.ins().ishl_imm(index, 3);
+            let destination = b.ins().iadd(output, offset);
+            b.ins().store_f64x2_pair(MemFlags::new(), low, high, destination, 0);
+        }
+    }
+    let next = b.ins().iadd_imm(column, columns);
+    let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, width);
+    b.ins().brif(more, tile, &[next.into()], done, &[]);
 }
 
 fn store_admitted_row_pair(
