@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-connected-register-products/matched-connected-register-products/sweep-01/plan.json",
+      "sha256": "c5a96660b81b36d1e02f1283d8cd945f3af6b1ebf47c996467746f29e1f8d7c7"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-connected-register-products/matched-connected-register-products/sweep-02/plan.json",
+      "sha256": "b51ef808dff258e061c98b11d3c6abbf6dda3ede10bc7780bde00428fb007a31"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-connected-register-products/matched-connected-register-products/sweep-03/plan.json",
+      "sha256": "ec248578e4e8524daea7f79ca110c192c1079c549f490d3efeaa0c4580bcc428"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-connected-register-products/matched-connected-register-products/sweep-04/plan.json",
+      "sha256": "a51c7c7df3fa53fc64411e8e1c1a2a97f0178fe92ed19710fa2d3b5226459d5f"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-connected-register-products/matched-connected-register-products/sweep-05/plan.json",
+      "sha256": "ae3d4f5e3789d15043405343965469fc180243ea533adf6c1aeb98ba564d2d20"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-connected-register-products/matched-connected-register-products/sweep-06/plan.json",
+      "sha256": "6cc05e645a87fd5e6e8f4a49e86c47090f5327809da1bd8776e7a3dca974c9f9"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}
