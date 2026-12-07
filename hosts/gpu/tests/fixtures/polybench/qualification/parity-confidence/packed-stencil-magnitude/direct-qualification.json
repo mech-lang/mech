@@ -1,0 +1,358 @@
+{
+  "jacobi-1d": {
+    "original": {
+      "object_sha256": "71c38439f5b9565902390c239ddd9f7a931031385c994baa3f3b62a7cb5744ad",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1536,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 240,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 111,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "ef4debcd629091c7cbef2c34098aa39bd33c0bd077f00528108bb91636d24cae"
+    },
+    "decoded": {
+      "object_sha256": "71c38439f5b9565902390c239ddd9f7a931031385c994baa3f3b62a7cb5744ad",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1536,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 240,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 111,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "ef4debcd629091c7cbef2c34098aa39bd33c0bd077f00528108bb91636d24cae"
+    }
+  },
+  "1x16": {
+    "original": {
+      "object_sha256": "eea115b3b812cacd90775ae6406d72fc9e6793f54a8cc0b6025207b1b593c609",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1000,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 109,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "c7f04f9065aaa95c1d5bb5413794827818f9cab1b8839b4b8b874ba907401046"
+    },
+    "decoded": {
+      "object_sha256": "eea115b3b812cacd90775ae6406d72fc9e6793f54a8cc0b6025207b1b593c609",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1000,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 109,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "c7f04f9065aaa95c1d5bb5413794827818f9cab1b8839b4b8b874ba907401046"
+    }
+  },
+  "1x18": {
+    "original": {
+      "object_sha256": "7aeb815851bdafa1447e55dbf5c47fca6c4303e02535a68fc9a01ccad39e173b",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1172,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 109,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "ce46d99a87ab12a37efc2826ec787145d8af3b3fd5e23e27b5818e215e265ee6"
+    },
+    "decoded": {
+      "object_sha256": "7aeb815851bdafa1447e55dbf5c47fca6c4303e02535a68fc9a01ccad39e173b",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1172,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 109,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "ce46d99a87ab12a37efc2826ec787145d8af3b3fd5e23e27b5818e215e265ee6"
+    }
+  },
+  "1x26": {
+    "original": {
+      "object_sha256": "210fe8e1d2028e940a629c82219e584ba8fb31430fa6a18ad738396879b16c53",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1404,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 109,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "8881a747e25c2dd90a7dfb612cde262218b3be175e0e1e02b4cf6d62a1732b5f"
+    },
+    "decoded": {
+      "object_sha256": "210fe8e1d2028e940a629c82219e584ba8fb31430fa6a18ad738396879b16c53",
+      "direct": true,
+      "entry": {
+        "code_bytes": 1404,
+        "forwarded_phase_input_words": 7,
+        "header": 5,
+        "inlined_private_phase": true,
+        "stack_bytes": 224,
+        "symbol": "mech_compact_f64_group_into_v1",
+        "terminal": 109,
+        "threaded_inlined_phase_edges": 1
+      },
+      "native_call_instructions": 0,
+      "checks": [
+        "success zero",
+        "success one",
+        "success odd",
+        "success longer",
+        "success aliased-inputs",
+        "success exact-magnitude-bound",
+        "success one-bit-below-bound",
+        "refused short-capacity",
+        "refused long-capacity",
+        "refused selector",
+        "refused geometry",
+        "refused null-input",
+        "refused owned-input",
+        "refused signaling-nan-endpoint",
+        "refused above-bound",
+        "refused negative-one-bit-above-bound",
+        "refused different-high-word",
+        "refused negative-infinity",
+        "refused quiet-nan",
+        "refused invalid-destination-span",
+        "refused overlapping-inputs",
+        "refused overlapping-packet",
+        "success adjacent-result"
+      ],
+      "witness_sha256": "8881a747e25c2dd90a7dfb612cde262218b3be175e0e1e02b4cf6d62a1732b5f"
+    }
+  },
+  "9x1": {
+    "original": {
+      "object_sha256": "7a91d27a000567adda0e249caac9d376523f9f0ece23efc6d8cf346a24a2df8a",
+      "direct": false
+    },
+    "decoded": {
+      "object_sha256": "7a91d27a000567adda0e249caac9d376523f9f0ece23efc6d8cf346a24a2df8a",
+      "direct": false
+    }
+  },
+  "12x1-repeated-consumer": {
+    "original": {
+      "object_sha256": "502df989abe2b191084f3f6a3444b569c1365475f9669f7ba399dd17f61b6a04",
+      "direct": false
+    },
+    "decoded": {
+      "object_sha256": "502df989abe2b191084f3f6a3444b569c1365475f9669f7ba399dd17f61b6a04",
+      "direct": false
+    }
+  }
+}
