@@ -1,0 +1,32 @@
+{
+  "schema": "mech.polybench.confidence-campaign.v1",
+  "sweeps": [
+    {
+      "path": "/private/tmp/mech-polybench-wide-shared-tile/matched-wide-shared-tile/sweep-01/plan.json",
+      "sha256": "c5af8b81790d9a09cd34842f7b93bce86393d77160d74ec9e31b5d4e21d5435c"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-wide-shared-tile/matched-wide-shared-tile/sweep-02/plan.json",
+      "sha256": "b0470a65c553aa09eba537ab461e8c0f60e9a3401ccb1d920bd417a6264cf705"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-wide-shared-tile/matched-wide-shared-tile/sweep-03/plan.json",
+      "sha256": "1c52aa5d57d193a9e68b6e6a9765d7f6828456386148494728edc42f51af9312"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-wide-shared-tile/matched-wide-shared-tile/sweep-04/plan.json",
+      "sha256": "182f4249c83c7e1a99f7b1b1e149649ff5b5d5985ba7ba491b11cfa1eaee1127"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-wide-shared-tile/matched-wide-shared-tile/sweep-05/plan.json",
+      "sha256": "1a081e975a84fd26082923cc1c675e39bd8e28201facbb4ec11317ffe045811b"
+    },
+    {
+      "path": "/private/tmp/mech-polybench-wide-shared-tile/matched-wide-shared-tile/sweep-06/plan.json",
+      "sha256": "9d73813082f9ba896577fafbc98c7eb448810c4c41b0f6f24523aa35eee692ef"
+    }
+  ],
+  "blocks_per_sweep": 24,
+  "confidence": "Two-sided 95% paired bootstrap over sweeps and matched blocks",
+  "gate": "Upper endpoint of each benchmark against C is below 1.0"
+}

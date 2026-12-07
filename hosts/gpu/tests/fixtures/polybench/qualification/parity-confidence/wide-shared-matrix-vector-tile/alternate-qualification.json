@@ -1,0 +1,137 @@
+{
+  "compiler": {
+    "sha256": "cdb47ad8fb7a151d63d0b8fb21d74a93178c949b47a40abdac5077021e6f38fb"
+  },
+  "forms": {
+    "mvt-original": {
+      "route": {
+        "dynamic_fallback": {
+          "code_bytes": 8128,
+          "stack_bytes": 496,
+          "symbol": "mech_compact_shared_product_replay"
+        },
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 0,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 6,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "ordinary_entry": {
+          "code_bytes": 4244,
+          "stack_bytes": 128,
+          "symbol": "mech_compact_closed_v2"
+        },
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks",
+        "terminal_pair_lifetime": "mech_compact_terminal_f64_pair_lifetime_v1"
+      },
+      "object": "d076f7f323f95683eb97ff7bc61d27d7673fe977c95807bc026503659a7fc5e6",
+      "worker": "518d707b28e5c3c646604c1dda1fe408895f965ee64144e4a113a68e87001ec1",
+      "checks": {
+        "system": {
+          "valid": 78,
+          "declined": 8,
+          "cases": 86,
+          "worker_stdout": "995f61bd0c9392be4728ceee2c8517d899990785dbc61b3d1f0c4d522ad6af78"
+        },
+        "bounded-generous": {
+          "valid": 77,
+          "declined": 8,
+          "cases": 85,
+          "worker_stdout": "afd4a64e81549e099d0d167e355973fb4924fcc4effaa16e33427814e630221f"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 82,
+          "cases": 85,
+          "worker_stdout": "2e11cb01b59c4c24b7b1f772fb46c9c9b47c9278d6ff0ddd4d4b0f153ba7b604"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 84,
+          "cases": 85,
+          "worker_stdout": "cd74c6ebb835b92c0a28c7ac965f0522f7677b9324afb1858316884bf01454d4"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 84,
+          "cases": 85,
+          "worker_stdout": "a2e0fc561917d71eff6643ff359f10bfe3f1f4100de703b50f83301e8b41472f"
+        }
+      }
+    },
+    "mvt-decoded": {
+      "route": {
+        "dynamic_fallback": {
+          "code_bytes": 8128,
+          "stack_bytes": 496,
+          "symbol": "mech_compact_shared_product_replay"
+        },
+        "fields": [
+          {
+            "bias": 3,
+            "output_offset": 0,
+            "product": 2
+          },
+          {
+            "bias": 6,
+            "output_offset": 6,
+            "product": 5
+          }
+        ],
+        "forward_field": 0,
+        "matrix": 0,
+        "ordinary_entry": {
+          "code_bytes": 4244,
+          "stack_bytes": 128,
+          "symbol": "mech_compact_closed_v2"
+        },
+        "output_backing": "one aligned backing with independent output owners and automatic inline placement when eligible",
+        "schedule": "one matrix traversal, ordered forward and transposed products, two private output banks",
+        "terminal_pair_lifetime": "mech_compact_terminal_f64_pair_lifetime_v1"
+      },
+      "object": "d076f7f323f95683eb97ff7bc61d27d7673fe977c95807bc026503659a7fc5e6",
+      "worker": "518d707b28e5c3c646604c1dda1fe408895f965ee64144e4a113a68e87001ec1",
+      "checks": {
+        "system": {
+          "valid": 78,
+          "declined": 8,
+          "cases": 86,
+          "worker_stdout": "995f61bd0c9392be4728ceee2c8517d899990785dbc61b3d1f0c4d522ad6af78"
+        },
+        "bounded-generous": {
+          "valid": 77,
+          "declined": 8,
+          "cases": 85,
+          "worker_stdout": "afd4a64e81549e099d0d167e355973fb4924fcc4effaa16e33427814e630221f"
+        },
+        "two-records": {
+          "valid": 3,
+          "declined": 82,
+          "cases": 85,
+          "worker_stdout": "2e11cb01b59c4c24b7b1f772fb46c9c9b47c9278d6ff0ddd4d4b0f153ba7b604"
+        },
+        "byte-denied": {
+          "valid": 1,
+          "declined": 84,
+          "cases": 85,
+          "worker_stdout": "cd74c6ebb835b92c0a28c7ac965f0522f7677b9324afb1858316884bf01454d4"
+        },
+        "no-payload": {
+          "valid": 1,
+          "declined": 84,
+          "cases": 85,
+          "worker_stdout": "a2e0fc561917d71eff6643ff359f10bfe3f1f4100de703b50f83301e8b41472f"
+        }
+      }
+    }
+  }
+}

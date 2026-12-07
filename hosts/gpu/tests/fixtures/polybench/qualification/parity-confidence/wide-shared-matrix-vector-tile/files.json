@@ -1,0 +1,12 @@
+{
+  "README.md": "f6390e517b5a4d3959d2d2b1ef768fabb477baadba2c0abcf6776f10ef87987f",
+  "alternate-qualification.json": "4b7e269f89710dfd4c9c8031ff3181da949a6835cb8d07e85222c1d63d812a22",
+  "baseline.s": "3d79cdfc1922d3ad17efc2492cef8785d6dc4e6579260eca70397dc8f18f2f6d",
+  "campaign.json": "98aa5fdea7faff8cf49e188046c3e55d37110629bacf599c78b65f49d580b4f6",
+  "candidate.patch.gz": "280eef1884cc1b98d4d2f0f15ad1db3b02de1d69f6c337a1040fc67c1344d9fb",
+  "candidate.s": "8128630f6e605ba9d84ebbb844faecc22e487aea99e55de5d2145beada68145a",
+  "confidence.json": "233911719bd774e3314f6e65d8d2e258462a4b97986a03d3446b4dc74ce2ff6d",
+  "experiments.json": "79c3a28fbc95d5a9067d4cd7a48aa5fe1c3fe46cd12814a9c073051068d76272",
+  "fixed-qualification.json": "000cafc829c2a94bec8f15e23d22183746616537ae0fe337fd1ba8057b27274e",
+  "timing-receipts.tar.gz": "fb710b04fac081c2da792696719858de78ffeba9b321a686625a25ddb4edf3d0"
+}
