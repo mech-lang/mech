@@ -12,6 +12,7 @@ use mech_gpu::native_artifact::{
 };
 use std::{fs, process::Command};
 
+const DRIVER: &str = include_str!("compact_checked_driver.rs");
 const APPEND: &str =
     include_str!("../../../../tests/fixtures/compiler/compact-profile-package/checked-append.mec");
 const WITNESSES: &[(&str, &str)] = &[
@@ -44,11 +45,7 @@ fn configuration() -> NativeCompilerConfiguration {
 }
 #[test]
 fn linked_source_and_decoded_checked_calls() {
-    let mut host = Host::new(
-        "compact-invocation-witness",
-        include_str!("compact_checked_driver.rs"),
-        LINK,
-    );
+    let mut host = Host::new("compact-invocation-witness", DRIVER, LINK);
     fs::write(
         host.project().join("src/compact_backing_probe.rs"),
         include_str!("compact_backing_probe.rs"),
@@ -199,7 +196,8 @@ fn linked_source_and_decoded_checked_calls() {
                 );
             }
         }
-        fs::write(host.project().join("src/origins.rs"), origins).unwrap();
+        origins.push_str(DRIVER);
+        fs::write(host.project().join("src/main.rs"), origins).unwrap();
         host.run(form);
     }
 }

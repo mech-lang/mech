@@ -844,7 +844,11 @@ fn emit_prepared_compact_object(
     let (object, isa) = measurements
         .stage("module_setup", || {
             if let Some(definition) = &checked {
-                return codegen_backend::baseline_object(&definition.symbol, flags, compiler_inputs);
+                return codegen_backend::baseline_object(
+                    &definition.symbol,
+                    flags,
+                    compiler_inputs,
+                );
             }
             codegen_backend::object_with_isa(
                 "mech_compact_closed_diagnostic",

@@ -7,7 +7,6 @@ use mech_gpu::native_artifact::{
 };
 mod compact_backing_probe;
 use compact_backing_probe::measured;
-include!("origins.rs");
 
 macro_rules! linked {
     ($symbol:ident) => {{
