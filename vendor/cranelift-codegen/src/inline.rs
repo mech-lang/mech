@@ -430,6 +430,11 @@ fn inline_one(
             let inlined_inst = func.dfg.make_inst(inlined_inst_data);
             func.layout.append_inst(inlined_inst, inlined_block);
 
+            // Keep the embedder's placement hint on the remapped definition.
+            if callee.source_placed_insts.contains(&callee_inst) {
+                func.source_placed_insts.insert(inlined_inst);
+            }
+
             // Copy over debug tags, translating referenced entities
             // as appropriate.
             let debug_tags = callee.debug_tags.get(callee_inst);
