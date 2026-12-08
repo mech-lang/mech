@@ -28,6 +28,9 @@ mod binding_pressure_qualification;
 #[path = "support/canonical_compilation_boundary.rs"]
 mod compilation_boundary;
 
+#[path = "support/mechdeflate_level6.rs"]
+mod mechdeflate_level6;
+
 #[cfg(all(
     any(target_os = "linux", target_os = "macos"),
     any(target_arch = "x86_64", target_arch = "aarch64")

@@ -176,6 +176,7 @@ fn optimize_with_index(
         .filter_map(|edge| {
             route::find(
                 f,
+                cfg,
                 dom,
                 edge,
                 &mut known,

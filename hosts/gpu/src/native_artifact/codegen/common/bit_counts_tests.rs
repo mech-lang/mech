@@ -5,6 +5,64 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module, default_libcall_names};
 
+#[test]
+fn selects_only_the_exact_scalar_bit_reversal() {
+    let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+    let mut functions = Vec::new();
+    let masks = [
+        (1, 0x5555_5555_5555_5555),
+        (2, 0x3333_3333_3333_3333),
+        (4, 0x0f0f_0f0f_0f0f_0f0f),
+        (8, 0x00ff_00ff_00ff_00ff),
+        (16, 0x0000_ffff_0000_ffff),
+        (32, 0x0000_0000_ffff_ffff),
+    ];
+    for (name, changed_mask) in [("reverse_exact", false), ("reverse_changed_mask", true)] {
+        let mut cx = module.make_context();
+        cx.func.signature.params.push(AbiParam::new(types::I64));
+        cx.func.signature.returns.push(AbiParam::new(types::I64));
+        let id = module
+            .declare_function(name, Linkage::Local, &cx.func.signature)
+            .unwrap();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut cx.func, &mut frontend);
+        let block = b.create_block();
+        b.append_block_params_for_function_params(block);
+        b.switch_to_block(block);
+        let mut word = b.block_params(block)[0];
+        for (shift, mask) in masks {
+            let lower = b.ins().band_imm(word, mask);
+            let lower = b.ins().ishl_imm(lower, shift);
+            let upper = b.ins().ushr_imm(word, shift);
+            let upper = b
+                .ins()
+                .band_imm(upper, mask ^ i64::from(changed_mask && shift == 8));
+            word = b.ins().bor(upper, lower);
+        }
+        let ValueDef::Result(root, _) = b.func.dfg.value_def(word) else {
+            unreachable!()
+        };
+        b.ins().return_(&[word]);
+        b.seal_all_blocks();
+        b.finalize();
+        assert_eq!(optimize(&mut cx.func), 0);
+        assert_eq!(
+            cx.func.dfg.insts[root].opcode(),
+            if changed_mask { O::Bor } else { O::Bitrev }
+        );
+        cx.verify(module.isa()).unwrap();
+        module.define_function(id, &mut cx).unwrap();
+        functions.push(id);
+    }
+    module.finalize_definitions().unwrap();
+    // SAFETY: the exact function was defined above with this scalar signature.
+    let reverse: unsafe extern "C" fn(u64) -> u64 =
+        unsafe { std::mem::transmute(module.get_finalized_function(functions[0])) };
+    for word in (0..64).map(|bit| 1u64 << bit).chain([0, u64::MAX]) {
+        assert_eq!(unsafe { reverse(word) }, word.reverse_bits());
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Shape {
     Exact,

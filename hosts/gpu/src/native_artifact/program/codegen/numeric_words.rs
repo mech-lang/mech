@@ -290,6 +290,16 @@ pub(super) fn frame_words(
     Ok(())
 }
 
+pub(in crate::native_artifact) fn has_linear_order(schema: &mech_core::SchemaBody) -> bool {
+    // The same entry witness that lends this view has already checked the
+    // current owner's exact schema and dimensions. A unit dimension makes
+    // column-major source order identical to row-major backing order. Derive
+    // this immutable fact from that witness, never from a previous view.
+    matches!(schema, mech_core::SchemaBody::Matrix { dimensions, .. }
+        if dimensions.len() == 2 && dimensions.iter().any(|dimension|
+            matches!(dimension, mech_core::DimensionExpr::Constant(1))))
+}
+
 /// Map an admitted zero-based logical ordinal into canonical matrix backing.
 /// The original one-based bounds check must precede this shared operation.
 pub(in crate::native_artifact) fn linear_ordinal(
@@ -299,14 +309,7 @@ pub(in crate::native_artifact) fn linear_ordinal(
     columns: Value,
     schema: &mech_core::SchemaBody,
 ) -> Value {
-    // The same entry witness that lends this view has already checked the
-    // current owner's exact schema and dimensions. A unit dimension makes
-    // column-major source order identical to row-major backing order. Derive
-    // this immutable fact from that witness, never from a previous view.
-    let vector = matches!(schema, mech_core::SchemaBody::Matrix { dimensions, .. }
-        if dimensions.len() == 2 && dimensions.iter().any(|dimension|
-            matches!(dimension, mech_core::DimensionExpr::Constant(1))));
-    if vector {
+    if has_linear_order(schema) {
         ordinal
     } else {
         // Generic schemas can still carry a current row or column vector.

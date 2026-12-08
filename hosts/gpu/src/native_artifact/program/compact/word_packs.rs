@@ -3,7 +3,10 @@
 use super::{arrays::Arrays, layout::Layout, owner_flow::OwnerFlow};
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
-    codegen::numeric_read_packs::{self, Pack},
+    codegen::{
+        numeric_read_packs::{self, Pack},
+        numeric_words::has_linear_order,
+    },
     prepare::PreparedNativeProgram,
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
@@ -206,6 +209,7 @@ pub(super) fn emit<M: Module>(
     observe: bool,
     matrix_word: Option<FuncId>,
     pack: &Pack,
+    source: &mech_core::SchemaBody,
     next: Block,
     error: Block,
 ) -> Result<(), NativeCompileError> {
@@ -218,13 +222,17 @@ pub(super) fn emit<M: Module>(
         ));
     }
     let base = words.read(b, layout.slot(pack.base.get()));
-    let length = words.read(b, base_slot + 1);
-    let rows = words.read(b, base_slot + 3);
-    let columns = words.read(b, base_slot + 4);
-    let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
-    let column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
-    let mut valid = b.ins().bor(row, column);
-    if let Some(helper) = matrix_word.filter(|_| pack.source_window) {
+    let flat = has_linear_order(source);
+    let matrix = (!flat).then(|| {
+        let rows = words.read(b, base_slot + 3);
+        let columns = words.read(b, base_slot + 4);
+        let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
+        let column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+        (rows, columns, b.ins().bor(row, column))
+    });
+    if let (Some(helper), Some((rows, columns, valid))) =
+        (matrix_word.filter(|_| pack.source_window), matrix)
+    {
         let ordinal = b.ins().iadd_imm(base, pack.offset.wrapping_sub(1) as i64);
         let pointer = words.read(b, base_slot);
         let value = admitted_matrix_word(
@@ -244,22 +252,33 @@ pub(super) fn emit<M: Module>(
         b.switch_to_block(original);
         return Ok(());
     }
-    let end = b.ins().iconst(types::I64, pack.end as i64);
-    let enough = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, length, end);
-    let available = b.ins().isub(length, end);
-    let fits = b
-        .ins()
-        .icmp(IntCC::UnsignedLessThanOrEqual, base, available);
-    valid = b.ins().band(valid, enough);
-    valid = b.ins().band(valid, fits);
-    if pack.offset == 0 {
-        let nonzero = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
-        valid = b.ins().band(valid, nonzero);
-    }
-    let fast = b.create_block();
-    let fallback = b.create_block();
-    b.ins().brif(valid, fast, &[], fallback, &[]);
-    b.switch_to_block(fast);
+    let fallback = if flat && pack.source_window {
+        None
+    } else {
+        let mut valid = matrix
+            .map(|(_, _, valid)| valid)
+            .unwrap_or_else(|| b.ins().iconst(types::I8, 1));
+        if !pack.source_window {
+            let length = words.read(b, base_slot + 1);
+            let end = b.ins().iconst(types::I64, pack.end as i64);
+            let enough = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, length, end);
+            let available = b.ins().isub(length, end);
+            let fits = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, base, available);
+            valid = b.ins().band(valid, enough);
+            valid = b.ins().band(valid, fits);
+            if pack.offset == 0 {
+                let nonzero = b.ins().icmp_imm(IntCC::NotEqual, base, 0);
+                valid = b.ins().band(valid, nonzero);
+            }
+        }
+        let fast = b.create_block();
+        let fallback = b.create_block();
+        b.ins().brif(valid, fast, &[], fallback, &[]);
+        b.switch_to_block(fast);
+        Some(fallback)
+    };
     if let (Some(observer), Some(storage)) = (observer, storage) {
         let at = b
             .ins()
@@ -281,13 +300,19 @@ pub(super) fn emit<M: Module>(
         );
     }
     b.ins().jump(next, &[]);
-    b.switch_to_block(fallback);
-    if let (Some(observer), Some(storage)) = (observer, storage) {
-        let at = b
-            .ins()
-            .iconst(types::I64, (pack.first as u64 | (1 << 63)) as i64);
-        let no = b.ins().iconst(types::I64, 0);
-        b.ins().call(observer, &[storage.heap, at, no]);
+    if let Some(fallback) = fallback {
+        b.switch_to_block(fallback);
+        if let (Some(observer), Some(storage)) = (observer, storage) {
+            let at = b
+                .ins()
+                .iconst(types::I64, (pack.first as u64 | (1 << 63)) as i64);
+            let no = b.ins().iconst(types::I64, 0);
+            b.ins().call(observer, &[storage.heap, at, no]);
+        }
+    } else {
+        // Keep the original source blocks available to the emitter and CFG cleanup.
+        let original = b.create_block();
+        b.switch_to_block(original);
     }
     Ok(())
 }

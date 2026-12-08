@@ -1,0 +1,99 @@
+config := {
+  schema: "mech.compact-compiler-config.v1"
+  policy: {
+    final_cleanup: :batched_routes
+    cleanup_verification: :combined
+    function_alignment: 128
+    direct_entry_literals: true
+  }
+  legacy: [
+    { name: "MECH_HISTOGRAM_ENTRY_COUNTER_CAPACITY" value: "1" }
+    { name: "MECH_HISTOGRAM_GROUP_BYTE_VISITS" value: "packed-eight" }
+    { name: "MECH_HISTOGRAM_VECTOR_COUNTER_SCAN" value: "1" }
+    { name: "MECH_ADJACENT_ADDRESSES" value: "1" }
+    { name: "MECH_ARM64_CCMP_BRANCH_SELECT" value: "1" }
+    { name: "MECH_ARM64_CCMP_SHARED_BOOLEAN" value: "1" }
+    { name: "MECH_ARM64_INSERT_MASKED_FIELDS" value: "wide" }
+    { name: "MECH_ARM64_LOOP_LIVE_RANGES" value: "1" }
+    { name: "MECH_ARM64_PACK_NARROW_HALVES" value: "1" }
+    { name: "MECH_ARM64_REUSE_I32_ARITHMETIC" value: "all" }
+    { name: "MECH_ARM64_REUSE_I32_SHIFTS" value: "1" }
+    { name: "MECH_ARM64_REUSE_I8_BOOLEAN_DEFINITIONS" value: "1" }
+    { name: "MECH_ARM64_REUSE_I8_DEFINITIONS" value: "all" }
+    { name: "MECH_ARM64_SUBTRACT_BRANCH" value: "1" }
+    { name: "MECH_ARM64_SUBTRACT_IMMEDIATE_BRANCH" value: "1" }
+    { name: "MECH_BORROW_COMPACT_READ_COPIES" value: "1" }
+    { name: "MECH_BOUNDED_BYTE_HISTOGRAM" value: "1" }
+    { name: "MECH_COMPACT_BOUNDED_U32_TREE" value: "1" }
+    { name: "MECH_COMPACT_CHECKED_BYTE_SCATTER" value: "1" }
+    { name: "MECH_COMPACT_FOLD_CHECKED_ADDS" value: "1" }
+    { name: "MECH_COMPACT_FOLD_REDUNDANT_ZERO" value: "1" }
+    { name: "MECH_COMPACT_FOLD_UNIT_BRANCHES" value: "1" }
+    { name: "MECH_COMPACT_FORWARD_SPILL_RELOADS" value: "1" }
+    { name: "MECH_COMPACT_FORWARD_VIEW_GEOMETRY" value: "1" }
+    { name: "MECH_COMPACT_INLINE_SHORT_BYTE_APPENDS" value: "1" }
+    { name: "MECH_COMPACT_PAIR_REGISTER_SPILLS" value: "1" }
+    { name: "MECH_COMPACT_PAIR_STACK_WORDS" value: "1" }
+    { name: "MECH_COMPACT_SKIP_EMPTY_JUMPS" value: "all" }
+    { name: "MECH_CURRENT_PREDICATES" value: "1" }
+    { name: "MECH_PACK_PRIVATE_HALFWORD_READS" value: "1" }
+    { name: "MECH_PAIR_CHECKED_APPENDS" value: "1" }
+    { name: "MECH_PRIVATE_INDEXED_CHAINS" value: "1" }
+    { name: "MECH_PROBE_WORD_BEFORE_VECTOR" value: "1" }
+    { name: "MECH_PROVE_BOUNDED_UNSIGNED_INCREMENTS" value: "1" }
+    { name: "MECH_PROVE_SCALAR_SPANS" value: "1" }
+    { name: "MECH_REUSE_ADMITTED_BITWISE_INDEX_RANGES" value: "1" }
+    { name: "MECH_REUSE_ADMITTED_INDEX_RANGES" value: "1" }
+    { name: "MECH_REUSE_ADMITTED_INPUT_SPANS" value: "1" }
+    { name: "MECH_REUSE_ADMITTED_INPUT_WINDOWS" value: "1" }
+    { name: "MECH_REUSE_ADMITTED_INPUT_WORD_LENGTHS" value: "1" }
+    { name: "MECH_REUSE_ADMITTED_VIEW_LENGTHS" value: "1" }
+    { name: "MECH_REUSE_COMPARED_BYTES" value: "proved" }
+    { name: "MECH_REUSE_DOMINATING_WINDOW_FACTS" value: "1" }
+    { name: "MECH_REUSE_EQUALITY_PREFIX" value: "1" }
+    { name: "MECH_REUSE_SELECTED_READ_BOUND" value: "1" }
+    { name: "MECH_REUSE_VECTOR_MISMATCH" value: "1" }
+    { name: "MECH_SHARE_REPEATED_BOUNDS" value: "1" }
+    { name: "MECH_SHORT_CIRCUIT_COMPARISON_BRANCHES" value: "1" }
+    { name: "MECH_TERMINAL_BYTE_APPENDS" value: "1" }
+    { name: "MECH_TRAVERSAL_WRITE_BOUNDS" value: "1" }
+    { name: "MECH_COMPACT_ALIGN_REGION_OUTPUTS" value: "1" }
+    { name: "MECH_COMPACT_BIND_REGION_INPUT_ROLES" value: "1" }
+    { name: "MECH_COMPACT_BIND_REGION_LITERALS" value: "1" }
+    { name: "MECH_COMPACT_COALESCE_IDENTICAL_ARGUMENTS" value: "vector" }
+    { name: "MECH_COMPACT_COALESCE_PARALLEL_PHIS" value: "1" }
+    { name: "MECH_COMPACT_DEFINE_TERMINAL_ENTRY_FIRST" value: "1" }
+    { name: "MECH_COMPACT_FORWARD_ARGUMENT_JUMPS" value: "vector" }
+    { name: "MECH_COMPACT_FUSE_WRITABLE_GROWTH" value: "byte-registers" }
+    { name: "MECH_COMPACT_ORDER_REGION_CAPTURES" value: "1" }
+    { name: "MECH_COMPACT_PACK_PHASE_INPUTS" value: "1" }
+    { name: "MECH_COMPACT_PACK_WRITABLE_STORAGE" value: "1" }
+    { name: "MECH_COMPACT_PAD_REGION_OUTPUTS" value: "1" }
+    { name: "MECH_COMPACT_PREPARE_LAYOUT_REGION_IR" value: "1" }
+    { name: "MECH_COMPACT_PROVE_BACKING_OWNERS" value: "direct" }
+    { name: "MECH_COMPACT_PROVE_NONOWNER_FIELDS" value: "1" }
+    { name: "MECH_COMPACT_REGION_REGISTER_OUTPUTS" value: "1" }
+    { name: "MECH_COMPACT_REGISTER_BACKING" value: "1" }
+    { name: "MECH_COMPACT_REFINE_COALESCED_ARGUMENTS" value: "all" }
+    { name: "MECH_COMPACT_REUSE_OVERWRITTEN_RESULT" value: "1" }
+    { name: "MECH_COMPACT_ROOT_PROOFS" value: "all" }
+    { name: "MECH_COMPACT_SELECT_PHASE_OUTPUT_WORDS" value: "non-private" }
+    { name: "MECH_COMPACT_SHARE_BACKING_SETUP" value: "all" }
+    { name: "MECH_COMPACT_SHARE_CHECKED_TRAVERSALS" value: "all" }
+    { name: "MECH_COMPACT_SHARE_COLD_EPILOGUES" value: "1" }
+    { name: "MECH_COMPACT_SHARE_OWNER_RETIREMENT" value: "all" }
+    { name: "MECH_COMPACT_TRIM_RETIREMENTS" value: "1" }
+    { name: "MECH_COMPACT_VECTOR_FACTS" value: "1" }
+    { name: "MECH_PHASE_ASSERTION_FLOORS" value: "1" }
+    { name: "MECH_PHASE_INVARIANT_VIEWS" value: "1" }
+    { name: "MECH_PHASE_OWNER_TRANSFER" value: "1" }
+    { name: "MECH_PHASE_VECTOR_FAST" value: "1" }
+    { name: "MECH_PRIVATE_NESTED_PHASES" value: "1" }
+    { name: "MECH_PRIVATE_READ_INTERVALS" value: "1" }
+    { name: "MECH_PRIVATE_VECTOR_PREDICATES" value: "1" }
+    { name: "MECH_PRIVATE_VECTOR_UNSIGNED_GUARDS" value: "1" }
+    { name: "MECH_PRIVATE_VECTOR_WIDTHS" value: "1" }
+    { name: "MECH_REDUCTION_COUNTDOWN" value: "1" }
+    { name: "MECH_WHOLE_PHASE_CAPACITY" value: "1" }
+  ]
+}

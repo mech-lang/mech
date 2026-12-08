@@ -41,3 +41,51 @@ The context and result slot must be disjoint from both loan allocations and from
 | 8 | Invalid native result during transfer |
 
 The public call covers argument checks, work debit, private heap setup and cleanup, and result acquisition. For status class 7, consult the compiler's canonical origin and the source provenance in the package. Allocation denial inside native execution uses class 7 with its original status.
+
+## Level 6 development entry
+
+Level 6 hashes four-byte keys into a table of recent positions. Each 64-bit
+bucket packs the key and its 32-bit position. The parser checks the key and
+the 32 KiB distance limit before verifying the candidate bytes. Short
+streams can look ahead one byte. Longer streams scan unsuccessful probes
+separately from token writes. The parser keeps a nearby key from short
+matches and up to two keys at the end of long matches. Compressed spans can
+cover up to 128 KiB. Each eight-byte token covers at least four input bytes,
+so the token buffer holds up to 256 KiB.
+
+Inputs of up to 31 bytes use a stored block. The encoder can also choose
+stored spans after sampling byte distributions and checking for repeated
+words. Long inputs with broad byte alphabets use compressed spans of up to
+32 KiB. Spans with few recurrent keys can use literal-only encoding or
+probe selected positions. When matching resumes after a literal or stored
+span, the encoder refills the preceding part of the 32 KiB history window.
+Sampled spans refill selected positions. The match parser records literal
+runs implicitly between match tokens. The frequency tally and bit writer
+reuse the length recipe and distance class from each token. For short
+blocks, an upper bound on fixed-Huffman size can skip building a new tree.
+Other blocks use the shared Huffman and stored block selection. The bit
+writer batches literals and emits complete 64-bit words. The adaptive
+block writer precomputes codewords when a block has at least 1,024 matches.
+
+Assemble the standalone source with the shared encoder declarations, then
+compile to canonical bytecode.
+
+```sh
+mkdir -p dist
+python3 libraries/mechdeflate/assemble-level6.py > dist/mechdeflate_level6.mec
+target/release/mech --no-config build dist/mechdeflate_level6.mec \
+  --emit bytecode --out dist/mechdeflate_level6.mecb
+```
+
+For native diagnostics, emit a Cranelift compact artifact.
+
+```sh
+target/release/mech --no-config build dist/mechdeflate_level6.mec \
+  --backend cranelift --emit compact-artifact \
+  --compiler-config libraries/mechdeflate/level6.mcfg \
+  --out dist/mechdeflate-level6-object
+```
+
+The Level 6 entry takes the same input row and output prefix as the Level 12
+source. Checked static-library admission for Level 6 still requires a proof
+for its nested scans before it can be used through the C interface above.

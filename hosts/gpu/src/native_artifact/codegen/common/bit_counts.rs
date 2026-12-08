@@ -1,4 +1,4 @@
-//! Recognize the standard modulo-64 SWAR population count in sealed SSA.
+//! Recognize exact scalar population count and bit reversal in sealed SSA.
 //! Only pure integer dataflow changes. Original source visits, error edges,
 //! memory operations and resource charges remain in the enclosing function.
 use cranelift_codegen::ir::{
@@ -135,6 +135,43 @@ fn source(function: &Function, root: Value) -> Option<Value> {
     Some(x)
 }
 
+fn swapped_halves(
+    function: &Function,
+    output: Value,
+    amount: u64,
+    lane_mask: u64,
+) -> Option<Value> {
+    let [left, right] = binary(function, output, O::Bor)?;
+    for (raised, lowered) in [(left, right), (right, left)] {
+        let input = || -> Option<Value> {
+            let raised = with_constant(function, raised, O::Ishl, O::IshlImm, amount, false)?;
+            let input = mask(function, raised, lane_mask)?;
+            let lowered = mask(function, lowered, lane_mask)?;
+            (shift(function, lowered, amount) == Some(input)).then_some(input)
+        };
+        if let Some(value) = input() {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn reversal_source(function: &Function, output: Value) -> Option<Value> {
+    let mut input = output;
+    for (amount, lane_mask) in [
+        (32, 0x0000_0000_ffff_ffff),
+        (16, 0x0000_ffff_0000_ffff),
+        (8, 0x00ff_00ff_00ff_00ff),
+        (4, 0x0f0f_0f0f_0f0f_0f0f),
+        (2, 0x3333_3333_3333_3333),
+        (1, 0x5555_5555_5555_5555),
+    ] {
+        input = swapped_halves(function, input, amount, lane_mask)?;
+    }
+    Some(input)
+}
+
+/// Return the number of population counts selected.
 pub(in crate::native_artifact) fn optimize(function: &mut Function) -> usize {
     let mut changed = 0;
     let mut block = function.layout.blocks().next();
@@ -151,6 +188,11 @@ pub(in crate::native_artifact) fn optimize(function: &mut Function) -> usize {
                 // ordinary backend DCE removes only genuinely dead work.
                 function.dfg.replace(at).popcnt(input);
                 changed += 1;
+            } else if function.dfg.insts[at].opcode() == O::Bor
+                && let [root] = function.dfg.inst_results(at)
+                && let Some(input) = reversal_source(function, *root)
+            {
+                function.dfg.replace(at).bitrev(input);
             }
             inst = next;
         }

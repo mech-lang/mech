@@ -1869,6 +1869,9 @@ fn define_entry<M: ResourceModule>(
                         observe,
                         shared.matrix_word.filter(|_| worker.is_none() && memory),
                         pack,
+                        plan.values()[pack.source.get() as usize]
+                            .definition()
+                            .body(),
                         blocks[pack.next as usize].unwrap(),
                         error,
                     )?;
@@ -2289,7 +2292,16 @@ fn define_entry<M: ResourceModule>(
         // sees aliases exposed by CFG/identity forwarding; packet loads stay opaque.
         let mut bit_counts =
             crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
-        let cleanup = cfg_cleanup::optimize(&controls, &mut context, module.isa())?;
+        let cleanup =
+            cfg_cleanup::optimize(&controls, &mut context, module.isa()).map_err(|error| {
+                if let Err(details) = context.verify(module.isa()) {
+                    backend(format_args!(
+                        "compact CFG cleanup failed verification: {details}"
+                    ))
+                } else {
+                    error
+                }
+            })?;
         let current_predicates = compiler_inputs
             .var_os("MECH_CURRENT_PREDICATES")
             .is_some()

@@ -5,6 +5,7 @@ use super::super::word_ranges::{Facts, Range};
 use super::values::{self, Word};
 use crate::native_artifact::program::compact::checked_entry::loop_boundary;
 use cranelift_codegen::dominator_tree::DominatorTree;
+use cranelift_codegen::flowgraph::ControlFlowGraph;
 use cranelift_codegen::ir::{Block, Function, Inst, InstructionData as Data, Opcode, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,6 +72,7 @@ fn identical_comparison(f: &Function, inst: Inst, words: &BTreeMap<Value, Word>)
 
 pub(super) fn find(
     f: &Function,
+    cfg: &ControlFlowGraph,
     dom: &DominatorTree,
     uses: &Uses,
     edge: Edge,
@@ -194,6 +196,9 @@ pub(super) fn find(
     for value in definitions {
         let owner = values::owner(f, value)?;
         if live_outs.required(dom, value, owner)? {
+            if !live_outs.existing_inputs_available(cfg, dom, owner) {
+                return None;
+            }
             repairs.insert(
                 value,
                 values::forward(f, value, &words, &known, &skipped, &source_known)?,

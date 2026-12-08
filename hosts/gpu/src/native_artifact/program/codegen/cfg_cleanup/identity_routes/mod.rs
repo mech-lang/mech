@@ -162,7 +162,7 @@ pub(super) fn optimize(
     report.candidates = edges.len();
     let plans = edges
         .into_iter()
-        .filter_map(|edge| route::find(f, dom, &uses, edge, known.clone(), equate_transports))
+        .filter_map(|edge| route::find(f, cfg, dom, &uses, edge, known.clone(), equate_transports))
         .collect::<Vec<_>>();
     drop(uses);
     let targets = plans.iter().map(|p| p.target).collect::<BTreeSet<_>>();

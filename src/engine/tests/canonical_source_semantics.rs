@@ -387,6 +387,8 @@ fn declared_scalar_aliases_type_kind_extent_literals() {
 fn canonical_kind_values_preserve_open_axes_and_identity_kinds() {
     for (source, expected_axes, expected_kind) in [
         ("<[u8]>", 2, None),
+        ("<[u8]:1,_>", 1, None),
+        ("<[u8]:_,1>", 1, None),
         ("<{u8:f64}>", 1, None),
         ("<{u8}>", 1, None),
         ("<|a<u8>|>", 1, None),
@@ -409,6 +411,30 @@ fn canonical_kind_values_preserve_open_axes_and_identity_kinds() {
         if let Some(expected_kind) = expected_kind {
             assert_eq!(kind, expected_kind, "{source}");
         }
+    }
+}
+
+#[test]
+fn matrix_annotations_keep_fixed_axes_next_to_extent_holes() {
+    for (source, fixed_axis) in [("matrix<[u8]:1,_>", 0), ("matrix<[u8]:_,1>", 1)] {
+        let compiled = CanonicalSourceFrontend
+            .compile_expression(&expression(source))
+            .unwrap_or_else(|error| panic!("{source}: {error}"));
+        let schema = compiled
+            .schemas()
+            .get(compiled.program().inputs[0].schema)
+            .unwrap();
+        let SchemaBody::Matrix { dimensions, .. } = schema.body() else {
+            panic!("{source} did not produce a matrix schema");
+        };
+        assert_eq!(dimensions.len(), 2);
+        assert_eq!(dimensions[fixed_axis], mech_core::DimensionExpr::Constant(1));
+        assert!(matches!(
+            dimensions[1 - fixed_axis],
+            mech_core::DimensionExpr::Parameter(_)
+        ));
+        assert_eq!(schema.dimension_parameters().len(), 1);
+        compiled.compile_artifact().unwrap();
     }
 }
 
