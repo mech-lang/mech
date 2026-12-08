@@ -1,0 +1,8 @@
+   Compiling mech-gpu v0.3.5 (/Users/cim310/.codex/worktrees/polybench-pr1000/mech/hosts/gpu)
+    Finished `release` profile [optimized] target(s) in 6m 28s
+     Running unittests src/lib.rs (/private/tmp/mech-polybench-pr1000-target/release/deps/mech_gpu-82903bb8e2e36806)
+
+running 1 test
+test native_artifact::program::compact::inlining::tests::inlining_keeps_source_placed_values ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1816 filtered out; finished in 0.00s
