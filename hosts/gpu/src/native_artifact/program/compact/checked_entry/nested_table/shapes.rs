@@ -18,7 +18,7 @@ pub(super) struct Paths {
     pub terminal: Vec<Site>,
     pub active: [Vec<Site>; 2],
     pub branches: BTreeSet<Site>,
-    pub read_test: Value,
+    pub read_test: Option<Value>,
 }
 #[derive(Serialize)]
 pub(super) struct Initializer {
@@ -64,7 +64,7 @@ impl<'a, 'p> Shape<'a, 'p> {
     fn term(&self, site: Site) -> Term {
         self.plan().blocks()[site as usize].terminator()
     }
-    fn scope(&self, site: Site) -> Option<u32> {
+    pub(super) fn scope(&self, site: Site) -> Option<u32> {
         self.plan().blocks()[site as usize].iteration()
     }
     pub(super) fn kind(&self, value: Value) -> Option<Kind> {
@@ -76,7 +76,7 @@ impl<'a, 'p> Shape<'a, 'p> {
             _ => None,
         }
     }
-    fn site(&self, value: Value) -> Option<Site> {
+    pub(super) fn site(&self, value: Value) -> Option<Site> {
         let [def] = self.facts.definition_sites(value.get()).ok()? else {
             return None;
         };
@@ -97,7 +97,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         let (no, yes) = self.facts.boolean_branch_edges(site, predicate)?;
         Some((predicate, no, yes))
     }
-    fn primitive(&self, value: Value, op: Op) -> Option<(Site, &'p [Value])> {
+    pub(super) fn primitive(&self, value: Value, op: Op) -> Option<(Site, &'p [Value])> {
         let site = self.site(value)?;
         let Action::Scalar(Scalar::Primitive {
             op: actual,
@@ -202,6 +202,136 @@ impl<'a, 'p> Shape<'a, 'p> {
     // Walk predecessors in one activation. A whole-graph dominator can be
     // stale after a parent backedge. An entry from another scope, a cycle or
     // an alternative that missed every producer invalidates the local fact.
+    // Follow a field of a currently available pack through exact transports.
+    // Stop at a carried field or other operation that has its own semantics.
+    pub(super) fn packed_source(&self, mut value: Value, mut frontier: Site) -> Value {
+        let mut seen = BTreeSet::new();
+        while seen.insert(value.get()) {
+            let Some(site) = self.site(value) else {
+                break;
+            };
+            if !self.current_precedes(&[site], frontier, self.scope(frontier)) {
+                break;
+            }
+            if let Some(source) = self.facts.unique_identity_copy(value) {
+                value = source;
+                frontier = site;
+                continue;
+            }
+            let Some((source, ordinal)) = self.frame_projection(value) else {
+                break;
+            };
+            let Some(field) = self.pack(source, site).and_then(|args| args.get(ordinal)) else {
+                break;
+            };
+            value = *field;
+            frontier = site;
+        }
+        value
+    }
+
+    pub(super) fn frame_projection(&self, value: Value) -> Option<(Value, usize)> {
+        let site = self.site(value)?;
+        let frame = self.frames?.action(site as usize)?;
+        let FrameOp::Project {
+            source,
+            ordinal,
+            output,
+        } = frame.operation()
+        else {
+            return None;
+        };
+        (*output == value).then_some((*source, *ordinal))
+    }
+
+    /// A two-arm minimum bounds both operands. Unlike a literal-only cap,
+    /// the relation requires the other arm of the same comparison as well.
+    pub(super) fn clipped_limit(
+        &self,
+        value: Value,
+        scope: Option<u32>,
+        use_site: Site,
+    ) -> Option<(Value, u64, Site)> {
+        let (guard, predicate, [dynamic, literal]) = self.boolean_selection(value, use_site)?;
+        let (compare, args) = self.primitive(predicate, Op::U64Lt)?;
+        if args != [dynamic, literal] || !self.current_precedes(&[compare], guard, scope) {
+            return None;
+        }
+        Some((dynamic, self.u64(literal)?, guard))
+    }
+
+    /// A value defined by the two outcomes of the same Bool in this visit.
+    /// Lowering can retain a second literal test on the first test's fallthrough.
+    pub(super) fn boolean_selection(
+        &self,
+        value: Value,
+        use_site: Site,
+    ) -> Option<(Site, Value, [Value; 2])> {
+        let scope = self.scope(use_site);
+        let [a, b] = self.facts.definition_sites(value.get()).ok()? else {
+            return None;
+        };
+        let at = [a.site()?, b.site()?];
+        if !self.current_precedes(&at, use_site, scope) {
+            return None;
+        }
+        let inspect = |site| {
+            let Action::Scalar(Scalar::Copy { source, output }) = self.action(site) else {
+                return None;
+            };
+            let (guard, edge) = self.parent_branch(site, scope)?;
+            let (predicate, no, yes) = self.branch(guard)?;
+            (*output == value && (edge == yes || edge == no)).then_some((
+                guard,
+                predicate,
+                edge == yes,
+                *source,
+            ))
+        };
+        let a = inspect(at[0])?;
+        let b = inspect(at[1])?;
+        let [(yes, predicate, _, when_true), (no, reverse, _, when_false)] =
+            if a.2 { [a, b] } else { [b, a] };
+        if a.2 == b.2 || predicate != reverse {
+            return None;
+        }
+        let (_, yes_fallthrough, _) = self.branch(yes)?;
+        let (_, _, no_fallthrough) = self.branch(no)?;
+        let first = if yes == no || self.corridor(yes_fallthrough, no, scope) {
+            yes
+        } else if self.corridor(no_fallthrough, yes, scope) {
+            no
+        } else {
+            return None;
+        };
+        self.definition_precedes(self.site(predicate)?, first)
+            .then_some((first, predicate, [when_true, when_false]))
+    }
+
+    pub(super) fn definition_precedes(&self, definition: Site, use_site: Site) -> bool {
+        self.current_precedes(&[definition], use_site, self.scope(use_site))
+    }
+
+    fn parent_branch(&self, mut site: Site, scope: Option<u32>) -> Option<(Site, Site)> {
+        let mut seen = BTreeSet::new();
+        while self.scope(site) == scope && seen.insert(site) {
+            let &[predecessor] = self.facts.predecessors(site).ok()? else {
+                return None;
+            };
+            if self.scope(predecessor) != scope {
+                return None;
+            }
+            if self.branch(predecessor).is_some() {
+                return Some((predecessor, site));
+            }
+            if self.term(predecessor) != Term::Scalar(Branch::Jump(site)) {
+                break;
+            }
+            site = predecessor;
+        }
+        None
+    }
+
     fn current_precedes(&self, producers: &[Site], frontier: Site, scope: Option<u32>) -> bool {
         let mut states = BTreeMap::new();
         let mut pending = vec![(frontier, false)];
@@ -249,6 +379,11 @@ impl<'a, 'p> Shape<'a, 'p> {
         if let Some(bound) = self.u64(value) {
             return Some(bound);
         }
+        self.clamped_cap(value, scope, init)
+            .or_else(|| self.guarded_cap(value, scope, init))
+    }
+
+    fn clamped_cap(&self, value: Value, scope: Option<u32>, init: Site) -> Option<u64> {
         let [a, b] = self.facts.definition_sites(value.get()).ok()? else {
             return None;
         };
@@ -285,6 +420,50 @@ impl<'a, 'p> Shape<'a, 'p> {
             next = pred;
         }
         None
+    }
+
+    fn guarded_cap(&self, value: Value, scope: Option<u32>, init: Site) -> Option<u64> {
+        if self.facts.definition_sites(value.get()).ok()?.len() != 1 {
+            return None;
+        }
+        self.plan()
+            .blocks()
+            .iter()
+            .enumerate()
+            .filter_map(|(site, _)| {
+                let site = site as Site;
+                if self.scope(site) != scope {
+                    return None;
+                }
+                let (condition, no, yes) = self.branch(site)?;
+                let test = self.site(condition)?;
+                let Action::Scalar(Scalar::Primitive { op, operands, .. }) = self.action(test)
+                else {
+                    return None;
+                };
+                let &[variable, limit] = operands.as_ref() else {
+                    return None;
+                };
+                if variable != value {
+                    return None;
+                }
+                let bound = self.u64(limit)?;
+                let (edge, bound) = match op {
+                    Op::U64Lt => (yes, bound.checked_sub(1)?),
+                    Op::U64Ge => (no, bound.checked_sub(1)?),
+                    Op::U64Le => (yes, bound),
+                    Op::U64Gt => (no, bound),
+                    _ => return None,
+                };
+                if self.facts.predecessors(edge).ok()? != [site]
+                    || !self.definition_precedes(test, site)
+                    || !self.current_precedes(&[edge], init, scope)
+                {
+                    return None;
+                }
+                Some(bound)
+            })
+            .min()
     }
 
     fn corridor(&self, mut site: Site, end: Site, scope: Option<u32>) -> bool {
@@ -331,8 +510,8 @@ impl<'a, 'p> Shape<'a, 'p> {
         };
         let progress = CollectionProgress::derive(self.facts, id_of_cursor)?;
         let [start, end] = *range.operands();
-        let yields = self.u64(end).ok_or(bad)?;
-        let visits = yields.checked_add(1).ok_or(bad)?;
+        let last = self.u64(end).ok_or(bad)?;
+        let visits = last.checked_add(1).ok_or(bad)?;
         if self.u64(start) != Some(0)
             || range.template().primitive() != Primitive::RangeInclusive
             || visits
@@ -357,6 +536,7 @@ impl<'a, 'p> Shape<'a, 'p> {
             return Err(bad);
         }
         let element = cursor.element().ok_or(bad)?;
+        let mut yields = visits;
         for emit in [true, false] {
             let mut visited = BTreeSet::new();
             let mut site = progress.body;
@@ -368,7 +548,9 @@ impl<'a, 'p> Shape<'a, 'p> {
                 }
                 match self.action(site) {
                     Action::CollectionElement { .. } if site == progress.body => {}
-                    Action::CollectionPush { .. } if site == builder.push() && emit && saw_test => {
+                    Action::CollectionPush { .. }
+                        if site == builder.push() && emit && !saw_push =>
+                    {
                         saw_push = true;
                     }
                     Action::Scalar(Scalar::None | Scalar::Primitive { op: Op::U64Lt, .. }) => {}
@@ -386,9 +568,13 @@ impl<'a, 'p> Shape<'a, 'p> {
                     site = if emit { yes } else { no };
                 }
             }
-            if !saw_test || saw_push != emit {
+            if saw_push != emit || (!emit && !saw_test) {
                 return Err(bad);
             }
+            if !saw_test {
+                break;
+            }
+            yields = last;
         }
         Ok(Initializer {
             collection: id as u32,
@@ -529,12 +715,15 @@ impl<'a, 'p> Shape<'a, 'p> {
             return Err((tail.finish(), PROGRESS));
         }
         let active = [visit(true, true)?, visit(true, false)?];
+        if write.is_some() && read_test.is_none() {
+            return Err((tail.header(), READ));
+        }
         Ok(Paths {
             rank: (index, cap),
             terminal,
             active,
             branches,
-            read_test: read_test.ok_or((tail.header(), READ))?,
+            read_test,
         })
     }
 
@@ -620,26 +809,17 @@ impl<'a, 'p> Shape<'a, 'p> {
         if self.u64(zero) != Some(0) {
             return Err(bad);
         }
-        let (widen, &[byte]) = self.scalar_in(read, widened, Op::U8ToU64).ok_or(bad)? else {
-            return Err(bad);
-        };
-        let read_before_widen = self.before(read, widen).ok_or(bad)?;
-        let (read_site, &[input, one_based]) = self
-            .library_in(read_before_widen, byte, Primitive::MatrixScalarAccess)
-            .ok_or(bad)?
-        else {
-            return Err(bad);
-        };
-        if self.kind(byte) != Some(Kind::U8) {
-            return Err(bad);
-        }
+        let (input, offset, read_site) = self.byte_read(read, widened).ok_or(bad)?;
         let read_before_access = self.before(read, read_site).ok_or(bad)?;
-        let (cmp, &[offset, len]) = self
+        let (cmp, &[guarded_offset, len]) = self
             .scalar_in(read_before_access, test, Op::U64Lt)
             .ok_or(bad)?
         else {
             return Err(bad);
         };
+        if guarded_offset != offset {
+            return Err(bad);
+        }
         let guard_before_access = read_before_access.iter().any(|&site| {
             self.branch(site).is_some_and(|(predicate, _, yes)| {
                 predicate == test
@@ -667,13 +847,39 @@ impl<'a, 'p> Shape<'a, 'p> {
         let (_, len_args) = self
             .library_in(before_cmp, len, Primitive::SequenceLength)
             .ok_or(bad)?;
-        let (_, index_args) = self
-            .scalar_in(read_before_access, one_based, Op::U64Add)
-            .ok_or(bad)?;
-        if len_args != [input] || !self.plus_one(index_args, offset) || !fallback.contains(&cmp) {
+        if len_args != [input] || !fallback.contains(&cmp) {
             return Err(bad);
         }
         Ok((input, offset, read_site))
+    }
+
+    pub(super) fn byte_read(&self, path: &[Site], widened: Value) -> Option<(Value, Value, Site)> {
+        let (widen, &[byte]) = self.scalar_in(path, widened, Op::U8ToU64)? else {
+            return None;
+        };
+        if self.kind(byte) != Some(Kind::U8) {
+            return None;
+        }
+        let (site, &[input, one_based]) = self.library_in(
+            self.before(path, widen)?,
+            byte,
+            Primitive::MatrixScalarAccess,
+        )?
+        else {
+            return None;
+        };
+        let (_, &[offset, unit]) =
+            self.scalar_in(self.before(path, site)?, one_based, Op::U64Add)?
+        else {
+            return None;
+        };
+        if self.u64(unit) == Some(1) {
+            Some((input, offset, site))
+        } else if self.u64(offset) == Some(1) {
+            Some((input, unit, site))
+        } else {
+            None
+        }
     }
 
     pub(super) fn borrowed_row(&self, mut row: Value, mut frontier: Site) -> Option<Value> {

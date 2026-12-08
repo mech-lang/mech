@@ -1,0 +1,173 @@
+//! Execute the frozen match-cache transitions independently of checked admission.
+use super::{
+    Data, JitProgramArtifact, Json, NativeCompilationReport, NativeCompileLimits,
+    NativeCompilerConfiguration, artifacts, call_with_limits, limits,
+};
+use mech_gpu::native_artifact::emit_checked_compact_library_object;
+
+const ENCODER: &str = include_str!("../../../../libraries/mechdeflate/mechdeflate.mec");
+const WITNESS: &str = include_str!("../fixtures/native/deflate-block-scan-witness.mec");
+
+fn source(entry: &str) -> String {
+    let (definitions, _) = ENCODER
+        .split_once("\noptimal-collect-block(")
+        .expect("frozen per-block definitions");
+    format!(
+        "{definitions}\n{WITNESS}\nscan-witness-{entry}(input<[u8]>, offset<u64>, requested<u64>)\n"
+    )
+}
+
+fn tuple(words: &[u64]) -> Data {
+    Data::Tuple(
+        words
+            .iter()
+            .copied()
+            .map(Data::U64)
+            .collect::<Vec<_>>()
+            .into(),
+    )
+}
+
+#[test]
+fn checked_block_scan_executes_cache_and_progress_witnesses() {
+    let mut policy = limits();
+    // The inclusive cursor visits the filter at 262144 before it finishes.
+    policy.library.max_output_elements = Some(262_145);
+    let repeated = [65_u8; 270];
+    let (programs, output) = artifacts(&source("advance"));
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        for (name, len, history, after) in [
+            ("bypass-four-bytes", 11, 2, [8, 0, 0, 0, 65_535]),
+            ("unchanged-pointer-old-cache", 12, 0, [8, 0, 0, 0, 65_535]),
+            ("short-match-at-five", 12, 1, [8, 0, 0, 1, 3]),
+            (
+                "short-and-long-appended",
+                12,
+                2,
+                [8, 4, (4 << 32) | (5 << 16) | 7, 2, 5],
+            ),
+            (
+                "capped-258",
+                270,
+                2,
+                [8, 257, (257 << 32) | (258 << 16) | 7, 2, 258],
+            ),
+        ] {
+            let result = call_with_limits(
+                &jit,
+                &artifact,
+                output,
+                &repeated[..len],
+                7,
+                history,
+                policy,
+            )
+            .unwrap();
+            assert_eq!(result, tuple(&after), "{form}/{name}");
+            println!("per-block JIT {form}/{name} = {after:?}");
+        }
+    }
+    let boundary = [
+        ("boundary", 7, 2, tuple(&[12, 5, 0o43210])),
+        ("block", 7, 2, Data::U64(12)),
+        ("rewind", 8, 7, tuple(&[8, 7, 2, 1])),
+    ];
+    for (name, offset, requested, expected) in boundary {
+        let (programs, output) = artifacts(&source(name));
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+            let jit =
+                JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+            let result = call_with_limits(
+                &jit,
+                &artifact,
+                output,
+                &repeated[..12],
+                offset,
+                requested,
+                policy,
+            )
+            .unwrap();
+            assert_eq!(result, expected, "{form}/{name}");
+            println!("per-block JIT {form}/{name} = {result:?}");
+        }
+    }
+}
+
+#[test]
+fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
+    let compile_limits: NativeCompileLimits = serde_json::from_str(include_str!(
+        "../../../../libraries/mechdeflate/native-compile-limits.json"
+    ))
+    .unwrap();
+    let configuration = NativeCompilerConfiguration::capture([]);
+    let cases = [
+        ("frozen", ENCODER.to_owned(), true, true, true),
+        (
+            "unknown-cache",
+            ENCODER.replace(
+                "entry := ((next-pointer > pointer)? | true => bt-word32(next-cache[next-pointer])",
+                "entry := ((next-pointer > pointer)? | true => bt-word32(cache[next-pointer])",
+            ),
+            true,
+            false,
+            false,
+        ),
+        (
+            "wide-payload",
+            ENCODER.replace(
+                "bits/shift-left-wrap(best, 16u64)",
+                "bits/shift-left-wrap(best, 48u64)",
+            ),
+            true,
+            true,
+            false,
+        ),
+        (
+            "stalled-cursor",
+            ENCODER.replace(
+                "next-position := bits/wrapping-add(position, 1u64)\n  after-pointer",
+                "next-position := position\n  after-pointer",
+            ),
+            false,
+            false,
+            false,
+        ),
+    ];
+    for (case, source, has_cursor, has_read, has_packing) in cases {
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+            let mut report = NativeCompilationReport::default();
+            let result = emit_checked_compact_library_object(
+                &artifact,
+                &mech_stdlib::source_catalog(),
+                &configuration,
+                compile_limits,
+                "block_scan_witness",
+                Some(&mut report),
+            );
+            assert!(result.is_err(), "{case}/{form} emitted a checked object");
+            let report = report.json(&Json::Null);
+            let tables = &report["checked_admission_inventory"]["nested_byte_tables"];
+            let first = &tables["first_outstanding"];
+            let scan = &tables["scanned_cursors"]["14"];
+            assert_eq!(
+                first["backedge"],
+                serde_json::json!([476, 475]),
+                "{case}/{form}"
+            );
+            assert_eq!(scan.is_object(), has_cursor, "{case}/{form}");
+            assert_eq!(scan["cache_read"].is_object(), has_read, "{case}/{form}");
+            assert_eq!(scan["packing"].is_object(), has_packing, "{case}/{form}");
+            if case == "frozen" {
+                assert_eq!(
+                    tables["regions"][0]["proof"]["downstream"]["consuming_read_sites"],
+                    serde_json::json!([435])
+                );
+                assert_eq!(tables["reductions"][0]["consumed"], true);
+                assert_eq!(scan["step"], 2139);
+                assert_eq!(scan["returned_cursor_fields"], serde_json::json!([4]));
+            }
+            println!("per-block planner {form}/{case}: refusal {first}; local scan {scan}");
+        }
+    }
+}

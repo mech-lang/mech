@@ -8,6 +8,9 @@ use mech_gpu::native_artifact::{
 };
 use serde_json::{Value as Json, json};
 
+#[path = "checked_block_scan.rs"]
+mod checked_block_scan;
+
 fn definitions() -> String {
     let matching = include_str!("../fixtures/native/deflate-matchfinder.mec");
     let tree = include_str!("../fixtures/native/deflate-binary-tree.mec");
@@ -110,6 +113,77 @@ fn checked_nested_byte_table_refuses_live_rank_stall_and_short_table() {
     }
 }
 
+#[test]
+fn checked_nested_byte_table_accepts_unfiltered_zero_initialization() {
+    let original = source("marks");
+    let unfiltered = original.replace("0u64..=256u64, index < 256u64", "0u64..=255u64");
+    for (form, artifact) in ["source", "decoded"]
+        .into_iter()
+        .zip(artifacts(&unfiltered).0)
+    {
+        let (_, tables) = decision(&artifact);
+        let region = &tables["regions"][0];
+        assert_eq!(region["status"], "certified", "{form}: {tables}");
+        assert_eq!(region["proof"]["initializer"]["visits"], 256);
+        assert_eq!(region["proof"]["initializer"]["yields"], 256);
+        assert_eq!(region["proof"]["selector_upper_bound"], 256);
+        println!(
+            "unfiltered sampler initializer {form}: {}",
+            region["proof"]["initializer"]
+        );
+    }
+    for (source, reason) in [
+        (
+            unfiltered.replace("0u64..=255u64", "0u64..=254u64"),
+            "selector exceeds initialized row length",
+        ),
+        (
+            unfiltered.replace("[0u8 |", "[1u8 |"),
+            "seed must be a fresh zero row",
+        ),
+    ] {
+        for artifact in artifacts(&source).0 {
+            let (error, _) = decision(&artifact);
+            assert!(
+                matches!(error, NativeCompileError::InvalidPlan {reason: actual,..} if actual.contains(reason)),
+                "{error:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn checked_nested_byte_table_uses_the_exclusive_call_site_bound() {
+    let base = source("marks").replace("bt-minimum(requested, 4096u64)", "requested");
+    let entry = format!("marks{ARGUMENTS}");
+    let fixture = base.strip_suffix(entry.as_str()).unwrap();
+    let guarded = format!(
+        "{fixture}
+guarded-marks(input<[u8]>, offset<u64>, requested<u64>) => (out<u64>) :=
+  out := ((requested >= 512u64)? | true => 0u64 | false => optimal-used-count(marks(input, offset, requested), 0u64, 0u64)).
+guarded-marks(input<[u8]>, offset<u64>, requested<u64>)
+"
+    );
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&guarded).0) {
+        let (_, tables) = decision(&artifact);
+        let region = &tables["regions"][0];
+        assert_eq!(region["status"], "certified", "{form}: {tables}");
+        assert_eq!(region["proof"]["cap"], 511);
+        println!("caller-bounded sampler {form}: cap 511");
+    }
+    let reversed = guarded.replace(
+        "| true => 0u64 | false => optimal-used-count(marks(input, offset, requested), 0u64, 0u64)",
+        "| true => optimal-used-count(marks(input, offset, requested), 0u64, 0u64) | false => 0u64",
+    );
+    for artifact in artifacts(&reversed).0 {
+        let (error, _) = decision(&artifact);
+        assert!(
+            matches!(error, NativeCompileError::InvalidPlan {reason,..} if reason.contains("finite invariant call-site cap")),
+            "{error:?}"
+        );
+    }
+}
+
 fn matrix(bytes: &[u8]) -> Data {
     Data::Matrix(
         bytes
@@ -147,11 +221,23 @@ fn call(
     offset: u64,
     count: u64,
 ) -> Result<Data, NativeProgramExecutionError> {
+    call_with_limits(jit, artifact, output, bytes, offset, count, limits())
+}
+
+fn call_with_limits(
+    jit: &JitProgramArtifact,
+    artifact: &ProgramArtifact,
+    output: usize,
+    bytes: &[u8],
+    offset: u64,
+    count: u64,
+    policy: NativeProgramExecutionLimits,
+) -> Result<Data, NativeProgramExecutionError> {
     let memory = ManagedMemoryBudget::new(64 * 1024 * 1024);
     let args = arguments(artifact, &memory, bytes, offset, count);
     let aliases = args.clone();
     let mut results = vec![None; artifact.outputs().len()];
-    jit.evaluate_into(&args, &mut results, limits(), &memory)?;
+    jit.evaluate_into(&args, &mut results, policy, &memory)?;
     assert!(
         args.iter()
             .zip(&aliases)
@@ -380,6 +466,47 @@ fn checked_nested_byte_table_reduces_unrestricted_u8_and_refuses_stalled_cursor(
                 Data::U64(sum)
             );
             println!("reduction JIT {form}/row-length-{}: sum {sum}", row.len());
+        }
+    }
+}
+
+#[test]
+fn checked_nested_byte_table_bounds_direct_prefix_reads_by_the_initialized_row() {
+    let direct = definitions()
+        .replace("index < 256u64", "index < 16u64")
+        .replace(
+            "count + byte(used, index)",
+            "count + byte-readable(used, index)",
+        );
+    let sampler = MARKS.replace("0u64..=256u64, index < 256u64", "0u64..=255u64");
+    let safe = format!(
+        "{direct}{sampler}optimal-used-count(marks(input<[u8]>, offset<u64>, requested<u64>), 0u64, 0u64)\n"
+    );
+    let (forms, output) = artifacts(&safe);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(forms) {
+        let (_, tables) = decision(&artifact);
+        let region = &tables["reductions"][0];
+        assert_eq!(region["status"], "certified", "{form}: {tables}");
+        assert_eq!(region["proof"]["exclusive_end"], 16);
+        assert_eq!(region["proof"]["known_row_length"], 256);
+        assert_eq!(region["proof"]["work"]["all_active_visits_read"], true);
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let result = call(&jit, &artifact, output, &[0, 7, 15, 16, 255], 0, 5).unwrap();
+        assert_eq!(result, Data::U64(3));
+        println!("direct prefix reduction {form}: {result:?}");
+    }
+    for source in [
+        safe.replace("index < 16u64", "index < 257u64"),
+        format!("{direct}optimal-used-count(input<[u8]>, 0u64, 0u64)\n"),
+    ] {
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+            let (_, tables) = decision(&artifact);
+            let region = &tables["reductions"][0];
+            assert_eq!(region["status"], "refused", "{form}: {tables}");
+            assert_eq!(
+                region["reason"],
+                "direct U8 reduction requires the visited range inside a proven row"
+            );
         }
     }
 }

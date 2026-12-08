@@ -1,0 +1,51 @@
+scan-witness-seed(input<[u8]>, position<u64>, history<u64>) => (out<optimal-sampled-position>) :=
+  word := load-prefix(input, position)
+  h3 := lz-hash(bt-narrow32(bits/and(bt-word32(word), 16777215u64)), 16u64)
+  h4 := lz-hash(word, 16u64)
+  at3 := 131073u64 + 2u64 * h3
+  at4 := 65537u64 + h4
+  ~tables := initial-nodes(262144u64)
+  tables[at3] = ((history > 0u64)? | true => 32768u16 | false => 0u16)
+  tables[at4] = ((history > 1u64)? | true => 32768u16 | false => 0u16)
+  cache := [65535u32 | i <- 0u64..=262u64, i < 262u64]
+  frequencies := [0u32 | i <- 0u64..=259u64, i < 259u64]
+  observations := [0u32 | i <- 0u64..=10u64, i < 10u64]
+  out := {tables: tables, cache: cache, next-hash3: h3, next-hash4: h4, next-position: position, cache-ptr: 1u64, base: 0u64, next-slide: 32768u64, skip: 0u64, fresh-frequencies: frequencies, fresh-observations: observations, number-fresh: 0u64, next-observation: position}.
+
+scan-witness-step(input<[u8]>, state<optimal-sampled-position>) => (out<optimal-sampled-position>) :=
+  out := optimal-advance-position(state.tables, state.cache, state.next-hash3, state.next-hash4, input, state.next-position, state.base, state.next-slide, state.skip, state.cache-ptr, state.fresh-frequencies, state.fresh-observations, state.number-fresh, state.next-observation, 3u64).
+
+scan-witness-advance(input<[u8]>, position<u64>, history<u64>) => (out<(u64,u64,u64,u64,u64)>) :=
+  state := scan-witness-step(input, scan-witness-seed(input, position, history))
+  header := bt-word32(state.cache[state.cache-ptr])
+  count := bits/and(header, 65535u64)
+  latest := bt-word32(state.cache[state.cache-ptr - 1u64])
+  length := bits/and(latest, 65535u64)
+  out := (state.next-position, bits/shift-right-wrap(state.skip, 32u64), state.skip, count, length).
+
+scan-witness-trace(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, slide<u64>, skip<u64>, pointer<u64>, frequencies<[u32]>, observations<[u32]>, number<u64>, next-observation<u64>, visits<u64>, digits<u64>) => (out<(u64,u64,u64)>) :=
+  next := optimal-advance-position(tables, cache, hash3, hash4, input, position, base, slide, skip, pointer, frequencies, observations, number, next-observation, 3u64)
+  count := bits/shift-right-wrap(next.skip, 32u64)
+  word := digits * 8u64 + count
+  visited := visits + 1u64
+  out := ((count > 0u64)?
+    | true => scan-witness-trace(next.tables, next.cache, next.next-hash3, next.next-hash4, input, next.next-position, next.base, next.next-slide, next.skip, next.cache-ptr, next.fresh-frequencies, next.fresh-observations, next.number-fresh, next.next-observation, visited, word)
+    | false => (next.next-position, visited, word)).
+
+scan-witness-boundary(input<[u8]>, position<u64>, history<u64>) => (out<(u64,u64,u64)>) :=
+  state := scan-witness-seed(input, position, history)
+  out := scan-witness-trace(state.tables, state.cache, state.next-hash3, state.next-hash4, input, position, state.base, state.next-slide, state.skip, state.cache-ptr, state.fresh-frequencies, state.fresh-observations, state.number-fresh, state.next-observation, 0u64, 0u64).
+
+scan-witness-block(input<[u8]>, position<u64>, history<u64>) => (out<u64>) :=
+  state := scan-witness-seed(input, position, history)
+  actual := optimal-block-loop(state.tables, state.cache, state.next-hash3, state.next-hash4, input, position, state.base, state.next-slide, state.cache-ptr, state.fresh-frequencies, state.fresh-frequencies, state.fresh-observations, state.fresh-observations, 0u64, 0u64, position, 0u64, position, sequence/length(input), 3u64, 0u64, 0u64)
+  out := actual.next-position.
+
+scan-witness-rewind(input<[u8]>, position<u64>, prior-position<u64>) => (out<(u64,u64,u64,u64)>) :=
+  state := scan-witness-seed(input, position, 0u64)
+  ~cache := state.cache
+  cache[1u64] = 0u32
+  cache[2u64] = 0u32
+  cache[3u64] = 0u32
+  result := optimal-finish-block(state.tables, cache, state.next-hash3, state.next-hash4, position, 3u64, state.base, state.next-slide, state.fresh-frequencies, state.fresh-frequencies, state.fresh-observations, state.fresh-observations, 0u64, 0u64, 0u64, sequence/length(input), prior-position, 1u64, 1u64)
+  out := (result.next-position, result.block-end, result.cache-end, result.rewound).

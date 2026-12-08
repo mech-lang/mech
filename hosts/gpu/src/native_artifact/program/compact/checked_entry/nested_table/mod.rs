@@ -1,5 +1,6 @@
 //! Checked per-activation progress and private U8 table replacement.
 mod reduction;
+mod scanned_cursor;
 mod shapes;
 
 use super::{admission, bounded::refuse, collection};
@@ -87,6 +88,7 @@ enum Decision {
 pub(super) struct Planning {
     decisions: BTreeMap<u32, Decision>,
     reductions: BTreeMap<u32, Result<reduction::Proof, Missing>>,
+    scanned_cursors: BTreeMap<u32, scanned_cursor::Step>,
     consumed: BTreeSet<u32>,
     outstanding: Vec<(u32, &'static str)>,
     first_outstanding: Option<Missing>,
@@ -188,9 +190,23 @@ impl Planning {
                 (id, proof)
             })
             .collect();
+        let scanned_cursors = plan
+            .iterations()
+            .iter()
+            .enumerate()
+            .filter_map(|(id, loop_)| {
+                let Loop::Tail(tail) = loop_ else { return None };
+                let id = id as u32;
+                if tail.parent().is_none() || facts.is_reachable(tail.header()) != Ok(true) {
+                    return None;
+                }
+                scanned_cursor::Step::extract(&shape, id, tail).map(|cursor| (id, cursor))
+            })
+            .collect();
         Some(Self {
             decisions,
             reductions,
+            scanned_cursors,
             consumed: BTreeSet::new(),
             outstanding: Vec::new(),
             first_outstanding: None,
@@ -219,6 +235,10 @@ impl Planning {
                     self.consumed.insert(id);
                 }
                 Some(Decision::Refused(reason)) => self.outstanding.push(*reason),
+                None if self.scanned_cursors.contains_key(&id) => self.outstanding.push((
+                    tail.header(),
+                    "checked packed-skip scan requires the cache-to-skip and entry bounds",
+                )),
                 None if tail.parent().is_some() => self.outstanding.push((
                     tail.header(),
                     "checked entry still requires a proof for an enclosing or sibling nested Tail",
@@ -271,7 +291,8 @@ impl Planning {
             json!({"site":site, "source":origin(site), "reason":reason, "backedge":backedge})
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
-        json!({"regions":rows, "reductions":reductions, "uncertified_nested_regions":outstanding,
+        json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
+            "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":{"ownership_composition":"pending", "branch_composition":"pending",
                            "parent_activations":"pending where nested", "selected_code":"not reached"}})
@@ -329,8 +350,9 @@ fn prove(
     let row_lane = shape.lane(tail.carrier(), row).ok_or((write, OWNER))?;
     let initializer =
         shape.initializer(*seed.get(row_lane as usize).ok_or((write, OWNER))?, tail)?;
+    let read_test = paths.read_test.ok_or((header, READ))?;
     let (input, start, offset_add) =
-        shape.read_and_fallback(read, fallback, paths.read_test, rank, write, selector)?;
+        shape.read_and_fallback(read, fallback, read_test, rank, write, selector)?;
     // Widening U8 (or the zero fallback), then adding one, gives the exact
     // index domain without consulting either input payload or row capacity.
     let selector_upper_bound = u64::from(u8::MAX) + 1;

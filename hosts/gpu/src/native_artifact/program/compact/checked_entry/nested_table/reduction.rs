@@ -118,14 +118,20 @@ pub(super) fn prove(
         summands.push(addend);
         sum_paths.push(shape.before(path, site).ok_or((site, SUM))?);
     }
-    let (row, offset, read) = shape.guarded_byte(
-        sum_paths[0],
-        sum_paths[1],
-        paths.read_test,
-        summands[0],
-        summands[1],
-        bad_sum,
-    )?;
+    let (row, offset, read) = if let Some(test) = paths.read_test {
+        shape.guarded_byte(
+            sum_paths[0],
+            sum_paths[1],
+            test,
+            summands[0],
+            summands[1],
+            bad_sum,
+        )?
+    } else {
+        shape
+            .byte_read(sum_paths[0], shape.resolve(sum_paths[0], summands[0]))
+            .ok_or(bad_sum)?
+    };
     let row_lane = shape.lane(tail.carrier(), row).ok_or((read, ROW))?;
     let read_at = |site: u32| {
         matches!(shape.action(site), Action::LibraryCall { template, .. }
@@ -138,7 +144,7 @@ pub(super) fn prove(
             .copied()
             .filter(|&site| read_at(site))
             .eq([read])
-        || fallback_path.iter().copied().any(read_at)
+        || (paths.read_test.is_some() && fallback_path.iter().copied().any(read_at))
         || terminal.iter().copied().any(read_at)
         || [row_lane, cursor_lane, accumulator_lane]
             .into_iter()
@@ -165,6 +171,13 @@ pub(super) fn prove(
             .seed_matches(tail, seed[row_lane as usize], proof.result, proof.exit)
             .then_some(proof.initializer.yields)
     });
+    let all_active_visits_read = known_row_length.is_some_and(|length| cap <= length);
+    if paths.read_test.is_none() && !all_active_visits_read {
+        return Err((
+            read,
+            "direct U8 reduction requires the visited range inside a proven row",
+        ));
+    }
     Ok(Proof {
         tail: id,
         parent: tail.parent(),
@@ -184,7 +197,7 @@ pub(super) fn prove(
         work: Work {
             active_visits: visits,
             maximum_reads: visits,
-            all_active_visits_read: known_row_length.is_some_and(|length| cap <= length),
+            all_active_visits_read,
             increments: visits,
             terminal_visits: 1,
             terminal_reads: 0,
