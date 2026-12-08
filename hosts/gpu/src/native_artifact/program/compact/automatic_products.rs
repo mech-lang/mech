@@ -423,6 +423,83 @@ fn emit_combined_vector(
     b.switch_to_block(done);
 }
 
+#[derive(Clone, Copy)]
+struct DenseProduct {
+    rows: i64,
+    columns: i64,
+    inner: i64,
+    height: usize,
+}
+
+impl DenseProduct {
+    fn specialize(
+        plan: &Plan,
+        source: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+        compiler: &CompilationInputs,
+    ) -> Option<Self> {
+        let [step] = plan.steps.as_slice() else {
+            return None;
+        };
+        if !matches!(step.op, Op::Product)
+            || step.transposed_left
+            || !step.transpose_checks.is_empty()
+            || step.placement != Placement::Result
+        {
+            return None;
+        }
+        let shape = |value| {
+            let port = source.inputs().iter().find(|p| p.value().get() == value)?;
+            compiler.matrix_shape(port.name())
+        };
+        let [rows, inner] = shape(step.operands[0])?;
+        let [shared, columns] = shape(step.operands[1])?;
+        if rows == 0 || rows % 2 != 0 || inner == 0 || inner != shared
+            || !(6..=numeric_product::MAX_PAIRED_COLUMNS as u64).contains(&columns)
+            || columns % 2 != 0
+        {
+            return None;
+        }
+        // Each row group uses at most 24 vector accumulators. Bound each
+        // matrix span before using its shape as a constant address stride.
+        for (height, width) in [(rows, inner), (inner, columns), (rows, columns)] {
+            height.checked_mul(width).filter(|&cells| cells <= (isize::MAX / 8) as u64)?;
+        }
+        let quartet = numeric_product::PRODUCT_TILE_ROWS;
+        let height = if rows % quartet as u64 == 0
+            && (columns / 2) * quartet as u64 <= numeric_product::MAX_PAIRED_COLUMNS as u64
+        {
+            quartet
+        } else {
+            2
+        };
+        Some(Self { rows: rows as i64, columns: columns as i64, inner: inner as i64, height })
+    }
+
+    fn emit(
+        self,
+        b: &mut FunctionBuilder<'_>,
+        left: Value,
+        right: Value,
+        output: Value,
+        [count, columns, inner]: [Value; 3],
+        done: Block,
+    ) {
+        let cells_match = b.ins().icmp_imm(IntCC::Equal, count, self.rows * self.columns);
+        let width_matches = b.ins().icmp_imm(IntCC::Equal, columns, self.columns);
+        let depth_matches = b.ins().icmp_imm(IntCC::Equal, inner, self.inner);
+        let rectangle = b.ins().band(cells_match, width_matches);
+        let exact = b.ins().band(rectangle, depth_matches);
+        let fixed = b.create_block();
+        let generic = b.create_block();
+        b.ins().brif(exact, fixed, &[], generic, &[]);
+        b.switch_to_block(fixed);
+        numeric_product::emit_fixed_dense_rows(
+            b, left, right, output, [self.rows, self.columns, self.inner], self.height, done,
+        );
+        b.switch_to_block(generic);
+    }
+}
+
 fn body<M: Module>(
     module: &mut M,
     plan: &Plan,
@@ -430,6 +507,7 @@ fn body<M: Module>(
     stream_column: bool,
     row_tiling: Option<row_tiles::Schedule<'_>>,
     packed_edge: Option<(usize, usize, usize)>,
+    dense: Option<DenseProduct>,
 ) -> Result<(FuncId, Json), NativeCompileError> {
     let signature = signature(module, 2 + usize::from(row_tiling.is_some() || packed_edge.is_some()), 0);
     let symbol = if stream_column {
@@ -551,6 +629,11 @@ fn body<M: Module>(
                         &mut b, left, right, destination, count, columns, inner, done,
                     );
                 } else if wide_dense_tiles {
+                    if let Some(dense) = dense {
+                        // The adapters have validated both descriptors and the
+                        // output bank before reaching this numerical entry.
+                        dense.emit(&mut b, left, right, destination, [count, columns, inner], done);
+                    }
                     numeric_product::emit_wide_dense(
                         &mut b, left, right, destination, count, columns, inner, done,
                     );
@@ -988,7 +1071,12 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
 ) -> Result<Json, NativeCompileError> {
     let bytes = plan.fixed_scratch_bytes.unwrap_or(STACK_LIMIT);
     let row_tiling = row_tiles::Schedule::derive(plan);
-    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None)?;
+    let dense = if module.isa().name() == "aarch64" && cfg!(target_endian = "little") {
+        DenseProduct::specialize(plan, source, compiler_inputs)
+    } else {
+        None
+    };
+    let (math, math_info) = body(module, plan, bytes, false, row_tiling, None, dense)?;
     let packed_edge = if module.isa().name() == "aarch64"
         && cfg!(target_endian = "little")
         && let Some((producer, consumer)) = packed_left_edge(plan)
@@ -999,11 +1087,11 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         None
     };
     let packed = packed_edge
-        .map(|edge| body(module, plan, bytes, false, None, Some(edge)))
+        .map(|edge| body(module, plan, bytes, false, None, Some(edge), None))
         .transpose()?;
     let packed_dispatch = packed.as_ref().map(|(id, _)| *id).zip(packed_edge);
     let streamed = plan.streams_column_product()
-        .then(|| body(module, plan, 0, true, None, None))
+        .then(|| body(module, plan, 0, true, None, None, None))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
     let (_, call) = wrapper(
@@ -1042,6 +1130,14 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         "ordinary_entry":call,"direct_entry":direct,"ordinary_refusal":"original compact dynamic computation",
         "direct_contract":"NativeStatus(const u64 *input_packet, f64 *destination, u64 capacity_cells); caller supplies a readable aligned input_words packet and live input spans, an aligned writable nonempty destination, and synchronous lifetimes; the destination write span must be disjoint from the packet and every initialized input span; no writes on refusal",
         "direct_refusals":{"invalid_geometry_or_destination":INVALID,"temporary_capacity_exceeded":UNSUPPORTED}});
+    if let Some(dense) = dense {
+        info["fixed_dense_product"] = json!({
+            "rows": dense.rows,
+            "columns": dense.columns,
+            "terms": dense.inner,
+            "row_tile": dense.height,
+        });
+    }
     if plan.combined_vector.is_some() {
         info["combined_vector_products"] = json!({
             "shared_input": true, "required_columns": 1, "intermediate_buffers": 0,

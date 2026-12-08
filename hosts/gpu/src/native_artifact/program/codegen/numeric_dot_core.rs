@@ -453,6 +453,18 @@ pub(super) fn emit_peeled_register_pair(
     inner: i64,
     layout: PairLanes,
 ) -> Vec<Value> {
+    emit_peeled_register_tile(b, left, right, columns, inner, 2, layout)
+}
+
+pub(super) fn emit_peeled_register_tile(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    columns: i64,
+    inner: i64,
+    height: usize,
+    layout: PairLanes,
+) -> Vec<Value> {
     let row_pitch = b.ins().iconst(types::I64, inner * 8);
     let right_pitch = b.ins().iconst(types::I64, columns * 8);
     let left_stride = match layout {
@@ -465,7 +477,7 @@ pub(super) fn emit_peeled_register_pair(
         b,
         Stream { pointer: left, step, vector: false },
         row_pitch,
-        2,
+        height,
         Stream { pointer: right, step: right_pitch, vector: true },
         (columns / 2) as usize,
         count,
@@ -476,6 +488,40 @@ pub(super) fn emit_peeled_register_pair(
         layout,
         None,
     )
+}
+
+/// Emit the complete ordered reduction for a fixed tile of dense output rows.
+pub(super) fn emit_unrolled_register_tile(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    columns: i64,
+    terms: i64,
+    height: usize,
+    layout: PairLanes,
+) -> Vec<Value> {
+    let row_pitch = b.ins().iconst(types::I64, terms * 8);
+    let left_step = b.ins().iconst(types::I64, 8);
+    let right_step = b.ins().iconst(types::I64, columns * 8);
+    let tile = RowTile {
+        left: Stream { pointer: left, step: left_step, vector: false },
+        row_pitch,
+        height,
+        right: Stream { pointer: right, step: right_step, vector: true },
+        packs: (columns / 2) as usize,
+        vector: true,
+        adjacent_right_pairs: true,
+        layout,
+    };
+    let zero = b.ins().f64const(0.0);
+    let zero = b.ins().splat(types::F64X2, zero);
+    let mut sums = vec![zero; height * tile.packs];
+    for term in 0..terms {
+        let lhs = b.ins().iadd_imm(left, term * 8);
+        let rhs = b.ins().iadd_imm(right, term * columns * 8);
+        sums = tile.term(b, lhs, rhs, &sums, false);
+    }
+    sums
 }
 
 /// Fold a bounded tile of independent admitted columns. The packed producer bank holds two
@@ -499,7 +545,7 @@ pub(super) fn emit_unrolled_packed_tile(
         let relative_term = term % terms_per_base;
         let base = b.ins().iadd_imm(right, (term - relative_term) * stride_bytes);
         let offset = (relative_term * stride_bytes) as i32;
-        sums = RowTile::row_lane_updates(b, factors, base, offset, &sums);
+        sums = RowTile::row_lane_updates(b, &[factors], base, offset, &sums);
     }
     sums
 }
@@ -614,44 +660,53 @@ impl RowTile {
         previous: &[Value],
     ) -> Vec<Value> {
         let factors = match self.layout {
-            PairLanes::InterleavedRows => b.ins().load(types::F64X2, MemFlags::new(), lhs, 0),
-            PairLanes::SeparateRows { stride_bytes } => {
-                b.ins().load_f64x2_strided(types::F64X2, MemFlags::new(), lhs, stride_bytes)
-            }
+            PairLanes::InterleavedRows => vec![b.ins().load(types::F64X2, MemFlags::new(), lhs, 0)],
+            PairLanes::SeparateRows { stride_bytes } => (0..self.height / 2)
+                .map(|pair| {
+                    let base = b.ins().iadd_imm(lhs, 2 * pair as i64 * i64::from(stride_bytes));
+                    b.ins().load_f64x2_strided(types::F64X2, MemFlags::new(), base, stride_bytes)
+                })
+                .collect(),
             PairLanes::Columns { .. } | PairLanes::StreamedColumns => unreachable!("row-lane schedule required"),
         };
-        Self::row_lane_updates(b, factors, rhs, 0, previous)
+        Self::row_lane_updates(b, &factors, rhs, 0, previous)
     }
 
     fn row_lane_updates(
         b: &mut FunctionBuilder<'_>,
-        factors: Value,
+        factors: &[Value],
         rhs: Value,
         base_offset: i32,
         previous: &[Value],
     ) -> Vec<Value> {
-        b.func.preserve_value_placement(factors);
+        for &row_pair in factors {
+            b.func.preserve_value_placement(row_pair);
+        }
         let mut sums = Vec::with_capacity(previous.len());
-        for (group, accumulators) in previous.chunks(4).enumerate() {
+        let lanes = factors.len();
+        for (group, accumulators) in previous.chunks(4 * lanes).enumerate() {
             let offset = base_offset + (group * 32) as i32;
-            let weights = if accumulators.len() == 4 {
+            let weights = if accumulators.len() == 4 * lanes {
                 let (first, second) = b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), rhs, offset);
                 [first, second]
             } else {
                 let last = b.ins().load(types::F64X2, MemFlags::new(), rhs, offset);
                 [last; 2]
             };
-            for (lane, &sum) in accumulators.iter().enumerate() {
-                let coefficient = b.ins().extractlane(weights[lane / 2], (lane % 2) as u8);
+            for (column, group) in accumulators.chunks_exact(lanes).enumerate() {
+                let coefficient = b.ins().extractlane(weights[column / 2], (column % 2) as u8);
                 let scale = b.ins().splat(types::F64X2, coefficient);
-                let product = f64_arithmetic(b, NativeScalarOp::F64Mul, factors, scale);
-                let next = f64_arithmetic(b, NativeScalarOp::F64Add, sum, product);
-                b.func.preserve_value_placement(next);
-                sums.push(next);
+                for (&row_pair, &sum) in factors.iter().zip(group) {
+                    let product = f64_arithmetic(b, NativeScalarOp::F64Mul, row_pair, scale);
+                    let next = f64_arithmetic(b, NativeScalarOp::F64Add, sum, product);
+                    b.func.preserve_value_placement(next);
+                    sums.push(next);
+                }
             }
         }
         sums
     }
+
 }
 
 /// Traverse the common reduction dimension once for a bounded output tile.

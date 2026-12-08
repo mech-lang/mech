@@ -362,6 +362,74 @@ pub(super) fn emit_full_width(
 /// both left factors, the shared RHS vector and the update temporaries.
 pub(in crate::native_artifact::program) const MAX_PAIRED_COLUMNS: i64 = 24;
 
+/// Each admitted row group holds all its output columns in registers.
+pub(in crate::native_artifact::program) fn emit_fixed_dense_rows(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    output: Value,
+    [rows, columns, inner]: [i64; 3],
+    height: usize,
+    done: Block,
+) {
+    let head = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(head, types::I64);
+    }
+    let groups = b.ins().iconst(types::I64, rows / height as i64);
+    b.ins().jump(head, &[left, output, groups].map(Into::into));
+    b.switch_to_block(head);
+    let [left, output, remaining] = <[Value; 3]>::try_from(b.block_params(head)).unwrap();
+    // Limit unrolling based on the ordered products and additions, paired
+    // coefficient loads, and instructions to load and address the rows.
+    const MAX_TILE_INSTRUCTIONS: i64 = 768;
+    let term_instructions = height as i64 * (columns + 2) + (columns + 3) / 4 + 2;
+    use numeric_dot_core::PairLanes::{Columns, SeparateRows};
+    let unroll = inner <= MAX_TILE_INSTRUCTIONS / term_instructions;
+    let packing = if unroll && height == PRODUCT_TILE_ROWS {
+        // Each vector holds two different rows. The coefficient is the
+        // second multiply operand, so its lane can feed both row pairs.
+        SeparateRows { stride_bytes: (inner * 8) as i32 }
+    } else {
+        Columns { indexed_left: false }
+    };
+    let sums = if unroll {
+        numeric_dot_core::emit_unrolled_register_tile(b, left, right, columns, inner, height, packing)
+    } else {
+        numeric_dot_core::emit_peeled_register_tile(b, left, right, columns, inner, height, packing)
+    };
+    let packs = columns as usize / 2;
+    let sums = if matches!(packing, SeparateRows { .. }) {
+        let mut contiguous = Vec::with_capacity(sums.len());
+        for pack in 0..packs {
+            for pair in 0..height / 2 {
+                let first = sums[pack * height + pair];
+                let second = sums[pack * height + height / 2 + pair];
+                contiguous.extend(packed_rows::interleave(b, first, second));
+            }
+        }
+        contiguous
+    } else {
+        sums
+    };
+    for row in 0..height {
+        for pack in (0..packs).step_by(2) {
+            let first = sums[pack * height + row];
+            let offset = (row * columns as usize * 8 + pack * 16) as i32;
+            if pack + 1 < packs {
+                let second = sums[(pack + 1) * height + row];
+                b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, offset);
+            } else {
+                b.ins().store(MemFlags::new(), first, output, offset);
+            }
+        }
+    }
+    let left = b.ins().iadd_imm(left, inner * height as i64 * 8);
+    let output = b.ins().iadd_imm(output, columns * height as i64 * 8);
+    let remaining = b.ins().iadd_imm(remaining, -1);
+    b.ins().brif(remaining, head, &[left, output, remaining].map(Into::into), done, &[]);
+}
+
 /// Advance an admitted pair of output rows through the reduction once.
 /// Matrix leaves are based at the first output row of the pair.
 pub(in crate::native_artifact::program) fn emit_paired_full_width(

@@ -28,7 +28,7 @@ pub(in crate::native_artifact::program) mod reflected;
 
 pub(in crate::native_artifact::program) use rows::{
     MAX_PAIRED_COLUMNS, PRODUCT_TILE_ROWS, PairOperands, emit_column_epilogue, emit_paired_full_width,
-    emit_interleaved_row_pair, emit_peeled_full_width_pair, row_bands,
+    emit_fixed_dense_rows, emit_interleaved_row_pair, emit_peeled_full_width_pair, row_bands,
 };
 
 /// Both the inputs and destination start at the first row of this band.
