@@ -985,8 +985,10 @@ mod inline_writable_tests {
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-inline-pair"))]
 pub(super) const INLINE_STORAGE_BYTES: usize = if cfg!(feature = "compact-native-inline-group") {
     32 * 1024
+} else if cfg!(feature = "compact-native-inline-dense-output") {
+    super::INLINE_DENSE_RESULT_BYTES
 } else if cfg!(feature = "compact-native-inline-wide") {
-    4 * 1024
+    super::INLINE_WIDE_RESULT_BYTES
 } else {
     INLINE_BYTES
 };
@@ -1054,6 +1056,22 @@ pub unsafe extern "C" fn mech_compact_allocate_owned_row_product_output(
         }
     }
     allocate_owned_single(heap, length)
+}
+
+/// Reserve a dense result using the artifact's larger inline owner storage.
+/// # Safety
+/// The same input loan, initialization and publication rules as
+/// [mech_compact_allocate_owned_row_product_output] apply.
+#[cfg(all(
+    target_arch = "aarch64", target_os = "macos",
+    any(feature = "canonical-native-runtime", feature = "compact-native-inline-dense-output")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_allocate_owned_dense_product_output(
+    context: *mut Heap<'_>, length: usize, input: *const u64, matrix_fields: u64,
+) -> super::BackingResult {
+    // SAFETY: the caller provides the exclusive heap and validated packet.
+    unsafe { mech_compact_allocate_owned_row_product_output(context, length, input, matrix_fields) }
 }
 
 /// Reserve a fully overwritten result using the ordinary inline capacity.

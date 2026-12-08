@@ -719,6 +719,7 @@ fn wrapper<M: Module>(
     streamed_body: Option<FuncId>,
     packed: Option<(FuncId, (usize, usize, usize))>,
     row_schedule: Option<row_tiles::Schedule<'_>>,
+    owned_dense_output: bool,
     fallback: Option<FuncId>,
     borrowed_f64: bool,
     exact: Option<&row_tiles::ExactLayout>,
@@ -741,7 +742,7 @@ fn wrapper<M: Module>(
         let row_tiled = row_schedule.is_some();
         let combined = plan.combined_vector.is_some();
         // Each admitted schedule below fully overwrites the terminal product bank.
-        let terminal_product_inputs = if row_tiled || packed.is_some()
+        let terminal_product_inputs = if row_tiled || packed.is_some() || owned_dense_output
             || (borrowed_f64 && (terminal_epilogue(plan) || combined))
         {
             product_matrix_fields(plan)
@@ -822,8 +823,13 @@ fn wrapper<M: Module>(
                 // disjointly from the heap. The raw entry checks each span.
                 let fields = if borrowed_f64 { 0 } else { matrix_fields };
                 let fields = b.ins().iconst(types::I64, fields as i64);
+                let allocator = if owned_dense_output {
+                    "mech_compact_allocate_owned_dense_product_output"
+                } else {
+                    "mech_compact_allocate_owned_row_product_output"
+                };
                 arrays::allocate_checked_f64_output(
-                    module, &mut b, "mech_compact_allocate_owned_row_product_output", args[0], ready.result.count, ready.result.rows,
+                    module, &mut b, allocator, args[0], ready.result.count, ready.result.rows,
                     ready.result.columns, [input, fields], allocation_error,
                 )?
             } else {
@@ -1094,6 +1100,13 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .then(|| body(module, plan, 0, true, None, None, None))
         .transpose()?;
     let streamed_body = streamed.as_ref().map(|(id, _)| *id);
+    let owned_dense_output = dense.is_some_and(|shape| {
+        use crate::native_artifact::compact_runtime::{
+            INLINE_DENSE_RESULT_BYTES, INLINE_WIDE_RESULT_BYTES,
+        };
+        let bytes = shape.rows * shape.columns * 8;
+        (INLINE_WIDE_RESULT_BYTES as i64 + 1..=INLINE_DENSE_RESULT_BYTES as i64).contains(&bytes)
+    });
     let (_, call) = wrapper(
         module,
         compiler_inputs,
@@ -1106,6 +1119,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         streamed_body,
         packed_dispatch,
         row_tiling,
+        owned_dense_output,
         Some(fallback),
         false,
         None,
@@ -1122,6 +1136,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         streamed_body,
         packed_dispatch,
         row_tiling,
+        false,
         None,
         false,
         None,
@@ -1158,7 +1173,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             let (id, _) = wrapper(
                 module, compiler_inputs, plan, layout, bytes, false,
                 GENERIC_BORROWED_PRODUCT, math, streamed_body, packed_dispatch,
-                row_tiling, Some(fallback), true, None,
+                row_tiling, false, Some(fallback), true, None,
             )?;
             id
         } else {
@@ -1167,7 +1182,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         let (_, borrowed) = wrapper(
             module, compiler_inputs, plan, layout, bytes, false,
             BORROWED_F64_PACKET, math, streamed_body, packed_dispatch,
-            row_tiling, Some(replay), true, exact.as_ref(),
+            row_tiling, false, Some(replay), true, exact.as_ref(),
         )?;
         if let Some(exact) = exact {
             info["specialized_matrix_shapes"] = exact.summary();

@@ -30,7 +30,8 @@ def compact_runtime_flags(obj):
     pair = ["--cfg", 'feature="compact-native-paired-outputs"']
     inline_group = "mech_compact_allocate_inline_f64_output_group" in symbols
     grouped = inline_group or "mech_compact_allocate_f64_output_group" in symbols
-    wide = bool(symbols & {
+    inline_dense = "mech_compact_allocate_owned_dense_product_output" in symbols
+    wide = inline_dense or bool(symbols & {
         "mech_compact_allocate_owned_row_product_output",
         "mech_compact_allocate_exact_borrowed_product_output",
     })
@@ -51,6 +52,8 @@ def compact_runtime_flags(obj):
         pair.extend(["--cfg", 'feature="compact-native-inline-single"'])
     if wide:
         pair.extend(["--cfg", 'feature="compact-native-inline-wide"'])
+    if inline_dense:
+        pair.extend(["--cfg", 'feature="compact-native-inline-dense-output"'])
     if inline_group:
         pair.extend(["--cfg", 'feature="compact-native-inline-group"'])
     return pair

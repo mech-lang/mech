@@ -1871,6 +1871,8 @@ impl Owner {
 
 /// Number of F64 cells in the inline payload of an automatic heap.
 pub const INLINE_F64_CELLS: usize = 128;
+pub(crate) const INLINE_WIDE_RESULT_BYTES: usize = 4 * 1024;
+pub(crate) const INLINE_DENSE_RESULT_BYTES: usize = 8 * 1024;
 
 impl Heap<'_> {
     #[inline(always)]

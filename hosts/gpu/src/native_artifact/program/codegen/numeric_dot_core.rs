@@ -516,7 +516,30 @@ pub(super) fn emit_unrolled_register_tile(
     let zero = b.ins().f64const(0.0);
     let zero = b.ins().splat(types::F64X2, zero);
     let mut sums = vec![zero; height * tile.packs];
-    for term in 0..terms {
+    let mut term = 0;
+    if let PairLanes::SeparateRows { stride_bytes } = layout {
+        // Load two consecutive factors from each admitted row and turn
+        // them into the two row-lane vectors. This replaces the two
+        // separate strided lane insertions for each row pair.
+        for pair in 0..terms / 2 {
+            let offset = (pair * 16) as i32;
+            let mut factors = [Vec::with_capacity(height / 2), Vec::with_capacity(height / 2)];
+            for row in (0..height).step_by(2) {
+                let at = offset + row as i32 * stride_bytes;
+                let top = b.ins().load(types::F64X2, MemFlags::new(), left, at);
+                let bottom = b.ins().load(types::F64X2, MemFlags::new(), left, at + stride_bytes);
+                let [first, second] = super::numeric_transpose::interleave(b, top, bottom);
+                factors[0].push(first);
+                factors[1].push(second);
+            }
+            for pair_factors in factors {
+                let rhs = b.ins().iadd_imm(right, term * columns * 8);
+                sums = RowTile::row_lane_updates(b, &pair_factors, rhs, 0, &sums);
+                term += 1;
+            }
+        }
+    }
+    for term in term..terms {
         let lhs = b.ins().iadd_imm(left, term * 8);
         let rhs = b.ins().iadd_imm(right, term * columns * 8);
         sums = tile.term(b, lhs, rhs, &sums, false);
