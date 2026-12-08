@@ -254,10 +254,20 @@ fn checked_nested_byte_table_executes_downstream_counter_dispatch_and_changed_ca
                         region["proof"]["downstream"]["consuming_read_sites"],
                         json!([reduction["read"]])
                     );
-                    assert_eq!(
-                        call(&jit, &artifact, output, &[0, 255, 255, 7], 0, 4).unwrap(),
-                        Data::U64(3)
-                    );
+                    let all_values: Vec<_> = (0..=u8::MAX).collect();
+                    let cases: [(&str, &[u8], u64); 5] = [
+                        ("empty", &[], 0),
+                        ("repeated", &[7, 7, 7], 1),
+                        ("alternating", &[0, 255, 0, 255], 2),
+                        ("all-byte-values", &all_values, 256),
+                        ("mixed", &[0, 255, 255, 7], 3),
+                    ];
+                    for (case, input, count) in cases {
+                        let requested = u64::try_from(input.len()).unwrap();
+                        let result = call(&jit, &artifact, output, input, 0, requested).unwrap();
+                        assert_eq!(result, Data::U64(count), "{form}/{case}");
+                        println!("counter JIT {form}/{case} = {count}");
+                    }
                 }
                 "dispatch" => {
                     let same = [7; 512];
