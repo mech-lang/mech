@@ -754,7 +754,13 @@ fn compile_compact(
             plan.values().len(),
             limits,
         )?;
-        Some(CheckedDefinition::new(plan, symbol, limits)?)
+        Some(
+            CheckedDefinition::new(plan, symbol, limits).inspect_err(|_| {
+                if let Some(report) = measurements.0.as_deref_mut() {
+                    report.admission_inventory = Some(checked_entry::inventory::inspect(plan));
+                }
+            })?,
+        )
     } else {
         None
     };

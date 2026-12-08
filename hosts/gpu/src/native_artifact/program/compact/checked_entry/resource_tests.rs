@@ -9,6 +9,7 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
     FunctionFacts {
+        cycle: None,
         frame,
         instructions,
         blocks: vec![BlockFacts {
@@ -18,6 +19,7 @@ fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
                     callee,
                     source: u32::MAX,
                     nonzeroing_u8: false,
+                    zero_capacity: false,
                     no_span: false,
                 })
                 .collect(),
@@ -44,6 +46,7 @@ fn retained_generated_edges_compose_work_per_site_and_maximum_frame_path() {
             defs,
             &decl,
             &BTreeSet::new(),
+            None,
             &sizes,
             CallConv::SystemV,
             None,
@@ -95,6 +98,7 @@ fn import_provenance_and_path_copy_bound_survive_outlining() {
             &BTreeMap::from([(entry, Ok(root)), (helper, Ok(child))]),
             &d,
             &sites,
+            None,
             &sizes,
             cc,
             None,
@@ -172,5 +176,64 @@ fn selected_clif_cycle_indirect_call_and_backend_libcall_fail_closed() {
             summarize(&context, FuncId::from_u32(0), &relocs).is_err(),
             "case {case}"
         );
+    }
+}
+
+#[test]
+fn only_admitted_copy_and_seed_sites_authorize_the_corresponding_imports() {
+    use super::super::provenance::{HEADER, LATCH, PREFIX, SEED, SPAN};
+    let proof = LoopSites::new(5, 1, 6, 0, BTreeSet::from([3]), BTreeSet::from([2, 3]), 8).unwrap();
+    let cc = CallConv::SystemV;
+    let mut d = ModuleDeclarations::default();
+    let signature = |n| {
+        let mut sig = ir::Signature::new(cc);
+        sig.params = vec![AbiParam::new(types::I64); n];
+        sig.returns.push(AbiParam::new(types::I64));
+        sig
+    };
+    let root = d
+        .declare_anonymous_function(&ir::Signature::new(cc))
+        .unwrap();
+    let mem = d
+        .declare_function("memmove", Linkage::Import, &signature(3))
+        .unwrap()
+        .0;
+    let writable = d
+        .declare_function("mech_compact_writable", Linkage::Import, &signature(7))
+        .unwrap()
+        .0;
+    let allocate = d
+        .declare_function("mech_compact_allocate", Linkage::Import, &signature(6))
+        .unwrap()
+        .0;
+    for (target, source, zero, ok) in [
+        (mem, 2, false, false),
+        (mem, HEADER | 5, false, false),
+        (mem, LATCH | 5, false, false),
+        (mem, SEED, false, false),
+        (mem, SPAN | 2, false, false),
+        (mem, SPAN | 3, false, true),
+        (mem, PREFIX | 2, false, true),
+        (writable, SPAN | 3, false, false),
+        (writable, PREFIX | 2, false, true),
+        (allocate, SEED, false, false),
+        (allocate, SEED, true, true),
+    ] {
+        let mut f = facts(16, 1, &[target]);
+        let call = &mut f.blocks[0].calls[0];
+        call.source = source;
+        call.nonzeroing_u8 = true;
+        call.zero_capacity = zero;
+        let r = compose(
+            root,
+            &BTreeMap::from([(root, Ok(f))]),
+            &d,
+            &proof.mutations,
+            Some(&proof),
+            &BTreeMap::from([(root, 8)]),
+            cc,
+            None,
+        );
+        assert_eq!(r.is_ok(), ok, "source={source:x} target={target:?}");
     }
 }

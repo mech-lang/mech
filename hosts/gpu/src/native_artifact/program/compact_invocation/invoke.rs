@@ -37,13 +37,17 @@ impl LinkedCompactProgram {
                 longest = longest.max(columns);
             }
         }
-        let sites = c.append_site_count();
-        let extent = longest.checked_add(sites).ok_or(Error::ResourceOverflow)?;
-        let work = sites
-            .checked_mul(2)
-            .and_then(|v| v.checked_mul(extent))
-            .and_then(|v| v.checked_add(c.fixed_work()))
-            .ok_or(Error::ResourceOverflow)?;
+        let work = if let Some(bound) = c.iteration_work() {
+            bound.required(c.fixed_work(), longest)
+        } else {
+            let sites = c.append_site_count();
+            let extent = longest.checked_add(sites).ok_or(Error::ResourceOverflow)?;
+            sites
+                .checked_mul(2)
+                .and_then(|v| v.checked_mul(extent))
+                .and_then(|v| v.checked_add(c.fixed_work()))
+        }
+        .ok_or(Error::ResourceOverflow)?;
         Ok(CompactInvocationRequirements {
             work,
             native_stack_bytes: c.native_stack_bytes(),

@@ -80,6 +80,13 @@ impl Host {
     pub(super) fn project(&self) -> &Path {
         self.project.path()
     }
+    pub(super) fn write_driver_with_constants(&self, driver: &str, constants: &str) {
+        fs::write(
+            self.project().join("src/main.rs"),
+            format!("{driver}\n{constants}"),
+        )
+        .unwrap();
+    }
     pub(super) fn run(&mut self, form: &str) {
         let messages = capture(&mut self.build);
         let mut libraries = std::collections::BTreeSet::new();

@@ -14,6 +14,8 @@ mod atoms;
 mod bounds;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod captured_windows;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) mod clipped_progress;
 mod cold;
 mod flow;
 mod homes;
