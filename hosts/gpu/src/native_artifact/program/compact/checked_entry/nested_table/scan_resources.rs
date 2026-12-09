@@ -9,6 +9,9 @@ use super::super::super::{
 };
 use super::{Action, Caller, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
 
+#[path = "parse_passes.rs"]
+mod parse_passes;
+
 #[path = "scan_values.rs"]
 mod scan_values;
 #[path = "scan_selectors.rs"]
@@ -2024,6 +2027,7 @@ pub(super) fn derive_inventory(
     let shape = Shape::new(facts, frames);
     let mut bounds = Bounds::derive(production, step, &shape, scan, members);
     let plan = shape.plan();
+    let mut parse_passes = BTreeMap::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2034,11 +2038,20 @@ pub(super) fn derive_inventory(
                 if facts.is_reachable(geometry.header()) != Ok(true) {
                     return None;
                 }
+                let pass = match cycle {
+                    Loop::Tail(tail) => parse_passes::derive(&shape, id, tail).map(|proof| {
+                        let maximum = proof.maximum;
+                        parse_passes.insert(id, proof);
+                        maximum
+                    }),
+                    _ => None,
+                };
                 let visits = bounds
                     .as_ref()
                     .and_then(|b| b.loops.get(&id))
                     .copied()
                     .or_else(|| member_visits(members, id))
+                    .or_else(|| pass.map(|maximum| Visits::PerActivation { maximum }))
                     .or_else(|| match cycle {
                         Loop::Tail(tail) => counted(&shape, id, tail, scan, step)
                             .or_else(|| positive_countdown(&shape, id, tail))
@@ -2081,6 +2094,7 @@ pub(super) fn derive_inventory(
                 source: plan.blocks()[geometry.header() as usize].origin(),
                 visits,
                 invocation_visits: invocation,
+                parse_passes: parse_passes.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)
