@@ -11,6 +11,11 @@ pub(super) fn terminal(route: usize, lane: usize) -> SourceLoc {
     SourceLoc::new(MASK | TERMINAL_ROUTE | ((route as u32) << 4) | lane as u32)
 }
 
+pub(super) fn terminal_packet_lane(marker: u32) -> Option<i32> {
+    let lane = marker & 15;
+    (marker & !127 == (MASK | TERMINAL_ROUTE) && lane < 12).then_some(lane as i32)
+}
+
 pub(super) fn allocation(site: u32) -> Option<SourceLoc> {
     (site < ALLOCATION_SITE).then(|| SourceLoc::new(MASK | ALLOCATION_SITE | site))
 }

@@ -40,7 +40,7 @@ fn function(frame: u64, blocks: Vec<BlockFacts>, cycles: Vec<Cycle>) -> Function
         frame,
         blocks,
         cycles,
-        unmodeled_effects: false,
+        unmodeled_effect: None,
         memory: BTreeMap::new(),
         production: Default::default(),
     }
@@ -291,7 +291,7 @@ fn rejects_incomplete_loop_and_operation_certificates() {
                 test.loops.remove(&3);
             }
             1 => test.loops.get_mut(&3).unwrap().parent = Some(1),
-            2 => test.function_mut(helper).unmodeled_effects = true,
+            2 => test.function_mut(helper).unmodeled_effect = Some((u32::MAX, ir::Opcode::Store)),
             3 => test.function_mut(helper).blocks[0].calls[0] = writable(unknown, false, 2),
             4 => test.function_mut(helper).blocks[0].calls[0] = writable(writable_id, false, 1),
             5 => test.function_mut(helper).blocks[0].calls[0] = writable(writable_id, true, 2),

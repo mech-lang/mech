@@ -202,6 +202,10 @@ impl Ledger {
             _ => return Err(invalid("source allocation changed its selected helper")),
         };
         if !allocation_layout(helper, args, capacity as i64, width, initialized_bytes.is_some(), &facts.production.stack_slots) {
+            eprintln!(
+                "compact-stage: selected {helper:?} at {marker:#x}, scope {scope:?}: expected capacity {capacity}, width {width}, initialized {}, selected operands {args:?}",
+                initialized_bytes.is_some(),
+            );
             return Err(invalid("selected allocation changed capacity, width, initialization or packet"));
         }
         let operation = Operation { scope, marker, helper };
@@ -363,6 +367,15 @@ impl Ledger {
         }
         Ok(())
     }
+
+    pub(super) fn loan_packet(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
+        for access in facts.memory.values().flatten() {
+            if let Some(lane) = (0..12).find(|&lane| access.marker == Role::LoanLoad.marker(lane)) {
+                self.memory(access, Operand::Parameter(1), (lane * 8) as i32, MemFlags::new(), None)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn bind(
@@ -387,6 +400,7 @@ pub(super) fn bind(
     let f = get(root)?;
     let left = source.left;
     let right = source.right;
+    ledger.loan_packet(f)?;
     let left_length = read(Role::LoanLoad, left.port * 6 + 1);
     let right_length = read(Role::LoanLoad, right.port * 6 + 1);
     let length = Operand::add(left_length.clone(), right_length.clone());
@@ -505,8 +519,8 @@ pub(super) fn bind(
     for access in f.memory.values().flatten() {
         let matches =
             |role: Role, cap| (0..cap).find(|&ordinal| access.marker == role.marker(ordinal));
-        let (address, offset, value) = if let Some(lane) = matches(Role::LoanLoad, 12) {
-            (Parameter(1), (lane * 8) as i32, None)
+        let (address, offset, value) = if (0..12).any(|lane| access.marker == Role::LoanLoad.marker(lane)) {
+            continue;
         } else if let Some(lane) = matches(Role::Publish, lanes.len()) {
             (Parameter(2), (lane * 8) as i32, Some(lanes[lane].clone()))
         } else if let Some(member) = matches(Role::Retain, 2) {

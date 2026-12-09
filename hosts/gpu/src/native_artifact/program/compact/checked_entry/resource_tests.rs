@@ -9,7 +9,7 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
     FunctionFacts {
-        unmodeled_effects: false,
+        unmodeled_effect: None,
         memory: BTreeMap::new(),
         production: Default::default(),
         loop_headers: BTreeMap::new(),
@@ -539,7 +539,7 @@ fn fixed_work_charges_each_phase_child_visit_per_parent_activation() {
             parent,
         });
     let f = FunctionFacts {
-        unmodeled_effects: false,
+        unmodeled_effect: None,
         memory: BTreeMap::new(),
         production: Default::default(),
         loop_headers: BTreeMap::new(),

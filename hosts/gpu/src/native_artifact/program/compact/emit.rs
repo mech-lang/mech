@@ -1109,7 +1109,7 @@ fn define_entry<M: ResourceModule>(
                         return Ok(Some(zero));
                     }
                     let value = b.ins().load(types::I64, MemFlags::new(), input, offset(at)?);
-                    if shared.production.is_some() && !is_helper {
+                    if (shared.production.is_some() || production_entry) && !is_helper {
                         let ValueDef::Result(inst, _) = b.func.dfg.value_def(value) else {
                             unreachable!("compact packet load definition")
                         };

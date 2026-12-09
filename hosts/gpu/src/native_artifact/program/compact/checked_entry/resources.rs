@@ -35,7 +35,7 @@ pub(in crate::native_artifact) struct FunctionFacts {
     instructions: u64,
     // Reverse topological order, with control edges always pointing backward.
     blocks: Vec<BlockFacts>,
-    unmodeled_effects: bool,
+    unmodeled_effect: Option<(u32, Opcode)>,
     memory: BTreeMap<usize, Vec<MemoryFact>>,
     production: ProductionOperands,
 }
@@ -224,7 +224,7 @@ pub(in crate::native_artifact) fn summarize(
     let mut blocks = Vec::with_capacity(order.len());
     let mut targets = BTreeSet::new();
     let mut instructions = 0u64;
-    let mut unmodeled_effects = false;
+    let mut unmodeled_effect = None;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
     let mut production = ProductionOperands::default();
     let traced = order.iter().any(|&block| {
@@ -283,10 +283,10 @@ pub(in crate::native_artifact) fn summarize(
                         if let Some(fact) = fact {
                             memory.entry(blocks.len()).or_default().push(fact);
                         } else {
-                            unmodeled_effects = true;
+                            unmodeled_effect.get_or_insert((marker, opcode));
                         }
-                    } else if data.stack_slot().is_none() {
-                        unmodeled_effects |= opcode.can_trap() || opcode.other_side_effects();
+                    } else if data.stack_slot().is_none() && (opcode.can_trap() || opcode.other_side_effects()) {
+                        unmodeled_effect.get_or_insert((f.srcloc(inst).bits(), opcode));
                     }
                 }
             }
@@ -321,7 +321,7 @@ pub(in crate::native_artifact) fn summarize(
         frame,
         instructions,
         blocks,
-        unmodeled_effects,
+        unmodeled_effect,
         memory,
         production,
     })
@@ -771,12 +771,13 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             } else {
                 root.function
             };
+            let facts = definitions.get(&selected_entry)
+                .ok_or_else(|| invalid("selected production body lacks resource facts"))?
+                .as_ref().map_err(Clone::clone)?;
+            ledger.loan_packet(facts)?;
             let loops = match looped {
                 Source::Scan(scan) => scan.budgets(&mut source.dag),
                 Source::Writer(writer) => {
-                    let facts = definitions.get(&selected_entry)
-                        .ok_or_else(|| invalid("selected writer root lacks resource facts"))?
-                        .as_ref().map_err(Clone::clone)?;
                     if let Some(row) = writer.empty_allocation() {
                         ledger.empty_allocation(facts, declarations, row, &source.dag, zero)?;
                         if let Some(report) = observation.as_deref_mut() {

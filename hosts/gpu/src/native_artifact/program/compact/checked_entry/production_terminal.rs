@@ -39,10 +39,10 @@ impl Marks {
     pub fn call(self) -> SourceLoc {
         production_marks::terminal(self.0, CALL)
     }
+}
 
-    fn input(self, port: usize, field: usize) -> Operand {
-        Operand::Read(self.load(port * 6 + field).bits())
-    }
+fn input(port: usize, field: usize) -> Operand {
+    Operand::PacketWord(((port * 6 + field) * 8) as i32)
 }
 
 pub(in crate::native_artifact::program::compact) fn fallback_location() -> SourceLoc {
@@ -83,29 +83,29 @@ impl SelectedTerminal {
             let (target, actual, block) = marked_call(f, mark.call())
                 .ok_or_else(|| invalid("terminal entry lacks its selected append call"))?;
             let (span, count) = route.span.map_or((Constant(0), Constant(0)), |port| {
-                (mark.input(port, 0), mark.input(port, 1))
+                (input(port, 0), input(port, 1))
             });
-            let prefix_len = mark.input(route.prefix, 1);
-            let prefix_cap = mark.input(route.prefix, 2);
+            let prefix_len = input(route.prefix, 1);
+            let prefix_cap = input(route.prefix, 2);
             let prefix = Operand::add(Parameter(1), Constant((route.prefix * 48) as i64));
             let packed = Constant(i64::from(route.packed));
             let [heap, output, row, _, width, source, length] = actual else {
                 return Err(invalid("terminal append changed its argument count"));
             };
-            if target != helper
-                || !same_values(
-                    f,
-                    &[*heap, *output, *row, *width, *source, *length],
-                    &[
-                        Parameter(0),
-                        Parameter(2),
-                        prefix,
-                        packed.clone(),
-                        span,
-                        count.clone(),
-                    ],
-                )
-            {
+            let expected = [
+                Parameter(0),
+                Parameter(2),
+                prefix,
+                packed.clone(),
+                span,
+                count.clone(),
+            ];
+            let actual = [*heap, *output, *row, *width, *source, *length];
+            if target != helper || !same_values(f, &actual, &expected) {
+                eprintln!(
+                    "compact-stage: terminal route {i} expected {expected:?}, retained {:?}",
+                    actual.map(|value| Operand::selected(f, value)),
+                );
                 return Err(invalid(
                     "terminal append changes its source row, span or destination",
                 ));
@@ -121,7 +121,7 @@ impl SelectedTerminal {
                 ));
             }
             if (low, high) != (0, u64::MAX) {
-                let len = mark.input(route.length_port, 1);
+                let len = input(route.length_port, 1);
                 let test = match (low, high) {
                     (low, high) if low == high => (len, IntCC::Equal, Constant(high as i64)),
                     (low, u64::MAX) => {
@@ -216,9 +216,16 @@ fn implies(f: &Function, condition: Value, expected: &Comparison, budget: u8) ->
         _ => return false,
     };
     let same = |left: &Option<Operand>, relation, right: &Option<Operand>| {
-        left.as_ref() == Some(&expected.0)
-            && relation == expected.1
-            && right.as_ref() == Some(&expected.2)
+        if left.as_ref() != Some(&expected.0) {
+            return false;
+        }
+        if relation == expected.1 && right.as_ref() == Some(&expected.2) {
+            return true;
+        }
+        matches!((relation, expected.1, right, &expected.2),
+            (IntCC::UnsignedLessThan, IntCC::UnsignedLessThanOrEqual,
+             Some(Operand::Constant(actual)), Operand::Constant(limit))
+            if (*limit as u64).checked_add(1) == Some(*actual as u64))
     };
     same(&left, relation, &right) || same(&right, relation.swap_args(), &left)
 }
@@ -233,10 +240,25 @@ fn guarded_by(f: &Function, dest: Block, expected: &Comparison) -> bool {
         };
         let pass = blocks[0].block(&f.dfg.value_lists);
         let fail = blocks[1].block(&f.dfg.value_lists);
-        if pass == fail || !implies(f, *arg, expected, 8) {
+        if pass == fail {
             return false;
         }
-        // Every path to the selected call must take this exact true edge.
+        let required = if implies(f, *arg, expected, 8) {
+            pass
+        } else {
+            let inverse = (
+                expected.0.clone(),
+                expected.1.complement(),
+                expected.2.clone(),
+            );
+            // The false edge of a conjunction does not establish a given
+            // false conjunct. Here only a single inverted comparison is valid.
+            if !implies(f, *arg, &inverse, 1) {
+                return false;
+            }
+            fail
+        };
+        // Every path to the selected call must take the edge proving this comparison.
         let mut pending: Vec<_> = f.layout.entry_block().into_iter().collect();
         let mut visited = BTreeSet::new();
         while let Some(at) = pending.pop() {
@@ -246,7 +268,7 @@ fn guarded_by(f: &Function, dest: Block, expected: &Comparison) -> bool {
             if visited.insert(at) {
                 pending.extend(
                     f.block_successors(at)
-                        .filter(|&next| (at, next) != (block, pass)),
+                        .filter(|&next| (at, next) != (block, required)),
                 );
             }
         }

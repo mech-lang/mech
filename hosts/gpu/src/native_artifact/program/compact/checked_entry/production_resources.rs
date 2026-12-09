@@ -446,7 +446,9 @@ impl Graph<'_> {
                 eprintln!("compact-stage: selected production function {name:?} ({id}) refused: {error:?}");
                 error.clone()
             })?;
-        if f.unmodeled_effects {
+        if let Some((site, opcode)) = f.unmodeled_effect {
+            let name = self.declarations.get(&id).and_then(|decl| decl.name.as_deref());
+            eprintln!("compact-stage: selected production function {name:?} ({id}) retains unmatched {opcode} at {site:#x}");
             return Err(invalid(
                 "selected production function has an unmatched inline effect",
             ));

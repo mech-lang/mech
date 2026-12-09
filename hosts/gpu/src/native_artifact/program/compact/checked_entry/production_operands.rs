@@ -1,4 +1,12 @@
-use cranelift_codegen::ir::{self, InstructionData, Opcode, ValueDef};
+use crate::native_artifact::program::codegen::cfg_cleanup::incoming_block_arguments;
+use cranelift_codegen::{
+    flowgraph::ControlFlowGraph,
+    ir::{self, InstructionData, Opcode, ValueDef},
+};
+use std::{
+    cell::OnceCell,
+    collections::{BTreeMap, BTreeSet},
+};
 
 /// The small operand vocabulary used by selected row operations. Unknown
 /// expressions stay unknown, even when their instruction retains a marker.
@@ -7,6 +15,7 @@ pub(super) enum Operand {
     Parameter(usize),
     Constant(i64),
     Read(u32),
+    PacketWord(i32),
     Result(u32, usize),
     LocalAddress(ir::StackSlot, i32),
     LocalWord(ir::StackSlot, i32),
@@ -27,7 +36,7 @@ impl Operand {
     }
 
     pub fn selected(function: &ir::Function, value: ir::Value) -> Option<Self> {
-        Self::derive(function, value, 12)
+        Self::derive(function, &OnceCell::new(), value, 12)
     }
 
     pub fn difference(left: Self, right: Self) -> Self {
@@ -66,17 +75,23 @@ impl Operand {
         })
     }
 
-    fn derive(function: &ir::Function, value: ir::Value, remaining: u8) -> Option<Self> {
+    fn derive(
+        function: &ir::Function,
+        cfg: &OnceCell<ControlFlowGraph>,
+        value: ir::Value,
+        remaining: u8,
+    ) -> Option<Self> {
         let next = remaining.checked_sub(1)?;
         let value = function.dfg.resolve_aliases(value);
         if function.dfg.value_type(value) != ir::types::I64 {
             return None;
         }
-        let scalar = |value| Self::derive(function, value, next);
+        let scalar = |value| Self::derive(function, cfg, value, next);
         let (inst, index) = match function.dfg.value_def(value) {
             ValueDef::Param(block, index) if function.layout.entry_block() == Some(block) => {
                 return Some(Self::Parameter(index));
             }
+            ValueDef::Param(..) => return Self::invariant_parameter(function, cfg, value, next),
             ValueDef::Result(inst, index) => (inst, index),
             _ => return None,
         };
@@ -89,6 +104,20 @@ impl Operand {
             } => Self::Constant(imm.bits()),
             InstructionData::Load { offset, .. } => {
                 let address = scalar(function.dfg.inst_args(inst)[0]);
+                if let Some(lane) = super::production_marks::terminal_packet_lane(mark) {
+                    let offset = match address? {
+                        Self::Parameter(1) => i32::from(offset),
+                        Self::Add(a, z) => match (*a, *z) {
+                            (Self::Parameter(1), Self::Constant(delta))
+                            | (Self::Constant(delta), Self::Parameter(1)) => {
+                                i32::try_from(delta).ok()?.checked_add(offset.into())?
+                            }
+                            _ => return None,
+                        },
+                        _ => return None,
+                    };
+                    return (offset == lane * 8).then_some(Self::PacketWord(offset));
+                }
                 match address {
                     Some(Self::LocalAddress(slot, base)) => {
                         Self::LocalWord(slot, base.checked_add(offset.into())?)
@@ -141,6 +170,54 @@ impl Operand {
             _ => return None,
         })
     }
+
+    fn invariant_parameter(
+        function: &ir::Function,
+        cfg: &OnceCell<ControlFlowGraph>,
+        value: ir::Value,
+        remaining: u8,
+    ) -> Option<Self> {
+        let graph = cfg.get_or_init(|| ControlFlowGraph::with_function(function));
+        let mut pending = vec![value];
+        let mut visited = BTreeSet::new();
+        let mut uses = BTreeMap::<ir::Value, Vec<ir::Value>>::new();
+        let mut seeds = Vec::new();
+        let mut origin = None;
+        while let Some(value) = pending.pop() {
+            if !visited.insert(value) {
+                continue;
+            }
+            if visited.len() > 256 {
+                return None;
+            }
+            if let ValueDef::Param(block, index) = function.dfg.value_def(value)
+                && Some(block) != function.layout.entry_block()
+            {
+                for (_, argument) in incoming_block_arguments(function, graph, block, index) {
+                    let incoming = function.dfg.resolve_aliases(argument?);
+                    uses.entry(incoming).or_default().push(value);
+                    pending.push(incoming);
+                }
+                continue;
+            }
+            let current = Self::derive(function, cfg, value, remaining)?;
+            if origin.as_ref().is_some_and(|origin| origin != &current) {
+                return None;
+            }
+            origin = Some(current);
+            seeds.push(value);
+        }
+        let mut initialized = BTreeSet::new();
+        while let Some(value) = seeds.pop() {
+            if initialized.insert(value)
+                && let Some(users) = uses.get(&value)
+            {
+                seeds.extend(users.iter().copied());
+            }
+        }
+        // A cyclic transport with no certified incoming seed proves nothing.
+        (initialized == visited).then_some(origin).flatten()
+    }
 }
 
 /// The data pointers belong to the verified current source and result owners.
@@ -169,6 +246,73 @@ mod tests {
     use super::*;
     use cranelift_codegen::ir::{AbiParam, InstBuilder, types};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn terminal_packet_reads_preserve_the_exact_lane_across_routes() {
+        let mut function = ir::Function::new();
+        function.signature.params = vec![AbiParam::new(types::I64); 2];
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut frontend);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let packet = b.block_params(entry)[1];
+        let first = b.ins().load(types::I64, ir::MemFlags::new(), packet, 56);
+        let span_row = b.ins().iadd_imm(packet, 48);
+        let second = b.ins().load(types::I64, ir::MemFlags::new(), span_row, 8);
+        let wrong = b.ins().load(types::I64, ir::MemFlags::new(), packet, 8);
+        for (route, value) in [first, second, wrong].into_iter().enumerate() {
+            let ValueDef::Result(inst, _) = b.func.dfg.value_def(value) else {
+                unreachable!()
+            };
+            b.func
+                .set_srcloc(inst, super::super::production_marks::terminal(route, 7));
+        }
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        assert_eq!(
+            Operand::selected(&function, first),
+            Some(Operand::PacketWord(56))
+        );
+        assert_eq!(
+            Operand::selected(&function, second),
+            Some(Operand::PacketWord(56))
+        );
+        assert_eq!(Operand::selected(&function, wrong), None);
+    }
+
+    #[test]
+    fn a_carried_loan_requires_the_same_seed_on_every_edge() {
+        for changed in [false, true] {
+            let mut function = ir::Function::new();
+            function.signature.params = vec![AbiParam::new(types::I64); 3];
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut function, &mut frontend);
+            let entry = b.create_block();
+            let header = b.create_block();
+            let latch = b.create_block();
+            let exit = b.create_block();
+            b.append_block_params_for_function_params(entry);
+            let current = b.append_block_param(header, types::I64);
+            b.switch_to_block(entry);
+            let actual = b.block_params(entry).to_vec();
+            b.ins().jump(header, &[actual[0].into()]);
+            b.switch_to_block(header);
+            b.ins().brif(actual[2], latch, &[], exit, &[]);
+            b.switch_to_block(latch);
+            let incoming = if changed { actual[1] } else { current };
+            b.ins().jump(header, &[incoming.into()]);
+            b.switch_to_block(exit);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            assert_eq!(
+                Operand::selected(&function, current),
+                (!changed).then_some(Operand::Parameter(0)),
+            );
+        }
+    }
 
     #[test]
     fn clipped_copy_count_uses_the_same_source_length_as_its_start() {
