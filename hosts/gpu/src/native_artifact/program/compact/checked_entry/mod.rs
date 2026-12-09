@@ -224,6 +224,7 @@ impl CheckedDefinition {
                 Some(admission::SourceLoop::Production(entry)) => {
                     let sites = match &entry.source {
                         production_entry::Source::Scan(scan) => Some(scan.sites(actions, prepared.plan().blocks().len())?),
+                        production_entry::Source::Writer(writer) => Some(writer.sites(actions, prepared.plan().blocks().len())?),
                         production_entry::Source::Join(..) => None,
                     };
                     Some(CheckedLoop::Production(entry.clone(), sites))

@@ -413,7 +413,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(resource_value(resources, &projection["maximum_initialized_extent"], [7, 9]), 28);
                 let sample = effect(393);
                 assert_eq!(sample["selector_upper_bound"], 256);
-                assert_eq!(sample["maximum_copy_bytes"], 256);
+                assert_eq!(resource_value(resources, &sample["maximum_copy_bytes"], [8, 9]), 256);
                 let sampled_length = effect(428);
                 assert_eq!(sampled_length["access"], "row-metadata");
                 assert_eq!(resource_value(resources, &sampled_length["initialized_extent"], [8, 9]), 256);

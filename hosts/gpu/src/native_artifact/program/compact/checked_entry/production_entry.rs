@@ -2,6 +2,7 @@
 //! logical values, while selected code must establish physical backing.
 
 use super::{admission, invalid};
+use crate::native_artifact::program::compact::recipes::Recipe;
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use crate::native_artifact::{CompactPort, CompactPortKind as Kind, NativeCompileError};
 use mech_engine::native_artifact::{
@@ -67,6 +68,26 @@ pub(in crate::native_artifact::program::compact) struct ProductionEntry {
 pub(super) enum Source {
     Join(Join, Publication),
     Scan(std::sync::Arc<super::production_scan::ScanCertificate>),
+    Writer(std::sync::Arc<super::nested_table::ReducedWriter>),
+}
+
+pub(super) fn verify_buffer_recipe(
+    actions: &[Recipe],
+    site: u32,
+    source: Option<RowVersion>,
+    payload: Option<RowVersion>,
+    result: RowVersion,
+) -> Result<(), NativeCompileError> {
+    let Some(Recipe::Buffer { operands, output, .. }) = actions.get(site as usize) else {
+        return Err(invalid("prepared production entry lost a certified buffer action"));
+    };
+    if *output != result.value
+        || source.is_some_and(|row| operands.first() != Some(&row.value))
+        || payload.is_some_and(|row| operands.get(1) != Some(&row.value))
+    {
+        return Err(invalid("prepared production entry changed a certified current row binding"));
+    }
+    Ok(())
 }
 
 impl ProductionEntry {
@@ -200,6 +221,7 @@ impl ProductionEntry {
         match &self.source {
             Source::Join(join, _) => join.result.extent.reservation.is_some(),
             Source::Scan(scan) => scan.owns_backing(),
+            Source::Writer(writer) => writer.owns_backing(),
         }
     }
 
@@ -228,6 +250,7 @@ impl ProductionEntry {
                 "expressions": self.dag.records(),
             }),
             Source::Scan(scan) => scan.report(),
+            Source::Writer(writer) => writer.report(),
         }
     }
 }

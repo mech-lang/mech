@@ -14,6 +14,8 @@ mod writer_resources;
 mod phase_gather;
 mod phase_sort;
 mod phases;
+mod production_writer;
+mod reduced_literal_entry;
 mod reduction;
 mod repeat_scan;
 mod scan_length;
@@ -24,6 +26,7 @@ mod stored_writer;
 mod tally;
 
 pub(super) use entry::FixedEntry;
+pub(super) use reduced_literal_entry::Candidate as ReducedWriter;
 pub(super) use scanned_cursor::induction::resources::{Visits as ScanVisits, scan_inventory::Inventory as ScanInventory};
 
 use super::{admission, bounded::refuse, collection};
@@ -144,7 +147,25 @@ pub(super) struct Planning {
 }
 
 impl Planning {
-    pub(super) fn production_scan(
+    pub(super) fn production(
+        &self,
+        facts: &Facts<'_>,
+        frames: &super::BufferFrames,
+    ) -> Option<super::production_entry::ProductionEntry> {
+        self.production_scan(facts, frames).or_else(|| {
+            use super::production_entry::{ProductionEntry, Source};
+            use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+            let mut dag = WorkDag::default();
+            let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
+            let writer = reduced_literal_entry::derive(&Shape::new(facts, Some(frames)), &mut dag, self).ok()?;
+            Some(ProductionEntry {
+                dag,
+                source: Source::Writer(std::sync::Arc::new(writer)),
+            })
+        })
+    }
+
+    fn production_scan(
         &self,
         facts: &Facts<'_>,
         frames: &super::BufferFrames,

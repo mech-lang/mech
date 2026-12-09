@@ -178,9 +178,12 @@ pub(super) fn derive_with_nested_tables(
         ));
     };
     if let Some(mut planning) = super::nested_table::Planning::derive(facts, frames) {
-        if let Some(production) = planning.production_scan(facts, frames) {
+        if let Some(production) = planning.production(facts, frames) {
             let mut inventory = planning.report(facts, frames, None);
-            inventory["whole_entry"] = production.report()["whole_entry"].clone();
+            if let Some(proof) = production.report().as_object_mut() {
+                inventory.as_object_mut().expect("planning inventory object")
+                    .append(proof);
+            }
             *report = Some(inventory);
             let admission = Admission {
                 inputs: plan.inputs().iter().map(|p| port(p.ty().definition())).collect::<Result<_, _>>()?,

@@ -3,7 +3,7 @@
 use super::{
     invalid,
     nested_table::{ScanInventory, ScanVisits},
-    production_entry::{ProductionEntry, Source},
+    production_entry::{ProductionEntry, Source, verify_buffer_recipe},
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
@@ -38,16 +38,7 @@ impl ScanCertificate {
         blocks: usize,
     ) -> Result<LoopSites, NativeCompileError> {
         for obligation in &self.inventory.ownership.buffer_calls {
-            let site = obligation.site as usize;
-            let Some(Recipe::Buffer { operands, output, .. }) = actions.get(site) else {
-                return Err(invalid("prepared scan lost a certified buffer action"));
-            };
-            if *output != obligation.result.value
-                || obligation.source.is_some_and(|row| operands.first() != Some(&row.value))
-                || obligation.payload.is_some_and(|row| operands.get(1) != Some(&row.value))
-            {
-                return Err(invalid("prepared scan changed a certified current row binding"));
-            }
+            verify_buffer_recipe(actions, obligation.site, obligation.source, obligation.payload, obligation.result)?;
         }
         let cycles = self.inventory.loops.iter().map(|scope| {
             (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
