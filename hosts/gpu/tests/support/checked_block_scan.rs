@@ -283,6 +283,20 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 let position_cap = allocation["position_cap"].as_u64().unwrap();
                 assert_eq!(allocation["first_fixed_length"], 5839);
                 assert_eq!(allocation["maximum_product"], 1_542_000);
+                let append = &production["append_budget"];
+                assert_eq!(append["long_backedge"], serde_json::json!([915, 914]));
+                assert_eq!(append["initial_best_length"], 3);
+                assert_eq!(append["maximum_match_records"], 256);
+                assert_eq!(append["maximum_fresh_advance"], 257);
+                assert_eq!(append["maximum_skipped_advance"], 1);
+                assert_eq!(append["fixed_fresh_reserved_endpoint"], cap);
+                let rewind = &production["rewind_header_walk"];
+                assert_eq!(rewind["backedge"], serde_json::json!([2522, 2521]));
+                assert_eq!(rewind["header_read"], 2552);
+                assert_eq!(rewind["match_count_mask"], 65_535);
+                assert_eq!(rewind["maximum_match_count"], 256);
+                assert_eq!(rewind["terminal_preserves_pointer"], true);
+                assert_eq!(rewind["requires_checkpoint_within_header_suffix"], true);
                 for (length, expected) in [(8, 2056), (5838, 1_500_366), (5839, 1_500_513), (6000, 1_500_513)] {
                     assert_eq!(cap.min(step * length.min(position_cap)), expected, "{form}/N={length}");
                 }
@@ -306,6 +320,9 @@ fn checked_block_scan_production_premises_follow_the_public_caller() {
         ("caller", "stream := optimal-compress-blocks(input, bytes, 0u64, 0u64, tables, cache, nodes, 0u64, 0u64, 0u64,", "stream := optimal-compress-blocks(input, bytes, 0u64, 0u64, tables, cache, nodes, 0u64, 0u64, 1u64,"),
         ("caller", "next-position := collected.next-position", "next-position := collected.block-end"),
         ("caller", "observe-at, next-skip, begin, maximum-end", "observe-at, next-skip, next-position, maximum-end"),
+        ("append_budget", "(bt-attach(tables, pending-lt, pending-gt, node), next-cache, next-ptr, pending-lt, pending-gt, node, depth, best-lt, best-gt, extended, new-best, false)", "(bt-attach(tables, pending-lt, pending-gt, node), next-cache, next-ptr, pending-lt, pending-gt, node, depth, best-lt, best-gt, extended, best-length, false)"),
+        ("append_budget", "extended, new-best))", "extended, best-length))"),
+        ("rewind_header_walk", "header-at - bits/and(bt-word32(optimal-counter(cache, header-at)), 65535u64)", "header-at - bits/and(bt-word32(optimal-counter(cache, header-at)), 255u64)"),
         ("allocation", "bt-minimum(1500513u64, bits/wrapping-mul(cache-positions, 257u64))", "bt-minimum(1500512u64, bits/wrapping-mul(cache-positions, 257u64))"),
     ] {
         let source = ENCODER.replace(old, new);

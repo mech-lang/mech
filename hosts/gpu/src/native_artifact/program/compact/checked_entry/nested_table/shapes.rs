@@ -648,7 +648,8 @@ impl<'a, 'p> Shape<'a, 'p> {
         if !matches!(
             (kind, self.literals.get(&value.get())),
             (CompactPortKind::U8, Some(ValueData::U8(0))) |
-            (CompactPortKind::U32Row, Some(ValueData::U32(0)))
+            (CompactPortKind::U32Row, Some(ValueData::U32(0))) |
+            (CompactPortKind::U64Row, Some(ValueData::U64(0)))
         ) {
             return None;
         }
@@ -978,11 +979,25 @@ impl<'a, 'p> Shape<'a, 'p> {
         Ok((input, offset, read_site))
     }
 
-    /// The guard and physical selector address the same initialized U32 row.
     pub(super) fn guarded_u32(&self, value: Value, use_site: Site) -> Option<(Value, Value, Site)> {
+        self.guarded_integer(value, use_site, Kind::U32)
+    }
+
+    /// The guard and physical selector address the same initialized row.
+    pub(super) fn guarded_integer(
+        &self,
+        value: Value,
+        use_site: Site,
+        kind: Kind,
+    ) -> Option<(Value, Value, Site)> {
         let value = self.packed_source(value, use_site);
         let (guard, predicate, [word, zero]) = self.boolean_selection(value, use_site)?;
-        if !self.is_zero_u32(zero) || self.kind(word) != Some(Kind::U32) {
+        let zero = match kind {
+            Kind::U32 => self.is_zero_u32(zero),
+            Kind::U64 => self.u64(zero) == Some(0),
+            _ => return None,
+        };
+        if !zero || self.kind(word) != Some(kind) {
             return None;
         }
         let (compare, &[ordinal, length]) = self.primitive(predicate, Op::U64Lt)? else {

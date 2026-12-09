@@ -13,6 +13,8 @@ pub(super) struct Production {
     ordinary: Option<Ordinary>,
     caller: Option<Caller>,
     allocation: Option<Allocation>,
+    append_budget: Option<AppendBudget>,
+    rewind_header_walk: Option<RewindHeaderWalk>,
 }
 
 impl Production {
@@ -23,8 +25,10 @@ impl Production {
             "checked packed-skip scan requires public entry and scanned cursor transport"
         } else if self.allocation.is_none() {
             "checked packed-skip scan requires the production cache allocation"
+        } else if self.append_budget.is_none() {
+            "checked packed-skip scan requires strictly increasing match appends"
         } else {
-            "checked packed-skip scan requires bounded match appends, rewind and whole-entry work"
+            "checked packed-skip scan requires rewind checkpoint ordering, cache carry and whole-entry work"
         }
     }
 }
@@ -73,6 +77,22 @@ struct Allocation {
     initializer: Initializer,
 }
 
+#[derive(Serialize)]
+struct AppendBudget {
+    short: Site,
+    long: Site,
+    long_backedge: [Site; 2],
+    strict_length_test: Site,
+    search_guard: Site,
+    initial_best_length: u64,
+    maximum_length: u64,
+    maximum_match_records: u64,
+    maximum_header_records: u64,
+    maximum_fresh_advance: u64,
+    maximum_skipped_advance: u64,
+    fixed_fresh_reserved_endpoint: u64,
+}
+
 pub(super) fn derive(
     shape: &Shape<'_, '_>,
     id: u32,
@@ -108,10 +128,30 @@ pub(super) fn derive(
     let allocation = caller
         .as_ref()
         .and_then(|caller| allocation(shape, tail, caller, step));
+    let append_budget =
+        ordinary
+            .as_ref()
+            .zip(allocation.as_ref())
+            .and_then(|(ordinary, allocation)| {
+                append_budget(
+                    shape,
+                    &resolve,
+                    id,
+                    step,
+                    ordinary,
+                    allocation,
+                    transition.maximum_count,
+                )
+            });
+    let rewind_header_walk = append_budget
+        .as_ref()
+        .and_then(|append| rewind_header_walk(shape, id, tail, step, append));
     Some(Production {
         ordinary,
         caller,
         allocation,
+        append_budget,
+        rewind_header_walk,
     })
 }
 
@@ -411,6 +451,331 @@ fn allocation(
         maximum_product,
         initializer,
     })
+}
+
+fn append_budget(
+    shape: &Shape<'_, '_>,
+    resolve: &Resolver<'_, '_>,
+    id: u32,
+    step: &Step,
+    ordinary: &Ordinary,
+    allocation: &Allocation,
+    maximum_skip: u64,
+) -> Option<AppendBudget> {
+    let latest = step.latest_write.as_ref()?;
+    let packing = step.packing.as_ref()?;
+    let (search_id, search) = latest.child_tails.iter().copied().next().and_then(|id| {
+        let Loop::Tail(tail) = shape.plan().iterations().get(id as usize)? else {
+            return None;
+        };
+        Some((id, tail))
+    })?;
+    if latest.child_tails.len() != 1 || search.parent() != Some(id) || latest.writes.len() != 2 {
+        return None;
+    }
+    shape.tail_geometry(search_id, search)?;
+    let (&short, short_write) = latest
+        .writes
+        .iter()
+        .find(|(site, _)| shape.scope(**site) == Some(id))?;
+    let (&long, long_write) = latest
+        .writes
+        .iter()
+        .find(|(site, _)| shape.scope(**site) == Some(search_id))?;
+    let initial_best_length = shape.u64(short_write.length)?;
+    if initial_best_length != 3 {
+        return None;
+    }
+    let search_gate = |at| {
+        branches(shape, Some(id)).find_map(|(site, condition, _, _)| {
+            (condition == packing.searching
+                && shape
+                    .site(condition)
+                    .is_some_and(|at| shape.definition_precedes(at, site))
+                && shape.true_edge_precedes(site, at))
+            .then_some(site)
+        })
+    };
+    let search_guard = search_gate(search.initialize())?;
+    search_gate(short)?;
+
+    let extended = long_write.length;
+    let (record, strict_length_test, best_lane, best) =
+        branches(shape, Some(search_id)).find_map(|(site, test, _, _)| {
+            let &[_, improves] = operands(shape, test, Op::BoolAnd, site)? else {
+                return None;
+            };
+            let (at, &[length, best]) = shape.primitive(improves, Op::U64Gt)? else {
+                return None;
+            };
+            let lane = shape.lane(search.carrier(), best)?;
+            (length == extended
+                && shape.true_edge_precedes(site, long)
+                && shape.definition_precedes(at, shape.site(test)?))
+            .then_some((test, at, lane, best))
+        })?;
+    let seed = shape.pack(search.seed(), search.initialize())?;
+    if shape.u64(*seed.get(best_lane as usize)?) != Some(initial_best_length) {
+        return None;
+    }
+    let (active, _) = shape.rank_guard(search_id, search)?;
+    let active_test = branches(shape, Some(search_id)).find_map(|(site, test, _, _)| {
+        let &[rank, _] = operands(shape, test, Op::U64Lt, site)? else {
+            return None;
+        };
+        (rank == active && shape.true_edge_precedes(site, long)).then_some(test)
+    })?;
+
+    let next = shape.pack(search.next(), search.latch())?[best_lane as usize];
+    let mut pending = vec![Place::value(next, search.latch())];
+    let mut has_transition = false;
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(choice) = pending.pop() {
+        let use_at = choice.at;
+        let choice = resolve.resolve(choice);
+        if !seen.insert((choice.value.get(), choice.at, use_at, choice.fields.clone())) {
+            continue;
+        }
+        if choice.fields.is_empty() {
+            if let Some((_, [(updated, _), (unchanged, _)])) =
+                shape.values_selected_by(choice.value, record, choice.at)
+            {
+                if updated != extended || unchanged != best {
+                    return None;
+                }
+                has_transition = true;
+                continue;
+            }
+        }
+        if choice.value == search.carrier() && choice.fields == [best_lane as usize] {
+            let no_search_step = branches(shape, Some(search_id)).any(|(site, test, _, _)| {
+                test == active_test && shape.branch_edge_precedes(site, false, use_at)
+            });
+            if !no_search_step {
+                return None;
+            }
+        } else {
+            pending.extend(resolve.copies(&choice)?);
+        }
+    }
+    if !has_transition {
+        return None;
+    }
+    let maximum_length = step.limit_cap;
+    let maximum_match_records = maximum_length
+        .checked_sub(initial_best_length)?
+        .checked_add(1)?;
+    let maximum_fresh_advance = maximum_match_records.checked_add(1)?;
+    let fixed_fresh_reserved_endpoint = ordinary
+        .exclusive_pointer_bound
+        .checked_sub(1)?
+        .checked_add(maximum_fresh_advance)?
+        .checked_add(maximum_skip)?;
+    if maximum_fresh_advance != allocation.records_per_position
+        || fixed_fresh_reserved_endpoint != allocation.capacity_cap
+    {
+        return None;
+    }
+
+    // Latest-write analysis pairs each row replacement with the one-based
+    // pointer advance leading to the carried row. There is one short record
+    // and at most 255 longer records. Skipping can append only the header.
+    // The allocation covers 257*p' below the split. Above it, a fresh
+    // iteration reserves all of its writes and skipped headers at once.
+    Some(AppendBudget {
+        short,
+        long,
+        long_backedge: [search.latch(), search.header()],
+        strict_length_test,
+        search_guard,
+        initial_best_length,
+        maximum_length,
+        maximum_match_records,
+        maximum_header_records: 1,
+        maximum_fresh_advance,
+        maximum_skipped_advance: 1,
+        fixed_fresh_reserved_endpoint,
+    })
+}
+
+#[derive(Serialize)]
+struct RewindHeaderWalk {
+    header: Site,
+    backedge: [Site; 2],
+    entry_arguments: Site,
+    header_write: Site,
+    header_read: Site,
+    match_count_mask: u64,
+    maximum_match_count: u64,
+    terminal_preserves_pointer: bool,
+    requires_checkpoint_within_header_suffix: bool,
+}
+
+fn rewind_header_walk(
+    shape: &Shape<'_, '_>,
+    scan_id: u32,
+    scan: &Tail,
+    step: &Step,
+    append: &AppendBudget,
+) -> Option<RewindHeaderWalk> {
+    let read = step.cache_read.as_ref()?;
+    let header = step.header_write.as_ref()?;
+    let Action::LibraryCall { operands: args, .. } = shape.action(header.site) else {
+        return None;
+    };
+    let &[cache, word, _] = args.as_ref() else {
+        return None;
+    };
+    if cache != read.cache {
+        return None;
+    }
+    let &[counted] = operands(shape, word, Op::U64ToU32, header.site)? else {
+        return None;
+    };
+    let &[bits, mask] = operands(shape, counted, Op::U64BitAnd, header.site)? else {
+        return None;
+    };
+    let &[records, upper] = operands(shape, bits, Op::U64BitOr, header.site)? else {
+        return None;
+    };
+    let &[count, count_mask] = operands(shape, records, Op::U64BitAnd, header.site)? else {
+        return None;
+    };
+    let &[_, shift] = operands(shape, upper, Op::U64ShlWrap, header.site)? else {
+        return None;
+    };
+    let &[advanced, previous] = operands(shape, count, Op::U64WrappingSub, header.site)? else {
+        return None;
+    };
+    let count_mask = shape.u64(count_mask)?;
+    if shape.u64(mask) != Some(u64::from(u32::MAX))
+        || count_mask != u64::from(u16::MAX)
+        || shape.u64(shift) != Some(u64::from(u16::BITS))
+        || advanced != read.read_pointer
+        || shape.lane(scan.carrier(), previous) != Some(read.previous_pointer_lane)
+        || append.maximum_match_records > count_mask
+    {
+        return None;
+    }
+
+    shape
+        .plan()
+        .iterations()
+        .iter()
+        .enumerate()
+        .find_map(|(id, cycle)| {
+            let Loop::Tail(tail) = cycle else { return None };
+            if tail.parent() != Some(scan_id) {
+                return None;
+            }
+            let init = tail.initialize();
+            let &[seed_row, seed_end, count] = shape.pack(tail.seed(), init)? else {
+                return None;
+            };
+            let &[position, _] = operands(shape, count, Op::U64Sub, init)? else {
+                return None;
+            };
+            if shape.packed_source(position, init) != step.next_cursor
+                || shape.packed_source(seed_row, init) != header.row
+                || shape.packed_source(seed_end, init) != header.returned_pointer
+            {
+                return None;
+            }
+            let id = id as u32;
+            shape.tail_geometry(id, tail)?;
+            let &[row, chosen, next] = shape.pack(tail.next(), tail.latch())? else {
+                return None;
+            };
+            let (predicate_at, &[rank, delta]) = shape.primitive(next, Op::U64Sub)? else {
+                return None;
+            };
+            let (branch, checked_rank, zero, previous, unchanged) = branches(shape, Some(id))
+                .find_map(|(site, test, _, _)| {
+                    let &[checked_rank, zero] = operands(shape, test, Op::U64Ne, site)? else {
+                        return None;
+                    };
+                    let (branch, [(previous, _), (unchanged, _)]) =
+                        shape.values_selected_by(chosen, test, tail.latch())?;
+                    Some((branch, checked_rank, zero, previous, unchanged))
+                })?;
+            if shape.lane(tail.carrier(), row) != Some(0)
+                || shape.lane(tail.carrier(), unchanged) != Some(1)
+                || shape.lane(tail.carrier(), rank) != Some(2)
+                || checked_rank != rank
+                || shape.u64(delta) != Some(1)
+                || shape.u64(zero) != Some(0)
+                || shape.packed_source(tail.returned(), tail.finish()) != chosen
+                || !branches(shape, Some(id)).any(|(site, test, _, _)| {
+                    operands(shape, test, Op::U64Ne, site) == Some(&[rank, zero])
+                        && shape.true_edge_precedes(site, predicate_at)
+                        && shape.true_edge_precedes(site, tail.latch())
+                })
+                || !branches(shape, Some(id)).any(|(site, test, _, _)| {
+                    operands(shape, test, Op::U64Ne, site) == Some(&[rank, zero])
+                        && shape.branch_edge_precedes(site, false, tail.finish())
+                })
+            {
+                return None;
+            }
+            let (header_sub, &[header_index, amount]) = shape.primitive(previous, Op::U64Sub)?
+            else {
+                return None;
+            };
+            let &[wide, mask] = operands(shape, amount, Op::U64BitAnd, header_sub)? else {
+                return None;
+            };
+            let (widen, &[word]) = shape.primitive(wide, Op::U32ToU64)? else {
+                return None;
+            };
+            let (read_row, index, header_read) = shape.guarded_u32(word, widen)?;
+            let (_, test, [last, start]) = shape.boolean_selection(header_index, header_read)?;
+            let (last_at, &[pointer, one]) = shape.primitive(last, Op::U64Sub)? else {
+                return None;
+            };
+            let test_at = shape.site(test)?;
+            if shape.u64(mask) != Some(count_mask)
+                || read_row != row
+                || index != header_index
+                || pointer != unchanged
+                || start != unchanged
+                || shape.u64(one) != Some(1)
+                || operands(shape, test, Op::U64Ne, last_at) != Some(&[rank, zero])
+                || !shape.definition_precedes(test_at, header_read)
+                || !shape.true_edge_precedes(branch, header_read)
+            {
+                return None;
+            }
+            if shape
+                .plan()
+                .blocks()
+                .iter()
+                .enumerate()
+                .any(|(site, block)| {
+                    let Action::LibraryCall { template, .. } = block.action() else {
+                        return false;
+                    };
+                    block.iteration() == Some(id)
+                        && site as Site != header_read
+                        && matches!(
+                            template.primitive(),
+                            Primitive::MatrixScalarAccess | Primitive::MatrixIndexedReplace
+                        )
+                })
+            {
+                return None;
+            }
+            Some(RewindHeaderWalk {
+                header: tail.header(),
+                backedge: [tail.latch(), tail.header()],
+                entry_arguments: init,
+                header_write: header.site,
+                header_read,
+                match_count_mask: count_mask,
+                maximum_match_count: append.maximum_match_records,
+                terminal_preserves_pointer: true,
+                requires_checkpoint_within_header_suffix: true,
+            })
+        })
 }
 
 fn branches<'a>(

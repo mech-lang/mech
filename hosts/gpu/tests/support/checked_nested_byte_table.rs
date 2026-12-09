@@ -1093,6 +1093,15 @@ tree-frontier(input<[u8]>, output<[u8]>)
                 assert_eq!(proof["terminal_reads"], 0);
                 assert_eq!(proof["terminal_writes"], 0);
                 assert_eq!(proof["root"], "used - 2");
+                let [lengths] = tables["huffman_lengths"].as_array().unwrap().as_slice() else {
+                    panic!("{form}: {tables}");
+                };
+                assert_eq!(lengths["consumed"], true);
+                assert_eq!(lengths["clamp_consumed"], true);
+                assert_eq!(lengths["proof"]["depth_limits"], json!([14, 15, 7]));
+                assert_eq!(lengths["proof"]["visits"], json!([287, 31, 18]));
+                assert_eq!(lengths["proof"]["maximum_slots"], json!([288, 32, 19]));
+                assert_eq!(lengths["proof"]["clamp"]["maximum_visits"], 14);
             } else {
                 assert_eq!(tree["status"], "refused", "{form}/{case}: {tree}");
             }

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Serialize)]
 pub(super) struct Proof {
     pub(super) cache_lane: usize,
-    child_tails: BTreeSet<u32>,
+    pub(super) child_tails: BTreeSet<u32>,
     pub(super) writes: BTreeMap<Site, Write>,
 }
 

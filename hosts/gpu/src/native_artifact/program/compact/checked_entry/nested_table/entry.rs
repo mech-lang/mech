@@ -29,6 +29,7 @@ impl FixedEntry {
         phase_gathers: &BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
         phase_sorts: &BTreeMap<u32, phase_sort::Proof>,
         huffman_trees: &BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
+        huffman_lengths: &BTreeMap<u32, huffman_lengths::Proof>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -54,12 +55,17 @@ impl FixedEntry {
             .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
         let phase_rows: BTreeMap<_, _> = phases.values()
             .flat_map(|proof| &proof.rows).map(|row| (row.initializer.cursor, row)).collect();
+        let clamps: BTreeMap<_, _> = huffman_lengths.values()
+            .map(|proof| (proof.clamp.tail, proof.clamp.maximum_visits)).collect();
+        let count_builders: BTreeMap<_, _> = huffman_lengths.values()
+            .map(|proof| (proof.initializer.cursor, proof)).collect();
         let initializers: BTreeMap<_, _> = samplers
             .values()
             .map(|proof| (&proof.initializer, 1))
             .chain(repeat_scans.values().map(|proof| (&proof.initializer, 4)))
             .chain(tallies.values().map(|proof| (&proof.initializer, 4)))
             .chain(phase_rows.values().map(|row| (&row.initializer, 4)))
+            .chain(count_builders.values().map(|proof| (&proof.initializer, 8)))
             .map(|(initializer, width)| (initializer.cursor, (initializer, width)))
             .collect();
         let mut window_bounds = BTreeMap::new();
@@ -101,6 +107,10 @@ impl FixedEntry {
                 *tree.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(sort) = phase_sorts.get(&id) {
                 sort.visits
+            } else if let Some(lengths) = huffman_lengths.get(&id) {
+                *lengths.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(&visits) = clamps.get(&id) {
+                visits
             } else if let Some(proof) = phases.get(&id) {
                 proof.body_visits
             } else if let Some(&visits) = window_bounds.get(&id) {
@@ -118,6 +128,8 @@ impl FixedEntry {
                     phase_visits: phase_rows.get(&id).map(|row| row.visits.clone())
                         .or_else(|| phase_gathers.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| huffman_trees.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| huffman_lengths.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| count_builders.get(&id).map(|proof| proof.initializer_visits.clone()))
                         .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone())),
                 },
             );
@@ -197,6 +209,11 @@ impl FixedEntry {
         for tree in huffman_trees.values() {
             for &site in &tree.writes {
                 copies.insert(site, FixedCopy { bytes: tree.copy_bytes, width: 4 });
+            }
+        }
+        for proof in huffman_lengths.values() {
+            for &(site, bytes, width) in &proof.writes {
+                copies.insert(site, FixedCopy { bytes, width });
             }
         }
         let mut append = None;

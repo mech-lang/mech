@@ -23,7 +23,8 @@ pub(super) struct Proof {
     sort: u32,
     gather: u32,
     minimum_used: u64,
-    initialized_lengths: Vec<u64>,
+    pub(super) initialized_lengths: Vec<u64>,
+    pub(super) used: Value,
     ordinal_upper_bounds: Vec<u64>,
     pub(super) visits: Vec<u64>,
     maximum_active_merges: Vec<u64>,
@@ -422,6 +423,7 @@ fn prove(
         ordinal_upper_bounds: maximum_active_merges.clone(),
         visits: initialized_lengths.clone(),
         initialized_lengths,
+        used,
         maximum_active_merges,
         maximum_reads_per_merge: reads.len(),
         maximum_writes_per_merge: writes.len(),
@@ -436,26 +438,26 @@ fn prove(
     })
 }
 
-fn scalar<'p>(shape: &Shape<'_, 'p>, value: Value, op: Op, at: Site) -> Option<&'p [Value]> {
+pub(super) fn scalar<'p>(shape: &Shape<'_, 'p>, value: Value, op: Op, at: Site) -> Option<&'p [Value]> {
     let (site, args) = shape.primitive(value, op)?;
     shape.definition_precedes(site, at).then_some(args)
 }
 
-fn binary(shape: &Shape<'_, '_>, value: Value, op: Op, at: Site) -> Option<[Value; 2]> {
+pub(super) fn binary(shape: &Shape<'_, '_>, value: Value, op: Op, at: Site) -> Option<[Value; 2]> {
     scalar(shape, value, op, at)?.try_into().ok()
 }
 
-fn add_left(shape: &Shape<'_, '_>, value: Value, delta: u64, at: Site) -> Option<Value> {
+pub(super) fn add_left(shape: &Shape<'_, '_>, value: Value, delta: u64, at: Site) -> Option<Value> {
     let [input, amount] = binary(shape, value, Op::U64Add, at)
         .or_else(|| binary(shape, value, Op::U64WrappingAdd, at))?;
     (shape.u64(amount) == Some(delta)).then_some(input)
 }
 
-fn add_is(shape: &Shape<'_, '_>, value: Value, input: Value, delta: u64, at: Site) -> bool {
+pub(super) fn add_is(shape: &Shape<'_, '_>, value: Value, input: Value, delta: u64, at: Site) -> bool {
     add_left(shape, value, delta, at) == Some(input)
 }
 
-fn replacement(
+pub(super) fn replacement(
     shape: &Shape<'_, '_>,
     updated: Value,
     at: Site,
@@ -485,7 +487,7 @@ fn replacement(
     (shape.u64(mask) == Some(u64::from(u32::MAX))).then_some((site, row, combined, selector))
 }
 
-fn masked_read(
+pub(super) fn masked_read(
     shape: &Shape<'_, '_>,
     value: Value,
     mask: u64,
