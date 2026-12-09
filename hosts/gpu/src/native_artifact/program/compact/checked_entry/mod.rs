@@ -11,6 +11,9 @@ mod lineage;
 mod loop_regions;
 pub(in crate::native_artifact::program) mod nested_table;
 mod prefix;
+pub(super) mod production_entry;
+pub(super) mod production_marks;
+mod production_operands;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
 mod scans;
@@ -124,14 +127,16 @@ enum CheckedLoop {
     Collection(collection::CheckedCollection),
     Composition(collection_forest::CollectionForest),
     FixedByteTables(provenance::LoopSites),
+    Production(Box<production_entry::ProductionEntry>),
 }
 impl CheckedLoop {
-    fn sites(&self) -> &provenance::LoopSites {
+    fn sites(&self) -> Option<&provenance::LoopSites> {
         match self {
-            Self::Tail(bounded) => &bounded.sites,
-            Self::Collection(collection) => &collection.sites,
-            Self::Composition(forest) => &forest.sites,
-            Self::FixedByteTables(sites) => sites,
+            Self::Tail(bounded) => Some(&bounded.sites),
+            Self::Collection(collection) => Some(&collection.sites),
+            Self::Composition(forest) => Some(&forest.sites),
+            Self::FixedByteTables(sites) => Some(sites),
+            Self::Production(_) => None,
         }
     }
 }
@@ -215,14 +220,25 @@ impl CheckedDefinition {
                 Some(admission::SourceLoop::FixedByteTables(entry)) => {
                     Some(CheckedLoop::FixedByteTables(entry.sites.clone()))
                 }
+                Some(admission::SourceLoop::Production(entry)) => {
+                    Some(CheckedLoop::Production(entry.clone()))
+                }
                 None => None,
             };
         }
-        let sites = self.loop_plan.as_ref().map(CheckedLoop::sites);
+        let sites = self.loop_plan.as_ref().and_then(CheckedLoop::sites);
         if let Some(sites) = sites.filter(|sites| !sites.is_fixed()) {
             self.admission.append_sites = sites.mutations.clone();
         }
         Ok(sites.cloned())
+    }
+
+    pub(super) fn production_marks(&self) -> Option<production_marks::RowJoinMarks> {
+        let Some(CheckedLoop::Production(entry)) = &self.loop_plan else { return None };
+        Some(production_marks::RowJoinMarks::new(
+            entry.join.result.row.at,
+            entry.publication.returned.at,
+        ))
     }
     pub(super) fn emission(
         &mut self,
@@ -265,17 +281,27 @@ impl CheckedDefinition {
                 .checked_add(width)
                 .ok_or_else(|| invalid("compact packet overflow"))?;
         }
-        if next != root.input_words || root.heap_abi != !a.append_sites.is_empty() {
+        if next != root.input_words || root.heap_abi != a.owns_backing() {
             return Err(invalid("unsupported selected root ABI"));
         }
-        let entry = adapter::define(m, &root, &a.inputs, self.capacity_aware)?;
+        let production = matches!(&self.loop_plan, Some(CheckedLoop::Production(_)));
+        let entry = adapter::define(m, &root, &a.inputs, self.capacity_aware, production)?;
+        let n = a.inputs.len() as u64;
+        let (r, production_work) = if let Some(CheckedLoop::Production(source)) = &mut self.loop_plan {
+            let selected = m.production_totals(
+                entry, root.function, source, self.capacity_aware, observation.as_deref_mut(),
+            )?;
+            let work = source.dag.encode(selected.dynamic, selected.fixed, n, a.uses_heap())
+                .ok_or_else(|| invalid("selected production work exceeds contract limits"))?;
+            (resources::Totals { code: selected.code, stack: selected.stack, ..Default::default() }, Some(work))
+        } else {
+            let totals = m.resource_totals(
+                entry, &a.append_sites, self.loop_plan.as_ref().and_then(CheckedLoop::sites),
+                observation.as_deref_mut(),
+            )?;
+            (totals, None)
+        };
         let loop_plan = self.loop_plan.as_ref();
-        let r = m.resource_totals(
-            entry,
-            &a.append_sites,
-            loop_plan.map(CheckedLoop::sites),
-            observation.as_deref_mut(),
-        )?;
         let (magic, policy) = match loop_plan {
             Some(CheckedLoop::Tail(b)) if b.prefix_port.is_some() => (contract::MAGIC_V3, 3),
             Some(CheckedLoop::Tail(_)) => (contract::MAGIC_V2, 2),
@@ -290,6 +316,7 @@ impl CheckedDefinition {
                 (contract::MAGIC_V7, 7)
             }
             Some(CheckedLoop::Composition(_)) => (contract::MAGIC_V6, 6),
+            Some(CheckedLoop::Production(_)) => (contract::MAGIC_V9, 9),
             Some(CheckedLoop::FixedByteTables(_)) | None => (contract::MAGIC, contract::WORK_POLICY),
         };
         limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;
@@ -310,14 +337,17 @@ impl CheckedDefinition {
             invocation_abi::fingerprint(target, policy)
         };
         bytes.extend(fingerprint);
-        let n = a.inputs.len() as u64;
-        let overhead = contract::wrapper_work(n, a.uses_heap())
-            .ok_or_else(|| invalid("wrapper work overflow"))?;
-        let allowance = match loop_plan {
-            Some(CheckedLoop::Composition(forest)) => forest.allowance(),
-            _ => 0,
+        let fixed = if let Some((fixed, _)) = &production_work {
+            *fixed
+        } else {
+            let overhead = contract::wrapper_work(n, a.uses_heap())
+                .ok_or_else(|| invalid("wrapper work overflow"))?;
+            let allowance = match loop_plan {
+                Some(CheckedLoop::Composition(forest)) => forest.allowance(),
+                _ => 0,
+            };
+            resources::add(resources::add(overhead, allowance)?, r.work)?
         };
-        let fixed = resources::add(resources::add(overhead, allowance)?, r.work)?;
         for word in [
             contract::BASELINE,
             policy,
@@ -397,6 +427,9 @@ impl CheckedDefinition {
         }
         if let Some(CheckedLoop::Composition(forest)) = loop_plan {
             bytes.extend(forest.records(r.work, &r.builder_copies, observation));
+        }
+        if let Some((_, records)) = production_work {
+            bytes.extend(records);
         }
         for &CompactPort {
             kind,

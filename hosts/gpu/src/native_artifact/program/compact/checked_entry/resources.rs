@@ -1,6 +1,7 @@
 use super::super::inlining::module_callee;
 use super::{
     invalid,
+    production_operands::Operand,
     provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
 };
@@ -35,6 +36,7 @@ pub(in crate::native_artifact) struct FunctionFacts {
     blocks: Vec<BlockFacts>,
     unmodeled_effects: bool,
     memory: BTreeMap<usize, Vec<MemoryFact>>,
+    production: ProductionOperands,
 }
 #[derive(Clone)]
 struct BlockFacts {
@@ -43,7 +45,42 @@ struct BlockFacts {
     calls: Vec<Call>,
     successors: Vec<usize>,
 }
-const MEMORY_MARK: u32 = 0xc000_0000;
+const MEMORY_MARK: u32 = super::production_marks::MASK;
+
+#[derive(Clone, Default)]
+struct ProductionOperands {
+    calls: BTreeMap<u32, Vec<(FuncId, Vec<Option<Operand>>)>>,
+    stack_writes: Vec<(ir::StackSlot, i32, ir::Type, Option<Operand>)>,
+}
+
+impl ProductionOperands {
+    fn stack_access(&mut self, function: &ir::Function, inst: ir::Inst) -> Result<bool, Error> {
+        let args = function.dfg.inst_args(inst);
+        let (slot, offset, written) = match function.dfg.insts[inst] {
+            InstructionData::StackStore { stack_slot, offset, arg, .. } => {
+                (stack_slot, i32::from(offset), Some(arg))
+            }
+            InstructionData::Load { offset, .. } | InstructionData::Store { offset, .. } => {
+                let store = function.dfg.insts[inst].opcode().can_store();
+                let Some(Operand::LocalAddress(slot, base)) = Operand::selected(function, args[usize::from(store)]) else {
+                    return Ok(false);
+                };
+                let offset = base.checked_add(offset.into()).ok_or_else(|| invalid("selected stack offset overflow"))?;
+                (slot, offset, store.then(|| args[0]))
+            }
+            _ => return Ok(false),
+        };
+        let ty = function.dfg.ctrl_typevar(inst);
+        let end = u32::try_from(offset).ok().and_then(|offset| offset.checked_add(ty.bytes()));
+        if end.is_none_or(|end| end > function.sized_stack_slots[slot].size) {
+            return Err(invalid("selected production access exceeds the private stack slot"));
+        }
+        if let Some(value) = written {
+            self.stack_writes.push((slot, offset, ty, Operand::selected(function, value)));
+        }
+        Ok(true)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact::program::compact) struct MemoryShape {
@@ -54,10 +91,12 @@ pub(in crate::native_artifact::program::compact) struct MemoryShape {
     pub flags: ir::MemFlags,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct MemoryFact {
     marker: u32,
     shape: MemoryShape,
+    address: Option<Operand>,
+    stored: Option<Operand>,
 }
 
 impl MemoryFact {
@@ -79,9 +118,15 @@ impl MemoryFact {
         if !matches!(bytes, 1 | 2 | 4 | 8) {
             return None;
         }
+        let args = f.dfg.inst_args(inst);
+        let store = opcode.can_store();
+        let address = Operand::selected(f, args[usize::from(store)]);
+        let stored = store.then(|| Operand::selected(f, args[0])).flatten();
         Some(Self {
             marker,
             shape: MemoryShape { opcode, value_type, bytes: bytes as u8, offset: offset.into(), flags },
+            address,
+            stored,
         })
     }
 }
@@ -179,6 +224,12 @@ pub(in crate::native_artifact) fn summarize(
     let mut instructions = 0u64;
     let mut unmodeled_effects = false;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
+    let mut production = ProductionOperands::default();
+    let traced = order.iter().any(|&block| {
+        f.layout.block_insts(block).any(|inst| {
+            f.srcloc(inst).bits() & !super::provenance::SITE_MASK == MEMORY_MARK
+        })
+    });
     for block in order {
         let mut calls = Vec::new();
         let mut block_instructions = 0;
@@ -199,6 +250,11 @@ pub(in crate::native_artifact) fn summarize(
                     let args = f.dfg.inst_args(inst);
                     let constant = |i: usize| args.get(i).and_then(|v| literal(f, *v));
                     calls.push(Call::from_literals(callee, f.srcloc(inst).bits(), constant));
+                    let marker = f.srcloc(inst).bits();
+                    if marker & !super::provenance::SITE_MASK == MEMORY_MARK {
+                        let operands = args.iter().map(|&value| Operand::selected(f, value)).collect();
+                        production.calls.entry(marker).or_default().push((callee, operands));
+                    }
                     targets.insert(callee);
                 }
                 InstructionData::FuncAddr { .. } => {
@@ -208,6 +264,9 @@ pub(in crate::native_artifact) fn summarize(
                     return Err(invalid("indirect or exceptional generated call"));
                 }
                 _ => {
+                    if traced && production.stack_access(f, inst)? {
+                        continue;
+                    }
                     let opcode = data.opcode();
                     let memory_access = opcode.can_load() || opcode.can_store();
                     if data.stack_slot().is_none() && memory_access {
@@ -256,6 +315,7 @@ pub(in crate::native_artifact) fn summarize(
         blocks,
         unmodeled_effects,
         memory,
+        production,
     })
 }
 
@@ -667,7 +727,35 @@ mod tests;
 #[path = "selected_tests.rs"]
 mod bounded_tests;
 
-// The production path consumes these facts after the complete source proof.
-#[cfg_attr(not(test), expect(dead_code, reason = "requires a complete production source certificate"))]
 #[path = "production_resources.rs"]
 pub(in crate::native_artifact::program::compact) mod production;
+#[path = "production_join.rs"]
+mod production_join;
+
+pub(in crate::native_artifact::program::compact) fn compose_production(
+    adapter: FuncId,
+    root: FuncId,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    declarations: &ModuleDeclarations,
+    sizes: &BTreeMap<FuncId, u64>,
+    cc: CallConv,
+    source: &mut super::production_entry::ProductionEntry,
+    capacity_aware: bool,
+    observation: Option<&mut serde_json::Value>,
+) -> Result<production::SelectedWork, Error> {
+    let zero = source.dag.constant(0);
+    let ledger = production_join::bind(adapter, root, definitions, declarations, source, capacity_aware, zero)?;
+    let selected = production::compose(
+        adapter, definitions, declarations, &BTreeMap::new(), &ledger.effects,
+        &ledger.memory, &ledger.copies, sizes, cc, &mut source.dag,
+    )?;
+    if let Some(report) = observation {
+        report["production_selected"] = serde_json::json!({
+            "helpers": ledger.effects.len(), "memory": ledger.memory.len(),
+            "copies": ledger.copies.len(), "fixed": selected.fixed, "root": selected.dynamic,
+            "forwarded_owner_loads": ledger.forwarded_owner_loads,
+            "expressions": source.dag.records(), "stack": selected.stack, "code": selected.code,
+        });
+    }
+    Ok(selected)
+}

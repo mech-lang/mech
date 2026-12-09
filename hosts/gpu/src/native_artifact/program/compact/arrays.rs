@@ -19,6 +19,7 @@ use cranelift_codegen::ir::{
     Value, ValueDef, types,
 };
 use cranelift_frontend::FunctionBuilder;
+use super::checked_entry::production_marks::Role as ProductionRole;
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{NativeCollectionPrimitive as P, NativeMatchValue as V};
 
@@ -286,13 +287,22 @@ impl Arrays {
         Ok(())
     }
     pub fn retain(&self, b: &mut FunctionBuilder<'_>, owner: Value) {
+        self.retain_marked(b, owner, None);
+    }
+    pub(super) fn retain_marked(&self, b: &mut FunctionBuilder<'_>, owner: Value, role: Option<ProductionRole>) {
         let yes = b.create_block();
         let done = b.create_block();
         b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        if let Some(role) = role {
+            mark_definition(b, refs, role, 0);
+        }
         let refs = b.ins().iadd_imm(refs, 1);
-        b.ins().store(MemFlags::new(), refs, owner, 0);
+        let store = b.ins().store(MemFlags::new(), refs, owner, 0);
+        if let Some(role) = role {
+            b.func.set_srcloc(store, role.location(1));
+        }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
     }
@@ -310,17 +320,29 @@ impl Arrays {
         b.switch_to_block(done);
     }
     pub fn release(&self, b: &mut FunctionBuilder<'_>, owner: Value, error: Block) {
+        self.release_owner(b, owner, error, None);
+    }
+    fn release_owner(&self, b: &mut FunctionBuilder<'_>, owner: Value, error: Block, mark: Option<usize>) {
         let yes = b.create_block();
         let deallocate = b.create_block();
         let done = b.create_block();
         b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        if let Some(ordinal) = mark {
+            mark_definition(b, refs, ProductionRole::Release, ordinal * 3);
+        }
         let refs = b.ins().iadd_imm(refs, -1);
-        b.ins().store(MemFlags::new(), refs, owner, 0);
+        let store = b.ins().store(MemFlags::new(), refs, owner, 0);
+        if let Some(ordinal) = mark {
+            b.func.set_srcloc(store, ProductionRole::Release.location(ordinal * 3 + 1));
+        }
         b.ins().brif(refs, done, &[], deallocate, &[]);
         b.switch_to_block(deallocate);
         let call = b.ins().call(self.free, &[self.heap, owner]);
+        if let Some(ordinal) = mark {
+            b.func.set_srcloc(call, ProductionRole::Release.location(ordinal * 3 + 2));
+        }
         let status = b.inst_results(call)[0];
         success(b, status, error);
         b.ins().jump(done, &[]);
@@ -333,7 +355,17 @@ impl Arrays {
         slots: &[usize],
         error: Block,
     ) {
-        for group in slots.chunks(if self.release_groups.is_some() { 4 } else { 1 }) {
+        self.retire_at_publication(b, words, slots, error, false);
+    }
+    pub(super) fn retire_at_publication(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        slots: &[usize],
+        error: Block,
+        mark: bool,
+    ) {
+        for (ordinal, group) in slots.chunks(if self.release_groups.is_some() { 4 } else { 1 }).enumerate() {
             let zero = b.ins().iconst(types::I64, 0);
             let mut owners = [zero; 4];
             for (owner, &slot) in owners.iter_mut().zip(group) {
@@ -363,7 +395,7 @@ impl Arrays {
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
             } else {
-                self.release(b, owners[0], error);
+                self.release_owner(b, owners[0], error, mark.then_some(ordinal));
             }
         }
     }
@@ -803,6 +835,7 @@ impl Arrays {
         site: usize,
         private: Option<&super::private_chains::Admitted<'_>>,
         bounded: Option<&super::checked_entry::provenance::LoopSites>,
+        production: bool,
         operation: P,
         operands: &[V],
         output: V,
@@ -1056,9 +1089,16 @@ impl Arrays {
                 };
                 let length = checked_add(b, view[1], count, error);
                 let mut out = if operation == P::MatrixHorizontal(2) {
+                    if production {
+                        b.set_srcloc(ProductionRole::Acquire.location(0));
+                    }
                     let mut out = self.allocate(b, length, element, false, error)?;
                     let bytes = b.ins().imul_imm(view[1], width as i64);
-                    self.copy(b, out[0], view[0], bytes);
+                    let copy = self.copy(b, out[0], view[0], bytes);
+                    if production {
+                        b.func.set_srcloc(copy, ProductionRole::Copy.location(0));
+                        b.set_srcloc(Default::default());
+                    }
                     out[1] = view[1];
                     out
                 } else {
@@ -1071,7 +1111,9 @@ impl Arrays {
                 let source = b.ins().iadd(other[0], at);
                 let bytes = b.ins().imul_imm(count, width as i64);
                 let copy = self.copy(b, dest, source, bytes);
-                if let Some(location) = bounded.and_then(|proof| proof.span(site)) {
+                if production {
+                    b.func.set_srcloc(copy, ProductionRole::Copy.location(1));
+                } else if let Some(location) = bounded.and_then(|proof| proof.span(site)) {
                     b.func.set_srcloc(copy, location);
                 }
                 out[1] = length;
@@ -1089,4 +1131,11 @@ impl Arrays {
         let _ = offset(base)?;
         Ok(())
     }
+}
+
+fn mark_definition(b: &mut FunctionBuilder<'_>, value: Value, role: ProductionRole, ordinal: usize) {
+    let ValueDef::Result(inst, _) = b.func.dfg.value_def(value) else {
+        unreachable!("compact memory result definition")
+    };
+    b.func.set_srcloc(inst, role.location(ordinal));
 }

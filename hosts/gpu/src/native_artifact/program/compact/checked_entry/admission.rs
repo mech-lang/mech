@@ -29,10 +29,18 @@ pub(super) enum SourceLoop {
     Countdown(u32),
     Scans,
     FixedByteTables(super::nested_table::FixedEntry),
+    Production(Box<super::production_entry::ProductionEntry>),
 }
 impl Admission {
+    pub fn owns_backing(&self) -> bool {
+        match &self.cycle {
+            Some(SourceLoop::Production(entry)) => entry.owns_backing(),
+            _ => !self.append_sites.is_empty(),
+        }
+    }
+
     pub fn uses_heap(&self) -> bool {
-        self.output.kind.element_bytes().is_some() || !self.append_sites.is_empty()
+        self.output.kind.element_bytes().is_some() || self.owns_backing()
     }
 }
 
@@ -197,12 +205,21 @@ pub(super) fn derive_with_nested_tables(
     } else {
         LayoutDomain::Bytes
     };
+    let inputs = plan.inputs().iter()
+        .map(|p| port_in(p.ty().definition(), signature))
+        .collect::<Result<Vec<_>, _>>()?;
+    if let Some(entry) = super::production_entry::ProductionEntry::acyclic_join(facts, &inputs)? {
+        *report = Some(entry.report());
+        let admission = Admission {
+            inputs,
+            output: entry.output(),
+            cycle: Some(SourceLoop::Production(Box::new(entry))),
+            append_sites: BTreeSet::new(),
+        };
+        return Ok((admission, Flow::derive(plan)?));
+    }
     let mut result = Admission {
-        inputs: plan
-            .inputs()
-            .iter()
-            .map(|p| port_in(p.ty().definition(), signature))
-            .collect::<Result<_, _>>()?,
+        inputs,
         output: port_in(result.ty().definition(), signature)?,
         cycle: None,
         append_sites: BTreeSet::new(),

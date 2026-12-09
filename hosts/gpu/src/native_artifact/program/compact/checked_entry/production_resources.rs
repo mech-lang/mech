@@ -9,6 +9,7 @@ use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations}
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
+#[cfg_attr(not(test), expect(dead_code, reason = "production acyclic rows have no source loop budget"))]
 pub(in crate::native_artifact::program::compact) enum Visits {
     PerActivation(Expr),
     WholeCall(Expr),
@@ -71,6 +72,7 @@ pub(in crate::native_artifact::program::compact) struct Effect {
 }
 
 /// Only the lowering of the source event assigned this identity may use it.
+#[cfg(test)]
 pub(in crate::native_artifact::program::compact) fn memory_location(
     site: u32,
 ) -> Result<ir::SourceLoc, Error> {
@@ -223,6 +225,7 @@ struct Graph<'a> {
     loops: &'a BTreeMap<u32, Loop>,
     effects: &'a BTreeMap<Operation, Effect>,
     memory: &'a BTreeMap<MemorySite, MemoryEffect>,
+    verified_copies: &'a BTreeSet<Operation>,
     dag: &'a mut WorkDag,
     cc: CallConv,
     active: BTreeSet<FuncId>,
@@ -280,7 +283,7 @@ impl Graph<'_> {
         let effect = self
             .effects
             .get(&op)
-            .filter(|_| matches!(marker & !SITE_MASK, PREFIX | SEED | SPAN))
+            .filter(|_| matches!(marker & !SITE_MASK, PREFIX | SEED | SPAN | MEMORY_MARK))
             .ok_or_else(|| invalid("selected production helper lacks source effect"))?;
         let width = i64::from(effect.width);
         let consume = i64::from(effect.consume);
@@ -310,9 +313,9 @@ impl Graph<'_> {
                 let certified = self.dag.constant_value(effect.copied_bytes);
                 width == 1
                     && !effect.consume
-                    && selected
+                    && (self.verified_copies.contains(&op) || selected
                         .zip(certified)
-                        .is_some_and(|(actual, bound)| actual <= bound)
+                        .is_some_and(|(actual, bound)| actual <= bound))
             }
             Helper::Free | Helper::ReleaseTwo | Helper::ReleaseFour => {
                 width == 0
@@ -494,6 +497,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
     loops: &BTreeMap<u32, Loop>,
     effects: &BTreeMap<Operation, Effect>,
     memory: &BTreeMap<MemorySite, MemoryEffect>,
+    verified_copies: &BTreeSet<Operation>,
     sizes: &BTreeMap<FuncId, u64>,
     call_conv: CallConv,
     dag: &mut WorkDag,
@@ -504,6 +508,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
         loops,
         effects,
         memory,
+        verified_copies,
         dag,
         cc: call_conv,
         active: BTreeSet::new(),

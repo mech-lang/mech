@@ -1,5 +1,6 @@
 //! Native typed CFG using the shared scalar, aggregate and branch emitters.
 use super::checked_entry::{CheckedDefinition, Root, resources::ResourceModule};
+use super::checked_entry::production_marks::{Role as ProductionRole, RowJoinMarks};
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::{self, Arrays},
@@ -34,7 +35,7 @@ use crate::native_artifact::{
     compiler::{backend, compiled_stack_bytes, guard, offset, primitive},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, types};
+use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, ValueDef, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
@@ -71,6 +72,7 @@ pub(super) struct Shared<'a> {
     route_work: Option<&'a RouteWorkCollector>,
     checked: bool,
     bounded: Option<super::checked_entry::provenance::LoopSites>,
+    production: Option<RowJoinMarks>,
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
@@ -181,6 +183,7 @@ fn define_with_pool<M: ResourceModule>(
         .map(|c| c.prepare(prepared, &layout, &actions))
         .transpose()?
         .flatten();
+    let production = checked.as_deref().and_then(CheckedDefinition::production_marks);
     let literals = if compiler_inputs
         .var_os("MECH_COMPOSE_READONLY_LOOKUPS")
         .is_some()
@@ -244,6 +247,7 @@ fn define_with_pool<M: ResourceModule>(
     .transpose()?;
     let shared = Shared {
         bounded,
+        production,
         checked: checked.is_some(),
         compiler_inputs,
         selected_profiles,
@@ -1098,8 +1102,18 @@ fn define_entry<M: ResourceModule>(
                     return Ok(Some(zero));
                 }
                 let value = if let Some(&at) = inputs.get(&slot) {
-                    b.ins()
-                        .load(types::I64, MemFlags::new(), input, offset(at)?)
+                    if shared.production.is_some() && !is_helper && at % 6 == super::layout::ARRAY_OWNER {
+                        // The production adapter constructs two borrowed packet rows.
+                        return Ok(Some(zero));
+                    }
+                    let value = b.ins().load(types::I64, MemFlags::new(), input, offset(at)?);
+                    if shared.production.is_some() && !is_helper {
+                        let ValueDef::Result(inst, _) = b.func.dfg.value_def(value) else {
+                            unreachable!("compact packet load definition")
+                        };
+                        b.func.set_srcloc(inst, ProductionRole::LoanLoad.location(at));
+                    }
+                    value
                 } else if let Some(initial) = initial.get(&slot) {
                     match initial {
                         Initial::Bits(n) => b.ins().iconst(types::I64, *n as i64),
@@ -1481,6 +1495,7 @@ fn define_entry<M: ResourceModule>(
                             site,
                             private,
                             shared.bounded.as_ref(),
+                            shared.production.is_some_and(|proof| proof.joins_at(site)),
                             *operation,
                             operands,
                             *output,
@@ -1612,6 +1627,7 @@ fn define_entry<M: ResourceModule>(
                         .call(observer, &[arrays.as_ref().unwrap().heap, event, selected]);
                 }
                 if let Some(arrays) = &arrays {
+                    let fresh_join = shared.production.is_some_and(|proof| proof.joins_at(site));
                     // Shared aggregate emission has completed every guard and read
                     // before overwriting destinations. Transfer only now, so source
                     // failures preserve the original held references and outputs.
@@ -1659,7 +1675,7 @@ fn define_entry<M: ResourceModule>(
                                 }
                                 let owner = words.read(b, slot);
                                 if let Some((source_slot, destination, source_owner)) =
-                                    buffer_source.filter(|&(_, destination, _)| destination == slot)
+                                    buffer_source.filter(|&(_, destination, _)| !fresh_join && destination == slot)
                                 {
                                     debug_assert_eq!(destination, slot);
                                     // All original buffer checks and result writes
@@ -1682,7 +1698,7 @@ fn define_entry<M: ResourceModule>(
                                         b.ins().call(observer, &[arrays.heap, at, moved]);
                                     }
                                 } else {
-                                    arrays.retain(b, owner);
+                                    arrays.retain_marked(b, owner, fresh_join.then_some(ProductionRole::Adopt));
                                 }
                             }
                         }
@@ -1938,6 +1954,7 @@ fn define_entry<M: ResourceModule>(
                 }
                 emit_action(&mut b, site, error, None)?;
                 if flow.complete[site] {
+                    let production = shared.production.is_some_and(|proof| proof.publishes_at(site));
                     let mut results = vec![];
                     for &value in &flow.outputs {
                         let base = layout.slot(value);
@@ -1949,13 +1966,16 @@ fn define_entry<M: ResourceModule>(
                         for &value in &flow.outputs {
                             for &lane in &layout.ty(value).owners {
                                 let owner = words.read(&mut b, layout.slot(value) + lane);
-                                arrays.retain(&mut b, owner);
+                                arrays.retain_marked(&mut b, owner, production.then_some(ProductionRole::Retain));
                             }
                         }
-                        arrays.retire(&mut b, &words, &owner_flow.retire_after(site), error);
+                        arrays.retire_at_publication(&mut b, &words, &owner_flow.retire_after(site), error, production);
                     }
                     for (at, &value) in results.iter().enumerate() {
-                        b.ins().store(MemFlags::new(), value, output, offset(at)?);
+                        let store = b.ins().store(MemFlags::new(), value, output, offset(at)?);
+                        if production {
+                            b.func.set_srcloc(store, ProductionRole::Publish.location(at));
+                        }
                     }
                     output_words = results.len();
                     if let Some(arrays) = &arrays {

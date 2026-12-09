@@ -11,6 +11,7 @@ fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
     FunctionFacts {
         unmodeled_effects: false,
         memory: BTreeMap::new(),
+        production: Default::default(),
         cycles: Vec::new(),
         frame,
         instructions,
@@ -539,6 +540,7 @@ fn fixed_work_charges_each_phase_child_visit_per_parent_activation() {
     let f = FunctionFacts {
         unmodeled_effects: false,
         memory: BTreeMap::new(),
+        production: Default::default(),
         cycles: cycles.to_vec(),
         frame: 0,
         instructions: 26,

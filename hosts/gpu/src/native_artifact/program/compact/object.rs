@@ -152,6 +152,35 @@ impl PreparedObject {
         observation: Option<&mut serde_json::Value>,
     ) -> Result<super::checked_entry::resources::Totals, crate::native_artifact::NativeCompileError>
     {
+        let sizes = self.resource_sizes(entry)?;
+        super::checked_entry::resources::compose(
+            entry,
+            self.summaries.as_ref().expect("checked emission"),
+            &self.declarations,
+            sites,
+            bounded,
+            &sizes,
+            self.isa().default_call_conv(),
+            observation,
+        )
+    }
+
+    pub(super) fn production_totals(
+        &mut self,
+        adapter: FuncId,
+        root: FuncId,
+        source: &mut super::checked_entry::production_entry::ProductionEntry,
+        capacity_aware: bool,
+        observation: Option<&mut serde_json::Value>,
+    ) -> Result<super::checked_entry::resources::production::SelectedWork, crate::native_artifact::NativeCompileError> {
+        let sizes = self.resource_sizes(adapter)?;
+        super::checked_entry::resources::compose_production(
+            adapter, root, self.summaries.as_ref().expect("checked emission"),
+            &self.declarations, &sizes, self.isa().default_call_conv(), source, capacity_aware, observation,
+        )
+    }
+
+    fn resource_sizes(&mut self, entry: FuncId) -> Result<BTreeMap<FuncId, u64>, crate::native_artifact::NativeCompileError> {
         let mut sizes = BTreeMap::new();
         let profiles = (self.isa().name() == "aarch64"
             && self.isa().flags().enable_regalloc_spill_pairs())
@@ -193,16 +222,7 @@ impl PreparedObject {
                 sizes.insert(id, text.bytes.len() as u64);
             }
         }
-        super::checked_entry::resources::compose(
-            entry,
-            self.summaries.as_ref().expect("checked emission"),
-            &self.declarations,
-            sites,
-            bounded,
-            &sizes,
-            self.isa().default_call_conv(),
-            observation,
-        )
+        Ok(sizes)
     }
     fn inline_private_helpers(
         &self,

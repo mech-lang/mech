@@ -1,0 +1,435 @@
+//! Bind a complete row concatenation to the selected ABI, backing and copies.
+
+use super::super::{
+    production_entry::ProductionEntry, production_marks::Role, production_operands::Operand,
+};
+use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
+use super::{Error, FunctionFacts, MemoryFact, invalid};
+use crate::native_artifact::compact_runtime::invocation_abi::BYTE_PAIR_CAPACITY_OFFSET;
+use crate::native_artifact::program::compact_invocation::production_work::Expr;
+use cranelift_codegen::ir::{MemFlags, Opcode, types};
+use cranelift_module::{FuncId, ModuleDeclarations};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default)]
+pub(super) struct Ledger {
+    pub effects: BTreeMap<Operation, Effect>,
+    pub memory: BTreeMap<MemorySite, MemoryEffect>,
+    pub copies: BTreeSet<Operation>,
+    pub forwarded_owner_loads: Vec<u32>,
+}
+
+fn call(
+    f: &FunctionFacts,
+    role: Role,
+    ordinal: usize,
+) -> Result<(FuncId, &[Option<Operand>]), Error> {
+    let Some([(callee, args)]) = f
+        .production
+        .calls
+        .get(&role.marker(ordinal))
+        .map(Vec::as_slice)
+    else {
+        return Err(invalid("production effect lacks a unique selected call"));
+    };
+    Ok((*callee, args))
+}
+
+fn equal_arguments(actual: &[Option<Operand>], expected: &[Operand]) -> bool {
+    actual.len() == expected.len()
+        && actual
+            .iter()
+            .zip(expected)
+            .all(|(actual, expected)| actual.as_ref() == Some(expected))
+}
+
+fn read(role: Role, ordinal: usize) -> Operand {
+    Operand::Read(role.marker(ordinal))
+}
+
+fn memory_site(role: Role, ordinal: usize) -> MemorySite {
+    MemorySite {
+        scope: None,
+        marker: role.marker(ordinal),
+    }
+}
+
+impl Ledger {
+    fn memory(
+        &mut self,
+        access: &MemoryFact,
+        address: Operand,
+        offset: i32,
+        flags: MemFlags,
+        value: Option<Operand>,
+    ) -> Result<(), Error> {
+        let opcode = if value.is_some() {
+            Opcode::Store
+        } else {
+            Opcode::Load
+        };
+        if access.address.as_ref() != Some(&address)
+            || access.stored != value
+            || access.shape.opcode != opcode
+            || access.shape.offset != offset
+            || access.shape.value_type != types::I64
+            || access.shape.bytes != 8
+            || access.shape.flags != flags
+        {
+            eprintln!(
+                "checked production memory marker {:08x}: selected {:?} {:?} {:?}; expected {:?} {:?} {:?} {offset} {flags:?}",
+                access.marker, access.shape, access.address, access.stored, opcode, address, value,
+            );
+            return Err(invalid(
+                "selected packet or owner access differs from the production row binding",
+            ));
+        }
+        let site = MemorySite {
+            scope: None,
+            marker: access.marker,
+        };
+        let effect = MemoryEffect {
+            shape: access.shape,
+            max_per_visit: 1,
+        };
+        if self.memory.insert(site, effect).is_some() {
+            return Err(invalid("duplicate selected production memory effect"));
+        }
+        Ok(())
+    }
+
+    fn require_memory(&self, role: Role, ordinals: std::ops::Range<usize>) -> Result<(), Error> {
+        if !ordinals
+            .into_iter()
+            .all(|ordinal| self.memory.contains_key(&memory_site(role, ordinal)))
+        {
+            return Err(invalid(
+                "selected production publication or packet is incomplete",
+            ));
+        }
+        Ok(())
+    }
+
+    fn helper(
+        &mut self,
+        role: Role,
+        ordinal: usize,
+        helper: Helper,
+        width: u8,
+        bytes: Expr,
+    ) -> Operation {
+        let op = Operation {
+            scope: None,
+            marker: role.marker(ordinal),
+            helper,
+        };
+        self.effects.insert(
+            op,
+            Effect {
+                width,
+                consume: false,
+                max_per_visit: 1,
+                copied_bytes: bytes,
+                initialized_bytes: None,
+            },
+        );
+        op
+    }
+
+    fn adapter(
+        &mut self,
+        adapter: &FunctionFacts,
+        root: FuncId,
+        capacity_aware: bool,
+    ) -> Result<(), Error> {
+        use Operand::{Constant, LocalAddress, Parameter};
+        let (callee, args) = call(adapter, Role::AdapterCall, 0)?;
+        let [
+            Some(Parameter(0)),
+            Some(LocalAddress(packet, 0)),
+            Some(Parameter(2)),
+        ] = args
+        else {
+            return Err(invalid(
+                "selected production adapter does not pass the checked packet",
+            ));
+        };
+        if callee != root {
+            return Err(invalid(
+                "selected production adapter calls a different root",
+            ));
+        }
+        for access in adapter.memory.values().flatten() {
+            let offset = (0..2)
+                .find_map(|port| {
+                    let base = port as i32 * 24;
+                    let capacity = BYTE_PAIR_CAPACITY_OFFSET as i32 + port as i32 * 8;
+                    [base + 8, base + 16, capacity]
+                        .into_iter()
+                        .enumerate()
+                        .find_map(|(field, offset)| {
+                            (access.marker == Role::AdapterLoad.marker(port * 3 + field)
+                                && (field < 2 || capacity_aware))
+                                .then_some(offset)
+                        })
+                })
+                .ok_or_else(|| invalid("unrecognized production adapter access"))?;
+            self.memory(access, Parameter(1), offset, MemFlags::trusted(), None)?;
+        }
+        for port in 0..2 {
+            let data = read(Role::AdapterLoad, port * 3);
+            let length = read(Role::AdapterLoad, port * 3 + 1);
+            let cap = if capacity_aware {
+                read(Role::AdapterLoad, port * 3 + 2)
+            } else {
+                length.clone()
+            };
+            let lanes = [data, length.clone(), cap, Constant(1), length, Constant(0)];
+            for (lane, value) in lanes.into_iter().enumerate() {
+                let offset = ((port * 6 + lane) * 8) as i32;
+                let mut writes = adapter
+                    .production
+                    .stack_writes
+                    .iter()
+                    .filter(|(slot, at, _, _)| slot == packet && *at == offset);
+                if !matches!(writes.next(), Some((_, _, ty, Some(actual))) if *ty == types::I64 && *actual == value)
+                    || writes.next().is_some()
+                {
+                    return Err(invalid("selected production adapter changed a loan lane"));
+                }
+            }
+        }
+        if adapter.production.stack_writes.len() != 12 {
+            return Err(invalid(
+                "selected production adapter has extra packet writes",
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn bind(
+    adapter: FuncId,
+    root: FuncId,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    declarations: &ModuleDeclarations,
+    source: &ProductionEntry,
+    capacity_aware: bool,
+    zero: Expr,
+) -> Result<Ledger, Error> {
+    use Operand::{Constant, LocalAddress, LocalWord, Parameter, Result as SelectedResult};
+    let get = |id| {
+        definitions
+            .get(&id)
+            .ok_or_else(|| invalid("selected production function lacks facts"))?
+            .as_ref()
+            .map_err(Clone::clone)
+    };
+    let mut ledger = Ledger::default();
+    ledger.adapter(get(adapter)?, root, capacity_aware)?;
+    let f = get(root)?;
+    let left = source.join.left;
+    let right = source.join.right;
+    let left_length = read(Role::LoanLoad, left.port * 6 + 1);
+    let right_length = read(Role::LoanLoad, right.port * 6 + 1);
+    let length = Operand::add(left_length.clone(), right_length.clone());
+    let (allocate, acquire) = call(f, Role::Acquire, 0)?;
+    let mut expected = vec![
+        Parameter(0),
+        length.clone(),
+        Constant(1),
+        Constant(1),
+        Constant(0),
+    ];
+    let (helper, data, owner, capacity) =
+        match declarations.get_function_decl(allocate).name.as_deref() {
+            Some("mech_compact_allocate_backing") => (
+                Helper::AllocateBacking,
+                SelectedResult(Role::Acquire.marker(0), 0),
+                SelectedResult(Role::Acquire.marker(0), 1),
+                length.clone(),
+            ),
+            Some("mech_compact_allocate") => {
+                let Some(Some(LocalAddress(slot, 0))) = acquire.get(5) else {
+                    return Err(invalid(
+                        "selected allocation result is not a private packet",
+                    ));
+                };
+                if f.production
+                    .stack_writes
+                    .iter()
+                    .any(|(written, _, _, _)| written == slot)
+                {
+                    return Err(invalid("selected allocation result packet is overwritten"));
+                }
+                expected.push(LocalAddress(*slot, 0));
+                (
+                    Helper::Allocate,
+                    LocalWord(*slot, 0),
+                    LocalWord(*slot, 40),
+                    LocalWord(*slot, 16),
+                )
+            }
+            _ => {
+                return Err(invalid(
+                    "selected production acquisition uses another helper",
+                ));
+            }
+        };
+    if !equal_arguments(acquire, &expected) {
+        return Err(invalid(
+            "selected acquisition differs from the certified row capacity",
+        ));
+    }
+    ledger.helper(Role::Acquire, 0, helper, 1, zero);
+
+    for (ordinal, (loan, destination, bytes)) in [
+        (left, data.clone(), left_length.clone()),
+        (right, Operand::add(data.clone(), left_length), right_length),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (callee, args) = call(f, Role::Copy, ordinal)?;
+        let helper = match declarations.get_function_decl(callee).name.as_deref() {
+            Some("memmove") => Helper::Memmove,
+            Some("memcpy") => Helper::Memcpy,
+            _ => return Err(invalid("selected production copy uses another helper")),
+        };
+        if !equal_arguments(
+            args,
+            &[destination, read(Role::LoanLoad, loan.port * 6), bytes],
+        ) {
+            return Err(invalid(
+                "selected copy differs from certified source row, span or destination",
+            ));
+        }
+        let op = ledger.helper(Role::Copy, ordinal, helper, 1, loan.fact.extent.upper);
+        ledger.copies.insert(op);
+    }
+
+    let lanes = [
+        data,
+        length.clone(),
+        capacity,
+        Constant(1),
+        length,
+        owner.clone(),
+    ];
+    let owner_load = |role| {
+        f.memory
+            .values()
+            .flatten()
+            .any(|access| access.marker == Role::marker(role, 0))
+    };
+    let retained = if owner_load(Role::Retain) {
+        read(Role::Retain, 0)
+    } else {
+        ledger.forwarded_owner_loads.push(Role::Retain.marker(0));
+        Operand::add(read(Role::Adopt, 0), Constant(1))
+    };
+    let retained_plus_one = if owner_load(Role::Retain) {
+        Operand::add(retained.clone(), Constant(1))
+    } else {
+        Operand::add(read(Role::Adopt, 0), Constant(2))
+    };
+    let released = if owner_load(Role::Release) {
+        Operand::add(read(Role::Release, 0), Constant(-1))
+    } else {
+        ledger.forwarded_owner_loads.push(Role::Release.marker(0));
+        retained
+    };
+    for access in f.memory.values().flatten() {
+        let matches =
+            |role: Role, cap| (0..cap).find(|&ordinal| access.marker == role.marker(ordinal));
+        let (address, offset, value) = if let Some(lane) = matches(Role::LoanLoad, 12) {
+            (Parameter(1), (lane * 8) as i32, None)
+        } else if let Some(lane) = matches(Role::Publish, lanes.len()) {
+            (Parameter(2), (lane * 8) as i32, Some(lanes[lane].clone()))
+        } else if let Some(member) = matches(Role::Retain, 2) {
+            let refs = (member == 1).then(|| retained_plus_one.clone());
+            (owner.clone(), 0, refs)
+        } else if let Some(member) = matches(Role::Adopt, 2) {
+            let refs = (member == 1).then(|| Operand::add(read(Role::Adopt, 0), Constant(1)));
+            (owner.clone(), 0, refs)
+        } else if let Some(member) = matches(Role::Release, 2) {
+            let refs = (member == 1).then(|| released.clone());
+            (owner.clone(), 0, refs)
+        } else {
+            return Err(invalid("unrecognized selected production row effect"));
+        };
+        ledger.memory(access, address, offset, MemFlags::new(), value)?;
+    }
+    ledger.require_memory(Role::Publish, 0..lanes.len())?;
+    ledger.require_memory(Role::Retain, 1..2)?;
+    ledger.require_memory(Role::Adopt, 0..2)?;
+    if f.production.calls.contains_key(&Role::Release.marker(2)) {
+        ledger.require_memory(Role::Release, 1..2)?;
+        let (callee, args) = call(f, Role::Release, 2)?;
+        if declarations.get_function_decl(callee).name.as_deref() != Some("mech_compact_free")
+            || !equal_arguments(args, &[Parameter(0), owner])
+        {
+            return Err(invalid(
+                "selected release differs from the transferred owner",
+            ));
+        }
+        ledger.helper(Role::Release, 2, Helper::Free, 0, zero);
+    } else if ledger.memory.contains_key(&memory_site(Role::Release, 0))
+        || ledger.memory.contains_key(&memory_site(Role::Release, 1))
+    {
+        return Err(invalid("selected production release has no cleanup edge"));
+    }
+    Ok(ledger)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::native_artifact::program::compact::checked_entry::resources::MemoryShape;
+
+    #[test]
+    fn marked_word_access_cannot_substitute_its_owner_or_offset() {
+        let mut effect = MemoryFact {
+            marker: Role::Retain.marker(0),
+            shape: MemoryShape {
+                opcode: Opcode::Load,
+                value_type: types::I64,
+                bytes: 8,
+                offset: 0,
+                flags: MemFlags::new(),
+            },
+            address: Some(read(Role::LoanLoad, 5)),
+            stored: None,
+        };
+        let check = |fact: &MemoryFact, address| {
+            Ledger::default().memory(fact, address, 0, MemFlags::new(), None)
+        };
+        assert!(check(&effect, read(Role::LoanLoad, 5)).is_ok());
+        assert!(check(&effect, read(Role::LoanLoad, 11)).is_err());
+        effect.shape.offset = 8;
+        assert!(check(&effect, read(Role::LoanLoad, 5)).is_err());
+    }
+
+    #[test]
+    fn dynamic_copy_requires_both_data_rows_and_the_current_length() {
+        let expected = [
+            read(Role::Acquire, 0),
+            read(Role::LoanLoad, 6),
+            read(Role::LoanLoad, 7),
+        ];
+        let actual = expected.clone().map(Some);
+        assert!(equal_arguments(&actual, &expected));
+        for (ordinal, wrong) in [
+            read(Role::LoanLoad, 0),
+            read(Role::LoanLoad, 0),
+            Operand::add(read(Role::LoanLoad, 7), Operand::Constant(1)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut modified = actual.clone();
+            modified[ordinal] = Some(wrong);
+            assert!(!equal_arguments(&modified, &expected));
+        }
+    }
+}

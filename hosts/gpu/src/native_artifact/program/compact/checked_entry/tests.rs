@@ -312,3 +312,27 @@ fn valid_symbols_and_compile_limits_are_checked() {
         );
     }
 }
+
+#[test]
+fn normal_byte_row_concatenation_emits_a_checked_production_contract() {
+    let source = artifact(include_str!("../../../../../tests/fixtures/native/production_row_join.mec"));
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&source).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    let config = NativeCompilerConfiguration::capture([]);
+    let mut results = Vec::new();
+    for artifact in [source, decoded] {
+        let compiled = crate::native_artifact::emit_checked_compact_library_object(
+            &artifact, &mech_stdlib::source_catalog(), &config, NativeCompileLimits::default(),
+            "production_row_join", None,
+        ).unwrap();
+        let contract = compiled.contract();
+        assert_eq!(contract.format_version(), 9);
+        assert_eq!(contract.work_policy_version(), 9);
+        assert_eq!(contract.append_site_count(), 0);
+        assert!(contract.uses_heap());
+        assert!(contract.fixed_work() > 0 && contract.generated_code_bytes() > 0);
+        assert!(contract.native_stack_bytes() > 0);
+        results.push((contract.fixed_work(), contract.generated_code_bytes(), contract.native_stack_bytes()));
+    }
+    assert_eq!(results[0], results[1]);
+}

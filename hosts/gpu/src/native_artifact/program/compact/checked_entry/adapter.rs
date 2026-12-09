@@ -12,6 +12,7 @@ pub(super) fn define<M: Module>(
     root: &Root,
     ports: &[CompactPort],
     capacity_aware: bool,
+    production: bool,
 ) -> Result<FuncId, NativeCompileError> {
     let mut ctx = m.make_context();
     let sig = &mut ctx.func.signature;
@@ -46,17 +47,18 @@ pub(super) fn define<M: Module>(
             .and_then(|n| i32::try_from(n).ok())
             .ok_or_else(|| invalid("native argument offset overflow"))?;
         let dst = i32::try_from(port.word_offset * 8).map_err(backend)?;
-        let payload = b.ins().load(types::I64, MemFlags::trusted(), args, src - 8);
+        let load = |b: &mut FunctionBuilder<'_>, field, offset| {
+            if production {
+                b.set_srcloc(super::production_marks::Role::AdapterLoad.location(i * 3 + field));
+            }
+            b.ins().load(types::I64, MemFlags::trusted(), args, offset)
+        };
+        let payload = load(&mut b, 0, src - 8);
         b.ins().stack_store(payload, slot, dst);
         if port.kind.element_bytes().is_some() {
-            let len = b.ins().load(types::I64, MemFlags::trusted(), args, src);
+            let len = load(&mut b, 1, src);
             let capacity = if capacity_aware {
-                b.ins().load(
-                    types::I64,
-                    MemFlags::trusted(),
-                    args,
-                    BYTE_PAIR_CAPACITY_OFFSET as i32 + i as i32 * 8,
-                )
+                load(&mut b, 2, BYTE_PAIR_CAPACITY_OFFSET as i32 + i as i32 * 8)
             } else {
                 len
             };
@@ -65,6 +67,7 @@ pub(super) fn define<M: Module>(
             }
         }
     }
+    b.set_srcloc(Default::default());
     let packet = b.ins().stack_addr(types::I64, slot, 0);
     let target = m.declare_func_in_func(root.function, b.func);
     let call = if root.heap_abi {
@@ -72,6 +75,9 @@ pub(super) fn define<M: Module>(
     } else {
         b.ins().call(target, &[packet, out])
     };
+    if production {
+        b.func.set_srcloc(call, super::production_marks::Role::AdapterCall.location(0));
+    }
     let [status, origin] = b.inst_results(call) else {
         unreachable!()
     };

@@ -37,6 +37,7 @@ fn function(frame: u64, blocks: Vec<BlockFacts>, cycles: Vec<Cycle>) -> Function
         cycles,
         unmodeled_effects: false,
         memory: BTreeMap::new(),
+        production: Default::default(),
     }
 }
 
@@ -168,6 +169,7 @@ impl Workload {
             &self.loops,
             &self.effects,
             &BTreeMap::new(),
+            &BTreeSet::new(),
             &self.sizes,
             CallConv::SystemV,
             &mut self.dag,
@@ -397,6 +399,7 @@ fn retained_inline_reads_and_writes_require_proofs() {
             &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            &BTreeSet::new(),
             &sizes,
             cc,
             &mut dag,
@@ -530,6 +533,7 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 memory,
+                &BTreeSet::new(),
                 &sizes,
                 cc,
                 dag,

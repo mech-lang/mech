@@ -1,5 +1,4 @@
 use super::Op;
-#[cfg(test)]
 use super::{MAX_NODES, NODE_BYTES, fixed_work};
 use crate::native_artifact::CompactPortKind;
 use std::collections::BTreeMap;
@@ -7,7 +6,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize)]
 pub(in crate::native_artifact::program) struct Expr(usize);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(in crate::native_artifact::program) struct WorkDag {
     nodes: Vec<[u64; 3]>,
     interned: BTreeMap<[u64; 3], Expr>,
@@ -74,7 +73,6 @@ impl WorkDag {
         &self.nodes
     }
 
-    #[cfg(test)]
     pub fn encode(
         &self,
         root: Expr,
