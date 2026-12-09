@@ -3,7 +3,7 @@ use super::{
     provenance::{HEADER, LATCH, SITE_MASK},
 };
 use crate::native_artifact::NativeCompileError;
-use cranelift_codegen::ir::{Block, Function, Opcode};
+use cranelift_codegen::ir::{Block, BlockArg, Function, InstructionData, Opcode};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +50,51 @@ fn order(f: &Function, entry: Block, cut: &BTreeSet<(Block, Block)>) -> Option<V
     }
     Some(result)
 }
+
+fn identity_jump(f: &Function, block: Block) -> Option<Block> {
+    let mut instructions = f.layout.block_insts(block);
+    let jump = instructions.next()?;
+    if instructions.next().is_some() {
+        return None;
+    }
+    let InstructionData::Jump { destination, .. } = &f.dfg.insts[jump] else {
+        return None;
+    };
+    destination.args(&f.dfg.value_lists).eq(
+        f.dfg.block_params(block).iter().copied().map(BlockArg::Value),
+    ).then(|| destination.block(&f.dfg.value_lists))
+}
+
+fn follows_identity_jumps(f: &Function, mut from: Block, to: Block, mark: Block) -> bool {
+    let mut visited = BTreeSet::new();
+    while from != to && visited.insert(from) {
+        if from != mark && f.layout.block_insts(from).any(|inst| {
+            matches!(f.srcloc(inst).bits() & !SITE_MASK, HEADER | LATCH)
+        }) {
+            return false;
+        }
+        let Some(next) = identity_jump(f, from) else {
+            return false;
+        };
+        from = next;
+    }
+    from == to
+}
+
+fn retained_header(f: &Function, anchor: Block, latch: Block) -> Option<Block> {
+    let mut targets = f.block_successors(latch);
+    let target = targets.next()?;
+    if targets.next().is_some() {
+        return None;
+    }
+    // Jump threading can leave the marker on an old forwarding block or
+    // add a forwarding block on the retained backedge. Only identity
+    // transport can relate either block to the actual natural-loop header.
+    (follows_identity_jumps(f, anchor, target, anchor)
+        || follows_identity_jumps(f, target, anchor, anchor))
+        .then_some(target)
+}
+
 pub(super) fn selected(
     f: &Function,
     entry: Block,
@@ -108,12 +153,22 @@ pub(super) fn selected(
     }
     let mut pairs = BTreeMap::new();
     let mut cuts = BTreeSet::new();
-    for (&id, &header) in &headers {
+    for (&id, &anchor) in &headers {
         let latch = latches[&id];
-        if !f.block_successors(latch).eq([header]) {
+        let Some(header) = retained_header(f, anchor, latch) else {
+            eprintln!("compact-stage: selected loop {id} header {anchor} latch {latch} targets {:?}", graph[&latch]);
+            for block in std::iter::once(anchor).chain(graph[&latch].iter().copied()) {
+                let operations: Vec<_> = f.layout.block_insts(block)
+                    .map(|inst| f.dfg.insts[inst].opcode())
+                    .collect();
+                eprintln!("compact-stage: selected {block} operations {operations:?} targets {:?}", graph[&block]);
+            }
             return Err(invalid(
                 "generated backedge does not target its certified header",
             ));
+        };
+        if headers.iter().any(|(&other, &marked)| other != id && marked == header) {
+            return Err(invalid("generated loops share the selected header"));
         }
         pairs.insert(id, (header, latch));
         cuts.insert((latch, header));
@@ -139,4 +194,54 @@ pub(super) fn selected(
         scopes.extend(region.iter().map(|&block| (block, id)));
     }
     Ok(Selected { order: blocks, cycles, scopes })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cranelift_codegen::ir::{InstBuilder, SourceLoc, types};
+    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn only_identity_forwarding_can_move_a_selected_loop_header() {
+        for replace_argument in [false, true] {
+            let mut function = Function::new();
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut function, &mut frontend);
+            let entry = b.create_block();
+            let anchor = b.create_block();
+            let header = b.create_block();
+            let latch = b.create_block();
+            let exit = b.create_block();
+            let forwarded = b.append_block_param(anchor, types::I64);
+            let remaining = b.append_block_param(header, types::I64);
+            b.switch_to_block(entry);
+            let count = b.ins().iconst(types::I64, 2);
+            b.ins().jump(anchor, &[count.into()]);
+            b.switch_to_block(anchor);
+            let argument = if replace_argument { count } else { forwarded };
+            let jump = b.ins().jump(header, &[argument.into()]);
+            b.func.set_srcloc(jump, SourceLoc::new(HEADER | 7));
+            b.switch_to_block(header);
+            b.ins().brif(remaining, latch, &[], exit, &[]);
+            b.switch_to_block(latch);
+            let next = b.ins().iadd_imm(remaining, -1);
+            let jump = b.ins().jump(header, &[next.into()]);
+            b.func.set_srcloc(jump, SourceLoc::new(LATCH | 7));
+            b.switch_to_block(exit);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            let result = selected(&function, entry);
+            if replace_argument {
+                assert!(result.is_err());
+            } else {
+                let proved = result.unwrap();
+                assert_eq!(proved.cycles.len(), 1);
+                assert_eq!(proved.cycles[0].header, header);
+                assert_eq!(proved.cycles[0].latch, latch);
+                assert!(!proved.scopes.contains_key(&anchor));
+            }
+        }
+    }
 }

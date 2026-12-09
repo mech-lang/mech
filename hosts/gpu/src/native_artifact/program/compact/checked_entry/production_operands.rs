@@ -11,6 +11,8 @@ pub(super) enum Operand {
     LocalAddress(ir::StackSlot, i32),
     LocalWord(ir::StackSlot, i32),
     Add(Box<Operand>, Box<Operand>),
+    Difference(Box<Operand>, Box<Operand>),
+    Minimum(Box<Operand>, Box<Operand>),
     Bytes(Box<Operand>, u8),
 }
 
@@ -26,6 +28,31 @@ impl Operand {
 
     pub fn selected(function: &ir::Function, value: ir::Value) -> Option<Self> {
         Self::derive(function, value, 12)
+    }
+
+    pub fn difference(left: Self, right: Self) -> Self {
+        if left == right {
+            return Self::Constant(0);
+        }
+        match (&left, &right) {
+            (_, Self::Constant(0)) => left,
+            (Self::Constant(a), Self::Constant(b)) => Self::Constant(a.wrapping_sub(*b)),
+            _ => Self::Difference(Box::new(left), Box::new(right)),
+        }
+    }
+
+    pub fn minimum(left: Self, right: Self) -> Self {
+        if left == right {
+            return left;
+        }
+        match (&left, &right) {
+            (Self::Constant(0), _) | (_, Self::Constant(0)) => Self::Constant(0),
+            (Self::Constant(a), Self::Constant(b)) => {
+                Self::Constant((*a as u64).min(*b as u64) as i64)
+            }
+            _ if left <= right => Self::Minimum(Box::new(left), Box::new(right)),
+            _ => Self::Minimum(Box::new(right), Box::new(left)),
+        }
     }
 
     fn bytes(elements: Self, width: u8) -> Option<Self> {
@@ -85,6 +112,14 @@ impl Operand {
                 opcode: Opcode::Iadd | Opcode::UaddOverflow,
                 args,
             } if index == 0 => Self::add(scalar(args[0])?, scalar(args[1])?),
+            InstructionData::Binary {
+                opcode: Opcode::Isub,
+                args,
+            } => Self::difference(scalar(args[0])?, scalar(args[1])?),
+            InstructionData::Binary {
+                opcode: Opcode::Umin,
+                args,
+            } => Self::minimum(scalar(args[0])?, scalar(args[1])?),
             InstructionData::BinaryImm64 {
                 opcode: Opcode::IaddImm,
                 arg,
@@ -126,5 +161,48 @@ impl CopySpan {
             Operand::add(self.source, Operand::bytes(self.start, self.width)?),
             Operand::bytes(self.elements, self.width)?,
         ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cranelift_codegen::ir::{AbiParam, InstBuilder, types};
+    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn clipped_copy_count_uses_the_same_source_length_as_its_start() {
+        let mut function = ir::Function::new();
+        function.signature.params = vec![AbiParam::new(types::I64); 4];
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut frontend);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [length, start, count, other_length] = b.block_params(entry) else {
+            unreachable!()
+        };
+        let (length, start, count, other_length) = (*length, *start, *count, *other_length);
+        let start = b.ins().umin(start, length);
+        let remaining = b.ins().isub(length, start);
+        let within_row = b.ins().umin(count, remaining);
+        let other_remaining = b.ins().isub(other_length, start);
+        let wrong_row = b.ins().umin(count, other_remaining);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+
+        let expected = Operand::minimum(
+            Operand::Parameter(2),
+            Operand::difference(
+                Operand::Parameter(0),
+                Operand::minimum(Operand::Parameter(1), Operand::Parameter(0)),
+            ),
+        );
+        assert_eq!(
+            Operand::selected(&function, within_row),
+            Some(expected.clone())
+        );
+        assert_ne!(Operand::selected(&function, wrong_row), Some(expected));
     }
 }
