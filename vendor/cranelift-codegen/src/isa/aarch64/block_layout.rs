@@ -278,8 +278,12 @@ pub(super) fn apply_with_body(
                 .get_mut(offset / WORD_BYTES)
                 .is_some_and(core::mem::take)
         {
+            let nearby: Vec<_> = ends.iter().enumerate().filter_map(|(word, &end)| {
+                let at = word * WORD_BYTES;
+                (end != 0 && at.abs_diff(offset) <= 32).then_some(at)
+            }).collect();
             return Err(CodegenError::Unsupported(alloc::format!(
-                "AArch64 block layout profile: {byte} is not a distinct emitted block head ({} emitted words, {} emitted heads, {} saved heads)",
+                "AArch64 block layout profile: {byte} is not a distinct emitted block head ({} emitted words, {} emitted heads, {} saved heads, nearby {nearby:?})",
                 original.len(),
                 head_count,
                 layout.len(),
@@ -454,9 +458,9 @@ fn moved_offset(copied: &[Option<usize>], old: usize) -> Option<u32> {
 }
 
 /// A matched pre-allocation profile can retain its block permutation when
-/// one boundary moves the remaining code by the pool displacement. Final
-/// emission may remove one old head. Every current head must still match
-/// in order, and all valid displacements must identify the same old head.
+/// final emission changes the extent of blocks in the direction of the pool
+/// displacement. It may also remove one old head. Every current head must
+/// still match in order, with a unique correspondence to the saved order.
 fn relocate_suffix(
     layout: &[u32],
     heads: &[bool],
@@ -479,37 +483,37 @@ fn relocate_suffix(
     if delta == 0 || delta % WORD_BYTES as i64 != 0 {
         return None;
     }
-    let shifted = |old| u32::try_from(i64::from(old) + delta).ok();
-    let mut match_at = None;
-    for &pivot in &original[1..] {
-        let mut last = None;
-        let mut split = None;
-        let fits = original.iter().all(|&old| {
-            let moved = if old < pivot { Some(old) } else { shifted(old) };
-            let Some(word) = moved.map(|at| at as usize / WORD_BYTES) else { return false };
-            if last.is_some_and(|at| at >= word) {
-                return false;
-            }
-            last = Some(word);
-            match heads.get(word) {
-                Some(true) => true,
-                Some(false) if extra == 1 && split.is_none() => {
-                    split = Some(old);
-                    true
-                }
-                _ => false,
-            }
-        });
-        if fits && usize::from(split.is_some()) == extra {
-            if match_at.is_some_and(|(_, prior)| prior != split) {
-                return None;
-            }
-            match_at = Some((pivot, split));
+    let emitted = heads.iter().enumerate().filter_map(|(word, &head)| {
+        head.then(|| u32::try_from(word * WORD_BYTES).ok()).flatten()
+    }).collect::<Vec<_>>();
+    let pairs = |skip| {
+        original.iter().copied().filter(move |&old| Some(old) != skip)
+            .zip(emitted.iter().copied())
+    };
+    let matches = |skip| {
+        pairs(skip).try_fold(0, |previous, (old, new)| {
+            let displacement = (i64::from(new) - i64::from(old)) * delta.signum();
+            (previous..=delta.abs()).contains(&displacement).then_some(displacement)
+        }) == Some(delta.abs())
+    };
+    let skip = if extra == 0 {
+        if !matches(None) {
+            return None;
         }
-    }
-    let (pivot, split) = match_at?;
-    layout.iter().copied().filter(|&old| Some(old) != split)
-        .map(|old| if old < pivot { Some(old) } else { shifted(old) }).collect()
+        None
+    } else {
+        let mut removed = original.iter().copied().skip(1).filter(|&old| matches(Some(old)));
+        let only = removed.next()?;
+        if removed.next().is_some() {
+            return None;
+        }
+        Some(only)
+    };
+    let mapped = pairs(skip).collect::<Vec<_>>();
+    layout.iter().copied().filter(|&old| Some(old) != skip).map(|old| {
+        let position = mapped.binary_search_by_key(&old, |&(saved, _)| saved).ok()?;
+        Some(mapped[position].1)
+    }).collect()
 }
 
 #[cfg(test)]
@@ -534,6 +538,18 @@ mod tests {
         // With a different head, two old blocks can plausibly be the one
         // that disappeared. The profile must not choose between them.
         assert_eq!(relocate_suffix(&old, &heads(3), 28, 32), None);
+    }
+
+    #[test]
+    fn saved_order_maps_multiple_changed_block_extents_without_guessing() {
+        let mut heads = [false; 10];
+        for word in [0, 3, 6, 8] {
+            heads[word] = true;
+        }
+        assert_eq!(relocate_suffix(&[0, 24, 8, 16], &heads, 32, 40), Some(vec![0, 32, 12, 24]));
+        heads[6] = false;
+        heads[4] = true;
+        assert_eq!(relocate_suffix(&[0, 24, 8, 16], &heads, 32, 40), None);
     }
 
     #[test]
