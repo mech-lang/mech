@@ -675,7 +675,10 @@ impl Planning {
         }
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
-            use reduced_literal_entry::{screening_anchors, screening_repeat, screening_samples, screening_store};
+            use reduced_literal_entry::{
+                match_entry_samples, match_history_seed, screening_anchors,
+                screening_repeat, screening_samples, screening_store,
+            };
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
 
             let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
@@ -695,6 +698,17 @@ impl Planning {
                 .map(|source| derive_standalone(&shape, &mut dag, source))
                 .collect();
             let matches = match_blocks::derive(&shape, &mut dag);
+            let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+                let geometry = geometry.as_ref().ok()?;
+                let seed = match_history_seed::derive(&shape, &mut dag, geometry);
+                let samples = std::iter::once(None)
+                    .chain(geometry.searches.iter().map(|search| Some(search.iteration)))
+                    .map(|boundary| (boundary, match_entry_samples::derive(
+                        &shape, &mut dag, self, geometry, boundary,
+                    )))
+                    .collect::<Vec<_>>();
+                Some((id, (seed, samples)))
+            }).collect();
             let match_outputs: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;
                 Some((id, match_blocks::output::derive(&shape, &mut dag, geometry, &self.header_length_writers)))
@@ -739,7 +753,7 @@ impl Planning {
             }).collect();
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
-                "match_output": match_outputs, "publications": publications,
+                "match_entry": match_entry, "match_output": match_outputs, "publications": publications,
                 "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
                 "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",

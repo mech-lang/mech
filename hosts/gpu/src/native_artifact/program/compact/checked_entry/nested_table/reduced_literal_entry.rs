@@ -18,6 +18,10 @@ use mech_engine::native_artifact::{NativeBufferFrameAction, NativeCollectionSour
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "match_entry_samples.rs"]
+pub(super) mod match_entry_samples;
+#[path = "match_history_seed.rs"]
+pub(super) mod match_history_seed;
 #[path = "screening_anchors.rs"]
 pub(super) mod screening_anchors;
 #[path = "screening_repeat.rs"]
@@ -755,12 +759,34 @@ fn cover_initializer(
     init: &super::Initializer,
     kind: CompactPortKind,
 ) -> Result<RowFact, Missing> {
+    let elements = dag.constant(init.yields);
+    let budget = InitializerBudget {
+        extent: exact(elements, init.yields, None),
+        copy_bytes: dag.constant(init.maximum_copy_bytes_per_push),
+        visits: dag.constant(init.visits),
+    };
+    cover_counted_initializer(shape, dag, scopes, actions, init, kind, budget)
+}
+
+struct InitializerBudget {
+    extent: RowExtent,
+    visits: Expr,
+    copy_bytes: Expr,
+}
+
+fn cover_counted_initializer(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    scopes: &mut Vec<WriterScope>,
+    actions: &mut BTreeMap<Site, ActionProof>,
+    init: &super::Initializer,
+    kind: CompactPortKind,
+    budget: InitializerBudget,
+) -> Result<RowFact, Missing> {
     let bad = (
         init.begin,
         "row initializer requires its certified range and collection",
     );
-    let elements = dag.constant(init.yields);
-    let extent = exact(elements, init.yields, None);
     let Loop::Collection(generator) = &shape.plan().iterations()[init.cursor as usize] else {
         return Err(bad);
     };
@@ -768,8 +794,7 @@ fn cover_initializer(
         return Err(bad);
     };
     let output = shape.plan().collections()[init.collection as usize].output();
-    let finished = row_fact(output, init.finish, kind, extent);
-    let copy = dag.constant(init.maximum_copy_bytes_per_push);
+    let finished = row_fact(output, init.finish, kind, budget.extent);
     for (site, stage) in [
         (range.prepare(), Stage::Prepare),
         (init.begin, Stage::Begin),
@@ -785,18 +810,19 @@ fn cover_initializer(
                 collection: init.collection,
                 stage,
                 finished,
-                copy_bytes: matches!(stage, Stage::Push).then_some(copy),
+                copy_bytes: matches!(stage, Stage::Push).then_some(budget.copy_bytes),
             },
         )?;
     }
-    scopes.push(local_scope(
-        dag,
-        init.cursor,
-        init.header,
-        generator.latch(),
-        generator.parent(),
-        init.visits,
-    ));
+    scopes.push(WriterScope {
+        source: init.cursor,
+        header: init.header,
+        latch: generator.latch(),
+        parent: generator.parent(),
+        active: budget.visits,
+        terminal: dag.constant(1),
+        domain: VisitDomain::PerActivation,
+    });
     Ok(finished)
 }
 
