@@ -24,6 +24,8 @@ pub(super) mod match_block_screening;
 pub(super) mod match_entry_samples;
 #[path = "match_history_seed.rs"]
 pub(super) mod match_history_seed;
+#[path = "match_refill.rs"]
+pub(super) mod match_refill;
 #[path = "screening_anchors.rs"]
 pub(super) mod screening_anchors;
 #[path = "screening_repeat.rs"]
@@ -122,6 +124,13 @@ pub(super) enum ActionProof {
         result: RowFact,
         selector: Value,
         maximum_selector: u64,
+        copy_bytes: Expr,
+    },
+    ReplaceWithinExtent {
+        row: RowFact,
+        result: RowFact,
+        selector: Value,
+        maximum_selector: Expr,
         copy_bytes: Expr,
     },
     Reserve {
@@ -497,7 +506,9 @@ fn backing_requests(
 ) -> Result<BTreeMap<Site, Backing>, Missing> {
     let plain = actions.iter().filter_map(|(&site, action)| match action {
         ActionProof::Allocate { result } => Some((site, None, result.row, None)),
-        ActionProof::Reserve { row, result, .. } | ActionProof::Replace { row, result, .. } => {
+        ActionProof::Reserve { row, result, .. }
+        | ActionProof::Replace { row, result, .. }
+        | ActionProof::ReplaceWithinExtent { row, result, .. } => {
             Some((site, Some(row.row), result.row, None))
         }
         _ => None,

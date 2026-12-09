@@ -329,42 +329,17 @@ fn progress(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Progress> {
     {
         return None;
     }
-    let [lanes, minus] = binary(shape, remaining, Op::U64BitAnd, latch)?;
-    let remaining_at = shape.site(remaining)?;
-    let [old, one] = binary(shape, minus, Op::U64WrappingSub, remaining_at)?;
-    if old != lanes || shape.u64(one) != Some(1) {
-        return None;
-    }
-    let (more_guard, [(inspect, inspect_at), (zero, _)]) =
-        shape.values_selected_by(lanes, more, remaining_at)?;
-    if shape.u64(zero) != Some(0) {
-        return None;
-    }
-    let (_, pending_test, _) = shape.boolean_selection(inspect, inspect_at)?;
-    let (pending_guard, [(pending, _), (fresh, fresh_at)]) =
-        shape.values_selected_by(inspect, pending_test, inspect_at)?;
-    let [checked, zero] = binary(shape, pending_test, Op::U64Ne, pending_guard)?;
-    let [_, mask] = binary(shape, fresh, Op::U64BitAnd, fresh_at)?;
-    let lane_mask = shape.u64(mask)?;
-    if checked != pending
-        || shape.u64(zero) != Some(0)
-        || shape.lane(carrier, pending) != Some(5)
-        || lane_mask == 0
-        || (lane_mask & !LANE_BITS) != 0
-    {
-        return None;
-    }
-    let (advance_guard, drained, [advanced, stationary]) =
-        shape.boolean_selection(next_position, latch)?;
-    let [checked, zero] = binary(shape, drained, Op::U64Eq, advance_guard)?;
-    let (_, [(advanced_value, update), _]) =
-        shape.values_selected_by(next_position, drained, latch)?;
-    if advanced_value != advanced
-        || checked != remaining
-        || shape.u64(zero) != Some(0)
-        || stationary != position
-        || !add_is(shape, advanced, position, WIDTH, update)
-        || !shape.branch_edge_precedes(continuation, false, tail.finish())
+    let PendingLanes {
+        pending,
+        lanes,
+        remaining,
+        lane_mask,
+        fresh_at,
+        more_guard,
+        pending_guard,
+        advance_guard,
+    } = pending_lanes(shape, tail, more, [position, next_position, remaining], 5)?;
+    if !shape.branch_edge_precedes(continuation, false, tail.finish())
         || scalar(
             shape,
             shape.packed_source(tail.returned(), tail.finish()),
@@ -392,6 +367,92 @@ fn progress(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Progress> {
         advance_guard,
         continuation,
     })
+}
+
+pub(super) struct PendingLanes {
+    pub(super) pending: Value,
+    pub(super) lanes: Value,
+    pub(super) remaining: Value,
+    pub(super) lane_mask: u64,
+    pub(super) fresh_at: Site,
+    pub(super) more_guard: Site,
+    pub(super) pending_guard: Site,
+    pub(super) advance_guard: Site,
+}
+
+/// Drain one marked lane at a time and advance by eight only when none remain.
+pub(super) fn pending_lanes(
+    shape: &Shape<'_, '_>,
+    tail: &Tail,
+    more: Value,
+    [position, next_position, remaining]: [Value; 3],
+    pending_lane: u32,
+) -> Option<PendingLanes> {
+    let latch = tail.latch();
+    let [lanes, minus] = binary(shape, remaining, Op::U64BitAnd, latch)?;
+    let remaining_at = shape.site(remaining)?;
+    let [old, one] = binary(shape, minus, Op::U64WrappingSub, remaining_at)?;
+    if old != lanes || shape.u64(one) != Some(1) {
+        return None;
+    }
+    let (more_guard, [(inspect, inspect_at), (zero, _)]) =
+        shape.values_selected_by(lanes, more, remaining_at)?;
+    if shape.u64(zero) != Some(0) {
+        return None;
+    }
+    let (_, pending_test, _) = shape.boolean_selection(inspect, inspect_at)?;
+    let (pending_guard, [(pending, _), (fresh, fresh_at)]) =
+        shape.values_selected_by(inspect, pending_test, inspect_at)?;
+    let [checked, zero] = binary(shape, pending_test, Op::U64Ne, pending_guard)?;
+    let [_, mask] = binary(shape, fresh, Op::U64BitAnd, fresh_at)?;
+    let lane_mask = shape.u64(mask)?;
+    if checked != pending
+        || shape.u64(zero) != Some(0)
+        || shape.lane(tail.carrier(), pending) != Some(pending_lane)
+        || lane_mask == 0
+        || (lane_mask & !LANE_BITS) != 0
+    {
+        return None;
+    }
+    let (advance_guard, drained, [advanced, stationary]) =
+        shape.boolean_selection(next_position, latch)?;
+    let [checked, zero] = binary(shape, drained, Op::U64Eq, advance_guard)?;
+    let (_, [(advanced_value, update), _]) =
+        shape.values_selected_by(next_position, drained, latch)?;
+    if advanced_value != advanced
+        || checked != remaining
+        || shape.u64(zero) != Some(0)
+        || stationary != position
+        || !add_is(shape, advanced, position, WIDTH, update)
+    {
+        return None;
+    }
+    Some(PendingLanes {
+        pending,
+        lanes,
+        remaining,
+        lane_mask,
+        fresh_at,
+        more_guard,
+        pending_guard,
+        advance_guard,
+    })
+}
+
+pub(super) fn selected_position(
+    shape: &Shape<'_, '_>,
+    value: Value,
+    position: Value,
+    lanes: Value,
+    at: Site,
+) -> Option<()> {
+    let [base, offset] = binary(shape, value, Op::U64WrappingAdd, at)
+        .or_else(|| binary(shape, value, Op::U64Add, at))?;
+    let [trailing, shift] = binary(shape, offset, Op::U64ShrWrap, shape.site(value)?)?;
+    (base == position
+        && shape.u64(shift) == Some(3)
+        && scalar(shape, trailing, Op::U64Ctz, shape.site(offset)?)? == [lanes])
+    .then_some(())
 }
 
 struct Key {
@@ -553,20 +614,14 @@ fn key_base(
             }
             let Action::Scalar(Scalar::Primitive {
                 op: Op::U64WrappingAdd,
-                operands,
                 output,
+                ..
             }) = block.action()
             else {
                 return None;
             };
-            let &[position, offset] = operands.as_ref() else {
-                return None;
-            };
-            let [trailing, shift] = binary(shape, offset, Op::U64ShrWrap, site)?;
-            (position == rank.position
-                && shape.u64(shift) == Some(3)
-                && scalar(shape, trailing, Op::U64Ctz, shape.site(offset)?)? == [rank.lanes])
-            .then_some(*output)
+            selected_position(shape, *output, rank.position, rank.lanes, loaded_at)?;
+            Some(*output)
         })
 }
 

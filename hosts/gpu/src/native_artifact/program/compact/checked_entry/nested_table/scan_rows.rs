@@ -52,6 +52,28 @@ pub(super) fn derive(
     })
 }
 
+/// Follow the current row through both Tail edges and preserve a single exact seed.
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn from_seed(
+    graph: &mut WorkDag,
+    shape: &Shape<'_, '_>,
+    row: RowVersion,
+    seed: RowFact,
+) -> Option<Proof> {
+    seed.extent.exact?;
+    let transport = Transport::new(shape);
+    let known = BTreeMap::from([(seed.row.value.get(), seed)]);
+    let proof = derive(
+        graph,
+        &transport,
+        row,
+        Place::value(row.value, row.at),
+        &known,
+    )?;
+    (proof.row.kind == seed.kind
+        && proof.alternatives.iter().all(|root| root.value == seed.row.value))
+        .then_some(proof)
+}
+
 pub(super) struct FieldProof {
     pub extent: RowExtent,
     pub alternatives: Vec<RowVersion>,

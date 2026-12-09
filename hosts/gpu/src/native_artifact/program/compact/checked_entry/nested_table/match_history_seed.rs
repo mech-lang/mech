@@ -15,13 +15,19 @@ use std::collections::BTreeMap;
 pub(in super::super) struct Certificate {
     pub(in super::super) caller: u32,
     pub(in super::super) input_length: RowVersion,
-    history: RowFact,
+    pub(in super::super) history: RowFact,
     hash_width: RowVersion,
     policy: Policy,
     tokens: RowFact,
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) actions: BTreeMap<Site, ActionProof>,
     pub(in super::super) backing: BTreeMap<Site, Backing>,
+}
+
+impl Certificate {
+    pub(super) fn maximum_slots(&self) -> u64 {
+        self.policy.slots[2]
+    }
 }
 
 #[derive(Serialize)]
