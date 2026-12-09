@@ -47,6 +47,8 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum IndexWitnes
     LatestCache,
     RewindHeader,
     CarriedCache,
+    ParserHeader,
+    ParserRecord,
     ShortMatch,
     LongMatch,
     MatchTable,

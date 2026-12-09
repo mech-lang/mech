@@ -17,7 +17,7 @@ pub(in crate::native_artifact) mod captured_windows;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) mod clipped_progress;
 mod cold;
-mod flow;
+pub(in crate::native_artifact) mod flow;
 mod homes;
 mod intervals;
 mod schedule;

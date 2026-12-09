@@ -16,7 +16,7 @@ pub(super) struct Proof {
     pub(super) block_cap: u64,
     maximum_visits: u64,
     pub(super) passes_per_block: u64,
-    cache: Cache,
+    pub(super) cache: Cache,
     pub(super) nodes: Nodes,
 }
 
@@ -31,15 +31,19 @@ pub(super) struct Nodes {
 }
 
 #[derive(Serialize)]
-struct Cache {
+pub(super) struct Cache {
     row_field: usize,
     end_field: usize,
     pointer_lane: usize,
     header_index: Site,
-    header_read: Site,
-    match_count: Value,
-    match_scope: u32,
+    pub(super) header_read: Site,
+    pub(super) match_count: Value,
+    pub(super) match_scope: u32,
     preceding_pointer: Site,
+    #[serde(skip)]
+    pub(super) row: Value,
+    #[serde(skip)]
+    pub(super) header: Value,
 }
 
 pub(super) fn derive(
@@ -394,5 +398,7 @@ fn cache_transport(
         match_count,
         match_scope,
         preceding_pointer,
+        row,
+        header,
     })
 }

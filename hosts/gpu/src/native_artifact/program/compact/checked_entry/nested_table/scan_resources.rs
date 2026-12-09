@@ -13,6 +13,8 @@ use super::{Action, Caller, CompactPortKind, Loop, Op, Primitive, Production, Sh
 mod parse_passes;
 #[path = "parse_path.rs"]
 mod parse_path;
+#[path = "path_matches.rs"]
+mod path_matches;
 
 #[path = "scan_values.rs"]
 mod scan_values;
@@ -75,6 +77,7 @@ struct Bounds {
     extents: Extents,
     loops: BTreeMap<u32, Visits>,
     cache_reads: [Site; 3],
+    path_cache_reads: BTreeMap<Site, IndexWitness>,
     cache_replacements: [Site; 4],
     cache_collection: u32,
     rebase_collection: u32,
@@ -276,6 +279,7 @@ impl Bounds {
                 rewind.header_read,
                 carry_read,
             ],
+            path_cache_reads: BTreeMap::new(),
             cache_replacements: [
                 appends.short,
                 appends.long,
@@ -1163,6 +1167,11 @@ impl Bounds {
                     value: index,
                     at: site,
                 };
+                if let Some(&witness) = self.path_cache_reads.get(&site) {
+                    return self
+                        .cache_index(kind, row, selector, None, witness)
+                        .map(Effect::KnownIndex);
+                }
                 if let Some(which) = self.cache_reads.iter().position(|&known| known == site) {
                     let witness = [
                         IndexWitness::LatestCache,
@@ -2193,6 +2202,7 @@ pub(super) fn derive_inventory(
     let plan = shape.plan();
     let mut parse_passes = BTreeMap::new();
     let mut parse_paths = BTreeMap::new();
+    let mut cache_groups = BTreeMap::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2220,6 +2230,18 @@ pub(super) fn derive_inventory(
                         }),
                     _ => None,
                 };
+                let matches = match cycle {
+                    Loop::Tail(tail) => tail
+                        .parent()
+                        .and_then(|parent| parse_paths.get(&parent))
+                        .and_then(|path: &parse_path::Proof| {
+                            Some((
+                                path.passes_per_block,
+                                path_matches::derive(&shape, id, tail, production, step, path)?,
+                            ))
+                        }),
+                    _ => None,
+                };
                 let visits = bounds
                     .as_ref()
                     .and_then(|b| b.loops.get(&id))
@@ -2237,6 +2259,30 @@ pub(super) fn derive_inventory(
                         let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
                         bounds.path_nodes(&shape, &path)?;
                         parse_paths.insert(id, path);
+                        Some(Visits::WholeCall { expression })
+                    })
+                    .or_else(|| {
+                        let (passes, proof) = matches?;
+                        let bounds = bounds.as_mut()?;
+                        let input = bounds.extents.input_elements;
+                        // Only the active byte visits enter a match group.
+                        let factor = bounds
+                            .graph
+                            .constant(passes.checked_mul(proof.maximum_visits)?);
+                        let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
+                        bounds.path_cache_reads.extend(
+                            proof
+                                .header_reads
+                                .into_iter()
+                                .map(|site| (site, IndexWitness::ParserHeader))
+                                .chain(
+                                    proof
+                                        .record_reads
+                                        .into_iter()
+                                        .map(|site| (site, IndexWitness::ParserRecord)),
+                                ),
+                        );
+                        cache_groups.insert(id, proof);
                         Some(Visits::WholeCall { expression })
                     })
                     .or_else(|| match cycle {
@@ -2283,6 +2329,7 @@ pub(super) fn derive_inventory(
                 invocation_visits: invocation,
                 parse_passes: parse_passes.remove(&id),
                 parse_path: parse_paths.remove(&id),
+                cache_group: cache_groups.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)
