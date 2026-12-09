@@ -85,12 +85,13 @@ fn prove(
     if active != [false, false, true] {
         return None;
     }
-    let permutation = *shape
+    let supplied_permutation = *shape
         .pack(parent.seed(), parent.initialize())?
         .get(permutation_lane as usize)?;
-    if !is_permutation(shape, permutation) {
-        return None;
-    }
+    // The full parser passes the same permutation through its plan loop.
+    let permutation = shape.row_origin(supplied_permutation, parent.initialize(), |row, _| {
+        is_permutation(shape, row)
+    })?;
 
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
