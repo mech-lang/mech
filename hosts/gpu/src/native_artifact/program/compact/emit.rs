@@ -200,6 +200,9 @@ fn define_with_pool<M: ResourceModule>(
         super::immutable_arrays::LiteralViews::default()
     };
     let countdown = bounded.as_ref().is_some_and(|sites| sites.has_countdown());
+    if bounded.as_ref().is_some_and(|sites| sites.is_production()) {
+        module.prepare_production_scopes();
+    }
     let phases = if countdown {
         Vec::new()
     } else {
@@ -1182,12 +1185,20 @@ fn define_entry<M: ResourceModule>(
                         .map(str::parse::<usize>)
                         .collect::<Result<BTreeSet<_>, _>>()
                         .map_err(backend)?;
-                    if !selected.is_subset(&eligible) {
+                    if production_entry && !selected.is_subset(&eligible) {
+                        let admitted = selected.intersection(&eligible).copied().collect::<BTreeSet<_>>();
+                        eprintln!(
+                            "compact-stage: source supports {} of {} configured direct scalar homes",
+                            admitted.len(), selected.len(),
+                        );
+                        admitted
+                    } else if !selected.is_subset(&eligible) {
                         return Err(backend(
                             "direct scalar home request exceeds typed source eligibility",
                         ));
+                    } else {
+                        selected
                     }
-                    selected
                 } else {
                     eligible
                 };

@@ -1,6 +1,7 @@
 use super::{
     invalid, loop_regions,
     provenance::{HEADER, LATCH, SITE_MASK},
+    resources::LoopAnchor,
 };
 use crate::native_artifact::NativeCompileError;
 use cranelift_codegen::ir::{Block, BlockArg, Function, InstructionData, Opcode};
@@ -99,8 +100,16 @@ pub(super) fn selected(
     f: &Function,
     entry: Block,
 ) -> Result<Selected, NativeCompileError> {
+    selected_with_anchors(f, entry, &[])
+}
+
+pub(super) fn selected_with_anchors(
+    f: &Function,
+    entry: Block,
+    outlines: &[LoopAnchor],
+) -> Result<Selected, NativeCompileError> {
     if let Some(blocks) = order(f, entry, &BTreeSet::new()) {
-        if blocks.iter().any(|&block| {
+        if !outlines.is_empty() || blocks.iter().any(|&block| {
             f.layout
                 .block_insts(block)
                 .any(|inst| matches!(f.srcloc(inst).bits() & !SITE_MASK, HEADER | LATCH))
@@ -144,6 +153,20 @@ pub(super) fn selected(
             if slot.insert(bits & SITE_MASK, b).is_some() {
                 return Err(invalid("duplicated generated loop marker"));
             }
+        }
+    }
+    for anchor in outlines {
+        let Some(latch) = f.layout.inst_block(anchor.latch)
+            .filter(|&latch| all.contains(&latch) && f.layout.last_inst(latch) == Some(anchor.latch))
+            .filter(|_| f.dfg.insts[anchor.latch].opcode() == Opcode::Jump)
+        else {
+            return Err(invalid("selected outlined loop lost its marked backedge"));
+        };
+        if !all.contains(&anchor.header)
+            || headers.insert(anchor.source, anchor.header).is_some()
+            || latches.insert(anchor.source, latch).is_some()
+        {
+            return Err(invalid("selected outlined loop lost its source header"));
         }
     }
     if headers.is_empty() || !headers.keys().eq(latches.keys()) {
@@ -227,14 +250,14 @@ mod tests {
             b.ins().jump(anchor, &[count.into()]);
             b.switch_to_block(anchor);
             let argument = if replace_argument { count } else { forwarded };
-            let jump = b.ins().jump(header, &[argument.into()]);
-            b.func.set_srcloc(jump, SourceLoc::new(HEADER | 7));
+            let header_jump = b.ins().jump(header, &[argument.into()]);
+            b.func.set_srcloc(header_jump, SourceLoc::new(HEADER | 7));
             b.switch_to_block(header);
             b.ins().brif(remaining, latch, &[], exit, &[]);
             b.switch_to_block(latch);
             let next = b.ins().iadd_imm(remaining, -1);
-            let jump = b.ins().jump(header, &[next.into()]);
-            b.func.set_srcloc(jump, SourceLoc::new(LATCH | 7));
+            let latch_jump = b.ins().jump(header, &[next.into()]);
+            b.func.set_srcloc(latch_jump, SourceLoc::new(LATCH | 7));
             b.switch_to_block(exit);
             b.ins().return_(&[]);
             b.seal_all_blocks();
@@ -249,6 +272,12 @@ mod tests {
                 assert_eq!(proved.cycles[0].latch, latch);
                 assert!(!proved.scopes.contains_key(&anchor));
             }
+            function.set_srcloc(header_jump, SourceLoc::default());
+            function.set_srcloc(latch_jump, SourceLoc::default());
+            let emitted = [LoopAnchor { source: 7, header: anchor, latch: latch_jump }];
+            assert_eq!(selected_with_anchors(&function, entry, &emitted).is_err(), replace_argument);
+            let wrong = [LoopAnchor { source: 7, header: anchor, latch: header_jump }];
+            assert!(selected_with_anchors(&function, entry, &wrong).is_err());
         }
     }
 }

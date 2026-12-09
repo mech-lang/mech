@@ -88,7 +88,7 @@ impl BuiltPhaseIr {
             changed_writes: self.report.proven_changed_writes,
             private_writes: self.report.private_write_sites,
         };
-        (ReadyFunction::new(function, self.context), facts)
+        (ReadyFunction::new(function, self.context).with_loops(self.report.loop_anchors), facts)
     }
 }
 
@@ -2988,7 +2988,7 @@ fn finish_details(
 #[path = "phase_layout_tests.rs"]
 mod phase_layout_tests;
 
-fn phase_ir<M: Module>(
+fn phase_ir<M: ResourceModule>(
     module: &mut M,
     code: CodePlan<'_>,
     region: &crate::native_artifact::program::prepare::tail::Region,
@@ -3035,7 +3035,7 @@ fn phase_ir<M: Module>(
         };
         report = numeric_compact::emit(
             controls, &mut b, code, region, &native, vectors, private, no_growth, done, error,
-            countdown,
+            countdown, module.tracks_production_scopes(),
         )?;
         b.switch_to_block(done);
         b.ins().return_(&[zero, zero]);

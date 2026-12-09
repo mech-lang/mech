@@ -23,6 +23,10 @@ pub(in crate::native_artifact) trait ResourceModule: Module {
         false
     }
     fn published_summary(&mut self, _id: FuncId, _summary: Result<FunctionFacts, Error>) {}
+    fn prepare_production_scopes(&mut self) {}
+    fn tracks_production_scopes(&self) -> bool {
+        false
+    }
 }
 impl ResourceModule for cranelift_object::ObjectModule {}
 impl ResourceModule for cranelift_jit::JITModule {}
@@ -202,6 +206,24 @@ pub(in crate::native_artifact) fn summarize(
     id: FuncId,
     relocs: &[ModuleReloc],
 ) -> Result<FunctionFacts, Error> {
+    summarize_with_loops(context, id, relocs, &[])
+}
+
+/// Physical control anchors from the ordinary outlined emitter. They belong to
+/// the same source region as the subsequently validated selected cycles.
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) struct LoopAnchor {
+    pub source: u32,
+    pub header: ir::Block,
+    pub latch: ir::Inst,
+}
+
+pub(in crate::native_artifact) fn summarize_with_loops(
+    context: &Context,
+    id: FuncId,
+    relocs: &[ModuleReloc],
+    outlines: &[LoopAnchor],
+) -> Result<FunctionFacts, Error> {
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
         return Err(invalid("dynamic generated stack"));
@@ -214,7 +236,7 @@ pub(in crate::native_artifact) fn summarize(
         .layout
         .entry_block()
         .ok_or_else(|| invalid("missing generated entry"))?;
-    let selected_loop::Selected { order, cycles, scopes } = selected_loop::selected(f, entry)?;
+    let selected_loop::Selected { order, cycles, scopes } = selected_loop::selected_with_anchors(f, entry, outlines)?;
     let positions: BTreeMap<_, _> = order
         .iter()
         .copied()

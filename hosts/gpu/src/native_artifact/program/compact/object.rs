@@ -113,6 +113,7 @@ pub(in crate::native_artifact::program) struct PreparedObject {
         >,
     >,
     inline_bodies: Option<BTreeMap<FuncId, ir::Function>>,
+    production_scopes: bool,
 }
 
 impl PreparedObject {
@@ -132,6 +133,7 @@ impl PreparedObject {
             direct_runtime_calls: DirectRuntimeCalls::Disabled,
             checked_record: None,
             summaries: None,
+            production_scopes: false,
             inline_bodies: compiler_inputs
                 .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
                 .map(|_| BTreeMap::new()),
@@ -676,6 +678,12 @@ fn relocate(
 impl super::checked_entry::resources::ResourceModule for PreparedObject {
     fn checked_resources(&self) -> bool {
         self.summaries.is_some()
+    }
+    fn prepare_production_scopes(&mut self) {
+        self.production_scopes = self.checked_resources();
+    }
+    fn tracks_production_scopes(&self) -> bool {
+        self.production_scopes
     }
     fn published_summary(
         &mut self,

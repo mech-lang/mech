@@ -1,12 +1,13 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::resources::{self, FunctionFacts, ResourceModule};
+use super::checked_entry::resources::{self, FunctionFacts, LoopAnchor, ResourceModule};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
-use cranelift_module::{FuncId, Module, ModuleError, ModuleReloc};
+use cranelift_module::{FuncId, ModuleError, ModuleReloc};
 
 pub(super) struct ReadyFunction {
     function: FuncId,
     context: Context,
+    loops: Vec<LoopAnchor>,
     // Field drop order releases the context before disconnecting the witness.
     #[cfg(test)]
     ir_alive: Option<std::sync::mpsc::Sender<()>>,
@@ -30,6 +31,7 @@ impl ReadyFunction {
         Self {
             function,
             context,
+            loops: Vec::new(),
             #[cfg(test)]
             ir_alive: None,
         }
@@ -37,6 +39,11 @@ impl ReadyFunction {
 
     pub(super) fn function(&self) -> FuncId {
         self.function
+    }
+
+    pub(super) fn with_loops(mut self, loops: Vec<LoopAnchor>) -> Self {
+        self.loops = loops;
+        self
     }
 
     pub(super) fn comparison_ir(&self) -> Option<&ir::Function> {
@@ -62,7 +69,9 @@ impl ReadyFunction {
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
             .collect::<Vec<_>>();
-        let summary = checked.then(|| resources::summarize(&self.context, self.function, &relocs));
+        let summary = checked.then(|| {
+            resources::summarize_with_loops(&self.context, self.function, &relocs, &self.loops)
+        });
         let signature = &mut self.context.func.signature;
         let call_conv = signature.call_conv;
         let signature = std::mem::replace(signature, ir::Signature::new(call_conv));
@@ -80,14 +89,14 @@ impl ReadyFunction {
         Ok(machine)
     }
 
-    pub(super) fn define<M: Module>(
+    pub(super) fn define<M: ResourceModule>(
         self,
         module: &mut M,
     ) -> Result<DefinedFunction, NativeCompileError> {
         self.define_with_countdowns(module, Vec::new())
     }
 
-    pub(super) fn define_with_countdowns<M: Module>(
+    pub(super) fn define_with_countdowns<M: ResourceModule>(
         mut self,
         module: &mut M,
         countdowns: Vec<super::checked_entry::selected_countdown::CountdownValues>,
@@ -99,6 +108,16 @@ impl ReadyFunction {
             .map_err(backend)?;
         for countdown in countdowns {
             countdown.verify(&self.context.func)?;
+        }
+        if !self.loops.is_empty() && module.checked_resources() {
+            let code = self.context.compiled_code()
+                .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;
+            let relocs = code.buffer.relocs().iter()
+                .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
+                .collect::<Vec<_>>();
+            module.published_summary(self.function, resources::summarize_with_loops(
+                &self.context, self.function, &relocs, &self.loops,
+            ));
         }
         Ok(DefinedFunction {
             function: self.function,

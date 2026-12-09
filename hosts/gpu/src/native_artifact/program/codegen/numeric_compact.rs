@@ -7,6 +7,7 @@ use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
 use crate::native_artifact::compiler::{backend, primitive};
 use crate::native_artifact::program::compact::PrivatePhase;
+use crate::native_artifact::program::compact::checked_entry::resources::LoopAnchor;
 use crate::native_artifact::program::prepare::{
     readonly_numeric::{Operation, Proof},
     tail::{OVERHEAD, Region},
@@ -24,6 +25,8 @@ pub(in crate::native_artifact) struct Report {
     pub header: usize,
     #[serde(skip)]
     pub machine_header: Block,
+    #[serde(skip)]
+    pub loop_anchors: Vec<LoopAnchor>,
     #[serde(skip)]
     pub reduction_completions: Vec<Block>,
     pub parent: Option<u32>,
@@ -138,6 +141,7 @@ pub(in crate::native_artifact) fn emit(
     done: Block,
     error: Block,
     countdown: bool,
+    track_production_scopes: bool,
 ) -> Result<Report, NativeCompileError> {
     let proof = region
         .numeric
@@ -196,6 +200,16 @@ pub(in crate::native_artifact) fn emit(
         } else {
             blocks[&site]
         }
+    };
+    let source_latches: BTreeMap<_, _> = if track_production_scopes {
+        program.plan().iterations().iter().enumerate().filter_map(|(source, scope)| {
+            let mech_engine::native_artifact::NativeControlLoop::Tail(scope) = scope else { return None };
+            let header = *blocks.get(&scope.header())?;
+            blocks.contains_key(&scope.latch())
+                .then_some((scope.latch() as usize, (source as u32, header)))
+        }).collect()
+    } else {
+        BTreeMap::new()
     };
     let (read_packs, boolean_successors) = {
         let facts = program.metadata().plan.facts();
@@ -261,6 +275,7 @@ pub(in crate::native_artifact) fn emit(
     let mut report = Report {
         header: site,
         machine_header: target(region.tail.header()),
+        loop_anchors: Vec::new(),
         reduction_completions: Vec::new(),
         parent: region.tail.parent(),
         source_sites: proof.sites.clone(),
@@ -893,6 +908,11 @@ pub(in crate::native_artifact) fn emit(
                 fail,
                 target,
             );
+            if version.is_none() && let Some(&(source, header)) = source_latches.get(&site) {
+                let latch = b.current_block().and_then(|block| b.func.layout.last_inst(block))
+                    .ok_or_else(|| backend("outlined source latch has no selected control edge"))?;
+                report.loop_anchors.push(LoopAnchor { source, header, latch });
+            }
         }
         b.switch_to_block(fail);
         let status = b.block_params(fail)[0];
