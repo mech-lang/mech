@@ -177,6 +177,17 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             true,
         ),
         (
+            "wide-reused-payload",
+            ENCODER.replace(
+                "bits/or(offset, bits/shift-left-wrap(extended, 16u64))",
+                "bits/or(offset, bits/shift-left-wrap(extended, 40u64))",
+            ),
+            true,
+            true,
+            true,
+            true,
+        ),
+        (
             "stalled-cursor",
             ENCODER.replace(
                 "next-position := bits/wrapping-add(position, 1u64)\n  after-pointer",
@@ -216,6 +227,11 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             if case == "over-limit-match" {
                 assert!(scan["match_lengths"].is_null(), "{case}/{form}");
                 assert!(scan["first_unproved_match_length"].is_u64(), "{case}/{form}");
+            }
+            if case == "wide-reused-payload" {
+                assert!(scan["reused_payload"].is_null(), "{case}/{form}");
+                assert!(scan["first_unproved_reused_payload"].is_u64(), "{case}/{form}");
+                assert!(scan["skip_transition"].is_null(), "{case}/{form}");
             }
             if case == "frozen" {
                 assert_eq!(

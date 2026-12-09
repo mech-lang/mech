@@ -222,7 +222,10 @@ impl<'a, 'p> Prover<'a, 'p> {
         let shape = self.shape;
         let frontier = value.at;
         let value = self.resolver.resolve(value);
-        if value.same(limit) || invariant.is_some_and(|rank| value.same(rank)) {
+        if self.unsigned(&value) == Some(0)
+            || value.same(limit)
+            || invariant.is_some_and(|rank| value.same(rank))
+        {
             return true;
         }
         if self.under_guard(&value, limit, 0, frontier) {

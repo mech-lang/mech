@@ -55,6 +55,7 @@ struct SkipTransition {
     zero_word: bool,
     requires_current_position_before_input_length: bool,
     requires_incoming_count_within_remaining_input: bool,
+    requires_incoming_count_at_most: u64,
 }
 
 impl Step {
@@ -537,6 +538,7 @@ impl Step {
                     edge, maximum_count, count_shift: u32::BITS, zero_word: true,
                     requires_current_position_before_input_length: true,
                     requires_incoming_count_within_remaining_input: true,
+                    requires_incoming_count_at_most: maximum_count,
                 })
             });
         Some(Self {
