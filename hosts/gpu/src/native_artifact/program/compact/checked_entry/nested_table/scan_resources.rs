@@ -15,6 +15,8 @@ mod parse_passes;
 mod parse_path;
 #[path = "path_matches.rs"]
 mod path_matches;
+#[path = "path_lengths.rs"]
+mod path_lengths;
 
 #[path = "scan_values.rs"]
 mod scan_values;
@@ -78,6 +80,7 @@ struct Bounds {
     loops: BTreeMap<u32, Visits>,
     cache_reads: [Site; 3],
     path_cache_reads: BTreeMap<Site, IndexWitness>,
+    path_node_reads: BTreeMap<Site, (u64, u64)>,
     cache_replacements: [Site; 4],
     cache_collection: u32,
     rebase_collection: u32,
@@ -280,6 +283,7 @@ impl Bounds {
                 carry_read,
             ],
             path_cache_reads: BTreeMap::new(),
+            path_node_reads: BTreeMap::new(),
             cache_replacements: [
                 appends.short,
                 appends.long,
@@ -1167,6 +1171,30 @@ impl Bounds {
                     value: index,
                     at: site,
                 };
+                if let Some(&(minimum, maximum_selector)) = self.path_node_reads.get(&site) {
+                    let row = self
+                        .row_transport(
+                            shape,
+                            RowVersion {
+                                value: row,
+                                at: site,
+                            },
+                            Place::value(row, site),
+                        )?
+                        .row;
+                    if row.kind != CompactPortKind::U64Row || row.extent.minimum < minimum {
+                        return None;
+                    }
+                    return Some(Effect::KnownIndex(KnownIndex {
+                        row,
+                        selector,
+                        result: None,
+                        returned: None,
+                        maximum_selector: Some(maximum_selector),
+                        copied: self.graph.constant(0),
+                        witness: IndexWitness::ParserNodeWindow,
+                    }));
+                }
                 if let Some(&witness) = self.path_cache_reads.get(&site) {
                     return self
                         .cache_index(kind, row, selector, None, witness)
@@ -2203,6 +2231,7 @@ pub(super) fn derive_inventory(
     let mut parse_passes = BTreeMap::new();
     let mut parse_paths = BTreeMap::new();
     let mut cache_groups = BTreeMap::new();
+    let mut path_lengths = BTreeMap::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2240,6 +2269,18 @@ pub(super) fn derive_inventory(
                                 path_matches::derive(&shape, id, tail, production, step, path)?,
                             ))
                         }),
+                    _ => None,
+                };
+                let lengths = match cycle {
+                    Loop::Tail(tail) => tail.parent().and_then(|parent| {
+                        let group = cache_groups.get(&parent)?;
+                        let path = parse_paths
+                            .get(&plan.iterations().get(parent as usize)?.as_ref().parent()?)?;
+                        Some((
+                            path.passes_per_block,
+                            path_lengths::derive(&shape, id, tail, group, path)?,
+                        ))
+                    }),
                     _ => None,
                 };
                 let visits = bounds
@@ -2283,6 +2324,21 @@ pub(super) fn derive_inventory(
                                 ),
                         );
                         cache_groups.insert(id, proof);
+                        Some(Visits::WholeCall { expression })
+                    })
+                    .or_else(|| {
+                        let (passes, proof) = lengths?;
+                        let bounds = bounds.as_mut()?;
+                        let input = bounds.extents.input_elements;
+                        let factor = bounds
+                            .graph
+                            .constant(passes.checked_mul(proof.maximum_group_visits)?);
+                        let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
+                        let window = &proof.window;
+                        bounds
+                            .path_node_reads
+                            .insert(window.read, (window.minimum_nodes, window.maximum_selector));
+                        path_lengths.insert(id, proof);
                         Some(Visits::WholeCall { expression })
                     })
                     .or_else(|| match cycle {
@@ -2330,6 +2386,7 @@ pub(super) fn derive_inventory(
                 parse_passes: parse_passes.remove(&id),
                 parse_path: parse_paths.remove(&id),
                 cache_group: cache_groups.remove(&id),
+                path_lengths: path_lengths.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)

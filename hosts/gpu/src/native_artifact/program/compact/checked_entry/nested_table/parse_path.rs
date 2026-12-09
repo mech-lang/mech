@@ -28,6 +28,8 @@ pub(super) struct Nodes {
     pub(super) append: Site,
     pub(super) prefix_elements: u64,
     pub(super) returned: Site,
+    #[serde(skip)]
+    pub(super) current: Value,
 }
 
 #[derive(Serialize)]
@@ -215,6 +217,7 @@ pub(super) fn derive(
             append,
             prefix_elements,
             returned: tail.exit(),
+            current: old_nodes,
         },
     })
 }

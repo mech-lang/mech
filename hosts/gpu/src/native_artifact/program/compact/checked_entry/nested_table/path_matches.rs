@@ -20,10 +20,16 @@ pub(super) struct Proof {
     done_entry: Site,
     record_guard: Site,
     record_increment: Site,
-    lengths: Lengths,
+    pub(super) lengths: Lengths,
     pub(super) header_reads: [Site; 2],
     pub(super) record_reads: [Site; 2],
     pub(super) maximum_visits: u64,
+}
+
+impl Proof {
+    pub(super) fn maximum_records(&self) -> u64 {
+        self.group.maximum_records
+    }
 }
 
 #[derive(Serialize)]
@@ -104,11 +110,15 @@ impl LiveGroups {
 }
 
 #[derive(Serialize)]
-struct Lengths {
-    iteration: u32,
-    check: Site,
-    maximum_count: u64,
+pub(super) struct Lengths {
+    pub(super) iteration: u32,
+    pub(super) check: Site,
+    pub(super) maximum_count: u64,
     carried_fields: [Site; 3],
+    #[serde(skip)]
+    pub(super) rank_start: Value,
+    #[serde(skip)]
+    pub(super) rank_limit: Value,
 }
 
 pub(super) fn derive(
@@ -124,10 +134,10 @@ pub(super) fn derive(
         return None;
     }
     let group = LiveGroups::prove(production, step)?;
-    shape.tail_geometry(id, tail)?;
     let init = tail.initialize();
     let latch = tail.latch();
-    let (try_tag, &[first, zero, _, _]) = variant(shape, tail.seed(), init)? else {
+    let cycle = EnumCycle::derive(shape, id, tail)?;
+    let &[first, zero, _, _] = cycle.seed else {
         return None;
     };
     if shape.u64(zero) != Some(0)
@@ -135,99 +145,65 @@ pub(super) fn derive(
     {
         return None;
     }
-    let resolver = Resolver::new(shape);
-    let next = resolver.resolve(Place::value(tail.next(), latch));
-    let [a, b] = resolver.copies(&next)?.try_into().ok()?;
-    let mut arms = [
-        (a.at, variant(shape, a.value, a.at)?),
-        (b.at, variant(shape, b.value, b.at)?),
-    ];
-    if arms[1].1.0 == try_tag {
-        arms.swap(0, 1);
-    }
-    let [
-        (step_at, (on_step, &[advance, next_count, next_best, next_item])),
-        (stop_at, (done_tag, &[best, item])),
-    ] = arms
-    else {
+    let (step_at, &[advance, next_count, next_best, next_item]) = cycle.advance else {
         return None;
     };
-    if on_step != try_tag || done_tag == try_tag {
+    let (stop_at, &[best, item]) = cycle.stop else {
         return None;
-    }
+    };
     let (record_increment, &[rank, one]) = shape.primitive(advance, Op::U64WrappingAdd)? else {
         return None;
     };
-    let try_entry = variant_branch(shape, id, tail.carrier(), try_tag)?;
-    let done_entry = variant_branch(shape, id, tail.carrier(), done_tag)?;
     let (record_guard, more_records) =
         super::super::branches(shape, Some(id)).find_map(|(site, condition, _, _)| {
             (binary(shape, condition, Op::U64Ne, site) == Some([rank, cache.header])
                 && shape.true_edge_precedes(site, step_at))
             .then_some((site, condition))
         })?;
-    let &[best_out, item_out, _] = shape.pack(tail.returned(), tail.finish())? else {
+    let &[best_out, item_out, _] = cycle.returned else {
         return None;
     };
     if shape.u64(one) != Some(1)
         || !shape.definition_precedes(record_increment, step_at)
-        || !shape.true_edge_precedes(try_entry, record_guard)
-        || !shape.true_edge_precedes(done_entry, tail.finish())
-        || !payload_field(shape, tail.carrier(), try_tag, 0, rank, record_guard)
-        || !payload_field(shape, tail.carrier(), try_tag, 2, best, stop_at)
-        || !payload_field(shape, tail.carrier(), try_tag, 3, item, stop_at)
-        || !payload_field(shape, tail.carrier(), done_tag, 0, best_out, tail.finish())
-        || !payload_field(shape, tail.carrier(), done_tag, 1, item_out, tail.finish())
+        || !payload_field(shape, tail.carrier(), cycle.try_tag, 0, rank, record_guard)
+        || !payload_field(shape, tail.carrier(), cycle.try_tag, 2, best, stop_at)
+        || !payload_field(shape, tail.carrier(), cycle.try_tag, 3, item, stop_at)
+        || !payload_field(
+            shape,
+            tail.carrier(),
+            cycle.done_tag,
+            0,
+            best_out,
+            tail.finish(),
+        )
+        || !payload_field(
+            shape,
+            tail.carrier(),
+            cycle.done_tag,
+            1,
+            item_out,
+            tail.finish(),
+        )
     {
         return None;
     }
 
-    let aggregates = shape.plan().scalar_aggregates();
-    let forest = Forest::derive(shape.plan(), tail).ok()?;
-    let flow = Flow {
-        plan: shape.plan(),
-        facts: shape.facts,
-        frames: shape.frames?,
-        aggregates: &aggregates,
-        forest: &forest,
-        loop_: forest.loops.iter().find(|member| member.iteration == id)?,
-    };
-    let try_tag_value = Some(u64::from(try_tag));
-    let done_tag_value = Some(u64::from(done_tag));
-    let test_producer = shape.site(more_records)? as usize;
-    for (site, truth) in [(step_at, true), (stop_at, false)] {
-        let site = site as usize;
-        if !flow.reaches(site, None, try_tag_value)
-            || flow.reaches(site, Some((test_producer, usize::MAX)), try_tag_value)
-            || flow.reaches_with(
-                site,
-                None,
-                try_tag_value,
-                Some((more_records.get(), !truth)),
-            )
-        {
-            return None;
-        }
-    }
-    if flow.reaches(tail.finish() as usize, None, try_tag_value)
-        || flow.reaches(latch as usize, None, done_tag_value)
-        || !flow.reaches(tail.finish() as usize, None, done_tag_value)
-    {
-        return None;
-    }
+    let aggregates = shape.facts.scalar_aggregates();
+    let [try_entry, done_entry] =
+        cycle.routes(shape, id, tail, record_guard, more_records, aggregates)?;
 
     let (lengths, record_reads) = lengths(
         shape,
         id,
         tail,
-        try_tag,
+        cycle.try_tag,
         record_guard,
         rank,
         cache.row,
         [(next_count, 2), (next_best, 0), (next_item, 1)],
         step_at,
         production.append_budget.as_ref()?.maximum_length,
-        &aggregates,
+        aggregates,
     )?;
     let header_literal = high_word(shape, tail.parent()?, cache.row, cache.header, None)?;
     Some(Proof {
@@ -244,6 +220,90 @@ pub(super) fn derive(
         header_reads: [cache.header_read, header_literal],
         record_reads,
     })
+}
+
+pub(super) struct EnumCycle<'p> {
+    pub(super) try_tag: u32,
+    pub(super) done_tag: u32,
+    pub(super) seed: &'p [Value],
+    pub(super) advance: (Site, &'p [Value]),
+    pub(super) stop: (Site, &'p [Value]),
+    pub(super) returned: &'p [Value],
+}
+
+impl<'p> EnumCycle<'p> {
+    pub(super) fn derive(shape: &Shape<'_, 'p>, id: u32, tail: &Tail) -> Option<Self> {
+        shape.tail_geometry(id, tail)?;
+        let (try_tag, seed) = variant(shape, tail.seed(), tail.initialize())?;
+        let resolver = Resolver::new(shape);
+        let next = resolver.resolve(Place::value(tail.next(), tail.latch()));
+        let [first, second] = resolver.copies(&next)?.try_into().ok()?;
+        let mut arms = [
+            (first.at, variant(shape, first.value, first.at)?),
+            (second.at, variant(shape, second.value, second.at)?),
+        ];
+        if arms[1].1.0 == try_tag {
+            arms.swap(0, 1);
+        }
+        let [(step_at, (on_step, advance)), (stop_at, (done_tag, stop))] = arms;
+        if on_step != try_tag || done_tag == try_tag {
+            return None;
+        }
+        Some(Self {
+            try_tag,
+            done_tag,
+            seed,
+            advance: (step_at, advance),
+            stop: (stop_at, stop),
+            returned: shape.pack(tail.returned(), tail.finish())?,
+        })
+    }
+
+    pub(super) fn routes(
+        &self,
+        shape: &Shape<'_, 'p>,
+        id: u32,
+        tail: &Tail,
+        guard: Site,
+        test: Value,
+        aggregates: &NativeScalarAggregates,
+    ) -> Option<[Site; 2]> {
+        let try_entry = variant_branch(shape, id, tail.carrier(), self.try_tag)?;
+        let done_entry = variant_branch(shape, id, tail.carrier(), self.done_tag)?;
+        if !shape.true_edge_precedes(try_entry, guard)
+            || !shape.true_edge_precedes(done_entry, tail.finish())
+        {
+            return None;
+        }
+        let forest = Forest::derive(shape.plan(), tail).ok()?;
+        let flow = Flow {
+            plan: shape.plan(),
+            facts: shape.facts,
+            frames: shape.frames?,
+            aggregates,
+            forest: &forest,
+            loop_: forest.loops.iter().find(|member| member.iteration == id)?,
+        };
+        let active_tag = Some(u64::from(self.try_tag));
+        let terminal_tag = Some(u64::from(self.done_tag));
+        let producer = shape.site(test)? as usize;
+        for (site, truth) in [(self.advance.0, true), (self.stop.0, false)] {
+            let site = site as usize;
+            if !flow.reaches(site, None, active_tag)
+                || flow.reaches(site, Some((producer, usize::MAX)), active_tag)
+                || flow.reaches_with(site, None, active_tag, Some((test.get(), !truth)))
+            {
+                return None;
+            }
+        }
+        if flow.reaches(tail.finish() as usize, None, active_tag)
+            || flow.reaches(tail.latch() as usize, None, terminal_tag)
+            || !flow.reaches(tail.finish() as usize, None, terminal_tag)
+        {
+            return None;
+        }
+        Some([try_entry, done_entry])
+    }
 }
 
 fn variant<'p>(shape: &Shape<'_, 'p>, value: Value, at: Site) -> Option<(u32, &'p [Value])> {
@@ -279,7 +339,7 @@ fn variant_branch(shape: &Shape<'_, '_>, id: u32, carrier: Value, ordinal: u32) 
     })
 }
 
-fn payload_field(
+pub(super) fn payload_field(
     shape: &Shape<'_, '_>,
     carrier: Value,
     variant: u32,
@@ -378,6 +438,8 @@ fn lengths(
             check,
             maximum_count: maximum_length.checked_sub(2)?,
             carried_fields,
+            rank_start: start,
+            rank_limit: length_limit,
         },
         [high, low],
     ))

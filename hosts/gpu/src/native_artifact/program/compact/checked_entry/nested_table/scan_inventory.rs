@@ -156,6 +156,8 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Scope {
     pub(super) parse_path: Option<super::parse_path::Proof>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) cache_group: Option<super::path_matches::Proof>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) path_lengths: Option<super::path_lengths::Proof>,
 }
 
 #[derive(Serialize)]

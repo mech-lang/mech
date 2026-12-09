@@ -49,6 +49,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum IndexWitnes
     CarriedCache,
     ParserHeader,
     ParserRecord,
+    ParserNodeWindow,
     ShortMatch,
     LongMatch,
     MatchTable,
