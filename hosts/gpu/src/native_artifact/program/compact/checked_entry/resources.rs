@@ -52,6 +52,7 @@ const MEMORY_MARK: u32 = super::production_marks::MASK;
 struct ProductionOperands {
     calls: BTreeMap<u32, Vec<(FuncId, Vec<Option<Operand>>)>>,
     stack_writes: Vec<(ir::StackSlot, i32, ir::Type, Option<Operand>)>,
+    stack_slots: BTreeMap<ir::StackSlot, (u32, u8)>,
 }
 
 impl ProductionOperands {
@@ -231,6 +232,11 @@ pub(in crate::native_artifact) fn summarize(
             f.srcloc(inst).bits() & !super::provenance::SITE_MASK == MEMORY_MARK
         })
     });
+    if traced {
+        production.stack_slots = f.sized_stack_slots.iter()
+            .map(|(slot, data)| (slot, (data.size, data.align_shift)))
+            .collect();
+    }
     for block in order {
         let mut calls = Vec::new();
         let mut block_instructions = 0;
@@ -743,7 +749,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
     cc: CallConv,
     source: &mut super::production_entry::ProductionEntry,
     capacity_aware: bool,
-    observation: Option<&mut serde_json::Value>,
+    mut observation: Option<&mut serde_json::Value>,
 ) -> Result<production::SelectedWork, Error> {
     let zero = source.dag.constant(0);
     use super::production_entry::Source;
@@ -758,7 +764,18 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             ledger.adapter(facts, root, capacity_aware)?;
             let loops = match looped {
                 Source::Scan(scan) => scan.budgets(&mut source.dag),
-                Source::Writer(writer) => writer.budgets(&mut source.dag),
+                Source::Writer(writer) => {
+                    if let Some(row) = writer.empty_allocation() {
+                        let facts = definitions.get(&root)
+                            .ok_or_else(|| invalid("selected writer root lacks resource facts"))?
+                            .as_ref().map_err(Clone::clone)?;
+                        ledger.empty_allocation(facts, declarations, row, &source.dag, zero)?;
+                        if let Some(report) = observation.as_deref_mut() {
+                            report["production_selected_allocation"] = serde_json::json!(row);
+                        }
+                    }
+                    writer.budgets(&mut source.dag)
+                }
                 Source::Join(..) => unreachable!(),
             }?;
             (loops, ledger)

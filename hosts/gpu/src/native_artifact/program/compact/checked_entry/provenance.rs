@@ -37,6 +37,7 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) mutations: BTreeSet<u32>,
     pub(super) composition: Option<CompositionSites>,
     fixed: Option<FixedSites>,
+    allocations: BTreeSet<u32>,
 }
 #[derive(Clone, Debug, serde::Serialize)]
 pub(super) struct FixedCycle {
@@ -98,6 +99,7 @@ impl LoopSites {
             mutations,
             composition: None,
             fixed: None,
+            allocations: BTreeSet::new(),
         })
     }
     pub(super) fn composition(
@@ -163,6 +165,7 @@ impl LoopSites {
     pub(super) fn production(
         cycles: BTreeMap<u32, (usize, usize, Option<u32>)>,
         blocks: usize,
+        allocations: BTreeSet<u32>,
     ) -> Result<Self, NativeCompileError> {
         let (&first, &(header, latch, _)) = cycles.first_key_value()
             .ok_or_else(|| invalid("missing production scope provenance"))?;
@@ -173,7 +176,19 @@ impl LoopSites {
             first, header, latch, LoopDomain::Production, BTreeSet::new(), BTreeSet::new(), blocks,
         )?;
         result.composition = Some(CompositionSites { cycles, pushes: BTreeMap::new(), tail: false });
+        if allocations.iter().any(|&site| {
+            site as usize >= blocks || super::production_marks::allocation(site).is_none()
+        }) {
+            return Err(invalid("production allocation marker outside prepared sites"));
+        }
+        result.allocations = allocations;
         Ok(result)
+    }
+
+    pub(in crate::native_artifact::program::compact) fn allocation(&self, site: usize) -> Option<SourceLoc> {
+        let site = u32::try_from(site).ok()?;
+        self.allocations.contains(&site).then_some(())?;
+        super::production_marks::allocation(site)
     }
 
     pub(in crate::native_artifact::program::compact) fn is_production(&self) -> bool {

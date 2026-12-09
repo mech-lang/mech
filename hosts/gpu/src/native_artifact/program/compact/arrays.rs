@@ -426,6 +426,18 @@ impl Arrays {
         zeroed: bool,
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
+        self.allocate_marked(b, capacity, element, zeroed, error, None)
+    }
+
+    fn allocate_marked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        capacity: Value,
+        element: &Type,
+        zeroed: bool,
+        error: Block,
+        mark: Option<cranelift_codegen::ir::SourceLoc>,
+    ) -> Result<Vec<Value>, NativeCompileError> {
         let stride = element
             .packed_bytes
             .ok_or_else(|| backend("compact allocator requires a fixed element stride"))?;
@@ -436,6 +448,9 @@ impl Arrays {
             let call = b
                 .ins()
                 .call(self.allocate, &[self.heap, capacity, stride, align, zeroed]);
+            if let Some(mark) = mark {
+                b.func.set_srcloc(call, mark);
+            }
             let (data, owner) = backing_result(b, call, error);
             let zero = b.ins().iconst(types::I64, 0);
             let one = b.ins().iconst(types::I64, 1);
@@ -446,6 +461,9 @@ impl Arrays {
             self.allocate,
             &[self.heap, capacity, stride, align, zeroed, out],
         );
+        if let Some(mark) = mark {
+            b.func.set_srcloc(call, mark);
+        }
         let status = b.inst_results(call)[0];
         success(b, status, error);
         let geometry = self.forward_view_geometry.then(|| {
@@ -864,7 +882,8 @@ impl Arrays {
             unsigned(element)?;
             same_elements(element, layout.ty(operands[0].get()))?;
             let capacity = words.read(b, layout.slot(operands[1].get()));
-            let out = self.allocate(b, capacity, element, false, error)?;
+            let mark = bounded.and_then(|proof| proof.allocation(site));
+            let out = self.allocate_marked(b, capacity, element, false, error, mark)?;
             write(words, b, base, &out);
             return Ok(());
         }

@@ -2,7 +2,7 @@
 
 use super::super::{
     invalid,
-    production_entry::{ProductionEntry, Source, verify_buffer_recipe},
+    production_entry::{ProductionEntry, RowFact, Source, verify_buffer_recipe},
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
@@ -54,6 +54,13 @@ impl Certificate {
         !self.backing().is_empty()
     }
 
+    pub fn empty_allocation(&self) -> Option<RowFact> {
+        match self {
+            Self::Literal(proof) => Some(proof.empty_tokens.initial),
+            Self::Stored(_) => None,
+        }
+    }
+
     pub fn sites(
         &self,
         actions: &[Recipe],
@@ -78,7 +85,8 @@ impl Certificate {
                 )
             })
             .collect();
-        LoopSites::production(cycles, blocks)
+        let allocations = self.empty_allocation().map(|row| row.row.at).into_iter().collect();
+        LoopSites::production(cycles, blocks, allocations)
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {

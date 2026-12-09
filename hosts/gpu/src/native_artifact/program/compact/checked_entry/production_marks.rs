@@ -3,6 +3,11 @@
 use cranelift_codegen::ir::SourceLoc;
 
 pub(super) const MASK: u32 = 0xc000_0000;
+const ALLOCATION_SITE: u32 = 1 << 28;
+
+pub(super) fn allocation(site: u32) -> Option<SourceLoc> {
+    (site < ALLOCATION_SITE).then(|| SourceLoc::new(MASK | ALLOCATION_SITE | site))
+}
 
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact::program::compact) enum Role {

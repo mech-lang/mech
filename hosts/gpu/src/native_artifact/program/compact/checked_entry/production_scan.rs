@@ -43,7 +43,7 @@ impl ScanCertificate {
         let cycles = self.inventory.loops.iter().map(|scope| {
             (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
         }).collect();
-        LoopSites::production(cycles, blocks)
+        LoopSites::production(cycles, blocks, Default::default())
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {

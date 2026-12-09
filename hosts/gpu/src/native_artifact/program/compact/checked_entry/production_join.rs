@@ -1,14 +1,14 @@
 //! Bind a complete row concatenation to the selected ABI, backing and copies.
 
 use super::super::{
-    production_entry::Join,
-    production_marks::Role,
+    production_entry::{Join, RowFact},
+    production_marks::{self, Role},
     production_operands::{CopySpan, Operand},
 };
 use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
 use super::{Error, FunctionFacts, MemoryFact, invalid};
 use crate::native_artifact::compact_runtime::invocation_abi::BYTE_PAIR_CAPACITY_OFFSET;
-use crate::native_artifact::program::compact_invocation::production_work::Expr;
+use crate::native_artifact::program::compact_invocation::production_work::{Expr, WorkDag};
 use cranelift_codegen::ir::{MemFlags, Opcode, types};
 use cranelift_module::{FuncId, ModuleDeclarations};
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,7 +56,77 @@ fn memory_site(role: Role, ordinal: usize) -> MemorySite {
     }
 }
 
+fn empty_allocation_layout(
+    helper: Helper,
+    args: &[Option<Operand>],
+    capacity: i64,
+    width: u8,
+    slots: &BTreeMap<cranelift_codegen::ir::StackSlot, (u32, u8)>,
+) -> bool {
+    use Operand::{Constant, LocalAddress, Parameter};
+    let [Some(Parameter(0)), Some(Constant(actual)), Some(Constant(stride)), Some(Constant(align)), Some(Constant(0)), result @ ..] = args else {
+        return false;
+    };
+    *actual == capacity
+        && *stride == i64::from(width)
+        && *align == i64::from(width)
+        && match helper {
+            Helper::Allocate => match result {
+                [Some(LocalAddress(slot, 0))] => {
+                    use crate::native_artifact::compact_runtime::View;
+                    slots.get(slot).is_some_and(|&(bytes, alignment)| {
+                        bytes as usize >= size_of::<View>()
+                            && usize::from(alignment) >= align_of::<View>().ilog2() as usize
+                    })
+                }
+                _ => false,
+            },
+            Helper::AllocateBacking => result.is_empty(),
+            _ => false,
+        }
+}
+
 impl Ledger {
+    pub(super) fn empty_allocation(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        row: RowFact,
+        dag: &WorkDag,
+        zero: Expr,
+    ) -> Result<(), Error> {
+        let marker = production_marks::allocation(row.row.at)
+            .ok_or_else(|| invalid("source allocation marker outside production range"))?
+            .bits();
+        let width = row.kind.element_bytes()
+            .and_then(|width| u8::try_from(width).ok())
+            .filter(|width| matches!(width, 1 | 2 | 4 | 8))
+            .ok_or_else(|| invalid("empty source allocation has unsupported element width"))?;
+        let capacity = row.extent.reservation
+            .and_then(|extent| dag.constant_value(extent))
+            .ok_or_else(|| invalid("empty source allocation lacks a constant capacity request"))?;
+        if row.extent.minimum != 0 || row.extent.exact != Some(zero) {
+            return Err(invalid("source allocation does not start with zero initialized elements"));
+        }
+        let Some([(callee, args)]) = facts.production.calls.get(&marker).map(Vec::as_slice) else {
+            return Err(invalid("empty source allocation lacks a unique selected helper"));
+        };
+        let helper = match declarations.get_function_decl(*callee).name.as_deref() {
+            Some("mech_compact_allocate") => Helper::Allocate,
+            Some("mech_compact_allocate_backing") => Helper::AllocateBacking,
+            _ => return Err(invalid("empty source allocation changed its selected helper")),
+        };
+        if !empty_allocation_layout(helper, args, capacity as i64, width, &facts.production.stack_slots) {
+            return Err(invalid("selected allocation changed capacity, width, initialization or packet"));
+        }
+        let operation = Operation { scope: None, marker, helper };
+        let effect = Effect { width, consume: false, max_per_visit: 1, copied_bytes: zero, initialized_bytes: None };
+        if self.effects.insert(operation, effect).is_some() {
+            return Err(invalid("duplicate selected production allocation"));
+        }
+        Ok(())
+    }
+
     fn memory(
         &mut self,
         access: &MemoryFact,
@@ -396,6 +466,31 @@ pub(super) fn bind(
 mod tests {
     use super::*;
     use crate::native_artifact::program::compact::checked_entry::resources::MemoryShape;
+
+    #[test]
+    fn empty_allocation_checks_capacity_and_initialization_independently() {
+        use Operand::{Constant, LocalAddress, Parameter};
+        let valid = [Parameter(0), Constant(17), Constant(8), Constant(8), Constant(0)].map(Some);
+        let layout = |args: &[_]| {
+            empty_allocation_layout(Helper::AllocateBacking, args, 17, 8, &BTreeMap::new())
+        };
+        assert!(layout(&valid));
+        for (index, wrong) in [Parameter(1), Constant(0), Constant(4), Constant(4), Constant(1)]
+            .into_iter().enumerate()
+        {
+            let mut args = valid.clone();
+            args[index] = Some(wrong);
+            assert!(!layout(&args));
+        }
+        let slot = cranelift_codegen::ir::StackSlot::from_u32(0);
+        let packet = [valid.to_vec(), vec![Some(LocalAddress(slot, 0))]].concat();
+        for (shape, accepted) in [((48, 3), true), ((40, 3), false), ((48, 2), false)] {
+            assert_eq!(
+                empty_allocation_layout(Helper::Allocate, &packet, 17, 8, &BTreeMap::from([(slot, shape)])),
+                accepted,
+            );
+        }
+    }
 
     #[test]
     fn marked_word_access_cannot_substitute_its_owner_or_offset() {
