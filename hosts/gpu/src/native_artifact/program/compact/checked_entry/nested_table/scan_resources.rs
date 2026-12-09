@@ -11,6 +11,8 @@ use super::{Action, Caller, CompactPortKind, Loop, Op, Primitive, Production, Sh
 
 #[path = "parse_passes.rs"]
 mod parse_passes;
+#[path = "parse_path.rs"]
+mod parse_path;
 
 #[path = "scan_values.rs"]
 mod scan_values;
@@ -445,6 +447,126 @@ impl Bounds {
             value: tail.result(),
             at: tail.exit(),
         });
+        Some(())
+    }
+
+    fn path_nodes(&mut self, shape: &Shape<'_, '_>, proof: &parse_path::Proof) -> Option<()> {
+        let nodes = &proof.nodes;
+        let call = |site| match shape.action(site) {
+            Action::LibraryCall {
+                operands, output, ..
+            } => Some((operands.as_ref(), *output)),
+            _ => None,
+        };
+        let (_, initial) = call(nodes.capacity)?;
+        let (&[old], cleared) = call(nodes.clear)? else {
+            return None;
+        };
+        let (&[_, payload, start, count], prefix) = call(nodes.prefix)? else {
+            return None;
+        };
+        let (&[current, _], appended) = call(nodes.append)? else {
+            return None;
+        };
+        let input = self.extents.input_elements;
+        let block_cap = self.graph.constant(proof.block_cap);
+        let prefix_size = self.graph.constant(nodes.prefix_elements);
+        let block = self.graph.binary(WorkOp::Minimum, input, block_cap)?;
+        let extent = self.graph.binary(WorkOp::Add, block, prefix_size)?;
+        let active_before = self
+            .graph
+            .with_constant(WorkOp::SaturatingSubtract, extent, 1)?;
+        let passes_per_block = self.graph.constant(proof.passes_per_block);
+        let passes = self
+            .graph
+            .binary(WorkOp::Multiply, input, passes_per_block)?;
+        let kind = CompactPortKind::U64Row;
+        let copied = self.copy_bytes(kind, active_before)?;
+        let zero = self.graph.constant(0);
+        let prefix_bytes = self
+            .graph
+            .constant(nodes.prefix_elements.checked_mul(kind.element_bytes()?)?);
+        let total_prefix = self.graph.binary(WorkOp::Multiply, prefix_bytes, passes)?;
+        let known = |value, at, extent| RowFact {
+            row: RowVersion { value, at },
+            kind,
+            extent,
+        };
+        let initialized = scan_rows::exact(&mut self.graph, 0, Some(extent));
+        let clear = known(
+            cleared,
+            nodes.clear,
+            scan_rows::exact(&mut self.graph, 0, None),
+        );
+        let prefix = known(
+            prefix,
+            nodes.prefix,
+            scan_rows::exact(&mut self.graph, nodes.prefix_elements, None),
+        );
+        let mut before_append = upper_row(current, nodes.append, kind, active_before);
+        before_append.extent.minimum = nodes.prefix_elements;
+        let mut after_append = upper_row(appended, nodes.append, kind, extent);
+        after_append.extent.minimum = nodes.prefix_elements.checked_add(1)?;
+        let Action::Scalar(Scalar::Copy { output, .. }) = shape.action(nodes.returned) else {
+            return None;
+        };
+        let returned = RowVersion {
+            value: *output,
+            at: nodes.returned,
+        };
+        self.known_rows.extend([
+            (initial.get(), known(initial, nodes.capacity, initialized)),
+            (prefix.row.value.get(), prefix),
+            (appended.get(), after_append),
+        ]);
+        self.prefix_effects.extend([
+            (
+                nodes.clear,
+                BufferChange {
+                    before: Some(upper_row(old, nodes.clear, kind, extent)),
+                    after: clear,
+                    copied: zero,
+                    change: Change::Clear,
+                },
+            ),
+            (
+                nodes.prefix,
+                BufferChange {
+                    before: Some(known(cleared, nodes.prefix, clear.extent)),
+                    after: prefix,
+                    copied: zero,
+                    change: Change::Span(Span {
+                        row: RowVersion {
+                            value: payload,
+                            at: nodes.prefix,
+                        },
+                        start: RowVersion {
+                            value: start,
+                            at: nodes.prefix,
+                        },
+                        length: RowVersion {
+                            value: count,
+                            at: nodes.prefix,
+                        },
+                        maximum_bytes: prefix_bytes,
+                        total_bytes: total_prefix,
+                    }),
+                },
+            ),
+            (
+                nodes.append,
+                BufferChange {
+                    before: Some(before_append),
+                    after: after_append,
+                    copied,
+                    change: Change::Append {
+                        elements: 1,
+                        total: Some(passes),
+                        returned: Some(returned),
+                    },
+                },
+            ),
+        ]);
         Some(())
     }
 
@@ -1576,19 +1698,7 @@ fn collected_block_visits(
     caller: &Caller,
     end_field: usize,
 ) -> Option<()> {
-    let parent = tail.parent()?;
-    let Loop::Tail(outer) = shape.plan().iterations().get(parent as usize)? else {
-        return None;
-    };
-    let Loop::Tail(scanner) = shape.plan().iterations().get(scan as usize)? else {
-        return None;
-    };
-    if outer.header() != caller.outer_header
-        || scanner.parent() != Some(parent)
-        || !shape.definition_precedes(scanner.exit(), tail.initialize())
-    {
-        return None;
-    }
+    let interval = CollectedBlock::derive(shape, tail, scan, caller, end_field)?;
     shape.tail_geometry(id, tail)?;
     let (rank, limit) = shape.rank_guard(id, tail)?;
     let rank_lane = shape.lane(tail.carrier(), rank)? as usize;
@@ -1600,37 +1710,14 @@ fn collected_block_visits(
     if shape.u64(*seed.get(rank_lane)?) != Some(0) {
         return None;
     }
-    let length = *seed.get(length_lane as usize)?;
-    let (subtract, &[end, begin]) = shape.primitive(length, Op::U64Sub)? else {
-        return None;
-    };
-    let values = scan_values::Transport::new(shape);
-    if !values.available(subtract, tail.initialize()) {
-        return None;
-    }
-    let binds = |value, expected: Place| {
-        values
-            .sources_until(
-                Place::value(value, subtract),
-                |place| place.same(&expected),
-                |_| Some(()),
-            )
-            .is_some_and(|sources| sources.iter().all(|source| source.same(&expected)))
-    };
-    if !binds(end, Place::field(scanner.result(), end_field, subtract))
-        || !binds(
-            begin,
-            Place::field(outer.carrier(), caller.outer_begin_lane as usize, subtract),
-        )
-    {
-        return None;
-    }
+    interval.length(shape, *seed.get(length_lane as usize)?, tail.initialize())?;
+
     let next = shape.pack(tail.next(), tail.latch())?;
     let advanced = shape.packed_source(*next.get(rank_lane)?, tail.latch());
     let (increment, operands) = shape
         .primitive(advanced, Op::U64Add)
         .or_else(|| shape.primitive(advanced, Op::U64WrappingAdd))?;
-    if !shape.plus_one(operands, rank) || !values.available(increment, tail.latch()) {
+    if !shape.plus_one(operands, rank) || !scan_values::available(shape, increment, tail.latch()) {
         return None;
     }
     super::branches(shape, Some(id)).find_map(|(guard, condition, _, _)| {
@@ -1638,6 +1725,83 @@ fn collected_block_visits(
             && shape.true_edge_precedes(guard, tail.latch()))
         .then_some(())
     })
+}
+
+struct CollectedBlock<'p> {
+    outer: &'p Tail,
+    scanner: &'p Tail,
+    begin_lane: usize,
+    end_field: usize,
+}
+
+impl<'p> CollectedBlock<'p> {
+    fn derive(
+        shape: &Shape<'_, 'p>,
+        child: &Tail,
+        scan: u32,
+        caller: &Caller,
+        end_field: usize,
+    ) -> Option<Self> {
+        let parent = child.parent()?;
+        let Loop::Tail(outer) = shape.plan().iterations().get(parent as usize)? else {
+            return None;
+        };
+        let Loop::Tail(scanner) = shape.plan().iterations().get(scan as usize)? else {
+            return None;
+        };
+        if outer.header() != caller.outer_header
+            || scanner.parent() != Some(parent)
+            || !shape.definition_precedes(scanner.exit(), child.initialize())
+        {
+            return None;
+        }
+        Some(Self {
+            outer,
+            scanner,
+            begin_lane: caller.outer_begin_lane as usize,
+            end_field,
+        })
+    }
+
+    fn length(&self, shape: &Shape<'_, '_>, value: SourceValue, at: Site) -> Option<Site> {
+        let (subtract, &[end, begin]) = shape.primitive(value, Op::U64Sub)? else {
+            return None;
+        };
+        let values = scan_values::Transport::new(shape);
+        (values.available(subtract, at)
+            && binds(
+                &values,
+                end,
+                subtract,
+                self.scanner.result(),
+                self.end_field,
+            )
+            && binds(
+                &values,
+                begin,
+                subtract,
+                self.outer.carrier(),
+                self.begin_lane,
+            ))
+        .then_some(subtract)
+    }
+}
+
+fn binds(
+    values: &scan_values::Transport<'_, '_>,
+    value: SourceValue,
+    at: Site,
+    frame: SourceValue,
+    field: usize,
+) -> bool {
+    let expected = Place::field(frame, field, at);
+    values
+        .sources_until(
+            Place::value(value, at),
+            |place| place.same(&expected),
+            |_| Some(()),
+        )
+        .is_some_and(|sources| sources.iter().all(|source| source.same(&expected)))
 }
 
 // Verify the tested rank and the exact transition on the actual backedge.
@@ -2028,6 +2192,7 @@ pub(super) fn derive_inventory(
     let mut bounds = Bounds::derive(production, step, &shape, scan, members);
     let plan = shape.plan();
     let mut parse_passes = BTreeMap::new();
+    let mut parse_paths = BTreeMap::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2046,12 +2211,34 @@ pub(super) fn derive_inventory(
                     }),
                     _ => None,
                 };
+                let path = match cycle {
+                    Loop::Tail(tail) => tail
+                        .parent()
+                        .and_then(|parent| parse_passes.get(&parent))
+                        .and_then(|pass| {
+                            parse_path::derive(&shape, id, tail, scan, production, step, pass)
+                        }),
+                    _ => None,
+                };
                 let visits = bounds
                     .as_ref()
                     .and_then(|b| b.loops.get(&id))
                     .copied()
                     .or_else(|| member_visits(members, id))
                     .or_else(|| pass.map(|maximum| Visits::PerActivation { maximum }))
+                    .or_else(|| {
+                        let path = path?;
+                        let bounds = bounds.as_mut()?;
+                        let input = bounds.extents.input_elements;
+                        // Collected block lengths and the number of nonempty
+                        // blocks are each bounded by N. Share that work across
+                        // all activations and charge one terminal per pass.
+                        let factor = bounds.graph.constant(path.passes_per_block.checked_mul(2)?);
+                        let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
+                        bounds.path_nodes(&shape, &path)?;
+                        parse_paths.insert(id, path);
+                        Some(Visits::WholeCall { expression })
+                    })
                     .or_else(|| match cycle {
                         Loop::Tail(tail) => counted(&shape, id, tail, scan, step)
                             .or_else(|| positive_countdown(&shape, id, tail))
@@ -2095,6 +2282,7 @@ pub(super) fn derive_inventory(
                 visits,
                 invocation_visits: invocation,
                 parse_passes: parse_passes.remove(&id),
+                parse_path: parse_paths.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)

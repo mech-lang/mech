@@ -13,8 +13,19 @@ pub(super) struct Proof {
     initial_remaining: u64,
     stage_lane: u32,
     optimizing_lane: u32,
+    pub(super) length_lane: u32,
     rerun: Value,
     rows: Rows,
+}
+
+impl Proof {
+    pub(super) fn path_scope(&self) -> u32 {
+        self.rows.path_scope
+    }
+
+    pub(super) fn node_lane(&self) -> u32 {
+        self.rows.nodes
+    }
 }
 
 type Arm = (Value, Site);
@@ -33,6 +44,7 @@ struct Control {
     initial_remaining: u64,
     stage_lane: u32,
     optimizing_lane: u32,
+    length_lane: u32,
 }
 
 pub(super) fn derive(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Proof> {
@@ -54,6 +66,7 @@ pub(super) fn derive(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Proo
         initial_remaining: control.initial_remaining,
         stage_lane: control.stage_lane,
         optimizing_lane: control.optimizing_lane,
+        length_lane: control.length_lane,
         rerun: control.rerun,
         rows,
     })
@@ -197,6 +210,7 @@ fn control(
         initial_remaining,
         stage_lane,
         optimizing_lane,
+        length_lane,
     })
 }
 
@@ -587,7 +601,7 @@ fn child<'p>(
     .then_some((id, tail))
 }
 
-fn call<const N: usize>(
+pub(super) fn call<const N: usize>(
     shape: &Shape<'_, '_>,
     value: Value,
     operation: Primitive,

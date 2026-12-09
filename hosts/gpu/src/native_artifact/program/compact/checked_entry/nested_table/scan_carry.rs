@@ -21,6 +21,8 @@ pub(super) struct Proof {
     scan_position_is_distinct_from_block_end: bool,
     #[serde(skip)]
     block_end_field: usize,
+    #[serde(skip)]
+    cache_fields: [usize; 2],
 }
 
 impl Proof {
@@ -30,6 +32,10 @@ impl Proof {
 
     pub(super) fn block_end_field(&self) -> usize {
         self.block_end_field
+    }
+
+    pub(super) fn cache_fields(&self) -> [usize; 2] {
+        self.cache_fields
     }
 }
 
@@ -127,6 +133,7 @@ pub(super) fn derive(
         preserved_length: true,
         scan_position_is_distinct_from_block_end: true,
         block_end_field: fields.block_end,
+        cache_fields: [fields.row, fields.end],
     })
 }
 

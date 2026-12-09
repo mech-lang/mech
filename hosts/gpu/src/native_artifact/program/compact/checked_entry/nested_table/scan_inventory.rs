@@ -152,6 +152,8 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Scope {
     pub phase_certificate: Option<Phase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) parse_passes: Option<super::parse_passes::Proof>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) parse_path: Option<super::parse_path::Proof>,
 }
 
 #[derive(Serialize)]
