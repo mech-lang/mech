@@ -2,6 +2,7 @@
 //! counts and operation extents. The retained control flow supplies costs.
 
 use super::super::provenance::{PREFIX, SEED, SITE_MASK, SPAN};
+use super::super::production_operands::Operand;
 use super::{Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use cranelift_codegen::{ir, isa::CallConv};
@@ -66,6 +67,10 @@ pub(in crate::native_artifact::program::compact) struct Operation {
     pub marker: u32,
     pub helper: Helper,
 }
+
+/// The selected body, the source operation in its call context, and its
+/// exact destination, source address and initialized byte count.
+pub(super) type CopyBindings = BTreeMap<(FuncId, Operation), [Operand; 3]>;
 
 pub(in crate::native_artifact::program::compact) struct Effect {
     // These facts describe the actual selected allocation or owner operation,
@@ -260,7 +265,7 @@ struct Graph<'a> {
     outlines: &'a BTreeMap<ActivationEdge, BTreeSet<u32>>,
     effects: &'a BTreeMap<Operation, Effect>,
     memory: &'a BTreeMap<MemorySite, MemoryEffect>,
-    verified_copies: &'a BTreeSet<Operation>,
+    copies: &'a CopyBindings,
     dag: &'a mut WorkDag,
     cc: CallConv,
     active: BTreeSet<FuncId>,
@@ -303,6 +308,8 @@ impl Graph<'_> {
 
     fn imported(
         &mut self,
+        caller: FuncId,
+        facts: &FunctionFacts,
         call: super::Call,
         decl: &FunctionDeclaration,
         scope: Option<u32>,
@@ -345,14 +352,16 @@ impl Graph<'_> {
             }
             Helper::FinishByteAppends => width == 1 && !effect.consume && call.no_span,
             Helper::Memcpy | Helper::Memmove => {
-                let selected = call
-                    .third_argument
-                    .and_then(|value| u64::try_from(value).ok());
-                let certified = self.dag.constant_value(effect.copied_bytes);
                 !effect.consume
-                    && ((matches!(width, 1 | 2 | 4 | 8) && self.verified_copies.contains(&op)) || width == 1 && selected
-                        .zip(certified)
-                        .is_some_and(|(actual, bound)| actual <= bound))
+                    && matches!(width, 1 | 2 | 4 | 8)
+                    && call.source == marker
+                    && self.copies.get(&(caller, op)).is_some_and(|expected| {
+                        matches!(facts.production.calls.get(&marker).map(Vec::as_slice),
+                            Some([(callee, actual)]) if *callee == call.callee
+                                && actual.len() == expected.len()
+                                && actual.iter().zip(expected)
+                                    .all(|(actual, expected)| actual.as_ref() == Some(expected)))
+                    })
             }
             Helper::Free | Helper::ReleaseTwo | Helper::ReleaseFour => {
                 width == 0
@@ -425,7 +434,11 @@ impl Graph<'_> {
             .get(&id)
             .ok_or_else(|| invalid("selected production function lacks resource facts"))?
             .as_ref()
-            .map_err(Clone::clone)?;
+            .map_err(|error| {
+                let name = self.declarations.get(&id).and_then(|decl| decl.name.as_deref());
+                eprintln!("compact-stage: selected production function {name:?} ({id}) refused: {error:?}");
+                error.clone()
+            })?;
         if f.unmodeled_effects {
             return Err(invalid(
                 "selected production function has an unmatched inline effect",
@@ -494,7 +507,7 @@ impl Graph<'_> {
                     .copied()
                     .ok_or_else(|| invalid("selected production call lacks a declaration"))?;
                 if decl.linkage == Linkage::Import {
-                    path.sum(&self.imported(call, decl, scope, marker)?, self.dag)?;
+                    path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {
                     let child = self.visit(call.callee, scope, marker)?;
                     stack = stack.max(child.stack);
@@ -557,7 +570,7 @@ impl Graph<'_> {
     }
 }
 
-pub(in crate::native_artifact::program::compact) fn compose(
+pub(super) fn compose(
     root: FuncId,
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     declarations: &ModuleDeclarations,
@@ -565,7 +578,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
     outlines: &BTreeMap<ActivationEdge, BTreeSet<u32>>,
     effects: &BTreeMap<Operation, Effect>,
     memory: &BTreeMap<MemorySite, MemoryEffect>,
-    verified_copies: &BTreeSet<Operation>,
+    copies: &CopyBindings,
     sizes: &BTreeMap<FuncId, u64>,
     call_conv: CallConv,
     dag: &mut WorkDag,
@@ -577,7 +590,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
         outlines,
         effects,
         memory,
-        verified_copies,
+        copies,
         dag,
         cc: call_conv,
         active: BTreeSet::new(),

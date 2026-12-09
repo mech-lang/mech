@@ -11,6 +11,7 @@ struct Workload {
     declarations: ModuleDeclarations,
     definitions: BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     effects: BTreeMap<Operation, Effect>,
+    copies: CopyBindings,
     sizes: BTreeMap<FuncId, u64>,
     loops: BTreeMap<u32, Loop>,
     outlines: BTreeMap<ActivationEdge, BTreeSet<u32>>,
@@ -155,6 +156,7 @@ impl Workload {
             declarations,
             definitions,
             effects,
+            copies: BTreeMap::new(),
             sizes,
             loops,
             outlines: BTreeMap::new(),
@@ -175,7 +177,7 @@ impl Workload {
             &self.outlines,
             &self.effects,
             &BTreeMap::new(),
-            &BTreeSet::new(),
+            &self.copies,
             &self.sizes,
             CallConv::SystemV,
             &mut self.dag,
@@ -306,7 +308,7 @@ fn selected_branch_switches_with_copy_extent() {
 }
 
 #[test]
-fn rejects_actual_copy_longer_than_the_certified_extent() {
+fn selected_copy_requires_the_current_rows_exact_extent_and_call_context() {
     let mut test = Workload::new();
     let mut sig = ir::Signature::new(CallConv::SystemV);
     sig.params = vec![ir::AbiParam::new(ir::types::I64); 3];
@@ -319,12 +321,9 @@ fn rejects_actual_copy_longer_than_the_certified_extent() {
     let helper = test.helper;
     let extent = test.dag.constant(8);
     test.effects.clear();
+    let op = Operation { scope: Some(2), marker: MARK, helper: Helper::Memmove };
     test.effects.insert(
-        Operation {
-            scope: Some(2),
-            marker: MARK,
-            helper: Helper::Memmove,
-        },
+        op,
         Effect {
             width: 1,
             consume: false,
@@ -333,15 +332,29 @@ fn rejects_actual_copy_longer_than_the_certified_extent() {
             initialized_bytes: None,
         },
     );
-    let copy_call =
-        |bytes| Call::from_literals(copy, u32::MAX, |arg| if arg == 2 { bytes } else { None });
-    test.function_mut(helper).blocks[0].calls[0] = copy_call(Some(8));
+    let expected = [Operand::Parameter(0), Operand::Parameter(1), Operand::Constant(8)];
+    let selected_args = |args: &[Operand; 3]| vec![(copy, args.iter().cloned().map(Some).collect())];
+    test.function_mut(helper).blocks[0].calls[0] =
+        Call::from_literals(copy, MARK, |arg| (arg == 2).then_some(8));
+    test.function_mut(helper).production.calls.insert(MARK, selected_args(&expected));
+    assert!(test.compose().is_err(), "constant size alone authorized the copy");
+    test.copies.insert((helper, op), expected.clone());
     let selected = test.compose().unwrap();
     assert_eq!(test.dynamic(selected, 8), 31 * 2 + 9 * 561);
-    for bytes in [Some(9), None] {
-        test.function_mut(helper).blocks[0].calls[0] = copy_call(bytes);
+    for (index, wrong) in [
+        (0, Operand::Parameter(1)),
+        (1, Operand::Parameter(0)),
+        (2, Operand::Constant(9)),
+    ] {
+        let mut args = expected.clone();
+        args[index] = wrong;
+        test.function_mut(helper).production.calls.insert(MARK, selected_args(&args));
         assert!(test.compose().is_err());
     }
+    test.function_mut(helper).production.calls.insert(MARK, selected_args(&expected));
+    test.copies.remove(&(helper, op));
+    test.copies.insert((test.entry, op), expected);
+    assert!(test.compose().is_err(), "another body authorized the copy");
 }
 
 #[test]
@@ -406,7 +419,7 @@ fn retained_inline_reads_and_writes_require_proofs() {
             &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
-            &BTreeSet::new(),
+            &BTreeMap::new(),
             &sizes,
             cc,
             &mut dag,
@@ -541,7 +554,7 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 memory,
-                &BTreeSet::new(),
+                &BTreeMap::new(),
                 &sizes,
                 cc,
                 dag,

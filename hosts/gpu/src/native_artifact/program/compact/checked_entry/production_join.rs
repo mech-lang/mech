@@ -7,17 +7,17 @@ use super::super::{
 };
 use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
 use super::{Error, FunctionFacts, MemoryFact, invalid};
-use crate::native_artifact::compact_runtime::invocation_abi::BYTE_PAIR_CAPACITY_OFFSET;
+use crate::native_artifact::compact_runtime::{View, invocation_abi::BYTE_PAIR_CAPACITY_OFFSET};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, WorkDag};
 use cranelift_codegen::ir::{MemFlags, Opcode, types};
 use cranelift_module::{FuncId, ModuleDeclarations};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Ledger {
     pub effects: BTreeMap<Operation, Effect>,
     pub memory: BTreeMap<MemorySite, MemoryEffect>,
-    pub copies: BTreeSet<Operation>,
+    pub copies: super::production::CopyBindings,
     pub forwarded_owner_loads: Vec<u32>,
 }
 
@@ -56,6 +56,12 @@ fn memory_site(role: Role, ordinal: usize) -> MemorySite {
     }
 }
 
+fn view_packet(slots: &BTreeMap<cranelift_codegen::ir::StackSlot, (u32, u8)>, slot: cranelift_codegen::ir::StackSlot) -> bool {
+    slots.get(&slot).is_some_and(|&(bytes, alignment)| {
+        bytes as usize >= size_of::<View>() && u32::from(alignment) >= align_of::<View>().ilog2()
+    })
+}
+
 fn empty_allocation_layout(
     helper: Helper,
     args: &[Option<Operand>],
@@ -72,13 +78,7 @@ fn empty_allocation_layout(
         && *align == i64::from(width)
         && match helper {
             Helper::Allocate => match result {
-                [Some(LocalAddress(slot, 0))] => {
-                    use crate::native_artifact::compact_runtime::View;
-                    slots.get(slot).is_some_and(|&(bytes, alignment)| {
-                        bytes as usize >= size_of::<View>()
-                            && usize::from(alignment) >= align_of::<View>().ilog2() as usize
-                    })
-                }
+                [Some(LocalAddress(slot, 0))] => view_packet(slots, *slot),
                 _ => false,
             },
             Helper::AllocateBacking => result.is_empty(),
@@ -327,6 +327,9 @@ pub(super) fn bind(
                         "selected allocation result is not a private packet",
                     ));
                 };
+                if !view_packet(&f.production.stack_slots, *slot) {
+                    return Err(invalid("selected production allocation packet lacks private backing"));
+                }
                 if f.production
                     .stack_writes
                     .iter()
@@ -362,7 +365,7 @@ pub(super) fn bind(
     .into_iter()
     .enumerate()
     {
-        let (callee, args) = call(f, Role::Copy, ordinal)?;
+        let (callee, _) = call(f, Role::Copy, ordinal)?;
         let helper = match declarations.get_function_decl(callee).name.as_deref() {
             Some("memmove") => Helper::Memmove,
             Some("memcpy") => Helper::Memcpy,
@@ -379,13 +382,8 @@ pub(super) fn bind(
         let expected = span
             .operands()
             .ok_or_else(|| invalid("production span byte count overflow"))?;
-        if !equal_arguments(args, &expected) {
-            return Err(invalid(
-                "selected copy differs from certified source row, span or destination",
-            ));
-        }
         let op = ledger.helper(Role::Copy, ordinal, helper, 1, loan.fact.extent.upper);
-        ledger.copies.insert(op);
+        ledger.copies.insert((root, op), expected);
     }
 
     let lanes = [

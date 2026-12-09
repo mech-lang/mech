@@ -147,6 +147,13 @@ pub(super) fn selected(
         }
     }
     if headers.is_empty() || !headers.keys().eq(latches.keys()) {
+        let missing_headers = latches.keys().filter(|id| !headers.contains_key(id));
+        let missing_latches = headers.keys().filter(|id| !latches.contains_key(id));
+        eprintln!(
+            "compact-stage: selected loops have {} headers and {} backedges, missing headers {:?}, missing backedges {:?}",
+            headers.len(), latches.len(), missing_headers.collect::<Vec<_>>(),
+            missing_latches.collect::<Vec<_>>(),
+        );
         return Err(invalid(
             "generated cycle lacks certified header or backedge",
         ));
