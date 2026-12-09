@@ -2,7 +2,7 @@
 //! counts and operation extents. The retained control flow supplies costs.
 
 use super::super::provenance::{PREFIX, SEED, SITE_MASK, SPAN};
-use super::{Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid, project};
+use super::{Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use cranelift_codegen::{ir, isa::CallConv};
 use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations};
@@ -18,6 +18,13 @@ pub(in crate::native_artifact::program::compact) enum Visits {
 pub(in crate::native_artifact::program::compact) struct Loop {
     pub parent: Option<u32>,
     pub visits: Visits,
+}
+
+/// A source activation edge bound to an outlined function's marked call.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::native_artifact::program::compact) struct ActivationEdge {
+    pub caller: Option<u32>,
+    pub marker: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -179,22 +186,31 @@ impl Work {
 #[derive(Clone)]
 struct Path {
     work: Work,
+    whole_call: BTreeMap<u32, Work>,
     effects: BTreeMap<SelectedEffect, u64>,
     cyclic_invocations: u64,
+    activations: BTreeMap<ActivationEdge, u64>,
 }
 
 impl Path {
     fn empty(dag: &mut WorkDag) -> Self {
         Self {
             work: Work::fixed(0, dag),
+            whole_call: BTreeMap::new(),
             effects: BTreeMap::new(),
             cyclic_invocations: 0,
+            activations: BTreeMap::new(),
         }
     }
 
     fn sum(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
         self.work = self.work.sum(other.work, dag)?;
+        self.include_whole_call(other, dag)?;
         self.cyclic_invocations = add(self.cyclic_invocations, other.cyclic_invocations)?;
+        for (&edge, &count) in &other.activations {
+            let total = self.activations.entry(edge).or_default();
+            *total = add(*total, count)?;
+        }
         for (&op, &count) in &other.effects {
             let total = self.effects.entry(op).or_default();
             *total = add(*total, count)?;
@@ -204,10 +220,29 @@ impl Path {
 
     fn greatest(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
         self.work = self.work.greatest(other.work, dag)?;
+        self.include_whole_call(other, dag)?;
         self.cyclic_invocations = self.cyclic_invocations.max(other.cyclic_invocations);
+        for (&edge, &count) in &other.activations {
+            let total = self.activations.entry(edge).or_default();
+            *total = (*total).max(count);
+        }
         for (&op, &count) in &other.effects {
             let total = self.effects.entry(op).or_default();
             *total = (*total).max(count);
+        }
+        Ok(())
+    }
+
+    fn include_whole_call(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
+        // Different branches may run on different parent visits. A bound
+        // shared across all visits to one scope can be charged once. A
+        // different whole-call scope retains its own obligation.
+        for (&scope, &budget) in &other.whole_call {
+            if let Some(cost) = self.whole_call.get_mut(&scope) {
+                *cost = cost.greatest(budget, dag)?;
+            } else {
+                self.whole_call.insert(scope, budget);
+            }
         }
         Ok(())
     }
@@ -223,6 +258,7 @@ struct Graph<'a> {
     definitions: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     declarations: BTreeMap<FuncId, &'a FunctionDeclaration>,
     loops: &'a BTreeMap<u32, Loop>,
+    outlines: &'a BTreeMap<ActivationEdge, BTreeSet<u32>>,
     effects: &'a BTreeMap<Operation, Effect>,
     memory: &'a BTreeMap<MemorySite, MemoryEffect>,
     verified_copies: &'a BTreeSet<Operation>,
@@ -231,6 +267,8 @@ struct Graph<'a> {
     active: BTreeSet<FuncId>,
     completed: BTreeMap<(FuncId, Option<u32>, u32), Activation>,
     cyclic: Option<FuncId>,
+    selected_cycles: BTreeSet<u32>,
+    selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
 }
 
@@ -239,25 +277,26 @@ impl Graph<'_> {
         &mut self,
         facts: &FunctionFacts,
         costs: &[Path],
+        children: &BTreeMap<usize, (Option<u32>, Path)>,
         scope: Option<u32>,
         paths: &mut Vec<Path>,
     ) -> Result<Path, Error> {
-        let empty = Path::empty(self.dag);
-        project(
-            facts,
-            scope,
-            costs,
-            &empty,
-            paths,
-            |direct, successors, paths| {
-                let mut path = Path::empty(self.dag);
-                for &next in successors {
-                    path.greatest(&paths[next], self.dag)?;
-                }
-                path.sum(direct, self.dag)?;
-                Ok(path)
-            },
-        )?;
+        paths.clear();
+        for (position, block) in facts.blocks.iter().enumerate() {
+            let mut path = Path::empty(self.dag);
+            for &next in &block.successors {
+                path.greatest(&paths[next], self.dag)?;
+            }
+            if block.scope == scope {
+                path.sum(&costs[position], self.dag)?;
+            }
+            if let Some((parent, child)) = children.get(&position)
+                && *parent == scope
+            {
+                path.sum(child, self.dag)?;
+            }
+            paths.push(path);
+        }
         paths
             .pop()
             .ok_or_else(|| invalid("production function lacks selected entry"))
@@ -311,9 +350,8 @@ impl Graph<'_> {
                     .third_argument
                     .and_then(|value| u64::try_from(value).ok());
                 let certified = self.dag.constant_value(effect.copied_bytes);
-                width == 1
-                    && !effect.consume
-                    && (self.verified_copies.contains(&op) || selected
+                !effect.consume
+                    && ((matches!(width, 1 | 2 | 4 | 8) && self.verified_copies.contains(&op)) || width == 1 && selected
                         .zip(certified)
                         .is_some_and(|(actual, bound)| actual <= bound))
             }
@@ -348,12 +386,17 @@ impl Graph<'_> {
         }
         Ok(Path {
             work,
+            whole_call: BTreeMap::new(),
             effects: BTreeMap::from([(op, 1)]),
             cyclic_invocations: 0,
+            activations: BTreeMap::new(),
         })
     }
 
     fn check_effects(&self, path: &Path) -> Result<(), Error> {
+        if path.activations.values().any(|&count| count > 1) {
+            return Err(invalid("outlined production scope is invoked more than once per source activation"));
+        }
         for (op, &count) in &path.effects {
             let max = match op {
                 SelectedEffect::Helper(site) => self.effects[site].max_per_visit,
@@ -389,23 +432,30 @@ impl Graph<'_> {
                 "selected production function has an unmatched inline effect",
             ));
         }
+        let mut outline = None;
         if !f.cycles.is_empty() {
-            // Acyclic outlining retains caller scope. A physical outlined
-            // loop needs an activation-edge proof before sharing a budget.
-            if scope.is_some()
-                || self.cyclic.is_some_and(|other| id != other)
-                || f.cycles.len() != self.loops.len()
-                || f.cycles.iter().any(|cycle| {
-                    self.loops
-                        .get(&cycle.id)
-                        .is_none_or(|source| source.parent != cycle.parent)
-                })
-            {
-                return Err(invalid(
-                    "selected production loops differ from source scope",
-                ));
+            let edge = ActivationEdge { caller: scope, marker: inherited };
+            if let Some(roots) = self.outlines.get(&edge) {
+                let actual: BTreeSet<_> = f.cycles.iter().filter(|cycle| cycle.parent.is_none())
+                    .map(|cycle| cycle.id).collect();
+                if &actual != roots || !self.selected_activations.insert(edge) {
+                    return Err(invalid("selected outlined loops differ from the source activation"));
+                }
+                outline = Some(edge);
+            } else {
+                if scope.is_some() || inherited != u32::MAX || self.cyclic.is_some() {
+                    return Err(invalid("selected loop function lacks a certified activation edge"));
+                }
+                self.cyclic = Some(id);
             }
-            self.cyclic = Some(id);
+            for cycle in &f.cycles {
+                let parent = cycle.parent.or(scope);
+                if self.loops.get(&cycle.id).is_none_or(|source| source.parent != parent)
+                    || !self.selected_cycles.insert(cycle.id)
+                {
+                    return Err(invalid("selected production loops differ from source scope"));
+                }
+            }
         }
         let mut stack = 0;
         let mut costs = Vec::with_capacity(f.blocks.len());
@@ -455,29 +505,47 @@ impl Graph<'_> {
             costs.push(path);
         }
         let mut paths = Vec::with_capacity(f.blocks.len());
-        let mut path = self.scope_path(f, &costs, None, &mut paths)?;
-        if !f.cycles.is_empty() {
-            path.cyclic_invocations = 1;
-        }
-        for cycle in &f.cycles {
-            let cost = self.scope_path(f, &costs, Some(cycle.id), &mut paths)?;
+        let mut children = BTreeMap::new();
+        let mut cycles = f.cycles.iter().collect::<Vec<_>>();
+        // In the cut CFG, descendant headers precede their ancestors in
+        // reverse topological order. Attach each charge at its actual entry
+        // so the parent's alternatives still meet at a path maximum.
+        cycles.sort_by_key(|cycle| f.loop_headers.get(&cycle.id).copied());
+        for cycle in cycles {
+            let position = *f.loop_headers.get(&cycle.id)
+                .ok_or_else(|| invalid("selected production scope lacks its header"))?;
+            if f.blocks.get(position).and_then(|block| block.scope) != Some(cycle.id) {
+                return Err(invalid("selected production header belongs to another scope"));
+            }
+            let mut cost = self.scope_path(f, &costs, &children, Some(cycle.id), &mut paths)?;
             self.check_effects(&cost)?;
-            let mut active = Some(cycle.id);
-            let mut work = cost.work;
-            while let Some(id) = active {
-                let bound = &self.loops[&id];
-                match bound.visits {
-                    Visits::PerActivation(visits) => {
-                        work = work.scale(visits, self.dag)?;
-                        active = bound.parent;
+            cost.effects.clear();
+            cost.activations.clear();
+            let source = &self.loops[&cycle.id];
+            match source.visits {
+                Visits::PerActivation(visits) => cost.work = cost.work.scale(visits, self.dag)?,
+                Visits::WholeCall(visits) if source.parent.is_none() => {
+                    // Neither a real source parent nor a selected caller can
+                    // repeat this root scope. Its actual entry still takes
+                    // part in the function's branch maximum.
+                    cost.work = cost.work.scale(visits, self.dag)?;
+                }
+                Visits::WholeCall(visits) => {
+                    let charged = cost.work.scale(visits, self.dag)?;
+                    if cost.whole_call.insert(cycle.id, charged).is_some() {
+                        return Err(invalid("production scope duplicates its whole-call budget"));
                     }
-                    Visits::WholeCall(visits) => {
-                        work = work.scale(visits, self.dag)?;
-                        break;
-                    }
+                    cost.work = Work::fixed(0, self.dag);
                 }
             }
-            path.work = path.work.sum(work, self.dag)?;
+            children.insert(position, (cycle.parent, cost));
+        }
+        let mut path = self.scope_path(f, &costs, &children, None, &mut paths)?;
+        if let Some(edge) = outline {
+            self.check_effects(&path)?;
+            path.activations.insert(edge, 1);
+        } else if !f.cycles.is_empty() {
+            path.cyclic_invocations = 1;
         }
         let result = Activation {
             path,
@@ -495,6 +563,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     declarations: &ModuleDeclarations,
     loops: &BTreeMap<u32, Loop>,
+    outlines: &BTreeMap<ActivationEdge, BTreeSet<u32>>,
     effects: &BTreeMap<Operation, Effect>,
     memory: &BTreeMap<MemorySite, MemoryEffect>,
     verified_copies: &BTreeSet<Operation>,
@@ -506,6 +575,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
         definitions,
         declarations: declarations.get_functions().collect(),
         loops,
+        outlines,
         effects,
         memory,
         verified_copies,
@@ -514,11 +584,16 @@ pub(in crate::native_artifact::program::compact) fn compose(
         active: BTreeSet::new(),
         completed: BTreeMap::new(),
         cyclic: None,
+        selected_cycles: BTreeSet::new(),
+        selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
     };
     let result = graph.visit(root, None, u32::MAX)?;
     graph.check_effects(&result.path)?;
-    if result.path.cyclic_invocations != u64::from(!loops.is_empty()) {
+    if result.path.cyclic_invocations != u64::from(graph.cyclic.is_some())
+        || !graph.selected_cycles.iter().copied().eq(loops.keys().copied())
+        || !graph.selected_activations.iter().copied().eq(outlines.keys().copied())
+    {
         return Err(invalid(
             "selected loop function lacks a unique invocation per call",
         ));
@@ -542,9 +617,11 @@ pub(in crate::native_artifact::program::compact) fn compose(
                 .ok_or_else(|| invalid("missing selected body size"))?,
         )?;
     }
+    let work = result.path.whole_call.into_values()
+        .try_fold(result.path.work, |sum, cost| sum.sum(cost, graph.dag))?;
     Ok(SelectedWork {
-        fixed: result.path.work.fixed,
-        dynamic: result.path.work.dynamic,
+        fixed: work.fixed,
+        dynamic: work.dynamic,
         stack: result.stack,
         code,
     })

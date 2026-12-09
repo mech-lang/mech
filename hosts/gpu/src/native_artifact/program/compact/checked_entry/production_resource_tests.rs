@@ -13,6 +13,7 @@ struct Workload {
     effects: BTreeMap<Operation, Effect>,
     sizes: BTreeMap<FuncId, u64>,
     loops: BTreeMap<u32, Loop>,
+    outlines: BTreeMap<ActivationEdge, BTreeSet<u32>>,
     wrapper: FuncId,
     entry: FuncId,
     helper: FuncId,
@@ -32,6 +33,9 @@ fn block(instructions: u64, scope: Option<u32>, successors: &[usize]) -> BlockFa
 fn function(frame: u64, blocks: Vec<BlockFacts>, cycles: Vec<Cycle>) -> FunctionFacts {
     FunctionFacts {
         instructions: blocks.iter().map(|block| block.instructions).sum(),
+        loop_headers: cycles.iter().map(|cycle| {
+            (cycle.id, blocks.iter().rposition(|block| block.scope == Some(cycle.id)).unwrap())
+        }).collect(),
         frame,
         blocks,
         cycles,
@@ -153,6 +157,7 @@ impl Workload {
             effects,
             sizes,
             loops,
+            outlines: BTreeMap::new(),
             wrapper,
             entry,
             helper,
@@ -167,6 +172,7 @@ impl Workload {
             &self.definitions,
             &self.declarations,
             &self.loops,
+            &self.outlines,
             &self.effects,
             &BTreeMap::new(),
             &BTreeSet::new(),
@@ -218,11 +224,11 @@ fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
     let base = test.compose().unwrap();
     assert_eq!((base.fixed, base.stack, base.code), (17, 112, 168));
     for n in [0, 7, 8, 17, 33] {
-        // Outer block: 7 + max(11, 6) + 2*9. Scan: 4 + max(6 + 8 + 512 + 2N, 20).
+        // Outer block: 7 + max(11, 6 + 2*9). Scan: 4 + max(6 + 8 + 512 + 2N, 20).
         // The scan's child costs 3*5 per scan visit with one whole-call budget.
         assert_eq!(
             test.dynamic(base, n),
-            36 * (1 + n / 8) + (n + 1) * (545 + 2 * n)
+            31 * (1 + n / 8) + (n + 1) * (545 + 2 * n)
         );
     }
 
@@ -242,7 +248,7 @@ fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
     let extra_block = test.compose().unwrap();
     assert_eq!(
         test.dynamic(extra_block, 17) - test.dynamic(increased_child, 17),
-        36
+        31
     );
 
     test.function_mut(test.wrapper).blocks[0].instructions += 9;
@@ -295,7 +301,7 @@ fn selected_branch_switches_with_copy_extent() {
     for n in [0, 8, 17] {
         // The longer fixed branch wins at N=0. The copy branch wins at N=8.
         let scan = 4 + (526 + 2 * n).max(540) + 15;
-        assert_eq!(test.dynamic(selected, n), 36 * (1 + n / 8) + (n + 1) * scan);
+        assert_eq!(test.dynamic(selected, n), 31 * (1 + n / 8) + (n + 1) * scan);
     }
 }
 
@@ -331,7 +337,7 @@ fn rejects_actual_copy_longer_than_the_certified_extent() {
         |bytes| Call::from_literals(copy, u32::MAX, |arg| if arg == 2 { bytes } else { None });
     test.function_mut(helper).blocks[0].calls[0] = copy_call(Some(8));
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 8), 36 * 2 + 9 * 561);
+    assert_eq!(test.dynamic(selected, 8), 31 * 2 + 9 * 561);
     for bytes in [Some(9), None] {
         test.function_mut(helper).blocks[0].calls[0] = copy_call(bytes);
         assert!(test.compose().is_err());
@@ -396,6 +402,7 @@ fn retained_inline_reads_and_writes_require_proofs() {
             id,
             &definitions,
             &declarations,
+            &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -532,6 +539,7 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
                 &declarations,
                 &BTreeMap::new(),
                 &BTreeMap::new(),
+                &BTreeMap::new(),
                 memory,
                 &BTreeSet::new(),
                 &sizes,
@@ -559,4 +567,65 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
             );
         }
     }
+}
+
+#[test]
+fn outlined_loop_requires_one_matching_lexical_activation() {
+    let mut test = Workload::new();
+    let baseline = test.compose().unwrap();
+    let expected = test.dynamic(baseline, 17);
+    let enclosing = test.entry;
+    let outline = test.declarations.declare_anonymous_function(
+        &ir::Signature::new(CallConv::SystemV),
+    ).unwrap();
+    let marker = PREFIX | 77;
+    let edge = ActivationEdge { caller: Some(2), marker };
+    let main = test.function_mut(enclosing);
+    let mut moved = main.cycles.remove(2);
+    assert_eq!(moved.id, 3);
+    moved.parent = None;
+    main.loop_headers.remove(&3);
+    main.blocks[4] = block(1, Some(2), &[3]);
+    main.blocks[4].calls.push(Call::from_literals(outline, marker, |_| None));
+    test.definitions.insert(outline, Ok(function(8, vec![block(5, Some(3), &[])], vec![moved])));
+    test.sizes.insert(outline, 16);
+    assert!(test.compose().is_err());
+
+    test.outlines.insert(edge, BTreeSet::from([3]));
+    let selected = test.compose().unwrap();
+    assert_eq!(test.dynamic(selected, 17), expected + 18);
+    assert_eq!(selected.code, baseline.code + 16);
+
+    test.loops.get_mut(&3).unwrap().parent = Some(1);
+    assert!(test.compose().is_err());
+    test.loops.get_mut(&3).unwrap().parent = Some(2);
+    test.function_mut(enclosing).blocks[4].calls.push(Call::from_literals(outline, marker, |_| None));
+    assert!(matches!(test.compose(), Err(Error::InvalidPlan {
+        reason: "outlined production scope is invoked more than once per source activation", ..
+    })));
+}
+
+#[test]
+fn mutually_exclusive_root_scopes_select_the_larger_whole_call_budget() {
+    let mut test = Workload::new();
+    let budget = test.dag.row_length(0, CompactPortKind::U8).unwrap();
+    let main = test.entry;
+    let mut cycles = test.function_mut(main).cycles[..2].to_vec();
+    cycles[1].parent = None;
+    let cfg = vec![
+        block(2, None, &[]),
+        block(5, Some(1), &[0]),
+        block(7, Some(2), &[0]),
+        block(1, None, &[1, 2]),
+    ];
+    test.definitions.insert(main, Ok(function(64, cfg, cycles)));
+    test.effects.clear();
+    test.loops.retain(|&id, _| id <= 2);
+    for bound in test.loops.values_mut() {
+        bound.parent = None;
+        bound.visits = Visits::WholeCall(budget);
+    }
+    let selected = test.compose().unwrap();
+    assert_eq!(selected.fixed, 15);
+    assert_eq!(test.dynamic(selected, 17), 7 * 17);
 }

@@ -11,6 +11,7 @@ pub(super) enum Operand {
     LocalAddress(ir::StackSlot, i32),
     LocalWord(ir::StackSlot, i32),
     Add(Box<Operand>, Box<Operand>),
+    Bytes(Box<Operand>, u8),
 }
 
 impl Operand {
@@ -27,9 +28,23 @@ impl Operand {
         Self::derive(function, value, 12)
     }
 
+    fn bytes(elements: Self, width: u8) -> Option<Self> {
+        if !matches!(width, 1 | 2 | 4 | 8) {
+            return None;
+        }
+        Some(match elements {
+            value if width == 1 => value,
+            Self::Constant(value) => Self::Constant(value.checked_mul(i64::from(width))?),
+            value => Self::Bytes(Box::new(value), width),
+        })
+    }
+
     fn derive(function: &ir::Function, value: ir::Value, remaining: u8) -> Option<Self> {
         let next = remaining.checked_sub(1)?;
         let value = function.dfg.resolve_aliases(value);
+        if function.dfg.value_type(value) != ir::types::I64 {
+            return None;
+        }
         let scalar = |value| Self::derive(function, value, next);
         let (inst, index) = match function.dfg.value_def(value) {
             ValueDef::Param(block, index) if function.layout.entry_block() == Some(block) => {
@@ -75,7 +90,41 @@ impl Operand {
                 arg,
                 imm,
             } => Self::add(scalar(arg)?, Self::Constant(imm.bits())),
+            InstructionData::BinaryImm64 {
+                opcode: Opcode::ImulImm,
+                arg,
+                imm,
+            } => Self::bytes(scalar(arg)?, u8::try_from(imm.bits()).ok()?)?,
+            InstructionData::BinaryImm64 {
+                opcode: Opcode::IshlImm,
+                arg,
+                imm,
+            } => {
+                let width = 1u8.checked_shl(u32::try_from(imm.bits()).ok()?)?;
+                Self::bytes(scalar(arg)?, width)?
+            }
             _ => return None,
         })
+    }
+}
+
+/// The data pointers belong to the verified current source and result owners.
+/// Indices and counts are in elements until the helper ABI is checked.
+pub(super) struct CopySpan {
+    pub source: Operand,
+    pub start: Operand,
+    pub destination: Operand,
+    pub offset: Operand,
+    pub elements: Operand,
+    pub width: u8,
+}
+
+impl CopySpan {
+    pub fn operands(self) -> Option<[Operand; 3]> {
+        Some([
+            Operand::add(self.destination, Operand::bytes(self.offset, self.width)?),
+            Operand::add(self.source, Operand::bytes(self.start, self.width)?),
+            Operand::bytes(self.elements, self.width)?,
+        ])
     }
 }

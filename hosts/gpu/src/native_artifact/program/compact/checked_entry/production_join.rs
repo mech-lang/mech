@@ -1,7 +1,9 @@
 //! Bind a complete row concatenation to the selected ABI, backing and copies.
 
 use super::super::{
-    production_entry::ProductionEntry, production_marks::Role, production_operands::Operand,
+    production_entry::ProductionEntry,
+    production_marks::Role,
+    production_operands::{CopySpan, Operand},
 };
 use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
 use super::{Error, FunctionFacts, MemoryFact, invalid};
@@ -283,9 +285,9 @@ pub(super) fn bind(
     }
     ledger.helper(Role::Acquire, 0, helper, 1, zero);
 
-    for (ordinal, (loan, destination, bytes)) in [
-        (left, data.clone(), left_length.clone()),
-        (right, Operand::add(data.clone(), left_length), right_length),
+    for (ordinal, (loan, offset, elements)) in [
+        (left, Constant(0), left_length.clone()),
+        (right, left_length, right_length),
     ]
     .into_iter()
     .enumerate()
@@ -296,10 +298,18 @@ pub(super) fn bind(
             Some("memcpy") => Helper::Memcpy,
             _ => return Err(invalid("selected production copy uses another helper")),
         };
-        if !equal_arguments(
-            args,
-            &[destination, read(Role::LoanLoad, loan.port * 6), bytes],
-        ) {
+        let span = CopySpan {
+            source: read(Role::LoanLoad, loan.port * 6),
+            start: Constant(0),
+            destination: data.clone(),
+            offset,
+            elements,
+            width: 1,
+        };
+        let expected = span
+            .operands()
+            .ok_or_else(|| invalid("production span byte count overflow"))?;
+        if !equal_arguments(args, &expected) {
             return Err(invalid(
                 "selected copy differs from certified source row, span or destination",
             ));
@@ -431,5 +441,25 @@ mod tests {
             modified[ordinal] = Some(wrong);
             assert!(!equal_arguments(&modified, &expected));
         }
+    }
+
+    #[test]
+    fn selected_span_binds_each_scaled_index_and_count() {
+        let span = CopySpan {
+            source: read(Role::LoanLoad, 6),
+            start: Operand::Constant(3),
+            destination: Operand::Result(Role::Acquire.marker(0), 0),
+            offset: Operand::Constant(2),
+            elements: read(Role::LoanLoad, 7),
+            width: 4,
+        };
+        let expected = span.operands().unwrap();
+        let mut selected = expected.clone().map(Some);
+        assert!(equal_arguments(&selected, &expected));
+        selected[1] = Some(Operand::add(read(Role::LoanLoad, 6), Operand::Constant(3)));
+        assert!(!equal_arguments(&selected, &expected));
+        selected = expected.clone().map(Some);
+        selected[2] = Some(read(Role::LoanLoad, 7));
+        assert!(!equal_arguments(&selected, &expected));
     }
 }

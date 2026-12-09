@@ -30,6 +30,7 @@ impl ResourceModule for cranelift_jit::JITModule {}
 #[derive(Clone)]
 pub(in crate::native_artifact) struct FunctionFacts {
     cycles: Vec<selected_loop::Cycle>,
+    loop_headers: BTreeMap<u32, usize>,
     frame: u64,
     instructions: u64,
     // Reverse topological order, with control edges always pointing backward.
@@ -309,6 +310,7 @@ pub(in crate::native_artifact) fn summarize(
         }
     }
     Ok(FunctionFacts {
+        loop_headers: cycles.iter().map(|cycle| (cycle.id, positions[&cycle.header])).collect(),
         cycles,
         frame,
         instructions,
@@ -746,7 +748,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
     let zero = source.dag.constant(0);
     let ledger = production_join::bind(adapter, root, definitions, declarations, source, capacity_aware, zero)?;
     let selected = production::compose(
-        adapter, definitions, declarations, &BTreeMap::new(), &ledger.effects,
+        adapter, definitions, declarations, &BTreeMap::new(), &BTreeMap::new(), &ledger.effects,
         &ledger.memory, &ledger.copies, sizes, cc, &mut source.dag,
     )?;
     if let Some(report) = observation {
