@@ -18,6 +18,8 @@ use mech_engine::native_artifact::{NativeBufferFrameAction, NativeCollectionSour
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "match_block_screening.rs"]
+pub(super) mod match_block_screening;
 #[path = "match_entry_samples.rs"]
 pub(super) mod match_entry_samples;
 #[path = "match_history_seed.rs"]

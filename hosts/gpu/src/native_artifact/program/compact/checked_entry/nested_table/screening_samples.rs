@@ -1,12 +1,13 @@
 //! Bound a top-level sampled screening walk and its current owned sample row.
 
+use super::match_block_screening::{Activation, Span};
 use super::{
     Action, ActionProof, Backing, CompactPortKind, Decision, Missing, Op, Planning, Primitive,
     Region, RowFact, RowVersion, Scalar, Shape, Site, Tail, Value, VisitDomain, WorkDag,
     WriterScope, backing_requests, binary, cover_actions, cover_sampling, exact, header_runs,
     operands_for, row_fact, samplers_with_parent, tail, version,
 };
-use crate::native_artifact::program::compact_invocation::production_work::Op as WorkOp;
+use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op as WorkOp};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -85,6 +86,101 @@ pub(in super::super) fn derive(
         })
         .ok_or(missing)?;
 
+    let n = dag.row_length(port, CompactPortKind::U8).ok_or(missing)?;
+    let input = row_fact(input, measure, CompactPortKind::U8, exact(n, 0, None));
+    certify(
+        shape,
+        dag,
+        plan,
+        root,
+        outer,
+        SampleInput {
+            input,
+            length: version(length, measure),
+            guard: entry_guard,
+            maximum_bytes: n,
+            sample_bytes,
+        },
+    )
+}
+
+pub(in super::super) fn derive_in_block(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    plan: &Planning,
+    block: Span,
+    activation: Activation,
+) -> Result<Certificate, Missing> {
+    let Activation {
+        scope: root,
+        guard,
+        minimum_bytes,
+        ..
+    } = activation;
+    let missing = (
+        guard,
+        "block sampling needs its current clipped input span at activation",
+    );
+    let outer = tail(shape, root)
+        .filter(|outer| {
+            outer.parent() == Some(block.owner)
+                && shape.kind(outer.result()) == Some(super::super::Kind::Bool)
+        })
+        .ok_or(missing)?;
+    let init = outer.initialize();
+    let &[input, begin, last] = shape.pack(outer.seed(), init).ok_or(missing)? else {
+        return Err(missing);
+    };
+    let [end, width] = binary(shape, last, Op::U64Sub, init).ok_or(missing)?;
+    let sample_bytes = shape
+        .u64(width)
+        .filter(|&width| width != 0)
+        .ok_or(missing)?;
+    if sample_bytes > minimum_bytes
+        || begin != block.begin
+        || end != block.end
+        || shape.borrowed_row(input, init) != Some(block.input.row.value)
+        || !shape.true_edge_precedes(guard, init)
+    {
+        return Err(missing);
+    }
+    certify(
+        shape,
+        dag,
+        plan,
+        root,
+        outer,
+        SampleInput {
+            input: block.input,
+            length: block.length,
+            guard,
+            maximum_bytes: block.maximum_bytes,
+            sample_bytes,
+        },
+    )
+}
+
+struct SampleInput {
+    input: RowFact,
+    length: RowVersion,
+    guard: Site,
+    maximum_bytes: Expr,
+    sample_bytes: u64,
+}
+
+fn certify(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    plan: &Planning,
+    root: u32,
+    outer: &Tail,
+    source: SampleInput,
+) -> Result<Certificate, Missing> {
+    let sample_bytes = source.sample_bytes;
+    let missing = (
+        outer.header(),
+        "screening visit bound exceeds the checked range",
+    );
     let progress = progress(shape, outer, root).ok_or((
         outer.latch(),
         "screening must advance its current position by the clipped remaining span",
@@ -94,7 +190,7 @@ pub(in super::super) fn derive(
         plan,
         outer,
         root,
-        input,
+        source.input.row.value,
         sample_bytes,
         progress.position,
     )
@@ -104,9 +200,12 @@ pub(in super::super) fn derive(
     ))?;
     let returned = version(outer.result(), outer.exit());
 
-    let n = dag.row_length(port, CompactPortKind::U8).ok_or(missing)?;
     let remaining = dag
-        .with_constant(WorkOp::SaturatingSubtract, n, sample_bytes)
+        .with_constant(
+            WorkOp::SaturatingSubtract,
+            source.maximum_bytes,
+            sample_bytes,
+        )
         .ok_or(missing)?;
     // ceil(remaining / advance) without overflowing a rounded numerator.
     let before_last = dag
@@ -120,20 +219,32 @@ pub(in super::super) fn derive(
     let active = dag
         .binary(WorkOp::Add, complete_steps, partial_step)
         .ok_or(missing)?;
-    let entered = dag
-        .with_constant(WorkOp::SaturatingSubtract, n, sample_bytes - 1)
-        .ok_or(missing)?;
-    let terminal = dag.binary(WorkOp::Minimum, entered, one).ok_or(missing)?;
-
-    let input = row_fact(input, measure, CompactPortKind::U8, exact(n, 0, None));
+    let terminal = if outer.parent().is_none() {
+        let entered = dag
+            .with_constant(
+                WorkOp::SaturatingSubtract,
+                source.maximum_bytes,
+                sample_bytes - 1,
+            )
+            .ok_or(missing)?;
+        dag.binary(WorkOp::Minimum, entered, one).ok_or(missing)?
+    } else {
+        one
+    };
+    let domain = if outer.parent().is_none() {
+        VisitDomain::WholeCall
+    } else {
+        VisitDomain::PerActivation
+    };
+    let input = source.input;
     let mut scopes = vec![WriterScope {
         source: root,
         header: outer.header(),
         latch: outer.latch(),
-        parent: None,
+        parent: outer.parent(),
         active,
         terminal,
-        domain: VisitDomain::WholeCall,
+        domain,
     }];
     let mut actions = BTreeMap::new();
     cover_sampling(
@@ -162,8 +273,8 @@ pub(in super::super) fn derive(
     Ok(Certificate {
         root,
         input,
-        length: version(length, measure),
-        entry_guard,
+        length: source.length,
+        entry_guard: source.guard,
         sampler,
         sample_bytes,
         position: progress.position,

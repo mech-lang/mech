@@ -5,6 +5,7 @@ use super::super::{
     huffman_tree::{add_is, scalar},
     repeat_scan,
 };
+use super::match_block_screening::{Activation, Span};
 use super::{
     Action, ActionProof, Backing, CompactPortKind, Missing, Op, Primitive, Region, RowFact,
     RowVersion, Scalar, Shape, Site, Tail, Value, VisitDomain, WorkDag, WriterScope,
@@ -87,13 +88,113 @@ pub(in super::super) fn derive(
         return Err(entry);
     }
 
+    let n = dag.row_length(port, CompactPortKind::U8).ok_or(entry)?;
+    let loan = row_fact(loan, measure, CompactPortKind::U8, exact(n, 0, None));
+    certify(
+        shape,
+        dag,
+        id,
+        tail,
+        seed_table,
+        AnchorInput {
+            loan,
+            length: version(length, measure),
+            maximum_bytes: n,
+            reserve,
+            guard: None,
+        },
+    )
+}
+
+pub(in super::super) fn derive_in_block(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    block: Span,
+    activation: Activation,
+) -> Result<Certificate, Missing> {
+    let Activation {
+        scope: id,
+        guard,
+        minimum_bytes,
+        ..
+    } = activation;
+    let entry = (
+        guard,
+        "block anchor scan needs its aligned current clipped span",
+    );
+    let tail = tail(shape, id)
+        .filter(|tail| {
+            tail.parent() == Some(block.owner) && shape.kind(tail.result()) == Some(Kind::Bool)
+        })
+        .ok_or(entry)?;
+    let init = tail.initialize();
+    let &[input, seed_table, begin, end, _, pending] =
+        shape.pack(tail.seed(), init).ok_or(entry)?
+    else {
+        return Err(entry);
+    };
+    let (limit, reserve) = span(shape, begin, end, init).ok_or(entry)?;
+    if reserve > minimum_bytes
+        || begin != block.begin
+        || limit != block.end
+        || shape.u64(pending) != Some(0)
+        || shape.borrowed_row(input, init) != Some(block.input.row.value)
+        || !shape.true_edge_precedes(guard, init)
+    {
+        return Err(entry);
+    }
+    certify(
+        shape,
+        dag,
+        id,
+        tail,
+        seed_table,
+        AnchorInput {
+            loan: block.input,
+            length: block.length,
+            maximum_bytes: block.maximum_bytes,
+            reserve,
+            guard: Some(guard),
+        },
+    )
+}
+
+struct AnchorInput {
+    loan: RowFact,
+    length: RowVersion,
+    maximum_bytes: Expr,
+    reserve: u64,
+    guard: Option<Site>,
+}
+
+fn certify(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    id: u32,
+    tail: &Tail,
+    seed_table: Value,
+    source: AnchorInput,
+) -> Result<Certificate, Missing> {
+    let entry = (
+        tail.header(),
+        "anchor screening visit bound exceeds the checked range",
+    );
     let rank = progress(shape, id, tail).ok_or((
         tail.latch(),
         "anchor screening must clear one pending lane or advance exactly one word",
     ))?;
     let initializer = shape.zero_initializer(seed_table, tail, CompactPortKind::U64Row)?;
-    let n = dag.row_length(port, CompactPortKind::U8).ok_or(entry)?;
-    let loan = row_fact(loan, measure, CompactPortKind::U8, exact(n, 0, None));
+    if source
+        .guard
+        .is_some_and(|guard| !shape.true_edge_precedes(guard, initializer.begin))
+    {
+        return Err((
+            initializer.begin,
+            "block anchor initializer must share the selected scan activation",
+        ));
+    }
+    let loan = source.loan;
+    let reserve = source.reserve;
     let mut actions = BTreeMap::new();
     let mut scopes = Vec::new();
     let initialized = cover_initializer(
@@ -107,7 +208,7 @@ pub(in super::super) fn derive(
     let (table, key) = table_effects(shape, dag, id, tail, &rank, initialized, &mut actions)?;
     let reads = word_effects(shape, id, &rank, &key, loan, table.read, &mut actions)?;
     let remaining = dag
-        .with_constant(WorkOp::SaturatingSubtract, n, reserve)
+        .with_constant(WorkOp::SaturatingSubtract, source.maximum_bytes, reserve)
         .ok_or(entry)?;
     let words = dag
         .with_constant(WorkOp::FloorDivide, remaining, WIDTH)
@@ -118,10 +219,14 @@ pub(in super::super) fn derive(
         source: id,
         header: tail.header(),
         latch: tail.latch(),
-        parent: None,
+        parent: tail.parent(),
         active,
         terminal: dag.constant(1),
-        domain: VisitDomain::WholeCall,
+        domain: if tail.parent().is_none() {
+            VisitDomain::WholeCall
+        } else {
+            VisitDomain::PerActivation
+        },
     });
     cover_actions(
         shape,
@@ -140,7 +245,7 @@ pub(in super::super) fn derive(
     Ok(Certificate {
         root: id,
         loan,
-        length: version(length, measure),
+        length: source.length,
         reserve,
         position: rank.position,
         end: rank.end,

@@ -682,7 +682,7 @@ impl Planning {
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
             use reduced_literal_entry::{
-                match_entry_samples, match_history_seed, screening_anchors,
+                match_block_screening, match_entry_samples, match_history_seed, screening_anchors,
                 screening_repeat, screening_samples, screening_store,
             };
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
@@ -713,7 +713,10 @@ impl Planning {
                         &shape, &mut dag, self, geometry, boundary,
                     )))
                     .collect::<Vec<_>>();
-                Some((id, (seed, samples)))
+                let repeated_screening = seed.as_ref().ok().map(|history| {
+                    match_block_screening::derive(&shape, &mut dag, self, geometry, history)
+                });
+                Some((id, (seed, samples, repeated_screening)))
             }).collect();
             let match_outputs: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;

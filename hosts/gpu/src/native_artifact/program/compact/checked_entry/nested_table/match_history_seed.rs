@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(in super::super) struct Certificate {
-    caller: u32,
-    input_length: RowVersion,
+    pub(in super::super) caller: u32,
+    pub(in super::super) input_length: RowVersion,
     history: RowFact,
     hash_width: RowVersion,
     policy: Policy,

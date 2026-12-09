@@ -41,6 +41,7 @@ pub(super) struct Geometry {
     pub(super) input: RowFact,
     pub(super) begin: Value,
     pub(super) end: Value,
+    pub(super) large_span: LargeSpan,
     pub(super) length: Value,
     pub(super) terminal: Value,
     pub(super) block_bytes: Expr,
@@ -71,6 +72,14 @@ pub(super) struct TokenBudget {
     pub(super) whole_call_tokens: Expr,
     pub(super) per_block_literal_runs: Expr,
     pub(super) whole_call_literal_runs: Expr,
+}
+
+/// The short arm sets the uniform field to false. A true field therefore
+/// comes from a clipped span with at least one complete grid interval.
+#[derive(Serialize)]
+pub(super) struct LargeSpan {
+    pub(super) frame: Value,
+    pub(super) minimum_bytes: u64,
 }
 
 #[derive(Serialize)]
@@ -357,6 +366,10 @@ fn prove(
         },
         begin,
         end,
+        large_span: LargeSpan {
+            frame,
+            minimum_bytes: GRID,
+        },
         length,
         terminal: finalized,
         block_bytes,
@@ -756,7 +769,7 @@ fn stored(
     })
 }
 
-fn project(shape: &Shape<'_, '_>, value: Value) -> Option<(Value, usize)> {
+pub(super) fn project(shape: &Shape<'_, '_>, value: Value) -> Option<(Value, usize)> {
     if let Some(owned) = shape.frame_projection(value) {
         return Some(owned);
     }
