@@ -44,10 +44,16 @@ pub(super) struct FixedCycle {
     pub parent: Option<u32>,
     pub visits: u64,
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
+pub(super) struct FixedCopy {
+    pub bytes: u64,
+    pub width: u64,
+}
+
 #[derive(Clone, Debug)]
 struct FixedSites {
     cycles: BTreeMap<u32, FixedCycle>,
-    copies: BTreeMap<u32, u64>,
+    copies: BTreeMap<u32, FixedCopy>,
 }
 #[derive(Clone, Debug)]
 pub(super) struct CompositionSites {
@@ -115,7 +121,7 @@ impl LoopSites {
 
     pub(super) fn fixed(
         cycles: BTreeMap<u32, FixedCycle>,
-        copies: BTreeMap<u32, u64>,
+        copies: BTreeMap<u32, FixedCopy>,
         append: u32,
         blocks: usize,
     ) -> Result<Self, NativeCompileError> {
@@ -146,7 +152,7 @@ impl LoopSites {
         self.fixed.as_ref().map(|p| &p.cycles)
     }
 
-    pub(super) fn fixed_copies(&self) -> Option<&BTreeMap<u32, u64>> {
+    pub(super) fn fixed_copies(&self) -> Option<&BTreeMap<u32, FixedCopy>> {
         self.fixed.as_ref().map(|p| &p.copies)
     }
 
@@ -246,7 +252,7 @@ impl LoopSites {
         match bits & !SITE_MASK {
             PREFIX if self.mutations.contains(&site) => {
                 if let Some(fixed) = &self.fixed {
-                    return fixed.copies.get(&site).map_or(Origin::Prefix, |&bytes| Origin::FixedCopy(bytes));
+                    return fixed.copies.get(&site).copied().map_or(Origin::Prefix, Origin::FixedCopy);
                 }
                 self.composition.as_ref().map_or(Origin::Prefix, |c| {
                     let (builder, width) = c.pushes[&site];
@@ -266,7 +272,7 @@ pub(super) enum Origin {
     None,
     Prefix,
     Builder(usize, u64),
-    FixedCopy(u64),
+    FixedCopy(FixedCopy),
     Span,
     Seed,
 }

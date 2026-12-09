@@ -653,3 +653,116 @@ mark-prefix(input<[u8]>, output<[u8]>)
         assert_eq!(tables["whole_entry"]["selected_code"], "not reached", "{form}");
     }
 }
+
+fn repeat_scan_definitions() -> String {
+    let shared = include_str!("../../../../libraries/mechdeflate/mechdeflate.mec");
+    let level6 = include_str!("../../../../libraries/mechdeflate/level6.mec");
+    let section = |source: &'static str, first: &str, next: &str| {
+        &source[source.find(first).unwrap()..source.find(next).unwrap()]
+    };
+    [
+        "+> bits\n+> sequence\n",
+        section(shared, "\nbyte-readable(", "\n// from_le_bytes"),
+        section(shared, "\nbt-word32(", "\nbt-narrow16("),
+        section(shared, "\nbt-minimum(", "\nbt-saturating-sub("),
+        section(shared, "\nhuff-get32(", "\nhuff-get64("),
+        section(shared, "\nhuff-set32(", "\nhuff-set64("),
+        section(level6, "\nlevel6-mix-key(", "\nlevel6-history-entry("),
+        section(level6, "\nlevel6-repeat-sample(", "\nlevel6-sparse-anchors-span("),
+    ].concat()
+}
+
+#[test]
+fn checked_history_scan_executes_the_final_window_and_ninth_repeat() {
+    let source = format!("{}\n
+window(input<[u8]>, offset<u64>, requested<u64>) => (out<bool>) :=
+  seen := [0u32 | i <- 0u64..=255u64]
+  out := level6-repeat-sample(input, seen, offset, requested, 0u64, 0u64).
+window{ARGUMENTS}", repeat_scan_definitions());
+    let mut bytes = [0u8; 4096];
+    let mut state = 1u32;
+    let begin = bytes.len() - 131;
+    for byte in &mut bytes[begin..] {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        *byte = (state >> 24) as u8;
+    }
+    let slot = |key: u32| (key.wrapping_mul(506_832_829) >> 24) as usize;
+    let key_for_slot = |wanted| (1..u32::MAX).find(|&key| slot(key) == wanted).unwrap();
+    bytes[begin..begin + 4].copy_from_slice(&key_for_slot(0).to_le_bytes());
+    let final_read = bytes.len() - 4;
+    bytes[final_read..].copy_from_slice(&key_for_slot(255).to_le_bytes());
+
+    let mut history = [0u32; 256];
+    let mut repeats = 0;
+    let mut anchors = 0;
+    for position in begin..begin + 128 {
+        assert!(repeats <= 8);
+        let key = u32::from_le_bytes(bytes[position..position + 4].try_into().unwrap());
+        repeats += usize::from(history[slot(key)] == key);
+        anchors += usize::from(key & 15 == 0);
+        history[slot(key)] = key;
+    }
+    assert_eq!(begin + 127, final_read);
+    assert_ne!(history[0], 0);
+    assert_eq!(history[255], key_for_slot(255));
+    assert!(repeats <= 8 && anchors >= 2);
+    let (programs, output) = artifacts(&source);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        assert_eq!(
+            call(&jit, &artifact, output, &bytes, begin as u64, (begin + 128) as u64).unwrap(),
+            Data::Bool(true), "{form}/final-window"
+        );
+        // An attempted tenth read would exceed this input. The ninth repeated
+        // zero key terminates the scan with a false result.
+        assert_eq!(
+            call(&jit, &artifact, output, &[0; 12], 0, 128).unwrap(),
+            Data::Bool(false), "{form}/ninth-repeat"
+        );
+    }
+}
+
+#[test]
+fn checked_history_scan_requires_window_index_and_updated_owner() {
+    let source = format!("{}\n
+probe(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
+  length := sequence/length(input)
+  sparse := ((length >= 4096u64 && length <= 65535u64)?
+    | true => level6-sparse-repeats(input, 0u64, length - 131u64)
+    | false => false)
+  mark := (sparse? | true => 1u8 | false => 0u8)
+  out := sequence/append(output, mark).
+probe(input<[u8]>, output<[u8]>)
+", repeat_scan_definitions());
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+        let mut report = NativeCompilationReport::default();
+        let result = mech_gpu::native_artifact::emit_checked_compact_library_object(
+            &artifact, &mech_stdlib::source_catalog(),
+            &NativeCompilerConfiguration::capture([]), NativeCompileLimits::default(),
+            "history_scan", Some(&mut report),
+        );
+        let report = report.json(&Json::Null);
+        let tables = &report["checked_admission_inventory"]["nested_byte_tables"];
+        let scan = &tables["repeat_scans"][0];
+        assert_eq!(scan["consumed"], true, "{form}: {:?}, {tables}", result.as_ref().err());
+        assert_eq!(scan["proof"]["maximum_windows"], 17, "{form}");
+        assert_eq!(scan["proof"]["active_visits"], 128, "{form}");
+        assert_eq!(scan["proof"]["terminal_visits"], 1, "{form}");
+        assert_eq!(scan["proof"]["history_slot_maximum"], 255, "{form}");
+        assert!(result.is_ok(), "{form}: {:?}, {tables}", result.err());
+    }
+    for (case, broken, reason) in [
+        ("window", source.replace("position + 128u64", "position + 129u64"), "finite four-byte window"),
+        ("slot", source.replace("level6-mix-key(key), 24u64", "level6-mix-key(key), 23u64"), "selector exceeds"),
+        ("backedge", source.replace("input, next, position + 1u64", "input, seen, position + 1u64"), "carry its updated private row"),
+    ] {
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&broken).0) {
+            let (error, tables) = decision(&artifact);
+            assert!(
+                matches!(error, NativeCompileError::InvalidPlan { reason: found, .. } if found.contains(reason)),
+                "{case}/{form}: {error:?}, {tables}"
+            );
+            assert_eq!(tables["repeat_scans"][0]["status"], "refused", "{case}/{form}");
+        }
+    }
+}

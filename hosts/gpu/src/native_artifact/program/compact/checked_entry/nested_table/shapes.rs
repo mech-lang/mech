@@ -61,7 +61,7 @@ impl<'a, 'p> Shape<'a, 'p> {
     pub(super) fn action(&self, site: Site) -> &'p Action {
         self.plan().blocks()[site as usize].action()
     }
-    fn term(&self, site: Site) -> Term {
+    pub(super) fn term(&self, site: Site) -> Term {
         self.plan().blocks()[site as usize].terminator()
     }
     pub(super) fn scope(&self, site: Site) -> Option<u32> {
@@ -69,6 +69,12 @@ impl<'a, 'p> Shape<'a, 'p> {
     }
     pub(super) fn kind(&self, value: Value) -> Option<Kind> {
         self.plan().values()[value.get() as usize].scalar_kind()
+    }
+    pub(super) fn boolean(&self, value: Value) -> Option<bool> {
+        match self.literals.get(&value.get())? {
+            ValueData::Bool(bit) => Some(*bit),
+            _ => None,
+        }
     }
     pub(super) fn u64(&self, v: Value) -> Option<u64> {
         match self.literals.get(&v.get())? {
@@ -82,7 +88,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         };
         def.site()
     }
-    fn branch(&self, site: Site) -> Option<(Value, Site, Site)> {
+    pub(super) fn branch(&self, site: Site) -> Option<(Value, Site, Site)> {
         let predicate = match self.term(site) {
             Term::Scalar(Branch::Branch { condition, .. }) => condition,
             Term::Scalar(Branch::LiteralBranch { left, right, .. }) => {
@@ -501,6 +507,15 @@ impl<'a, 'p> Shape<'a, 'p> {
         true
     }
     pub(super) fn initializer(&self, seed: Value, tail: &Tail) -> Result<Initializer, Missing> {
+        self.zero_initializer(seed, tail, CompactPortKind::U8)
+    }
+
+    pub(super) fn zero_initializer(
+        &self,
+        seed: Value,
+        tail: &Tail,
+        kind: CompactPortKind,
+    ) -> Result<Initializer, Missing> {
         let bad = (
             tail.initialize(),
             "checked byte-table seed must be a fresh zero row of known initialized length",
@@ -531,7 +546,7 @@ impl<'a, 'p> Shape<'a, 'p> {
                 > crate::native_artifact::program::prepare::collection_progress::range_maximum()
             || builder.parent() != tail.parent()
             || cursor.parent() != tail.parent()
-            || collection::verify_builder(plan, id as u32).ok() != Some(CompactPortKind::U8)
+            || collection::verify_builder(plan, id as u32).ok() != Some(kind)
             || !self.corridor(builder.begin(), range.prepare(), tail.parent())
             || !self.corridor(range.prepare(), progress.initialize, tail.parent())
             || self.facts.predecessors(progress.exit).ok() != Some(&[progress.header])
@@ -545,7 +560,11 @@ impl<'a, 'p> Shape<'a, 'p> {
         let Action::CollectionPush { value, .. } = self.action(builder.push()) else {
             return Err(bad);
         };
-        if !matches!(self.literals.get(&value.get()), Some(ValueData::U8(0))) {
+        if !matches!(
+            (kind, self.literals.get(&value.get())),
+            (CompactPortKind::U8, Some(ValueData::U8(0))) |
+            (CompactPortKind::U32Row, Some(ValueData::U32(0)))
+        ) {
             return Err(bad);
         }
         let element = cursor.element().ok_or(bad)?;
@@ -598,7 +617,7 @@ impl<'a, 'p> Shape<'a, 'p> {
             finish: builder.finish(),
             visits,
             yields,
-            maximum_copy_bytes_per_push: yields,
+            maximum_copy_bytes_per_push: yields.checked_mul(kind.element_bytes().ok_or(bad)?).ok_or(bad)?,
         })
     }
 
@@ -626,18 +645,12 @@ impl<'a, 'p> Shape<'a, 'p> {
         Some((index, cap))
     }
 
-    pub(super) fn tail_paths(
-        &self,
-        id: u32,
-        tail: &Tail,
-        write: Option<Site>,
-    ) -> Result<Paths, Missing> {
-        let bad = (tail.header(), PROGRESS);
+    pub(super) fn tail_geometry(&self, id: u32, tail: &Tail) -> Option<()> {
         let jump_to = |end| Term::Scalar(Branch::Jump(end));
         let preds = self
             .facts
             .predecessors(tail.header())
-            .map_err(|e| (tail.header(), e))?;
+            .ok()?;
         if preds.len() != 2
             || !preds.contains(&tail.initialize())
             || !preds.contains(&tail.latch())
@@ -652,8 +665,19 @@ impl<'a, 'p> Shape<'a, 'p> {
             || !matches!(self.action(tail.initialize()), Action::Initialize { iteration } if *iteration == id)
             || !matches!(self.action(tail.latch()), Action::Latch { iteration } if *iteration == id)
         {
-            return Err(bad);
+            return None;
         }
+        Some(())
+    }
+
+    pub(super) fn tail_paths(
+        &self,
+        id: u32,
+        tail: &Tail,
+        write: Option<Site>,
+    ) -> Result<Paths, Missing> {
+        let bad = (tail.header(), PROGRESS);
+        self.tail_geometry(id, tail).ok_or(bad)?;
         let (index, cap) = self.rank_guard(id, tail).ok_or(bad)?;
         let mut branches = BTreeSet::new();
         let mut read_test = None;
@@ -744,7 +768,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         Some(&path[..path.iter().position(|&s| s == site)?])
     }
 
-    fn library_in(
+    pub(super) fn library_in(
         &self,
         path: &[Site],
         value: Value,

@@ -321,21 +321,22 @@ pub(in crate::native_artifact::program::compact) fn compose(
                     } else {
                         Origin::None
                     };
-                    let byte_loan = fixed.is_some() && matches!(origin, Origin::Prefix | Origin::FixedCopy(_));
+                    let fixed_layout = fixed.is_some() && matches!(origin, Origin::Prefix | Origin::FixedCopy(_));
                     let append = matches!(origin, Origin::Prefix | Origin::Builder(..) | Origin::FixedCopy(_));
                     let width = match origin {
                         Origin::Builder(_, width) => Some(width as i64),
-                        _ if byte_loan => Some(1),
+                        Origin::FixedCopy(copy) => Some(copy.width as i64),
+                        Origin::Prefix if fixed_layout => Some(1),
                         _ => self.bounded.and_then(LoopSites::typed_width).map(|w| w as i64),
                     };
                     let allocate = call.nonzeroing_width == Some(width.unwrap_or(1))
                         && (append || origin == Origin::Seed && call.zero_capacity);
                     let writable = append && width.is_none_or(|w|
-                        if byte_loan { call.writable_width == Some(w) }
+                        if fixed_layout { call.writable_width == Some(w) }
                         else { call.consuming_width == Some(w) });
                     let scalar = append && width.is_none_or(|w|
                         call.packed_layout == Some((w << 1) | 1)
-                            || byte_loan && call.packed_layout == Some(w << 1));
+                            || fixed_layout && call.packed_layout == Some(w << 1));
                     let decl = self.decl.get_function_decl(call.callee);
                     if decl.linkage == Linkage::Import {
                         let name = decl.name.as_deref().unwrap_or("");
@@ -353,7 +354,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
                             {
                                 (7, 1, 1)
                             }
-                            "memcpy" | "memmove" if append && !byte_loan || origin == Origin::Span => (3, 1, 1),
+                            "memcpy" | "memmove" if append && !fixed_layout || origin == Origin::Span => (3, 1, 1),
                             _ => {
                                 return Err(invalid(
                                     "unsupported native import or missing append provenance",
@@ -370,9 +371,9 @@ pub(in crate::native_artifact::program::compact) fn compose(
                             return Err(invalid("unsupported compact import ABI"));
                         }
                         work = add(work, 512)?;
-                        if let Origin::FixedCopy(bytes) = origin {
+                        if let Origin::FixedCopy(extent) = origin {
                             if copy != 0 {
-                                work = add(work, add(bytes, bytes)?)?;
+                                work = add(work, add(extent.bytes, extent.bytes)?)?;
                             }
                         } else {
                             copies = add(copies, copy)?;

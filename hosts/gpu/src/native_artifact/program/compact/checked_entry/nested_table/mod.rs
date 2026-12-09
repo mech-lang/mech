@@ -1,10 +1,11 @@
 //! Checked per-activation progress and private U8 table replacement.
 mod entry;
 mod reduction;
-
-pub(super) use entry::FixedEntry;
+mod repeat_scan;
 mod scanned_cursor;
 mod shapes;
+
+pub(super) use entry::FixedEntry;
 
 use super::{admission, bounded::refuse, collection};
 use crate::native_artifact::{CompactPortKind, NativeCompileError};
@@ -92,6 +93,7 @@ pub(super) struct Planning {
     decisions: BTreeMap<u32, Decision>,
     reductions: BTreeMap<u32, Result<reduction::Proof, Missing>>,
     scanned_cursors: BTreeMap<u32, scanned_cursor::Step>,
+    repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     consumed: BTreeSet<u32>,
     outstanding: Vec<(u32, &'static str)>,
     first_outstanding: Option<Missing>,
@@ -108,6 +110,7 @@ impl Planning {
             .filter_map(|i| i.as_ref().parent())
             .collect();
         let mut reads = BTreeMap::<u32, Vec<u32>>::new();
+        let mut history_writes = BTreeMap::<u32, Vec<u32>>::new();
         for (site, block) in plan.blocks().iter().enumerate() {
             let site = site as u32;
             if let Some(id) = block.iteration()
@@ -120,19 +123,22 @@ impl Planning {
                     Primitive::MatrixScalarAccess | Primitive::MatrixIndexedReplace
                 )
                 && let Some(&row) = operands.first()
-                && admission::bytes(plan.values()[row.get() as usize].definition().body())
                 && facts.is_reachable(site) == Ok(true)
             {
-                if template.primitive() == Primitive::MatrixIndexedReplace {
-                    if !parents.contains(&id) {
-                        writes.entry(id).or_default().push(site);
-                    }
-                } else {
-                    reads.entry(id).or_default().push(site);
+                let layout = admission::LayoutDomain::UnsignedRows
+                    .row(plan.values()[row.get() as usize].definition().body());
+                match (template.primitive(), layout) {
+                    (Primitive::MatrixIndexedReplace, Some(CompactPortKind::U8))
+                        if !parents.contains(&id) => writes.entry(id).or_default().push(site),
+                    (Primitive::MatrixScalarAccess, Some(CompactPortKind::U8)) =>
+                        reads.entry(id).or_default().push(site),
+                    (Primitive::MatrixIndexedReplace, Some(CompactPortKind::U32Row))
+                        if !parents.contains(&id) => history_writes.entry(id).or_default().push(site),
+                    _ => {}
                 }
             }
         }
-        if writes.is_empty() && reads.is_empty() {
+        if writes.is_empty() && reads.is_empty() && history_writes.is_empty() {
             return None;
         }
         let mut shape = Shape::new(facts, None);
@@ -150,10 +156,14 @@ impl Planning {
                 .then_some(id)
             })
             .collect();
-        if writes.is_empty() && reducers.is_empty() {
+        history_writes.retain(|&id, _| {
+            let Loop::Tail(tail) = &plan.iterations()[id as usize] else { return false };
+            repeat_scan::candidate(&shape, id, tail)
+        });
+        if writes.is_empty() && reducers.is_empty() && history_writes.is_empty() {
             return None;
         }
-        if !writes.is_empty() {
+        if !writes.is_empty() || !history_writes.is_empty() {
             shape.frames = super::buffer_frames(facts, frames).as_ref().ok();
         }
         let buffer_calls = facts.unsigned_buffer_calls();
@@ -206,10 +216,20 @@ impl Planning {
                 scanned_cursor::Step::extract(&shape, id, tail).map(|cursor| (id, cursor))
             })
             .collect();
+        let repeat_scans = history_writes.into_iter().map(|(id, sites)| {
+            let Loop::Tail(tail) = &plan.iterations()[id as usize] else { unreachable!() };
+            let result = match sites.as_slice() {
+                &[write] => repeat_scan::prove(&shape, id, tail, write),
+                &[_, extra, ..] => Err((extra, "checked history scan requires one indexed write")),
+                [] => unreachable!(),
+            };
+            (id, result)
+        }).collect();
         Some(Self {
             decisions,
             reductions,
             scanned_cursors,
+            repeat_scans,
             consumed: BTreeSet::new(),
             outstanding: Vec::new(),
             first_outstanding: None,
@@ -233,6 +253,13 @@ impl Planning {
                 }
                 continue;
             }
+            if let Some(scan) = self.repeat_scans.get(&id) {
+                match scan {
+                    Ok(_) => { self.consumed.insert(id); }
+                    Err(reason) => self.outstanding.push(*reason),
+                }
+                continue;
+            }
             match self.decisions.get(&id) {
                 Some(Decision::Certified(_)) => {
                     self.consumed.insert(id);
@@ -251,7 +278,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -281,6 +308,15 @@ impl Planning {
                 "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
             }),
         }).collect();
+        let repeat_scans: Vec<_> = self.repeat_scans.iter().map(|(&id, decision)| match decision {
+            Ok(proof) => json!({
+                "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                "source":origin(proof.header), "proof":proof,
+            }),
+            Err((site, reason)) => json!({
+                "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+            }),
+        }).collect();
         let obligation = |(site, reason)| {
             let backedge = facts
                 .plan()
@@ -292,7 +328,7 @@ impl Planning {
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
         json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
-            "uncertified_nested_regions":outstanding,
+            "repeat_scans":repeat_scans, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":entry.map_or_else(
                 || json!({"ownership_composition":"pending", "branch_composition":"pending",

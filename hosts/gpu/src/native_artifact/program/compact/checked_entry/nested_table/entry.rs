@@ -1,6 +1,8 @@
 //! Compose fixed byte-table activations with a single owned publication.
 use super::*;
-use crate::native_artifact::program::compact::checked_entry::provenance::{FixedCycle, LoopSites};
+use crate::native_artifact::program::compact::checked_entry::provenance::{
+    FixedCopy, FixedCycle, LoopSites,
+};
 
 const UNBOUNDED: &str = "checked byte-table entry has a reachable cycle without a visit bound";
 const UNOWNED: &str =
@@ -21,6 +23,7 @@ impl FixedEntry {
         facts: &Facts<'_>,
         decisions: &BTreeMap<u32, Decision>,
         reductions: &BTreeMap<u32, Result<reduction::Proof, Missing>>,
+        repeat_scans: &BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -31,10 +34,21 @@ impl FixedEntry {
                 Decision::Refused(_) => None,
             })
             .collect();
+        let repeat_scans: BTreeMap<_, _> = repeat_scans
+            .iter()
+            .filter_map(|(&id, result)| result.as_ref().ok().map(|scan| (id, scan)))
+            .collect();
         let initializers: BTreeMap<_, _> = samplers
             .values()
-            .map(|proof| (proof.initializer.cursor, &proof.initializer))
+            .map(|proof| (&proof.initializer, 1))
+            .chain(repeat_scans.values().map(|proof| (&proof.initializer, 4)))
+            .map(|(initializer, width)| (initializer.cursor, (initializer, width)))
             .collect();
+        let mut window_bounds = BTreeMap::new();
+        for scan in repeat_scans.values() {
+            let visits = window_bounds.entry(scan.parent).or_insert(0_u64);
+            *visits = (*visits).max(scan.maximum_windows);
+        }
         let mut cycles = BTreeMap::new();
         let mut sampler_reductions = BTreeMap::new();
         for (id, cycle) in plan.iterations().iter().enumerate() {
@@ -43,7 +57,7 @@ impl FixedEntry {
             if facts.is_reachable(cycle.header()) != Ok(true) {
                 continue;
             }
-            let visits = if let Some(initializer) = initializers.get(&id) {
+            let visits = if let Some((initializer, _)) = initializers.get(&id) {
                 initializer
                     .visits
                     .checked_add(1)
@@ -57,6 +71,12 @@ impl FixedEntry {
                 ))?;
                 sampler_reductions.insert(id, sampler);
                 proof.visits()
+            } else if let Some(scan) = repeat_scans.get(&id) {
+                scan.active_visits
+                    .checked_add(scan.terminal_visits)
+                    .ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(&visits) = window_bounds.get(&id) {
+                visits
             } else {
                 return Err((cycle.header(), UNBOUNDED));
             };
@@ -73,14 +93,16 @@ impl FixedEntry {
         let [first, second] = plan.inputs() else {
             return Err((plan.entry(), UNOWNED));
         };
-        let Some(sampler) = samplers.values().next() else {
-            return Err((plan.entry(), UNOWNED));
-        };
-        let input = sampler.input;
+        let input = samplers
+            .values()
+            .next()
+            .map(|sampler| sampler.input)
+            .or_else(|| repeat_scans.values().next().map(|scan| scan.input))
+            .ok_or((plan.entry(), UNOWNED))?;
         let prefix = match input {
             value if value == first.value() => second,
             value if value == second.value() => first,
-            _ => return Err((sampler.header, UNOWNED)),
+            _ => return Err((plan.entry(), UNOWNED)),
         };
         if !admission::bytes(prefix.ty().definition().body()) {
             return Err((plan.entry(), UNOWNED));
@@ -101,13 +123,35 @@ impl FixedEntry {
         let mut copies = BTreeMap::new();
         let mut builders = BTreeSet::new();
         let mut initialized_rows = BTreeMap::new();
-        for initializer in initializers.values() {
+        for &(initializer, width) in initializers.values() {
             builders.extend([initializer.begin, initializer.push, initializer.finish]);
             initialized_rows.insert(initializer.collection, initializer.yields);
-            copies.insert(initializer.push, initializer.yields);
+            let bytes = initializer
+                .yields
+                .checked_mul(width)
+                .ok_or((initializer.push, UNBOUNDED))?;
+            copies.insert(initializer.push, FixedCopy { bytes, width });
         }
         for sampler in samplers.values() {
-            copies.insert(sampler.write, sampler.work.maximum_copy_bytes_per_write);
+            copies.insert(
+                sampler.write,
+                FixedCopy {
+                    bytes: sampler.work.maximum_copy_bytes_per_write,
+                    width: 1,
+                },
+            );
+        }
+        for scan in repeat_scans.values() {
+            if scan.input != input {
+                return Err((scan.header, UNOWNED));
+            }
+            copies.insert(
+                scan.history_write,
+                FixedCopy {
+                    bytes: scan.history_copy_bytes,
+                    width: 4,
+                },
+            );
         }
         let mut append = None;
         let mut returns = Vec::new();
