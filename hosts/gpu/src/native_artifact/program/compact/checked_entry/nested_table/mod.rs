@@ -675,6 +675,7 @@ impl Planning {
         }
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
+            use reduced_literal_entry::{screening_anchors, screening_samples};
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
 
             let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
@@ -710,18 +711,26 @@ impl Planning {
                     }
                 }
             }
-            let screening: BTreeMap<_, _> = (0..facts.plan().iterations().len() as u32)
+            let scopes = 0..facts.plan().iterations().len() as u32;
+            let screening: BTreeMap<_, _> = scopes.clone()
                 .filter_map(|id| {
-                    let proof = reduced_literal_entry::screening_samples::derive(
-                        &shape, &mut dag, self, id,
-                    ).ok()?;
-                    Some((id, proof))
+                    Some((id, screening_samples::derive(&shape, &mut dag, self, id).ok()?))
                 })
                 .collect();
+            let short_samples: BTreeMap<_, _> = scopes.clone().filter_map(|id| {
+                let proof = screening.values().find_map(|long| {
+                    screening_samples::derive_short(&shape, &mut dag, self, long, id).ok()
+                })?;
+                Some((id, proof))
+            }).collect();
+            let anchors: BTreeMap<_, _> = scopes.filter_map(|id| {
+                Some((id, screening_anchors::derive(&shape, &mut dag, id).ok()?))
+            }).collect();
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_output": match_outputs, "publications": publications,
-                "screening": screening, "expressions": dag.records(), "selected_code": "pending",
+                "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
+                "expressions": dag.records(), "selected_code": "pending",
             });
         }
         if !self.header_runs.is_empty() {

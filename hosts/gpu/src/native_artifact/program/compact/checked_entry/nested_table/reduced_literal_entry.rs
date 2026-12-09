@@ -18,6 +18,8 @@ use mech_engine::native_artifact::{NativeBufferFrameAction, NativeCollectionSour
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "screening_anchors.rs"]
+pub(super) mod screening_anchors;
 #[path = "screening_samples.rs"]
 pub(super) mod screening_samples;
 #[path = "reduced_stored_entry.rs"]
@@ -95,6 +97,15 @@ pub(super) enum ActionProof {
         result: RowVersion,
         selector: Value,
         length_guard: Option<Site>,
+    },
+    SpanRead {
+        row: RowFact,
+        result: RowVersion,
+        selector: Value,
+        word: Value,
+        one_based_offset: u64,
+        guard: Site,
+        guard_taken: bool,
     },
     Replace {
         row: RowFact,
@@ -269,7 +280,7 @@ fn cover_entry(
         shape,
         dag,
         plan,
-        entry.root,
+        samplers_with_parent(plan, Some(entry.root)),
         row_fact(
             input,
             shape.plan().entry(),
@@ -290,23 +301,25 @@ fn cover_entry(
     Ok(Coverage { actions, backing })
 }
 
+fn samplers_with_parent(plan: &Planning, parent: Option<u32>) -> BTreeMap<u32, &Proof> {
+    plan.decisions
+        .iter()
+        .filter_map(|(&id, decision)| match decision {
+            Decision::Certified(proof) if proof.parent == parent => Some((id, proof)),
+            _ => None,
+        })
+        .collect()
+}
+
 fn cover_sampling(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     plan: &Planning,
-    parent: u32,
+    samplers: BTreeMap<u32, &Proof>,
     input: RowFact,
     scopes: &mut Vec<WriterScope>,
     actions: &mut BTreeMap<Site, ActionProof>,
 ) -> Result<(), Missing> {
-    let samplers: BTreeMap<_, _> = plan
-        .decisions
-        .iter()
-        .filter_map(|(&id, decision)| match decision {
-            Decision::Certified(proof) if proof.parent == Some(parent) => Some((id, proof)),
-            _ => None,
-        })
-        .collect();
     for (&id, &sampler) in &samplers {
         let scope = tail(shape, id).ok_or((sampler.header, "missing sampler scope"))?;
         sampler_proof(
@@ -326,7 +339,7 @@ fn cover_sampling(
         let Some(sampler) = reduction.sampled_from().and_then(|id| samplers.get(&id)) else {
             continue;
         };
-        let Some(scope) = tail(shape, id).filter(|scope| scope.parent() == Some(parent)) else {
+        let Some(scope) = tail(shape, id).filter(|scope| scope.parent() == sampler.parent) else {
             continue;
         };
         let initialized = dag.constant(sampler.initializer.yields);
@@ -363,14 +376,18 @@ fn cover_actions(
     shape: &Shape<'_, '_>,
     scopes: &[WriterScope],
     inactive_edges: &[Site],
-    region: Option<(u32, &Tail)>,
+    region: Option<&[u32]>,
     actions: &mut BTreeMap<Site, ActionProof>,
 ) -> Result<(), Missing> {
     let scopes: BTreeMap<_, _> = scopes.iter().map(|scope| (scope.source, scope)).collect();
     for (id, iteration) in shape.plan().iterations().iter().enumerate() {
         let id = id as u32;
         let iteration = iteration.as_ref();
-        if region.is_some_and(|(root, _)| !shape.facts.lexical_ancestor(Some(root), Some(id))) {
+        if region.is_some_and(|roots| {
+            !roots
+                .iter()
+                .any(|&root| shape.facts.lexical_ancestor(Some(root), Some(id)))
+        }) {
             continue;
         }
         if shape
@@ -387,10 +404,13 @@ fn cover_actions(
     }
     for (site, block) in shape.plan().blocks().iter().enumerate() {
         let site = site as Site;
-        if region.is_some_and(|(root, tail)| {
-            site != tail.initialize()
-                && site != tail.exit()
-                && !shape.facts.lexical_ancestor(Some(root), block.iteration())
+        if region.is_some_and(|roots| {
+            !roots.iter().any(|&root| {
+                let iteration = shape.plan().iterations()[root as usize].as_ref();
+                site == iteration.initialize()
+                    || site == iteration.exit()
+                    || shape.facts.lexical_ancestor(Some(root), block.iteration())
+            })
         }) {
             continue;
         }
@@ -694,6 +714,24 @@ fn sampler_proof(
         scope.parent(),
         sampler.work.active_visits,
     ));
+    cover_initializer(shape, dag, scopes, actions, init, CompactPortKind::U8)?;
+    Ok(())
+}
+
+fn cover_initializer(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    scopes: &mut Vec<WriterScope>,
+    actions: &mut BTreeMap<Site, ActionProof>,
+    init: &super::Initializer,
+    kind: CompactPortKind,
+) -> Result<RowFact, Missing> {
+    let bad = (
+        init.begin,
+        "row initializer requires its certified range and collection",
+    );
+    let elements = dag.constant(init.yields);
+    let extent = exact(elements, init.yields, None);
     let Loop::Collection(generator) = &shape.plan().iterations()[init.cursor as usize] else {
         return Err(bad);
     };
@@ -701,6 +739,7 @@ fn sampler_proof(
         return Err(bad);
     };
     let output = shape.plan().collections()[init.collection as usize].output();
+    let finished = row_fact(output, init.finish, kind, extent);
     let copy = dag.constant(init.maximum_copy_bytes_per_push);
     for (site, stage) in [
         (range.prepare(), Stage::Prepare),
@@ -716,7 +755,7 @@ fn sampler_proof(
                 cursor: init.cursor,
                 collection: init.collection,
                 stage,
-                finished: row_fact(output, init.finish, CompactPortKind::U8, extent),
+                finished,
                 copy_bytes: matches!(stage, Stage::Push).then_some(copy),
             },
         )?;
@@ -729,7 +768,7 @@ fn sampler_proof(
         generator.parent(),
         init.visits,
     ));
-    Ok(())
+    Ok(finished)
 }
 
 fn length_read(
