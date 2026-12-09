@@ -28,6 +28,7 @@ pub(super) enum Operand {
 impl Operand {
     pub fn add(left: Self, right: Self) -> Self {
         match (&left, &right) {
+            (Self::Constant(a), Self::Constant(z)) => Self::Constant(a.wrapping_add(*z)),
             (Self::Constant(0), _) => right,
             (_, Self::Constant(0)) => left,
             _ if left <= right => Self::Add(Box::new(left), Box::new(right)),
@@ -246,6 +247,12 @@ mod tests {
     use super::*;
     use cranelift_codegen::ir::{AbiParam, InstBuilder, types};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn retained_constant_addition_preserves_the_exact_requested_count() {
+        assert_eq!(Operand::add(Operand::Constant(1), Operand::Constant(255)), Operand::Constant(256));
+        assert_eq!(Operand::add(Operand::Constant(-1), Operand::Constant(1)), Operand::Constant(0));
+    }
 
     #[test]
     fn terminal_packet_reads_preserve_the_exact_lane_across_routes() {
