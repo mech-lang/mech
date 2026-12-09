@@ -2090,7 +2090,7 @@ fn define_entry<M: ResourceModule>(
                         );
                         if let Some(proof) = &shared.bounded {
                             let location =
-                                proof.header(site).or_else(|| match block.terminator() {
+                                proof.header(site).filter(|_| !proof.is_production()).or_else(|| match block.terminator() {
                                     Term::Scalar(
                                         mech_engine::native_artifact::NativeMatchTerminator::Jump(
                                             to,
@@ -2129,6 +2129,17 @@ fn define_entry<M: ResourceModule>(
                             }
                         }
                     }
+                }
+                if let Some(location) = shared.bounded.as_ref()
+                    .filter(|proof| proof.is_production())
+                    .and_then(|proof| proof.header(site))
+                {
+                    // Both the numeric dispatch and its ordinary continuation
+                    // belong to this visit. The source backedge reaches
+                    // `native` before either alternative can execute.
+                    let terminator = b.func.layout.last_inst(native)
+                        .ok_or_else(|| super::checked_entry::invalid("empty production loop entry"))?;
+                    b.func.set_srcloc(terminator, location);
                 }
                 b.switch_to_block(error);
                 let sealed_error = if outline_allowed {
