@@ -809,3 +809,136 @@ probe(input<[u8]>, output<[u8]>)
         assert_eq!(tables["tallies"][0]["status"], "refused", "{form}");
     }
 }
+
+const ALPHABET: &str = include_str!("../fixtures/native/alphabet_phase_witness.mec");
+
+#[test]
+fn checked_alphabet_counts_the_final_body_and_its_two_initializers() {
+    let (programs, output) = artifacts(ALPHABET);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let catalog = mech_stdlib::source_catalog();
+        let mut report = NativeCompilationReport::default();
+        mech_gpu::native_artifact::emit_checked_compact_library_object(
+            &artifact,
+            &catalog,
+            &NativeCompilerConfiguration::capture([]),
+            NativeCompileLimits::default(),
+            "alphabet_activation",
+            Some(&mut report),
+        )
+        .unwrap_or_else(|error| panic!("{form}: {error:?}; {}", report.json(&Json::Null)));
+        let report = report.json(&Json::Null);
+        let tables = &report["checked_admission_inventory"]["nested_byte_tables"];
+        let [phase] = tables["phases"].as_array().unwrap().as_slice() else {
+            panic!("{form}: {tables}");
+        };
+        assert_eq!(phase["consumed"], true);
+        let proof = &phase["proof"];
+        assert_eq!(proof["body_visits"], 3);
+        assert_eq!(proof["backedge_visits"], 2);
+        assert_eq!(proof["emitted_elements"], 678);
+        assert_eq!(proof["filter_evaluations"], 684);
+        assert_eq!(proof["collection_terminal_visits"], 6);
+        let [entries, words] = proof["rows"].as_array().unwrap().as_slice() else {
+            panic!("{form}: {proof}");
+        };
+        for row in [entries, words] {
+            assert_eq!(row["lengths"], json!([288, 32, 19]));
+            assert_eq!(row["visits"], json!([290, 34, 21]));
+        }
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        for (input, count) in [(&[][..], 0), (&[0, 255][..], 3)] {
+            let memory = ManagedMemoryBudget::new(64 * 1024 * 1024);
+            let args = inputs(&artifact, &[("input", matrix(input)), ("output", matrix(&[42]))], &memory);
+            let mut values = vec![None; artifact.outputs().len()];
+            jit.evaluate_into(&args, &mut values, limits(), &memory).unwrap();
+            assert_eq!(
+                values[output].as_ref().unwrap().canonical_data_draft().unwrap(),
+                matrix(&[42, count]),
+                "{form}/{input:?}",
+            );
+        }
+        println!("checked alphabet {form}: {proof}");
+    }
+}
+
+#[test]
+fn checked_alphabet_rejects_stalled_unbounded_and_inconsistent_phase_rows() {
+    let inconsistent = ALPHABET.replace(
+        "  words := [0u32 | i <- 0u64..=symbols, i < symbols]",
+        "  different := (alphabet? | 0u64 => 288u64 | 1u64 => 31u64 | * => 19u64)\n  words := [0u32 | i <- 0u64..=different, i < different]",
+    );
+    for (case, source, reason) in [
+        ("stalled", ALPHABET.replace("alphabet + 1u64", "alphabet"), "guarded unit advance"),
+        ("unbounded", ALPHABET.replace("alphabet < 2u64", "alphabet < sequence/length(input)"),
+            "guarded unit advance"),
+        ("inconsistent", inconsistent, "matching finite zero-row bounds"),
+    ] {
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+            let (error, tables) = decision(&artifact);
+            assert!(
+                matches!(error, NativeCompileError::InvalidPlan { reason: actual, .. } if actual.contains(reason)),
+                "{form}/{case}: {error:?}; {tables}",
+            );
+            assert_eq!(tables["phases"][0]["status"], "refused", "{form}/{case}");
+        }
+    }
+}
+
+#[test]
+fn packed_huffman_gather_and_sort_preserve_the_highest_symbol_in_each_phase() {
+    let definitions = include_str!("../../../../libraries/mechdeflate/mechdeflate.mec");
+    let (definitions, _) = definitions
+        .rsplit_once("\ndeflate-compress-into(input<[u8]>, output<[u8]>)")
+        .unwrap();
+    let probe = format!(
+        "{definitions}
+gather-probe(frequencies<[u32]>, symbols<u64>, frequency-start<u64>) => (out<(u64,u64,u64)>) :=
+  scratch := [0u32 | i <- 0u64..=symbols, i < symbols]
+  (keys, used) := huff-pack-active-symbols(frequencies, frequency-start, symbols, 0u64, scratch, 0u64)
+  sorted := huff-sort-key-gaps(keys, used, 4362938489u64)
+  first := ((used > 0u64)? | true => huff-word(huff-get32(sorted, 0u64)) | false => 0u64)
+  last := ((used > 0u64)? | true => huff-word(huff-get32(sorted, used - 1u64)) | false => 0u64)
+  out := (used, bits/and(first, 1023u64), bits/and(last, 1023u64)).
+
+gather-probe(frequencies<[u32]>, symbols<u64>, start<u64>)
+"
+    );
+    let (programs, output) = artifacts(&probe);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let catalog = mech_stdlib::source_catalog();
+        let jit = JitProgramArtifact::compile(&artifact, &catalog).unwrap();
+        for (symbols, start) in [(288_u64, 0_u64), (32, 288), (19, 0)] {
+            for used in [0, 1, 2, symbols] {
+                let mut frequencies = [0_u32; 320];
+                if used == symbols {
+                    for ordinal in 0..symbols {
+                        frequencies[(start + ordinal) as usize] = (symbols - ordinal) as u32;
+                    }
+                } else {
+                    if used > 0 {
+                        frequencies[(start + symbols - 1) as usize] = 7;
+                    }
+                    if used > 1 {
+                        frequencies[start as usize] = 11;
+                    }
+                }
+                let row = Data::Matrix(frequencies.into_iter().map(Data::U32).collect::<Vec<_>>().into());
+                let memory = ManagedMemoryBudget::new(64 * 1024 * 1024);
+                let args = inputs(&artifact, &[
+                    ("frequencies", row), ("symbols", Data::U64(symbols)), ("start", Data::U64(start)),
+                ], &memory);
+                let mut values = vec![None; artifact.outputs().len()];
+                jit.evaluate_into(&args, &mut values, limits(), &memory).unwrap();
+                let first = if used > 0 { symbols - 1 } else { 0 };
+                let last = if used == 1 { first } else { 0 };
+                assert_eq!(
+                    values[output].as_ref().unwrap().canonical_data_draft().unwrap(),
+                    Data::Tuple(vec![Data::U64(used), Data::U64(first), Data::U64(last)].into()),
+                    "{form}/symbols={symbols}/used={used}"
+                );
+            }
+            println!("packed gather and sort {form} for {symbols} symbols");
+        }
+    }
+}

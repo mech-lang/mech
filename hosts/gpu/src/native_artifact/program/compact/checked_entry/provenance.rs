@@ -37,12 +37,14 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) composition: Option<CompositionSites>,
     fixed: Option<FixedSites>,
 }
-#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub(super) struct FixedCycle {
     pub header: usize,
     pub latch: usize,
     pub parent: Option<u32>,
     pub visits: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phase_visits: Option<Vec<u64>>,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
 pub(super) struct FixedCopy {

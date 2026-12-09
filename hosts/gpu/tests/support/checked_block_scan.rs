@@ -68,6 +68,13 @@ fn checked_block_scan_executes_cache_and_progress_witnesses() {
             println!("per-block JIT {form}/{name} = {after:?}");
         }
     }
+    let (programs, output) = artifacts(&source("reuse"));
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let result = call_with_limits(&jit, &artifact, output, &repeated, 7, 2, policy).unwrap();
+        assert_eq!(result, tuple(&[9, 256, (258 << 16) | 1]), "{form}/reuse");
+        println!("per-block JIT {form}/reconstructed reuse: {result:?}");
+    }
     let boundary = [
         ("boundary", 7, 2, tuple(&[12, 5, 0o43210])),
         ("block", 7, 2, Data::U64(12)),
@@ -102,7 +109,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
     .unwrap();
     let configuration = NativeCompilerConfiguration::capture([]);
     let cases = [
-        ("frozen", ENCODER.to_owned(), true, true, true),
+        ("frozen", ENCODER.to_owned(), true, true, true, true),
         (
             "unknown-cache",
             ENCODER.replace(
@@ -110,6 +117,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 "entry := ((next-pointer > pointer)? | true => bt-word32(cache[next-pointer])",
             ),
             true,
+            false,
             false,
             false,
         ),
@@ -122,6 +130,40 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             true,
             false,
             false,
+            false,
+        ),
+        (
+            "mismatched-row-pointer",
+            ENCODER.replace(
+                "bt-search-after(tables, next-cache, next-ptr, input",
+                "bt-search-after(tables, cache, next-ptr, input",
+            ),
+            true,
+            true,
+            true,
+            false,
+        ),
+        (
+            "mismatched-write-slot",
+            ENCODER.replace(
+                "next[bits/wrapping-add(ptr, 1u64)] = bt-pack-entry",
+                "next[bits/wrapping-add(ptr, 2u64)] = bt-pack-entry",
+            ),
+            true,
+            true,
+            true,
+            false,
+        ),
+        (
+            "over-limit-match",
+            ENCODER.replace(
+                "bt-put-entry(cache, cache-ptr, extended, bits/wrapping-sub",
+                "bt-put-entry(cache, cache-ptr, extended + 1u64, bits/wrapping-sub",
+            ),
+            true,
+            true,
+            true,
+            true,
         ),
         (
             "wide-payload",
@@ -132,6 +174,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             true,
             true,
             false,
+            true,
         ),
         (
             "stalled-cursor",
@@ -142,9 +185,10 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             false,
             false,
             false,
+            false,
         ),
     ];
-    for (case, source, has_cursor, has_read, has_packing) in cases {
+    for (case, source, has_cursor, has_read, has_packing, has_latest) in cases {
         for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
             let mut report = NativeCompilationReport::default();
             let result = emit_checked_compact_library_object(
@@ -168,6 +212,11 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             assert_eq!(scan.is_object(), has_cursor, "{case}/{form}");
             assert_eq!(scan["cache_read"].is_object(), has_read, "{case}/{form}");
             assert_eq!(scan["packing"].is_object(), has_packing, "{case}/{form}");
+            assert_eq!(scan["latest_write"].is_object(), has_latest, "{case}/{form}");
+            if case == "over-limit-match" {
+                assert!(scan["match_lengths"].is_null(), "{case}/{form}");
+                assert!(scan["first_unproved_match_length"].is_u64(), "{case}/{form}");
+            }
             if case == "frozen" {
                 assert_eq!(
                     tables["regions"][0]["proof"]["downstream"]["consuming_read_sites"],
@@ -175,6 +224,16 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 );
                 assert_eq!(tables["reductions"][0]["consumed"], true);
                 assert_eq!(scan["header_write"]["site"], 2094);
+                let latest = &scan["latest_write"];
+                assert_eq!(latest["cache_lane"], 1);
+                assert_eq!(scan["header_write"]["returned_cache_lane"], 1);
+                assert_eq!(scan["match_lengths"]["maximum"], 258);
+                assert_eq!(scan["match_lengths"]["writes"], serde_json::json!([862, 1250]));
+                assert_eq!(latest["child_tails"], serde_json::json!([16]));
+                let writes = latest["writes"].as_object().unwrap();
+                assert_eq!(writes.keys().map(String::as_str).collect::<Vec<_>>(), ["1250", "862"]);
+                assert_eq!(writes["1250"]["selector"], 2111);
+                assert_eq!(writes["862"]["selector"], 1866);
                 assert_eq!(scan["nonzero_continuation"], serde_json::json!([2158, 2481]));
                 assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
                 assert_eq!(scan["count_update"]["reuse_subtract"], 2114);

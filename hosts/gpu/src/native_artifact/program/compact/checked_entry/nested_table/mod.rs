@@ -1,7 +1,12 @@
 //! Checked per-activation progress and private U8 table replacement.
 mod entry;
+mod latest_write;
+mod phase_gather;
+mod phase_sort;
+mod phases;
 mod reduction;
 mod repeat_scan;
+mod scan_length;
 mod scanned_cursor;
 mod shapes;
 mod tally;
@@ -94,6 +99,9 @@ pub(super) struct Planning {
     decisions: BTreeMap<u32, Decision>,
     reductions: BTreeMap<u32, Result<reduction::Proof, Missing>>,
     scanned_cursors: BTreeMap<u32, scanned_cursor::Step>,
+    phases: BTreeMap<u32, Result<phases::Proof, Missing>>,
+    phase_gathers: BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
+    phase_sorts: BTreeMap<u32, phase_sort::Proof>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
@@ -140,10 +148,11 @@ impl Planning {
                 }
             }
         }
-        if writes.is_empty() && reads.is_empty() && history_writes.is_empty() {
+        let mut shape = Shape::new(facts, None);
+        let phases = phases::derive(&shape);
+        if writes.is_empty() && reads.is_empty() && history_writes.is_empty() && phases.is_empty() {
             return None;
         }
-        let mut shape = Shape::new(facts, None);
         let reducers: Vec<_> = reads
             .iter()
             .filter_map(|(&id, sites)| {
@@ -164,18 +173,20 @@ impl Planning {
             if repeat_scan::candidate(&shape, id, tail) {
                 true
             } else {
-                if tally::candidate(&shape, id, tail) {
+                if reads.contains_key(&id) && tally::candidate(&shape, id, tail) {
                     tally_writes.insert(id, std::mem::take(sites));
                 }
                 false
             }
         });
-        if writes.is_empty() && reducers.is_empty() && history_writes.is_empty() && tally_writes.is_empty() {
+        if writes.is_empty() && reducers.is_empty() && history_writes.is_empty() && tally_writes.is_empty() && phases.is_empty() {
             return None;
         }
-        if !writes.is_empty() || !history_writes.is_empty() || !tally_writes.is_empty() {
+        if !writes.is_empty() || !history_writes.is_empty() || !tally_writes.is_empty() || !phases.is_empty() {
             shape.frames = super::buffer_frames(facts, frames).as_ref().ok();
         }
+        let phase_gathers = phase_gather::derive(&shape, &phases);
+        let phase_sorts = phase_sort::derive(&shape, &phase_gathers);
         let buffer_calls = facts.unsigned_buffer_calls();
         let decisions: BTreeMap<_, _> = writes
             .into_iter()
@@ -248,6 +259,9 @@ impl Planning {
             decisions,
             reductions,
             scanned_cursors,
+            phases,
+            phase_gathers,
+            phase_sorts,
             repeat_scans,
             tallies,
             consumed: BTreeSet::new(),
@@ -287,15 +301,32 @@ impl Planning {
                 }
                 continue;
             }
+            if let Some(phase) = self.phases.get(&id) {
+                match phase {
+                    Ok(_) => { self.consumed.insert(id); }
+                    Err(reason) => self.outstanding.push(*reason),
+                }
+                continue;
+            }
+            if let Some(gather) = self.phase_gathers.get(&id) {
+                match gather {
+                    Ok(_) => { self.consumed.insert(id); }
+                    Err(reason) => self.outstanding.push(*reason),
+                }
+                continue;
+            }
+            if self.phase_sorts.contains_key(&id) {
+                self.consumed.insert(id);
+                continue;
+            }
             match self.decisions.get(&id) {
                 Some(Decision::Certified(_)) => {
                     self.consumed.insert(id);
                 }
                 Some(Decision::Refused(reason)) => self.outstanding.push(*reason),
-                None if self.scanned_cursors.contains_key(&id) => self.outstanding.push((
-                    tail.header(),
-                    "checked packed-skip scan requires the cache-to-skip and entry bounds",
-                )),
+                None if self.scanned_cursors.contains_key(&id) => {
+                    self.outstanding.push((tail.header(), self.scanned_cursors[&id].outstanding()));
+                }
                 None if tail.parent().is_some() => self.outstanding.push((
                     tail.header(),
                     "checked entry still requires a proof for an enclosing or sibling nested Tail",
@@ -305,7 +336,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -353,6 +384,28 @@ impl Planning {
                 "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
             }),
         }).collect();
+        let phases: Vec<_> = self.phases.iter().map(|(&id, decision)| match decision {
+            Ok(proof) => json!({
+                "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                "source":origin(proof.header), "proof":proof,
+            }),
+            Err((site, reason)) => json!({
+                "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+            }),
+        }).collect();
+        let phase_gathers: Vec<_> = self.phase_gathers.iter().map(|(&id, decision)| match decision {
+            Ok(proof) => json!({
+                "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                "source":origin(proof.header), "proof":proof,
+            }),
+            Err((site, reason)) => json!({
+                "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+            }),
+        }).collect();
+        let phase_sorts: Vec<_> = self.phase_sorts.iter().map(|(&id, proof)| json!({
+            "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+            "source":origin(proof.header), "proof":proof,
+        })).collect();
         let obligation = |(site, reason)| {
             let backedge = facts
                 .plan()
@@ -364,7 +417,7 @@ impl Planning {
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
         json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
-            "repeat_scans":repeat_scans, "tallies":tallies, "uncertified_nested_regions":outstanding,
+            "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":entry.map_or_else(
                 || json!({"ownership_composition":"pending", "branch_composition":"pending",

@@ -49,3 +49,9 @@ scan-witness-rewind(input<[u8]>, position<u64>, prior-position<u64>) => (out<(u6
   cache[3u64] = 0u32
   result := optimal-finish-block(state.tables, cache, state.next-hash3, state.next-hash4, position, 3u64, state.base, state.next-slide, state.fresh-frequencies, state.fresh-frequencies, state.fresh-observations, state.fresh-observations, 0u64, 0u64, 0u64, sequence/length(input), prior-position, 1u64, 1u64)
   out := (result.next-position, result.block-end, result.cache-end, result.rewound).
+
+scan-witness-reuse(input<[u8]>, position<u64>, history<u64>) => (out<(u64,u64,u64)>) :=
+  state := scan-witness-seed(input, position, history)
+  fresh := scan-witness-step(input, state)
+  reused := scan-witness-step(input, fresh)
+  out := (reused.next-position, bits/shift-right-wrap(reused.skip, 32u64), bits/and(reused.skip, 4294967295u64)).

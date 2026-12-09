@@ -523,3 +523,39 @@ fn composition_uses_builder_context_for_each_physical_helper_call() {
         })
     ));
 }
+
+#[test]
+fn fixed_work_charges_each_phase_child_visit_per_parent_activation() {
+    let roots = [None, Some(1), Some(2), Some(3)];
+    let cycles = [(1, None), (2, Some(1)), (3, Some(2))]
+        .map(|(id, parent)| selected_loop::Cycle {
+            id,
+            header: ir::Block::from_u32(2 * id),
+            latch: ir::Block::from_u32(2 * id + 1),
+            parent,
+        });
+    let f = FunctionFacts {
+        cycles: cycles.to_vec(),
+        frame: 0,
+        instructions: 26,
+        blocks: roots.into_iter().rev().enumerate().map(|(slot, scope)| BlockFacts {
+            instructions: 0,
+            scope,
+            calls: Vec::new(),
+            successors: (slot != 0).then(|| slot - 1).into_iter().collect(),
+        }).collect(),
+    };
+    let mut bounds: BTreeMap<_, _> = cycles.iter().zip([2, 3, 4]).map(|(cycle, visits)| (
+        cycle.id,
+        FixedCycle {
+            header: (2 * cycle.id) as usize,
+            latch: (2 * cycle.id + 1) as usize,
+            parent: cycle.parent,
+            visits,
+            phase_visits: (cycle.id == 3).then(|| vec![4, 2, 3]),
+        },
+    )).collect();
+    assert_eq!(fixed_work(&f, &[11, 7, 5, 3], &bounds).unwrap(), 253);
+    bounds.get_mut(&3).unwrap().phase_visits = Some(vec![4, 2]);
+    assert!(fixed_work(&f, &[11, 7, 5, 3], &bounds).is_err());
+}

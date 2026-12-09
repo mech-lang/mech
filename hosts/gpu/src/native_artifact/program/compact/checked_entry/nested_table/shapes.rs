@@ -31,6 +31,8 @@ pub(super) struct Initializer {
     pub yields: u64,
     pub(super) visits: u64,
     pub(super) maximum_copy_bytes_per_push: u64,
+    #[serde(skip)]
+    pub(super) filter_sites: [usize; 2],
 }
 
 impl<'a, 'p> Shape<'a, 'p> {
@@ -67,6 +69,10 @@ impl<'a, 'p> Shape<'a, 'p> {
     pub(super) fn scope(&self, site: Site) -> Option<u32> {
         self.plan().blocks()[site as usize].iteration()
     }
+    pub(super) fn is_backedge(&self, site: Site, next: Site) -> bool {
+        self.backedges.contains(&(site, next))
+    }
+
     pub(super) fn kind(&self, value: Value) -> Option<Kind> {
         self.plan().values()[value.get() as usize].scalar_kind()
     }
@@ -76,6 +82,10 @@ impl<'a, 'p> Shape<'a, 'p> {
             _ => None,
         }
     }
+    pub(super) fn is_zero_u32(&self, value: Value) -> bool {
+        matches!(self.literals.get(&value.get()), Some(ValueData::U32(0)))
+    }
+
     pub(super) fn is_one_u32(&self, value: Value) -> bool {
         matches!(self.literals.get(&value.get()), Some(ValueData::U32(1)))
     }
@@ -561,67 +571,74 @@ impl<'a, 'p> Shape<'a, 'p> {
         tail: &Tail,
         kind: CompactPortKind,
     ) -> Result<Initializer, Missing> {
-        let bad = (
-            tail.initialize(),
-            "checked byte-table seed must be a fresh zero row of known initialized length",
-        );
+        let bad = (tail.initialize(), "checked byte-table seed must be a fresh zero row of known initialized length");
+        let (id, builder) = self.plan().collections().iter().enumerate()
+            .find(|(_, builder)| builder.output() == seed).ok_or(bad)?;
+        let [cursor] = builder.generators() else { return Err(bad) };
+        let Loop::Collection(cursor) = &self.plan().iterations()[*cursor as usize] else {
+            return Err(bad);
+        };
+        let Source::U64Range(range) = cursor.source() else { return Err(bad) };
+        let last = self.u64(range.operands()[1]).ok_or(bad)?;
+        self.zero_row(id, kind, tail.parent(), tail.initialize(), last).ok_or(bad)
+    }
+
+    pub(super) fn zero_row(
+        &self,
+        id: usize,
+        kind: CompactPortKind,
+        scope: Option<u32>,
+        use_site: Site,
+        last: u64,
+    ) -> Option<Initializer> {
         let plan = self.plan();
-        let (id, builder) = plan
-            .collections()
-            .iter()
-            .enumerate()
-            .find(|(_, c)| c.output() == seed)
-            .ok_or(bad)?;
-        let &[id_of_cursor] = builder.generators() else {
-            return Err(bad);
-        };
+        let builder = plan.collections().get(id)?;
+        let &[id_of_cursor] = builder.generators() else { return None };
         let Loop::Collection(cursor) = &plan.iterations()[id_of_cursor as usize] else {
-            return Err(bad);
+            return None;
         };
-        let Source::U64Range(range) = cursor.source() else {
-            return Err(bad);
-        };
-        let progress = CollectionProgress::derive(self.facts, id_of_cursor)?;
+        let Source::U64Range(range) = cursor.source() else { return None };
+        let progress = CollectionProgress::derive(self.facts, id_of_cursor).ok()?;
         let [start, end] = *range.operands();
-        let last = self.u64(end).ok_or(bad)?;
-        let visits = last.checked_add(1).ok_or(bad)?;
+        let visits = last.checked_add(1)?;
         if self.u64(start) != Some(0)
             || range.template().primitive() != Primitive::RangeInclusive
             || visits
                 > crate::native_artifact::program::prepare::collection_progress::range_maximum()
-            || builder.parent() != tail.parent()
-            || cursor.parent() != tail.parent()
+            || builder.parent() != scope
+            || cursor.parent() != scope
             || collection::verify_builder(plan, id as u32).ok() != Some(kind)
-            || !self.corridor(builder.begin(), range.prepare(), tail.parent())
-            || !self.corridor(range.prepare(), progress.initialize, tail.parent())
+            || !self.corridor(builder.begin(), range.prepare(), scope)
+            || !self.corridor(range.prepare(), progress.initialize, scope)
             || self.facts.predecessors(progress.exit).ok() != Some(&[progress.header])
-            || !self.current_precedes(&[builder.begin()], progress.initialize, tail.parent())
-            || !self.corridor(progress.exit, builder.finish(), tail.parent())
-            || !self.current_precedes(&[progress.exit], builder.finish(), tail.parent())
-            || !self.current_precedes(&[builder.finish()], tail.initialize(), tail.parent())
+            || !self.current_precedes(&[builder.begin()], progress.initialize, scope)
+            || !self.corridor(progress.exit, builder.finish(), scope)
+            || !self.current_precedes(&[progress.exit], builder.finish(), scope)
+            || !self.current_precedes(&[builder.finish()], use_site, scope)
         {
-            return Err(bad);
+            return None;
         }
         let Action::CollectionPush { value, .. } = self.action(builder.push()) else {
-            return Err(bad);
+            return None;
         };
         if !matches!(
             (kind, self.literals.get(&value.get())),
             (CompactPortKind::U8, Some(ValueData::U8(0))) |
             (CompactPortKind::U32Row, Some(ValueData::U32(0)))
         ) {
-            return Err(bad);
+            return None;
         }
-        let element = cursor.element().ok_or(bad)?;
+        let element = cursor.element()?;
         let mut yields = visits;
-        for emit in [true, false] {
+        let mut filter_sites = [0_usize; 2];
+        for (path, emit) in [true, false].into_iter().enumerate() {
             let mut visited = BTreeSet::new();
             let mut site = progress.body;
             let mut saw_test = false;
             let mut saw_push = false;
             while site != progress.latch {
                 if self.scope(site) != Some(id_of_cursor) || !visited.insert(site) {
-                    return Err(bad);
+                    return None;
                 }
                 match self.action(site) {
                     Action::CollectionElement { .. } if site == progress.body => {}
@@ -631,29 +648,30 @@ impl<'a, 'p> Shape<'a, 'p> {
                         saw_push = true;
                     }
                     Action::Scalar(Scalar::None | Scalar::Primitive { op: Op::U64Lt, .. }) => {}
-                    _ => return Err(bad),
+                    _ => return None,
                 }
                 if let Term::Scalar(Branch::Jump(next)) = self.term(site) {
                     site = next;
                 } else {
-                    let (test, no, yes) = self.branch(site).ok_or(bad)?;
-                    let (comparison, args) = self.primitive(test, Op::U64Lt).ok_or(bad)?;
+                    let (test, no, yes) = self.branch(site)?;
+                    let (comparison, args) = self.primitive(test, Op::U64Lt)?;
                     if args != [element, end] || !visited.contains(&comparison) {
-                        return Err(bad);
+                        return None;
                     }
                     saw_test = true;
+                    filter_sites[path] += 1;
                     site = if emit { yes } else { no };
                 }
             }
             if saw_push != emit || (!emit && !saw_test) {
-                return Err(bad);
+                return None;
             }
             if !saw_test {
                 break;
             }
             yields = last;
         }
-        Ok(Initializer {
+        Some(Initializer {
             collection: id as u32,
             cursor: id_of_cursor,
             begin: builder.begin(),
@@ -662,7 +680,8 @@ impl<'a, 'p> Shape<'a, 'p> {
             finish: builder.finish(),
             visits,
             yields,
-            maximum_copy_bytes_per_push: yields.checked_mul(kind.element_bytes().ok_or(bad)?).ok_or(bad)?,
+            filter_sites,
+            maximum_copy_bytes_per_push: yields.checked_mul(kind.element_bytes()?)?,
         })
     }
 

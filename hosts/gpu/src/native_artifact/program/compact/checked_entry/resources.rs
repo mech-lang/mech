@@ -223,9 +223,22 @@ fn fixed_work(
         let mut active = scope;
         while let Some(id) = active {
             let bound = bounds.get(&id).ok_or_else(|| invalid("selected loop lacks a finite visit bound"))?;
-            units = units.checked_mul(bound.visits)
+            let (visits, parent) = match &bound.phase_visits {
+                Some(visits) => {
+                    let parent = bound.parent.and_then(|id| bounds.get(&id))
+                        .ok_or_else(|| invalid("selected phase child lacks its parent visit bound"))?;
+                    if visits.len() as u64 != parent.visits || parent.phase_visits.is_some()
+                        || visits.iter().any(|&visits| visits > bound.visits)
+                    {
+                        return Err(invalid("selected phase child differs from its parent visit domain"));
+                    }
+                    (visits.iter().copied().try_fold(0, add)?, parent.parent)
+                }
+                None => (bound.visits, bound.parent),
+            };
+            units = units.checked_mul(visits)
                 .ok_or_else(|| invalid("generated resource arithmetic overflow"))?;
-            active = bound.parent;
+            active = parent;
         }
         work = add(work, units)?;
     }

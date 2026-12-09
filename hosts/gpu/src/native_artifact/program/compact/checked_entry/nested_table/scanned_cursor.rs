@@ -1,5 +1,5 @@
 //! Local transport facts used by checked scans with a packed skip lane.
-use super::shapes::{Shape, Site};
+use super::{latest_write, scan_length, shapes::{Shape, Site}};
 use super::{Action, Branch, Kind, Op, Primitive, Scalar, Tail, Term, Value};
 
 fn outputs_in_scope<'a>(
@@ -34,10 +34,41 @@ pub(super) struct Step {
     limit_cap: u64,
     limit_branch: Site,
     cache_read: Option<GuardedRead>,
+    latest_write: Option<latest_write::Proof>,
+    first_unproved_match_write: Option<Site>,
+    match_lengths: Option<scan_length::Proof>,
+    first_unproved_match_length: Option<Site>,
     packing: Option<Packing>,
+    reused_payload: Option<scan_length::ReusedPayload>,
+    first_unproved_reused_payload: Option<Site>,
     count_update: Option<CountUpdate>,
     header_write: Option<HeaderWrite>,
     nonzero_continuation: Option<[Site; 2]>,
+    skip_transition: Option<SkipTransition>,
+}
+
+#[derive(serde::Serialize)]
+struct SkipTransition {
+    edge: [Site; 2],
+    maximum_count: u64,
+    count_shift: u32,
+    zero_word: bool,
+    requires_current_position_before_input_length: bool,
+    requires_incoming_count_within_remaining_input: bool,
+}
+
+impl Step {
+    pub(super) fn outstanding(&self) -> &'static str {
+        if self.latest_write.is_some() && self.match_lengths.is_none() {
+            "checked packed-skip scan lacks a bound on the latest match length"
+        } else if self.match_lengths.is_some() && self.reused_payload.is_none() {
+            "checked packed-skip scan lacks a width bound on the reconstructed match"
+        } else if self.skip_transition.is_some() {
+            "checked packed-skip scan requires entry, ordinary continuation, and cache capacity bounds"
+        } else {
+            "checked packed-skip scan requires the cache-to-skip and entry bounds"
+        }
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -125,6 +156,7 @@ struct Packing {
     searching: Value,
     fresh_payload: Value,
     reused_payload: Value,
+    reused_payload_use: Site,
 }
 
 impl Packing {
@@ -156,6 +188,11 @@ impl Packing {
         }
         let (_, searching, [fresh_payload, reused_payload]) =
             shape.boolean_selection(payload, packed_at)?;
+        let (_, [_, (selected, reused_payload_use)]) =
+            shape.values_selected_by(payload, searching, packed_at)?;
+        if selected != reused_payload {
+            return None;
+        }
         let (_, &[decoded, zero]) = shape.primitive(searching, Op::U64Eq)? else {
             return None;
         };
@@ -186,6 +223,7 @@ impl Packing {
             searching,
             fresh_payload,
             reused_payload,
+            reused_payload_use,
         })
     }
 }
@@ -271,6 +309,7 @@ struct HeaderWrite {
     row: Value,
     returned_pointer: Value,
     pointer_advance: Site,
+    returned_cache_lane: Option<usize>,
 }
 
 impl HeaderWrite {
@@ -280,6 +319,7 @@ impl HeaderWrite {
         tail: &Tail,
         fields: &[Value],
         read: &GuardedRead,
+        latest: Option<&latest_write::Proof>,
     ) -> Option<Self> {
         let returned_pointer =
             shape.packed_source(fields[read.previous_pointer_lane as usize], tail.latch());
@@ -300,6 +340,15 @@ impl HeaderWrite {
                 return None;
             };
             let (index_at, args) = shape.primitive(index, Op::U64WrappingAdd)?;
+            let (_, unchanged, _) = shape.branch(read.branch)?;
+            let returned_cache_lane = latest.map(|certificate| certificate.cache_lane);
+            if let Some(lane) = returned_cache_lane
+                && (shape.packed_source(*fields.get(lane)?, tail.latch()) != row
+                    || !shape.definition_precedes(read.branch, site)
+                    || !shape.current_precedes(&[read.site, unchanged], site, Some(id)))
+            {
+                return None;
+            }
             if template.primitive() != Primitive::MatrixIndexedReplace
                 || before != read.cache
                 || row != *output
@@ -318,6 +367,7 @@ impl HeaderWrite {
                 row,
                 returned_pointer,
                 pointer_advance,
+                returned_cache_lane,
             })
         })
     }
@@ -436,10 +486,34 @@ impl Step {
             })
             .collect();
         let cache_read = GuardedRead::extract(shape, id, tail, limit);
+        let (latest_write, first_unproved_match_write) = match &cache_read {
+            Some(read) => match latest_write::prove(shape, tail, read.cache, read.read_pointer,
+                                                    read.previous_pointer_lane as usize, read.site) {
+                Ok(proof) => (Some(proof), None),
+                Err(site) => (None, Some(site)),
+            },
+            None => (None, None),
+        };
+        let (match_lengths, first_unproved_match_length) = match &latest_write {
+            Some(writes) => match scan_length::prove(shape, id, limit, limit_cap, writes) {
+                Ok(proof) => (Some(proof), None),
+                Err(site) => (None, Some(site)),
+            },
+            None => (None, None),
+        };
         let next_word = shape.packed_source(fields[skip_lane as usize], tail.latch());
         let packing = cache_read
             .as_ref()
             .and_then(|read| Packing::extract(shape, next_word, tail.latch(), prior_count, read));
+        let (reused_payload, first_unproved_reused_payload) = match &packing {
+            Some(packing) => match scan_length::reuse_payload(
+                shape, id, limit, limit_cap, packing.reused_payload, packing.reused_payload_use,
+            ) {
+                Ok(proof) => (Some(proof), None),
+                Err(site) => (None, Some(site)),
+            },
+            None => (None, None),
+        };
         let count_update = packing
             .as_ref()
             .zip(cache_read.as_ref())
@@ -448,10 +522,23 @@ impl Step {
             });
         let header_write = cache_read
             .as_ref()
-            .and_then(|read| HeaderWrite::extract(shape, id, tail, fields, read));
+            .and_then(|read| HeaderWrite::extract(shape, id, tail, fields, read, latest_write.as_ref()));
         let nonzero_continuation = packing
             .as_ref()
             .and_then(|_| nonzero_continuation(shape, step, next_word, id));
+        let skip_transition = nonzero_continuation
+            .filter(|_| match_lengths.is_some() && reused_payload.is_some() && count_update.is_some())
+            .and_then(|edge| {
+                // Under p < N, L = min(N - p, cap) is at least one. The fresh
+                // guard equates best with L, and reuse subtracts from a
+                // positive count. Either case fits N - (p + 1).
+                let maximum_count = limit_cap.checked_sub(1)?;
+                (maximum_count <= u64::from(u32::MAX)).then_some(SkipTransition {
+                    edge, maximum_count, count_shift: u32::BITS, zero_word: true,
+                    requires_current_position_before_input_length: true,
+                    requires_incoming_count_within_remaining_input: true,
+                })
+            });
         Some(Self {
             header: tail.header(),
             backedge: [tail.latch(), tail.header()],
@@ -469,10 +556,17 @@ impl Step {
             limit_cap,
             limit_branch,
             cache_read,
+            latest_write,
+            first_unproved_match_write,
+            match_lengths,
+            first_unproved_match_length,
             packing,
+            reused_payload,
+            first_unproved_reused_payload,
             count_update,
             header_write,
             nonzero_continuation,
+            skip_transition,
         })
     }
 }

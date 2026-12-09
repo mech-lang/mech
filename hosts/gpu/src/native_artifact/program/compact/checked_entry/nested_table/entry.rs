@@ -25,6 +25,9 @@ impl FixedEntry {
         reductions: &BTreeMap<u32, Result<reduction::Proof, Missing>>,
         repeat_scans: &BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
         tallies: &BTreeMap<u32, Result<tally::Proof, Missing>>,
+        phases: &BTreeMap<u32, Result<phases::Proof, Missing>>,
+        phase_gathers: &BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
+        phase_sorts: &BTreeMap<u32, phase_sort::Proof>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -42,11 +45,18 @@ impl FixedEntry {
         let tallies: BTreeMap<_, _> = tallies.iter()
             .filter_map(|(&id, result)| result.as_ref().ok().map(|tally| (id, tally)))
             .collect();
+        let phases: BTreeMap<_, _> = phases.iter()
+            .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
+        let phase_gathers: BTreeMap<_, _> = phase_gathers.iter()
+            .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
+        let phase_rows: BTreeMap<_, _> = phases.values()
+            .flat_map(|proof| &proof.rows).map(|row| (row.initializer.cursor, row)).collect();
         let initializers: BTreeMap<_, _> = samplers
             .values()
             .map(|proof| (&proof.initializer, 1))
             .chain(repeat_scans.values().map(|proof| (&proof.initializer, 4)))
             .chain(tallies.values().map(|proof| (&proof.initializer, 4)))
+            .chain(phase_rows.values().map(|row| (&row.initializer, 4)))
             .map(|(initializer, width)| (initializer.cursor, (initializer, width)))
             .collect();
         let mut window_bounds = BTreeMap::new();
@@ -82,6 +92,12 @@ impl FixedEntry {
                     .ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(tally) = tallies.get(&id) {
                 tally.visits
+            } else if let Some(gather) = phase_gathers.get(&id) {
+                *gather.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(sort) = phase_sorts.get(&id) {
+                sort.visits
+            } else if let Some(proof) = phases.get(&id) {
+                proof.body_visits
             } else if let Some(&visits) = window_bounds.get(&id) {
                 visits
             } else {
@@ -94,30 +110,26 @@ impl FixedEntry {
                     latch: cycle.latch() as usize,
                     parent: cycle.parent(),
                     visits,
+                    phase_visits: phase_rows.get(&id).map(|row| row.visits.clone())
+                        .or_else(|| phase_gathers.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone())),
                 },
             );
         }
         let [first, second] = plan.inputs() else {
             return Err((plan.entry(), UNOWNED));
         };
-        let input = samplers
+        if ![first, second].iter().all(|port| admission::bytes(port.ty().definition().body())) {
+            return Err((plan.entry(), UNOWNED));
+        }
+        let expected_input = samplers
             .values()
             .next()
             .map(|sampler| sampler.input)
             .or_else(|| repeat_scans.values().next().map(|scan| scan.input))
-            .or_else(|| tallies.values().next().map(|tally| tally.input))
-            .ok_or((plan.entry(), UNOWNED))?;
-        let prefix = match input {
-            value if value == first.value() => second,
-            value if value == second.value() => first,
-            _ => return Err((plan.entry(), UNOWNED)),
-        };
-        if !admission::bytes(prefix.ty().definition().body()) {
-            return Err((plan.entry(), UNOWNED));
-        }
-        let prefix = prefix.value();
+            .or_else(|| tallies.values().next().map(|tally| tally.input));
         for (&id, sampler) in &samplers {
-            if sampler.input != input
+            if Some(sampler.input) != expected_input
                 || sampler.downstream.public_output
                 || !sampler_reductions.values().any(|&source| source == id)
             {
@@ -150,7 +162,7 @@ impl FixedEntry {
             );
         }
         for scan in repeat_scans.values() {
-            if scan.input != input {
+            if Some(scan.input) != expected_input {
                 return Err((scan.header, UNOWNED));
             }
             copies.insert(
@@ -162,13 +174,19 @@ impl FixedEntry {
             );
         }
         for tally in tallies.values() {
-            if tally.input != input {
+            if Some(tally.input) != expected_input {
                 return Err((tally.header, UNOWNED));
             }
             copies.insert(tally.write, FixedCopy {
                 bytes: tally.initializer.maximum_copy_bytes_per_push,
                 width: 4,
             });
+        }
+        for gather in phase_gathers.values() {
+            copies.insert(gather.write, FixedCopy { bytes: gather.copy_bytes, width: 4 });
+        }
+        for (write, bytes) in phase_sorts.values().filter_map(|sort| sort.replacement) {
+            copies.insert(write, FixedCopy { bytes, width: 4 });
         }
         let mut append = None;
         let mut returns = Vec::new();
@@ -203,7 +221,13 @@ impl FixedEntry {
                         let [row, marker] = **operands else {
                             return Err((site, UNOWNED));
                         };
-                        if shape.borrowed_row(row, site) != Some(prefix)
+                        let prefix = shape.borrowed_row(row, site).ok_or((site, UNOWNED))?;
+                        let input = match prefix {
+                            value if value == first.value() => second.value(),
+                            value if value == second.value() => first.value(),
+                            _ => return Err((site, UNOWNED)),
+                        };
+                        if expected_input.is_some_and(|expected| expected != input)
                             || shape.kind(marker) != Some(Kind::U8)
                             || !admission::bytes(
                                 plan.values()[output.get() as usize].definition().body(),
@@ -211,7 +235,7 @@ impl FixedEntry {
                         {
                             return Err((site, UNOWNED));
                         }
-                        append = Some((site, *output));
+                        append = Some((site, *output, input, prefix));
                     }
                     _ => {
                         return Err((
@@ -226,7 +250,7 @@ impl FixedEntry {
                 returns.push(site);
             }
         }
-        let (append, result) = append.ok_or((plan.entry(), UNOWNED))?;
+        let (append, result, input, prefix) = append.ok_or((plan.entry(), UNOWNED))?;
         for finish in returns {
             let (owner, before) =
                 shape.identity_before(plan.outputs()[0].value(), finish, Some(result));
