@@ -15,7 +15,7 @@ pub(super) struct Proof {
     optimizing_lane: u32,
     pub(super) length_lane: u32,
     rerun: Value,
-    rows: Rows,
+    pub(super) rows: Rows,
 }
 
 impl Proof {
@@ -264,24 +264,28 @@ fn choose(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<(Value, [Arm;
 }
 
 #[derive(Serialize)]
-struct Rows {
+pub(super) struct Rows {
     invariants: Vec<u32>,
     nodes: u32,
     initialized_nodes: Site,
     path_scope: u32,
     model: u32,
     saved: u32,
-    fixed_model: Site,
-    updated_model: u32,
-    initialized_model: u32,
+    pub(super) fixed_model: Site,
+    pub(super) updated_model: u32,
+    pub(super) initialized_model: u32,
     counted: u32,
     literal_counts: u32,
-    count_scope: u32,
-    count_terminal_write: Site,
+    pub(super) count_scope: u32,
+    pub(super) count_terminal_write: Site,
     code: u32,
     header: [u32; 3],
-    code_scope: u32,
+    pub(super) code_scope: u32,
     reuse_comparison_scope: u32,
+    #[serde(skip)]
+    pub(super) current_model: Value,
+    #[serde(skip)]
+    pub(super) tallied: Value,
 }
 
 fn rows(
@@ -578,6 +582,8 @@ fn rows(
         header: header_lanes,
         code_scope,
         reuse_comparison_scope,
+        current_model,
+        tallied,
     })
 }
 

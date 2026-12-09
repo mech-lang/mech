@@ -17,6 +17,8 @@ pub(super) struct Proof {
     match_length_check: Site,
     match_length_read: Site,
     selection: [Site; 2],
+    #[serde(skip)]
+    pub(super) candidate: Candidate,
     maximum_count: u64,
     maximum_group_records: u64,
     pub(super) maximum_group_visits: u64,
@@ -28,11 +30,18 @@ pub(super) struct Window {
     pub(super) read: Site,
     selector: Site,
     current_length: Site,
-    match_length: Site,
+    pub(super) match_length: Site,
     minimum_match_length: u64,
     maximum_match_length: u64,
     pub(super) minimum_nodes: u64,
     pub(super) maximum_selector: u64,
+}
+
+pub(super) struct Candidate {
+    pub(super) cost: Value,
+    pub(super) item: Value,
+    pub(super) cost_at: Site,
+    pub(super) item_at: Site,
 }
 
 pub(super) fn derive(
@@ -86,7 +95,7 @@ pub(super) fn derive(
     }
     let aggregates = shape.facts.scalar_aggregates();
     let [try_entry, done_entry] = cycle.routes(shape, id, tail, guard, test, aggregates)?;
-    let selection = current_choice(shape, &cycle, tail, next_best, next_item)?;
+    let (selection, candidate) = current_choice(shape, &cycle, tail, next_best, next_item)?;
     let window = node_window(shape, id, guard, rank, clip.maximum_count, path)?;
     let maximum_group_records = group.maximum_records();
     // A group seeds the rank at zero. Every record passes the current
@@ -105,6 +114,7 @@ pub(super) fn derive(
         match_length_check: clip.check,
         match_length_read: group.record_reads[1],
         selection,
+        candidate,
         maximum_count: clip.maximum_count,
         maximum_group_records,
         maximum_group_visits,
@@ -118,10 +128,11 @@ fn current_choice(
     tail: &Tail,
     next_best: Value,
     next_item: Value,
-) -> Option<[Site; 2]> {
+) -> Option<([Site; 2], Candidate)> {
     let step = cycle.advance.0;
     let (choose_best, better, [cost, old_best]) = shape.boolean_selection(next_best, step)?;
     let (choose_item, same_test, [_, old_item]) = shape.boolean_selection(next_item, step)?;
+    let (_, [(new_item, item_at), _]) = shape.values_selected_by(next_item, same_test, step)?;
     let [candidate, comparison_best] = binary(shape, better, Op::U32Lt, choose_best)?;
     if cost != candidate
         || !payload_field(
@@ -145,7 +156,15 @@ fn current_choice(
     {
         return None;
     }
-    Some([choose_best, choose_item])
+    Some((
+        [choose_best, choose_item],
+        Candidate {
+            cost,
+            item: new_item,
+            cost_at: choose_best,
+            item_at,
+        },
+    ))
 }
 
 fn node_window(

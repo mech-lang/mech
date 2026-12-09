@@ -113,6 +113,8 @@ struct ResourceMembers<'a> {
     tables: &'a BTreeMap<u32, Decision>,
     tallies: &'a BTreeMap<u32, Result<tally::Proof, Missing>>,
     phase_scopes: &'a BTreeMap<u32, member_scopes::Scope>,
+    canonical_words: &'a BTreeMap<u32, huffman_codes::Canonical>,
+    phases: &'a BTreeMap<u32, Result<phases::Proof, Missing>>,
 }
 
 /// The same decisions drive refusal and the attached compiler report. They
@@ -171,6 +173,8 @@ impl Planning {
         let bounds = self.phase_scopes(facts);
         let members = ResourceMembers {
             tables: &self.decisions, tallies: &self.tallies, phase_scopes: &bounds,
+            canonical_words: &self.huffman_canonical,
+            phases: &self.phases,
         };
         let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
         let inventory = step.resource_facts(facts, Some(frames), id, &members)?;
@@ -666,6 +670,8 @@ impl Planning {
             let phase_scopes = self.phase_scopes(facts);
             let members = ResourceMembers {
                 tables: &self.decisions, tallies: &self.tallies, phase_scopes: &phase_scopes,
+                canonical_words: &self.huffman_canonical,
+                phases: &self.phases,
             };
             let buffer_frames = super::buffer_frames(facts, frames).as_ref().ok();
             let resource_inventory: BTreeMap<_, _> = self.scanned_cursors.iter()

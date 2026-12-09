@@ -445,7 +445,7 @@ fn lengths(
     ))
 }
 
-fn child_field(
+pub(super) fn child_field(
     shape: &Shape<'_, '_>,
     aggregates: &NativeScalarAggregates,
     child: &Tail,

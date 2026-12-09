@@ -13,8 +13,12 @@ use super::{Action, Caller, CompactPortKind, Loop, Op, Primitive, Production, Sh
 mod parse_passes;
 #[path = "parse_path.rs"]
 mod parse_path;
+#[path = "parse_model.rs"]
+mod parse_model;
 #[path = "path_matches.rs"]
 mod path_matches;
+#[path = "path_tally.rs"]
+mod path_tally;
 #[path = "path_lengths.rs"]
 mod path_lengths;
 
@@ -80,7 +84,7 @@ struct Bounds {
     loops: BTreeMap<u32, Visits>,
     cache_reads: [Site; 3],
     path_cache_reads: BTreeMap<Site, IndexWitness>,
-    path_node_reads: BTreeMap<Site, (u64, u64)>,
+    path_node_reads: BTreeMap<Site, NodeRead>,
     cache_replacements: [Site; 4],
     cache_collection: u32,
     rebase_collection: u32,
@@ -95,6 +99,13 @@ struct Bounds {
     bounded_results: BTreeMap<u32, (Site, Expr)>,
     diagnostic_result: Option<RowVersion>,
     known_rows: BTreeMap<u32, RowFact>,
+}
+
+#[derive(Clone, Copy)]
+struct NodeRead {
+    minimum: u64,
+    maximum_selector: u64,
+    upper: Option<Expr>,
 }
 
 #[derive(Serialize)]
@@ -1171,18 +1182,20 @@ impl Bounds {
                     value: index,
                     at: site,
                 };
-                if let Some(&(minimum, maximum_selector)) = self.path_node_reads.get(&site) {
-                    let row = self
-                        .row_transport(
-                            shape,
-                            RowVersion {
-                                value: row,
-                                at: site,
-                            },
-                            Place::value(row, site),
-                        )?
-                        .row;
-                    if row.kind != CompactPortKind::U64Row || row.extent.minimum < minimum {
+                if let Some(&read) = self.path_node_reads.get(&site) {
+                    let version = RowVersion {
+                        value: row,
+                        at: site,
+                    };
+                    let row = if let Some(upper) = read.upper {
+                        let mut fact = upper_row(row, site, kind, upper);
+                        fact.extent.minimum = read.minimum;
+                        fact
+                    } else {
+                        self.row_transport(shape, version, Place::value(row, site))?
+                            .row
+                    };
+                    if row.kind != CompactPortKind::U64Row || row.extent.minimum < read.minimum {
                         return None;
                     }
                     return Some(Effect::KnownIndex(KnownIndex {
@@ -1190,7 +1203,7 @@ impl Bounds {
                         selector,
                         result: None,
                         returned: None,
-                        maximum_selector: Some(maximum_selector),
+                        maximum_selector: Some(read.maximum_selector),
                         copied: self.graph.constant(0),
                         witness: IndexWitness::ParserNodeWindow,
                     }));
@@ -2232,6 +2245,7 @@ pub(super) fn derive_inventory(
     let mut parse_paths = BTreeMap::new();
     let mut cache_groups = BTreeMap::new();
     let mut path_lengths = BTreeMap::new();
+    let mut path_tallies = BTreeMap::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2279,6 +2293,24 @@ pub(super) fn derive_inventory(
                         Some((
                             path.passes_per_block,
                             path_lengths::derive(&shape, id, tail, group, path)?,
+                        ))
+                    }),
+                    _ => None,
+                };
+                let tally = match cycle {
+                    Loop::Tail(tail) => tail.parent().and_then(|parent| {
+                        let pass: &parse_passes::Proof = parse_passes.get(&parent)?;
+                        if pass.rows.count_scope != id {
+                            return None;
+                        }
+                        let path = parse_paths.get(&pass.path_scope())?;
+                        let group = cache_groups.get(&path.cache.match_scope)?;
+                        let lengths = path_lengths.get(&group.lengths.iteration)?;
+                        Some((
+                            path.passes_per_block,
+                            path.block_cap,
+                            path.nodes.prefix_elements,
+                            path_tally::derive(&shape, id, tail, pass, path, lengths, members)?,
                         ))
                     }),
                     _ => None,
@@ -2335,10 +2367,36 @@ pub(super) fn derive_inventory(
                             .constant(passes.checked_mul(proof.maximum_group_visits)?);
                         let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
                         let window = &proof.window;
-                        bounds
-                            .path_node_reads
-                            .insert(window.read, (window.minimum_nodes, window.maximum_selector));
+                        bounds.path_node_reads.insert(
+                            window.read,
+                            NodeRead {
+                                minimum: window.minimum_nodes,
+                                maximum_selector: window.maximum_selector,
+                                upper: None,
+                            },
+                        );
                         path_lengths.insert(id, proof);
+                        Some(Visits::WholeCall { expression })
+                    })
+                    .or_else(|| {
+                        let (passes, block_cap, prefix_elements, proof) = tally?;
+                        let bounds = bounds.as_mut()?;
+                        let input = bounds.extents.input_elements;
+                        let factor = bounds.graph.constant(passes.checked_mul(2)?);
+                        let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
+                        let cap = bounds.graph.constant(block_cap);
+                        let prefix = bounds.graph.constant(prefix_elements);
+                        let block = bounds.graph.binary(WorkOp::Minimum, input, cap)?;
+                        let upper = bounds.graph.binary(WorkOp::Add, block, prefix)?;
+                        bounds.path_node_reads.insert(
+                            proof.node_read,
+                            NodeRead {
+                                minimum: prefix_elements,
+                                maximum_selector: block_cap.checked_add(prefix_elements)?,
+                                upper: Some(upper),
+                            },
+                        );
+                        path_tallies.insert(id, proof);
                         Some(Visits::WholeCall { expression })
                     })
                     .or_else(|| match cycle {
@@ -2387,6 +2445,7 @@ pub(super) fn derive_inventory(
                 parse_path: parse_paths.remove(&id),
                 cache_group: cache_groups.remove(&id),
                 path_lengths: path_lengths.remove(&id),
+                path_tally: path_tallies.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)
