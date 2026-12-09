@@ -454,25 +454,19 @@ fn moved_offset(copied: &[Option<usize>], old: usize) -> Option<u32> {
 }
 
 /// A matched pre-allocation profile can retain its block permutation when
-/// exactly one emitted block changed extent. Match the complete ordered
-/// heads, and require the same displacement through the trailing pool.
+/// one boundary moves the remaining code by the pool displacement. Final
+/// emission may remove one old head. Every current head must still match
+/// in order, and all valid displacements must identify the same old head.
 fn relocate_suffix(
     layout: &[u32],
     heads: &[bool],
     previous: u32,
     current: u32,
 ) -> Option<Vec<u32>> {
-    let current_heads: Vec<_> = heads
-        .iter()
-        .enumerate()
-        .filter_map(|(index, &head)| {
-            head.then(|| u32::try_from(index.checked_mul(WORD_BYTES)?).ok())
-                .flatten()
-        })
-        .collect();
+    let extra = layout.len().checked_sub(heads.iter().filter(|&&head| head).count())?;
     let mut original = layout.to_vec();
     original.sort_unstable();
-    if original.len() != current_heads.len()
+    if extra > 1
         || original.first() != Some(&0)
         || original.windows(2).any(|pair| pair[0] == pair[1])
         || original
@@ -481,36 +475,66 @@ fn relocate_suffix(
     {
         return None;
     }
-    let pairs = || original.iter().zip(&current_heads);
-    let pivot = pairs().position(|(old, new)| old != new)?;
     let delta = i64::from(current) - i64::from(previous);
-    if pivot == 0
-        || delta == 0
-        || !pairs()
-            .skip(pivot)
-            .all(|(&old, &new)| i64::from(new) - i64::from(old) == delta)
-    {
+    if delta == 0 || delta % WORD_BYTES as i64 != 0 {
         return None;
     }
-    layout
-        .iter()
-        .map(|&offset| {
-            if offset < original[pivot] {
-                Some(offset)
-            } else {
-                u32::try_from(i64::from(offset) + delta).ok()
+    let shifted = |old| u32::try_from(i64::from(old) + delta).ok();
+    let mut match_at = None;
+    for &pivot in &original[1..] {
+        let mut last = None;
+        let mut split = None;
+        let fits = original.iter().all(|&old| {
+            let moved = if old < pivot { Some(old) } else { shifted(old) };
+            let Some(word) = moved.map(|at| at as usize / WORD_BYTES) else { return false };
+            if last.is_some_and(|at| at >= word) {
+                return false;
             }
-        })
-        .collect()
+            last = Some(word);
+            match heads.get(word) {
+                Some(true) => true,
+                Some(false) if extra == 1 && split.is_none() => {
+                    split = Some(old);
+                    true
+                }
+                _ => false,
+            }
+        });
+        if fits && usize::from(split.is_some()) == extra {
+            if match_at.is_some_and(|(_, prior)| prior != split) {
+                return None;
+            }
+            match_at = Some((pivot, split));
+        }
+    }
+    let (pivot, split) = match_at?;
+    layout.iter().copied().filter(|&old| Some(old) != split)
+        .map(|old| if old < pivot { Some(old) } else { shifted(old) }).collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BodyBoundary, apply, apply_with_body};
+    use super::{BodyBoundary, apply, apply_with_body, relocate_suffix};
     use crate::isa::aarch64::inst::Inst;
     use crate::machinst::{MachBuffer, VCodeConstants};
     use alloc::vec::Vec;
     use cranelift_control::ControlPlane;
+
+    #[test]
+    fn saved_order_can_omit_one_head_removed_by_final_emission() {
+        let old = [0, 20, 8, 12];
+        let heads = |middle| {
+            let mut heads = [false; 8];
+            for word in [0, middle, 6] {
+                heads[word] = true;
+            }
+            heads
+        };
+        assert_eq!(relocate_suffix(&old, &heads(2), 28, 32), Some(vec![0, 24, 8]));
+        // With a different head, two old blocks can plausibly be the one
+        // that disappeared. The profile must not choose between them.
+        assert_eq!(relocate_suffix(&old, &heads(3), 28, 32), None);
+    }
 
     #[test]
     fn preserves_alignment_of_an_eight_byte_literal_pool_after_reordering() {
