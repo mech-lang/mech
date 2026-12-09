@@ -269,6 +269,7 @@ pub(super) fn apply_with_body(
         .zip(literal_start)
         .and_then(|(previous, current)| relocate_suffix(layout, &heads, previous, current));
     let layout = relocated.as_deref().unwrap_or(layout);
+    let head_count = heads.iter().filter(|&&head| head).count();
     let mut order = Vec::with_capacity(layout.len());
     for &byte in layout {
         let offset = byte as usize;
@@ -278,8 +279,10 @@ pub(super) fn apply_with_body(
                 .is_some_and(core::mem::take)
         {
             return Err(CodegenError::Unsupported(alloc::format!(
-                "AArch64 block layout profile: {byte} is not a distinct emitted block head ({} emitted words)",
+                "AArch64 block layout profile: {byte} is not a distinct emitted block head ({} emitted words, {} emitted heads, {} saved heads)",
                 original.len(),
+                head_count,
+                layout.len(),
             )));
         }
         order.push(offset / WORD_BYTES);
