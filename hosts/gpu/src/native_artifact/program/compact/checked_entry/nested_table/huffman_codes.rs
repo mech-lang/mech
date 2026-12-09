@@ -204,6 +204,8 @@ pub(super) struct Canonical {
     pub(super) writes: [(Site, u64); 2],
     reads: [Site; 4],
     pub(super) maximum_width: u64,
+    #[serde(skip)]
+    pub(super) final_phase_width: u64,
 }
 
 pub(super) fn canonical(
@@ -267,6 +269,7 @@ pub(super) fn canonical(
                 ],
                 reads,
                 maximum_width,
+                final_phase_width: *histogram.depth_limits.last()?,
             };
             Some((id, work))
         })

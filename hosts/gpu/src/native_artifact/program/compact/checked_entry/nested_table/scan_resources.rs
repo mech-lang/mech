@@ -5,9 +5,9 @@ use super::super::super::{
     Branch, Decision, Facts, Kind, ResourceMembers, Scalar, Term, Value as SourceValue, admission,
     huffman_tree::binary, member_scopes,
     latest_write::{Place, Resolver},
-    stored_writer,
+    Action, stored_writer,
 };
-use super::{Action, Caller, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
+use super::{Caller, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
 
 #[path = "parse_passes.rs"]
 mod parse_passes;
@@ -21,6 +21,11 @@ mod path_matches;
 mod path_tally;
 #[path = "path_lengths.rs"]
 mod path_lengths;
+
+#[path = "scan_header.rs"]
+mod scan_header;
+#[path = "scan_stored_block.rs"]
+mod scan_stored_block;
 
 #[path = "scan_values.rs"]
 mod scan_values;
@@ -85,6 +90,7 @@ struct Bounds {
     cache_reads: [Site; 3],
     path_cache_reads: BTreeMap<Site, IndexWitness>,
     path_node_reads: BTreeMap<Site, NodeRead>,
+    precode_width_reads: BTreeMap<Site, (CompactPortKind, u64)>,
     cache_replacements: [Site; 4],
     cache_collection: u32,
     rebase_collection: u32,
@@ -295,6 +301,7 @@ impl Bounds {
             ],
             path_cache_reads: BTreeMap::new(),
             path_node_reads: BTreeMap::new(),
+            precode_width_reads: BTreeMap::new(),
             cache_replacements: [
                 appends.short,
                 appends.long,
@@ -1182,6 +1189,24 @@ impl Bounds {
                     value: index,
                     at: site,
                 };
+                if let Some(&(expected, elements)) = self.precode_width_reads.get(&site) {
+                    if expected != kind {
+                        return None;
+                    }
+                    return Some(Effect::KnownIndex(KnownIndex {
+                        row: RowFact {
+                            row: RowVersion { value: row, at: site },
+                            kind,
+                            extent: scan_rows::exact(&mut self.graph, elements, None),
+                        },
+                        selector,
+                        result: None,
+                        returned: None,
+                        maximum_selector: Some(elements),
+                        copied: self.graph.constant(0),
+                        witness: IndexWitness::PrecodeWidth,
+                    }));
+                }
                 if let Some(&read) = self.path_node_reads.get(&site) {
                     let version = RowVersion {
                         value: row,
@@ -1813,6 +1838,18 @@ impl<'p> CollectedBlock<'p> {
         })
     }
 
+    fn maximum_length(caller: &Caller, step: &Step) -> Option<u64> {
+        // The ordinary scan stops at its checked cap. Its last fresh byte can
+        // add at most the pending skip count. A rewind selects an earlier end.
+        let short = caller.maximum_end_range_test.checked_sub(1)?;
+        let extension = caller.maximum_end_extension;
+        if extension == 0 {
+            return None;
+        }
+        let long = extension.checked_add(step.skip_transition.as_ref()?.maximum_count)?;
+        Some(short.max(long))
+    }
+
     fn length(&self, shape: &Shape<'_, '_>, value: SourceValue, at: Site) -> Option<Site> {
         let (subtract, &[end, begin]) = shape.primitive(value, Op::U64Sub)? else {
             return None;
@@ -2246,6 +2283,8 @@ pub(super) fn derive_inventory(
     let mut cache_groups = BTreeMap::new();
     let mut path_lengths = BTreeMap::new();
     let mut path_tallies = BTreeMap::new();
+    let mut stored_blocks = BTreeMap::new();
+    let mut precode_lengths = BTreeMap::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2399,6 +2438,27 @@ pub(super) fn derive_inventory(
                         path_tallies.insert(id, proof);
                         Some(Visits::WholeCall { expression })
                     })
+                    .or_else(|| {
+                        let Loop::Tail(tail) = cycle else { return None };
+                        let stored = scan_stored_block::derive(&shape, id, tail, scan, production, step)?;
+                        stored_blocks.insert(id, stored);
+                        // Every visit appends a nonempty chunk from the exact
+                        // disjoint collected spans. At most N bytes are stored.
+                        Some(Visits::WholeCall { expression: bounds.as_ref()?.extents.input_elements })
+                    })
+                    .or_else(|| {
+                        let Loop::Tail(tail) = cycle else { return None };
+                        let proof = scan_header::derive(&shape, id, tail, scan, production, &parse_passes, members)?;
+                        let bounds = bounds.as_mut()?;
+                        let [order, words] = proof.width_reads;
+                        bounds.precode_width_reads.extend([
+                            (order, (CompactPortKind::U8, proof.explicit_maximum())),
+                            (words, (CompactPortKind::U32Row, proof.explicit_maximum())),
+                        ]);
+                        let maximum = proof.maximum_visits;
+                        precode_lengths.insert(id, proof);
+                        Some(Visits::PerActivation { maximum })
+                    })
                     .or_else(|| match cycle {
                         Loop::Tail(tail) => counted(&shape, id, tail, scan, step)
                             .or_else(|| positive_countdown(&shape, id, tail))
@@ -2446,6 +2506,8 @@ pub(super) fn derive_inventory(
                 cache_group: cache_groups.remove(&id),
                 path_lengths: path_lengths.remove(&id),
                 path_tally: path_tallies.remove(&id),
+                stored_block: stored_blocks.remove(&id),
+                precode_lengths: precode_lengths.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)

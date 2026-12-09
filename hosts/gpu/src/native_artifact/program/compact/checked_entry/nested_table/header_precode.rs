@@ -23,6 +23,14 @@ pub(in super::super) struct Proof {
     permutation_read: Site,
     codeword_read: Site,
     maximum_row_reads: u64,
+    #[serde(skip)]
+    maximum_code_width: u64,
+}
+
+impl Proof {
+    pub(in super::super) fn writer_domain(&self) -> (Value, [u64; 2], u64) {
+        (self.permutation, self.result_bounds, self.maximum_code_width)
+    }
 }
 
 pub(in super::super) fn derive(
@@ -172,6 +180,7 @@ fn prove(
         permutation_read,
         codeword_read,
         maximum_row_reads: 2 * (FREQUENCIES - 4),
+        maximum_code_width: header.codes.precode_width_bound.max(1),
     })
 }
 

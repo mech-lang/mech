@@ -67,6 +67,8 @@ pub(super) struct CodeRow {
     pub(super) prefix_copy_bytes: u64,
     pub(super) suffix_copy_bytes: u64,
     normal_width_bound: u64,
+    #[serde(skip)]
+    precode_width_bound: u64,
 }
 
 impl Proof {
@@ -499,6 +501,7 @@ fn assembled_codes(
         prefix_copy_bytes: LITERAL_END * 4,
         suffix_copy_bytes: (COMBINED_END - LITERAL_END) * 4,
         normal_width_bound: normal_proof.maximum_width,
+        precode_width_bound: normal_proof.final_phase_width,
     })
 }
 

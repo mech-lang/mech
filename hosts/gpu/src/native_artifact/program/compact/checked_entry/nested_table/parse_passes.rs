@@ -26,6 +26,28 @@ impl Proof {
     pub(super) fn node_lane(&self) -> u32 {
         self.rows.nodes
     }
+
+    pub(super) fn precode_member(
+        &self,
+        shape: &Shape<'_, '_>,
+        tail: &Tail,
+        field: usize,
+    ) -> Option<Place> {
+        let precode = self.rows.precode;
+        let (frame, ordinal) = shape.frame_projection(precode)?;
+        let (_, [(retained, retained_at), (rebuilt, rebuilt_at)]) =
+            choose(shape, frame, shape.site(precode)?)?;
+        let retained = *shape.pack(retained, retained_at)?.get(ordinal)?;
+        let previous = *shape.pack(retained, retained_at)?.get(field)?;
+        let lane = shape.lane(tail.carrier(), previous)? as usize;
+        let next = *shape.pack(tail.next(), tail.latch())?.get(lane)?;
+        if shape.frame_projection(next) != Some((precode, field)) {
+            return None;
+        }
+        // The pass proof checks that the seed always builds a new header.
+        // Subsequent visits either rebuild or reuse this exact field.
+        Some(Place { value: rebuilt, at: rebuilt_at, fields: vec![ordinal, field] })
+    }
 }
 
 type Arm = (Value, Site);
@@ -286,6 +308,8 @@ pub(super) struct Rows {
     pub(super) current_model: Value,
     #[serde(skip)]
     pub(super) tallied: Value,
+    #[serde(skip)]
+    pub(super) precode: Value,
 }
 
 fn rows(
@@ -584,6 +608,7 @@ fn rows(
         reuse_comparison_scope,
         current_model,
         tallied,
+        precode,
     })
 }
 

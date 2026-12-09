@@ -240,7 +240,7 @@ pub(in super::super::super) fn flush(
     })
 }
 
-fn prove_body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<[Site; 2]> {
+pub(in super::super::super) fn prove_body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<[Site; 2]> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
     let finish = tail.finish();

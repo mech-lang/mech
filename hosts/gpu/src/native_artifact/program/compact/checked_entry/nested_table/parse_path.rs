@@ -72,19 +72,7 @@ pub(super) fn derive(
     let length = *parent_seed.get(pass.length_lane as usize)?;
     let block_length = interval.length(shape, length, parent.initialize())?;
 
-    // In an ordinary visit, continuation stays strictly before maximum_end.
-    // The last fresh byte can enqueue at most maximum_count more unit steps.
-    // A rewind returns to an earlier checkpoint, and its scanned position
-    // was also below maximum_end. The next begin and therefore maximum_end
-    // are nondecreasing. A reset resumes at the new begin with an empty skip.
-    // On the short branch every position is clipped at the input length.
-    let short = caller.maximum_end_range_test.checked_sub(1)?;
-    let extension = caller.maximum_end_extension;
-    if extension == 0 {
-        return None;
-    }
-    let long = extension.checked_add(step.skip_transition.as_ref()?.maximum_count)?;
-    let block_cap = short.max(long);
+    let block_cap = CollectedBlock::maximum_length(caller, step)?;
 
     shape.tail_geometry(id, tail)?;
     let init = tail.initialize();
