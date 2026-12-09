@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) struct Proof {
     pub(super) header: Site,
     backedge: [Site; 2],
-    count_walk: u32,
+    pub(super) count_walk: u32,
     pub(super) visits: Vec<u64>,
     pub(super) symbols: Symbols,
     count_read: Site,

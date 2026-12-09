@@ -1,0 +1,340 @@
+//! Trace the binary-tree table's extent through its immutable row updates.
+use super::{
+    Action, CompactPortKind, Kind, Loop, Op, Primitive, Scalar, Tail, Value, admission,
+    latest_write::{Place, Resolver},
+    shapes::{Shape, Site},
+};
+use crate::native_artifact::program::prepare::collection_progress::CollectionProgress;
+use mech_engine::{
+    ComprehensionKind,
+    native_artifact::{NativeCollectionResult, NativeCollectionSource as Source},
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Serialize)]
+pub(super) struct Proof {
+    collection: u32,
+    cursor_backedge: [Site; 2],
+    source_lane: usize,
+    initializers: BTreeSet<Site>,
+    initialized_elements: u64,
+    emissions_per_rebase: u64,
+    visits_per_rebase: u64,
+    maximum_materialized_bytes: u64,
+    schedule: Option<Schedule>,
+}
+
+#[derive(Serialize)]
+struct Schedule {
+    slide_lane: u32,
+    rebase_guard: Site,
+    first_slide_cap: u64,
+    advance_cap: u64,
+    outer_keeps_next_slide: bool,
+}
+
+pub(super) fn derive(
+    shape: &Shape<'_, '_>,
+    scan_id: u32,
+    scan: &Tail,
+    position: Value,
+    remaining: Value,
+    input_lane: u32,
+) -> Option<Proof> {
+    let resolver = Resolver::new(shape);
+    let carried: BTreeMap<_, _> = resolver
+        .tails
+        .values()
+        .map(|&(id, tail)| (tail.carrier().get(), (id, tail)))
+        .collect();
+    let maps: BTreeMap<_, _> = shape
+        .plan()
+        .collections()
+        .iter()
+        .enumerate()
+        .filter_map(|(id, builder)| {
+            let id = id as u32;
+            let (progress, input) = row_map(shape, id)?;
+            Some((builder.output().get(), (id, progress, input)))
+        })
+        .collect();
+    let (&_, &(collection, progress, input)) = maps.iter().find(|(_, (id, _, input))| {
+        let at = shape.plan().collections()[*id as usize].begin();
+        shape.scope(at) == Some(scan_id) && shape.lane(scan.carrier(), *input).is_some()
+    })?;
+    let start = shape.plan().collections()[collection as usize].begin();
+    let source_lane = shape.lane(scan.carrier(), input)? as usize;
+    let mut pending = vec![Place::value(input, start)];
+    let mut seen = BTreeSet::new();
+    let mut initializers = BTreeSet::new();
+    let mut extent = None;
+    while let Some(place) = pending.pop() {
+        let place = resolver.resolve(place);
+        if !seen.insert((place.value.get(), place.at, place.fields.clone())) {
+            continue;
+        }
+        if let Some(&(_, tail)) = carried.get(&place.value.get()) {
+            let (&ordinal, rest) = place.fields.split_first()?;
+            let start = tail.initialize();
+            let end = tail.latch();
+            let seed = *shape.pack(tail.seed(), start)?.get(ordinal)?;
+            let next = *shape.pack(tail.next(), end)?.get(ordinal)?;
+            pending.push(Place {
+                value: seed,
+                at: start,
+                fields: rest.to_vec(),
+            });
+            pending.push(Place {
+                value: next,
+                at: end,
+                fields: rest.to_vec(),
+            });
+            continue;
+        }
+        if let Some(&(_, tail)) = resolver.tails.get(&place.value.get()) {
+            if !shape.definition_precedes(tail.exit(), place.at) {
+                return None;
+            }
+            pending.push(place.copy_from(tail.returned(), tail.finish()));
+            continue;
+        }
+        if let Some(joins) = resolver.copies(&place) {
+            pending.extend(joins);
+            continue;
+        }
+        if !place.fields.is_empty() {
+            return None;
+        }
+        if let Some((id, builder)) = shape
+            .plan()
+            .collections()
+            .iter()
+            .enumerate()
+            .find(|(_, builder)| builder.output() == place.value)
+        {
+            if !shape.definition_precedes(builder.finish(), place.at) {
+                return None;
+            }
+            if let Some(&(_, _, input)) = maps.get(&place.value.get()) {
+                pending.push(Place::value(input, builder.begin()));
+                continue;
+            }
+            let &[cursor] = builder.generators() else {
+                return None;
+            };
+            let Loop::Collection(cursor) = &shape.plan().iterations()[cursor as usize] else {
+                return None;
+            };
+            let Source::U64Range(range) = cursor.source() else {
+                return None;
+            };
+            let last = shape.u64(range.operands()[1])?;
+            let initial = shape.zero_row(
+                id,
+                CompactPortKind::U16Row,
+                builder.parent(),
+                place.at,
+                last,
+            )?;
+            if extent
+                .replace(initial.yields)
+                .is_some_and(|old| old != initial.yields)
+            {
+                return None;
+            }
+            initializers.insert(initial.finish);
+            continue;
+        }
+        let site = shape.site(place.value)?;
+        if let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = shape.action(site)
+            && template.primitive() == Primitive::MatrixIndexedReplace
+            && *output == place.value
+            && shape.definition_precedes(site, place.at)
+            && let [source, _, _] = operands.as_ref()
+        {
+            pending.push(Place::value(*source, site));
+        } else {
+            return None;
+        }
+    }
+    let extent = extent?;
+    Some(Proof {
+        collection,
+        cursor_backedge: [progress.latch, progress.header],
+        source_lane,
+        initializers,
+        initialized_elements: extent,
+        emissions_per_rebase: extent,
+        visits_per_rebase: extent.checked_add(1)?,
+        maximum_materialized_bytes: extent.checked_mul(2)?,
+        schedule: schedule(
+            shape, &resolver, scan, position, remaining, input_lane, start,
+        ),
+    })
+}
+
+fn schedule(
+    shape: &Shape<'_, '_>,
+    resolve: &Resolver<'_, '_>,
+    scan: &Tail,
+    position: Value,
+    remaining: Value,
+    input_lane: u32,
+    builder: Site,
+) -> Option<Schedule> {
+    let parent = scan.parent()?;
+    let Loop::Tail(outer) = &shape.plan().iterations()[parent as usize] else {
+        return None;
+    };
+    let (guard, test, lane, slide) =
+        shape
+            .plan()
+            .blocks()
+            .iter()
+            .enumerate()
+            .find_map(|(site, _)| {
+                let site = site as Site;
+                let (test, _, _) = shape.branch(site)?;
+                let (compare, &[cursor, slide]) = shape.primitive(test, Op::U64Eq)? else {
+                    return None;
+                };
+                let lane = shape.lane(scan.carrier(), slide)?;
+                (cursor == position
+                    && shape.definition_precedes(compare, site)
+                    && shape.true_edge_precedes(site, builder))
+                .then_some((site, test, lane, slide))
+            })?;
+    let next = shape.pack(scan.next(), scan.latch())?;
+    let carried = shape.packed_source(*next.get(lane as usize)?, scan.latch());
+    let (_, [(advanced, at), (unchanged, _)]) =
+        shape.values_selected_by(carried, test, scan.latch())?;
+    let (add, &[advanced_from, increment]) = shape.primitive(advanced, Op::U64WrappingAdd)? else {
+        return None;
+    };
+    let (available, step, _) = shape.clipped_limit(increment, shape.scope(add), add)?;
+    if unchanged != slide
+        || advanced_from != position
+        || available != remaining
+        || !shape.definition_precedes(add, at)
+    {
+        return None;
+    }
+    let init = scan.initialize();
+    let seed = shape.pack(scan.seed(), init)?;
+    let outer_slide = shape.lane(outer.carrier(), seed[lane as usize])?;
+    let outer_input = shape.lane(outer.carrier(), seed[input_lane as usize])?;
+    let outer_init = outer.initialize();
+    let outer_seed = shape.pack(outer.seed(), outer_init)?;
+    let initial_slide = outer_seed[outer_slide as usize];
+    let (length, cap, _) =
+        shape.clipped_limit(initial_slide, shape.scope(outer_init), outer_init)?;
+    let length_site = shape.site(length)?;
+    let Action::LibraryCall {
+        template,
+        operands,
+        output,
+    } = shape.action(length_site)
+    else {
+        return None;
+    };
+    if template.primitive() != Primitive::SequenceLength
+        || *output != length
+        || operands.as_ref() != [outer_seed[outer_input as usize]]
+        || cap == 0
+        || cap != step
+        || shape.lane(scan.carrier(), slide) != Some(lane)
+    {
+        return None;
+    }
+    let scan_return = shape.pack(scan.returned(), scan.finish())?;
+    let slot = scan_return
+        .iter()
+        .position(|&value| shape.packed_source(value, scan.finish()) == carried)?;
+    let outer_next = shape.pack(outer.next(), outer.latch())?[outer_slide as usize];
+    let source = resolve.resolve(Place::value(outer_next, outer.latch()));
+    if source.value != scan.result()
+        || source.fields != [slot]
+        || !shape.definition_precedes(scan.exit(), source.at)
+    {
+        return None;
+    }
+    // A rebase occurs only at a positive multiple of cap strictly before N.
+    // The last partial interval sets the slide to N, where no visit occurs.
+    Some(Schedule {
+        slide_lane: lane,
+        rebase_guard: guard,
+        first_slide_cap: cap,
+        advance_cap: step,
+        outer_keeps_next_slide: true,
+    })
+}
+
+fn row_map(shape: &Shape<'_, '_>, id: u32) -> Option<(CollectionProgress, Value)> {
+    let builder = &shape.plan().collections()[id as usize];
+    let &[generator] = builder.generators() else {
+        return None;
+    };
+    let Loop::Collection(cursor) = &shape.plan().iterations()[generator as usize] else {
+        return None;
+    };
+    let Source::Value(input) = *cursor.source() else {
+        return None;
+    };
+    let row = shape.plan().values()[input.get() as usize]
+        .definition()
+        .body();
+    let progress = CollectionProgress::derive(shape.facts, generator).ok()?;
+    let result = shape.plan().values()[builder.output().get() as usize]
+        .definition()
+        .body();
+    let Action::CollectionPush { value, .. } = shape.action(builder.push()) else {
+        return None;
+    };
+    let layout = admission::LayoutDomain::UnsignedRows;
+    if layout.row(row) != Some(CompactPortKind::U16Row)
+        || layout.row(result) != Some(CompactPortKind::U16Row)
+        || builder.kind() != ComprehensionKind::MatrixPreserveShape
+        || !matches!(builder.result(), NativeCollectionResult::Materialized)
+        || shape.kind(*value) != Some(Kind::U16)
+        || builder.parent() != cursor.parent()
+        || !shape.definition_precedes(builder.begin(), progress.initialize)
+        || !shape.definition_precedes(progress.exit, builder.finish())
+        || !shape.definition_precedes(builder.push(), progress.latch)
+        || shape
+            .plan()
+            .iterations()
+            .iter()
+            .any(|cycle| cycle.as_ref().parent() == Some(generator))
+    {
+        return None;
+    }
+    shape
+        .plan()
+        .blocks()
+        .iter()
+        .enumerate()
+        .all(|(site, block)| {
+            block.iteration() != Some(generator)
+                || match block.action() {
+                    Action::CollectionElement { iteration } => {
+                        *iteration == generator && site as Site == progress.body
+                    }
+                    Action::CollectionPush { collection, .. } => {
+                        *collection == id && site as Site == builder.push()
+                    }
+                    Action::Latch { iteration } => {
+                        *iteration == generator && site as Site == progress.latch
+                    }
+                    Action::Scalar(
+                        Scalar::None | Scalar::Primitive { .. } | Scalar::Copy { .. },
+                    ) => true,
+                    _ => false,
+                }
+        })
+        .then_some((progress, input))
+}

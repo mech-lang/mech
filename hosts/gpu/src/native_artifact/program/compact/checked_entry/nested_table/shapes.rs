@@ -648,6 +648,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         if !matches!(
             (kind, self.literals.get(&value.get())),
             (CompactPortKind::U8, Some(ValueData::U8(0))) |
+            (CompactPortKind::U16Row, Some(ValueData::U16(0))) |
             (CompactPortKind::U32Row, Some(ValueData::U32(0))) |
             (CompactPortKind::U64Row, Some(ValueData::U64(0)))
         ) {
@@ -1022,6 +1023,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         let value = self.packed_source(value, use_site);
         let (guard, predicate, [word, zero]) = self.boolean_selection(value, use_site)?;
         let zero = match kind {
+            Kind::U8 => self.is_zero_u8(zero),
             Kind::U32 => self.is_zero_u32(zero),
             Kind::U64 => self.u64(zero) == Some(0),
             _ => return None,

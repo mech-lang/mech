@@ -1110,6 +1110,23 @@ tree-frontier(input<[u8]>, output<[u8]>)
                     assert_eq!(width["symbols_consumed"], true);
                     assert_eq!(width["proof"]["visits"], json!([15, 16, 8]));
                     assert_eq!(width["proof"]["maximum_total_symbol_updates"], json!([288, 32, 19]));
+                    let [starts] = tables["huffman_starts"].as_array().unwrap().as_slice() else {
+                        panic!("{form}: {tables}");
+                    };
+                    let [canonical] = tables["huffman_canonical"].as_array().unwrap().as_slice() else {
+                        panic!("{form}: {tables}");
+                    };
+                    assert_eq!(starts["consumed"], true);
+                    assert_eq!(starts["proof"]["visits"], json!([14, 15, 7]));
+                    assert_eq!(starts["proof"]["selector_bounds"], json!([3, 16]));
+                    assert_eq!(canonical["consumed"], true);
+                    assert_eq!(canonical["proof"]["visits"], json!([289, 33, 20]));
+                    assert_eq!(canonical["proof"]["maximum_width"], 15);
+                    let trims = tables["huffman_trims"].as_array().unwrap();
+                    assert_eq!(trims.len(), 2);
+                    assert!(trims.iter().all(|trim| trim["consumed"] == true));
+                    assert_eq!(trims[0]["proof"]["result_bounds"], json!([257, 288]));
+                    assert_eq!(trims[1]["proof"]["result_bounds"], json!([289, 320]));
                 } else {
                     assert!(widths.is_empty(), "{form}/{case}: {widths:?}");
                 }

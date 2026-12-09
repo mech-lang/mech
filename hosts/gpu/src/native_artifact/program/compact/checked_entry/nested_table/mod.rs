@@ -1,5 +1,6 @@
 //! Checked per-activation progress and private U8 table replacement.
 mod entry;
+mod huffman_codes;
 mod huffman_lengths;
 mod huffman_tree;
 mod huffman_widths;
@@ -10,6 +11,7 @@ mod phases;
 mod reduction;
 mod repeat_scan;
 mod scan_length;
+mod scan_rebase;
 mod scanned_cursor;
 mod shapes;
 mod tally;
@@ -108,6 +110,9 @@ pub(super) struct Planning {
     huffman_trees: BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
     huffman_lengths: BTreeMap<u32, huffman_lengths::Proof>,
     huffman_widths: BTreeMap<u32, huffman_widths::Proof>,
+    huffman_starts: BTreeMap<u32, huffman_codes::Proof>,
+    huffman_canonical: BTreeMap<u32, huffman_codes::Canonical>,
+    huffman_trims: BTreeMap<u32, huffman_codes::Trim>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
@@ -196,6 +201,12 @@ impl Planning {
         let huffman_trees = huffman_tree::derive(&shape, &phase_gathers, &phase_sorts);
         let huffman_lengths = huffman_lengths::derive(&shape, &phases, &huffman_trees);
         let huffman_widths = huffman_widths::derive(&shape, &huffman_lengths, &phases);
+        let huffman_starts = huffman_codes::derive(&shape, &huffman_lengths, &phases);
+        let huffman_canonical = huffman_codes::canonical(&shape, &huffman_lengths, &huffman_starts, &huffman_widths, &phases);
+        let huffman_trims = huffman_codes::trim_suffixes(&shape, &phases);
+        // A codeword update is a distinct two-row operation. The generic
+        // byte tally candidate sees its guarded byte lookup and U32 writes.
+        tally_writes.retain(|id, _| !huffman_canonical.contains_key(id));
         let buffer_calls = facts.unsigned_buffer_calls();
         let decisions: BTreeMap<_, _> = writes
             .into_iter()
@@ -274,6 +285,9 @@ impl Planning {
             huffman_trees,
             huffman_lengths,
             huffman_widths,
+            huffman_starts,
+            huffman_canonical,
+            huffman_trims,
             repeat_scans,
             tallies,
             consumed: BTreeSet::new(),
@@ -346,6 +360,12 @@ impl Planning {
                 self.consumed.insert(id);
                 continue;
             }
+            if self.huffman_starts.contains_key(&id) || self.huffman_canonical.contains_key(&id)
+                || self.huffman_trims.contains_key(&id)
+            {
+                self.consumed.insert(id);
+                continue;
+            }
             if self.phase_sorts.contains_key(&id) {
                 self.consumed.insert(id);
                 continue;
@@ -367,7 +387,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees, &self.huffman_lengths, &self.huffman_widths),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees, &self.huffman_lengths, &self.huffman_widths, &self.huffman_starts, &self.huffman_canonical, &self.huffman_trims),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -456,6 +476,18 @@ impl Planning {
             "symbols_consumed":self.consumed.contains(&proof.symbols.tail),
             "source":origin(proof.header), "proof":proof,
         })).collect();
+        let huffman_starts: Vec<_> = self.huffman_starts.iter().map(|(&id, proof)| json!({
+            "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+            "source":origin(proof.header), "proof":proof,
+        })).collect();
+        let huffman_canonical: Vec<_> = self.huffman_canonical.iter().map(|(&id, proof)| json!({
+            "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+            "source":origin(proof.header), "proof":proof,
+        })).collect();
+        let huffman_trims: Vec<_> = self.huffman_trims.iter().map(|(&id, proof)| json!({
+            "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+            "source":origin(proof.header), "proof":proof,
+        })).collect();
         let obligation = |(site, reason)| {
             let backedge = facts
                 .plan()
@@ -467,7 +499,7 @@ impl Planning {
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
         json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
-            "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "huffman_trees":huffman_trees, "huffman_lengths":huffman_lengths, "huffman_widths":huffman_widths, "uncertified_nested_regions":outstanding,
+            "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "huffman_trees":huffman_trees, "huffman_lengths":huffman_lengths, "huffman_widths":huffman_widths, "huffman_starts":huffman_starts, "huffman_canonical":huffman_canonical, "huffman_trims":huffman_trims, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":entry.map_or_else(
                 || json!({"ownership_composition":"pending", "branch_composition":"pending",

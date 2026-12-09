@@ -31,6 +31,9 @@ impl FixedEntry {
         huffman_trees: &BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
         huffman_lengths: &BTreeMap<u32, huffman_lengths::Proof>,
         huffman_widths: &BTreeMap<u32, huffman_widths::Proof>,
+        huffman_starts: &BTreeMap<u32, huffman_codes::Proof>,
+        huffman_canonical: &BTreeMap<u32, huffman_codes::Canonical>,
+        huffman_trims: &BTreeMap<u32, huffman_codes::Trim>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -69,6 +72,7 @@ impl FixedEntry {
             .chain(tallies.values().map(|proof| (&proof.initializer, 4)))
             .chain(phase_rows.values().map(|row| (&row.initializer, 4)))
             .chain(count_builders.values().map(|proof| (&proof.initializer, 8)))
+            .chain(huffman_starts.values().map(|proof| (&proof.initializer, 4)))
             .map(|(initializer, width)| (initializer.cursor, (initializer, width)))
             .collect();
         let mut window_bounds = BTreeMap::new();
@@ -118,6 +122,12 @@ impl FixedEntry {
                 *widths.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(symbols) = width_symbols.get(&id) {
                 symbols.visits
+            } else if let Some(starts) = huffman_starts.get(&id) {
+                *starts.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(canonical) = huffman_canonical.get(&id) {
+                *canonical.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(trim) = huffman_trims.get(&id) {
+                trim.visits
             } else if let Some(proof) = phases.get(&id) {
                 proof.body_visits
             } else if let Some(&visits) = window_bounds.get(&id) {
@@ -137,6 +147,8 @@ impl FixedEntry {
                         .or_else(|| huffman_trees.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| huffman_lengths.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| huffman_widths.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| huffman_starts.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| huffman_canonical.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| count_builders.get(&id).map(|proof| proof.initializer_visits.clone()))
                         .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone())),
                 },
@@ -226,6 +238,16 @@ impl FixedEntry {
         }
         for symbols in width_symbols.values() {
             copies.insert(symbols.write, FixedCopy { bytes: symbols.copy_bytes, width: 4 });
+        }
+        for starts in huffman_starts.values() {
+            copies.insert(starts.write, FixedCopy {
+                bytes: starts.initializer.maximum_copy_bytes_per_push, width: 4,
+            });
+        }
+        for canonical in huffman_canonical.values() {
+            for &(site, bytes) in &canonical.writes {
+                copies.insert(site, FixedCopy { bytes, width: 4 });
+            }
         }
         let mut append = None;
         let mut returns = Vec::new();

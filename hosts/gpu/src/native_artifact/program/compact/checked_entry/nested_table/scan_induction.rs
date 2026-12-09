@@ -20,6 +20,7 @@ pub(super) struct Production {
     block_carry: Option<carry::Proof>,
     entry_premises_discharged: bool,
     cursor_work: Option<CursorWork>,
+    match_table_rebase: Option<super::super::scan_rebase::Proof>,
 }
 
 impl Production {
@@ -184,6 +185,18 @@ pub(super) fn derive(
             carry_entries_per_input_byte: append.maximum_fresh_advance,
         });
     let entry_premises_discharged = cursor_work.is_some();
+    let match_table_rebase = entry_premises_discharged
+        .then(|| {
+            super::super::scan_rebase::derive(
+                shape,
+                id,
+                tail,
+                step.cursor,
+                step.remaining,
+                step.input_lane,
+            )
+        })
+        .flatten();
     Some(Production {
         ordinary,
         caller,
@@ -193,6 +206,7 @@ pub(super) fn derive(
         block_carry,
         entry_premises_discharged,
         cursor_work,
+        match_table_rebase,
     })
 }
 

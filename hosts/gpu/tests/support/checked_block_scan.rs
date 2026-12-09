@@ -334,6 +334,13 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(work["advances_per_input_byte"], 1);
                 assert_eq!(work["rewind_groups_per_input_byte"], 1);
                 assert_eq!(work["carry_entries_per_input_byte"], 257);
+                let rebase = &production["match_table_rebase"];
+                assert_eq!(rebase["cursor_backedge"], serde_json::json!([516, 514]));
+                assert_eq!(rebase["initialized_elements"], 262_144);
+                assert_eq!(rebase["visits_per_rebase"], 262_145);
+                assert_eq!(rebase["maximum_materialized_bytes"], 524_288);
+                assert_eq!(rebase["schedule"]["first_slide_cap"], 32_768);
+                assert_eq!(rebase["schedule"]["outer_keeps_next_slide"], true);
                 for (length, expected) in [(8, 2056), (5838, 1_500_366), (5839, 1_500_513), (6000, 1_500_513)] {
                     assert_eq!(cap.min(step * length.min(position_cap)), expected, "{form}/N={length}");
                 }
@@ -361,6 +368,7 @@ fn checked_block_scan_production_premises_follow_the_public_caller() {
         ("append_budget", "extended, new-best))", "extended, best-length))"),
         ("block_carry", "cache: cache, cache-ptr: 0u64, frequencies: frequencies, fresh-frequencies: fresh-frequencies", "cache: cache, cache-ptr: position, frequencies: frequencies, fresh-frequencies: fresh-frequencies"),
         ("block_carry", "optimal-counter(cache, source + index)", "optimal-counter(cache, index)"),
+        ("slide", "next-slide-at := collected.next-slide", "next-slide-at := next-slide"),
         ("rewind_header_walk", "header-at - bits/and(bt-word32(optimal-counter(cache, header-at)), 65535u64)", "header-at - bits/and(bt-word32(optimal-counter(cache, header-at)), 255u64)"),
         ("allocation", "bt-minimum(1500513u64, bits/wrapping-mul(cache-positions, 257u64))", "bt-minimum(1500512u64, bits/wrapping-mul(cache-positions, 257u64))"),
     ] {
@@ -377,7 +385,12 @@ fn checked_block_scan_production_premises_follow_the_public_caller() {
             let scan = &scans["14"];
             assert!(scan["skip_transition"].is_object(), "{form}/{old}: {scan}");
             assert!(scan["production"].is_object(), "{form}/{old}: {scan}");
-            assert!(scan["production"][premise].is_null(), "{form}/{old}: {scan}");
+            if premise == "slide" {
+                let rebase = &scan["production"]["match_table_rebase"];
+                assert!(rebase.is_object() && rebase["schedule"].is_null(), "{form}/{old}: {scan}");
+            } else {
+                assert!(scan["production"][premise].is_null(), "{form}/{old}: {scan}");
+            }
         }
     }
 }
