@@ -200,6 +200,18 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Inventory
 }
 
 impl Inventory {
+    pub fn publication(&self) -> Option<super::super::production_entry::RowVersion> {
+        self.effects.iter().find_map(|effect| match (&effect.action, &effect.bound) {
+            (ActionRef::Publication(rows), Some(Effect::Publication(_))) if rows.len() == 1 => {
+                Some(super::super::production_entry::RowVersion {
+                    value: rows[0].version.value,
+                    at: effect.site,
+                })
+            }
+            _ => None,
+        })
+    }
+
     pub fn source_gap(&self) -> Option<SourceGap> {
         if self.graph.is_none() || self.extents.is_none() {
             return Some(SourceGap::EntryPremises);

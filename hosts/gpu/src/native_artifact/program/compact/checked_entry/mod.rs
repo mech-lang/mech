@@ -224,6 +224,14 @@ impl CheckedDefinition {
                     Some(CheckedLoop::FixedByteTables(entry.sites.clone()))
                 }
                 Some(admission::SourceLoop::Production(entry)) => {
+                    let plan = prepared.plan();
+                    let publication = entry.publication()
+                        .ok_or_else(|| invalid("production source lacks its public row binding"))?;
+                    if !matches!(plan.outputs(), [result] if result.value() == publication.value)
+                        || !self.flow.complete.get(publication.at as usize).copied().unwrap_or(false)
+                    {
+                        return Err(invalid("prepared production return changed the certified row"));
+                    }
                     let sites = match &entry.source {
                         production_entry::Source::Scan(scan) => Some(scan.sites(actions, prepared.plan().blocks().len())?),
                         production_entry::Source::Writer(writer) => Some(writer.sites(actions, prepared.plan().blocks().len())?),
@@ -248,6 +256,11 @@ impl CheckedDefinition {
             join.result.row.at,
             publication.returned.at,
         ))
+    }
+
+    pub(super) fn production_publication(&self) -> Option<usize> {
+        let Some(CheckedLoop::Production(entry, _)) = &self.loop_plan else { return None };
+        Some(entry.publication()?.at as usize)
     }
     pub(super) fn emission(
         &mut self,

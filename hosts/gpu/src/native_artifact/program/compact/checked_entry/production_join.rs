@@ -58,6 +58,29 @@ fn memory_site(role: Role, ordinal: usize) -> MemorySite {
     }
 }
 
+pub(super) fn verify_publication_packet(facts: &FunctionFacts) -> Result<(), Error> {
+    let mut written = [false; 6];
+    for access in facts.memory.values().flatten() {
+        let Some(lane) = (0..written.len()).find(|&lane| access.marker == Role::Publish.marker(lane)) else {
+            continue;
+        };
+        if access.shape.opcode != Opcode::Store
+            || access.shape.value_type != types::I64
+            || access.shape.offset != (lane * 8) as i32
+            || access.shape.flags != MemFlags::new()
+            || access.address != Some(Operand::Parameter(2))
+            || std::mem::replace(&mut written[lane], true)
+        {
+            return Err(invalid("selected publication store changes its public packet lane"));
+        }
+    }
+    if written.into_iter().all(|lane| lane) {
+        Ok(())
+    } else {
+        Err(invalid("selected publication packet is incomplete"))
+    }
+}
+
 fn view_packet(slots: &BTreeMap<cranelift_codegen::ir::StackSlot, (u32, u8)>, slot: cranelift_codegen::ir::StackSlot) -> bool {
     slots.get(&slot).is_some_and(|&(bytes, alignment)| {
         bytes as usize >= size_of::<View>() && u32::from(alignment) >= align_of::<View>().ilog2()
@@ -563,6 +586,44 @@ pub(super) fn bind(
 mod tests {
     use super::*;
     use crate::native_artifact::program::compact::checked_entry::resources::MemoryShape;
+
+    #[test]
+    fn publication_packet_requires_every_exact_output_lane() {
+        let memory = (0..6).map(|lane| MemoryFact {
+            marker: Role::Publish.marker(lane),
+            shape: MemoryShape {
+                opcode: Opcode::Store,
+                value_type: types::I64,
+                bytes: 8,
+                offset: (lane * 8) as i32,
+                flags: MemFlags::new(),
+            },
+            address: Some(Operand::Parameter(2)),
+            stored: Some(Operand::Constant(1)),
+        }).collect();
+        let facts = FunctionFacts {
+            cycles: Vec::new(),
+            loop_headers: BTreeMap::new(),
+            frame: 0,
+            instructions: 6,
+            blocks: Vec::new(),
+            unmodeled_effect: None,
+            memory: BTreeMap::from([(0, memory)]),
+            production: Default::default(),
+        };
+        assert!(verify_publication_packet(&facts).is_ok());
+        let mut bad = facts.clone();
+        bad.memory.get_mut(&0).unwrap()[5].address = Some(Operand::Parameter(1));
+        assert!(verify_publication_packet(&bad).is_err());
+        let mut bad = facts.clone();
+        bad.memory.get_mut(&0).unwrap()[5].shape.offset = 32;
+        assert!(verify_publication_packet(&bad).is_err());
+        let mut bad = facts;
+        let last = bad.memory.get_mut(&0).unwrap().pop().unwrap();
+        assert!(verify_publication_packet(&bad).is_err());
+        bad.memory.get_mut(&0).unwrap().extend([last.clone(), last]);
+        assert!(verify_publication_packet(&bad).is_err());
+    }
 
     #[test]
     fn empty_allocation_checks_capacity_and_initialization_independently() {

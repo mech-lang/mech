@@ -2,7 +2,7 @@
 
 use super::super::{
     invalid,
-    production_entry::{ProductionEntry, RowFact, Source, verify_buffer_recipe},
+    production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
@@ -52,6 +52,13 @@ impl Certificate {
 
     pub fn owns_backing(&self) -> bool {
         !self.backing().is_empty()
+    }
+
+    pub fn publication(&self) -> RowVersion {
+        match self {
+            Self::Literal(writer) => writer.result.row,
+            Self::Stored(writer) => writer.writer.result.row,
+        }
     }
 
     pub fn empty_allocation(&self) -> Option<RowFact> {

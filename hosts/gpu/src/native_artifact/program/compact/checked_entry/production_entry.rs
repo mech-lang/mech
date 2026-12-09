@@ -225,6 +225,14 @@ impl ProductionEntry {
         }
     }
 
+    pub(super) fn publication(&self) -> Option<RowVersion> {
+        match &self.source {
+            Source::Join(_, publication) => Some(publication.returned),
+            Source::Scan(scan) => scan.publication(),
+            Source::Writer(writer) => Some(writer.publication()),
+        }
+    }
+
     pub fn output(&self) -> CompactPort {
         CompactPort {
             kind: Kind::U8,

@@ -73,6 +73,7 @@ pub(super) struct Shared<'a> {
     checked: bool,
     bounded: Option<super::checked_entry::provenance::LoopSites>,
     production: Option<RowJoinMarks>,
+    production_publication: Option<usize>,
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
@@ -184,6 +185,7 @@ fn define_with_pool<M: ResourceModule>(
         .transpose()?
         .flatten();
     let production = checked.as_deref().and_then(CheckedDefinition::production_marks);
+    let production_publication = checked.as_deref().and_then(CheckedDefinition::production_publication);
     let literals = if compiler_inputs
         .var_os("MECH_COMPOSE_READONLY_LOOKUPS")
         .is_some()
@@ -252,6 +254,7 @@ fn define_with_pool<M: ResourceModule>(
     let shared = Shared {
         bounded,
         production,
+        production_publication,
         checked: checked.is_some(),
         compiler_inputs,
         selected_profiles,
@@ -1989,7 +1992,7 @@ fn define_entry<M: ResourceModule>(
                     }
                     for (at, &value) in results.iter().enumerate() {
                         let store = b.ins().store(MemFlags::new(), value, output, offset(at)?);
-                        if production {
+                        if shared.production_publication == Some(site) {
                             b.func.set_srcloc(store, ProductionRole::Publish.location(at));
                         }
                     }

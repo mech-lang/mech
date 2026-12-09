@@ -797,6 +797,12 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 .ok_or_else(|| invalid("selected production body lacks resource facts"))?
                 .as_ref().map_err(Clone::clone)?;
             ledger.loan_packet(facts)?;
+            // The physical destination is checked independently of the still
+            // required source-to-backing and owner-transfer bindings.
+            production_join::verify_publication_packet(facts)?;
+            if let Some(report) = observation.as_deref_mut() {
+                report["production_publication_packet"] = serde_json::json!(source.publication());
+            }
             let loops = match looped {
                 Source::Scan(scan) => scan.budgets(&mut source.dag),
                 Source::Writer(writer) => {

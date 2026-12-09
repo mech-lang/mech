@@ -3,7 +3,7 @@
 use super::{
     invalid,
     nested_table::{ScanInventory, ScanVisits},
-    production_entry::{ProductionEntry, Source, verify_buffer_recipe},
+    production_entry::{ProductionEntry, RowVersion, Source, verify_buffer_recipe},
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
@@ -30,6 +30,10 @@ impl ScanCertificate {
 
     pub fn owns_backing(&self) -> bool {
         self.inventory.ownership.owns_backing()
+    }
+
+    pub fn publication(&self) -> Option<RowVersion> {
+        self.inventory.publication()
     }
 
     pub fn sites(
