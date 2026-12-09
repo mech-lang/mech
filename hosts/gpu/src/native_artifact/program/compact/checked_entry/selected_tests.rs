@@ -107,7 +107,7 @@ fn missing_duplicate_misdirected_or_erased_cycle_markers_refuse() {
             let result = selected_loop::selected(&ctx.func, entry);
             let reason = match case {
                 0 => {
-                    assert_eq!(result.unwrap().1[0].id, p.iteration);
+                    assert_eq!(result.unwrap().cycles[0].id, p.iteration);
                     continue;
                 }
                 1 | 5 => "generated cycle lacks certified header or backedge",

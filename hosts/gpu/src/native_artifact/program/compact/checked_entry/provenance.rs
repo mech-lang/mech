@@ -35,6 +35,19 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) spans: BTreeSet<u32>,
     pub(super) mutations: BTreeSet<u32>,
     pub(super) composition: Option<CompositionSites>,
+    fixed: Option<FixedSites>,
+}
+#[derive(Clone, Copy, Debug, serde::Serialize)]
+pub(super) struct FixedCycle {
+    pub header: usize,
+    pub latch: usize,
+    pub parent: Option<u32>,
+    pub visits: u64,
+}
+#[derive(Clone, Debug)]
+struct FixedSites {
+    cycles: BTreeMap<u32, FixedCycle>,
+    copies: BTreeMap<u32, u64>,
 }
 #[derive(Clone, Debug)]
 pub(super) struct CompositionSites {
@@ -66,6 +79,7 @@ impl LoopSites {
             spans,
             mutations,
             composition: None,
+            fixed: None,
         })
     }
     pub(super) fn composition(
@@ -97,6 +111,47 @@ impl LoopSites {
             tail: false,
         });
         Ok(sites)
+    }
+
+    pub(super) fn fixed(
+        cycles: BTreeMap<u32, FixedCycle>,
+        copies: BTreeMap<u32, u64>,
+        append: u32,
+        blocks: usize,
+    ) -> Result<Self, NativeCompileError> {
+        let (&first, cycle) = cycles.first_key_value()
+            .ok_or_else(|| invalid("missing fixed byte-table regions"))?;
+        if cycles.keys().any(|&id| id > SITE_MASK) {
+            return Err(invalid("bounded compact provenance ID exceeds 29 bits"));
+        }
+        let mut sites = Self::new(
+            first,
+            cycle.header,
+            cycle.latch,
+            LoopDomain::MaterializedCollection { typed_width: None },
+            BTreeSet::new(),
+            copies.keys().copied().chain([append]).collect(),
+            blocks,
+        )?;
+        sites.composition = Some(CompositionSites {
+            cycles: cycles.iter().map(|(&id, c)| (id, (c.header, c.latch, c.parent))).collect(),
+            pushes: BTreeMap::new(),
+            tail: true,
+        });
+        sites.fixed = Some(FixedSites { cycles, copies });
+        Ok(sites)
+    }
+
+    pub(super) fn fixed_visits(&self) -> Option<&BTreeMap<u32, FixedCycle>> {
+        self.fixed.as_ref().map(|p| &p.cycles)
+    }
+
+    pub(super) fn fixed_copies(&self) -> Option<&BTreeMap<u32, u64>> {
+        self.fixed.as_ref().map(|p| &p.copies)
+    }
+
+    pub(in crate::native_artifact::program::compact) fn is_fixed(&self) -> bool {
+        self.fixed.is_some()
     }
 
     pub(super) fn add_countdown(
@@ -190,6 +245,9 @@ impl LoopSites {
         let site = bits & SITE_MASK;
         match bits & !SITE_MASK {
             PREFIX if self.mutations.contains(&site) => {
+                if let Some(fixed) = &self.fixed {
+                    return fixed.copies.get(&site).map_or(Origin::Prefix, |&bytes| Origin::FixedCopy(bytes));
+                }
                 self.composition.as_ref().map_or(Origin::Prefix, |c| {
                     let (builder, width) = c.pushes[&site];
                     Origin::Builder(builder, width)
@@ -208,6 +266,7 @@ pub(super) enum Origin {
     None,
     Prefix,
     Builder(usize, u64),
+    FixedCopy(u64),
     Span,
     Seed,
 }

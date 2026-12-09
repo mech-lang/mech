@@ -21,6 +21,7 @@ pub(super) struct Proof {
     increment: u32,
     sum_upper_bound: u64,
     known_row_length: Option<u64>,
+    sampled_from: Option<u32>,
     work: Work,
 }
 
@@ -37,6 +38,16 @@ struct Work {
     terminal_body_sites: usize,
     parent_activations: Option<u64>,
     selected_machine_work: Option<u64>,
+}
+
+impl Proof {
+    pub(super) fn sampled_from(&self) -> Option<u32> {
+        self.sampled_from
+    }
+
+    pub(super) fn visits(&self) -> u64 {
+        self.work.total_visits
+    }
 }
 
 pub(super) fn candidate(shape: &Shape<'_, '_>, id: u32, tail: &Tail, reads: &[u32]) -> bool {
@@ -163,14 +174,15 @@ pub(super) fn prove(
     {
         return Err((tail.exit(), SUM));
     }
-    let known_row_length = samplers.values().find_map(|decision| {
+    let sampler = samplers.values().find_map(|decision| {
         let Decision::Certified(proof) = decision else {
             return None;
         };
         shape
             .seed_matches(tail, seed[row_lane as usize], proof.result, proof.exit)
-            .then_some(proof.initializer.yields)
+            .then_some(proof)
     });
+    let known_row_length = sampler.map(|proof| proof.initializer.yields);
     let all_active_visits_read = known_row_length.is_some_and(|length| cap <= length);
     if paths.read_test.is_none() && !all_active_visits_read {
         return Err((
@@ -194,6 +206,7 @@ pub(super) fn prove(
         increment: increment.ok_or(bad_rank)?,
         sum_upper_bound,
         known_row_length,
+        sampled_from: sampler.map(|proof| proof.tail),
         work: Work {
             active_visits: visits,
             maximum_reads: visits,

@@ -516,7 +516,9 @@ fn define_entry<M: ResourceModule>(
     );
     let transfers = owner_flow.transfers(&flow, &guards);
     let initial = &shared.initial;
-    let reductions = if memory && countdowns.is_empty() {
+    let reductions = if memory && countdowns.is_empty()
+        && !shared.bounded.as_ref().is_some_and(|sites| sites.is_fixed())
+    {
         widening_reduction::derive(prepared, &layout, &flow, &actions, &initial)
     } else {
         BTreeMap::new()

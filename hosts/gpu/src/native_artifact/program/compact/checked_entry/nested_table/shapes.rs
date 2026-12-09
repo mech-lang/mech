@@ -22,14 +22,14 @@ pub(super) struct Paths {
 }
 #[derive(Serialize)]
 pub(super) struct Initializer {
-    collection: u32,
-    cursor: u32,
-    begin: Site,
-    header: Site,
-    push: Site,
-    finish: Site,
+    pub(super) collection: u32,
+    pub(super) cursor: u32,
+    pub(super) begin: Site,
+    pub(super) header: Site,
+    pub(super) push: Site,
+    pub(super) finish: Site,
     pub yields: u64,
-    visits: u64,
+    pub(super) visits: u64,
     maximum_copy_bytes_per_push: u64,
 }
 
@@ -308,6 +308,19 @@ impl<'a, 'p> Shape<'a, 'p> {
             .then_some((first, predicate, [when_true, when_false]))
     }
 
+    /// Require the actual true edge, within the current loop activation.
+    /// An instruction in the branch block executes before either edge.
+    pub(super) fn true_edge_precedes(&self, branch: Site, site: Site) -> bool {
+        let Some((_, no, yes)) = self.branch(branch) else { return false };
+        let scope = self.scope(branch);
+        no != yes
+            && self.scope(yes) == scope
+            && self.scope(site) == scope
+            && self.facts.predecessors(yes).ok() == Some(&[branch])
+            && !self.backedges.contains(&(branch, yes))
+            && self.current_precedes(&[yes], site, scope)
+    }
+
     pub(super) fn definition_precedes(&self, definition: Site, use_site: Site) -> bool {
         self.current_precedes(&[definition], use_site, self.scope(use_site))
     }
@@ -332,7 +345,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         None
     }
 
-    fn current_precedes(&self, producers: &[Site], frontier: Site, scope: Option<u32>) -> bool {
+    pub(super) fn current_precedes(&self, producers: &[Site], frontier: Site, scope: Option<u32>) -> bool {
         let mut states = BTreeMap::new();
         let mut pending = vec![(frontier, false)];
         while let Some((site, after)) = pending.pop() {
@@ -929,7 +942,7 @@ impl<'a, 'p> Shape<'a, 'p> {
 
     // Identity is established at entry, and then inductively at the unique
     // backedge. A definition skipped on any path is not available as a proof.
-    fn identity_before(
+    pub(super) fn identity_before(
         &self,
         mut value: Value,
         mut frontier: Site,

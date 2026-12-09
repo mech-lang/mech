@@ -1,0 +1,209 @@
+//! Compose fixed byte-table activations with a single owned publication.
+use super::*;
+use crate::native_artifact::program::compact::checked_entry::provenance::{FixedCycle, LoopSites};
+
+const UNBOUNDED: &str = "checked byte-table entry has a reachable cycle without a visit bound";
+const UNOWNED: &str =
+    "checked byte-table entry requires an owned append to a separate borrowed prefix";
+
+pub(in crate::native_artifact::program::compact::checked_entry) struct FixedEntry {
+    pub(super) input: Value,
+    pub(super) prefix: Value,
+    pub(super) result: Value,
+    pub(in crate::native_artifact::program::compact::checked_entry) append: u32,
+    pub(in crate::native_artifact::program::compact::checked_entry) sites: LoopSites,
+    initialized_rows: BTreeMap<u32, u64>,
+    sampler_reductions: BTreeMap<u32, u32>,
+}
+
+impl FixedEntry {
+    pub(super) fn derive(
+        facts: &Facts<'_>,
+        decisions: &BTreeMap<u32, Decision>,
+        reductions: &BTreeMap<u32, Result<reduction::Proof, Missing>>,
+    ) -> Result<Self, Missing> {
+        let plan = facts.plan();
+        let shape = Shape::new(facts, None);
+        let samplers: BTreeMap<_, _> = decisions
+            .iter()
+            .filter_map(|(&id, decision)| match decision {
+                Decision::Certified(proof) => Some((id, proof)),
+                Decision::Refused(_) => None,
+            })
+            .collect();
+        let initializers: BTreeMap<_, _> = samplers
+            .values()
+            .map(|proof| (proof.initializer.cursor, &proof.initializer))
+            .collect();
+        let mut cycles = BTreeMap::new();
+        let mut sampler_reductions = BTreeMap::new();
+        for (id, cycle) in plan.iterations().iter().enumerate() {
+            let id = id as u32;
+            let cycle = cycle.as_ref();
+            if facts.is_reachable(cycle.header()) != Ok(true) {
+                continue;
+            }
+            let visits = if let Some(initializer) = initializers.get(&id) {
+                initializer
+                    .visits
+                    .checked_add(1)
+                    .ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(proof) = samplers.get(&id) {
+                proof.work.total_visits
+            } else if let Some(Ok(proof)) = reductions.get(&id) {
+                let sampler = proof.sampled_from().ok_or((
+                    proof.header,
+                    "checked byte-table reduction must read the updated private row",
+                ))?;
+                sampler_reductions.insert(id, sampler);
+                proof.visits()
+            } else {
+                return Err((cycle.header(), UNBOUNDED));
+            };
+            cycles.insert(
+                id,
+                FixedCycle {
+                    header: cycle.header() as usize,
+                    latch: cycle.latch() as usize,
+                    parent: cycle.parent(),
+                    visits,
+                },
+            );
+        }
+        let [first, second] = plan.inputs() else {
+            return Err((plan.entry(), UNOWNED));
+        };
+        let Some(sampler) = samplers.values().next() else {
+            return Err((plan.entry(), UNOWNED));
+        };
+        let input = sampler.input;
+        let prefix = match input {
+            value if value == first.value() => second,
+            value if value == second.value() => first,
+            _ => return Err((sampler.header, UNOWNED)),
+        };
+        if !admission::bytes(prefix.ty().definition().body()) {
+            return Err((plan.entry(), UNOWNED));
+        }
+        let prefix = prefix.value();
+        for (&id, sampler) in &samplers {
+            if sampler.input != input
+                || sampler.downstream.public_output
+                || !sampler_reductions.values().any(|&source| source == id)
+            {
+                return Err((
+                    sampler.exit,
+                    "checked byte-table result must stay private through its reduction",
+                ));
+            }
+        }
+
+        let mut copies = BTreeMap::new();
+        let mut builders = BTreeSet::new();
+        let mut initialized_rows = BTreeMap::new();
+        for initializer in initializers.values() {
+            builders.extend([initializer.begin, initializer.push, initializer.finish]);
+            initialized_rows.insert(initializer.collection, initializer.yields);
+            copies.insert(initializer.push, initializer.yields);
+        }
+        for sampler in samplers.values() {
+            copies.insert(sampler.write, sampler.work.maximum_copy_bytes_per_write);
+        }
+        let mut append = None;
+        let mut returns = Vec::new();
+        for (site, block) in plan.blocks().iter().enumerate() {
+            let site = site as u32;
+            if facts.is_reachable(site) != Ok(true) {
+                continue;
+            }
+            match block.action() {
+                Action::Scalar(_) | Action::Structural { .. } => {}
+                Action::Initialize { iteration }
+                | Action::Latch { iteration }
+                | Action::PrepareU64Range { iteration }
+                | Action::CollectionElement { iteration }
+                    if cycles.contains_key(iteration) => {}
+                Action::CollectionBegin { .. }
+                | Action::CollectionPush { .. }
+                | Action::CollectionFinish { .. }
+                    if builders.contains(&site) => {}
+                Action::LibraryCall {
+                    template,
+                    operands,
+                    output,
+                } => match template.primitive() {
+                    Primitive::CompositePack(_)
+                    | Primitive::SequenceLength
+                    | Primitive::MatrixScalarAccess => {}
+                    Primitive::MatrixIndexedReplace if copies.contains_key(&site) => {}
+                    Primitive::SequenceAppend
+                        if block.iteration().is_none() && append.is_none() =>
+                    {
+                        let [row, marker] = **operands else {
+                            return Err((site, UNOWNED));
+                        };
+                        if shape.borrowed_row(row, site) != Some(prefix)
+                            || shape.kind(marker) != Some(Kind::U8)
+                            || !admission::bytes(
+                                plan.values()[output.get() as usize].definition().body(),
+                            )
+                        {
+                            return Err((site, UNOWNED));
+                        }
+                        append = Some((site, *output));
+                    }
+                    _ => {
+                        return Err((
+                            site,
+                            "checked byte-table entry has an unproved buffer operation",
+                        ));
+                    }
+                },
+                _ => return Err((site, "checked byte-table entry has an unproved action")),
+            }
+            if block.terminator() == Term::Scalar(Branch::Complete) {
+                returns.push(site);
+            }
+        }
+        let (append, result) = append.ok_or((plan.entry(), UNOWNED))?;
+        for finish in returns {
+            let (owner, before) =
+                shape.identity_before(plan.outputs()[0].value(), finish, Some(result));
+            if owner != result || !shape.current_precedes(&[append], before, None) {
+                return Err((finish, UNOWNED));
+            }
+        }
+        let sites =
+            LoopSites::fixed(cycles, copies, append, plan.blocks().len()).map_err(|_| {
+                (
+                    append,
+                    "checked byte-table provenance exceeds its representation",
+                )
+            })?;
+        Ok(Self {
+            input,
+            prefix,
+            result,
+            append,
+            sites,
+            initialized_rows,
+            sampler_reductions,
+        })
+    }
+
+    pub(in crate::native_artifact::program::compact::checked_entry) fn report(
+        &self,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "ownership_composition": {
+                "input": self.input, "prefix": self.prefix, "owned_result": self.result,
+                "append": self.append, "initialized_rows": self.initialized_rows,
+                "sampler_reductions": self.sampler_reductions,
+                "initialized_copy_bytes": self.sites.fixed_copies(),
+            },
+            "branch_composition": "maximum selected path per activation",
+            "parent_activations": self.sites.fixed_visits(),
+            "selected_code": "pending",
+        })
+    }
+}

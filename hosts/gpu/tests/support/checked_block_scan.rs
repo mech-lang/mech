@@ -114,6 +114,16 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
             false,
         ),
         (
+            "hoisted-cache-read",
+            ENCODER.replace(
+                "entry := ((next-pointer > pointer)? | true => bt-word32(next-cache[next-pointer])",
+                "cache-word := next-cache[next-pointer]\n  entry := ((next-pointer > pointer)? | true => bt-word32(cache-word)",
+            ),
+            true,
+            false,
+            false,
+        ),
+        (
             "wide-payload",
             ENCODER.replace(
                 "bits/shift-left-wrap(best, 16u64)",

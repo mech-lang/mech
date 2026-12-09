@@ -18,6 +18,11 @@ impl Cycle {
         from == self.latch && to == self.header
     }
 }
+pub(super) struct Selected {
+    pub order: Vec<Block>,
+    pub cycles: Vec<Cycle>,
+    pub scopes: BTreeMap<Block, u32>,
+}
 fn order(f: &Function, entry: Block, cut: &BTreeSet<(Block, Block)>) -> Option<Vec<Block>> {
     let mut path = BTreeSet::new();
     let mut done = BTreeSet::new();
@@ -48,7 +53,7 @@ fn order(f: &Function, entry: Block, cut: &BTreeSet<(Block, Block)>) -> Option<V
 pub(super) fn selected(
     f: &Function,
     entry: Block,
-) -> Result<(Vec<Block>, Vec<Cycle>), NativeCompileError> {
+) -> Result<Selected, NativeCompileError> {
     if let Some(blocks) = order(f, entry, &BTreeSet::new()) {
         if blocks.iter().any(|&block| {
             f.layout
@@ -59,7 +64,7 @@ pub(super) fn selected(
                 "unexpected loop marker in an acyclic generated function",
             ));
         }
-        return Ok((blocks, Vec::new()));
+        return Ok(Selected { order: blocks, cycles: Vec::new(), scopes: BTreeMap::new() });
     }
     let mut headers = BTreeMap::new();
     let mut latches = BTreeMap::new();
@@ -127,5 +132,11 @@ pub(super) fn selected(
         })
         .collect();
     let blocks = order(f, entry, &cuts).ok_or_else(|| invalid("additional generated CFG cycle"))?;
-    Ok((blocks, cycles))
+    let mut scopes = BTreeMap::new();
+    let mut by_depth = regions.blocks.iter().collect::<Vec<_>>();
+    by_depth.sort_by_key(|(_, body)| std::cmp::Reverse(body.len()));
+    for (&id, region) in by_depth {
+        scopes.extend(region.iter().map(|&block| (block, id)));
+    }
+    Ok(Selected { order: blocks, cycles, scopes })
 }

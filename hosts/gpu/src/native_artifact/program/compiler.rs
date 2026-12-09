@@ -806,15 +806,16 @@ fn compile_compact(
             capacity_aware,
             &mut nested_tables,
         );
-        Some(checked.inspect_err(|_| {
-            if let Some(report) = measurements.0.as_deref_mut() {
-                let mut inventory = checked_entry::inventory::inspect(&facts, &frames);
-                if let Some(tables) = nested_tables {
-                    inventory["nested_byte_tables"] = tables;
-                }
-                report.admission_inventory = Some(inventory);
+        if (checked.is_err() || nested_tables.is_some())
+            && let Some(report) = measurements.0.as_deref_mut()
+        {
+            let mut inventory = checked_entry::inventory::inspect(&facts, &frames);
+            if let Some(tables) = nested_tables {
+                inventory["nested_byte_tables"] = tables;
             }
-        })?)
+            report.admission_inventory = Some(inventory);
+        }
+        Some(checked?)
     } else {
         None
     };
@@ -876,6 +877,15 @@ fn compile_compact(
             checked.as_mut(),
         );
         measurements.finish_attempt(&result);
+        if let Some(report) = measurements.0.as_deref_mut()
+            && let Some(entry) = report.admission_inventory.as_mut()
+                .and_then(|inventory| inventory.pointer_mut("/nested_byte_tables/whole_entry"))
+        {
+            entry["selected_code"] = match &result {
+                Ok(_) => "established".into(),
+                Err(error) => serde_json::json!({"refusal": error.to_string()}),
+            };
+        }
         result
     };
     match emit(direct_literals) {

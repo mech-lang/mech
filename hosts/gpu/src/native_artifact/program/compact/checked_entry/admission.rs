@@ -22,13 +22,13 @@ pub(super) struct Admission {
     pub cycle: Option<SourceLoop>,
     pub append_sites: BTreeSet<u32>,
 }
-#[derive(Clone, Copy)]
 pub(super) enum SourceLoop {
     Tail(u32),
     Collection(SingleCollection),
     Composition,
     Countdown(u32),
     Scans,
+    FixedByteTables(super::nested_table::FixedEntry),
 }
 impl Admission {
     pub fn uses_heap(&self) -> bool {
@@ -170,9 +170,16 @@ pub(super) fn derive_with_nested_tables(
         ));
     };
     if let Some(mut planning) = super::nested_table::Planning::derive(facts, frames) {
-        let refusal = planning.admit(facts);
-        *report = Some(planning.report(facts));
-        return Err(refusal);
+        let entry = planning.admit(facts);
+        *report = Some(planning.report(facts, entry.as_ref().ok()));
+        let entry = entry?;
+        let admission = Admission {
+            inputs: plan.inputs().iter().map(|p| port(p.ty().definition())).collect::<Result<_, _>>()?,
+            output: port(result.ty().definition())?,
+            append_sites: BTreeSet::from([entry.append]),
+            cycle: Some(SourceLoop::FixedByteTables(entry)),
+        };
+        return Ok((admission, Flow::derive(plan)?));
     }
     let generator = plan
         .iterations()

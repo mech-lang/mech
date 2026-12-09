@@ -1,5 +1,8 @@
 //! Checked per-activation progress and private U8 table replacement.
+mod entry;
 mod reduction;
+
+pub(super) use entry::FixedEntry;
 mod scanned_cursor;
 mod shapes;
 
@@ -213,7 +216,7 @@ impl Planning {
         })
     }
 
-    pub(super) fn admit(&mut self, facts: &Facts<'_>) -> NativeCompileError {
+    pub(super) fn admit(&mut self, facts: &Facts<'_>) -> Result<FixedEntry, NativeCompileError> {
         let plan = facts.plan();
         for (id, loop_) in plan.iterations().iter().enumerate() {
             let id = id as u32;
@@ -246,20 +249,17 @@ impl Planning {
                 None => {}
             }
         }
-        // A local copy bound and a machine-independent visit count cannot be
-        // encoded as an entry contract without composition and selected costs.
-        let first = self.outstanding.first().copied().unwrap_or_else(|| {
-            (self.decisions.values().find_map(|d| match d {
-                Decision::Certified(p) => Some(p.header),
-                _ => None,
-            }).or_else(|| self.reductions.values().find_map(|p| p.as_ref().ok().map(|p| p.header))).unwrap_or(plan.entry()),
-            "checked byte-table entry still requires whole-entry ownership, work composition and selected-code costs")
-        });
-        self.first_outstanding = Some(first);
-        refuse(plan, first.0 as usize, first.1)
+        let admission = match self.outstanding.first().copied() {
+            Some(first) => Err(first),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions),
+        };
+        admission.map_err(|(site, reason)| {
+            self.first_outstanding = Some((site, reason));
+            refuse(plan, site as usize, reason)
+        })
     }
 
-    pub(super) fn report(&self, facts: &Facts<'_>) -> serde_json::Value {
+    pub(super) fn report(&self, facts: &Facts<'_>, entry: Option<&FixedEntry>) -> serde_json::Value {
         use serde_json::json;
         let origin = |site: u32| facts.plan().blocks()[site as usize].origin();
         let rows: Vec<_> = self.decisions.iter().map(|(&id, decision)| match decision {
@@ -294,8 +294,11 @@ impl Planning {
         json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
             "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
-            "whole_entry":{"ownership_composition":"pending", "branch_composition":"pending",
-                           "parent_activations":"pending where nested", "selected_code":"not reached"}})
+            "whole_entry":entry.map_or_else(
+                || json!({"ownership_composition":"pending", "branch_composition":"pending",
+                          "parent_activations":"pending where nested", "selected_code":"not reached"}),
+                FixedEntry::report,
+            )})
     }
 }
 

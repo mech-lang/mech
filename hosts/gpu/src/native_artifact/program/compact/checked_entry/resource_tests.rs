@@ -13,6 +13,8 @@ fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
         frame,
         instructions,
         blocks: vec![BlockFacts {
+            instructions,
+            scope: None,
             calls: calls
                 .iter()
                 .map(|&callee| Call::from_literals(callee, u32::MAX, |_| None))
@@ -107,6 +109,8 @@ fn import_provenance_and_path_copy_bound_survive_outlining() {
     let mut distinct = root.clone();
     distinct.blocks.push(root.blocks[0].clone());
     distinct.blocks.push(BlockFacts {
+        instructions: 0,
+        scope: None,
         calls: vec![],
         successors: vec![0, 1],
     });

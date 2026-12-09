@@ -123,6 +123,7 @@ enum CheckedLoop {
     Tail(bounded::Bounded),
     Collection(collection::CheckedCollection),
     Composition(collection_forest::CollectionForest),
+    FixedByteTables(provenance::LoopSites),
 }
 impl CheckedLoop {
     fn sites(&self) -> &provenance::LoopSites {
@@ -130,6 +131,7 @@ impl CheckedLoop {
             Self::Tail(bounded) => &bounded.sites,
             Self::Collection(collection) => &collection.sites,
             Self::Composition(forest) => &forest.sites,
+            Self::FixedByteTables(sites) => sites,
         }
     }
 }
@@ -170,14 +172,14 @@ impl CheckedDefinition {
         actions: &[super::recipes::Recipe],
     ) -> Result<Option<provenance::LoopSites>, NativeCompileError> {
         if self.loop_plan.is_none() {
-            self.loop_plan = match self.admission.cycle {
+            self.loop_plan = match self.admission.cycle.as_ref() {
                 Some(admission::SourceLoop::Tail(id)) => Some(CheckedLoop::Tail(
-                    bounded::Bounded::derive(prepared, id, &self.flow, layout, actions)?,
+                    bounded::Bounded::derive(prepared, *id, &self.flow, layout, actions)?,
                 )),
                 Some(admission::SourceLoop::Collection(source)) => Some(CheckedLoop::Collection(
                     collection::CheckedCollection::derive(
                         &prepared.plan().facts(),
-                        source,
+                        *source,
                         &self.flow,
                         layout,
                         actions,
@@ -196,7 +198,7 @@ impl CheckedDefinition {
                             actions,
                             self.admission.output.kind,
                             &match source {
-                                admission::SourceLoop::Countdown(id) => vec![id],
+                                admission::SourceLoop::Countdown(id) => vec![*id],
                                 admission::SourceLoop::Scans => {
                                     let plan = prepared.plan();
                                     plan.iterations().iter().enumerate().filter_map(|(id, it)| {
@@ -210,11 +212,14 @@ impl CheckedDefinition {
                         )?,
                     ))
                 }
+                Some(admission::SourceLoop::FixedByteTables(entry)) => {
+                    Some(CheckedLoop::FixedByteTables(entry.sites.clone()))
+                }
                 None => None,
             };
         }
         let sites = self.loop_plan.as_ref().map(CheckedLoop::sites);
-        if let Some(sites) = sites {
+        if let Some(sites) = sites.filter(|sites| !sites.is_fixed()) {
             self.admission.append_sites = sites.mutations.clone();
         }
         Ok(sites.cloned())
@@ -285,7 +290,7 @@ impl CheckedDefinition {
                 (contract::MAGIC_V7, 7)
             }
             Some(CheckedLoop::Composition(_)) => (contract::MAGIC_V6, 6),
-            None => (contract::MAGIC, contract::WORK_POLICY),
+            Some(CheckedLoop::FixedByteTables(_)) | None => (contract::MAGIC, contract::WORK_POLICY),
         };
         limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;
         limit("code_bytes", r.code, self.limits.max_code_bytes)?;

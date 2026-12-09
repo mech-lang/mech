@@ -94,6 +94,7 @@ impl GuardedRead {
                 || pointer != read_pointer
                 || pointer_frame != returned_frame
                 || pointer_lane == cache_lane
+                || !shape.true_edge_precedes(branch, site)
                 || !shape.definition_precedes(site, widen)
             {
                 return None;

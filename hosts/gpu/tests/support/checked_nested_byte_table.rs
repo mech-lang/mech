@@ -605,3 +605,51 @@ late-read(marks(input<[u8]>, offset<u64>, requested<u64>), 0u64, 0u64)
         println!("changed reader JIT {form}: returned 2 from the replacement row");
     }
 }
+
+#[test]
+fn checked_nested_byte_table_composes_private_sampler_reduction_and_owned_append() {
+    let witness = format!(
+        "{}
+mark-prefix(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
+  used := [0u8 | index <- 0u64..=256u64, index < 256u64]
+  sampled := optimal-sample-used(used, input, 0u64, bt-minimum(sequence/length(input), 4096u64), 0u64)
+  count := optimal-used-count(sampled, 0u64, 0u64)
+  marker := ((count == 0u64)? | true => 0u8 | false => 1u8)
+  out := sequence/append(output, marker).
+mark-prefix(input<[u8]>, output<[u8]>)
+",
+        definitions()
+    );
+    let unowned = witness.replace("sequence/append(output, marker)", "sequence/append(sampled, marker)");
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&witness).0) {
+        let mut report = NativeCompilationReport::default();
+        let object = mech_gpu::native_artifact::emit_checked_compact_library_object(
+            &artifact,
+            &mech_stdlib::source_catalog(),
+            &NativeCompilerConfiguration::capture([]),
+            NativeCompileLimits::default(),
+            "nested_byte_table",
+            Some(&mut report),
+        ).expect("the composed proof must reach the public checked adapter");
+        let contract = object.contract();
+        assert_eq!(contract.append_site_count(), 1, "{form}");
+        assert!(contract.fixed_work() > 4096 && contract.native_stack_bytes() > 0, "{form}");
+        let report = report.json(&Json::Null);
+        let tables = &report["checked_admission_inventory"]["nested_byte_tables"];
+        assert!(tables["first_outstanding"].is_null(), "{form}: {tables}");
+        assert_eq!(tables["whole_entry"]["selected_code"], "established", "{form}");
+        assert_eq!(tables["regions"][0]["consumed"], true, "{form}");
+        assert_eq!(tables["reductions"][0]["consumed"], true, "{form}");
+    }
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&unowned).0) {
+        let (error, tables) = decision(&artifact);
+        assert!(
+            matches!(error, NativeCompileError::InvalidPlan { reason, .. }
+                if reason.contains("owned append to a separate borrowed prefix")),
+            "{form}: {error:?}, {tables}"
+        );
+        assert_eq!(tables["regions"][0]["consumed"], true, "{form}");
+        assert_eq!(tables["reductions"][0]["consumed"], true, "{form}");
+        assert_eq!(tables["whole_entry"]["selected_code"], "not reached", "{form}");
+    }
+}

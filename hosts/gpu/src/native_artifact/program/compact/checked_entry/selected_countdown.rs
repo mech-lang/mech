@@ -46,7 +46,7 @@ impl CountdownValues {
         let Some(entry) = f.layout.entry_block() else {
             return bad("selected countdown has no entry");
         };
-        let (order, cycles) = selected_loop::selected(f, entry)?;
+        let selected_loop::Selected { order, cycles, .. } = selected_loop::selected(f, entry)?;
         let Some(root) = cycles
             .iter()
             .find(|c| c.id == self.iteration && c.parent.is_none())

@@ -1,7 +1,7 @@
 use super::super::inlining::module_callee;
 use super::{
     invalid,
-    provenance::{LoopSites, Origin},
+    provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
 };
 use crate::native_artifact::{NativeCompileError as Error, compiler::compiled_stack_bytes};
@@ -36,6 +36,8 @@ pub(in crate::native_artifact) struct FunctionFacts {
 }
 #[derive(Clone)]
 struct BlockFacts {
+    instructions: u64,
+    scope: Option<u32>,
     calls: Vec<Call>,
     successors: Vec<usize>,
 }
@@ -45,6 +47,7 @@ struct Call {
     source: u32,
     nonzeroing_width: Option<i64>,
     consuming_width: Option<i64>,
+    writable_width: Option<i64>,
     packed_layout: Option<i64>,
     zero_capacity: bool,
     no_span: bool,
@@ -60,6 +63,7 @@ impl Call {
             nonzeroing_width: geometry(2, 3).filter(|_| literal(4) == Some(0)),
             // Writable takes the source packet before consume and minimum.
             consuming_width: geometry(4, 5).filter(|_| literal(2) == Some(1)),
+            writable_width: geometry(4, 5),
             // Packed scalar writable helpers share the layout word.
             packed_layout: literal(6),
             zero_capacity: literal(1) == Some(0),
@@ -109,7 +113,7 @@ pub(in crate::native_artifact) fn summarize(
         .layout
         .entry_block()
         .ok_or_else(|| invalid("missing generated entry"))?;
-    let (order, cycles) = selected_loop::selected(f, entry)?;
+    let selected_loop::Selected { order, cycles, scopes } = selected_loop::selected(f, entry)?;
     let positions: BTreeMap<_, _> = order
         .iter()
         .copied()
@@ -121,8 +125,9 @@ pub(in crate::native_artifact) fn summarize(
     let mut instructions = 0u64;
     for block in order {
         let mut calls = Vec::new();
+        let mut block_instructions = 0;
         for inst in f.layout.block_insts(block) {
-            instructions = add(instructions, 1)?;
+            block_instructions = add(block_instructions, 1)?;
             let data = &f.dfg.insts[inst];
             if data.opcode() == Opcode::StackSwitch {
                 return Err(invalid("generated stack switching"));
@@ -154,7 +159,13 @@ pub(in crate::native_artifact) fn summarize(
             .filter(|&b| !cycles.iter().any(|c| c.edge(block, b)))
             .map(|b: Block| positions[&b])
             .collect();
-        blocks.push(BlockFacts { calls, successors });
+        instructions = add(instructions, block_instructions)?;
+        blocks.push(BlockFacts {
+            instructions: block_instructions,
+            scope: scopes.get(&block).copied(),
+            calls,
+            successors,
+        });
     }
     for reloc in relocs {
         match &reloc.name {
@@ -188,6 +199,37 @@ pub(in crate::native_artifact::program::compact) struct Totals {
 pub(super) fn add(a: u64, b: u64) -> Result<u64, Error> {
     a.checked_add(b)
         .ok_or_else(|| invalid("generated resource arithmetic overflow"))
+}
+
+// Ignoring other regions' instructions projects the cut CFG onto one
+// activation. An ancestor's visit may enter each child at most once
+// before taking a certified backedge. Count the longest path in each
+// projection separately so both latch and exit paths are covered.
+fn fixed_work(
+    f: &FunctionFacts,
+    costs: &[u64],
+    bounds: &BTreeMap<u32, FixedCycle>,
+) -> Result<u64, Error> {
+    let mut work = 0;
+    let mut paths = Vec::with_capacity(f.blocks.len());
+    for scope in std::iter::once(None).chain(f.cycles.iter().map(|c| Some(c.id))) {
+        paths.clear();
+        for (block, &cost) in f.blocks.iter().zip(costs) {
+            let direct = if block.scope == scope { cost } else { 0 };
+            let later = block.successors.iter().map(|&next| paths[next]).max().unwrap_or(0);
+            paths.push(add(direct, later)?);
+        }
+        let mut units = paths.last().copied().unwrap_or(0);
+        let mut active = scope;
+        while let Some(id) = active {
+            let bound = bounds.get(&id).ok_or_else(|| invalid("selected loop lacks a finite visit bound"))?;
+            units = units.checked_mul(bound.visits)
+                .ok_or_else(|| invalid("generated resource arithmetic overflow"))?;
+            active = bound.parent;
+        }
+        work = add(work, units)?;
+    }
+    Ok(work)
 }
 
 /// Calls carry their checked append site through selected IR and ordinary
@@ -258,13 +300,16 @@ pub(in crate::native_artifact::program::compact) fn compose(
                 self.cyclic_function = Some(id);
             }
             self.visited.insert(id);
+            let fixed = self.bounded.and_then(LoopSites::fixed_visits);
             let mut total = Totals {
-                work: f.instructions,
+                work: if fixed.is_some() { 0 } else { f.instructions },
                 ..Totals::default()
             };
-            let mut copy_paths = Vec::<u64>::new();
+            let mut copy_paths = Vec::<u64>::with_capacity(f.blocks.len());
+            let mut block_costs = Vec::new();
             for block in &f.blocks {
                 let mut copies = 0;
+                let mut work = if fixed.is_some() { block.instructions } else { 0 };
                 for call in &block.calls {
                     let origin = if let Some(proof) = self.bounded {
                         proof.origin(call.source, inherited)
@@ -276,19 +321,21 @@ pub(in crate::native_artifact::program::compact) fn compose(
                     } else {
                         Origin::None
                     };
-                    let append = matches!(origin, Origin::Prefix | Origin::Builder(..));
+                    let byte_loan = fixed.is_some() && matches!(origin, Origin::Prefix | Origin::FixedCopy(_));
+                    let append = matches!(origin, Origin::Prefix | Origin::Builder(..) | Origin::FixedCopy(_));
                     let width = match origin {
                         Origin::Builder(_, width) => Some(width as i64),
-                        _ => self
-                            .bounded
-                            .and_then(LoopSites::typed_width)
-                            .map(|w| w as i64),
+                        _ if byte_loan => Some(1),
+                        _ => self.bounded.and_then(LoopSites::typed_width).map(|w| w as i64),
                     };
                     let allocate = call.nonzeroing_width == Some(width.unwrap_or(1))
                         && (append || origin == Origin::Seed && call.zero_capacity);
-                    let writable = append && width.is_none_or(|w| call.consuming_width == Some(w));
-                    let scalar =
-                        append && width.is_none_or(|w| call.packed_layout == Some((w << 1) | 1));
+                    let writable = append && width.is_none_or(|w|
+                        if byte_loan { call.writable_width == Some(w) }
+                        else { call.consuming_width == Some(w) });
+                    let scalar = append && width.is_none_or(|w|
+                        call.packed_layout == Some((w << 1) | 1)
+                            || byte_loan && call.packed_layout == Some(w << 1));
                     let decl = self.decl.get_function_decl(call.callee);
                     if decl.linkage == Linkage::Import {
                         let name = decl.name.as_deref().unwrap_or("");
@@ -306,7 +353,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
                             {
                                 (7, 1, 1)
                             }
-                            "memcpy" | "memmove" if append || origin == Origin::Span => (3, 1, 1),
+                            "memcpy" | "memmove" if append && !byte_loan || origin == Origin::Span => (3, 1, 1),
                             _ => {
                                 return Err(invalid(
                                     "unsupported native import or missing append provenance",
@@ -322,8 +369,14 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         {
                             return Err(invalid("unsupported compact import ABI"));
                         }
-                        total.work = add(total.work, 512)?;
-                        copies = add(copies, copy)?;
+                        work = add(work, 512)?;
+                        if let Origin::FixedCopy(bytes) = origin {
+                            if copy != 0 {
+                                work = add(work, add(bytes, bytes)?)?;
+                            }
+                        } else {
+                            copies = add(copies, copy)?;
+                        }
                         if let Origin::Builder(builder, _) = origin
                             && copy != 0
                         {
@@ -333,13 +386,13 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         if self.bounded.is_some() {
                             if origin == Origin::Span {
                                 total.spans = add(total.spans, copy)?
-                            } else {
+                            } else if !matches!(origin, Origin::FixedCopy(_)) {
                                 total.prefixes = add(total.prefixes, copy)?
                             }
                         }
                     } else {
                         let child = self.visit(call.callee, origin)?;
-                        total.work = add(total.work, child.work)?;
+                        work = add(work, child.work)?;
                         total.stack = total.stack.max(child.stack);
                         copies = add(copies, child.copies)?;
                         total.prefixes = add(total.prefixes, child.prefixes)?;
@@ -350,6 +403,14 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         }
                     }
                 }
+                if fixed.is_some() {
+                    if block.scope.is_some() && copies != 0 {
+                        return Err(invalid("selected unbounded prefix copy lies inside a fixed byte-table loop"));
+                    }
+                    block_costs.push(work);
+                } else {
+                    total.work = add(total.work, work)?;
+                }
                 let later = block
                     .successors
                     .iter()
@@ -357,6 +418,9 @@ pub(in crate::native_artifact::program::compact) fn compose(
                     .max()
                     .unwrap_or(0);
                 copy_paths.push(add(copies, later)?);
+            }
+            if let Some(bounds) = fixed {
+                total.work = fixed_work(f, &block_costs, bounds)?;
             }
             total.copies = copy_paths.last().copied().unwrap_or(0);
             total.stack = add(f.frame, total.stack)?;
@@ -400,7 +464,7 @@ pub(in crate::native_artifact::program::compact) fn compose(
             ));
         }
     }
-    if bounded.is_none() && total.copies > sites.len() as u64 {
+    if bounded.is_none_or(LoopSites::is_fixed) && total.copies > sites.len() as u64 {
         return Err(invalid("generated path exceeds admitted append copy bound"));
     }
     for id in &graph.visited {
