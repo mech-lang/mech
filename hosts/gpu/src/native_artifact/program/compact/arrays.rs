@@ -429,7 +429,7 @@ impl Arrays {
         self.allocate_marked(b, capacity, element, zeroed, error, None)
     }
 
-    fn allocate_marked(
+    pub(super) fn allocate_marked(
         &self,
         b: &mut FunctionBuilder<'_>,
         capacity: Value,

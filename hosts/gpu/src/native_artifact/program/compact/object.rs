@@ -168,7 +168,7 @@ impl PreparedObject {
     pub(super) fn production_totals(
         &mut self,
         adapter: FuncId,
-        root: FuncId,
+        root: &super::checked_entry::Root,
         source: &mut super::checked_entry::production_entry::ProductionEntry,
         capacity_aware: bool,
         observation: Option<&mut serde_json::Value>,

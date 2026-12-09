@@ -4,6 +4,12 @@ use cranelift_codegen::ir::SourceLoc;
 
 pub(super) const MASK: u32 = 0xc000_0000;
 const ALLOCATION_SITE: u32 = 1 << 28;
+const TERMINAL_ROUTE: u32 = 1 << 27;
+
+pub(super) fn terminal(route: usize, lane: usize) -> SourceLoc {
+    assert!(route < 8 && lane < 16, "terminal route exceeds its packet provenance");
+    SourceLoc::new(MASK | TERMINAL_ROUTE | ((route as u32) << 4) | lane as u32)
+}
 
 pub(super) fn allocation(site: u32) -> Option<SourceLoc> {
     (site < ALLOCATION_SITE).then(|| SourceLoc::new(MASK | ALLOCATION_SITE | site))

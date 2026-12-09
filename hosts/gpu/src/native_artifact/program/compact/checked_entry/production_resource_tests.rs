@@ -178,6 +178,7 @@ impl Workload {
             &self.effects,
             &BTreeMap::new(),
             &self.copies,
+            &BTreeMap::new(),
             &self.sizes,
             CallConv::SystemV,
             &mut self.dag,
@@ -260,6 +261,20 @@ fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
     assert_eq!(increased_fixed.fixed - extra_block.fixed, 9);
     assert_eq!(fixed_new - fixed_old, 9);
     assert_eq!(&dynamic_old[24..], &dynamic_new[24..]);
+}
+
+#[test]
+fn public_packet_edge_enters_the_source_root_scope() {
+    let mut test = Workload::new();
+    let wrapper = test.wrapper;
+    let entry = test.entry;
+    let baseline = test.compose().unwrap();
+    test.function_mut(wrapper).blocks[0].calls[0] =
+        Call::from_literals(entry, Role::AdapterCall.marker(0), |_| None);
+    let marked = test.compose().unwrap();
+    assert_eq!(test.dynamic(baseline, 17), test.dynamic(marked, 17));
+    test.function_mut(wrapper).blocks[0].calls[0].source = MARK;
+    assert!(test.compose().is_err());
 }
 
 #[test]
@@ -420,6 +435,7 @@ fn retained_inline_reads_and_writes_require_proofs() {
             &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            &BTreeMap::new(),
             &sizes,
             cc,
             &mut dag,
@@ -554,6 +570,7 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 memory,
+                &BTreeMap::new(),
                 &BTreeMap::new(),
                 &sizes,
                 cc,

@@ -410,11 +410,12 @@ impl Collections {
         kernels: &[Kernel],
         reuse_pointwise_source: bool,
         certified_cursor: bool,
+        production_allocation: Option<cranelift_codegen::ir::SourceLoc>,
         iteration: u32,
         body: Block,
         exit: Block,
         error: Block,
-    ) -> Result<(), NativeCompileError> {
+    ) -> Result<bool, NativeCompileError> {
         let cursor = self.cursor(iteration)?;
         if !certified_cursor
             && let Some(proof) = prepared
@@ -455,7 +456,8 @@ impl Collections {
                 initial.get(&layout.slot(proof.word().get())),
                 Some(Initial::Bits(0))
             );
-            let mut view = arrays.allocate(b, count, element, zeroed, error)?;
+            let selected = production_allocation.filter(|_| zeroed);
+            let mut view = arrays.allocate_marked(b, count, element, zeroed, error, selected)?;
             if !zeroed {
                 let zero = b.ins().iconst(types::I64, 0);
                 let index = variable(b, zero);
@@ -481,6 +483,7 @@ impl Collections {
             self.replace(b, arrays, proof.collection(), &view, error);
             b.def_var(cursor.index, actual);
             b.ins().jump(exit, &[]);
+            return Ok(selected.is_some());
         } else {
             if let Some(kernel) = kernels.iter().find(|k| k.proof.iteration == iteration) {
                 let index = b.use_var(cursor.index);
@@ -547,6 +550,6 @@ impl Collections {
             let more = b.ins().icmp(IntCC::UnsignedLessThan, index, count);
             b.ins().brif(more, body, &[], exit, &[]);
         }
-        Ok(())
+        Ok(false)
     }
 }

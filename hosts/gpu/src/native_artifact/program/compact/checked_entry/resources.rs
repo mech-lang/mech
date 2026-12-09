@@ -742,7 +742,7 @@ mod production_join;
 
 pub(in crate::native_artifact::program::compact) fn compose_production(
     adapter: FuncId,
-    root: FuncId,
+    root: &super::Root,
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     declarations: &ModuleDeclarations,
     sizes: &BTreeMap<FuncId, u64>,
@@ -755,26 +755,46 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
     use super::production_entry::Source;
     let (loops, ledger) = match &source.source {
         Source::Join(join, _) => (
-            BTreeMap::new(), production_join::bind(adapter, root, definitions, declarations, join, capacity_aware, zero)?,
+            BTreeMap::new(), production_join::bind(adapter, root.function, definitions, declarations, join, capacity_aware, zero)?,
         ),
         looped => {
             let mut ledger = production_join::Ledger::default();
             let facts = definitions.get(&adapter).ok_or_else(|| invalid("selected production adapter lacks resource facts"))?
                 .as_ref().map_err(Clone::clone)?;
-            ledger.adapter(facts, root, capacity_aware)?;
+            ledger.adapter(facts, root.function, capacity_aware)?;
+            let selected_entry = if let Some(terminal) = &root.terminal {
+                let facts = definitions.get(&root.function)
+                    .ok_or_else(|| invalid("selected terminal root lacks resource facts"))?
+                    .as_ref().map_err(Clone::clone)?;
+                ledger.terminal(facts, root.function, terminal, &mut source.dag)?;
+                terminal.fallback()
+            } else {
+                root.function
+            };
             let loops = match looped {
                 Source::Scan(scan) => scan.budgets(&mut source.dag),
                 Source::Writer(writer) => {
+                    let facts = definitions.get(&selected_entry)
+                        .ok_or_else(|| invalid("selected writer root lacks resource facts"))?
+                        .as_ref().map_err(Clone::clone)?;
                     if let Some(row) = writer.empty_allocation() {
-                        let facts = definitions.get(&root)
-                            .ok_or_else(|| invalid("selected writer root lacks resource facts"))?
-                            .as_ref().map_err(Clone::clone)?;
                         ledger.empty_allocation(facts, declarations, row, &source.dag, zero)?;
                         if let Some(report) = observation.as_deref_mut() {
                             report["production_selected_allocation"] = serde_json::json!(row);
                         }
                     }
-                    writer.budgets(&mut source.dag)
+                    let mut loops = writer.budgets(&mut source.dag)?;
+                    let mut materialized = Vec::new();
+                    for (scope, header, parent, row) in writer.materialized_collections() {
+                        if ledger.zero_collection(facts, declarations, header, parent, row, &mut source.dag)? {
+                            loops.remove(&scope).ok_or_else(|| invalid("selected collection lost its source loop"))?;
+                            materialized.push(serde_json::json!({"scope": scope, "header": header, "row": row}));
+                        }
+                    }
+                    if let Some(report) = observation.as_deref_mut() {
+                        report["production_materialized_collections"] = serde_json::json!(materialized);
+                    }
+                    Ok(loops)
                 }
                 Source::Join(..) => unreachable!(),
             }?;
@@ -783,7 +803,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
     };
     let selected = production::compose(
         adapter, definitions, declarations, &loops, &BTreeMap::new(), &ledger.effects,
-        &ledger.memory, &ledger.copies, sizes, cc, &mut source.dag,
+        &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
     if !matches!(source.source, Source::Join(..)) {
         return Err(invalid("selected production entry lacks certified buffer and publication bindings"));

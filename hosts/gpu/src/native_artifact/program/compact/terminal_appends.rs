@@ -2,6 +2,7 @@
 //! Rebuild the write list from the typed root, with the ordinary entry as a
 //! fallback for any current length, capacity or ownership outside the proof.
 use super::{
+    checked_entry::production_terminal::{self, Marks, SelectedTerminal},
     constants::Initial, flow::Flow, layout::Layout, owner_flow::OwnerFlow, recipes::Recipe,
 };
 use crate::native_artifact::{
@@ -567,6 +568,7 @@ impl TerminalAppends {
 
 struct Packet {
     base: Value,
+    marks: Option<Marks>,
     lanes: BTreeMap<usize, Value>,
     computed: BTreeMap<*const [Word], Value>,
 }
@@ -580,9 +582,15 @@ impl Packet {
         if let Some(&value) = self.lanes.get(&lane) {
             return Ok(value);
         }
+        if let Some(marks) = self.marks {
+            b.set_srcloc(marks.load(lane));
+        }
         let value = b
             .ins()
             .load(types::I64, MemFlags::new(), self.base, offset(lane)?);
+        if self.marks.is_some() {
+            b.set_srcloc(Default::default());
+        }
         self.lanes.insert(lane, value);
         Ok(value)
     }
@@ -623,7 +631,9 @@ impl TerminalAppends {
         signature: &Signature,
         original: FuncId,
         checked: bool,
-    ) -> Result<(FuncId, serde_json::Value), NativeCompileError> {
+        production: bool,
+    ) -> Result<(FuncId, serde_json::Value, Option<SelectedTerminal>), NativeCompileError> {
+        let production_routes = production.then(|| self.production_routes()).transpose()?;
         let mut helper_sig = module.make_signature();
         helper_sig.params = vec![AbiParam::new(types::I64); 7];
         helper_sig.returns = vec![AbiParam::new(types::I64)];
@@ -658,13 +668,14 @@ impl TerminalAppends {
                 candidates.push(b.create_block());
             }
             candidates.push(fallback);
-            for (route, blocks) in self.routes.iter().zip(candidates.windows(2)) {
+            for (index, (route, blocks)) in self.routes.iter().zip(candidates.windows(2)).enumerate() {
                 // The first route starts in the current entry block.
                 if blocks[0] != entry {
                     b.switch_to_block(blocks[0]);
                 }
                 let mut packet = Packet {
                     base: input,
+                    marks: production.then(|| Marks::new(index)),
                     lanes: BTreeMap::new(),
                     computed: BTreeMap::new(),
                 };
@@ -772,7 +783,9 @@ impl TerminalAppends {
                     helper,
                     &[heap, output, prefix, word, count_word, span, count],
                 );
-                if checked {
+                if production {
+                    b.func.set_srcloc(call, Marks::new(index).call());
+                } else if checked {
                     if route.span.is_some() {
                         return Err(super::checked_entry::invalid(
                             "terminal span append outside checked contract",
@@ -795,6 +808,9 @@ impl TerminalAppends {
             b.switch_to_block(fallback);
             let original = module.declare_func_in_func(original, b.func);
             let call = b.ins().call(original, &[heap, input, output]);
+            if production {
+                b.func.set_srcloc(call, production_terminal::fallback_location());
+            }
             let results = b.inst_results(call).to_vec();
             b.ins().return_(&results);
             b.seal_all_blocks();
@@ -803,6 +819,9 @@ impl TerminalAppends {
         module
             .define_function(entry_id, &mut context)
             .map_err(backend)?;
+        let selected = production_routes.map(|routes| {
+            SelectedTerminal::validate(&context.func, helper, original, routes)
+        }).transpose()?;
         Ok((
             entry_id,
             serde_json::json!({
@@ -816,6 +835,31 @@ impl TerminalAppends {
                     "source_span": route.span.as_ref().map(|(port, _)| port / 6),
                 })).collect::<Vec<_>>(),
             }),
+            selected,
         ))
+    }
+
+    fn production_routes(&self) -> Result<Vec<production_terminal::Route>, NativeCompileError> {
+        if self.inputs != 2 {
+            return Err(super::checked_entry::invalid("terminal append requires two borrowed packets"));
+        }
+        self.routes.iter().map(|route| {
+            let span = match &route.span {
+                None => None,
+                Some((port, Word::Length(current)))
+                    if port == current && *port == route.lengths.port => Some(*port / 6),
+                _ => return Err(super::checked_entry::invalid(
+                    "terminal production span must use the entire current borrowed row",
+                )),
+            };
+            let Range(low, high) = route.lengths.range;
+            Ok(production_terminal::Route {
+                prefix: route.prefix / 6,
+                length_port: route.lengths.port / 6,
+                range: (low, high),
+                packed: route.packed.iter().map(|(_, width)| width).sum(),
+                span,
+            })
+        }).collect()
     }
 }

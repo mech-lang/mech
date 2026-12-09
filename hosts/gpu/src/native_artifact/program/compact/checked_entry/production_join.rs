@@ -4,11 +4,12 @@ use super::super::{
     production_entry::{Join, RowFact},
     production_marks::{self, Role},
     production_operands::{CopySpan, Operand},
+    production_terminal::{Marks, SelectedTerminal},
 };
 use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
 use super::{Error, FunctionFacts, MemoryFact, invalid};
-use crate::native_artifact::compact_runtime::{View, invocation_abi::BYTE_PAIR_CAPACITY_OFFSET};
-use crate::native_artifact::program::compact_invocation::production_work::{Expr, WorkDag};
+use crate::native_artifact::{CompactPortKind, compact_runtime::{View, invocation_abi::BYTE_PAIR_CAPACITY_OFFSET}};
+use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use cranelift_codegen::ir::{MemFlags, Opcode, types};
 use cranelift_module::{FuncId, ModuleDeclarations};
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ pub(super) struct Ledger {
     pub effects: BTreeMap<Operation, Effect>,
     pub memory: BTreeMap<MemorySite, MemoryEffect>,
     pub copies: super::production::CopyBindings,
+    pub terminal_writes: super::production::TerminalWrites,
     pub forwarded_owner_loads: Vec<u32>,
 }
 
@@ -62,20 +64,22 @@ fn view_packet(slots: &BTreeMap<cranelift_codegen::ir::StackSlot, (u32, u8)>, sl
     })
 }
 
-fn empty_allocation_layout(
+fn allocation_layout(
     helper: Helper,
     args: &[Option<Operand>],
     capacity: i64,
     width: u8,
+    initialize: bool,
     slots: &BTreeMap<cranelift_codegen::ir::StackSlot, (u32, u8)>,
 ) -> bool {
     use Operand::{Constant, LocalAddress, Parameter};
-    let [Some(Parameter(0)), Some(Constant(actual)), Some(Constant(stride)), Some(Constant(align)), Some(Constant(0)), result @ ..] = args else {
+    let [Some(Parameter(0)), Some(Constant(actual)), Some(Constant(stride)), Some(Constant(align)), Some(Constant(zeroed)), result @ ..] = args else {
         return false;
     };
     *actual == capacity
         && *stride == i64::from(width)
         && *align == i64::from(width)
+        && *zeroed == i64::from(initialize)
         && match helper {
             Helper::Allocate => match result {
                 [Some(LocalAddress(slot, 0))] => view_packet(slots, *slot),
@@ -87,6 +91,73 @@ fn empty_allocation_layout(
 }
 
 impl Ledger {
+    pub(super) fn zero_collection(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        site: u32,
+        scope: Option<u32>,
+        row: RowFact,
+        dag: &mut WorkDag,
+    ) -> Result<bool, Error> {
+        let marker = production_marks::allocation(site)
+            .ok_or_else(|| invalid("source collection marker outside production range"))?.bits();
+        if !facts.production.calls.contains_key(&marker) {
+            return Ok(false);
+        }
+        let count = row.extent.exact.and_then(|extent| dag.constant_value(extent))
+            .filter(|&count| count == row.extent.minimum)
+            .ok_or_else(|| invalid("selected collection lacks an exact initialized count"))?;
+        let width = row.kind.element_bytes().and_then(|width| u8::try_from(width).ok())
+            .filter(|width| matches!(width, 1 | 2 | 4 | 8))
+            .ok_or_else(|| invalid("selected collection has unsupported element width"))?;
+        let bytes = count.checked_mul(u64::from(width))
+            .ok_or_else(|| invalid("selected collection initialized size overflows"))?;
+        let zero = dag.constant(0);
+        let initialized_bytes = Some(dag.constant(bytes));
+        self.allocation(facts, declarations, marker, scope, count, width, zero, initialized_bytes)?;
+        Ok(true)
+    }
+
+    pub(super) fn terminal(
+        &mut self,
+        facts: &FunctionFacts,
+        entry: FuncId,
+        terminal: &SelectedTerminal,
+        dag: &mut WorkDag,
+    ) -> Result<(), Error> {
+        for (index, route) in terminal.routes().iter().enumerate() {
+            let prefix = dag.row_length(route.prefix, CompactPortKind::U8)
+                .ok_or_else(|| invalid("terminal append lacks the public prefix"))?;
+            let copied_bytes = if let Some(port) = route.span {
+                let length = dag.row_length(port, CompactPortKind::U8)
+                    .ok_or_else(|| invalid("terminal append lacks the public payload"))?;
+                let high = dag.constant(route.range.1);
+                let bounded = dag.binary(Op::Minimum, length, high)
+                    .ok_or_else(|| invalid("terminal payload bound is outside work arithmetic"))?;
+                dag.binary(Op::Add, prefix, bounded)
+                    .ok_or_else(|| invalid("terminal copy bound is outside work arithmetic"))?
+            } else {
+                prefix
+            };
+            let operation = Operation {
+                scope: None, marker: Marks::new(index).call().bits(), helper: Helper::FinishByteAppends,
+            };
+            self.effects.insert(operation, Effect {
+                width: 1, consume: false, max_per_visit: 1, copied_bytes, initialized_bytes: None,
+            });
+            self.terminal_writes.insert((entry, operation), route.packed);
+        }
+        for access in facts.memory.values().flatten() {
+            let offset = (0..terminal.routes().len()).find_map(|route| {
+                (0..12).find(|&lane| access.marker == Marks::new(route).load(lane).bits())
+                    .map(|lane| (lane * 8) as i32)
+            }).ok_or_else(|| invalid("unrecognized selected terminal memory effect"))?;
+            self.memory(access, Operand::Parameter(1), offset, MemFlags::new(), None)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn empty_allocation(
         &mut self,
         facts: &FunctionFacts,
@@ -108,19 +179,33 @@ impl Ledger {
         if row.extent.minimum != 0 || row.extent.exact != Some(zero) {
             return Err(invalid("source allocation does not start with zero initialized elements"));
         }
+        self.allocation(facts, declarations, marker, None, capacity, width, zero, None)
+    }
+
+    fn allocation(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        marker: u32,
+        scope: Option<u32>,
+        capacity: u64,
+        width: u8,
+        zero: Expr,
+        initialized_bytes: Option<Expr>,
+    ) -> Result<(), Error> {
         let Some([(callee, args)]) = facts.production.calls.get(&marker).map(Vec::as_slice) else {
-            return Err(invalid("empty source allocation lacks a unique selected helper"));
+            return Err(invalid("source allocation lacks a unique selected helper"));
         };
         let helper = match declarations.get_function_decl(*callee).name.as_deref() {
             Some("mech_compact_allocate") => Helper::Allocate,
             Some("mech_compact_allocate_backing") => Helper::AllocateBacking,
-            _ => return Err(invalid("empty source allocation changed its selected helper")),
+            _ => return Err(invalid("source allocation changed its selected helper")),
         };
-        if !empty_allocation_layout(helper, args, capacity as i64, width, &facts.production.stack_slots) {
+        if !allocation_layout(helper, args, capacity as i64, width, initialized_bytes.is_some(), &facts.production.stack_slots) {
             return Err(invalid("selected allocation changed capacity, width, initialization or packet"));
         }
-        let operation = Operation { scope: None, marker, helper };
-        let effect = Effect { width, consume: false, max_per_visit: 1, copied_bytes: zero, initialized_bytes: None };
+        let operation = Operation { scope, marker, helper };
+        let effect = Effect { width, consume: false, max_per_visit: 1, copied_bytes: zero, initialized_bytes };
         if self.effects.insert(operation, effect).is_some() {
             return Err(invalid("duplicate selected production allocation"));
         }
@@ -470,7 +555,7 @@ mod tests {
         use Operand::{Constant, LocalAddress, Parameter};
         let valid = [Parameter(0), Constant(17), Constant(8), Constant(8), Constant(0)].map(Some);
         let layout = |args: &[_]| {
-            empty_allocation_layout(Helper::AllocateBacking, args, 17, 8, &BTreeMap::new())
+            allocation_layout(Helper::AllocateBacking, args, 17, 8, false, &BTreeMap::new())
         };
         assert!(layout(&valid));
         for (index, wrong) in [Parameter(1), Constant(0), Constant(4), Constant(4), Constant(1)]
@@ -484,10 +569,14 @@ mod tests {
         let packet = [valid.to_vec(), vec![Some(LocalAddress(slot, 0))]].concat();
         for (shape, accepted) in [((48, 3), true), ((40, 3), false), ((48, 2), false)] {
             assert_eq!(
-                empty_allocation_layout(Helper::Allocate, &packet, 17, 8, &BTreeMap::from([(slot, shape)])),
+                allocation_layout(Helper::Allocate, &packet, 17, 8, false, &BTreeMap::from([(slot, shape)])),
                 accepted,
             );
         }
+        let mut zeroed = valid.clone();
+        zeroed[4] = Some(Constant(1));
+        assert!(allocation_layout(Helper::AllocateBacking, &zeroed, 17, 8, true, &BTreeMap::new()));
+        assert!(!allocation_layout(Helper::AllocateBacking, &valid, 17, 8, true, &BTreeMap::new()));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 
 use super::super::provenance::{PREFIX, SEED, SITE_MASK, SPAN};
 use super::super::production_operands::Operand;
+use super::super::production_marks::Role;
 use super::{Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use cranelift_codegen::{ir, isa::CallConv};
@@ -71,6 +72,7 @@ pub(in crate::native_artifact::program::compact) struct Operation {
 /// The selected body, the source operation in its call context, and its
 /// exact destination, source address and initialized byte count.
 pub(super) type CopyBindings = BTreeMap<(FuncId, Operation), [Operand; 3]>;
+pub(super) type TerminalWrites = BTreeMap<(FuncId, Operation), u8>;
 
 pub(in crate::native_artifact::program::compact) struct Effect {
     // These facts describe the actual selected allocation or owner operation,
@@ -259,6 +261,7 @@ struct Activation {
 }
 
 struct Graph<'a> {
+    adapter: FuncId,
     definitions: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     declarations: BTreeMap<FuncId, &'a FunctionDeclaration>,
     loops: &'a BTreeMap<u32, Loop>,
@@ -266,6 +269,7 @@ struct Graph<'a> {
     effects: &'a BTreeMap<Operation, Effect>,
     memory: &'a BTreeMap<MemorySite, MemoryEffect>,
     copies: &'a CopyBindings,
+    terminal_writes: &'a TerminalWrites,
     dag: &'a mut WorkDag,
     cc: CallConv,
     active: BTreeSet<FuncId>,
@@ -334,6 +338,7 @@ impl Graph<'_> {
         let consume = i64::from(effect.consume);
         let initialize = effect.initialized_bytes.is_some();
         let allocation = matches!(helper, Helper::Allocate | Helper::AllocateBacking);
+        let packed_write = self.terminal_writes.get(&(caller, op)).copied();
         let layout = match helper {
             Helper::Allocate | Helper::AllocateBacking => {
                 matches!(width, 1 | 2 | 4 | 8)
@@ -350,7 +355,9 @@ impl Graph<'_> {
             Helper::WritableScalar | Helper::WritableScalarBacking => {
                 matches!(width, 1 | 2 | 4 | 8) && call.packed_layout == Some((width << 1) | consume)
             }
-            Helper::FinishByteAppends => width == 1 && !effect.consume && call.no_span,
+            Helper::FinishByteAppends => {
+                width == 1 && !effect.consume && call.source == marker && matches!(packed_write, Some(1..=8))
+            }
             Helper::Memcpy | Helper::Memmove => {
                 !effect.consume
                     && matches!(width, 1 | 2 | 4 | 8)
@@ -387,8 +394,8 @@ impl Graph<'_> {
         self.selected_effects.insert(op);
         let read_write = self.dag.constant(2);
         let copied = binary(self.dag, Op::Multiply, effect.copied_bytes, read_write)?;
-        let mut work =
-            Work::fixed(512, self.dag).sum(Work::from_expr(copied, self.dag), self.dag)?;
+        let mut work = Work::fixed(512 + u64::from(packed_write.unwrap_or(0)), self.dag)
+            .sum(Work::from_expr(copied, self.dag), self.dag)?;
         if let Some(bytes) = effect.initialized_bytes {
             work = work.sum(Work::from_expr(bytes, self.dag), self.dag)?;
         }
@@ -498,6 +505,13 @@ impl Graph<'_> {
             for &call in &block.calls {
                 let marker = match call.source & !SITE_MASK {
                     0 => inherited,
+                    _ if id == self.adapter && call.source == Role::AdapterCall.marker(0) => {
+                        // The public adapter's verified packet edge enters the
+                        // source root without activating an outlined scope.
+                        inherited
+                    }
+                    _ if call.source == super::super::production_terminal::fallback_location().bits()
+                        && self.terminal_writes.keys().any(|(entry, _)| *entry == id) => inherited,
                     _ if call.source == u32::MAX => inherited,
                     _ => call.source,
                 };
@@ -579,11 +593,13 @@ pub(super) fn compose(
     effects: &BTreeMap<Operation, Effect>,
     memory: &BTreeMap<MemorySite, MemoryEffect>,
     copies: &CopyBindings,
+    terminal_writes: &TerminalWrites,
     sizes: &BTreeMap<FuncId, u64>,
     call_conv: CallConv,
     dag: &mut WorkDag,
 ) -> Result<SelectedWork, Error> {
     let mut graph = Graph {
+        adapter: root,
         definitions,
         declarations: declarations.get_functions().collect(),
         loops,
@@ -591,6 +607,7 @@ pub(super) fn compose(
         effects,
         memory,
         copies,
+        terminal_writes,
         dag,
         cc: call_conv,
         active: BTreeSet::new(),

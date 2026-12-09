@@ -15,6 +15,7 @@ pub(super) mod production_entry;
 pub(super) mod production_marks;
 mod production_operands;
 mod production_scan;
+pub(super) mod production_terminal;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
 mod scans;
@@ -102,6 +103,7 @@ pub(in crate::native_artifact::program) struct Root {
     pub ports: Vec<(u32, usize, usize)>,
     pub input_words: usize,
     pub output_words: usize,
+    pub(super) terminal: Option<production_terminal::SelectedTerminal>,
 }
 
 pub(in crate::native_artifact::program) type BufferFrames =
@@ -296,7 +298,7 @@ impl CheckedDefinition {
         let n = a.inputs.len() as u64;
         let (r, production_work) = if let Some(CheckedLoop::Production(source, _)) = &mut self.loop_plan {
             let selected = m.production_totals(
-                entry, root.function, source, self.capacity_aware, observation.as_deref_mut(),
+                entry, &root, source, self.capacity_aware, observation.as_deref_mut(),
             )?;
             let work = source.dag.encode(selected.dynamic, selected.fixed, n, a.uses_heap())
                 .ok_or_else(|| invalid("selected production work exceeds contract limits"))?;

@@ -863,6 +863,7 @@ fn define_entry<M: ResourceModule>(
         } else {
             symbol
         };
+        let production_entry = shared.bounded.as_ref().is_some_and(|proof| proof.is_production());
         let mut signature = module.make_signature();
         signature.params = vec![AbiParam::new(types::I64); if memory { 3 } else { 2 }];
         signature.returns = vec![AbiParam::new(types::I64); 2];
@@ -876,7 +877,7 @@ fn define_entry<M: ResourceModule>(
             let checked = module
                 .declare_function(checked_symbol, Linkage::Local, &signature)
                 .map_err(backend)?;
-            let report = appends.define(module, symbol, &signature, checked, shared.checked)?;
+            let report = appends.define(module, symbol, &signature, checked, shared.checked, production_entry)?;
             Some((checked, report))
         } else {
             None
@@ -1954,6 +1955,9 @@ fn define_entry<M: ResourceModule>(
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
                 emit_action(&mut b, site, error, None)?;
+                let mut production_header = shared.bounded.as_ref()
+                    .filter(|proof| proof.is_production())
+                    .and_then(|proof| proof.header(site));
                 if flow.complete[site] {
                     let production = shared.production.is_some_and(|proof| proof.publishes_at(site));
                     let mut results = vec![];
@@ -2050,7 +2054,7 @@ fn define_entry<M: ResourceModule>(
                         }
                         let cursor = shared.bounded.as_ref().filter(|p| p.is_collection());
                         let control = b.current_block();
-                        collections.header(
+                        let materialized = collections.header(
                             module,
                             &mut b,
                             &words,
@@ -2063,11 +2067,17 @@ fn define_entry<M: ResourceModule>(
                             &word_kernels,
                             reuse_pointwise_source,
                             cursor.is_some(),
+                            shared.bounded.as_ref().and_then(|proof| proof.allocation(site)),
                             iteration,
                             target(body),
                             target(exit),
                             error,
                         )?;
+                        if materialized {
+                            // The selected allocation replaces this builder's
+                            // loop. Its initialized byte count is verified separately.
+                            production_header = None;
+                        }
                         if let Some(location) = cursor.and_then(|p| p.header(site)) {
                             let term = b
                                 .func
@@ -2130,10 +2140,7 @@ fn define_entry<M: ResourceModule>(
                         }
                     }
                 }
-                if let Some(location) = shared.bounded.as_ref()
-                    .filter(|proof| proof.is_production())
-                    .and_then(|proof| proof.header(site))
-                {
+                if let Some(location) = production_header {
                     // Both the numeric dispatch and its ordinary continuation
                     // belong to this visit. The source backedge reaches
                     // `native` before either alternative can execute.
@@ -2945,10 +2952,12 @@ fn define_entry<M: ResourceModule>(
             Some(report)
         } else {
             terminal_appends
-                .map(|appends| appends.define(module, symbol, &signature, function, shared.checked))
+                .map(|appends| appends.define(module, symbol, &signature, function, shared.checked, production_entry))
                 .transpose()?
         };
-        let final_function = terminal.as_ref().map_or(function, |(id, _)| *id);
+        let (final_function, terminal_report, terminal) = terminal.map_or(
+            (function, None, None), |(id, report, selected)| (id, Some(report), selected),
+        );
         if let Some(root) = output_definition.as_deref_mut().filter(|_| !is_helper) {
             *root = Some(Root {
                 function: final_function,
@@ -2956,9 +2965,9 @@ fn define_entry<M: ResourceModule>(
                 ports: checked_ports,
                 input_words,
                 output_words,
+                terminal,
             });
         }
-        let terminal_report = terminal.map(|(_, report)| report);
         Ok({
             let mut report = serde_json::json!({"private_indexed_chains":chains.iter().map(|chain|chain.summary()).collect::<Vec<_>>(),"phase_call_storage":phase_geometry.map(|g|g.summary()),"symbol":symbol,"buffer_result_sites":buffer_results.iter().enumerate().filter_map(|(site, value)|value.map(|(source, destination, allowed)|serde_json::json!({"site":site,"source_owner_slot":source,"result_owner_slot":destination,"consume":consuming[site],"can_finish_source":allowed}))).collect::<Vec<_>>(),"omitted_copy_owner_lanes":omitted_copy_owners,"prechange_retirement_sites":retire_before_change.iter().enumerate().filter_map(|(site, slots)|(!slots.is_empty()).then_some(serde_json::json!({"site":site,"slots":slots}))).collect::<Vec<_>>(),"source_error_origins":"cold-return constants","owner_transfer_lanes":transfers.iter().map(Vec::len).sum::<usize>(),"owner_transfer_sites":transfers.iter().enumerate().filter_map(|(site, lanes)|(!lanes.is_empty()).then_some(serde_json::json!({"site":site,"lanes":lanes}))).collect::<Vec<_>>(),"phase_observer":observe,"word_pack_sites":packs.iter().map(|p|serde_json::json!({"first":p.first,"last":p.last,"width":p.width,"next":p.next})).collect::<Vec<_>>(),"word_collections":word_kernels.iter().map(|k|&k.summary).collect::<Vec<_>>(),"numeric_phases":phases.iter().map(|p|p.summary(&owner_flow)).collect::<Vec<_>>(),"concrete_heap_context":memory,"inputs":ports,"input_words":input_words,"output_words":output_words,"output_types":flow.outputs.iter().map(|&v|layout.ty(v).summary()).collect::<Vec<_>>(),"code_bytes":code_bytes,"stack_bytes":stack_bytes,"source_blocks":plan.blocks().len(),"reachable_blocks":cfg_reachable.iter().filter(|&&v|v).count(),"all_path_initialization_proved":true,"calls":calls,"guarded_consuming_sites":consuming.iter().enumerate().filter_map(|(site, &yes)| yes.then_some(site)).collect::<Vec<_>>(),"cleanup":cleanup,"origins":plan.blocks().iter().map(|b|b.origin()).collect::<Vec<_>>(),"typed_ir_version":crate::native_artifact::program::image::identity::NATIVE_PROGRAM_TYPED_IR_VERSION,"contract":"Diagnostic typed closed computation; ordinary exact resource/admission/recovery contract omitted. Not NoLimits or qualified ordinary entry."});
             if let Some(checked_traversals) = checked_traversals {

@@ -8,7 +8,7 @@ use super::super::{
 };
 use super::{
     Planning, Shape,
-    reduced_literal_entry::{self as literal, Backing, stored},
+    reduced_literal_entry::{self as literal, ActionProof, Backing, Stage, stored},
     writer_resources::{VisitDomain, WriterScope},
 };
 use crate::native_artifact::NativeCompileError;
@@ -61,6 +61,20 @@ impl Certificate {
         }
     }
 
+    pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
+        let actions = match self {
+            Self::Literal(writer) => &writer.actions,
+            Self::Stored(writer) => &writer.actions,
+        };
+        actions.values().filter_map(|action| {
+            let ActionProof::Collection { cursor, stage: Stage::Finish, finished, .. } = action else {
+                return None;
+            };
+            let scope = self.scopes().iter().find(|scope| scope.source == *cursor)?;
+            Some((scope.source, scope.header, scope.parent, *finished))
+        })
+    }
+
     pub fn sites(
         &self,
         actions: &[Recipe],
@@ -85,7 +99,8 @@ impl Certificate {
                 )
             })
             .collect();
-        let allocations = self.empty_allocation().map(|row| row.row.at).into_iter().collect();
+        let allocations = self.empty_allocation().map(|row| row.row.at).into_iter()
+            .chain(self.materialized_collections().map(|(_, header, _, _)| header)).collect();
         LoopSites::production(cycles, blocks, allocations)
     }
 
