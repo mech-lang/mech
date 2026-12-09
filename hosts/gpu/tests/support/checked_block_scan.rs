@@ -17,6 +17,32 @@ fn source(entry: &str) -> String {
     )
 }
 
+fn resource_value(inventory: &Json, field: &Json, input_lengths: [u64; 2]) -> u64 {
+    let root = field.as_u64().unwrap() as usize;
+    let mut values: Vec<u64> = Vec::new();
+    for record in inventory["expressions"].as_array().unwrap().iter().take(root + 1) {
+        let fields = record.as_array().unwrap();
+        let [op, a, b]: [u64; 3] = std::array::from_fn(|i| fields[i].as_u64().unwrap());
+        let read = |i: u64| values[i as usize];
+        let value = match op {
+            0 => a,
+            1 => {
+                assert_eq!(b, 5);
+                input_lengths[a as usize]
+            }
+            2 => read(a).checked_add(read(b)).unwrap(),
+            3 => read(a).checked_mul(read(b)).unwrap(),
+            4 => read(a).min(read(b)),
+            5 => read(a).max(read(b)),
+            6 => read(a) / b,
+            7 => read(a).saturating_sub(b),
+            _ => panic!("unknown production resource operation {op}"),
+        };
+        values.push(value);
+    }
+    values[root]
+}
+
 fn tuple(words: &[u64]) -> Data {
     Data::Tuple(
         words
@@ -344,6 +370,51 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 for (length, expected) in [(8, 2056), (5838, 1_500_366), (5839, 1_500_513), (6000, 1_500_513)] {
                     assert_eq!(cap.min(step * length.min(position_cap)), expected, "{form}/N={length}");
                 }
+                let resources = &tables["production_resources"]["14"];
+                let extents = &resources["extents"];
+                assert_eq!(extents["table_bytes"], 524_288);
+                let loops = resources["loops"].as_array().unwrap();
+                let visits = |header: u64, length| {
+                    let region = loops.iter().find(|region| region["header"] == header).unwrap();
+                    resource_value(resources, &region["invocation_visits"], [length, 0])
+                };
+                for (length, cache, slides) in [
+                    (8, 2056, 0), (5838, 1_500_366, 0), (5839, 1_500_513, 0),
+                    (6000, 1_500_513, 0), (32_768, 1_500_513, 0), (32_769, 1_500_513, 1),
+                ] {
+                    assert_eq!(resource_value(resources, &extents["cache_bytes"], [length, 0]), 4 * cache);
+                    assert_eq!(resource_value(resources, &extents["rebases"], [length, 0]), slides);
+                    assert_eq!(resource_value(resources, &extents["carried_entries"], [length, 0]), 257 * length);
+                    assert_eq!(visits(475, length), length);
+                    assert_eq!(visits(514, length), 262_145 * slides);
+                    assert_eq!(visits(2521, length), 2 * length);
+                    assert_eq!(visits(8026, length), 258 * length);
+                }
+                for (header, maximum) in [
+                    (914, 300), (1426, 300), (1001, 33), (1549, 33), (1020, 259), (1568, 259),
+                ] {
+                    let region = loops.iter().find(|region| region["header"] == header).unwrap();
+                    assert_eq!(region["visits"]["domain"], "per_activation", "{form}/{header}");
+                    assert_eq!(region["visits"]["maximum"], maximum, "{form}/{header}");
+                }
+                let effects = resources["effects"].as_array().unwrap();
+                let effect = |site: u64| {
+                    &effects.iter().find(|effect| effect["site"] == site).unwrap()["proven_extent"]
+                };
+                let extent = effect(24);
+                assert_eq!(extent["element_bytes"], 1);
+                assert_eq!(resource_value(resources, &extent["maximum_copy_bytes"], [0, 9]), 10);
+                assert_eq!(resource_value(resources, &extent["result_extent"], [0, 9]), 14);
+                let stored = effect(83);
+                assert_eq!(resource_value(resources, &stored["maximum_total_span_bytes"], [7, 9]), 7);
+                assert_eq!(resource_value(resources, &stored["maximum_copy_bytes"], [7, 9]), 28);
+                let projection = effect(99);
+                assert_eq!(projection["access"], "row-projection");
+                assert_eq!(resource_value(resources, &projection["maximum_initialized_extent"], [7, 9]), 28);
+                let sample = effect(393);
+                assert_eq!(sample["selector_upper_bound"], 256);
+                assert_eq!(sample["maximum_copy_bytes"], 256);
+                assert!(resources["first_unresolved_effect"].is_object());
                 assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
                 assert_eq!(scan["count_update"]["reuse_subtract"], 2114);
                 assert_eq!(scan["step"], 2139);
@@ -388,6 +459,11 @@ fn checked_block_scan_production_premises_follow_the_public_caller() {
             if premise == "slide" {
                 let rebase = &scan["production"]["match_table_rebase"];
                 assert!(rebase.is_object() && rebase["schedule"].is_null(), "{form}/{old}: {scan}");
+                assert_eq!(scan["production"]["entry_premises_discharged"], true);
+                let tables = &report["checked_admission_inventory"]["nested_byte_tables"];
+                assert!(tables["production_resources"]["14"]["extents"].is_null());
+                assert_eq!(tables["first_outstanding"]["reason"],
+                           "checked packed-skip scan requires the production match-table rebase schedule");
             } else {
                 assert!(scan["production"][premise].is_null(), "{form}/{old}: {scan}");
             }

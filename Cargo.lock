@@ -2762,6 +2762,7 @@ dependencies = [
 name = "mech-gpu"
 version = "0.3.5"
 dependencies = [
+ "arrayvec",
  "bytemuck",
  "cranelift-codegen",
  "cranelift-frontend",

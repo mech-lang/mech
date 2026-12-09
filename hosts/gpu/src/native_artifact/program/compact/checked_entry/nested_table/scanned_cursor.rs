@@ -1,8 +1,11 @@
 //! Local transport facts used by checked scans with a packed skip lane.
 #[path = "scan_induction.rs"]
 mod induction;
-use super::{latest_write, scan_length, shapes::{Shape, Site}};
 use super::{Action, Branch, Kind, Op, Primitive, Scalar, Tail, Term, Value};
+use super::{
+    latest_write, scan_length,
+    shapes::{Shape, Site},
+};
 
 fn outputs_in_scope<'a>(
     shape: &'a Shape<'_, '_>,
@@ -62,6 +65,20 @@ struct SkipTransition {
 }
 
 impl Step {
+    pub(super) fn resource_inventory(
+        &self,
+        facts: &super::Facts<'_>,
+        frames: Option<&mech_engine::native_artifact::NativeBufferFrames>,
+        scan: u32,
+        members: &super::ResourceMembers<'_>,
+    ) -> Option<serde_json::Value> {
+        Some(
+            self.production
+                .as_ref()?
+                .resource_inventory(self, facts, frames, scan, members),
+        )
+    }
+
     pub(super) fn outstanding(&self) -> &'static str {
         if self.latest_write.is_some() && self.match_lengths.is_none() {
             "checked packed-skip scan lacks a bound on the latest match length"
@@ -493,8 +510,14 @@ impl Step {
             .collect();
         let cache_read = GuardedRead::extract(shape, id, tail, limit);
         let (latest_write, first_unproved_match_write) = match &cache_read {
-            Some(read) => match latest_write::prove(shape, tail, read.cache, read.read_pointer,
-                                                    read.previous_pointer_lane as usize, read.site) {
+            Some(read) => match latest_write::prove(
+                shape,
+                tail,
+                read.cache,
+                read.read_pointer,
+                read.previous_pointer_lane as usize,
+                read.site,
+            ) {
                 Ok(proof) => (Some(proof), None),
                 Err(site) => (None, Some(site)),
             },
@@ -513,7 +536,12 @@ impl Step {
             .and_then(|read| Packing::extract(shape, next_word, tail.latch(), prior_count, read));
         let (reused_payload, first_unproved_reused_payload) = match &packing {
             Some(packing) => match scan_length::reuse_payload(
-                shape, id, limit, limit_cap, packing.reused_payload, packing.reused_payload_use,
+                shape,
+                id,
+                limit,
+                limit_cap,
+                packing.reused_payload,
+                packing.reused_payload_use,
             ) {
                 Ok(proof) => (Some(proof), None),
                 Err(site) => (None, Some(site)),
@@ -526,21 +554,26 @@ impl Step {
             .and_then(|(packed, read)| {
                 CountUpdate::extract(shape, packed, read, prior_count, limit)
             });
-        let header_write = cache_read
-            .as_ref()
-            .and_then(|read| HeaderWrite::extract(shape, id, tail, fields, read, latest_write.as_ref()));
+        let header_write = cache_read.as_ref().and_then(|read| {
+            HeaderWrite::extract(shape, id, tail, fields, read, latest_write.as_ref())
+        });
         let nonzero_continuation = packing
             .as_ref()
             .and_then(|_| nonzero_continuation(shape, step, next_word, id));
         let skip_transition = nonzero_continuation
-            .filter(|_| match_lengths.is_some() && reused_payload.is_some() && count_update.is_some())
+            .filter(|_| {
+                match_lengths.is_some() && reused_payload.is_some() && count_update.is_some()
+            })
             .and_then(|edge| {
                 // Under p < N, L = min(N - p, cap) is at least one. The fresh
                 // guard equates best with L, and reuse subtracts from a
                 // positive count. Either case fits N - (p + 1).
                 let maximum_count = limit_cap.checked_sub(1)?;
                 (maximum_count <= u64::from(u32::MAX)).then_some(SkipTransition {
-                    edge, maximum_count, count_shift: u32::BITS, zero_word: true,
+                    edge,
+                    maximum_count,
+                    count_shift: u32::BITS,
+                    zero_word: true,
                     requires_current_position_before_input_length: true,
                     requires_incoming_count_within_remaining_input: true,
                     requires_incoming_count_at_most: maximum_count,

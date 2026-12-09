@@ -44,12 +44,21 @@ pub(super) struct FixedCycle {
     pub parent: Option<u32>,
     pub visits: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub aggregate_parent: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub phase_visits: Option<Vec<u64>>,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
 pub(super) struct FixedCopy {
     pub bytes: u64,
     pub width: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub span_bytes: Option<u64>,
+}
+impl FixedCopy {
+    pub fn row(bytes: u64, width: u64) -> Self {
+        Self { bytes, width, span_bytes: None }
+    }
 }
 
 #[derive(Clone, Debug)]

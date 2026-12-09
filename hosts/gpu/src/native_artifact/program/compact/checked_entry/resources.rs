@@ -33,6 +33,8 @@ pub(in crate::native_artifact) struct FunctionFacts {
     instructions: u64,
     // Reverse topological order, with control edges always pointing backward.
     blocks: Vec<BlockFacts>,
+    unmodeled_effects: bool,
+    memory: BTreeMap<usize, Vec<MemoryFact>>,
 }
 #[derive(Clone)]
 struct BlockFacts {
@@ -41,13 +43,59 @@ struct BlockFacts {
     calls: Vec<Call>,
     successors: Vec<usize>,
 }
+const MEMORY_MARK: u32 = 0xc000_0000;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact::program::compact) struct MemoryShape {
+    pub opcode: Opcode,
+    pub value_type: ir::Type,
+    pub bytes: u8,
+    pub offset: i32,
+    pub flags: ir::MemFlags,
+}
+
+#[derive(Clone, Copy)]
+struct MemoryFact {
+    marker: u32,
+    shape: MemoryShape,
+}
+
+impl MemoryFact {
+    fn selected(f: &ir::Function, inst: ir::Inst, marker: u32) -> Option<Self> {
+        let data = &f.dfg.insts[inst];
+        let (opcode, offset, flags) = match *data {
+            InstructionData::Load { opcode, offset, flags, .. }
+            | InstructionData::Store { opcode, offset, flags, .. } => (opcode, offset, flags),
+            _ => return None,
+        };
+        let value_type = f.dfg.ctrl_typevar(inst);
+        let bytes = match opcode {
+            Opcode::Load | Opcode::Store if value_type.is_int() => value_type.bytes(),
+            Opcode::Uload8 | Opcode::Sload8 | Opcode::Istore8 => 1,
+            Opcode::Uload16 | Opcode::Sload16 | Opcode::Istore16 => 2,
+            Opcode::Uload32 | Opcode::Sload32 | Opcode::Istore32 => 4,
+            _ => return None,
+        };
+        if !matches!(bytes, 1 | 2 | 4 | 8) {
+            return None;
+        }
+        Some(Self {
+            marker,
+            shape: MemoryShape { opcode, value_type, bytes: bytes as u8, offset: offset.into(), flags },
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Call {
     callee: FuncId,
     source: u32,
     nonzeroing_width: Option<i64>,
+    allocation_width: Option<i64>,
+    allocation_zeroed: Option<i64>,
     consuming_width: Option<i64>,
     writable_width: Option<i64>,
+    third_argument: Option<i64>,
     packed_layout: Option<i64>,
     zero_capacity: bool,
     no_span: bool,
@@ -56,14 +104,20 @@ struct Call {
 impl Call {
     fn from_literals(callee: FuncId, source: u32, literal: impl Fn(usize) -> Option<i64>) -> Self {
         let geometry = |stride, align| literal(stride).filter(|&s| literal(align) == Some(s));
+        let allocation_width = geometry(2, 3);
+        let allocation_zeroed = literal(4);
+        let third_argument = literal(2);
         Self {
             callee,
             source,
             // Allocate/backing take heap, capacity, stride, alignment, zero.
-            nonzeroing_width: geometry(2, 3).filter(|_| literal(4) == Some(0)),
+            nonzeroing_width: allocation_width.filter(|_| allocation_zeroed == Some(0)),
+            allocation_width,
+            allocation_zeroed,
             // Writable takes the source packet before consume and minimum.
-            consuming_width: geometry(4, 5).filter(|_| literal(2) == Some(1)),
+            consuming_width: geometry(4, 5).filter(|_| third_argument == Some(1)),
             writable_width: geometry(4, 5),
+            third_argument,
             // Packed scalar writable helpers share the layout word.
             packed_layout: literal(6),
             zero_capacity: literal(1) == Some(0),
@@ -123,6 +177,8 @@ pub(in crate::native_artifact) fn summarize(
     let mut blocks = Vec::with_capacity(order.len());
     let mut targets = BTreeSet::new();
     let mut instructions = 0u64;
+    let mut unmodeled_effects = false;
+    let mut memory = BTreeMap::<_, Vec<_>>::new();
     for block in order {
         let mut calls = Vec::new();
         let mut block_instructions = 0;
@@ -151,7 +207,22 @@ pub(in crate::native_artifact) fn summarize(
                 _ if data.opcode().is_call() => {
                     return Err(invalid("indirect or exceptional generated call"));
                 }
-                _ => {}
+                _ => {
+                    let opcode = data.opcode();
+                    let memory_access = opcode.can_load() || opcode.can_store();
+                    if data.stack_slot().is_none() && memory_access {
+                        let marker = f.srcloc(inst).bits();
+                        let fact = (marker & !super::provenance::SITE_MASK == MEMORY_MARK)
+                            .then(|| MemoryFact::selected(f, inst, marker)).flatten();
+                        if let Some(fact) = fact {
+                            memory.entry(blocks.len()).or_default().push(fact);
+                        } else {
+                            unmodeled_effects = true;
+                        }
+                    } else if data.stack_slot().is_none() {
+                        unmodeled_effects |= opcode.can_trap() || opcode.other_side_effects();
+                    }
+                }
             }
         }
         let successors = f
@@ -183,6 +254,8 @@ pub(in crate::native_artifact) fn summarize(
         frame,
         instructions,
         blocks,
+        unmodeled_effects,
+        memory,
     })
 }
 
@@ -205,6 +278,22 @@ pub(super) fn add(a: u64, b: u64) -> Result<u64, Error> {
 // activation. An ancestor's visit may enter each child at most once
 // before taking a certified backedge. Count the longest path in each
 // projection separately so both latch and exit paths are covered.
+fn project<T>(
+    f: &FunctionFacts,
+    scope: Option<u32>,
+    costs: &[T],
+    absent: &T,
+    paths: &mut Vec<T>,
+    mut step: impl FnMut(&T, &[usize], &[T]) -> Result<T, Error>,
+) -> Result<(), Error> {
+    paths.clear();
+    for (block, cost) in f.blocks.iter().zip(costs) {
+        let direct = if block.scope == scope { cost } else { absent };
+        paths.push(step(direct, &block.successors, paths)?);
+    }
+    Ok(())
+}
+
 fn fixed_work(
     f: &FunctionFacts,
     costs: &[u64],
@@ -213,19 +302,26 @@ fn fixed_work(
     let mut work = 0;
     let mut paths = Vec::with_capacity(f.blocks.len());
     for scope in std::iter::once(None).chain(f.cycles.iter().map(|c| Some(c.id))) {
-        paths.clear();
-        for (block, &cost) in f.blocks.iter().zip(costs) {
-            let direct = if block.scope == scope { cost } else { 0 };
-            let later = block.successors.iter().map(|&next| paths[next]).max().unwrap_or(0);
-            paths.push(add(direct, later)?);
-        }
+        project(f, scope, costs, &0, &mut paths, |&direct, successors, paths| {
+            let later = successors.iter().map(|&next| paths[next]).max().unwrap_or(0);
+            add(direct, later)
+        })?;
         let mut units = paths.last().copied().unwrap_or(0);
         let mut active = scope;
         while let Some(id) = active {
             let bound = bounds.get(&id).ok_or_else(|| invalid("selected loop lacks a finite visit bound"))?;
+            // An amortized child uses one shared budget across its parent's
+            // visits. Its remaining multiplier starts at the enclosing scope.
+            let enclosing = if let Some(parent) = bound.aggregate_parent {
+                let parent_bound = bounds.get(&parent).filter(|_| bound.parent == Some(parent))
+                    .ok_or_else(|| invalid("selected shared visits lack the certified parent"))?;
+                parent_bound.parent
+            } else {
+                bound.parent
+            };
             let (visits, parent) = match &bound.phase_visits {
                 Some(visits) => {
-                    let parent = bound.parent.and_then(|id| bounds.get(&id))
+                    let parent = enclosing.and_then(|id| bounds.get(&id))
                         .ok_or_else(|| invalid("selected phase child lacks its parent visit bound"))?;
                     if visits.len() as u64 != parent.visits || parent.phase_visits.is_some()
                         || visits.iter().any(|&visits| visits > bound.visits)
@@ -234,7 +330,7 @@ fn fixed_work(
                     }
                     (visits.iter().copied().try_fold(0, add)?, parent.parent)
                 }
-                None => (bound.visits, bound.parent),
+                None => (bound.visits, enclosing),
             };
             units = units.checked_mul(visits)
                 .ok_or_else(|| invalid("generated resource arithmetic overflow"))?;
@@ -335,6 +431,10 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         Origin::None
                     };
                     let fixed_layout = fixed.is_some() && matches!(origin, Origin::Prefix | Origin::FixedCopy(_));
+                    let fixed_span = match origin {
+                        Origin::FixedCopy(extent) => extent.span_bytes,
+                        _ => None,
+                    };
                     let append = matches!(origin, Origin::Prefix | Origin::Builder(..) | Origin::FixedCopy(_));
                     let width = match origin {
                         Origin::Builder(_, width) => Some(width as i64),
@@ -367,7 +467,11 @@ pub(in crate::native_artifact::program::compact) fn compose(
                             {
                                 (7, 1, 1)
                             }
-                            "memcpy" | "memmove" if append && !fixed_layout || origin == Origin::Span => (3, 1, 1),
+                            "memcpy" | "memmove"
+                                if append && !fixed_layout || origin == Origin::Span || fixed_span.is_some() =>
+                            {
+                                (3, 1, 1)
+                            }
                             _ => {
                                 return Err(invalid(
                                     "unsupported native import or missing append provenance",
@@ -386,7 +490,12 @@ pub(in crate::native_artifact::program::compact) fn compose(
                         work = add(work, 512)?;
                         if let Origin::FixedCopy(extent) = origin {
                             if copy != 0 {
-                                work = add(work, add(extent.bytes, extent.bytes)?)?;
+                                let bytes = if matches!(name, "memcpy" | "memmove") {
+                                    fixed_span.ok_or_else(|| invalid("missing fixed span copy extent"))?
+                                } else {
+                                    extent.bytes
+                                };
+                                work = add(work, add(bytes, bytes)?)?;
                             }
                         } else {
                             copies = add(copies, copy)?;
@@ -557,3 +666,8 @@ mod tests;
 #[cfg(test)]
 #[path = "selected_tests.rs"]
 mod bounded_tests;
+
+// The production path consumes these facts after the complete source proof.
+#[cfg_attr(not(test), expect(dead_code, reason = "requires a complete production source certificate"))]
+#[path = "production_resources.rs"]
+pub(in crate::native_artifact::program::compact) mod production;

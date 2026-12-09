@@ -199,11 +199,11 @@ pub(super) struct Canonical {
     pub(super) header: Site,
     backedge: [Site; 2],
     code_start: u32,
-    width_source: u32,
+    pub(super) width_source: u32,
     pub(super) visits: Vec<u64>,
     pub(super) writes: [(Site, u64); 2],
     reads: [Site; 4],
-    maximum_width: u64,
+    pub(super) maximum_width: u64,
 }
 
 pub(super) fn canonical(
@@ -425,7 +425,7 @@ fn row_write(
     .then_some((write, row, value, position))
 }
 
-fn shifted_u32_read(
+pub(super) fn shifted_u32_read(
     shape: &Shape<'_, '_>,
     value: Value,
     bits: u64,
@@ -452,7 +452,7 @@ pub(super) struct Trim {
     pub(super) header: Site,
     backedge: [Site; 2],
     pub(super) visits: u64,
-    result_bounds: [u64; 2],
+    pub(super) result_bounds: [u64; 2],
     read: Site,
 }
 

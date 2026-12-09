@@ -21,6 +21,12 @@ pub(super) struct Proof {
     scan_position_is_distinct_from_block_end: bool,
 }
 
+impl Proof {
+    pub(super) fn resource_sites(&self) -> ([Site; 2], Site, Site) {
+        (self.carry_backedge, self.carry_read, self.carry_write)
+    }
+}
+
 struct Returned {
     row: usize,
     pointer: usize,

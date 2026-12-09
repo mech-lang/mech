@@ -10,6 +10,8 @@ use serde_json::{Value as Json, json};
 
 #[path = "checked_block_scan.rs"]
 mod checked_block_scan;
+#[path = "checked_packed_header.rs"]
+mod checked_packed_header;
 
 fn definitions() -> String {
     let matching = include_str!("../fixtures/native/deflate-matchfinder.mec");
@@ -1050,9 +1052,8 @@ tree-probe(frequencies<[u32]>, symbols<u64>, start<u64>)
     }
 }
 
-#[test]
-fn checked_huffman_tree_requires_the_exact_queue_and_row_transitions() {
-    let source = format!(
+fn packed_header_frontier() -> String {
+    format!(
         "{}
 tree-frontier(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
   ~freqs := [0u32 | ordinal <- 0u64..=320u64, ordinal < 320u64]
@@ -1064,7 +1065,12 @@ tree-frontier(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
 tree-frontier(input<[u8]>, output<[u8]>)
 ",
         huffman_tree_definitions()
-    );
+    )
+}
+
+#[test]
+fn checked_huffman_tree_requires_the_exact_queue_and_row_transitions() {
+    let source = packed_header_frontier();
     for (case, probe) in [
         ("original", source.clone()),
         ("stalled", source.replace("(next, next-leaf, next-branch, built + 1u64)", "(next, next-leaf, next-branch, built)")),

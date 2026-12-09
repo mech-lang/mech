@@ -8,6 +8,7 @@ mod invoke;
 pub use invoke::{CompactByteInvocation, CompactByteLoan};
 #[cfg(test)]
 mod iteration_tests;
+pub(in crate::native_artifact::program) mod production_work;
 pub(in crate::native_artifact::program) mod iteration_work;
 #[cfg(test)]
 mod tests;

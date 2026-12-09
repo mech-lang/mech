@@ -171,7 +171,7 @@ pub(super) fn derive_with_nested_tables(
     };
     if let Some(mut planning) = super::nested_table::Planning::derive(facts, frames) {
         let entry = planning.admit(facts);
-        *report = Some(planning.report(facts, entry.as_ref().ok()));
+        *report = Some(planning.report(facts, frames, entry.as_ref().ok()));
         let entry = entry?;
         let admission = Admission {
             inputs: plan.inputs().iter().map(|p| port(p.ty().definition())).collect::<Result<_, _>>()?,

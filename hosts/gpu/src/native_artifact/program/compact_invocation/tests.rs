@@ -5,7 +5,7 @@ use super::{
 };
 use crate::native_artifact::{
     NativeWorkMeter,
-    compact_runtime::{Heap, NativeStatus, mech_compact_allocate},
+    compact_runtime::{Heap, NativeStatus, Owner, mech_compact_allocate},
     identity::host_target_tag,
 };
 use core::{cell::Cell, ffi::c_void};
@@ -42,7 +42,29 @@ pub(super) fn encoding(inputs: &[[u64; 7]], output: [u64; 7], appends: u64) -> V
 }
 const BOOL: [u64; 7] = [1, 0, 0, 0, 0, 0, 0];
 const ROW: [u64; 7] = [5, 0, 1, 1, 0, u64::MAX, 0];
-thread_local! { static ENTERED:Cell<usize>=const{Cell::new(0)}; }
+thread_local! { pub(super) static ENTERED:Cell<usize>=const{Cell::new(0)}; }
+pub(super) unsafe extern "C" fn production_byte_probe(
+    heap: *mut c_void,
+    input: *const CompactInput<'static>,
+    out: *mut u64,
+) -> NativeStatus {
+    ENTERED.with(|count| count.set(count.get() + 1));
+    // SAFETY: this test stub receives the invocation's bounded heap, validated
+    // one-byte input and six-word temporary output.
+    let status = unsafe { mech_compact_allocate(heap.cast::<Heap>(), 1, 1, 1, 0, out) };
+    if status == 0 {
+        unsafe {
+            let byte = *((*input).payload[0] as *const u8);
+            (out.read() as *mut u8).write(byte);
+            out.add(1).write(1);
+            out.add(4).write(1);
+            // The initialized row leaves the heap with one live result reference.
+            (*(out.add(5).read() as *mut Owner)).references = 1;
+        }
+    }
+    NativeStatus { status, origin: 0 }
+}
+
 unsafe extern "C" fn invalid_bool(
     _: *mut c_void,
     _: *const CompactInput<'static>,

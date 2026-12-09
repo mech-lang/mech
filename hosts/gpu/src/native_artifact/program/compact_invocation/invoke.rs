@@ -65,6 +65,10 @@ impl LinkedCompactProgram {
                 .composition_work()
                 .expect("validated composition work")
                 .required(c.fixed_work(), inputs),
+            9 => c
+                .production_work()
+                .expect("validated production work")
+                .required(c.fixed_work(), inputs),
             _ => unreachable!("validated compact work policy"),
         }
         .ok_or(Error::ResourceOverflow)?;

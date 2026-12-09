@@ -1,0 +1,558 @@
+use super::{
+    super::{BlockFacts, Call, selected_loop::Cycle},
+    *,
+};
+use crate::native_artifact::CompactPortKind;
+
+const MARK: u32 = PREFIX | 15;
+
+struct Workload {
+    dag: WorkDag,
+    declarations: ModuleDeclarations,
+    definitions: BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    effects: BTreeMap<Operation, Effect>,
+    sizes: BTreeMap<FuncId, u64>,
+    loops: BTreeMap<u32, Loop>,
+    wrapper: FuncId,
+    entry: FuncId,
+    helper: FuncId,
+    writable: FuncId,
+    unknown: FuncId,
+}
+
+fn block(instructions: u64, scope: Option<u32>, successors: &[usize]) -> BlockFacts {
+    BlockFacts {
+        instructions,
+        scope,
+        calls: Vec::new(),
+        successors: successors.to_vec(),
+    }
+}
+
+fn function(frame: u64, blocks: Vec<BlockFacts>, cycles: Vec<Cycle>) -> FunctionFacts {
+    FunctionFacts {
+        instructions: blocks.iter().map(|block| block.instructions).sum(),
+        frame,
+        blocks,
+        cycles,
+        unmodeled_effects: false,
+        memory: BTreeMap::new(),
+    }
+}
+
+fn writable(callee: FuncId, consume: bool, width: i64) -> Call {
+    Call::from_literals(callee, u32::MAX, |arg| match arg {
+        2 => Some(i64::from(consume)),
+        4 | 5 => Some(width),
+        _ => None,
+    })
+}
+
+impl Workload {
+    fn new() -> Self {
+        let cc = CallConv::SystemV;
+        let mut declarations = ModuleDeclarations::default();
+        let normal = ir::Signature::new(cc);
+        let wrapper = declarations.declare_anonymous_function(&normal).unwrap();
+        let entry = declarations.declare_anonymous_function(&normal).unwrap();
+        let helper = declarations.declare_anonymous_function(&normal).unwrap();
+        let mut sig = ir::Signature::new(cc);
+        sig.params = vec![ir::AbiParam::new(ir::types::I64); 7];
+        sig.returns = vec![ir::AbiParam::new(ir::types::I64)];
+        let writable_id = declarations
+            .declare_function("mech_compact_writable", Linkage::Import, &sig)
+            .unwrap()
+            .0;
+        let unknown = declarations
+            .declare_function("unproved_helper", Linkage::Import, &sig)
+            .unwrap()
+            .0;
+
+        let mut wrapper_block = block(12, None, &[]);
+        wrapper_block
+            .calls
+            .push(Call::from_literals(entry, u32::MAX, |_| None));
+        let mut helper_block = block(8, None, &[]);
+        helper_block.calls.push(writable(writable_id, false, 2));
+        // Reverse topological order after selected loop backedges are cut.
+        let mut selected = vec![
+            block(4, None, &[]),
+            block(11, Some(1), &[0]),
+            block(6, Some(1), &[0]),
+            block(9, Some(4), &[2]),
+            block(5, Some(3), &[3]),
+            block(6, Some(2), &[4]),
+            block(20, Some(2), &[4]),
+            block(4, Some(2), &[5, 6]),
+            block(7, Some(1), &[1, 7]),
+            block(1, None, &[8]),
+        ];
+        selected[5]
+            .calls
+            .push(Call::from_literals(helper, MARK, |_| None));
+        let cycles = [(1, None), (2, Some(1)), (3, Some(2)), (4, Some(1))]
+            .map(|(id, parent)| Cycle {
+                id,
+                parent,
+                header: ir::Block::from_u32(id * 2),
+                latch: ir::Block::from_u32(id * 2 + 1),
+            })
+            .to_vec();
+
+        let definitions = BTreeMap::from([
+            (wrapper, Ok(function(16, vec![wrapper_block], Vec::new()))),
+            (entry, Ok(function(64, selected, cycles.clone()))),
+            (helper, Ok(function(32, vec![helper_block], Vec::new()))),
+        ]);
+        let sizes = BTreeMap::from([(wrapper, 24), (entry, 128), (helper, 16)]);
+        let mut dag = WorkDag::default();
+        let length = dag.row_length(0, CompactPortKind::U8).unwrap();
+        let nblocks = dag.with_constant(Op::FloorDivide, length, 8).unwrap();
+        let one = dag.constant(1);
+        // Budget the terminal visit for the block loop and the scan.
+        let blocks = dag.binary(Op::Add, nblocks, one).unwrap();
+        let scan = dag.binary(Op::Add, length, one).unwrap();
+        let visits = [
+            Visits::PerActivation(blocks),
+            Visits::WholeCall(scan),
+            Visits::PerActivation(dag.constant(3)),
+            Visits::PerActivation(dag.constant(2)),
+        ];
+        let loops = cycles
+            .iter()
+            .zip(visits)
+            .map(|(cycle, visits)| {
+                (
+                    cycle.id,
+                    Loop {
+                        parent: cycle.parent,
+                        visits,
+                    },
+                )
+            })
+            .collect();
+        let effects = BTreeMap::from([(
+            Operation {
+                scope: Some(2),
+                marker: MARK,
+                helper: Helper::Writable,
+            },
+            Effect {
+                width: 2,
+                consume: false,
+                max_per_visit: 1,
+                copied_bytes: length,
+                initialized_bytes: None,
+            },
+        )]);
+        Self {
+            dag,
+            declarations,
+            definitions,
+            effects,
+            sizes,
+            loops,
+            wrapper,
+            entry,
+            helper,
+            writable: writable_id,
+            unknown,
+        }
+    }
+
+    fn compose(&mut self) -> Result<SelectedWork, Error> {
+        compose(
+            self.wrapper,
+            &self.definitions,
+            &self.declarations,
+            &self.loops,
+            &self.effects,
+            &BTreeMap::new(),
+            &self.sizes,
+            CallConv::SystemV,
+            &mut self.dag,
+        )
+    }
+
+    fn function_mut(&mut self, id: FuncId) -> &mut FunctionFacts {
+        self.definitions.get_mut(&id).unwrap().as_mut().unwrap()
+    }
+
+    fn encoded(&self, result: SelectedWork) -> (u64, Vec<u8>) {
+        self.dag
+            .encode(result.dynamic, result.fixed, 1, false)
+            .unwrap()
+    }
+
+    fn dynamic(&self, result: SelectedWork, n: u64) -> u64 {
+        let (_, records) = self.encoded(result);
+        let word = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().unwrap());
+        let mut values: Vec<u64> = Vec::new();
+        for node in records[24..].chunks_exact(24) {
+            let left = word(&node[8..16]);
+            let right = word(&node[16..24]);
+            let previous = |index| values[index as usize];
+            let result = match word(&node[0..8]) {
+                0 => left,
+                1 => {
+                    assert_eq!(left, 0);
+                    n
+                }
+                2 => previous(left) + previous(right),
+                3 => previous(left) * previous(right),
+                5 => previous(left).max(previous(right)),
+                6 => previous(left) / right,
+                _ => panic!("unexpected operation"),
+            };
+            values.push(result);
+        }
+        values.pop().unwrap()
+    }
+}
+
+#[test]
+fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
+    let mut test = Workload::new();
+    let base = test.compose().unwrap();
+    assert_eq!((base.fixed, base.stack, base.code), (17, 112, 168));
+    for n in [0, 7, 8, 17, 33] {
+        // Outer block: 7 + max(11, 6) + 2*9. Scan: 4 + max(6 + 8 + 512 + 2N, 20).
+        // The scan's child costs 3*5 per scan visit with one whole-call budget.
+        assert_eq!(
+            test.dynamic(base, n),
+            36 * (1 + n / 8) + (n + 1) * (545 + 2 * n)
+        );
+    }
+
+    test.function_mut(test.entry).blocks[4].instructions += 3;
+    let increased_child = test.compose().unwrap();
+    assert_eq!(
+        test.dynamic(increased_child, 17) - test.dynamic(base, 17),
+        9 * 18
+    );
+
+    let Visits::PerActivation(blocks) = test.loops[&1].visits else {
+        panic!("block budget")
+    };
+    let one = test.dag.constant(1);
+    let extra = test.dag.binary(Op::Add, blocks, one).unwrap();
+    test.loops.get_mut(&1).unwrap().visits = Visits::PerActivation(extra);
+    let extra_block = test.compose().unwrap();
+    assert_eq!(
+        test.dynamic(extra_block, 17) - test.dynamic(increased_child, 17),
+        36
+    );
+
+    test.function_mut(test.wrapper).blocks[0].instructions += 9;
+    let increased_fixed = test.compose().unwrap();
+    let (fixed_old, dynamic_old) = test.encoded(extra_block);
+    let (fixed_new, dynamic_new) = test.encoded(increased_fixed);
+    assert_eq!(increased_fixed.fixed - extra_block.fixed, 9);
+    assert_eq!(fixed_new - fixed_old, 9);
+    assert_eq!(&dynamic_old[24..], &dynamic_new[24..]);
+}
+
+#[test]
+fn rejects_incomplete_loop_and_operation_certificates() {
+    for case in 0..10 {
+        let mut test = Workload::new();
+        let entry = test.entry;
+        let helper = test.helper;
+        let writable_id = test.writable;
+        let wrapper = test.wrapper;
+        let unknown = test.unknown;
+        match case {
+            0 => {
+                test.loops.remove(&3);
+            }
+            1 => test.loops.get_mut(&3).unwrap().parent = Some(1),
+            2 => test.function_mut(helper).unmodeled_effects = true,
+            3 => test.function_mut(helper).blocks[0].calls[0] = writable(unknown, false, 2),
+            4 => test.function_mut(helper).blocks[0].calls[0] = writable(writable_id, false, 1),
+            5 => test.function_mut(helper).blocks[0].calls[0] = writable(writable_id, true, 2),
+            6 => test.function_mut(helper).blocks[0]
+                .calls
+                .push(writable(writable_id, false, 2)),
+            7 => test.function_mut(entry).blocks[5].calls[0].source = 15,
+            8 => test.function_mut(entry).blocks[5].calls.clear(),
+            9 => test.function_mut(wrapper).blocks[0]
+                .calls
+                .push(Call::from_literals(entry, u32::MAX, |_| None)),
+            _ => unreachable!(),
+        }
+        assert!(test.compose().is_err(), "accepted mutation {case}");
+    }
+}
+
+#[test]
+fn selected_branch_switches_with_copy_extent() {
+    let mut test = Workload::new();
+    let entry = test.entry;
+    test.function_mut(entry).blocks[6].instructions = 540;
+    let selected = test.compose().unwrap();
+    for n in [0, 8, 17] {
+        // The longer fixed branch wins at N=0. The copy branch wins at N=8.
+        let scan = 4 + (526 + 2 * n).max(540) + 15;
+        assert_eq!(test.dynamic(selected, n), 36 * (1 + n / 8) + (n + 1) * scan);
+    }
+}
+
+#[test]
+fn rejects_actual_copy_longer_than_the_certified_extent() {
+    let mut test = Workload::new();
+    let mut sig = ir::Signature::new(CallConv::SystemV);
+    sig.params = vec![ir::AbiParam::new(ir::types::I64); 3];
+    sig.returns = vec![ir::AbiParam::new(ir::types::I64)];
+    let copy = test
+        .declarations
+        .declare_function("memmove", Linkage::Import, &sig)
+        .unwrap()
+        .0;
+    let helper = test.helper;
+    let extent = test.dag.constant(8);
+    test.effects.clear();
+    test.effects.insert(
+        Operation {
+            scope: Some(2),
+            marker: MARK,
+            helper: Helper::Memmove,
+        },
+        Effect {
+            width: 1,
+            consume: false,
+            max_per_visit: 1,
+            copied_bytes: extent,
+            initialized_bytes: None,
+        },
+    );
+    let copy_call =
+        |bytes| Call::from_literals(copy, u32::MAX, |arg| if arg == 2 { bytes } else { None });
+    test.function_mut(helper).blocks[0].calls[0] = copy_call(Some(8));
+    let selected = test.compose().unwrap();
+    assert_eq!(test.dynamic(selected, 8), 36 * 2 + 9 * 561);
+    for bytes in [Some(9), None] {
+        test.function_mut(helper).blocks[0].calls[0] = copy_call(bytes);
+        assert!(test.compose().is_err());
+    }
+}
+
+#[test]
+fn retained_inline_reads_and_writes_require_proofs() {
+    use cranelift_codegen::{
+        Context,
+        control::ControlPlane,
+        ir::InstBuilder,
+        settings::{self, Configurable},
+    };
+    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    let mut flags = settings::builder();
+    flags.set("preserve_frame_pointers", "true").unwrap();
+    flags.set("unwind_info", "true").unwrap();
+    let isa = cranelift_native::builder()
+        .unwrap()
+        .finish(settings::Flags::new(flags))
+        .unwrap();
+    let cc = isa.default_call_conv();
+    let mut sig = ir::Signature::new(cc);
+    sig.params.push(ir::AbiParam::new(ir::types::I64));
+    sig.returns.push(ir::AbiParam::new(ir::types::I64));
+    let mut declarations = ModuleDeclarations::default();
+    let id = declarations.declare_anonymous_function(&sig).unwrap();
+    for effect in [None, Some(false), Some(true)] {
+        let mut context = Context::new();
+        context.func.signature = sig.clone();
+        let mut builder = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let arg = b.block_params(entry)[0];
+        let value = match effect {
+            None => arg,
+            Some(false) => b
+                .ins()
+                .load(ir::types::I64, ir::MemFlags::trusted(), arg, 0),
+            Some(true) => {
+                b.ins().store(ir::MemFlags::trusted(), arg, arg, 0);
+                arg
+            }
+        };
+        b.ins().return_(&[value]);
+        b.seal_all_blocks();
+        b.finalize();
+        let code_size = context
+            .compile(isa.as_ref(), &mut ControlPlane::default())
+            .unwrap()
+            .code_info()
+            .total_size;
+        let facts = super::super::summarize(&context, id, &[]).unwrap();
+        let sizes = BTreeMap::from([(id, u64::from(code_size))]);
+        let definitions = BTreeMap::from([(id, Ok(facts))]);
+        let mut dag = WorkDag::default();
+        let selected = compose(
+            id,
+            &definitions,
+            &declarations,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            &sizes,
+            cc,
+            &mut dag,
+        );
+        if effect.is_none() {
+            assert_eq!(selected.unwrap().fixed, 1);
+        } else {
+            assert!(matches!(
+                selected,
+                Err(Error::InvalidPlan {
+                    reason: "selected production function has an unmatched inline effect",
+                    ..
+                })
+            ));
+        }
+    }
+}
+
+#[test]
+fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
+    use cranelift_codegen::{
+        Context,
+        control::ControlPlane,
+        ir::{InstBuilder, MemFlags, Opcode, TrapCode, types},
+        settings::{self, Configurable},
+    };
+    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    let mut flags = settings::builder();
+    flags.set("preserve_frame_pointers", "true").unwrap();
+    flags.set("unwind_info", "true").unwrap();
+    let isa = cranelift_native::builder()
+        .unwrap()
+        .finish(settings::Flags::new(flags))
+        .unwrap();
+    let cc = isa.default_call_conv();
+    let mut sig = ir::Signature::new(cc);
+    sig.params = vec![ir::AbiParam::new(types::I64); 2];
+    sig.returns.push(ir::AbiParam::new(types::I64));
+    let mut declarations = ModuleDeclarations::default();
+    let entry = declarations.declare_anonymous_function(&sig).unwrap();
+    let read = memory_location(3).unwrap();
+    let write = memory_location(4).unwrap();
+    assert!(memory_location(SITE_MASK + 1).is_err());
+    let flags = MemFlags::new();
+    let certificate = BTreeMap::from([
+        (
+            MemorySite {
+                scope: None,
+                marker: read.bits(),
+            },
+            MemoryEffect {
+                shape: MemoryShape {
+                    opcode: Opcode::Uload32,
+                    value_type: types::I64,
+                    bytes: 4,
+                    offset: 4,
+                    flags,
+                },
+                max_per_visit: 1,
+            },
+        ),
+        (
+            MemorySite {
+                scope: None,
+                marker: write.bits(),
+            },
+            MemoryEffect {
+                shape: MemoryShape {
+                    opcode: Opcode::Istore32,
+                    value_type: types::I64,
+                    bytes: 4,
+                    offset: 8,
+                    flags,
+                },
+                max_per_visit: 1,
+            },
+        ),
+    ]);
+    for case in 0..9 {
+        let mut context = Context::new();
+        context.func.signature = sig.clone();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let start = b.create_block();
+        b.switch_to_block(start);
+        b.append_block_params_for_function_params(start);
+        let input = b.block_params(start)[0];
+        let output = b.block_params(start)[1];
+        if case != 1 {
+            b.set_srcloc(read);
+        }
+        let mut value = match case {
+            2 => b.ins().uload16(types::I64, flags, input, 4),
+            3 => b.ins().uload32(flags, input, 0),
+            4 => b.ins().uload32(flags.with_can_move(), input, 4),
+            _ => b.ins().uload32(flags, input, 4),
+        };
+        if case == 5 {
+            let extra = b.ins().uload32(flags, output, 4);
+            value = b.ins().iadd(value, extra);
+        }
+        b.set_srcloc(write);
+        if case == 6 {
+            b.ins().trapz(value, TrapCode::HEAP_OUT_OF_BOUNDS);
+        }
+        if case != 7 {
+            b.ins().istore32(flags, value, output, 8);
+        }
+        if case == 8 {
+            b.ins().istore32(flags, value, input, 8);
+        }
+        b.set_srcloc(ir::SourceLoc::default());
+        b.ins().return_(&[value]);
+        b.seal_all_blocks();
+        b.finalize();
+        let size = context
+            .compile(isa.as_ref(), &mut ControlPlane::default())
+            .unwrap()
+            .code_info()
+            .total_size;
+        let facts = super::super::summarize(&context, entry, &[]).unwrap();
+        let definitions = BTreeMap::from([(entry, Ok(facts))]);
+        let sizes = BTreeMap::from([(entry, u64::from(size))]);
+        let mut dag = WorkDag::default();
+        let run = |dag: &mut _, memory: &_| {
+            compose(
+                entry,
+                &definitions,
+                &declarations,
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                memory,
+                &sizes,
+                cc,
+                dag,
+            )
+        };
+        let result = run(&mut dag, &certificate);
+        if case == 0 {
+            let selected = result.unwrap();
+            assert_eq!(selected.fixed, 3);
+            assert_eq!(dag.constant_value(selected.dynamic), Some(0));
+            assert!(run(&mut dag, &BTreeMap::new()).is_err());
+        } else {
+            let reason = match case {
+                1 | 6 => "selected production function has an unmatched inline effect",
+                2..=4 => "selected production memory shape differs from source effect",
+                5 | 8 => "selected effect count exceeds source visits",
+                7 => "selected production facts omit source effects",
+                _ => unreachable!(),
+            };
+            assert!(
+                matches!(result, Err(Error::InvalidPlan { reason: actual, .. }) if actual == reason),
+                "case {case}: {result:?}",
+            );
+        }
+    }
+}

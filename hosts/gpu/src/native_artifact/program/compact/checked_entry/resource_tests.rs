@@ -9,6 +9,8 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
 fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
     FunctionFacts {
+        unmodeled_effects: false,
+        memory: BTreeMap::new(),
         cycles: Vec::new(),
         frame,
         instructions,
@@ -535,6 +537,8 @@ fn fixed_work_charges_each_phase_child_visit_per_parent_activation() {
             parent,
         });
     let f = FunctionFacts {
+        unmodeled_effects: false,
+        memory: BTreeMap::new(),
         cycles: cycles.to_vec(),
         frame: 0,
         instructions: 26,
@@ -552,10 +556,19 @@ fn fixed_work_charges_each_phase_child_visit_per_parent_activation() {
             latch: (2 * cycle.id + 1) as usize,
             parent: cycle.parent,
             visits,
+            aggregate_parent: None,
             phase_visits: (cycle.id == 3).then(|| vec![4, 2, 3]),
         },
     )).collect();
     assert_eq!(fixed_work(&f, &[11, 7, 5, 3], &bounds).unwrap(), 253);
     bounds.get_mut(&3).unwrap().phase_visits = Some(vec![4, 2]);
+    assert!(fixed_work(&f, &[11, 7, 5, 3], &bounds).is_err());
+    bounds.get_mut(&3).unwrap().aggregate_parent = Some(2);
+    // The child now shares six visits across both phases of loop 1;
+    // increasing the token loop's own visits only adds its direct work.
+    assert_eq!(fixed_work(&f, &[11, 7, 5, 3], &bounds).unwrap(), 121);
+    bounds.get_mut(&2).unwrap().visits = 4;
+    assert_eq!(fixed_work(&f, &[11, 7, 5, 3], &bounds).unwrap(), 135);
+    bounds.get_mut(&3).unwrap().aggregate_parent = Some(1);
     assert!(fixed_work(&f, &[11, 7, 5, 3], &bounds).is_err());
 }

@@ -34,6 +34,9 @@ impl FixedEntry {
         huffman_starts: &BTreeMap<u32, huffman_codes::Proof>,
         huffman_canonical: &BTreeMap<u32, huffman_codes::Canonical>,
         huffman_trims: &BTreeMap<u32, huffman_codes::Trim>,
+        header_runs: &BTreeMap<u32, Result<header_runs::Proof, Missing>>,
+        header_precode: &BTreeMap<u32, header_runs::precode::Proof>,
+        header_prices: &BTreeMap<u32, header_runs::pricing::Proof>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -57,6 +60,13 @@ impl FixedEntry {
             .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
         let huffman_trees: BTreeMap<_, _> = huffman_trees.iter()
             .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
+        let header_runs: BTreeMap<_, _> = header_runs.iter()
+            .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
+        let header_searches: BTreeMap<_, _> = header_runs.iter()
+            .map(|(&id, proof)| (proof.search.iteration, (id, &proof.search))).collect();
+        let header_initializers: BTreeMap<_, _> = header_runs.values()
+            .flat_map(|proof| proof.initializers.iter().map(move |row| (row.cursor, (row, &proof.visits))))
+            .collect();
         let phase_rows: BTreeMap<_, _> = phases.values()
             .flat_map(|proof| &proof.rows).map(|row| (row.initializer.cursor, row)).collect();
         let clamps: BTreeMap<_, _> = huffman_lengths.values()
@@ -73,6 +83,7 @@ impl FixedEntry {
             .chain(phase_rows.values().map(|row| (&row.initializer, 4)))
             .chain(count_builders.values().map(|proof| (&proof.initializer, 8)))
             .chain(huffman_starts.values().map(|proof| (&proof.initializer, 4)))
+            .chain(header_initializers.values().map(|(row, _)| (*row, 4)))
             .map(|(initializer, width)| (initializer.cursor, (initializer, width)))
             .collect();
         let mut window_bounds = BTreeMap::new();
@@ -128,6 +139,14 @@ impl FixedEntry {
                 *canonical.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(trim) = huffman_trims.get(&id) {
                 trim.visits
+            } else if let Some(header) = header_runs.get(&id) {
+                *header.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some((_, search)) = header_searches.get(&id) {
+                *search.visits_per_header.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(trim) = header_precode.get(&id) {
+                *trim.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(pricing) = header_prices.get(&id) {
+                pricing.visits
             } else if let Some(proof) = phases.get(&id) {
                 proof.body_visits
             } else if let Some(&visits) = window_bounds.get(&id) {
@@ -142,6 +161,7 @@ impl FixedEntry {
                     latch: cycle.latch() as usize,
                     parent: cycle.parent(),
                     visits,
+                    aggregate_parent: header_searches.get(&id).map(|(parent, _)| *parent),
                     phase_visits: phase_rows.get(&id).map(|row| row.visits.clone())
                         .or_else(|| phase_gathers.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| huffman_trees.get(&id).map(|proof| proof.visits.clone()))
@@ -150,7 +170,13 @@ impl FixedEntry {
                         .or_else(|| huffman_starts.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| huffman_canonical.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| count_builders.get(&id).map(|proof| proof.initializer_visits.clone()))
-                        .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone())),
+                        .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone()))
+                        .or_else(|| header_runs.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| header_precode.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| header_searches.get(&id).map(|(_, search)| search.visits_per_header.clone()))
+                        .or_else(|| header_initializers.get(&id).map(|(_, active)| {
+                            active.iter().map(|&v| if v == 0 { 0 } else { visits }).collect()
+                        })),
                 },
             );
         }
@@ -188,15 +214,12 @@ impl FixedEntry {
                 .yields
                 .checked_mul(width)
                 .ok_or((initializer.push, UNBOUNDED))?;
-            copies.insert(initializer.push, FixedCopy { bytes, width });
+            copies.insert(initializer.push, FixedCopy::row(bytes, width));
         }
         for sampler in samplers.values() {
             copies.insert(
                 sampler.write,
-                FixedCopy {
-                    bytes: sampler.work.maximum_copy_bytes_per_write,
-                    width: 1,
-                },
+                FixedCopy::row(sampler.work.maximum_copy_bytes_per_write, 1),
             );
         }
         for scan in repeat_scans.values() {
@@ -205,49 +228,54 @@ impl FixedEntry {
             }
             copies.insert(
                 scan.history_write,
-                FixedCopy {
-                    bytes: scan.history_copy_bytes,
-                    width: 4,
-                },
+                FixedCopy::row(scan.history_copy_bytes, 4),
             );
         }
         for tally in tallies.values() {
             if Some(tally.input) != expected_input {
                 return Err((tally.header, UNOWNED));
             }
-            copies.insert(tally.write, FixedCopy {
-                bytes: tally.initializer.maximum_copy_bytes_per_push,
-                width: 4,
-            });
+            copies.insert(tally.write, FixedCopy::row(tally.initializer.maximum_copy_bytes_per_push, 4));
         }
         for gather in phase_gathers.values() {
-            copies.insert(gather.write, FixedCopy { bytes: gather.copy_bytes, width: 4 });
+            copies.insert(gather.write, FixedCopy::row(gather.copy_bytes, 4));
         }
         for (write, bytes) in phase_sorts.values().filter_map(|sort| sort.replacement) {
-            copies.insert(write, FixedCopy { bytes, width: 4 });
+            copies.insert(write, FixedCopy::row(bytes, 4));
         }
         for tree in huffman_trees.values() {
             for &site in &tree.writes {
-                copies.insert(site, FixedCopy { bytes: tree.copy_bytes, width: 4 });
+                copies.insert(site, FixedCopy::row(tree.copy_bytes, 4));
             }
         }
         for proof in huffman_lengths.values() {
             for &(site, bytes, width) in &proof.writes {
-                copies.insert(site, FixedCopy { bytes, width });
+                copies.insert(site, FixedCopy::row(bytes, width));
             }
         }
         for symbols in width_symbols.values() {
-            copies.insert(symbols.write, FixedCopy { bytes: symbols.copy_bytes, width: 4 });
+            copies.insert(symbols.write, FixedCopy::row(symbols.copy_bytes, 4));
         }
         for starts in huffman_starts.values() {
-            copies.insert(starts.write, FixedCopy {
-                bytes: starts.initializer.maximum_copy_bytes_per_push, width: 4,
-            });
+            copies.insert(starts.write, FixedCopy::row(starts.initializer.maximum_copy_bytes_per_push, 4));
         }
         for canonical in huffman_canonical.values() {
             for &(site, bytes) in &canonical.writes {
-                copies.insert(site, FixedCopy { bytes, width: 4 });
+                copies.insert(site, FixedCopy::row(bytes, 4));
             }
+        }
+        for proof in header_runs.values() {
+            for (&write, initializer) in proof.writes.iter().zip(&proof.initializers) {
+                copies.insert(write, FixedCopy::row(initializer.maximum_copy_bytes_per_push, 4));
+            }
+            for &write in &proof.codes.degenerate_writes {
+                copies.insert(write, FixedCopy::row(proof.codes.prefix_copy_bytes, 4));
+            }
+            copies.insert(proof.codes.append, FixedCopy {
+                bytes: proof.codes.prefix_copy_bytes,
+                width: 4,
+                span_bytes: Some(proof.codes.suffix_copy_bytes),
+            });
         }
         let mut append = None;
         let mut returns = Vec::new();
@@ -276,6 +304,8 @@ impl FixedEntry {
                     | Primitive::SequenceLength
                     | Primitive::MatrixScalarAccess => {}
                     Primitive::MatrixIndexedReplace if copies.contains_key(&site) => {}
+                    Primitive::SequenceAppendSublist
+                        if copies.get(&site).is_some_and(|copy| copy.span_bytes.is_some()) => {}
                     Primitive::SequenceAppend
                         if block.iteration().is_none() && append.is_none() =>
                     {

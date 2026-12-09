@@ -91,7 +91,21 @@ impl<'a, 'p> Shape<'a, 'p> {
     }
 
     pub(super) fn is_zero_u8(&self, value: Value) -> bool {
-        matches!(self.literals.get(&value.get()), Some(ValueData::U8(0)))
+        self.u8(value) == Some(0)
+    }
+
+    pub(super) fn u8(&self, value: Value) -> Option<u8> {
+        match self.literals.get(&value.get())? {
+            ValueData::U8(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    pub(super) fn u32(&self, v: Value) -> Option<u32> {
+        match self.literals.get(&v.get())? {
+            ValueData::U32(n) => Some(*n),
+            _ => None,
+        }
     }
 
     pub(super) fn u64(&self, v: Value) -> Option<u64> {

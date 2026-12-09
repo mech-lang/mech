@@ -17,7 +17,7 @@ construction-census = ["canonical-native-program", "cranelift-codegen/constructi
 default = []
 canonical-native-runtime = ["mech-engine/native-artifact", "mech-engine/integer_bits"]
 canonical-native = ["canonical-native-runtime", "aot", "dep:toml_edit"]
-canonical-native-program-runtime = ["dep:hashbrown", "canonical-native-runtime", "mech-engine/pure_text", "mech-engine/map_ops", "mech-engine/sequence_buffers", "mech-engine/convert", "dep:grapheme", "dep:miniz_oxide"]
+canonical-native-program-runtime = ["dep:arrayvec", "dep:hashbrown", "canonical-native-runtime", "mech-engine/pure_text", "mech-engine/map_ops", "mech-engine/sequence_buffers", "mech-engine/convert", "dep:grapheme", "dep:miniz_oxide"]
 canonical-native-program = ["canonical-native-program-runtime", "canonical-native"]
 # Runtime-only capability bridge; no source-native sequence frontend or JIT.
 canonical-native-program-host-runtime = ["canonical-native-program-runtime", "runtime-host", "mech-runtime/canonical-native-images", "dep:mech-terminal"]
@@ -80,6 +80,7 @@ pollster = { version = "0.3.0", optional = true }
 web-time = "1.1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
+arrayvec = { version = "0.7.8", default-features = false, optional = true }
 sha2 = { version = "0.11.0", default-features = false }
 toml_edit = { version = "0.23", optional = true }
 wgpu = { version = "0.20.1", optional = true }

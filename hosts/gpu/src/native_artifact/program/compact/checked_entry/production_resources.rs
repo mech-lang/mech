@@ -1,0 +1,550 @@
+//! Selected work for the production contract. The source proof supplies visit
+//! counts and operation extents. The retained control flow supplies costs.
+
+use super::super::provenance::{PREFIX, SEED, SITE_MASK, SPAN};
+use super::{Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid, project};
+use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
+use cranelift_codegen::{ir, isa::CallConv};
+use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program::compact) enum Visits {
+    PerActivation(Expr),
+    WholeCall(Expr),
+}
+
+pub(in crate::native_artifact::program::compact) struct Loop {
+    pub parent: Option<u32>,
+    pub visits: Visits,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::native_artifact::program::compact) enum Helper {
+    Allocate,
+    AllocateBacking,
+    Writable,
+    WritableScalar,
+    WritableScalarBacking,
+    FinishByteAppends,
+    Memcpy,
+    Memmove,
+    Free,
+    ReleaseTwo,
+    ReleaseFour,
+}
+
+impl Helper {
+    fn import(name: &str) -> Option<(Self, usize, usize)> {
+        Some(match name {
+            "mech_compact_allocate" => (Self::Allocate, 6, 1),
+            "mech_compact_allocate_backing" => (Self::AllocateBacking, 5, 2),
+            "mech_compact_writable" => (Self::Writable, 7, 1),
+            "mech_compact_writable_scalar" => (Self::WritableScalar, 8, 1),
+            "mech_compact_writable_scalar_backing" => (Self::WritableScalarBacking, 7, 2),
+            "mech_compact_finish_byte_appends" => (Self::FinishByteAppends, 7, 1),
+            "memcpy" => (Self::Memcpy, 3, 1),
+            "memmove" => (Self::Memmove, 3, 1),
+            "mech_compact_free" => (Self::Free, 2, 1),
+            "mech_compact_release_two" => (Self::ReleaseTwo, 3, 1),
+            "mech_compact_release_four" => (Self::ReleaseFour, 5, 1),
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::native_artifact::program::compact) struct Operation {
+    pub scope: Option<u32>,
+    pub marker: u32,
+    pub helper: Helper,
+}
+
+pub(in crate::native_artifact::program::compact) struct Effect {
+    // These facts describe the actual selected allocation or owner operation,
+    // not a default width or consume behavior inferred from the import's name.
+    pub width: u8,
+    pub consume: bool,
+    pub max_per_visit: u64,
+    pub copied_bytes: Expr,
+    pub initialized_bytes: Option<Expr>,
+}
+
+/// Only the lowering of the source event assigned this identity may use it.
+pub(in crate::native_artifact::program::compact) fn memory_location(
+    site: u32,
+) -> Result<ir::SourceLoc, Error> {
+    if site > SITE_MASK {
+        return Err(invalid("production memory effect identity exceeds 29 bits"));
+    }
+    Ok(ir::SourceLoc::new(MEMORY_MARK | site))
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(in crate::native_artifact::program::compact) struct MemorySite {
+    pub scope: Option<u32>,
+    pub marker: u32,
+}
+
+pub(in crate::native_artifact::program::compact) struct MemoryEffect {
+    pub shape: MemoryShape,
+    pub max_per_visit: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum SelectedEffect {
+    Helper(Operation),
+    Memory(MemorySite),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(in crate::native_artifact::program::compact) struct SelectedWork {
+    pub fixed: u64,
+    pub dynamic: Expr,
+    pub stack: u64,
+    pub code: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Work {
+    fixed: u64,
+    dynamic: Expr,
+}
+
+fn binary(dag: &mut WorkDag, op: Op, left: Expr, right: Expr) -> Result<Expr, Error> {
+    dag.binary(op, left, right)
+        .ok_or_else(|| invalid("selected production work arithmetic overflow"))
+}
+
+impl Work {
+    fn fixed(fixed: u64, dag: &mut WorkDag) -> Self {
+        Self {
+            fixed,
+            dynamic: dag.constant(0),
+        }
+    }
+
+    fn from_expr(dynamic: Expr, dag: &mut WorkDag) -> Self {
+        match dag.constant_value(dynamic) {
+            Some(fixed) => Self::fixed(fixed, dag),
+            None => Self { fixed: 0, dynamic },
+        }
+    }
+
+    fn sum(self, other: Self, dag: &mut WorkDag) -> Result<Self, Error> {
+        Ok(Self {
+            fixed: add(self.fixed, other.fixed)?,
+            dynamic: binary(dag, Op::Add, self.dynamic, other.dynamic)?,
+        })
+    }
+
+    fn with_remainder(self, lower: u64, dag: &mut WorkDag) -> Result<Expr, Error> {
+        let remainder = dag.constant(self.fixed - lower);
+        binary(dag, Op::Add, self.dynamic, remainder)
+    }
+
+    fn greatest(self, other: Self, dag: &mut WorkDag) -> Result<Self, Error> {
+        if self.fixed == 0 && dag.constant_value(self.dynamic) == Some(0) {
+            return Ok(other);
+        }
+        if other.fixed == 0 && dag.constant_value(other.dynamic) == Some(0) {
+            return Ok(self);
+        }
+        let fixed = self.fixed.min(other.fixed);
+        let a = self.with_remainder(fixed, dag)?;
+        let b = other.with_remainder(fixed, dag)?;
+        let dynamic = binary(dag, Op::Maximum, a, b)?;
+        Self::fixed(fixed, dag).sum(Self::from_expr(dynamic, dag), dag)
+    }
+
+    fn scale(self, factor: Expr, dag: &mut WorkDag) -> Result<Self, Error> {
+        if let Some(count) = dag.constant_value(factor) {
+            let dynamic = binary(dag, Op::Multiply, self.dynamic, factor)?;
+            let fixed = self
+                .fixed
+                .checked_mul(count)
+                .ok_or_else(|| invalid("selected production work arithmetic overflow"))?;
+            return Ok(Self { fixed, dynamic });
+        }
+        let total = self.with_remainder(0, dag)?;
+        Ok(Self::from_expr(
+            binary(dag, Op::Multiply, total, factor)?,
+            dag,
+        ))
+    }
+}
+
+#[derive(Clone)]
+struct Path {
+    work: Work,
+    effects: BTreeMap<SelectedEffect, u64>,
+    cyclic_invocations: u64,
+}
+
+impl Path {
+    fn empty(dag: &mut WorkDag) -> Self {
+        Self {
+            work: Work::fixed(0, dag),
+            effects: BTreeMap::new(),
+            cyclic_invocations: 0,
+        }
+    }
+
+    fn sum(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
+        self.work = self.work.sum(other.work, dag)?;
+        self.cyclic_invocations = add(self.cyclic_invocations, other.cyclic_invocations)?;
+        for (&op, &count) in &other.effects {
+            let total = self.effects.entry(op).or_default();
+            *total = add(*total, count)?;
+        }
+        Ok(())
+    }
+
+    fn greatest(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
+        self.work = self.work.greatest(other.work, dag)?;
+        self.cyclic_invocations = self.cyclic_invocations.max(other.cyclic_invocations);
+        for (&op, &count) in &other.effects {
+            let total = self.effects.entry(op).or_default();
+            *total = (*total).max(count);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct Activation {
+    path: Path,
+    stack: u64,
+}
+
+struct Graph<'a> {
+    definitions: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    declarations: BTreeMap<FuncId, &'a FunctionDeclaration>,
+    loops: &'a BTreeMap<u32, Loop>,
+    effects: &'a BTreeMap<Operation, Effect>,
+    memory: &'a BTreeMap<MemorySite, MemoryEffect>,
+    dag: &'a mut WorkDag,
+    cc: CallConv,
+    active: BTreeSet<FuncId>,
+    completed: BTreeMap<(FuncId, Option<u32>, u32), Activation>,
+    cyclic: Option<FuncId>,
+    selected_effects: BTreeSet<SelectedEffect>,
+}
+
+impl Graph<'_> {
+    fn scope_path(
+        &mut self,
+        facts: &FunctionFacts,
+        costs: &[Path],
+        scope: Option<u32>,
+        paths: &mut Vec<Path>,
+    ) -> Result<Path, Error> {
+        let empty = Path::empty(self.dag);
+        project(
+            facts,
+            scope,
+            costs,
+            &empty,
+            paths,
+            |direct, successors, paths| {
+                let mut path = Path::empty(self.dag);
+                for &next in successors {
+                    path.greatest(&paths[next], self.dag)?;
+                }
+                path.sum(direct, self.dag)?;
+                Ok(path)
+            },
+        )?;
+        paths
+            .pop()
+            .ok_or_else(|| invalid("production function lacks selected entry"))
+    }
+
+    fn imported(
+        &mut self,
+        call: super::Call,
+        decl: &FunctionDeclaration,
+        scope: Option<u32>,
+        marker: u32,
+    ) -> Result<Path, Error> {
+        let (helper, params, returns) = decl
+            .name
+            .as_deref()
+            .and_then(Helper::import)
+            .ok_or_else(|| invalid("unknown selected production import"))?;
+        let op = Operation {
+            scope,
+            marker,
+            helper,
+        };
+        let effect = self
+            .effects
+            .get(&op)
+            .filter(|_| matches!(marker & !SITE_MASK, PREFIX | SEED | SPAN))
+            .ok_or_else(|| invalid("selected production helper lacks source effect"))?;
+        let width = i64::from(effect.width);
+        let consume = i64::from(effect.consume);
+        let initialize = effect.initialized_bytes.is_some();
+        let allocation = matches!(helper, Helper::Allocate | Helper::AllocateBacking);
+        let layout = match helper {
+            Helper::Allocate | Helper::AllocateBacking => {
+                matches!(width, 1 | 2 | 4 | 8)
+                    && call.allocation_width == Some(width)
+                    && call.allocation_zeroed == Some(i64::from(initialize))
+                    && !effect.consume
+                    && self.dag.constant_value(effect.copied_bytes) == Some(0)
+            }
+            Helper::Writable => {
+                matches!(width, 1 | 2 | 4 | 8)
+                    && call.writable_width == Some(width)
+                    && call.third_argument == Some(consume)
+            }
+            Helper::WritableScalar | Helper::WritableScalarBacking => {
+                matches!(width, 1 | 2 | 4 | 8) && call.packed_layout == Some((width << 1) | consume)
+            }
+            Helper::FinishByteAppends => width == 1 && !effect.consume && call.no_span,
+            Helper::Memcpy | Helper::Memmove => {
+                let selected = call
+                    .third_argument
+                    .and_then(|value| u64::try_from(value).ok());
+                let certified = self.dag.constant_value(effect.copied_bytes);
+                width == 1
+                    && !effect.consume
+                    && selected
+                        .zip(certified)
+                        .is_some_and(|(actual, bound)| actual <= bound)
+            }
+            Helper::Free | Helper::ReleaseTwo | Helper::ReleaseFour => {
+                width == 0
+                    && !effect.consume
+                    && self.dag.constant_value(effect.copied_bytes) == Some(0)
+            }
+        };
+        let word = ir::AbiParam::new(ir::types::I64);
+        let sig = &decl.signature;
+        if !layout
+            || initialize && !allocation
+            || sig.call_conv != self.cc
+            || sig.params.len() != params
+            || sig.returns.len() != returns
+            || !sig.params.iter().chain(&sig.returns).all(|p| *p == word)
+        {
+            return Err(invalid(
+                "selected production helper ABI or layout differs from source effect",
+            ));
+        }
+
+        let op = SelectedEffect::Helper(op);
+        self.selected_effects.insert(op);
+        let read_write = self.dag.constant(2);
+        let copied = binary(self.dag, Op::Multiply, effect.copied_bytes, read_write)?;
+        let mut work =
+            Work::fixed(512, self.dag).sum(Work::from_expr(copied, self.dag), self.dag)?;
+        if let Some(bytes) = effect.initialized_bytes {
+            work = work.sum(Work::from_expr(bytes, self.dag), self.dag)?;
+        }
+        Ok(Path {
+            work,
+            effects: BTreeMap::from([(op, 1)]),
+            cyclic_invocations: 0,
+        })
+    }
+
+    fn check_effects(&self, path: &Path) -> Result<(), Error> {
+        for (op, &count) in &path.effects {
+            let max = match op {
+                SelectedEffect::Helper(site) => self.effects[site].max_per_visit,
+                SelectedEffect::Memory(site) => self.memory[site].max_per_visit,
+            };
+            if count > max {
+                return Err(invalid("selected effect count exceeds source visits"));
+            }
+        }
+        Ok(())
+    }
+
+    fn visit(
+        &mut self,
+        id: FuncId,
+        scope: Option<u32>,
+        inherited: u32,
+    ) -> Result<Activation, Error> {
+        if let Some(done) = self.completed.get(&(id, scope, inherited)) {
+            return Ok(done.clone());
+        }
+        if !self.active.insert(id) {
+            return Err(invalid("recursive selected production function"));
+        }
+        let f = self
+            .definitions
+            .get(&id)
+            .ok_or_else(|| invalid("selected production function lacks resource facts"))?
+            .as_ref()
+            .map_err(Clone::clone)?;
+        if f.unmodeled_effects {
+            return Err(invalid(
+                "selected production function has an unmatched inline effect",
+            ));
+        }
+        if !f.cycles.is_empty() {
+            // Acyclic outlining retains caller scope. A physical outlined
+            // loop needs an activation-edge proof before sharing a budget.
+            if scope.is_some()
+                || self.cyclic.is_some_and(|other| id != other)
+                || f.cycles.len() != self.loops.len()
+                || f.cycles.iter().any(|cycle| {
+                    self.loops
+                        .get(&cycle.id)
+                        .is_none_or(|source| source.parent != cycle.parent)
+                })
+            {
+                return Err(invalid(
+                    "selected production loops differ from source scope",
+                ));
+            }
+            self.cyclic = Some(id);
+        }
+        let mut stack = 0;
+        let mut costs = Vec::with_capacity(f.blocks.len());
+        for (position, block) in f.blocks.iter().enumerate() {
+            let scope = block.scope.or(scope);
+            let mut path = Path::empty(self.dag);
+            path.work.fixed = block.instructions;
+            if let Some(accesses) = f.memory.get(&position) {
+                for access in accesses {
+                    let site = MemorySite {
+                        scope,
+                        marker: access.marker,
+                    };
+                    let expected = self.memory.get(&site).ok_or_else(|| {
+                        invalid("selected production memory access lacks source effect")
+                    })?;
+                    if expected.shape != access.shape {
+                        return Err(invalid(
+                            "selected production memory shape differs from source effect",
+                        ));
+                    }
+                    let op = SelectedEffect::Memory(site);
+                    self.selected_effects.insert(op);
+                    let count = path.effects.entry(op).or_default();
+                    *count = add(*count, 1)?;
+                }
+            }
+            for &call in &block.calls {
+                let marker = match call.source & !SITE_MASK {
+                    0 => inherited,
+                    _ if call.source == u32::MAX => inherited,
+                    _ => call.source,
+                };
+                let decl = self
+                    .declarations
+                    .get(&call.callee)
+                    .copied()
+                    .ok_or_else(|| invalid("selected production call lacks a declaration"))?;
+                if decl.linkage == Linkage::Import {
+                    path.sum(&self.imported(call, decl, scope, marker)?, self.dag)?;
+                } else {
+                    let child = self.visit(call.callee, scope, marker)?;
+                    stack = stack.max(child.stack);
+                    path.sum(&child.path, self.dag)?;
+                }
+            }
+            costs.push(path);
+        }
+        let mut paths = Vec::with_capacity(f.blocks.len());
+        let mut path = self.scope_path(f, &costs, None, &mut paths)?;
+        if !f.cycles.is_empty() {
+            path.cyclic_invocations = 1;
+        }
+        for cycle in &f.cycles {
+            let cost = self.scope_path(f, &costs, Some(cycle.id), &mut paths)?;
+            self.check_effects(&cost)?;
+            let mut active = Some(cycle.id);
+            let mut work = cost.work;
+            while let Some(id) = active {
+                let bound = &self.loops[&id];
+                match bound.visits {
+                    Visits::PerActivation(visits) => {
+                        work = work.scale(visits, self.dag)?;
+                        active = bound.parent;
+                    }
+                    Visits::WholeCall(visits) => {
+                        work = work.scale(visits, self.dag)?;
+                        break;
+                    }
+                }
+            }
+            path.work = path.work.sum(work, self.dag)?;
+        }
+        let result = Activation {
+            path,
+            stack: add(f.frame, stack)?,
+        };
+        self.active.remove(&id);
+        self.completed
+            .insert((id, scope, inherited), result.clone());
+        Ok(result)
+    }
+}
+
+pub(in crate::native_artifact::program::compact) fn compose(
+    root: FuncId,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    declarations: &ModuleDeclarations,
+    loops: &BTreeMap<u32, Loop>,
+    effects: &BTreeMap<Operation, Effect>,
+    memory: &BTreeMap<MemorySite, MemoryEffect>,
+    sizes: &BTreeMap<FuncId, u64>,
+    call_conv: CallConv,
+    dag: &mut WorkDag,
+) -> Result<SelectedWork, Error> {
+    let mut graph = Graph {
+        definitions,
+        declarations: declarations.get_functions().collect(),
+        loops,
+        effects,
+        memory,
+        dag,
+        cc: call_conv,
+        active: BTreeSet::new(),
+        completed: BTreeMap::new(),
+        cyclic: None,
+        selected_effects: BTreeSet::new(),
+    };
+    let result = graph.visit(root, None, u32::MAX)?;
+    graph.check_effects(&result.path)?;
+    if result.path.cyclic_invocations != u64::from(!loops.is_empty()) {
+        return Err(invalid(
+            "selected loop function lacks a unique invocation per call",
+        ));
+    }
+    let expected = effects
+        .keys()
+        .copied()
+        .map(SelectedEffect::Helper)
+        .chain(memory.keys().copied().map(SelectedEffect::Memory));
+    if !graph.selected_effects.iter().copied().eq(expected) {
+        return Err(invalid("selected production facts omit source effects"));
+    }
+    let mut code = 0;
+    let bodies: BTreeSet<_> = graph.completed.keys().map(|&(id, _, _)| id).collect();
+    for id in bodies {
+        code = add(
+            code,
+            sizes
+                .get(&id)
+                .copied()
+                .ok_or_else(|| invalid("missing selected body size"))?,
+        )?;
+    }
+    Ok(SelectedWork {
+        fixed: result.path.work.fixed,
+        dynamic: result.path.work.dynamic,
+        stack: result.stack,
+        code,
+    })
+}
+
+#[cfg(test)]
+#[path = "production_resource_tests.rs"]
+mod tests;

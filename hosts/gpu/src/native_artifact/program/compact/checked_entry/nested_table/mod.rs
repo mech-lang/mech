@@ -1,5 +1,6 @@
 //! Checked per-activation progress and private U8 table replacement.
 mod entry;
+mod header_runs;
 mod huffman_codes;
 mod huffman_lengths;
 mod huffman_tree;
@@ -14,6 +15,7 @@ mod scan_length;
 mod scan_rebase;
 mod scanned_cursor;
 mod shapes;
+mod stored_writer;
 mod tally;
 
 pub(super) use entry::FixedEntry;
@@ -98,6 +100,11 @@ enum Decision {
     Refused(Missing),
 }
 
+struct ResourceMembers<'a> {
+    tables: &'a BTreeMap<u32, Decision>,
+    tallies: &'a BTreeMap<u32, Result<tally::Proof, Missing>>,
+}
+
 /// The same decisions drive refusal and the attached compiler report. They
 /// grant local planning authority only. No loop is removed from entry costing.
 pub(super) struct Planning {
@@ -108,11 +115,17 @@ pub(super) struct Planning {
     phase_gathers: BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
     phase_sorts: BTreeMap<u32, phase_sort::Proof>,
     huffman_trees: BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
+    header_item_writers: BTreeMap<u32, header_runs::writer::Proof>,
+    header_length_writers: BTreeMap<u32, header_runs::precode::writer::Proof>,
     huffman_lengths: BTreeMap<u32, huffman_lengths::Proof>,
     huffman_widths: BTreeMap<u32, huffman_widths::Proof>,
     huffman_starts: BTreeMap<u32, huffman_codes::Proof>,
     huffman_canonical: BTreeMap<u32, huffman_codes::Canonical>,
     huffman_trims: BTreeMap<u32, huffman_codes::Trim>,
+    header_runs: BTreeMap<u32, Result<header_runs::Proof, Missing>>,
+    header_precode: BTreeMap<u32, header_runs::precode::Proof>,
+    header_prices: BTreeMap<u32, header_runs::pricing::Proof>,
+    stored_writers: BTreeMap<u32, stored_writer::Proof>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
@@ -207,6 +220,12 @@ impl Planning {
         // A codeword update is a distinct two-row operation. The generic
         // byte tally candidate sees its guarded byte lookup and U32 writes.
         tally_writes.retain(|id, _| !huffman_canonical.contains_key(id));
+        let header_runs = header_runs::derive(
+            &shape, &phases, &huffman_canonical, &huffman_trims, &phase_gathers, &phase_sorts,
+        );
+        let header_precode = header_runs::precode::derive(&shape, &phases, &header_runs);
+        let header_prices = header_runs::pricing::derive(&shape);
+        let stored_writers = stored_writer::derive(&shape);
         let buffer_calls = facts.unsigned_buffer_calls();
         let decisions: BTreeMap<_, _> = writes
             .into_iter()
@@ -275,6 +294,12 @@ impl Planning {
             };
             (id, result)
         }).collect();
+        let header_item_writers = header_runs::writer::derive(
+            &shape, &phases, &header_runs, &huffman_canonical, &huffman_widths, &huffman_lengths,
+        );
+        let header_length_writers = header_runs::precode::writer::derive(
+            &shape, &phases, &header_precode, &header_item_writers,
+        );
         Some(Self {
             decisions,
             reductions,
@@ -283,11 +308,17 @@ impl Planning {
             phase_gathers,
             phase_sorts,
             huffman_trees,
+            header_item_writers,
+            header_length_writers,
             huffman_lengths,
             huffman_widths,
             huffman_starts,
             huffman_canonical,
             huffman_trims,
+            header_runs,
+            header_precode,
+            header_prices,
+            stored_writers,
             repeat_scans,
             tallies,
             consumed: BTreeSet::new(),
@@ -298,10 +329,39 @@ impl Planning {
 
     pub(super) fn admit(&mut self, facts: &Facts<'_>) -> Result<FixedEntry, NativeCompileError> {
         let plan = facts.plan();
+        let header_searches: BTreeSet<_> = self.header_runs.values()
+            .filter_map(|result| Some(result.as_ref().ok()?.search.iteration))
+            .collect();
         for (id, loop_) in plan.iterations().iter().enumerate() {
             let id = id as u32;
             let Loop::Tail(tail) = loop_ else { continue };
             if facts.is_reachable(tail.header()) != Ok(true) {
+                continue;
+            }
+            if let Some(writer) = self.header_length_writers.get(&id) {
+                self.outstanding.push((writer.flush_appends[0], "checked dynamic header needs an initialized prefix bound for both flush copies and publication"));
+                continue;
+            }
+            if let Some(writer) = self.header_item_writers.get(&id) {
+                self.outstanding.push((writer.append, "checked dynamic header item needs an initialized prefix bound for copies and publication"));
+                continue;
+            }
+            if let Some(result) = self.header_runs.get(&id) {
+                match result {
+                    Ok(_) => { self.consumed.insert(id); }
+                    Err(reason) => self.outstanding.push(*reason),
+                }
+                continue;
+            }
+            if header_searches.contains(&id)
+                || self.header_precode.contains_key(&id)
+                || self.header_prices.contains_key(&id)
+            {
+                self.consumed.insert(id);
+                continue;
+            }
+            if let Some(stored) = self.stored_writers.get(&id) {
+                self.outstanding.push(stored.outstanding());
                 continue;
             }
             if let Some(reduction) = self.reductions.get(&id) {
@@ -387,7 +447,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees, &self.huffman_lengths, &self.huffman_widths, &self.huffman_starts, &self.huffman_canonical, &self.huffman_trims),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees, &self.huffman_lengths, &self.huffman_widths, &self.huffman_starts, &self.huffman_canonical, &self.huffman_trims, &self.header_runs, &self.header_precode, &self.header_prices),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -395,7 +455,7 @@ impl Planning {
         })
     }
 
-    pub(super) fn report(&self, facts: &Facts<'_>, entry: Option<&FixedEntry>) -> serde_json::Value {
+    pub(super) fn report(&self, facts: &Facts<'_>, frames: &super::BufferFrames, entry: Option<&FixedEntry>) -> serde_json::Value {
         use serde_json::json;
         let origin = |site: u32| facts.plan().blocks()[site as usize].origin();
         let rows: Vec<_> = self.decisions.iter().map(|(&id, decision)| match decision {
@@ -498,14 +558,92 @@ impl Planning {
             json!({"site":site, "source":origin(site), "reason":reason, "backedge":backedge})
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
-        json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
+        let mut report = json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
             "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "huffman_trees":huffman_trees, "huffman_lengths":huffman_lengths, "huffman_widths":huffman_widths, "huffman_starts":huffman_starts, "huffman_canonical":huffman_canonical, "huffman_trims":huffman_trims, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":entry.map_or_else(
                 || json!({"ownership_composition":"pending", "branch_composition":"pending",
                           "parent_activations":"pending where nested", "selected_code":"not reached"}),
                 FixedEntry::report,
-            )})
+            )});
+        if !self.header_length_writers.is_empty() {
+            report["huffman_header_length_writers"] = json!(
+                self.header_length_writers.iter().map(|(&id, proof)| json!({
+                    "iteration":id,
+                    "status":"certified_local",
+                    "consumed":false,
+                    "source":origin(proof.header),
+                    "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        if !self.header_item_writers.is_empty() {
+            report["huffman_header_item_writers"] = json!(
+                self.header_item_writers.iter().map(|(&id, proof)| json!({
+                    "iteration":id,
+                    "status":"certified_local",
+                    "consumed":false,
+                    "source":origin(proof.header),
+                    "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        if !self.scanned_cursors.is_empty() {
+            let members = ResourceMembers { tables: &self.decisions, tallies: &self.tallies };
+            let buffer_frames = super::buffer_frames(facts, frames).as_ref().ok();
+            let resource_inventory: BTreeMap<_, _> = self.scanned_cursors.iter()
+                .filter_map(|(&id, step)| Some((id, step.resource_inventory(facts, buffer_frames, id, &members)?)))
+                .collect();
+            report["production_resources"] = json!(resource_inventory);
+        }
+        if !self.header_runs.is_empty() {
+            report["huffman_header_runs"] = json!(
+                self.header_runs.iter().map(|(&id, decision)| match decision {
+                    Ok(proof) => json!({
+                        "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                        "search_consumed":self.consumed.contains(&proof.search.iteration),
+                        "source":origin(proof.header), "proof":proof,
+                    }),
+                    Err((site, reason)) => json!({
+                        "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+                    }),
+                }).collect::<Vec<_>>()
+            );
+        }
+        if !self.header_precode.is_empty() {
+            report["huffman_header_precode"] = json!(
+                self.header_precode.iter().map(|(&id, proof)| json!({
+                    "iteration":id,
+                    "status":"certified",
+                    "consumed":self.consumed.contains(&id),
+                    "source":origin(proof.header),
+                    "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        if !self.header_prices.is_empty() {
+            report["huffman_header_prices"] = json!(
+                self.header_prices.iter().map(|(&id, proof)| json!({
+                    "iteration":id,
+                    "status":"certified",
+                    "consumed":self.consumed.contains(&id),
+                    "source":origin(proof.header),
+                    "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        if !self.stored_writers.is_empty() {
+            report["stored_block_writers"] = json!(
+                self.stored_writers.iter().map(|(&id, proof)| json!({
+                    "iteration":id,
+                    "status":"certified_local",
+                    "consumed":false,
+                    "source":origin(proof.header),
+                    "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        report
     }
 }
 

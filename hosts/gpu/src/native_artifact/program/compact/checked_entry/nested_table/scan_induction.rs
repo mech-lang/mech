@@ -1,6 +1,8 @@
 //! Connect the scan's conditional skip fact to its actual production caller.
 #[path = "scan_carry.rs"]
 mod carry;
+#[path = "scan_resources.rs"]
+mod resources;
 use super::super::{
     Action, CompactPortKind, Loop, Op, Primitive, Tail, Value,
     latest_write::{Place, Resolver},
@@ -35,9 +37,27 @@ impl Production {
             "checked packed-skip scan requires strictly increasing match appends"
         } else if self.block_carry.is_none() {
             "checked packed-skip scan requires rewind checkpoint ordering and cache carry"
+        } else if self
+            .match_table_rebase
+            .as_ref()
+            .and_then(super::super::scan_rebase::Proof::resource_domain)
+            .is_none()
+        {
+            "checked packed-skip scan requires the production match-table rebase schedule"
         } else {
             "checked packed-skip scan requires whole-entry work and heap ownership"
         }
+    }
+
+    pub(super) fn resource_inventory(
+        &self,
+        step: &Step,
+        facts: &super::super::Facts<'_>,
+        frames: Option<&mech_engine::native_artifact::NativeBufferFrames>,
+        scan: u32,
+        members: &super::super::ResourceMembers<'_>,
+    ) -> serde_json::Value {
+        resources::inventory(self, step, facts, frames, scan, members)
     }
 }
 
@@ -64,6 +84,8 @@ struct Ordinary {
 
 #[derive(Serialize)]
 struct Caller {
+    #[serde(skip)]
+    public_input: usize,
     outer_header: Site,
     outer_backedge: [Site; 2],
     public_minimum_length: u64,
@@ -346,12 +368,12 @@ fn caller(
     let cache = outer_lane(cache_lane as u32)?;
     let pointer = outer_lane(pointer_lane)?;
     let input = outer_seed[input_lane as usize];
-    if !shape
+    let public_input = shape
         .plan()
         .inputs()
         .iter()
-        .any(|port| port.value() == input)
-        || !shape.invariant_lane(parent, input_lane)
+        .position(|port| port.value() == input)?;
+    if !shape.invariant_lane(parent, input_lane)
         || shape.u64(seed[step.skip_lane as usize]) != Some(0)
         || shape.u64(outer_seed[position as usize]) != Some(0)
         || shape.u64(outer_seed[pointer as usize]) != Some(0)
@@ -425,6 +447,7 @@ fn caller(
     // guarantees begin+addition <= N. The later-caller proof still owes
     // that begin ordering and the cache/rewind state at every activation.
     Some(Caller {
+        public_input,
         outer_header: parent.header(),
         outer_backedge: [parent.latch(), parent.header()],
         public_minimum_length: 8,

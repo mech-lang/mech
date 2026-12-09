@@ -251,6 +251,14 @@ fn prove(shape: &Shape<'_, '_>, id: u32, tail: &Tail, rows: &[SeedRow]) -> Resul
 }
 
 impl Proof {
+    pub(super) fn phase_lane(&self) -> u32 {
+        self.phase_lane
+    }
+
+    pub(super) fn reaches(&self, phase: u64, site: Site) -> bool {
+        self.activations[phase as usize].contains(&site)
+    }
+
     pub(super) fn constants(
         &self,
         shape: &Shape<'_, '_>,

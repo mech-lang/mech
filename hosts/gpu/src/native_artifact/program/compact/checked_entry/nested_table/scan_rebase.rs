@@ -18,11 +18,42 @@ pub(super) struct Proof {
     cursor_backedge: [Site; 2],
     source_lane: usize,
     initializers: BTreeSet<Site>,
+    #[serde(skip)]
+    replacements: BTreeSet<Site>,
     initialized_elements: u64,
     emissions_per_rebase: u64,
     visits_per_rebase: u64,
     maximum_materialized_bytes: u64,
     schedule: Option<Schedule>,
+}
+
+impl Proof {
+    pub(super) fn resource_domain(&self) -> Option<RebaseDomain> {
+        let schedule = self.schedule.as_ref()?;
+        let slide = schedule.advance_cap;
+        if slide == 0 || schedule.first_slide_cap != slide || !schedule.outer_keeps_next_slide {
+            return None;
+        }
+        Some(RebaseDomain {
+            collection: self.collection,
+            backedge: self.cursor_backedge,
+            slide,
+            visits: self.visits_per_rebase,
+            elements: self.initialized_elements,
+            bytes: self.maximum_materialized_bytes,
+            replacements: self.replacements.clone(),
+        })
+    }
+}
+
+pub(super) struct RebaseDomain {
+    pub collection: u32,
+    pub backedge: [Site; 2],
+    pub slide: u64,
+    pub visits: u64,
+    pub elements: u64,
+    pub bytes: u64,
+    pub replacements: BTreeSet<Site>,
 }
 
 #[derive(Serialize)]
@@ -68,6 +99,7 @@ pub(super) fn derive(
     let mut pending = vec![Place::value(input, start)];
     let mut seen = BTreeSet::new();
     let mut initializers = BTreeSet::new();
+    let mut replacements = BTreeSet::new();
     let mut extent = None;
     while let Some(place) = pending.pop() {
         let place = resolver.resolve(place);
@@ -157,6 +189,7 @@ pub(super) fn derive(
             && shape.definition_precedes(site, place.at)
             && let [source, _, _] = operands.as_ref()
         {
+            replacements.insert(site);
             pending.push(Place::value(*source, site));
         } else {
             return None;
@@ -168,6 +201,7 @@ pub(super) fn derive(
         cursor_backedge: [progress.latch, progress.header],
         source_lane,
         initializers,
+        replacements,
         initialized_elements: extent,
         emissions_per_rebase: extent,
         visits_per_rebase: extent.checked_add(1)?,

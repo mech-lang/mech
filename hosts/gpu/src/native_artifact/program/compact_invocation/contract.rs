@@ -2,6 +2,7 @@ use super::{
     CompactLinkError,
     collection_work::CollectionWork,
     composition_work::{self, CompositionWork},
+    production_work::{self, ProductionWork},
 };
 use crate::native_artifact::{compact_runtime::invocation_abi, identity::host_target_tag};
 use sha2::{Digest, Sha256};
@@ -14,6 +15,7 @@ pub(crate) const MAGIC_V5: &[u8; 8] = b"MCCTRT05";
 pub(crate) const MAGIC_V6: &[u8; 8] = b"MCCTRT06";
 pub(crate) const MAGIC_V7: &[u8; 8] = b"MCCTRT07";
 pub(crate) const MAGIC_V8: &[u8; 8] = b"MCCTRT08";
+pub(crate) const MAGIC_V9: &[u8; 8] = b"MCCTRT09";
 const COLLECTION_HEADER: usize = 200;
 pub(crate) const DESTINATION_HEADER: usize = 200;
 pub(crate) const ITERATION_HEADER: usize = 184;
@@ -160,6 +162,7 @@ pub(crate) fn digest(bytes: &[u8], version: u64) -> [u8; 32] {
         6 => b"mech.checked-compact.contract.v6\0",
         7 => b"mech.checked-compact.contract.v7\0",
         8 => b"mech.checked-compact.contract.v8\0",
+        9 => b"mech.checked-compact.contract.v9\0",
         _ => unreachable!("validated compact contract version"),
     };
     hash.update(domain);
@@ -225,6 +228,9 @@ impl<'a> CompactContract<'a> {
             }
             (magic, 8, 8) if magic == MAGIC_V8 => {
                 composition_work::port_offset(bytes).ok_or(E::Contract)?
+            }
+            (magic, 9, 9) if magic == MAGIC_V9 => {
+                production_work::port_offset(bytes).ok_or(E::Contract)?
             }
             _ => return Err(E::Contract),
         };
@@ -316,6 +322,11 @@ impl<'a> CompactContract<'a> {
                 .and_then(|work| work.validate(view))
                 .ok_or(E::Contract)?;
         }
+        if policy == 9 {
+            view.production_work()
+                .and_then(|work| work.validate(view))
+                .ok_or(E::Contract)?;
+        }
         Ok(view)
     }
     /// Embedded checked-contract format version.
@@ -339,12 +350,13 @@ impl<'a> CompactContract<'a> {
             3 => DESTINATION_HEADER,
             4 | 5 => COLLECTION_HEADER,
             6..=8 => composition_work::port_offset(self.bytes).unwrap(),
+            9 => production_work::port_offset(self.bytes).unwrap(),
             _ => unreachable!("validated compact contract version"),
         }
     }
     pub(super) fn iteration_work(self) -> Option<super::iteration_work::IterationWork> {
         let (chunk, outside, growth) = match self.format_version() {
-            1 | 4..=8 => return None,
+            1 | 4..=9 => return None,
             2 => (144, 0, 152),
             3 => (152, word(self.bytes, 160), 168),
             _ => unreachable!("validated compact contract version"),
@@ -388,6 +400,9 @@ impl<'a> CompactContract<'a> {
 
     pub(super) fn composition_work(self) -> Option<CompositionWork<'a>> {
         CompositionWork::read(self.bytes)
+    }
+    pub(super) fn production_work(self) -> Option<ProductionWork<'a>> {
+        ProductionWork::read(self.bytes)
     }
     pub(super) fn byte_pair(self) -> bool {
         self.input_count() == 2
