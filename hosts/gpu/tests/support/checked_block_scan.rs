@@ -417,6 +417,15 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 let sampled_length = effect(428);
                 assert_eq!(sampled_length["access"], "row-metadata");
                 assert_eq!(resource_value(resources, &sampled_length["initialized_extent"], [8, 9]), 256);
+                let table_length = effect(580);
+                assert_eq!(table_length["element_bytes"], 2);
+                assert_eq!(resource_value(resources, &table_length["initialized_extent"], [8, 9]), 262_144);
+                for site in [606, 610, 616, 620] {
+                    let read = effect(site);
+                    assert_eq!(read["access"], "guarded-row-read", "{form}/{site}");
+                    assert_eq!(read["guard"], 601, "{form}/{site}");
+                    assert_eq!(resource_value(resources, &read["initialized_extent"], [8, 9]), 8);
+                }
                 assert!(resources["first_unresolved_effect"].is_object());
                 assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
                 assert_eq!(scan["count_update"]["reuse_subtract"], 2114);

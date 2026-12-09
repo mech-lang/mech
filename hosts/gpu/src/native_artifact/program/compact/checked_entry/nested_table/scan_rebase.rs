@@ -20,6 +20,8 @@ pub(super) struct Proof {
     initializers: BTreeSet<Site>,
     #[serde(skip)]
     replacements: BTreeSet<Site>,
+    #[serde(skip)]
+    row_values: BTreeSet<u32>,
     initialized_elements: u64,
     emissions_per_rebase: u64,
     visits_per_rebase: u64,
@@ -42,6 +44,7 @@ impl Proof {
             elements: self.initialized_elements,
             bytes: self.maximum_materialized_bytes,
             replacements: self.replacements.clone(),
+            row_values: self.row_values.clone(),
         })
     }
 }
@@ -54,6 +57,7 @@ pub(super) struct RebaseDomain {
     pub elements: u64,
     pub bytes: u64,
     pub replacements: BTreeSet<Site>,
+    pub row_values: BTreeSet<u32>,
 }
 
 #[derive(Serialize)]
@@ -100,9 +104,21 @@ pub(super) fn derive(
     let mut seen = BTreeSet::new();
     let mut initializers = BTreeSet::new();
     let mut replacements = BTreeSet::new();
+    let mut row_values = BTreeSet::new();
     let mut extent = None;
     while let Some(place) = pending.pop() {
+        let is_word_row = |place: &Place| {
+            place.fields.is_empty()
+                && admission::LayoutDomain::UnsignedRows.row(shape.plan().values()
+                    [place.value.get() as usize].definition().body()) == Some(CompactPortKind::U16Row)
+        };
+        if is_word_row(&place) {
+            row_values.insert(place.value.get());
+        }
         let place = resolver.resolve(place);
+        if is_word_row(&place) {
+            row_values.insert(place.value.get());
+        }
         if !seen.insert((place.value.get(), place.at, place.fields.clone())) {
             continue;
         }
@@ -202,6 +218,7 @@ pub(super) fn derive(
         source_lane,
         initializers,
         replacements,
+        row_values,
         initialized_elements: extent,
         emissions_per_rebase: extent,
         visits_per_rebase: extent.checked_add(1)?,

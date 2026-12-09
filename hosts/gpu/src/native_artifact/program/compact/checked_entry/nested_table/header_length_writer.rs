@@ -16,7 +16,7 @@ pub(in super::super::super) struct Proof {
     backedge: [Site; 2],
     trim: u32,
     alphabet: u32,
-    item_writer: u32,
+    pub(in super::super::super) item_writer: u32,
     permutation: Value,
     codewords: Value,
     explicit_widths: Value,
@@ -25,13 +25,13 @@ pub(in super::super::super) struct Proof {
     maximum_active_visits: u64,
     width_reads: [Site; 2],
     maximum_width_reads: u64,
-    entry_prefix: Value,
+    pub(in super::super::super) entry_prefix: Value,
     prefix_before_item_writer: Value,
     pub(in super::super::super) flush_appends: [Site; 2],
     maximum_added_bits: u64,
     maximum_pending_bits: u64,
     maximum_flush_bytes: [u64; 2],
-    maximum_output_growth: u64,
+    pub(in super::super::super) maximum_output_growth: u64,
 }
 
 pub(in super::super::super) fn derive(
@@ -173,7 +173,10 @@ pub(in super::super::super) fn derive(
         .collect()
 }
 
-fn state_frame(shape: &Shape<'_, '_>, [row, bits, count]: [Value; 3]) -> Option<Value> {
+pub(in super::super::super) fn state_frame(
+    shape: &Shape<'_, '_>,
+    [row, bits, count]: [Value; 3],
+) -> Option<Value> {
     let (frame, 0) = shape.frame_projection(row)? else {
         return None;
     };
@@ -182,14 +185,18 @@ fn state_frame(shape: &Shape<'_, '_>, [row, bits, count]: [Value; 3]) -> Option<
     .then_some(frame)
 }
 
-struct Flush {
-    site: Site,
-    prefix: Value,
-    word: Value,
-    count: Value,
+pub(in super::super::super) struct Flush {
+    pub(in super::super::super) site: Site,
+    pub(in super::super::super) prefix: Value,
+    pub(in super::super::super) word: Value,
+    pub(in super::super::super) count: Value,
 }
 
-fn flush(shape: &Shape<'_, '_>, frame: Value, used: Site) -> Option<Flush> {
+pub(in super::super::super) fn flush(
+    shape: &Shape<'_, '_>,
+    frame: Value,
+    used: Site,
+) -> Option<Flush> {
     let &[updated, bits, count] = shape.pack(frame, used)? else {
         return None;
     };

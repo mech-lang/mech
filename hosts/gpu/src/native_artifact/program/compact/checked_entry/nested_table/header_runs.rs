@@ -851,7 +851,7 @@ fn verify_tokens(
 
 // Scalar-only tuples do not carry a buffer frame. Follow their exact
 // checked structural projections through a dominating pack as well.
-fn tuple_projection(shape: &Shape<'_, '_>, value: Value) -> Option<(Value, usize, Site)> {
+pub(super) fn tuple_projection(shape: &Shape<'_, '_>, value: Value) -> Option<(Value, usize, Site)> {
     let at = shape.site(value)?;
     let Action::Structural {
         source,

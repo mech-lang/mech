@@ -2,7 +2,7 @@
 //! proofs. The selected code still needs a complete effect and owner ledger.
 
 use super::super::super::{
-    Branch, Decision, Facts, ResourceMembers, Term, admission,
+    Branch, Decision, Facts, ResourceMembers, Scalar, Term, admission,
     huffman_tree::binary,
     latest_write::{Place, Resolver},
     stored_writer,
@@ -49,9 +49,10 @@ struct Bounds {
     cache_collection: u32,
     rebase_collection: u32,
     table_replacements: BTreeSet<Site>,
-    stored_effects: BTreeMap<Site, Value>,
+    table_rows: BTreeSet<u32>,
+    prefix_effects: BTreeMap<Site, Value>,
     fixed_rows: BTreeMap<u32, (Site, u64)>,
-    stored_results: BTreeMap<u32, (Site, Expr)>,
+    bounded_results: BTreeMap<u32, (Site, Expr)>,
 }
 
 impl Bounds {
@@ -128,7 +129,7 @@ impl Bounds {
                 Some((proof.result.get(), (proof.exit, proof.initializer.yields)))
             })
             .collect();
-        Some(Self {
+        let mut bounds = Self {
             graph,
             extents: Extents {
                 input_port: caller.public_input,
@@ -155,10 +156,88 @@ impl Bounds {
             cache_collection: allocation.initializer.collection,
             rebase_collection: rebase.collection,
             table_replacements: rebase.replacements,
-            stored_effects: BTreeMap::new(),
+            table_rows: rebase.row_values,
+            prefix_effects: BTreeMap::new(),
             fixed_rows,
-            stored_results: BTreeMap::new(),
-        })
+            bounded_results: BTreeMap::new(),
+        };
+        let _ = bounds.single_byte_output(shape, outer);
+        Some(bounds)
+    }
+
+    // A single append must dominate both edges and replace the same carrier
+    // lane that was initialized from the public prefix. The outer cursor
+    // proof has already charged at most one visit per public input byte.
+    fn single_byte_output(&mut self, shape: &Shape<'_, '_>, outer: u32) -> Option<()> {
+        let Loop::Tail(tail) = shape.plan().iterations().get(outer as usize)? else {
+            return None;
+        };
+        shape.tail_geometry(outer, tail)?;
+        let mut appends = shape
+            .plan()
+            .blocks()
+            .iter()
+            .enumerate()
+            .filter_map(|(site, block)| {
+                let site = site as Site;
+                if block.iteration() != Some(outer) || shape.facts.is_reachable(site) != Ok(true) {
+                    return None;
+                }
+                let Action::LibraryCall {
+                    template,
+                    operands,
+                    output,
+                } = block.action()
+                else {
+                    return None;
+                };
+                (template.primitive() == Primitive::SequenceAppend)
+                    .then_some((site, operands, *output))
+            });
+        let (site, operands, result) = appends.next()?;
+        if appends.next().is_some()
+            || !shape.definition_precedes(site, tail.latch())
+            || !shape.definition_precedes(site, tail.finish())
+        {
+            return None;
+        }
+        let &[prefix, _] = operands.as_ref() else {
+            return None;
+        };
+        append_elements(
+            shape,
+            Primitive::SequenceAppend,
+            operands,
+            CompactPortKind::U8,
+        )?;
+        let lane = shape.lane(tail.carrier(), prefix)? as usize;
+        let seed = *shape.pack(tail.seed(), tail.initialize())?.get(lane)?;
+        let next = *shape.pack(tail.next(), tail.latch())?.get(lane)?;
+        let returned = *shape.pack(tail.returned(), tail.finish())?.first()?;
+        if shape.packed_source(next, tail.latch()) != result
+            || shape.packed_source(returned, tail.finish()) != result
+            || !matches!(shape.action(tail.exit()), Action::Scalar(Scalar::Copy { source, output })
+                if (*source, *output) == (tail.returned(), tail.result()))
+        {
+            return None;
+        }
+        let (kind, initial) = self.row_extent(shape, seed, tail.initialize(), 0)?;
+        if kind != CompactPortKind::U8 {
+            return None;
+        }
+        let visits = self.extents.input_elements;
+        let extent = self.graph.binary(WorkOp::Add, initial, visits)?;
+        self.prefix_effects.insert(
+            site,
+            json!({
+                "row":prefix, "result":result, "returned":tail.result(), "element_bytes":1,
+                "maximum_initialized_extent":extent, "maximum_copy_bytes":extent,
+                "maximum_append_elements":1, "maximum_total_append_elements":visits,
+            }),
+        );
+        self.bounded_results
+            .insert(tail.result().get(), (tail.exit(), extent));
+        Some(())
     }
 
     fn row_extent(
@@ -188,6 +267,16 @@ impl Bounds {
         }) {
             let (_, extent) = self.fixed_rows[&origin.get()];
             return Some((CompactPortKind::U8, self.graph.constant(extent)));
+        }
+
+        if shape
+            .row_origin(row, site, |value, _| self.table_rows.contains(&value.get()))
+            .is_some()
+        {
+            return Some((
+                CompactPortKind::U16Row,
+                self.graph.constant(self.extents.table_elements),
+            ));
         }
 
         let row = shape.packed_source(row, site);
@@ -275,11 +364,11 @@ impl Bounds {
         let growth = graph.binary(WorkOp::Add, input, headers)?;
         let peak = graph.binary(WorkOp::Add, prefix, growth)?;
         let result = (step.exit, peak);
-        self.stored_results.insert(step.result.get(), result);
+        self.bounded_results.insert(step.result.get(), result);
         let part = graph.constant(step.chunk);
         let span = graph.binary(WorkOp::Minimum, input, part)?;
         for site in step.headers {
-            self.stored_effects.insert(
+            self.prefix_effects.insert(
                 site,
                 json!({
                     "row":"stored-prefix", "maximum_initialized_extent":peak,
@@ -287,7 +376,7 @@ impl Bounds {
                 }),
             );
         }
-        self.stored_effects.insert(
+        self.prefix_effects.insert(
             payload,
             json!({
                 "row":"stored-prefix", "maximum_initialized_extent":peak,
@@ -303,7 +392,7 @@ impl Bounds {
         shape: &Shape<'_, '_>,
         output: super::Value,
         site: Site,
-    ) -> Option<Value> {
+    ) -> Option<(CompactPortKind, Expr, usize, BTreeSet<u32>)> {
         let plan = shape.plan();
         let ty = plan.values()[output.get() as usize].definition();
         let kind = admission::LayoutDomain::UnsignedRows.row(ty.body())?;
@@ -327,9 +416,9 @@ impl Bounds {
                     extent
                 }
                 [0] if kind == CompactPortKind::U8
-                    && self.stored_results.contains_key(&place.value.get()) =>
+                    && self.bounded_results.contains_key(&place.value.get()) =>
                 {
-                    let (exit, extent) = self.stored_results[&place.value.get()];
+                    let (exit, extent) = self.bounded_results[&place.value.get()];
                     if !shape.definition_precedes(exit, place.at) {
                         return None;
                     }
@@ -343,17 +432,11 @@ impl Bounds {
             sources.insert(place.value.get());
             maximum = self.graph.binary(WorkOp::Maximum, maximum, extent)?;
         }
-        (!sources.is_empty()).then(|| {
-            json!({
-                "access":"row-projection", "result":output, "projected_field":ordinal,
-                "source_rows":sources, "maximum_initialized_extent":maximum,
-                "element_bytes":kind.element_bytes(), "copied_extent":0,
-            })
-        })
+        (!sources.is_empty()).then_some((kind, maximum, ordinal, sources))
     }
 
     fn effect(&mut self, shape: &Shape<'_, '_>, site: Site, action: &Action) -> Option<Value> {
-        if let Some(stored) = self.stored_effects.get(&site) {
+        if let Some(stored) = self.prefix_effects.get(&site) {
             return Some(stored.clone());
         }
         if let Action::LibraryCall {
@@ -364,7 +447,12 @@ impl Bounds {
         {
             let primitive = template.primitive();
             if primitive == Primitive::RecordFieldAccess {
-                return self.projection(shape, *output, site);
+                let (kind, maximum, ordinal, sources) = self.projection(shape, *output, site)?;
+                return Some(json!({
+                    "access":"row-projection", "result":output, "projected_field":ordinal,
+                    "source_rows":sources, "maximum_initialized_extent":maximum,
+                    "element_bytes":kind.element_bytes(), "copied_extent":0,
+                }));
             }
             if primitive == Primitive::SequenceLength {
                 let &[row] = operands.as_ref() else {
@@ -396,7 +484,14 @@ impl Bounds {
                 Primitive::SequenceAppend | Primitive::SequenceAppendLeBytes
             ) {
                 let &row = operands.first()?;
-                let (kind, initialized) = self.row_extent(shape, row, site, 0)?;
+                let (kind, initialized) = self.row_extent(shape, row, site, 0).or_else(|| {
+                    let defined = shape.site(row)?;
+                    if defined == site || !shape.definition_precedes(defined, site) {
+                        return None;
+                    }
+                    let (kind, extent, _, _) = self.projection(shape, row, defined)?;
+                    Some((kind, extent))
+                })?;
                 let declared = shape.plan().values()[output.get() as usize].definition();
                 if admission::LayoutDomain::UnsignedRows.row(declared.body()) != Some(kind) {
                     return None;
@@ -540,9 +635,45 @@ fn append_elements(
     }
 }
 
-// A direct read must be dominated by the ordinal check on its current row.
-// The one-based selector cannot wrap when the ordinal is below row length.
+// Any selected one-based read must be dominated by a check on the same
+// initialized row. Multi-byte source reads use a shared guarded interval.
 fn guarded_read(
+    shape: &Shape<'_, '_>,
+    site: Site,
+    row: super::Value,
+    index: super::Value,
+) -> Option<(Site, super::Value)> {
+    if let Some(read) = single_guarded_read(shape, site, row, index) {
+        return Some(read);
+    }
+    let scope = shape.scope(site);
+    super::branches(shape, scope).find_map(|(guard, test, _, _)| {
+        let [ordinal, limit] = binary(shape, test, Op::U64Le, guard)?;
+        let offset = read_offset(shape, index, ordinal, site)?;
+        let checked = binary(shape, limit, Op::U64Sub, guard);
+        let [length, span] = checked.or_else(|| binary(shape, limit, Op::U64WrappingSub, guard))?;
+        let width = shape.u64(span)?;
+        if !(1..=width).contains(&offset)
+            || !row_length_at(shape, row, length, guard)
+            || !shape.true_edge_precedes(guard, site)
+        {
+            return None;
+        }
+        let subtract = shape.site(limit)?;
+        let fits = checked.is_some()
+            || super::branches(shape, scope).any(|(size_guard, test, _, _)| {
+                let Some([measured, minimum]) = binary(shape, test, Op::U64Ge, size_guard) else {
+                    return false;
+                };
+                shape.u64(minimum) == Some(width)
+                    && row_length_at(shape, row, measured, size_guard)
+                    && shape.true_edge_precedes(size_guard, subtract)
+            });
+        fits.then_some((guard, length))
+    })
+}
+
+fn single_guarded_read(
     shape: &Shape<'_, '_>,
     site: Site,
     row: super::Value,
@@ -575,6 +706,52 @@ fn guarded_read(
             && shape.true_edge_precedes(guard, site))
         .then_some((guard, length))
     })
+}
+
+fn row_length_at(shape: &Shape<'_, '_>, row: super::Value, length: super::Value, at: Site) -> bool {
+    let Some(measured) = shape.site(length) else {
+        return false;
+    };
+    matches!(shape.action(measured), Action::LibraryCall { template, operands, output }
+        if template.primitive() == Primitive::SequenceLength && *output == length
+            && operands.as_ref() == [row])
+        && shape.definition_precedes(measured, at)
+}
+
+fn read_offset(
+    shape: &Shape<'_, '_>,
+    mut index: super::Value,
+    base: super::Value,
+    mut at: Site,
+) -> Option<u64> {
+    let mut offset = 0_u64;
+    for _ in 0..8 {
+        if index == base {
+            return Some(offset);
+        }
+        index = shape.packed_source(index, at);
+        if index == base {
+            return Some(offset);
+        }
+        let (defined, &[left, right]) = shape
+            .primitive(index, Op::U64Add)
+            .or_else(|| shape.primitive(index, Op::U64WrappingAdd))?
+        else {
+            return None;
+        };
+        if !shape.definition_precedes(defined, at) {
+            return None;
+        }
+        let (previous, amount) = if let Some(amount) = shape.u64(right) {
+            (left, amount)
+        } else {
+            (right, shape.u64(left)?)
+        };
+        offset = offset.checked_add(amount)?;
+        index = previous;
+        at = defined;
+    }
+    None
 }
 
 // Bound a capacity request with a checked expression over typed public lengths.

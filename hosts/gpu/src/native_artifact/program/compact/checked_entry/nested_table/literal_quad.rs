@@ -16,12 +16,12 @@ use std::collections::BTreeMap;
 pub(super) struct Proof {
     pub(super) header: Site,
     backedge: [Site; 2],
-    parent: u32,
-    outer: u32,
+    pub(super) parent: u32,
+    pub(super) outer: u32,
     input: Value,
     begin: Value,
     end: Value,
-    stride: u64,
+    pub(super) stride: u64,
     maximum_span: u64,
     maximum_visits: u64,
     codebook_minimum_elements: u64,
@@ -29,13 +29,15 @@ pub(super) struct Proof {
     partial_input_reads: Vec<Site>,
     full_code_reads: Vec<Site>,
     partial_code_reads: Vec<Site>,
-    append: Site,
+    pub(super) append: Site,
     current_prefix: Value,
     appended_prefix: Value,
     returned_state: Value,
     pub(super) next_prefix_append: Site,
-    maximum_bytes_per_visit: u64,
+    pub(super) maximum_bytes_per_visit: u64,
     maximum_byte_growth: u64,
+    #[serde(skip)]
+    pub(super) terminal_guard: Value,
 }
 
 pub(super) fn derive(
@@ -59,12 +61,12 @@ pub(super) fn derive(
             let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
                 return None;
             };
-            let ([prefix, word, width], output) =
+            let ([prefix, _, width], output) =
                 operation(shape, at, Primitive::SequenceAppendLeBytes)?;
             if byte(shape, width) != Some(8) || shape.facts.is_reachable(at) != Ok(true) {
                 return None;
             }
-            let body = body(shape, id, tail, at, [prefix, word, output])?;
+            let body = body(shape, id, tail, at, prefix)?;
             let parent = tail.parent()?;
             let Loop::Tail(token) = &shape.plan().iterations()[parent as usize] else {
                 return None;
@@ -105,6 +107,7 @@ pub(super) fn derive(
                     next_prefix_append: caller.next_prefix_append,
                     maximum_bytes_per_visit: 8,
                     maximum_byte_growth: maximum_visits.checked_mul(8)?,
+                    terminal_guard: caller.terminal_guard,
                 },
             ))
         })
@@ -114,6 +117,7 @@ pub(super) fn derive(
 struct Caller {
     words: Value,
     next_prefix_append: Site,
+    terminal_guard: Value,
 }
 
 fn caller(
@@ -269,6 +273,7 @@ fn caller(
     Some(Caller {
         words,
         next_prefix_append,
+        terminal_guard: more,
     })
 }
 
@@ -373,13 +378,7 @@ struct Body {
     projections: [Site; 3],
 }
 
-fn body(
-    shape: &Shape<'_, '_>,
-    id: u32,
-    tail: &Tail,
-    append: Site,
-    [prefix, word, updated]: [Value; 3],
-) -> Option<Body> {
+fn body(shape: &Shape<'_, '_>, id: u32, tail: &Tail, append: Site, prefix: Value) -> Option<Body> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
     let finish = tail.finish();
@@ -425,6 +424,41 @@ fn body(
         return None;
     }
     let use_site = shape.site(bytes)?;
+    let writing = accumulation(shape, id, append, state, use_site)?;
+    if shape.lane(carrier, writing.bits) != Some(1) || shape.lane(carrier, writing.count) != Some(2)
+    {
+        return None;
+    }
+    Some(Body {
+        input,
+        position,
+        remaining,
+        full,
+        codebook,
+        projections: [use_site, shape.site(bitbuf)?, shape.site(bitcount)?],
+    })
+}
+
+pub(super) struct Accumulation {
+    pub(super) prefix: Value,
+    pub(super) bits: Value,
+    pub(super) count: Value,
+    pub(super) code: Value,
+    pub(super) width: Value,
+}
+
+pub(super) fn accumulation(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    append: Site,
+    state: Value,
+    use_site: Site,
+) -> Option<Accumulation> {
+    let ([prefix, word, octets], updated) =
+        operation(shape, append, Primitive::SequenceAppendLeBytes)?;
+    if byte(shape, octets) != Some(8) {
+        return None;
+    }
     let flush = header_runs::branches(shape, id).find_map(|(site, test)| {
         let [total, limit] = binary(shape, test, Op::U64Ge, site)?;
         (shape.u64(limit) == Some(64) && shape.true_edge_precedes(site, append))
@@ -438,13 +472,11 @@ fn body(
     };
     let [old_bits, shifted] = binary(shape, word, Op::U64BitOr, append)?;
     let [code, old_count] = binary(shape, shifted, Op::U64ShlWrap, append)?;
-    let [count, _] = binary(shape, total, Op::U64WrappingAdd, append)?;
+    let [count, width] = binary(shape, total, Op::U64WrappingAdd, append)?;
     let [remnant_code, shift] = binary(shape, remnant, Op::U64ShrWrap, where_written)?;
     if out != updated
         || !shape.definition_precedes(append, where_written)
         || shape.pack(idle, where_idle)? != [prefix, word, total]
-        || shape.lane(carrier, old_bits) != Some(1)
-        || shape.lane(carrier, old_count) != Some(2)
         || count != old_count
         || remnant_code != code
         || binary(shape, shift, Op::U64WrappingSub, where_written)? != [limit, old_count]
@@ -452,13 +484,12 @@ fn body(
     {
         return None;
     }
-    Some(Body {
-        input,
-        position,
-        remaining,
-        full,
-        codebook,
-        projections: [use_site, shape.site(bitbuf)?, shape.site(bitcount)?],
+    Some(Accumulation {
+        prefix,
+        bits: old_bits,
+        count: old_count,
+        code,
+        width,
     })
 }
 

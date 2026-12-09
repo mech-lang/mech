@@ -7,6 +7,7 @@ mod huffman_tree;
 mod huffman_widths;
 mod latest_write;
 mod literal_quad;
+mod literal_terminal;
 mod phase_gather;
 mod phase_sort;
 mod phases;
@@ -128,6 +129,8 @@ pub(super) struct Planning {
     header_prices: BTreeMap<u32, header_runs::pricing::Proof>,
     stored_writers: BTreeMap<u32, stored_writer::Proof>,
     literal_quads: BTreeMap<u32, literal_quad::Proof>,
+    literal_terminals: BTreeMap<u32, literal_terminal::Terminal>,
+    literal_prefixes: BTreeMap<u32, literal_terminal::Prefix>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
@@ -303,6 +306,9 @@ impl Planning {
         let header_length_writers = header_runs::precode::writer::derive(
             &shape, &phases, &header_precode, &header_item_writers,
         );
+        let (literal_terminals, literal_prefixes) = literal_terminal::derive(
+            &shape, &literal_quads, &stored_writers, &header_length_writers,
+        );
         Some(Self {
             decisions,
             reductions,
@@ -323,6 +329,8 @@ impl Planning {
             header_prices,
             stored_writers,
             literal_quads,
+            literal_terminals,
+            literal_prefixes,
             repeat_scans,
             tallies,
             consumed: BTreeSet::new(),
@@ -364,12 +372,25 @@ impl Planning {
                 self.consumed.insert(id);
                 continue;
             }
+            if let Some(terminal) = self.literal_terminals.get(&id) {
+                self.outstanding.push((terminal.final_flush, "checked literal terminal needs selected copy and publication accounting"));
+                continue;
+            }
             if let Some(quad) = self.literal_quads.get(&id) {
-                self.outstanding.push((quad.next_prefix_append, "checked literal writer needs the token terminal, final flush and initialized output prefix bounds"));
+                let missing = if self.literal_terminals.contains_key(&quad.parent) {
+                    (quad.append, "checked literal writer needs selected prefix-copy accounting")
+                } else {
+                    (quad.next_prefix_append, "checked literal writer needs the token terminal, final flush and initialized output prefix bounds")
+                };
+                self.outstanding.push(missing);
                 continue;
             }
             if let Some(stored) = self.stored_writers.get(&id) {
-                self.outstanding.push(stored.outstanding());
+                let (site, reason) = stored.outstanding();
+                let reason = if self.literal_prefixes.contains_key(&stored.parent) {
+                    "checked stored block needs selected copy and publication accounting against the initialized prefix bound"
+                } else { reason };
+                self.outstanding.push((site, reason));
                 continue;
             }
             if let Some(reduction) = self.reductions.get(&id) {
@@ -637,6 +658,22 @@ impl Planning {
                     "consumed":self.consumed.contains(&id),
                     "source":origin(proof.header),
                     "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        if !self.literal_terminals.is_empty() {
+            report["literal_token_terminals"] = json!(
+                self.literal_terminals.iter().map(|(&id, proof)| json!({
+                    "iteration":id, "status":"certified_local", "consumed":false,
+                    "source":origin(proof.header), "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        if !self.literal_prefixes.is_empty() {
+            report["literal_output_prefixes"] = json!(
+                self.literal_prefixes.iter().map(|(&id, proof)| json!({
+                    "iteration":id, "status":"certified_local", "consumed":false,
+                    "source":origin(proof.header), "proof":proof,
                 })).collect::<Vec<_>>()
             );
         }
