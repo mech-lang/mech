@@ -176,7 +176,7 @@ impl LoopSites {
         Ok(result)
     }
 
-    pub(super) fn is_production(&self) -> bool {
+    pub(in crate::native_artifact::program::compact) fn is_production(&self) -> bool {
         self.domain == LoopDomain::Production
     }
 

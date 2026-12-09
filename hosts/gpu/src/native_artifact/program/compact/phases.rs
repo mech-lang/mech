@@ -1089,6 +1089,7 @@ pub(super) fn define<M: ResourceModule>(
     observe: bool,
     phase_body_sharing: PhaseBodySharing,
     pool: Option<&super::compile_jobs::Pool>,
+    certified_production: bool,
 ) -> Result<Vec<Phase>, NativeCompileError> {
     // Body sharing chooses earlier call targets as each definition is published.
     // Keep that choice in serial order; independent bodies can use the pool.
@@ -1123,6 +1124,20 @@ pub(super) fn define<M: ResourceModule>(
         })
         .transpose()?
         .unwrap_or_default();
+    if certified_production {
+        // The production recipe can be reused across programs. Its numeric
+        // routes attach to actual numeric regions, even when an unrelated
+        // source block has the same ordinal in a reduced program.
+        let numeric: BTreeSet<_> = closed.regions.iter()
+            .filter(|region| region.numeric.is_some())
+            .map(|region| region.tail.header() as usize)
+            .collect();
+        let absent: Vec<_> = refuse_general.difference(&numeric).copied().collect();
+        if !absent.is_empty() {
+            eprintln!("compact-stage: configured vector routes without numeric region {absent:?}");
+            refuse_general.retain(|header| numeric.contains(header));
+        }
+    }
     if observe && !refuse_general.is_empty() {
         return Err(backend(
             "geometry refusal requires the unobserved compact entry",

@@ -214,6 +214,7 @@ fn define_with_pool<M: ResourceModule>(
             observe,
             phase_body_sharing,
             pool,
+            bounded.as_ref().is_some_and(|sites| sites.is_production()),
         )?
     };
     let kernels = if bounded.as_ref().is_some_and(|sites| sites.is_collection()) {
