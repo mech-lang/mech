@@ -18,6 +18,8 @@ use mech_engine::native_artifact::{NativeBufferFrameAction, NativeCollectionSour
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "screening_samples.rs"]
+pub(super) mod screening_samples;
 #[path = "reduced_stored_entry.rs"]
 pub(super) mod stored;
 
@@ -263,11 +265,45 @@ fn cover_entry(
             )?;
         }
     }
+    cover_sampling(
+        shape,
+        dag,
+        plan,
+        entry.root,
+        row_fact(
+            input,
+            shape.plan().entry(),
+            CompactPortKind::U8,
+            input_extent,
+        ),
+        entry.scopes,
+        &mut actions,
+    )?;
+    cover_actions(
+        shape,
+        entry.scopes,
+        entry.inactive_edges,
+        None,
+        &mut actions,
+    )?;
+    let backing = backing_requests(shape, entry.effects, &actions)?;
+    Ok(Coverage { actions, backing })
+}
+
+fn cover_sampling(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    plan: &Planning,
+    parent: u32,
+    input: RowFact,
+    scopes: &mut Vec<WriterScope>,
+    actions: &mut BTreeMap<Site, ActionProof>,
+) -> Result<(), Missing> {
     let samplers: BTreeMap<_, _> = plan
         .decisions
         .iter()
         .filter_map(|(&id, decision)| match decision {
-            Decision::Certified(proof) if proof.parent == Some(entry.root) => Some((id, proof)),
+            Decision::Certified(proof) if proof.parent == Some(parent) => Some((id, proof)),
             _ => None,
         })
         .collect();
@@ -276,13 +312,13 @@ fn cover_entry(
         sampler_proof(
             shape,
             dag,
-            entry.scopes,
-            &mut actions,
+            scopes,
+            actions,
             id,
             scope,
             sampler,
-            input,
-            input_extent,
+            input.row.value,
+            input.extent,
         )?;
     }
     for (&id, reduction) in &plan.reductions {
@@ -290,7 +326,7 @@ fn cover_entry(
         let Some(sampler) = reduction.sampled_from().and_then(|id| samplers.get(&id)) else {
             continue;
         };
-        let Some(scope) = tail(shape, id).filter(|scope| scope.parent() == Some(entry.root)) else {
+        let Some(scope) = tail(shape, id).filter(|scope| scope.parent() == Some(parent)) else {
             continue;
         };
         let initialized = dag.constant(sampler.initializer.yields);
@@ -302,16 +338,16 @@ fn cover_entry(
         let read = one_operation(shape, id, Primitive::MatrixScalarAccess).ok_or(bad)?;
         let ([row, selector], result) =
             operation(shape, read, Primitive::MatrixScalarAccess).ok_or(bad)?;
-        let guard = length_read(shape, read, row, selector, extent, &mut actions)?;
+        let guard = length_read(shape, read, row, selector, extent, actions)?;
         if guard.is_none() && reduction.visits().saturating_sub(1) > sampler.initializer.yields {
             return Err(bad);
         }
         record(
-            &mut actions,
+            actions,
             read,
             read_proof(row, result, selector, read, extent, guard),
         )?;
-        entry.scopes.push(local_scope(
+        scopes.push(local_scope(
             dag,
             id,
             scope.header(),
@@ -320,14 +356,23 @@ fn cover_entry(
             reduction.visits() - 1,
         ));
     }
-    let scopes: BTreeMap<_, _> = entry
-        .scopes
-        .iter()
-        .map(|scope| (scope.source, scope))
-        .collect();
+    Ok(())
+}
+
+fn cover_actions(
+    shape: &Shape<'_, '_>,
+    scopes: &[WriterScope],
+    inactive_edges: &[Site],
+    region: Option<(u32, &Tail)>,
+    actions: &mut BTreeMap<Site, ActionProof>,
+) -> Result<(), Missing> {
+    let scopes: BTreeMap<_, _> = scopes.iter().map(|scope| (scope.source, scope)).collect();
     for (id, iteration) in shape.plan().iterations().iter().enumerate() {
         let id = id as u32;
         let iteration = iteration.as_ref();
+        if region.is_some_and(|(root, _)| !shape.facts.lexical_ancestor(Some(root), Some(id))) {
+            continue;
+        }
         if shape
             .facts
             .is_reachable(iteration.header())
@@ -342,6 +387,13 @@ fn cover_entry(
     }
     for (site, block) in shape.plan().blocks().iter().enumerate() {
         let site = site as Site;
+        if region.is_some_and(|(root, tail)| {
+            site != tail.initialize()
+                && site != tail.exit()
+                && !shape.facts.lexical_ancestor(Some(root), block.iteration())
+        }) {
+            continue;
+        }
         if !shape
             .facts
             .is_reachable(site)
@@ -350,8 +402,7 @@ fn cover_entry(
         {
             continue;
         }
-        let action = if let Some(guard) = entry
-            .inactive_edges
+        let action = if let Some(guard) = inactive_edges
             .iter()
             .copied()
             .find(|&guard| shape.true_edge_precedes(guard, site))
@@ -379,10 +430,9 @@ fn cover_entry(
                 "stored/literal traversal has a second public completion",
             ));
         }
-        record(&mut actions, site, action)?;
+        record(actions, site, action)?;
     }
-    let backing = backing_requests(shape, entry.effects, &actions)?;
-    Ok(Coverage { actions, backing })
+    Ok(())
 }
 
 fn backing_requests(

@@ -710,10 +710,18 @@ impl Planning {
                     }
                 }
             }
+            let screening: BTreeMap<_, _> = (0..facts.plan().iterations().len() as u32)
+                .filter_map(|id| {
+                    let proof = reduced_literal_entry::screening_samples::derive(
+                        &shape, &mut dag, self, id,
+                    ).ok()?;
+                    Some((id, proof))
+                })
+                .collect();
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_output": match_outputs, "publications": publications,
-                "expressions": dag.records(), "selected_code": "pending",
+                "screening": screening, "expressions": dag.records(), "selected_code": "pending",
             });
         }
         if !self.header_runs.is_empty() {
