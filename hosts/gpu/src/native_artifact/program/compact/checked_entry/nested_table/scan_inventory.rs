@@ -5,6 +5,7 @@ use super::{
     Action, CompactPortKind, Expr, Extents, Primitive, RowVersion, Site, SourceValue, Visits,
     WorkDag, member_scopes, scan_effects::Effect, scan_ownership::Ownership,
 };
+use crate::native_artifact::program::compact::checked_entry::production_entry::RowVersion as ProductionRow;
 use mech_engine::native_artifact::NativeMatchOrigin;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -204,10 +205,10 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Inventory
 }
 
 impl Inventory {
-    pub fn publication(&self) -> Option<super::super::super::production_entry::RowVersion> {
+    pub fn publication(&self) -> Option<ProductionRow> {
         self.effects.iter().find_map(|effect| match (&effect.action, &effect.bound) {
             (ActionRef::Publication(rows), Some(Effect::Publication(_))) if rows.len() == 1 => {
-                Some(super::super::super::production_entry::RowVersion {
+                Some(ProductionRow {
                     value: rows[0].version.value,
                     at: effect.site,
                 })
