@@ -829,6 +829,7 @@ impl Module for PreparedObject {
                 std::path::Path::new(&profile),
                 buffer.alignment,
                 &mut bytes,
+                self.production_scopes,
             )
             .map_err(|error| ModuleError::Backend(error.into()))?;
         }

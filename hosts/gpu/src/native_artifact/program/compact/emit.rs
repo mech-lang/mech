@@ -1160,6 +1160,7 @@ fn define_entry<M: ResourceModule>(
                     |_| MemFlags::new(),
                 )?
             };
+            let mut promote_homes = direct_homes.is_some();
             if census_homes.is_some() || direct_homes.is_some() {
                 #[cfg(feature = "early-region-emission")]
                 let eligibility_inputs = if unit.is_some() {
@@ -1190,8 +1191,12 @@ fn define_entry<M: ResourceModule>(
                         .map_err(backend)?;
                     if production_entry && !selected.is_subset(&eligible) {
                         let admitted = selected.intersection(&eligible).copied().collect::<BTreeSet<_>>();
+                        // These positions were profiled on another source
+                        // geometry. Inspect the overlapping homes with the
+                        // ordinary SSA definitions still active.
+                        promote_homes = false;
                         eprintln!(
-                            "compact-stage: source supports {} of {} configured direct scalar homes",
+                            "compact-stage: checking {} of {} configured scalar homes as ordinary SSA",
                             admitted.len(), selected.len(),
                         );
                         admitted
@@ -1215,7 +1220,7 @@ fn define_entry<M: ResourceModule>(
                 } else {
                     selected
                 };
-                words.track_direct_homes(&selected, direct_homes.is_some());
+                words.track_direct_homes(&selected, promote_homes);
             }
             #[cfg(feature = "early-region-emission")]
             if let Some(unit) = unit.filter(|u| u.helper) {
@@ -2252,7 +2257,7 @@ fn define_entry<M: ResourceModule>(
                     let bytes = serde_json::to_vec(&proof).map_err(backend)?;
                     std::fs::write(path, bytes).map_err(backend)?;
                 }
-                if direct_homes.is_some() && admitted != proof.len() {
+                if promote_homes && admitted != proof.len() {
                     let rejected = proof
                         .iter()
                         .filter(|home| !home.admitted)
@@ -2429,6 +2434,7 @@ fn define_entry<M: ResourceModule>(
                 &context.func,
                 &windows,
                 plan.blocks().len(),
+                production_entry,
             )?)
         } else {
             None
@@ -2482,6 +2488,7 @@ fn define_entry<M: ResourceModule>(
                 &context.func,
                 &windows,
                 plan.blocks().len(),
+                production_entry,
             )?)
         } else {
             None
