@@ -338,7 +338,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         self.branch_edge_precedes(branch, true, site)
     }
 
-    fn branch_edge_precedes(&self, branch: Site, truth: bool, site: Site) -> bool {
+    pub(super) fn branch_edge_precedes(&self, branch: Site, truth: bool, site: Site) -> bool {
         let Some((_, no, yes)) = self.branch(branch) else { return false };
         let scope = self.scope(branch);
         let selected = if truth { yes } else { no };
@@ -598,8 +598,32 @@ impl<'a, 'p> Shape<'a, 'p> {
             return None;
         };
         let Source::U64Range(range) = cursor.source() else { return None };
+        let end = range.operands()[1];
+        self.bounded_zero_row(id, kind, scope, use_site, end, last)
+    }
+
+    /// Validate the builder and actual range/filter identity under a proved cap.
+    pub(super) fn bounded_zero_row(
+        &self,
+        id: usize,
+        kind: CompactPortKind,
+        scope: Option<u32>,
+        use_site: Site,
+        limit: Value,
+        last: u64,
+    ) -> Option<Initializer> {
+        let plan = self.plan();
+        let builder = plan.collections().get(id)?;
+        let &[id_of_cursor] = builder.generators() else { return None };
+        let Loop::Collection(cursor) = &plan.iterations()[id_of_cursor as usize] else {
+            return None;
+        };
+        let Source::U64Range(range) = cursor.source() else { return None };
         let progress = CollectionProgress::derive(self.facts, id_of_cursor).ok()?;
         let [start, end] = *range.operands();
+        if end != limit {
+            return None;
+        }
         let visits = last.checked_add(1)?;
         if self.u64(start) != Some(0)
             || range.template().primitive() != Primitive::RangeInclusive
@@ -952,6 +976,42 @@ impl<'a, 'p> Shape<'a, 'p> {
             return Err(bad);
         }
         Ok((input, offset, read_site))
+    }
+
+    /// The guard and physical selector address the same initialized U32 row.
+    pub(super) fn guarded_u32(&self, value: Value, use_site: Site) -> Option<(Value, Value, Site)> {
+        let value = self.packed_source(value, use_site);
+        let (guard, predicate, [word, zero]) = self.boolean_selection(value, use_site)?;
+        if !self.is_zero_u32(zero) || self.kind(word) != Some(Kind::U32) {
+            return None;
+        }
+        let (compare, &[ordinal, length]) = self.primitive(predicate, Op::U64Lt)? else {
+            return None;
+        };
+        let read = self.site(word)?;
+        let length_site = self.site(length)?;
+        let Action::LibraryCall { template, operands, output } = self.action(length_site) else {
+            return None;
+        };
+        let &[row] = operands.as_ref() else { return None };
+        if template.primitive() != Primitive::SequenceLength || *output != length {
+            return None;
+        }
+        let Action::LibraryCall { template, operands, output } = self.action(read) else {
+            return None;
+        };
+        let &[read_row, selector] = operands.as_ref() else { return None };
+        let (at, args) = self.primitive(selector, Op::U64WrappingAdd)
+            .or_else(|| self.primitive(selector, Op::U64Add))?;
+        (template.primitive() == Primitive::MatrixScalarAccess
+            && *output == word
+            && read_row == row
+            && self.plus_one(args, ordinal)
+            && self.definition_precedes(at, read)
+            && self.definition_precedes(length_site, compare)
+            && self.definition_precedes(compare, guard)
+            && self.true_edge_precedes(guard, read))
+            .then(|| (self.packed_source(row, length_site), self.packed_source(ordinal, compare), read))
     }
 
     pub(super) fn byte_read(&self, path: &[Site], widened: Value) -> Option<(Value, Value, Site)> {

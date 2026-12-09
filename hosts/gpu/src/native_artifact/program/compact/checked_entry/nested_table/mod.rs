@@ -1,5 +1,6 @@
 //! Checked per-activation progress and private U8 table replacement.
 mod entry;
+mod huffman_tree;
 mod latest_write;
 mod phase_gather;
 mod phase_sort;
@@ -102,6 +103,7 @@ pub(super) struct Planning {
     phases: BTreeMap<u32, Result<phases::Proof, Missing>>,
     phase_gathers: BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
     phase_sorts: BTreeMap<u32, phase_sort::Proof>,
+    huffman_trees: BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
@@ -187,6 +189,7 @@ impl Planning {
         }
         let phase_gathers = phase_gather::derive(&shape, &phases);
         let phase_sorts = phase_sort::derive(&shape, &phase_gathers);
+        let huffman_trees = huffman_tree::derive(&shape, &phase_gathers, &phase_sorts);
         let buffer_calls = facts.unsigned_buffer_calls();
         let decisions: BTreeMap<_, _> = writes
             .into_iter()
@@ -262,6 +265,7 @@ impl Planning {
             phases,
             phase_gathers,
             phase_sorts,
+            huffman_trees,
             repeat_scans,
             tallies,
             consumed: BTreeSet::new(),
@@ -315,6 +319,13 @@ impl Planning {
                 }
                 continue;
             }
+            if let Some(tree) = self.huffman_trees.get(&id) {
+                match tree {
+                    Ok(_) => { self.consumed.insert(id); }
+                    Err(reason) => self.outstanding.push(*reason),
+                }
+                continue;
+            }
             if self.phase_sorts.contains_key(&id) {
                 self.consumed.insert(id);
                 continue;
@@ -336,7 +347,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -406,6 +417,15 @@ impl Planning {
             "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
             "source":origin(proof.header), "proof":proof,
         })).collect();
+        let huffman_trees: Vec<_> = self.huffman_trees.iter().map(|(&id, decision)| match decision {
+            Ok(proof) => json!({
+                "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                "source":origin(proof.header), "proof":proof,
+            }),
+            Err((site, reason)) => json!({
+                "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+            }),
+        }).collect();
         let obligation = |(site, reason)| {
             let backedge = facts
                 .plan()
@@ -417,7 +437,7 @@ impl Planning {
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
         json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
-            "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "uncertified_nested_regions":outstanding,
+            "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "huffman_trees":huffman_trees, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":entry.map_or_else(
                 || json!({"ownership_composition":"pending", "branch_composition":"pending",

@@ -1,4 +1,6 @@
 //! Local transport facts used by checked scans with a packed skip lane.
+#[path = "scan_induction.rs"]
+mod induction;
 use super::{latest_write, scan_length, shapes::{Shape, Site}};
 use super::{Action, Branch, Kind, Op, Primitive, Scalar, Tail, Term, Value};
 
@@ -45,6 +47,7 @@ pub(super) struct Step {
     header_write: Option<HeaderWrite>,
     nonzero_continuation: Option<[Site; 2]>,
     skip_transition: Option<SkipTransition>,
+    production: Option<induction::Production>,
 }
 
 #[derive(serde::Serialize)]
@@ -64,6 +67,8 @@ impl Step {
             "checked packed-skip scan lacks a bound on the latest match length"
         } else if self.match_lengths.is_some() && self.reused_payload.is_none() {
             "checked packed-skip scan lacks a width bound on the reconstructed match"
+        } else if let Some(production) = &self.production {
+            production.outstanding()
         } else if self.skip_transition.is_some() {
             "checked packed-skip scan requires entry, ordinary continuation, and cache capacity bounds"
         } else {
@@ -541,7 +546,7 @@ impl Step {
                     requires_incoming_count_at_most: maximum_count,
                 })
             });
-        Some(Self {
+        let mut proof = Self {
             header: tail.header(),
             backedge: [tail.latch(), tail.header()],
             cursor_lane,
@@ -569,6 +574,9 @@ impl Step {
             header_write,
             nonzero_continuation,
             skip_transition,
-        })
+            production: None,
+        };
+        proof.production = induction::derive(shape, id, tail, &proof);
+        Some(proof)
     }
 }

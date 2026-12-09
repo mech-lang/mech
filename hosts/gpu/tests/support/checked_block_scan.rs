@@ -250,13 +250,78 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(writes.keys().map(String::as_str).collect::<Vec<_>>(), ["1250", "862"]);
                 assert_eq!(writes["1250"]["selector"], 2111);
                 assert_eq!(writes["862"]["selector"], 1866);
+                let reuse = &scan["reused_payload"];
+                assert_eq!(reuse["payload_bits"], 32, "{form}");
+                assert_eq!(reuse["maximum_length"], 258, "{form}");
+                assert_eq!(reuse["maximum_offset"], 32_767, "{form}");
+                let transition = &scan["skip_transition"];
+                assert_eq!(transition["edge"], serde_json::json!([2158, 2481]), "{form}");
+                assert_eq!(transition["maximum_count"], 257, "{form}");
+                assert_eq!(transition["requires_current_position_before_input_length"], true, "{form}");
+                assert_eq!(transition["requires_incoming_count_within_remaining_input"], true, "{form}");
+                assert_eq!(transition["requires_incoming_count_at_most"], 257, "{form}");
+                assert_eq!(transition["zero_word"], true, "{form}");
                 assert_eq!(scan["nonzero_continuation"], serde_json::json!([2158, 2481]));
+                let production = &scan["production"];
+                let ordinary = &production["ordinary"];
+                assert_eq!(ordinary["zero_edge"], serde_json::json!([2156, 2159]));
+                assert_eq!(ordinary["exclusive_pointer_bound"], 1_500_000);
+                assert_eq!(ordinary["position_limit"], 2161);
+                let caller = &production["caller"];
+                assert_eq!(caller["public_minimum_length"], 8);
+                assert_eq!(caller["initial_position"], 0);
+                assert_eq!(caller["initial_skip"], 0);
+                assert_eq!(caller["initial_pointer"], 0);
+                assert_eq!(caller["initial_block_begin"], 0);
+                assert_eq!(caller["reentry_uses_tail_next_position"], true);
+                assert_eq!(caller["maximum_end_guard"], 312);
+                let allocation = &production["allocation"];
+                assert_eq!(allocation["initializer"]["collection"], 1);
+                assert_eq!(allocation["initializer"]["cursor"], 2);
+                let cap = allocation["capacity_cap"].as_u64().unwrap();
+                let step = allocation["records_per_position"].as_u64().unwrap();
+                let position_cap = allocation["position_cap"].as_u64().unwrap();
+                assert_eq!(allocation["first_fixed_length"], 5839);
+                assert_eq!(allocation["maximum_product"], 1_542_000);
+                for (length, expected) in [(8, 2056), (5838, 1_500_366), (5839, 1_500_513), (6000, 1_500_513)] {
+                    assert_eq!(cap.min(step * length.min(position_cap)), expected, "{form}/N={length}");
+                }
                 assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
                 assert_eq!(scan["count_update"]["reuse_subtract"], 2114);
                 assert_eq!(scan["step"], 2139);
                 assert_eq!(scan["returned_cursor_fields"], serde_json::json!([4]));
             }
             println!("per-block planner {form}/{case}: refusal {first}; local scan {scan}");
+        }
+    }
+}
+
+#[test]
+fn checked_block_scan_production_premises_follow_the_public_caller() {
+    let limits: NativeCompileLimits = serde_json::from_str(include_str!(
+        "../../../../libraries/mechdeflate/native-compile-limits.json"
+    )).unwrap();
+    for (premise, old, new) in [
+        ("ordinary", "(position >= maximum-end) || (pointer >= 1500000u64)", "(position >= maximum-end) && (pointer >= 1500000u64)"),
+        ("caller", "stream := optimal-compress-blocks(input, bytes, 0u64, 0u64, tables, cache, nodes, 0u64, 0u64, 0u64,", "stream := optimal-compress-blocks(input, bytes, 0u64, 0u64, tables, cache, nodes, 0u64, 0u64, 1u64,"),
+        ("caller", "next-position := collected.next-position", "next-position := collected.block-end"),
+        ("caller", "observe-at, next-skip, begin, maximum-end", "observe-at, next-skip, next-position, maximum-end"),
+        ("allocation", "bt-minimum(1500513u64, bits/wrapping-mul(cache-positions, 257u64))", "bt-minimum(1500512u64, bits/wrapping-mul(cache-positions, 257u64))"),
+    ] {
+        let source = ENCODER.replace(old, new);
+        assert_ne!(source, ENCODER);
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+            let mut report = NativeCompilationReport::default();
+            assert!(emit_checked_compact_library_object(
+                &artifact, &mech_stdlib::source_catalog(), &NativeCompilerConfiguration::capture([]),
+                limits, "block_scan_mutation", Some(&mut report),
+            ).is_err(), "{form}/{old}");
+            let report = report.json(&Json::Null);
+            let scans = &report["checked_admission_inventory"]["nested_byte_tables"]["scanned_cursors"];
+            let scan = &scans["14"];
+            assert!(scan["skip_transition"].is_object(), "{form}/{old}: {scan}");
+            assert!(scan["production"].is_object(), "{form}/{old}: {scan}");
+            assert!(scan["production"][premise].is_null(), "{form}/{old}: {scan}");
         }
     }
 }

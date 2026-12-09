@@ -942,3 +942,160 @@ gather-probe(frequencies<[u32]>, symbols<u64>, start<u64>)
         }
     }
 }
+
+fn huffman_tree_definitions() -> &'static str {
+    include_str!("../../../../libraries/mechdeflate/mechdeflate.mec")
+        .rsplit_once("\ndeflate-compress-into(input<[u8]>, output<[u8]>)")
+        .unwrap().0
+}
+
+#[test]
+fn packed_huffman_tree_preserves_symbols_and_links_parents() {
+    let source = format!(
+        "{}
+tree-probe(frequencies<[u32]>, symbols<u64>, start<u64>) => (out<([u32],[u32],u64)>) :=
+  scratch := [0u32 | i <- 0u64..=symbols, i < symbols]
+  (sorted, used) := huff-packed-sort-symbols(symbols, frequencies, start, scratch)
+  tree := ((used < 2u64)?
+    | true => huff-make-packed-degenerate(sorted, used, scratch)
+    | false => huff-build-tree(sorted, used))
+  out := (sorted, tree, used).
+tree-probe(frequencies<[u32]>, symbols<u64>, start<u64>)
+",
+        huffman_tree_definitions()
+    );
+    let (programs, output) = artifacts(&source);
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        let mut merge_cases = [false; 3];
+        for (symbols, start) in [(288usize, 0usize), (32, 288), (19, 0)] {
+            for (case, active) in [
+                ("empty", vec![]),
+                ("single", vec![7]),
+                ("two", vec![2, 1]),
+                ("mixed", vec![1, 1, 3, 5]),
+                ("all-equal", vec![2; symbols]),
+            ] {
+                let used = active.len();
+                let mut frequencies = [0_u32; 320];
+                let mut sorted: Vec<_> = active.into_iter().enumerate().map(|(i, frequency)| {
+                    let symbol = symbols - 1 - i;
+                    frequencies[start + symbol] = frequency;
+                    (frequency << 10) | symbol as u32
+                }).collect();
+                sorted.sort_unstable();
+                sorted.resize(symbols, 0);
+                let mut expected = sorted.clone();
+                match used {
+                    0 | 1 => {
+                        expected.fill(0);
+                        expected[0] = 65536;
+                        let symbol = if used == 0 { 1 } else { symbols - 1 };
+                        expected[symbol] = 65537;
+                    }
+                    _ => {
+                        let (mut leaf, mut branch) = (0, 0);
+                        for built in 0..used - 1 {
+                            let take_leaves = if leaf + 2 <= used
+                                && (branch == built || sorted[leaf + 1] & !1023 <= expected[branch] & !1023)
+                            {
+                                2
+                            } else if built - branch >= 2
+                                && (leaf == used || expected[branch + 1] & !1023 < sorted[leaf] & !1023)
+                            {
+                                0
+                            } else {
+                                1
+                            };
+                            merge_cases[take_leaves] = true;
+                            assert!(used - leaf >= take_leaves);
+                            let take_branches = 2 - take_leaves;
+                            assert!(built - branch >= take_branches);
+                            let frequency = sorted[leaf..leaf + take_leaves].iter()
+                                .chain(&expected[branch..branch + take_branches])
+                                .fold(0_u32, |sum, word| sum.wrapping_add(word & !1023));
+                            for previous in branch..branch + take_branches {
+                                assert!(previous < built);
+                                expected[previous] = (built as u32) << 10 | (sorted[previous] & 1023);
+                            }
+                            expected[built] = frequency | (sorted[built] & 1023);
+                            leaf += take_leaves;
+                            branch += take_branches;
+                            assert_eq!(leaf + branch, 2 * (built + 1));
+                        }
+                        let root = used - 2;
+                        for (node, &word) in expected[..root].iter().enumerate() {
+                            let parent = (word >> 10) as usize;
+                            assert!((node + 1..=root).contains(&parent));
+                        }
+                        assert_eq!(expected[root + 1..], sorted[root + 1..]);
+                    }
+                }
+                let row = |words: &[u32]| Data::Matrix(words.iter().copied().map(Data::U32).collect::<Vec<_>>().into());
+                let memory = ManagedMemoryBudget::new(64 * 1024 * 1024);
+                let arguments = inputs(&artifact, &[
+                    ("frequencies", row(&frequencies)), ("symbols", Data::U64(symbols as u64)),
+                    ("start", Data::U64(start as u64)),
+                ], &memory);
+                let mut values = vec![None; artifact.outputs().len()];
+                jit.evaluate_into(&arguments, &mut values, limits(), &memory).unwrap();
+                assert_eq!(
+                    values[output].as_ref().unwrap().canonical_data_draft().unwrap(),
+                    Data::Tuple(vec![row(&sorted), row(&expected), Data::U64(used as u64)].into()),
+                    "{form}/{case}/{symbols}",
+                );
+            }
+        }
+        assert_eq!(merge_cases, [true; 3], "{form}");
+    }
+}
+
+#[test]
+fn checked_huffman_tree_requires_the_exact_queue_and_row_transitions() {
+    let source = format!(
+        "{}
+tree-frontier(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
+  ~freqs := [0u32 | ordinal <- 0u64..=320u64, ordinal < 320u64]
+  freqs[2u64] = 1u32
+  freqs[288u64] = 2u32
+  build := optimal-build-parse-codes(freqs, deflate-table-permutation, deflate-table-reversed, sequence/length(input) == 0u64)
+  size := sequence/length(build.tallied.codewords)
+  out := sequence/append(output, huff-byte(size)).
+tree-frontier(input<[u8]>, output<[u8]>)
+",
+        huffman_tree_definitions()
+    );
+    for (case, probe) in [
+        ("original", source.clone()),
+        ("stalled", source.replace("(next, next-leaf, next-branch, built + 1u64)", "(next, next-leaf, next-branch, built)")),
+        ("selector", source.replace("huff-set32(a, branch, huff-packed(bits/or(parent", "huff-set32(a, built, huff-packed(bits/or(parent")),
+        ("wrong-row", source.replace("huff-build-tree-loop(next, next-leaf", "huff-build-tree-loop(a, next-leaf")),
+        ("extra-write", source.replace("  sym-e := bits/and(huff-word(huff-get32(second, built)), 1023u64)", "  ~extra := second\n  extra[1u64] = 1u32\n  sym-e := bits/and(huff-word(huff-get32(second, built)), 1023u64)").replace("huff-set32(second, built, huff-packed(bits/or(frequency, sym-e)))", "huff-set32(extra, built, huff-packed(bits/or(frequency, sym-e)))")),
+        ("sort-key", source.replace("huff-insert-gapped-key(words, gap, at, huff-get32(words, at))", "huff-insert-gapped-key(words, gap, at, huff-get32(words, 0u64))")),
+    ] {
+        if case != "original" {
+            assert_ne!(probe, source, "{case}");
+        }
+        for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&probe).0) {
+            let (_, tables) = decision(&artifact);
+            let [tree] = tables["huffman_trees"].as_array().unwrap().as_slice() else {
+                panic!("{form}/{case}: {tables}");
+            };
+            if case == "original" {
+                assert_eq!(tree["consumed"], true, "{form}: {tree}");
+                let proof = &tree["proof"];
+                assert_eq!(proof["visits"], json!([288, 32, 19]));
+                assert_eq!(proof["maximum_active_merges"], json!([287, 31, 18]));
+                assert_eq!(proof["copy_bytes_by_phase"], json!([1152, 128, 76]));
+                assert_eq!(proof["maximum_reads_per_merge"], 5);
+                assert_eq!(proof["maximum_writes_per_merge"], 3);
+                assert_eq!(proof["terminal_visits"], 1);
+                assert_eq!(proof["terminal_reads"], 0);
+                assert_eq!(proof["terminal_writes"], 0);
+                assert_eq!(proof["root"], "used - 2");
+            } else {
+                assert_eq!(tree["status"], "refused", "{form}/{case}: {tree}");
+            }
+        }
+    }
+}

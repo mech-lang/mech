@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 pub(super) struct Proof {
     pub(super) header: Site,
     backedge: [Site; 2],
-    gather: u32,
+    pub(super) gather: u32,
+    pub(super) preserves_ordinals: bool,
     pub(super) visits: u64,
     pub(super) visits_by_gap: Option<Vec<u64>>,
     gaps: Vec<u64>,
@@ -61,12 +62,14 @@ pub(super) fn derive(
         let Some(symbol_bound) = symbol_bound.checked_sub(1) else {
             continue;
         };
+        let mut ordinal_scan = None;
+        let mut scan_count = 0;
         for (scan, cycle) in shape.plan().iterations().iter().enumerate() {
             let Loop::Tail(scan_tail) = cycle else {
                 continue;
             };
             if scan_tail.parent() == Some(id)
-                && let Some(proof) = traversal(
+                && let Some((mut proof, gate)) = traversal(
                     shape,
                     id,
                     sort,
@@ -77,6 +80,9 @@ pub(super) fn derive(
                     gather,
                 )
             {
+                scan_count += 1;
+                let mut ordinal_insertion = None;
+                let mut insertion_count = 0;
                 for (insert, cycle) in shape.plan().iterations().iter().enumerate() {
                     let Loop::Tail(inner) = cycle else { continue };
                     if inner.parent() == Some(scan as u32)
@@ -91,8 +97,19 @@ pub(super) fn derive(
                             gathered.copy_bytes,
                         )
                     {
+                        insertion_count += 1;
+                        if insertion.preserves_ordinals {
+                            ordinal_insertion = Some(inner);
+                        }
                         proofs.insert(insert as u32, insertion);
                     }
+                }
+                proof.preserves_ordinals = insertion_count == 1
+                    && ordinal_insertion.is_some_and(|inner| {
+                        carries_child_row(shape, &resolve, scan as u32, scan_tail, inner)
+                    });
+                if proof.preserves_ordinals {
+                    ordinal_scan = Some((scan_tail, gate));
                 }
                 proofs.insert(scan as u32, proof);
             }
@@ -103,6 +120,10 @@ pub(super) fn derive(
                 header: sort.header(),
                 backedge: [sort.latch(), sort.header()],
                 gather,
+                preserves_ordinals: scan_count == 1
+                    && ordinal_scan.is_some_and(|(scan, gate)| {
+                        selected_child_row(shape, &resolve, sort, scan, gate)
+                    }),
                 visits: schedule.gaps.len() as u64 + 1,
                 visits_by_gap: None,
                 gaps: schedule.gaps,
@@ -189,9 +210,9 @@ fn traversal(
     tail: &Tail,
     maximum: u64,
     gather: u32,
-) -> Option<Proof> {
+) -> Option<(Proof, Value)> {
     shape.tail_geometry(id, tail)?;
-    let &[_, used, gap, start] = shape.pack(tail.seed(), tail.initialize())? else {
+    let &[row, used, gap, start] = shape.pack(tail.seed(), tail.initialize())? else {
         return None;
     };
     if gap != schedule.gap
@@ -199,38 +220,33 @@ fn traversal(
         || used != schedule.used
         || !shape.invariant_lane(tail, 1)
         || !shape.invariant_lane(tail, 2)
+        || shape.lane(parent.carrier(), row) != Some(0)
         || shape.lane(parent.carrier(), used) != Some(1)
     {
         return None;
     }
-    let gated = shape
+    let gate = shape
         .plan()
         .blocks()
         .iter()
         .enumerate()
-        .any(|(site, block)| {
+        .find_map(|(site, block)| {
             let site = site as Site;
             if block.iteration() != Some(parent_id) {
-                return false;
+                return None;
             }
-            let Some((condition, _, _)) = shape.branch(site) else {
-                return false;
+            let (condition, _, _) = shape.branch(site)?;
+            let (and, &[positive, within]) = shape.primitive(condition, Op::BoolAnd)? else {
+                return None;
             };
-            let Some((and, &[positive, within])) = shape.primitive(condition, Op::BoolAnd) else {
-                return false;
-            };
-            let Some((lt, operands)) = shape.primitive(within, Op::U64Lt) else {
-                return false;
-            };
-            positive == schedule.positive
+            let (lt, operands) = shape.primitive(within, Op::U64Lt)?;
+            (positive == schedule.positive
                 && operands == [gap, used]
                 && shape.definition_precedes(lt, and)
                 && shape.definition_precedes(and, site)
-                && shape.true_edge_precedes(site, tail.initialize())
-        });
-    if !gated {
-        return None;
-    }
+                && shape.true_edge_precedes(site, tail.initialize()))
+                .then_some(condition)
+        })?;
     let (index, cap) = shape.rank_guard(id, tail)?;
     let &[_, _, _, next] = shape.pack(tail.next(), tail.latch())? else {
         return None;
@@ -266,15 +282,16 @@ fn traversal(
         .map(|&gap| if gap < maximum { maximum - gap + 1 } else { 0 })
         .collect();
     visits.push(0);
-    Some(Proof {
+    Some((Proof {
         header: tail.header(),
         backedge: [tail.latch(), tail.header()],
         gather,
+        preserves_ordinals: false,
         visits: visits.iter().copied().max()?,
         visits_by_gap: Some(visits),
         gaps: schedule.gaps.clone(),
         replacement: None,
-    })
+    }, gate))
 }
 
 fn insertion(
@@ -288,7 +305,7 @@ fn insertion(
     copy_bytes: u64,
 ) -> Option<Proof> {
     shape.tail_geometry(id, tail)?;
-    let &[row, gap, initial, _] = shape.pack(tail.seed(), tail.initialize())? else {
+    let &[row, gap, initial, key_seed] = shape.pack(tail.seed(), tail.initialize())? else {
         return None;
     };
     let (index, cap) = shape.rank_guard(parent_id, parent)?;
@@ -364,7 +381,8 @@ fn insertion(
     }
     let (value_branch, moving, [prior, idle]) = shape.boolean_selection(value, write)?;
     let (test, args) = shape.primitive(moving, Op::U32Gt)?;
-    let (_, [_, (when_stopped, _)]) = shape.values_selected_by(prior, can_move, test)?;
+    let (_, [(shifted, shift_use), (when_stopped, _)]) =
+        shape.values_selected_by(prior, can_move, test)?;
     if args != [prior, key]
         || idle != key
         || when_stopped != key
@@ -396,9 +414,69 @@ fn insertion(
         header: tail.header(),
         backedge: [tail.latch(), tail.header()],
         gather: forward.gather,
+        preserves_ordinals: shape.guarded_u32(key_seed, tail.initialize())
+            .is_some_and(|(input, ordinal, _)| input == row && ordinal == initial)
+            && shape.guarded_u32(shifted, shift_use)
+                .is_some_and(|(input, ordinal, _)| input == words && ordinal == previous)
+            && has_outcomes(shape, tail, moving),
         visits,
         visits_by_gap: None,
         gaps: forward.gaps.clone(),
         replacement: Some((write, copy_bytes)),
+    })
+}
+
+
+fn carries_child_row(
+    shape: &Shape<'_, '_>,
+    resolve: &Resolver<'_, '_>,
+    parent_id: u32,
+    tail: &Tail,
+    child: &Tail,
+) -> bool {
+    let Some((index, cap)) = shape.rank_guard(parent_id, tail) else { return false };
+    shape.plan().blocks().iter().enumerate().any(|(site, _)| {
+        let site = site as Site;
+        let Some((predicate, _, _)) = shape.branch(site) else { return false };
+        shape.primitive(predicate, Op::U64Lt).is_some_and(|(cmp, args)| {
+            args == [index, cap]
+                && shape.definition_precedes(cmp, site)
+                && shape.true_edge_precedes(site, child.initialize())
+                && selected_child_row(shape, resolve, tail, child, predicate)
+                && has_outcomes(shape, tail, predicate)
+        })
+    })
+}
+
+fn selected_child_row(
+    shape: &Shape<'_, '_>,
+    resolve: &Resolver<'_, '_>,
+    tail: &Tail,
+    child: &Tail,
+    predicate: Value,
+) -> bool {
+    let Some(&row) = shape.pack(tail.next(), tail.latch()).and_then(|args| args.first()) else {
+        return false;
+    };
+    let Some((_, [(selected, use_site), (unchanged, _)])) =
+        shape.values_selected_by(row, predicate, tail.latch())
+    else {
+        return false;
+    };
+    let returned = resolve.resolve(Place::value(selected, use_site));
+    returned.value == child.result()
+        && returned.fields.is_empty()
+        && shape.definition_precedes(child.exit(), use_site)
+        && shape.lane(tail.carrier(), unchanged) == Some(0)
+        && shape.packed_source(tail.returned(), tail.finish()) == row
+}
+
+fn has_outcomes(shape: &Shape<'_, '_>, tail: &Tail, predicate: Value) -> bool {
+    [(true, tail.latch()), (false, tail.finish())].into_iter().all(|(truth, target)| {
+        shape.plan().blocks().iter().enumerate().any(|(site, _)| {
+            let site = site as Site;
+            shape.branch(site).is_some_and(|(test, _, _)| test == predicate)
+                && shape.branch_edge_precedes(site, truth, target)
+        })
     })
 }

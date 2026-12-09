@@ -28,6 +28,7 @@ impl FixedEntry {
         phases: &BTreeMap<u32, Result<phases::Proof, Missing>>,
         phase_gathers: &BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
         phase_sorts: &BTreeMap<u32, phase_sort::Proof>,
+        huffman_trees: &BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -48,6 +49,8 @@ impl FixedEntry {
         let phases: BTreeMap<_, _> = phases.iter()
             .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
         let phase_gathers: BTreeMap<_, _> = phase_gathers.iter()
+            .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
+        let huffman_trees: BTreeMap<_, _> = huffman_trees.iter()
             .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
         let phase_rows: BTreeMap<_, _> = phases.values()
             .flat_map(|proof| &proof.rows).map(|row| (row.initializer.cursor, row)).collect();
@@ -94,6 +97,8 @@ impl FixedEntry {
                 tally.visits
             } else if let Some(gather) = phase_gathers.get(&id) {
                 *gather.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(tree) = huffman_trees.get(&id) {
+                *tree.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(sort) = phase_sorts.get(&id) {
                 sort.visits
             } else if let Some(proof) = phases.get(&id) {
@@ -112,6 +117,7 @@ impl FixedEntry {
                     visits,
                     phase_visits: phase_rows.get(&id).map(|row| row.visits.clone())
                         .or_else(|| phase_gathers.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| huffman_trees.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone())),
                 },
             );
@@ -187,6 +193,11 @@ impl FixedEntry {
         }
         for (write, bytes) in phase_sorts.values().filter_map(|sort| sort.replacement) {
             copies.insert(write, FixedCopy { bytes, width: 4 });
+        }
+        for tree in huffman_trees.values() {
+            for &site in &tree.writes {
+                copies.insert(site, FixedCopy { bytes: tree.copy_bytes, width: 4 });
+            }
         }
         let mut append = None;
         let mut returns = Vec::new();
