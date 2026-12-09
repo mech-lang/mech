@@ -47,6 +47,7 @@ enum {
 
 PACKAGE_NAME_status_v1 PACKAGE_NAME_context_create_v1(uint64_t work_per_call,
     uint64_t live_memory_bytes, uint64_t native_stack_bytes, PACKAGE_NAME_context_v1 **out);
+/* PACKAGE_LEVEL_CONSTRUCTOR */
 void PACKAGE_NAME_context_destroy_v1(PACKAGE_NAME_context_v1 *context);
 PACKAGE_NAME_status_v1 PACKAGE_NAME_result_init_v1(PACKAGE_NAME_result_v1 *result);
 PACKAGE_NAME_loan_v1 PACKAGE_NAME_result_view_v1(const PACKAGE_NAME_result_v1 *result);

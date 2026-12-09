@@ -109,6 +109,13 @@ pub(crate) fn command() -> Command {
                 .help("Explicit Mech compiler profile for --emit compact-artifact or --emit compact-library."),
         )
         .arg(
+            Arg::new("mechdeflate_level6")
+                .long("mechdeflate-level6")
+                .num_args(3)
+                .value_names(["SOURCE", "CONFIG", "LIMITS"])
+                .help("Add the checked Level 6 module to a MechDeflate compact library."),
+        )
+        .arg(
             Arg::new("build_name")
                 .long("name")
                 .value_name("NAME")
@@ -228,6 +235,7 @@ impl PreparedBuildInput {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct BuildOptions {
     pub paths: Vec<String>,
     pub emit: BuildEmit,
@@ -241,6 +249,7 @@ pub(crate) struct BuildOptions {
     pub profile: BuildProfile,
     pub config_path: Option<String>,
     pub compiler_config: Option<PathBuf>,
+    pub mechdeflate_level6: Option<[String; 3]>,
     pub no_config: bool,
     pub workspace_root: Option<PathBuf>,
     pub keep_project: bool,
@@ -287,6 +296,8 @@ impl BuildOptions {
             compiler_config: matches
                 .get_one::<String>("compiler_config")
                 .map(PathBuf::from),
+            mechdeflate_level6: matches.get_many::<String>("mechdeflate_level6")
+                .map(|args| args.cloned().collect::<Vec<_>>().try_into().expect("three Level 6 paths")),
             no_config: root_matches.get_flag("no_config"),
             workspace_root: matches
                 .get_one::<String>("workspace_root")
@@ -415,6 +426,9 @@ fn validate_prepared_build_config(
 }
 
 pub(crate) fn run(options: BuildOptions) -> MResult<CliOutcome> {
+    if options.mechdeflate_level6.is_some() && options.emit != BuildEmit::CompactLibrary {
+        return build_error("`--mechdeflate-level6` requires `--emit compact-library`");
+    }
     if matches!(
         options.emit,
         BuildEmit::CompactArtifact | BuildEmit::CompactLibrary
@@ -627,6 +641,13 @@ fn validate_compact_options(options: &BuildOptions) -> MResult<()> {
         if !present {
             return build_error(format!("`--emit {emit}` requires `{name}`"));
         }
+    }
+    if let Some([source, _, _]) = &options.mechdeflate_level6
+        && (options.paths.first().and_then(|path| Path::new(path).file_name())
+            .and_then(|name| name.to_str()) != Some("mechdeflate.mec")
+            || Path::new(source).extension().and_then(|ext| ext.to_str()) != Some("mec"))
+    {
+        return build_error("combined compact library requires mechdeflate.mec and a Level 6 .mec file");
     }
     if options.paths.len() != 1
         || !Path::new(&options.paths[0])
@@ -1084,6 +1105,7 @@ mod tests {
                 profile: BuildProfile::Release,
                 config_path: None,
                 compiler_config: None,
+                mechdeflate_level6: None,
                 no_config: true,
                 workspace_root: Some(root.path().to_path_buf()),
                 keep_project: true,

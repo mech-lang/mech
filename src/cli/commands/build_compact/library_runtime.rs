@@ -13,6 +13,7 @@ use std::{
 
 unsafe extern "C" {
     static MODULE_SYMBOL: NativeCompactModule;
+    // PACKAGE_EXTRA_MODULE
     fn mi_malloc_aligned(size: usize, alignment: usize) -> *mut u8;
     fn mi_zalloc_aligned(size: usize, alignment: usize) -> *mut u8;
     fn mi_realloc_aligned(p: *mut u8, size: usize, alignment: usize) -> *mut u8;
@@ -48,6 +49,7 @@ static ALLOCATOR: Allocator = Allocator;
 #[repr(C)]
 pub struct Context {
     program: LinkedCompactProgram,
+    ports: [usize; 2],
     budget: ManagedMemoryBudget,
     work: u64,
     stack: u64,
@@ -158,6 +160,31 @@ pub unsafe extern "C" fn PACKAGE_NAME_context_create_v1(
     stack: u64,
     out: *mut *mut Context,
 ) -> Status {
+    // SAFETY: the caller provides the same output pointer contract.
+    unsafe { create_context(12, work, memory, stack, out) }
+}
+
+#[cfg(PACKAGE_LEVELS)]
+// SAFETY: the caller supplies writable, disjoint pointer storage for the context.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn PACKAGE_NAME_context_create_level_v1(
+    level: u32,
+    work: u64,
+    memory: u64,
+    stack: u64,
+    out: *mut *mut Context,
+) -> Status {
+    // SAFETY: the caller provides the same output pointer contract.
+    unsafe { create_context(level, work, memory, stack, out) }
+}
+
+unsafe fn create_context(
+    level: u32,
+    work: u64,
+    memory: u64,
+    stack: u64,
+    out: *mut *mut Context,
+) -> Status {
     if Range::object(out).is_none() {
         return status(1);
     }
@@ -166,13 +193,20 @@ pub unsafe extern "C" fn PACKAGE_NAME_context_create_v1(
     if work == 0 || memory == 0 || stack == 0 {
         return status(1);
     }
+    // SAFETY: the package builder linked these immutable, checked modules.
+    let (module, ports) = unsafe {
+        match level {
+            12 => (&MODULE_SYMBOL, [INPUT_INDEX, PREFIX_INDEX]),
+            // PACKAGE_LEVEL_ARM
+            _ => return status(1),
+        }
+    };
     // SAFETY: this is the pinned allocator linked into the archive.
     if unsafe { mi_version() } != 217 {
         return status(2);
     }
     // SAFETY: the package builder linked the immutable, genuine checked module.
-    let Ok(program) = (unsafe { LinkedCompactProgram::from_compiled_module(&MODULE_SYMBOL) })
-    else {
+    let Ok(program) = (unsafe { LinkedCompactProgram::from_compiled_module(module) }) else {
         return status(2);
     };
     if program.byte_loans().is_none() {
@@ -180,6 +214,7 @@ pub unsafe extern "C" fn PACKAGE_NAME_context_create_v1(
     }
     let context = Box::new(Context {
         program,
+        ports,
         budget: ManagedMemoryBudget::new(memory),
         work,
         stack,
@@ -296,8 +331,9 @@ pub unsafe extern "C" fn PACKAGE_NAME_invoke_v1(
         // SAFETY: the caller's allocation stays alive until invocation returns.
         let loans = unsafe { [input.borrow(), prefix.borrow()] };
         let invocation = context.program.byte_loans().expect("checked at creation");
+        let [input_index, prefix_index] = context.ports;
         if let Err(error) = invocation.invoke_into(
-            [loans[INPUT_INDEX], loans[PREFIX_INDEX]],
+            [loans[input_index], loans[prefix_index]],
             &mut meter,
             &context.budget,
             CompactInvocationLimits {

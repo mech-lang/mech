@@ -1,14 +1,16 @@
 //! Static packaging for a checked two-loan module.
 use super::{
     BuildOptions, CliOutcome, PreparedBuildInput, PreparedBuildOrigin, SavedConfig, build_error,
-    package, provenance,
+    package, prepare_build_input, provenance,
 };
 use mech_build::{
     CargoInvocation, GeneratedDependency, NativeProjectManifest,
     render_native_static_library_manifest,
 };
 use mech_core::MResult;
-use mech_gpu::native_artifact::{NativeCompilationReport, emit_checked_compact_library_object};
+use mech_gpu::native_artifact::{
+    CheckedCompactObject, NativeCompilationReport, emit_checked_compact_library_object,
+};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -57,12 +59,49 @@ fn emit_with_limits<T>(
     emit(limits.parsed)
 }
 
-pub(super) fn build(
-    options: &BuildOptions,
+struct CheckedModule {
+    object: CheckedCompactObject,
+    limits: LimitsSnapshot,
+    source: String,
+    provenance: Vec<u8>,
+    report: Value,
+    report_bytes: Vec<u8>,
+    input_index: usize,
+    ports: Vec<String>,
+    profiles: BTreeMap<String, Value>,
+    profile_files: BTreeMap<String, Vec<u8>>,
+}
+
+impl CheckedModule {
+    fn binding(&self) -> Value {
+        let c = self.object.contract();
+        let runtime_abi: String = c.runtime_abi().iter().map(|b| format!("{b:02x}")).collect();
+        json!({
+            "symbol": self.object.module_symbol(), "sha256": package::sha256(self.object.object_bytes()),
+            "transport_version": 2, "contract_version": c.format_version(),
+            "work_policy": c.work_policy_version(), "runtime_abi_sha256": runtime_abi,
+            "fixed_work": c.fixed_work(), "mutation_sites": c.append_site_count(),
+            "native_stack_bytes": c.native_stack_bytes(), "source_ports": self.ports,
+            "input_index": self.input_index, "prefix_index": 1 - self.input_index,
+        })
+    }
+
+    fn inputs(&self, saved: &SavedConfig) -> Value {
+        json!({
+            "source_sha256": package::sha256(self.source.as_bytes()),
+            "config_sha256": package::sha256(saved.text.as_bytes()),
+            "limits_sha256": package::sha256(&self.limits.bytes),
+            "profiles": self.profiles,
+        })
+    }
+}
+
+fn checked_module(
     prepared: &PreparedBuildInput,
     saved: &SavedConfig,
-    output: &Path,
-) -> MResult<CliOutcome> {
+    limits_path: &Path,
+    name: &str,
+) -> MResult<CheckedModule> {
     let PreparedBuildOrigin::CanonicalSource {
         _artifact: artifact,
         _sources: sources,
@@ -71,26 +110,6 @@ pub(super) fn build(
     else {
         return build_error("compact library builds require retained canonical source");
     };
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return build_error("compact static-library packaging currently supports Apple arm64");
-    }
-    let name = Path::new(&options.paths[0])
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("");
-    if name.is_empty()
-        || name.len() > 64
-        || !name
-            .bytes()
-            .enumerate()
-            .all(|(i, b)| b.is_ascii_alphabetic() || b == b'_' || i != 0 && b.is_ascii_digit())
-    {
-        return build_error("compact library source basename must be a C identifier");
-    }
-    let limits_path = options
-        .native_compile_limits
-        .as_deref()
-        .expect("validated library limits");
     let limits = LimitsSnapshot::read(limits_path)?;
     let mut report = NativeCompilationReport::default();
     let object = emit_with_limits(&limits, |parsed| {
@@ -113,7 +132,9 @@ pub(super) fn build(
                     report["checked_admission_inventory"]
                 );
             }
-            return build_error(format!("compiling checked compact library: {err}"));
+            return build_error(format!(
+                "compiling checked compact library module {name}: {err}"
+            ));
         }
     };
     let ports: Vec<_> = artifact
@@ -130,27 +151,19 @@ pub(super) fn build(
         _ => return build_error("compact library expects the input and output source ports"),
     };
     let selected = package::verify_selected_profiles(&saved.pins, &report)?;
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
-    let allocator = workspace.join(ALLOCATOR_SOURCE);
-    let work = tempfile::tempdir()?;
-    let work = work.path();
-    let header = include_str!("library.h")
-        .replace("PACKAGE_MACRO", &name.to_ascii_uppercase())
-        .replace("PACKAGE_NAME", name);
-    let runtime = include_str!("library_runtime.rs")
-        .replace("PACKAGE_NAME", name)
-        .replace("MODULE_SYMBOL", object.module_symbol())
-        .replace("INPUT_INDEX", &input_index.to_string())
-        .replace("PREFIX_INDEX", &(1 - input_index).to_string());
-    let linked = archive(
-        work,
-        &workspace,
-        &allocator,
-        name,
-        &runtime,
-        &header,
-        object.object_bytes(),
-    )?;
+    let mut profile_files = BTreeMap::new();
+    let mut profiles = BTreeMap::new();
+    for (path, pin) in &saved.pins {
+        let bytes = fs::read(path)?;
+        if package::sha256(&bytes) != pin.sha256 {
+            return build_error(format!("unverified saved profile {}", pin.relative));
+        }
+        profile_files.insert(pin.relative.clone(), bytes);
+        profiles.insert(pin.relative.clone(), json!({
+            "sha256": pin.sha256,
+            "status": if selected.contains_key(pin.relative.as_str()) { "resolved" } else { "not_selected" },
+        }));
+    }
     let source = sources
         .roots()
         .first()
@@ -163,35 +176,135 @@ pub(super) fn build(
         serde_json::to_vec_pretty(&report),
         "checked compiler report",
     )?;
+    Ok(CheckedModule {
+        object,
+        limits,
+        source,
+        provenance,
+        report,
+        report_bytes,
+        input_index,
+        ports,
+        profiles,
+        profile_files,
+    })
+}
+
+fn render_binding(
+    name: &str,
+    default: &CheckedModule,
+    level6: Option<&CheckedModule>,
+) -> (String, String) {
+    let mut runtime = include_str!("library_runtime.rs")
+        .replace(
+            "PACKAGE_LEVELS",
+            if level6.is_some() { "all()" } else { "any()" },
+        )
+        .replace("MODULE_SYMBOL", default.object.module_symbol())
+        .replace("INPUT_INDEX", &default.input_index.to_string())
+        .replace("PREFIX_INDEX", &(1 - default.input_index).to_string());
+    let mut header = include_str!("library.h").to_owned();
+    if let Some(level6) = level6 {
+        let symbol = level6.object.module_symbol();
+        let input = level6.input_index;
+        let prefix = 1 - input;
+        runtime = runtime
+            .replace(
+                "// PACKAGE_EXTRA_MODULE",
+                &format!("static {symbol}: NativeCompactModule;"),
+            )
+            .replace(
+                "// PACKAGE_LEVEL_ARM",
+                &format!("6 => (&{symbol}, [{input}, {prefix}]),"),
+            );
+        header = header.replace("/* PACKAGE_LEVEL_CONSTRUCTOR */",
+            "PACKAGE_NAME_status_v1 PACKAGE_NAME_context_create_level_v1(uint32_t level, uint64_t work_per_call,
+    uint64_t live_memory_bytes, uint64_t native_stack_bytes, PACKAGE_NAME_context_v1 **out);");
+    }
+    (
+        header
+            .replace("PACKAGE_MACRO", &name.to_ascii_uppercase())
+            .replace("PACKAGE_NAME", name),
+        runtime.replace("PACKAGE_NAME", name),
+    )
+}
+
+pub(super) fn build(
+    options: &BuildOptions,
+    prepared: &PreparedBuildInput,
+    saved: &SavedConfig,
+    output: &Path,
+) -> MResult<CliOutcome> {
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return build_error("compact static-library packaging currently supports Apple arm64");
+    }
+    let name = Path::new(&options.paths[0])
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| b.is_ascii_alphabetic() || b == b'_' || i != 0 && b.is_ascii_digit())
+    {
+        return build_error("compact library source basename must be a C identifier");
+    }
+    let limits_path = options
+        .native_compile_limits
+        .as_deref()
+        .expect("validated library limits");
+    let default = checked_module(prepared, saved, limits_path, name)?;
+    let other = if let Some([source, config, limits]) = &options.mechdeflate_level6 {
+        let saved = SavedConfig::load(Path::new(config))?;
+        let mut level_options = options.clone();
+        level_options.paths = vec![source.clone()];
+        let (prepared, _) = prepare_build_input(&level_options, "mechdeflate_l6", 0, true)?;
+        let module = checked_module(&prepared, &saved, Path::new(limits), "mechdeflate_l6")?;
+        Some((module, saved))
+    } else {
+        None
+    };
+    let level6 = other.as_ref().map(|(module, _)| module);
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
+    let allocator = workspace.join(ALLOCATOR_SOURCE);
+    let work = tempfile::tempdir()?;
+    let (header, runtime) = render_binding(name, &default, level6);
+    let linked = archive(
+        work.path(),
+        &workspace,
+        &allocator,
+        name,
+        &runtime,
+        &header,
+        default.object.object_bytes(),
+        level6.map(|module| module.object.object_bytes()),
+    )?;
     let license = fs::read(allocator.join("LICENSE"))?;
     let source_notices = include_bytes!("../../../../libraries/mechdeflate/SOURCE-NOTICES.md");
     let example = format!(
-        "# Linking the {name} static library\n\ncc -std=c11 -Iinclude consumer.c lib/lib{name}.a {} -o consumer\n\nSee the C header for the versioned entry points and the integration guide for ownership and limits.\n",
+        "# Linking the {name} static library
+
+cc -std=c11 -Iinclude consumer.c lib/lib{name}.a {} -o consumer
+
+See the C header for the versioned entry points and the integration guide for ownership and limits.
+",
         LINK_FLAGS.join(" "),
     );
     let lib_name = format!("lib/lib{name}.a");
     let header_name = format!("include/{name}.h");
     let product_source = format!("source/{name}.mec");
-    let mut profile_files = BTreeMap::new();
-    let mut profiles = BTreeMap::new();
-    for (path, pin) in &saved.pins {
-        let bytes = fs::read(path)?;
-        if package::sha256(&bytes) != pin.sha256 {
-            return build_error(format!("unverified saved profile {}", pin.relative));
-        }
-        profile_files.insert(pin.relative.as_str(), bytes);
-        profiles.insert(pin.relative.as_str(), json!({
-            "sha256": pin.sha256,
-            "status": if selected.contains_key(pin.relative.as_str()) { "resolved" } else { "not_selected" },
-        }));
-    }
     let mut files: BTreeMap<&str, &[u8]> = [
         (lib_name.as_str(), linked.bytes.as_slice()),
         (header_name.as_str(), header.as_bytes()),
-        (product_source.as_str(), source.as_bytes()),
+        (product_source.as_str(), default.source.as_bytes()),
         ("compiler.mcfg", saved.text.as_bytes()),
-        ("source-provenance.json", provenance.as_slice()),
-        ("checked-compiler-report.json", report_bytes.as_slice()),
+        ("source-provenance.json", default.provenance.as_slice()),
+        (
+            "checked-compiler-report.json",
+            default.report_bytes.as_slice(),
+        ),
         ("licenses/mimalloc.txt", license.as_slice()),
         ("licenses/source-notices.md", source_notices.as_slice()),
         ("build/Cargo.toml", linked.manifest.as_bytes()),
@@ -207,37 +320,72 @@ pub(super) fn build(
     .into_iter()
     .collect();
     files.extend(
-        profile_files
+        default
+            .profile_files
             .iter()
-            .map(|(path, bytes)| (*path, bytes.as_slice())),
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
     );
-    let (files, hashes) = assemble_files(files, &limits);
-    let c = object.contract();
-    let runtime_abi: String = c.runtime_abi().iter().map(|b| format!("{b:02x}")).collect();
-    let manifest = package::serialize(
-        serde_json::to_vec_pretty(&json!({
-            "schema":"mech.compact-library-package.v1",
-            "library": name,
-            "sources": {"program": product_source, "pairing": super::RETAINED_SOURCE_PAIRING},
-            "compiler_sha256": package::compiler_sha256()?,
-            "target": report["target_triple"],
-            "module": {"symbol": object.module_symbol(), "sha256": package::sha256(object.object_bytes()),
-                "transport_version":2, "contract_version":c.format_version(), "work_policy":c.work_policy_version(),
-                "runtime_abi_sha256":runtime_abi,
-                "fixed_work":c.fixed_work(), "mutation_sites":c.append_site_count(), "native_stack_bytes":c.native_stack_bytes(),
-                "source_ports":ports, "input_index":input_index},
-            "runtime": {"toolchain":mech_build::NATIVE_RUST_TOOLCHAIN, "features":["canonical-native-program-runtime"],
-                "inline_owner_records":12, "unmerged_archive_sha256": linked.runtime_sha256,
-                "allocator":{"name":"mimalloc", "version":"2.1.7", "revision":"8c532c32c3c96e5ba1f2283e032f69ead8add00f",
-                "c_flags": ALLOCATOR_FLAGS, "c_compiler": linked.cc, "object_sha256": linked.allocator_sha256,
-                "source_sha256": file_hashes(&allocator)?}},
-            "link_flags": LINK_FLAGS,
-            "profiles": profiles,
-            "files_sha256": hashes
-        })),
+
+    let mut second_profiles = BTreeMap::new();
+    if let Some((module, config)) = &other {
+        files.extend([
+            ("build/program.o", default.object.object_bytes()),
+            ("levels/6/program.o", module.object.object_bytes()),
+            ("levels/6/source.mec", module.source.as_bytes()),
+            ("levels/6/compiler.mcfg", config.text.as_bytes()),
+            (
+                "levels/6/native-compile-limits.json",
+                module.limits.bytes.as_slice(),
+            ),
+            (
+                "levels/6/source-provenance.json",
+                module.provenance.as_slice(),
+            ),
+            (
+                "levels/6/checked-compiler-report.json",
+                module.report_bytes.as_slice(),
+            ),
+        ]);
+        for (path, bytes) in &module.profile_files {
+            second_profiles.insert(format!("levels/6/{path}"), bytes.as_slice());
+        }
+    }
+    files.extend(
+        second_profiles
+            .iter()
+            .map(|(path, &bytes)| (path.as_str(), bytes)),
+    );
+    let (files, hashes) = assemble_files(files, &default.limits);
+    let mut manifest = json!({
+        "schema": "mech.compact-library-package.v1",
+        "library": name,
+        "sources": {"program": product_source, "pairing": super::RETAINED_SOURCE_PAIRING},
+        "compiler_sha256": package::compiler_sha256()?,
+        "target": default.report["target_triple"],
+        "module": default.binding(),
+        "runtime": {"toolchain":mech_build::NATIVE_RUST_TOOLCHAIN, "features":["canonical-native-program-runtime"],
+            "inline_owner_records":12, "unmerged_archive_sha256": linked.runtime_sha256,
+            "allocator":{"name":"mimalloc", "version":"2.1.7", "revision":"8c532c32c3c96e5ba1f2283e032f69ead8add00f",
+            "c_flags": ALLOCATOR_FLAGS, "c_compiler": linked.cc, "object_sha256": linked.allocator_sha256,
+            "source_sha256": file_hashes(&allocator)?}},
+        "link_flags": LINK_FLAGS,
+        "profiles": default.profiles,
+        "files_sha256": hashes,
+    });
+    if let Some((module, config)) = &other {
+        manifest["schema"] = "mech.compact-library-package.v2".into();
+        manifest["archive_sha256"] = package::sha256(&linked.bytes).into();
+        manifest["default_level"] = 12.into();
+        manifest["levels"] = json!({
+            "12": {"module": default.binding(), "inputs": default.inputs(saved), "object": "build/program.o"},
+            "6": {"module": module.binding(), "inputs": module.inputs(config), "object": "levels/6/program.o"},
+        });
+    }
+    let bytes = package::serialize(
+        serde_json::to_vec_pretty(&manifest),
         "compact library manifest",
     )?;
-    package::publish(output, &files, &manifest)?;
+    package::publish(output, &files, &bytes)?;
     println!(
         "[Output] Checked compact library written to {}",
         output.display()
@@ -276,6 +424,7 @@ fn archive(
     runtime: &str,
     header: &str,
     object: &[u8],
+    level6: Option<&[u8]>,
 ) -> MResult<LibraryArchive> {
     let manifest_path = work.join("Cargo.toml");
     let package_name = "mech-compact-library-host";
@@ -306,6 +455,9 @@ fn archive(
     fs::copy(workspace.join("Cargo.lock"), work.join("Cargo.lock"))?;
     fs::write(work.join("src/lib.rs"), runtime)?;
     fs::write(work.join("program.o"), object)?;
+    if let Some(object) = level6 {
+        fs::write(work.join("level6.o"), object)?;
+    }
     fs::write(work.join(format!("{name}.h")), header)?;
     execute(
         &mut CargoInvocation::resolve_lockfile(&manifest_path, true)
@@ -370,20 +522,28 @@ fn archive(
     )?;
     let archive = format!("lib{name}.a");
     let runtime_archive = "target/release/libmech_compact_library_host.a";
-    execute(
-        Command::new("libtool").current_dir(work).args([
-            "-static",
-            "-o",
-            &archive,
-            runtime_archive,
-            "allocator.o",
-            "program.o",
-        ]),
-        "assembling checked library",
-    )?;
-    let verify = format!(
-        "#include \"{name}.h\"\nint main(void) {{ {name}_context_v1 *ctx; {name}_status_v1 status = {name}_context_create_v1(1, 1, 1, &ctx); if (status.class_code) return 1; {name}_context_destroy_v1(ctx); return 0; }}\n"
+    let mut link = Command::new("libtool");
+    link.current_dir(work).args([
+        "-static",
+        "-o",
+        &archive,
+        runtime_archive,
+        "allocator.o",
+        "program.o",
+    ]);
+    if level6.is_some() {
+        link.arg("level6.o");
+    }
+    execute(&mut link, "assembling checked library")?;
+    let mut verify = format!(
+        "#include \"{name}.h\"\nint main(void) {{ {name}_context_v1 *ctx; {name}_status_v1 status = {name}_context_create_v1(1, 1, 1, &ctx); if (status.class_code) return 1; {name}_context_destroy_v1(ctx);\n"
     );
+    if level6.is_some() {
+        verify.push_str(&format!(
+            "for (uint32_t level = 6; level <= 12; level += 6) {{ status = {name}_context_create_level_v1(level, 1, 1, 1, &ctx); if (status.class_code) return 2; {name}_context_destroy_v1(ctx); }}\n"
+        ));
+    }
+    verify.push_str("return 0; }\n");
     fs::write(work.join("verify.c"), verify)?;
     execute(
         Command::new("cc")

@@ -247,6 +247,7 @@ mod build_input_tests {
             profile: BuildProfile::Release,
             config_path: None,
             compiler_config: None,
+            mechdeflate_level6: None,
             no_config: true,
             workspace_root: None,
             keep_project: false,

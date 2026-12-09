@@ -6,11 +6,7 @@ Build Mech from a clean repository checkout with the pinned release toolchain.
 cargo +nightly-2026-03-03 build --release --locked --offline -p mech \
   --no-default-features --features full_compiler,cranelift_build --bin mech
 mkdir -p dist
-target/release/mech --no-config build libraries/mechdeflate/mechdeflate.mec \
-  --backend cranelift --emit compact-library \
-  --compiler-config libraries/mechdeflate/compiler.mcfg \
-  --native-compile-limits libraries/mechdeflate/native-compile-limits.json \
-  --out dist/mechdeflate
+bash libraries/mechdeflate/build-two-level.sh target/release/mech dist/mechdeflate
 ```
 
 A successful package contains the archive, header and hash manifest. Apple arm64 consumers can move that directory, include its header and link from a separate C11 project.
@@ -20,7 +16,7 @@ cc -std=c11 -I/path/to/package/include consumer.c \
   /path/to/package/lib/libmechdeflate.a -liconv -lresolv -o consumer
 ```
 
-Create a context with positive per-call work, live-memory and native stack limits. Context creation binds the compiler-emitted module once. Callers must provide sufficient actual thread stack, including the native frame allowance and the Rust, runtime, and allocator frames. Each invocation prepays work using a fresh meter under the context's work limit. The context live-memory account includes previous results until they are released or replaced.
+Create a context with positive per-call work, live-memory and native stack limits. In a two-level package, use `mechdeflate_context_create_level_v1` with 6 or 12. The original `mechdeflate_context_create_v1` selects Level 12. An unsupported level returns `MECHDEFLATE_ARGUMENT` and clears the supplied context pointer. Context creation binds the module and its input order for every subsequent invocation. Callers must provide sufficient actual thread stack, including the native frame allowance and the Rust, runtime, and allocator frames. Each invocation prepays work using a fresh meter under the context's work limit. The context live-memory account includes previous results until they are released or replaced.
 
 Initialize each caller-allocated result once with `mechdeflate_result_init_v1`. Keep it at its original aligned address and use the versioned storage declared in the header. Treat the contents as opaque. Call `mechdeflate_invoke_v1` with two loans and an exclusive result slot. A zero-copy view remains valid through unsuccessful calls. A successful call replaces the result after acquisition of the new owner and invalidates all views of the prior result. Release the slot with `mechdeflate_result_release_v1`. It remains initialized and reusable. Results can be released after the context is destroyed.
 
