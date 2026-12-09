@@ -20,8 +20,12 @@ use std::collections::BTreeMap;
 
 #[path = "screening_anchors.rs"]
 pub(super) mod screening_anchors;
+#[path = "screening_repeat.rs"]
+pub(super) mod screening_repeat;
 #[path = "screening_samples.rs"]
 pub(super) mod screening_samples;
+#[path = "screening_store.rs"]
+pub(super) mod screening_store;
 #[path = "reduced_stored_entry.rs"]
 pub(super) mod stored;
 
@@ -372,21 +376,50 @@ fn cover_sampling(
     Ok(())
 }
 
+struct Region<'a> {
+    roots: &'a [u32],
+    edge: Option<Site>,
+}
+
+impl<'a> Region<'a> {
+    fn loops(roots: &'a [u32]) -> Self {
+        Self { roots, edge: None }
+    }
+
+    fn scope(&self, shape: &Shape<'_, '_>, id: Option<u32>) -> bool {
+        self.roots
+            .iter()
+            .any(|&root| shape.facts.lexical_ancestor(Some(root), id))
+    }
+
+    fn edge_precedes(&self, shape: &Shape<'_, '_>, site: Site) -> bool {
+        self.edge
+            .is_some_and(|guard| shape.true_edge_precedes(guard, site))
+    }
+
+    fn site(&self, shape: &Shape<'_, '_>, site: Site) -> bool {
+        self.scope(shape, shape.scope(site))
+            || self.edge_precedes(shape, site)
+            || self.roots.iter().any(|&root| {
+                let iteration = shape.plan().iterations()[root as usize].as_ref();
+                site == iteration.initialize() || site == iteration.exit()
+            })
+    }
+}
+
 fn cover_actions(
     shape: &Shape<'_, '_>,
     scopes: &[WriterScope],
     inactive_edges: &[Site],
-    region: Option<&[u32]>,
+    region: Option<Region<'_>>,
     actions: &mut BTreeMap<Site, ActionProof>,
 ) -> Result<(), Missing> {
     let scopes: BTreeMap<_, _> = scopes.iter().map(|scope| (scope.source, scope)).collect();
     for (id, iteration) in shape.plan().iterations().iter().enumerate() {
         let id = id as u32;
         let iteration = iteration.as_ref();
-        if region.is_some_and(|roots| {
-            !roots
-                .iter()
-                .any(|&root| shape.facts.lexical_ancestor(Some(root), Some(id)))
+        if region.as_ref().is_some_and(|region| {
+            !region.scope(shape, Some(id)) && !region.edge_precedes(shape, iteration.initialize())
         }) {
             continue;
         }
@@ -404,14 +437,10 @@ fn cover_actions(
     }
     for (site, block) in shape.plan().blocks().iter().enumerate() {
         let site = site as Site;
-        if region.is_some_and(|roots| {
-            !roots.iter().any(|&root| {
-                let iteration = shape.plan().iterations()[root as usize].as_ref();
-                site == iteration.initialize()
-                    || site == iteration.exit()
-                    || shape.facts.lexical_ancestor(Some(root), block.iteration())
-            })
-        }) {
+        if region
+            .as_ref()
+            .is_some_and(|region| !region.site(shape, site))
+        {
             continue;
         }
         if !shape

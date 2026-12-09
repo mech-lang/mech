@@ -675,7 +675,7 @@ impl Planning {
         }
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
-            use reduced_literal_entry::{screening_anchors, screening_samples};
+            use reduced_literal_entry::{screening_anchors, screening_repeat, screening_samples, screening_store};
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
 
             let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
@@ -726,10 +726,22 @@ impl Planning {
             let anchors: BTreeMap<_, _> = scopes.filter_map(|id| {
                 Some((id, screening_anchors::derive(&shape, &mut dag, id).ok()?))
             }).collect();
+            let stored_controllers: BTreeMap<_, _> = publications.iter().filter_map(|(&id, joined)| {
+                let joined = joined.as_ref().ok()?;
+                let stored = standalone.iter().filter_map(|arm| arm.as_ref().ok())
+                    .find(|arm| arm.returned == joined.stored)?;
+                let selection = screening_store::derive(&shape, &mut dag, stored, joined);
+                let prelude = selection.as_ref().ok().map(|proof| screening_store::derive_prelude(&shape, proof));
+                Some((id, (selection, prelude)))
+            }).collect();
+            let sparse_controllers: BTreeMap<_, _> = self.repeat_scans.keys().map(|&id| {
+                (id, screening_repeat::derive(&shape, &mut dag, self, id))
+            }).collect();
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_output": match_outputs, "publications": publications,
                 "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
+                "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",
             });
         }

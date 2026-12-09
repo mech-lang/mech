@@ -26,7 +26,7 @@ pub(super) enum VisitDomain {
     WholeCall,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 pub(super) struct WriterScope {
     pub(super) source: u32,
     pub(super) header: Site,

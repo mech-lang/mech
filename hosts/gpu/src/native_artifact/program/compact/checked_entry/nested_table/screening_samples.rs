@@ -2,9 +2,9 @@
 
 use super::{
     Action, ActionProof, Backing, CompactPortKind, Decision, Missing, Op, Planning, Primitive,
-    RowFact, RowVersion, Scalar, Shape, Site, Tail, Value, VisitDomain, WorkDag, WriterScope,
-    backing_requests, binary, cover_actions, cover_sampling, exact, header_runs, operands_for,
-    row_fact, samplers_with_parent, tail, version,
+    Region, RowFact, RowVersion, Scalar, Shape, Site, Tail, Value, VisitDomain, WorkDag,
+    WriterScope, backing_requests, binary, cover_actions, cover_sampling, exact, header_runs,
+    operands_for, row_fact, samplers_with_parent, tail, version,
 };
 use crate::native_artifact::program::compact_invocation::production_work::Op as WorkOp;
 use serde::Serialize;
@@ -145,7 +145,14 @@ pub(in super::super) fn derive(
         &mut scopes,
         &mut actions,
     )?;
-    cover_actions(shape, &scopes, &[], Some(&[root]), &mut actions).map_err(|(site, _)| {
+    cover_actions(
+        shape,
+        &scopes,
+        &[],
+        Some(Region::loops(&[root])),
+        &mut actions,
+    )
+    .map_err(|(site, _)| {
         (
             site,
             "screening has an uncovered source action or child scope",
@@ -295,7 +302,14 @@ pub(in super::super) fn derive_short(
         &mut actions,
     )?;
     let region: Vec<_> = scopes.iter().map(|scope| scope.source).collect();
-    cover_actions(shape, &scopes, &[], Some(&region), &mut actions).map_err(|(site, _)| {
+    cover_actions(
+        shape,
+        &scopes,
+        &[],
+        Some(Region::loops(&region)),
+        &mut actions,
+    )
+    .map_err(|(site, _)| {
         (
             site,
             "short screening has an uncovered source action or scope",

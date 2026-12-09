@@ -15,7 +15,7 @@ pub(super) struct Proof {
     parent_backedge: [u32; 2],
     pub(super) initializer: Initializer,
     pub(super) input: Value,
-    input_length: Value,
+    pub(super) input_length: Value,
     minimum_input_length: u64,
     maximum_input_length: u64,
     trailing_bytes: u64,
@@ -23,11 +23,21 @@ pub(super) struct Proof {
     window_step: u64,
     pub(super) active_visits: u64,
     pub(super) terminal_visits: u64,
-    history_slot_maximum: u64,
-    history_read: u32,
+    pub(super) history_slot_maximum: u64,
+    pub(super) history_read: u32,
     pub(super) history_write: u32,
     pub(super) history_copy_bytes: u64,
-    input_reads: BTreeSet<u32>,
+    pub(super) input_reads: BTreeSet<u32>,
+    #[serde(skip)]
+    pub(super) input_position: Value,
+    #[serde(skip)]
+    pub(super) input_guard: u32,
+    #[serde(skip)]
+    pub(super) history_guard: u32,
+    #[serde(skip)]
+    pub(super) entry_guard: u32,
+    #[serde(skip)]
+    pub(super) continuation: u32,
 }
 
 struct Guard {
@@ -81,6 +91,8 @@ struct Windows {
     reserve: u64,
     step: u64,
     visits: u64,
+    entry_guard: u32,
+    continuation: u32,
 }
 
 fn windows(
@@ -186,31 +198,35 @@ fn windows(
     {
         return None;
     }
-    let within = shape.plan().blocks().iter().enumerate().any(|(site, _)| {
-        let site = site as u32;
-        if shape.scope(site) != Some(parent_id) {
-            return false;
-        }
-        let Some((predicate, _, _)) = shape.branch(site) else {
-            return false;
-        };
-        let Some((and, &[child_result, in_range])) = shape.primitive(predicate, Op::BoolAnd) else {
-            return false;
-        };
-        let Some((test, args)) = shape.primitive(in_range, Op::U64Lt) else {
-            return false;
-        };
-        child_result == child.result()
-            && args == [start, last]
-            && shape.definition_precedes(child.exit(), and)
-            && shape.definition_precedes(test, and)
-            && shape.definition_precedes(and, site)
-            && shape.true_edge_precedes(site, subtract)
-            && shape.true_edge_precedes(site, parent.latch())
-    });
-    if !within {
-        return None;
-    }
+    let continuation = shape
+        .plan()
+        .blocks()
+        .iter()
+        .enumerate()
+        .find_map(|(site, _)| {
+            let site = site as u32;
+            if shape.scope(site) != Some(parent_id) {
+                return None;
+            }
+            let Some((predicate, _, _)) = shape.branch(site) else {
+                return None;
+            };
+            let Some((and, &[child_result, in_range])) = shape.primitive(predicate, Op::BoolAnd)
+            else {
+                return None;
+            };
+            let Some((test, args)) = shape.primitive(in_range, Op::U64Lt) else {
+                return None;
+            };
+            (child_result == child.result()
+                && args == [start, last]
+                && shape.definition_precedes(child.exit(), and)
+                && shape.definition_precedes(test, and)
+                && shape.definition_precedes(and, site)
+                && shape.true_edge_precedes(site, subtract)
+                && shape.true_edge_precedes(site, parent.latch()))
+            .then_some(site)
+        })?;
     let visits = (max.checked_sub(reserve)?.checked_sub(position_seed)?)
         .div_ceil(step)
         .checked_add(1)?;
@@ -222,6 +238,8 @@ fn windows(
         reserve,
         step,
         visits,
+        entry_guard: branch,
+        continuation,
     })
 }
 
@@ -410,7 +428,7 @@ pub(super) fn prove(
     if offset(shape, read_index, hash, read) != Some(1) {
         return Err((read, SLOT));
     }
-    let guarded = shape
+    let (guarded, history_guard) = shape
         .plan()
         .blocks()
         .iter()
@@ -440,7 +458,7 @@ pub(super) fn prove(
                 && shape.definition_precedes(length_at, test)
                 && shape.definition_precedes(test, site)
                 && shape.definition_precedes(control.site, site))
-            .then_some(predicate)
+            .then_some((predicate, site))
         })
         .ok_or((read, SLOT))?;
 
@@ -521,5 +539,10 @@ pub(super) fn prove(
         history_read: read,
         history_write: write,
         input_reads,
+        input_position: control.position,
+        input_guard: control.site,
+        history_guard,
+        entry_guard: bounds.entry_guard,
+        continuation: bounds.continuation,
     })
 }

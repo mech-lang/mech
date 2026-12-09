@@ -6,10 +6,10 @@ use super::super::{
     repeat_scan,
 };
 use super::{
-    Action, ActionProof, Backing, CompactPortKind, Missing, Op, Primitive, RowFact, RowVersion,
-    Scalar, Shape, Site, Tail, Value, VisitDomain, WorkDag, WriterScope, backing_requests, binary,
-    cover_actions, cover_initializer, exact, header_runs, one_operation, operands_for, operation,
-    record, row_fact, tail, version,
+    Action, ActionProof, Backing, CompactPortKind, Missing, Op, Primitive, Region, RowFact,
+    RowVersion, Scalar, Shape, Site, Tail, Value, VisitDomain, WorkDag, WriterScope,
+    backing_requests, binary, cover_actions, cover_initializer, exact, header_runs, one_operation,
+    operands_for, operation, record, row_fact, tail, version,
 };
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op as WorkOp};
 use serde::Serialize;
@@ -127,7 +127,7 @@ pub(in super::super) fn derive(
         shape,
         &scopes,
         &[],
-        Some(&[id, initializer.cursor]),
+        Some(Region::loops(&[id, initializer.cursor])),
         &mut actions,
     )
     .map_err(|(site, _)| {
