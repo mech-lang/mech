@@ -200,10 +200,7 @@ impl TargetIsa for AArch64Backend {
                 &func.aarch64_block_layout,
                 func.aarch64_block_layout_literal_start,
                 func.aarch64_block_layout_thread_jumps,
-            )
-            .ok_or_else(|| {
-                crate::CodegenError::Unsupported("AArch64 block layout profile".into())
-            })?;
+            )?;
         }
         let value_labels_ranges = emit_result.value_labels_ranges;
         let buffer = emit_result.buffer;

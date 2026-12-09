@@ -2,6 +2,7 @@
 
 use crate::binemit::Reloc;
 use crate::machinst::{FinalizedRelocTarget, MachBufferFinalized, Stencil};
+use crate::{CodegenError, CodegenResult};
 use alloc::{vec, vec::Vec};
 
 const WORD_BYTES: usize = 4;
@@ -103,27 +104,37 @@ pub(super) fn apply(
     layout: &[u32],
     literal_start: Option<u32>,
     thread_jumps: bool,
-) -> Option<()> {
-    if buffer.data.len() % WORD_BYTES != 0
-        || !buffer.call_sites.is_empty()
-        || !buffer.patchable_call_sites.is_empty()
-        || !buffer.exception_handlers.is_empty()
+) -> CodegenResult<()> {
+    let unsupported = |reason| {
+        CodegenError::Unsupported(alloc::format!("AArch64 block layout profile: {reason}"))
+    };
+    if buffer.data.len() % WORD_BYTES != 0 {
+        return Err(unsupported("unaligned machine buffer"));
+    }
+    if !buffer.call_sites.is_empty() || !buffer.patchable_call_sites.is_empty() {
+        return Err(unsupported("call-site metadata"));
+    }
+    if !buffer.exception_handlers.is_empty()
         || !buffer.debug_tags.is_empty()
         || !buffer.user_stack_maps.is_empty()
-        || buffer
-            .srclocs
-            .iter()
-            .any(|location| !location.loc.is_default())
     {
-        return None;
+        return Err(unsupported("exception, debug or stack-map metadata"));
+    }
+    if buffer
+        .srclocs
+        .iter()
+        .any(|location| !location.loc.is_default())
+    {
+        return Err(unsupported("nondefault source locations"));
     }
     let code_end = literal_start.map_or(Some(buffer.data.len()), |offset| {
         let offset = usize::try_from(offset).ok()?;
         (offset > 0 && offset % WORD_BYTES == 0 && offset < buffer.data.len()).then_some(offset)
-    })?;
-    let mut original: Vec<_> = buffer
-        .data
-        .get(..code_end)?
+    }).ok_or_else(|| CodegenError::Unsupported(alloc::format!(
+        "AArch64 block layout profile: literal pool at {literal_start:?} in {} emitted bytes",
+        buffer.data.len(),
+    )))?;
+    let mut original: Vec<_> = buffer.data[..code_end]
         .chunks_exact(WORD_BYTES)
         .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
         .collect();
@@ -136,16 +147,19 @@ pub(super) fn apply(
         }
     }
     if original.is_empty() {
-        return None;
+        return Err(unsupported("empty code"));
     }
     let mut external = vec![false; original.len()];
     for reloc in &buffer.relocs {
         if !matches!(reloc.target, FinalizedRelocTarget::ExternalName(_)) {
-            return None;
+            return Err(unsupported("non-external relocation"));
         }
-        let at = usize::try_from(reloc.offset).ok()?;
-        if at % WORD_BYTES != 0 || core::mem::replace(external.get_mut(at / WORD_BYTES)?, true) {
-            return None;
+        let at = reloc.offset as usize;
+        let slot = external
+            .get_mut(at / WORD_BYTES)
+            .ok_or_else(|| unsupported("relocation outside code"))?;
+        if at % WORD_BYTES != 0 || core::mem::replace(slot, true) {
+            return Err(unsupported("duplicate or unaligned relocation"));
         }
         let word = original[at / WORD_BYTES];
         // External page/offset relocations remain owned by the linker. Only
@@ -158,7 +172,7 @@ pub(super) fn apply(
             && !matches!(reloc.kind,
                 Reloc::Aarch64AddAbsLo12Nc if word & 0xffc0_0000 == 0x9100_0000)
         {
-            return None;
+            return Err(unsupported("unsupported external relocation"));
         }
     }
     let mut literals = Vec::new();
@@ -188,19 +202,22 @@ pub(super) fn apply(
             }
             control(word, index)
         })
-        .collect::<Option<_>>()?;
+        .collect::<Option<_>>()
+        .ok_or_else(|| unsupported("unrecognized control transfer or literal reference"))?;
     if matches!(
-        flow.last()?,
-        Control::Next | Control::Branch(Branch { bits: 14 | 19, .. })
+        flow.last(),
+        Some(Control::Next | Control::Branch(Branch { bits: 14 | 19, .. }))
     ) {
-        return None;
+        return Err(unsupported("code ends in fallthrough"));
     }
 
     let mut heads = vec![false; original.len()];
     heads[0] = true;
     for (at, &entry) in flow.iter().enumerate() {
         if let Control::Branch(branch) = entry {
-            *heads.get_mut(branch.target)? = true;
+            *heads
+                .get_mut(branch.target)
+                .ok_or_else(|| unsupported("branch outside code"))? = true;
         }
         if !matches!(entry, Control::Next) && at + 1 < original.len() {
             heads[at + 1] = true;
@@ -217,22 +234,32 @@ pub(super) fn apply(
     ends[head] = original.len();
     let mut order = Vec::with_capacity(layout.len());
     for &byte in layout {
-        let byte = usize::try_from(byte).ok()?;
-        if byte % WORD_BYTES != 0 || !core::mem::take(heads.get_mut(byte / WORD_BYTES)?) {
-            return None;
+        let offset = byte as usize;
+        if offset % WORD_BYTES != 0
+            || !heads
+                .get_mut(offset / WORD_BYTES)
+                .is_some_and(core::mem::take)
+        {
+            return Err(CodegenError::Unsupported(alloc::format!(
+                "AArch64 block layout profile: {byte} is not a distinct emitted block head ({} emitted words)",
+                original.len(),
+            )));
         }
-        order.push(byte / WORD_BYTES);
+        order.push(offset / WORD_BYTES);
+    }
+    if order.first() != Some(&0) || heads.into_iter().any(|unlisted| unlisted) {
+        return Err(unsupported(
+            "order omits emitted block heads or moves the entry",
+        ));
     }
     // Prologue unwind instructions must remain attached to their original
     // positions in the entry block. Other offset-bearing metadata is handled below.
-    if order.first() != Some(&0)
-        || heads.into_iter().any(|unlisted| unlisted)
-        || buffer
-            .unwind_info
-            .iter()
-            .any(|&(offset, _)| offset as usize > WORD_BYTES * (ends[0] - 1))
+    if buffer
+        .unwind_info
+        .iter()
+        .any(|&(offset, _)| offset as usize > WORD_BYTES * (ends[0] - 1))
     {
-        return None;
+        return Err(unsupported("unwind record outside entry prologue"));
     }
 
     // The validated leaf has no indirect transfers or interior code
@@ -301,7 +328,9 @@ pub(super) fn apply(
                     add_branch(
                         &mut code,
                         &mut branches,
-                        branch.invert(original[last])?,
+                        branch
+                            .invert(original[last])
+                            .ok_or_else(|| unsupported("condition cannot be reversed"))?,
                         branch,
                     );
                 } else {
@@ -314,7 +343,12 @@ pub(super) fn apply(
         }
     }
     for (at, branch) in branches {
-        code[at] = branch.with_target(code[at], at, *targets.get(branch.target)?)?;
+        let target = *targets
+            .get(branch.target)
+            .ok_or_else(|| unsupported("unknown target"))?;
+        code[at] = branch
+            .with_target(code[at], at, target)
+            .ok_or_else(|| unsupported("reordered branch outside instruction range"))?;
     }
     if literal_start.is_some() {
         // Preserve the trailing pool's position modulo 16, so all aligned
@@ -326,14 +360,18 @@ pub(super) fn apply(
         }
         let pool = code.len();
         for (old, target) in literals {
-            let at = copied.get(old).copied().flatten()?;
-            let target = pool.checked_add(target.checked_sub(code_end / WORD_BYTES)?)?;
+            let at =
+                copied[old].ok_or_else(|| unsupported("missing instruction for literal load"))?;
+            let target = pool
+                .checked_add(target - code_end / WORD_BYTES)
+                .ok_or_else(|| unsupported("literal offset overflow"))?;
             code[at] = Branch {
                 target,
                 shift: 5,
                 bits: 19,
             }
-            .with_target(code[at], at, target)?;
+            .with_target(code[at], at, target)
+            .ok_or_else(|| unsupported("reordered literal outside instruction range"))?;
         }
         code.extend(
             buffer.data[code_end..]
@@ -343,21 +381,22 @@ pub(super) fn apply(
     }
     let mut relocs = buffer.relocs.clone();
     for reloc in &mut relocs {
-        let old = usize::try_from(reloc.offset).ok()? / WORD_BYTES;
-        reloc.offset = u32::try_from(WORD_BYTES * copied.get(old).copied().flatten()?).ok()?;
+        let old = reloc.offset as usize / WORD_BYTES;
+        reloc.offset = moved_offset(&copied, old).ok_or_else(|| unsupported("lost relocation"))?;
     }
     relocs.sort_by_key(|reloc| reloc.offset);
     let mut traps = buffer.traps.clone();
     for trap in &mut traps {
         let offset = trap.offset as usize;
         if offset % WORD_BYTES != 0 {
-            return None;
+            return Err(unsupported("unaligned trap"));
         }
         trap.offset =
-            u32::try_from(WORD_BYTES * copied.get(offset / WORD_BYTES).copied().flatten()?).ok()?;
+            moved_offset(&copied, offset / WORD_BYTES).ok_or_else(|| unsupported("lost trap"))?;
     }
     traps.sort_by_key(|trap| trap.offset);
-    let end = u32::try_from(code.len().checked_mul(WORD_BYTES)?).ok()?;
+    let end = u32::try_from(code.len().saturating_mul(WORD_BYTES))
+        .map_err(|_| unsupported("reordered code exceeds offset range"))?;
     buffer.relocs = relocs;
     buffer.traps = traps;
     buffer.srclocs.truncate(1);
@@ -366,7 +405,12 @@ pub(super) fn apply(
         location.end = end;
     }
     buffer.data = code.into_iter().flat_map(u32::to_le_bytes).collect();
-    Some(())
+    Ok(())
+}
+
+fn moved_offset(copied: &[Option<usize>], old: usize) -> Option<u32> {
+    let new_word = copied.get(old).copied().flatten()?;
+    u32::try_from(WORD_BYTES.checked_mul(new_word)?).ok()
 }
 
 #[cfg(test)]
@@ -401,7 +445,7 @@ mod tests {
             buffer.put4(word);
         }
         let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
-        assert_eq!(apply(&mut buffer, &[0, 16, 8], Some(40), true), Some(()));
+        apply(&mut buffer, &[0, 16, 8], Some(40), true).unwrap();
         let expected = [0x5800_00c0, ret, 0xd280_0000, ret, nop, nop]
             .into_iter()
             .chain(literal)
@@ -420,7 +464,7 @@ mod tests {
         let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
         // Place the return next to the conditional. The continuing edge
         // points directly to the loop header and the return falls through.
-        assert_eq!(apply(&mut buffer, &[0, 12, 8], None, true), Some(()));
+        apply(&mut buffer, &[0, 12, 8], None, true).unwrap();
         let expected: Vec<_> = [instructions[0], 0x54ff_ffe1, instructions[3]]
             .into_iter()
             .flat_map(u32::to_le_bytes)
@@ -435,7 +479,7 @@ mod tests {
             buffer.put4(word);
         }
         let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
-        assert_eq!(apply(&mut buffer, &[0, 4, 8], None, true), Some(()));
+        apply(&mut buffer, &[0, 4, 8], None, true).unwrap();
         assert_eq!(buffer.data(), 0x1400_0000u32.to_le_bytes());
     }
 }
