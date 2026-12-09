@@ -8,7 +8,9 @@ mod huffman_widths;
 mod latest_write;
 mod literal_quad;
 mod literal_terminal;
+mod match_blocks;
 mod member_scopes;
+mod writer_resources;
 mod phase_gather;
 mod phase_sort;
 mod phases;
@@ -656,6 +658,49 @@ impl Planning {
                 .filter_map(|(&id, step)| Some((id, step.resource_inventory(facts, buffer_frames, id, &members)?)))
                 .collect();
             report["production_resources"] = json!(resource_inventory);
+        }
+        if !self.literal_prefixes.is_empty() {
+            use super::super::super::compact_invocation::production_work::WorkDag;
+            use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
+
+            let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
+            let mut dag = WorkDag::default();
+            let literals: BTreeMap<_, _> = self.literal_prefixes.iter().map(|(&id, prefix)| {
+                (id, writer_resources::derive_literal(
+                    &shape, &mut dag, id, prefix, &self.stored_writers, &self.literal_quads,
+                    &self.literal_terminals, &self.header_length_writers, &self.header_item_writers,
+                ))
+            }).collect();
+            let standalone: Vec<Result<StandaloneStored, Missing>> = literals.values()
+                .filter_map(|entry| match &entry.as_ref().ok()?.publication {
+                    LiteralPublication::SharedFlush { other_returns, .. } => Some(other_returns),
+                    LiteralPublication::Returned { .. } => None,
+                })
+                .flatten()
+                .map(|source| derive_standalone(&shape, &mut dag, source))
+                .collect();
+            let matches = match_blocks::derive(&shape, &mut dag);
+            let match_outputs: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+                let geometry = geometry.as_ref().ok()?;
+                Some((id, match_blocks::output::derive(&shape, &mut dag, geometry, &self.header_length_writers)))
+            }).collect();
+            let mut publications = BTreeMap::new();
+            for (&id, literal) in &literals {
+                let Ok(literal) = literal else { continue };
+                for output in match_outputs.values().filter_map(|result| result.as_ref().ok()) {
+                    for stored in standalone.iter().filter_map(|result| result.as_ref().ok()) {
+                        let joined = writer_resources::join_publication(&shape, &mut dag, literal, output, stored);
+                        if joined.is_ok() || !publications.contains_key(&id) {
+                            publications.insert(id, joined);
+                        }
+                    }
+                }
+            }
+            report["writer_resources"] = json!({
+                "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
+                "match_output": match_outputs, "publications": publications,
+                "expressions": dag.records(), "selected_code": "pending",
+            });
         }
         if !self.header_runs.is_empty() {
             report["huffman_header_runs"] = json!(

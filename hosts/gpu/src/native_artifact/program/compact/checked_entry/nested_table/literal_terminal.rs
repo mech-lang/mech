@@ -14,37 +14,39 @@ use std::collections::BTreeMap;
 #[derive(Serialize)]
 pub(super) struct Terminal {
     pub(super) header: Site,
-    literal_quad: u32,
+    pub(super) literal_quad: u32,
     pub(super) end_symbol: Site,
-    end_symbol_append: Site,
+    pub(super) end_symbol_append: Site,
     pub(super) final_flush: Site,
     prefix_after_literals: Value,
     final_prefix: Value,
-    returned: Value,
+    pub(super) returned: Value,
     maximum_visits: u64,
-    maximum_byte_growth: u64,
+    pub(super) maximum_byte_growth: u64,
 }
 
 #[derive(Serialize)]
 pub(super) struct Prefix {
     pub(super) header: Site,
     backedge: [Site; 2],
-    initial_prefix_port: usize,
-    input_port: usize,
-    stored_writer: u32,
-    token_terminal: u32,
+    pub(super) initial_prefix_port: usize,
+    pub(super) input_port: usize,
+    pub(super) stored_writer: u32,
+    pub(super) token_terminal: u32,
     inactive_coded_branch: Option<Site>,
-    fixed_header_append: Option<Site>,
-    dynamic_header_writer: Option<u32>,
+    pub(super) fixed_header_append: Option<Site>,
+    pub(super) dynamic_header_writer: Option<u32>,
     compressed_state: Value,
-    carried_prefix: Value,
-    returned: Value,
+    #[serde(skip)]
+    pub(super) block_result: Value,
+    pub(super) carried_prefix: Value,
+    pub(super) returned: Value,
     stored_maximum_overhead: u64,
-    fixed_maximum_header_growth: u64,
-    dynamic_maximum_header_growth: Option<u64>,
-    maximum_growth_per_input_byte: u64,
-    maximum_growth_per_block: u64,
-    minimum_nonterminal_advance: u64,
+    pub(super) fixed_maximum_header_growth: u64,
+    pub(super) dynamic_maximum_header_growth: Option<u64>,
+    pub(super) maximum_growth_per_input_byte: u64,
+    pub(super) maximum_growth_per_block: u64,
+    pub(super) minimum_nonterminal_advance: u64,
 }
 
 pub(super) fn derive(
@@ -144,7 +146,7 @@ fn terminal(
     })
 }
 
-fn end_symbol(
+pub(super) fn end_symbol(
     shape: &Shape<'_, '_>,
     token: &Tail,
     code: Value,
@@ -316,6 +318,7 @@ fn prefix(
         fixed_header_append: fixed.map(|(site, _)| site),
         dynamic_header_writer: dynamic.map(|(id, _)| id),
         compressed_state: compressed,
+        block_result: state,
         carried_prefix: carried,
         returned: outer.result(),
         stored_maximum_overhead: store.maximum_header_bytes,
@@ -329,7 +332,7 @@ fn prefix(
 
 /// Both real header arms start from the same row carried by the outer
 /// literal loop. The reduced witness passes that row straight through.
-fn headers(
+pub(super) fn headers(
     shape: &Shape<'_, '_>,
     id: u32,
     [row, bits, count]: [Value; 3],

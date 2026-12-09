@@ -1,0 +1,262 @@
+//! Join the exact stored and compressed writer results for the match caller.
+use super::super::super::production_entry::{RowExtent, RowFact, RowVersion};
+use super::super::{
+    CompactPortKind, Loop, Missing, Primitive, Value, header_runs,
+    latest_write::{Place, Resolver},
+    literal_terminal,
+    shapes::{Shape, Site},
+    stored_writer,
+};
+use super::{Geometry, consumers};
+use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
+use header_runs::precode::writer as header_lengths;
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Serialize)]
+pub(in super::super) struct MatchOutput {
+    pub(in super::super) scope: u32,
+    pub(in super::super) prefix_port: usize,
+    pub(in super::super) initial: RowFact,
+    pub(in super::super) carried: RowFact,
+    pub(in super::super) result: RowVersion,
+    pub(in super::super) field: usize,
+    pub(in super::super) initialized: RowExtent,
+    pub(in super::super) stored: Vec<StoredOutput>,
+    pub(in super::super) compressed: Vec<CompressedOutput>,
+}
+
+#[derive(Serialize)]
+pub(in super::super) struct StoredOutput {
+    pub(in super::super) scope: u32,
+    pub(in super::super) result: RowVersion,
+    pub(in super::super) appends: [Site; 5],
+    pub(in super::super) chunks: u64,
+    pub(in super::super) maximum_chunk: Expr,
+}
+
+#[derive(Serialize)]
+pub(in super::super) struct CompressedOutput {
+    pub(in super::super) scope: u32,
+    pub(in super::super) source: RowVersion,
+    pub(in super::super) returned: RowVersion,
+    pub(in super::super) fixed_header: Option<Site>,
+    pub(in super::super) dynamic_header: Option<u32>,
+    pub(in super::super) maximum_header_growth: u64,
+}
+
+pub(in super::super) fn derive(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    lengths: &BTreeMap<u32, header_lengths::Proof>,
+) -> Result<MatchOutput, Missing> {
+    let Loop::Tail(outer) = &shape.plan().iterations()[blocks.iteration as usize] else {
+        return Err((
+            blocks.header,
+            "match output requires its clipped block traversal",
+        ));
+    };
+    let missing = (
+        outer.finish(),
+        "match block must return each current stored or compressed output",
+    );
+    let tokens = blocks.token_budget.as_ref().ok_or(missing)?;
+    let seed = shape
+        .pack(outer.seed(), outer.initialize())
+        .ok_or(missing)?;
+    let next = shape.pack(outer.next(), outer.latch()).ok_or(missing)?;
+    let returned = shape.packed_source(outer.returned(), outer.finish());
+    let (prefix_lane, &carried) = next
+        .iter()
+        .enumerate()
+        .find(|(_, value)| shape.frame_projection(**value) == Some((returned, 0)))
+        .ok_or(missing)?;
+    let carrier_prefix = blocks.stored.as_ref().ok_or(missing)?.prefix.value;
+    if shape.lane(outer.carrier(), carrier_prefix) != Some(prefix_lane as u32)
+        || tokens.field != blocks.reset.block_field
+    {
+        return Err(missing);
+    }
+    let taken = *seed.get(prefix_lane).ok_or(missing)?;
+    let (reserve, [public, _]) =
+        stored_writer::operands_for(shape, taken, Primitive::SequenceReserve, outer.initialize())
+            .ok_or(missing)?;
+    let prefix = shape.borrowed_row(public, reserve).ok_or(missing)?;
+    let prefix_port = shape
+        .plan()
+        .inputs()
+        .iter()
+        .position(|argument| argument.value() == prefix)
+        .ok_or(missing)?;
+    let p = dag
+        .row_length(prefix_port, CompactPortKind::U8)
+        .ok_or(missing)?;
+    let loan = shape.plan().inputs()[blocks.input_port].value();
+    let n = blocks.input.extent.upper;
+    let resolve = Resolver::new(shape);
+    let mut pending = vec![Place::value(returned, shape.site(carried).ok_or(missing)?)];
+    let mut seen = BTreeSet::new();
+    let mut stored = Vec::new();
+    let mut compressed = Vec::new();
+    while let Some(place) = pending.pop() {
+        let place = resolve.resolve(place);
+        if !seen.insert((place.value.get(), place.at)) {
+            continue;
+        }
+        if let Some(&(id, writer)) = resolve.tails.get(&place.value.get()) {
+            if !place.fields.is_empty()
+                || writer.parent() != Some(blocks.iteration)
+                || !shape.definition_precedes(writer.exit(), place.at)
+            {
+                return Err((place.at, missing.1));
+            }
+            if let Some(result) = blocks.writers.get(&id) {
+                let certificate = result.as_ref().map_err(|failure| *failure)?;
+                compressed.push(header(shape, blocks.iteration, writer, certificate, carrier_prefix, lengths)
+                    .ok_or((writer.initialize(), "compressed match writer must start from its current fixed or dynamic header"))?);
+            } else {
+                stored.push(stored_arm(shape, dag, blocks, id, writer, carrier_prefix, loan)
+                    .ok_or((writer.initialize(), "stored match writer must copy the current clipped block and carry every chunk"))?);
+            }
+        } else {
+            pending.extend(resolve.copies(&place).ok_or((place.at, missing.1))?);
+        }
+    }
+    if stored.is_empty() || compressed.is_empty() {
+        return Err(missing);
+    }
+    // 2L + 6(T+1) literal bytes, 8T match writes, 16 terminal bytes and
+    // at most 575 header bytes. With L≤K−4T and T≤floor(K/4), the common
+    // per-block upper bound is 4K+597. Stored chunks need at most K+18.
+    let four = dag.constant(4);
+    let extras = dag.constant(597);
+    let payload = dag.binary(Op::Multiply, n, four).ok_or(missing)?;
+    let extras = dag
+        .binary(Op::Multiply, blocks.blocks, extras)
+        .ok_or(missing)?;
+    let bytes = dag.binary(Op::Add, payload, extras).ok_or(missing)?;
+    let upper = dag.binary(Op::Add, p, bytes).ok_or(missing)?;
+    let initialized = RowExtent {
+        exact: None,
+        minimum: 0,
+        upper,
+        reservation: None,
+    };
+    let row = |value, at, extent| RowFact {
+        row: RowVersion { value, at },
+        kind: CompactPortKind::U8,
+        extent,
+    };
+    Ok(MatchOutput {
+        scope: blocks.iteration,
+        prefix_port,
+        initial: row(
+            taken,
+            reserve,
+            RowExtent {
+                exact: Some(p),
+                minimum: 0,
+                upper: p,
+                reservation: None,
+            },
+        ),
+        carried: row(carried, outer.latch(), initialized),
+        result: RowVersion {
+            value: outer.result(),
+            at: outer.exit(),
+        },
+        field: 0,
+        initialized,
+        stored,
+        compressed,
+    })
+}
+
+fn header(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    writer: &super::super::Tail,
+    proof: &consumers::Writer,
+    prefix: Value,
+    lengths: &BTreeMap<u32, header_lengths::Proof>,
+) -> Option<CompressedOutput> {
+    let init = writer.initialize();
+    let seed = shape.pack(writer.seed(), init)?;
+    let initial = seed.get(..3)?.try_into().ok()?;
+    let state = header_lengths::state_frame(shape, initial)?;
+    let (fixed_header, dynamic_header, maximum_header_growth) =
+        if let Some(fixed) = header_lengths::flush(shape, state, init) {
+            if fixed.prefix != prefix {
+                return None;
+            }
+            (Some(fixed.site), None, 8)
+        } else {
+            let [fixed, dynamic] =
+                literal_terminal::headers(shape, id, initial, prefix, init, lengths)?;
+            let (fixed, fixed_bytes) = fixed?;
+            let (dynamic, dynamic_bytes) = dynamic?;
+            (Some(fixed), Some(dynamic), fixed_bytes.max(dynamic_bytes))
+        };
+    if maximum_header_growth > 575 {
+        return None;
+    }
+    Some(CompressedOutput {
+        scope: proof.iteration,
+        source: RowVersion {
+            value: prefix,
+            at: init,
+        },
+        returned: proof.output,
+        fixed_header,
+        dynamic_header,
+        maximum_header_growth,
+    })
+}
+
+fn stored_arm(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    id: u32,
+    writer: &super::super::Tail,
+    prefix: Value,
+    loan: Value,
+) -> Option<StoredOutput> {
+    let init = writer.initialize();
+    let (span, step) = shape
+        .plan()
+        .blocks()
+        .iter()
+        .enumerate()
+        .find_map(|(site, block)| {
+            let site = site as Site;
+            if block.iteration() != Some(id) {
+                return None;
+            }
+            Some((site, stored_writer::nested_step(shape, id, site)?))
+        })?;
+    let (_, [(yes, _), (no, _)]) =
+        shape.values_selected_by(step.final_flag, blocks.terminal, init)?;
+    if step.initial_prefix != prefix
+        || shape.borrowed_row(step.input, init)? != loan
+        || [step.begin, step.end] != [blocks.begin, blocks.end]
+        || shape.u64(yes) != Some(1)
+        || shape.u64(no) != Some(0)
+    {
+        return None;
+    }
+    let chunk = dag.constant(step.chunk);
+    let maximum_chunk = dag.binary(Op::Minimum, blocks.block_bytes, chunk)?;
+    let [header, pad, len, nlen] = step.headers;
+    Some(StoredOutput {
+        scope: id,
+        result: RowVersion {
+            value: step.result,
+            at: step.exit,
+        },
+        appends: [header, pad, len, nlen, span],
+        chunks: 131072_u64.div_ceil(step.chunk),
+        maximum_chunk,
+    })
+}

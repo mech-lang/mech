@@ -26,9 +26,9 @@ pub(super) struct Proof {
     parent_prefix_projection: Site,
     pub(super) parent_nonterminal_minimum_advance: u64,
     pub(super) result: Value,
-    visits: u64,
-    header_appends: [Site; 4],
-    payload: Site,
+    pub(super) visits: u64,
+    pub(super) header_appends: [Site; 4],
+    pub(super) payload: Site,
     pub(super) maximum_header_bytes: u64,
     pub(super) maximum_payload_bytes: u64,
 }
@@ -109,19 +109,27 @@ pub(super) struct WriteStep {
     pub(super) chunk: u64,
     pub(super) result: Value,
     pub(super) exit: Site,
-    input: Value,
-    begin: Value,
-    end: Value,
-    bits: Value,
-    count: Value,
-    final_flag: Value,
+    pub(super) input: Value,
+    pub(super) begin: Value,
+    pub(super) end: Value,
+    pub(super) bits: Value,
+    pub(super) count: Value,
+    pub(super) final_flag: Value,
+}
+
+pub(super) fn nested_step(shape: &Shape<'_, '_>, id: u32, span: Site) -> Option<WriteStep> {
+    step(shape, id, span, true)
 }
 
 pub(super) fn standalone(shape: &Shape<'_, '_>, id: u32, span: Site) -> Option<WriteStep> {
+    step(shape, id, span, false)
+}
+
+fn step(shape: &Shape<'_, '_>, id: u32, span: Site, nested: bool) -> Option<WriteStep> {
     let Loop::Tail(tail) = shape.plan().iterations().get(id as usize)? else {
         return None;
     };
-    if tail.parent().is_some() {
+    if tail.parent().is_some() != nested {
         return None;
     }
     let (operands, payload) = buffer_operation(shape, span, Primitive::SequenceAppendSublist)?;

@@ -24,11 +24,13 @@ pub(super) struct Proof {
     pub(super) stride: u64,
     maximum_span: u64,
     maximum_visits: u64,
-    codebook_minimum_elements: u64,
-    full_input_reads: Vec<Site>,
-    partial_input_reads: Vec<Site>,
-    full_code_reads: Vec<Site>,
-    partial_code_reads: Vec<Site>,
+    pub(super) codebook_minimum_elements: u64,
+    #[serde(skip)]
+    pub(super) codebook_maximum_elements: u64,
+    pub(super) full_input_reads: Vec<Site>,
+    pub(super) partial_input_reads: Vec<Site>,
+    pub(super) full_code_reads: Vec<Site>,
+    pub(super) partial_code_reads: Vec<Site>,
     pub(super) append: Site,
     current_prefix: Value,
     appended_prefix: Value,
@@ -76,8 +78,9 @@ pub(super) fn derive(
                 .values()
                 .filter(|proof| proof.parent == outer)
                 .find_map(|proof| Some((proof, caller(shape, tail, token, parent, proof)?)))?;
-            let codebook = codebook(shape, &resolver, phases, headers, token, caller.words)?;
-            if codebook < 257 {
+            let [minimum_codewords, maximum_codewords] =
+                codebook(shape, &resolver, phases, headers, token, caller.words)?;
+            if minimum_codewords < 257 {
                 return None;
             }
             let reads = reads(shape, id, at, &body)?;
@@ -95,7 +98,8 @@ pub(super) fn derive(
                     stride: 4,
                     maximum_span: span.maximum_payload_bytes,
                     maximum_visits,
-                    codebook_minimum_elements: codebook,
+                    codebook_minimum_elements: minimum_codewords,
+                    codebook_maximum_elements: maximum_codewords,
                     full_input_reads: reads.full_input,
                     partial_input_reads: reads.partial_input,
                     full_code_reads: reads.full_words,
@@ -284,7 +288,7 @@ fn codebook(
     headers: &BTreeMap<u32, Result<header_runs::Proof, Missing>>,
     token: &Tail,
     words: Value,
-) -> Option<u64> {
+) -> Option<[u64; 2]> {
     let init = token.initialize();
     let Loop::Tail(outer) = &shape.plan().iterations()[token.parent()? as usize] else {
         return None;
@@ -323,7 +327,7 @@ fn codebook(
         u64::try_from(count).ok()
     };
     if let Some(count) = fixed(words, init) {
-        return Some(count);
+        return Some([count, count]);
     }
     let (_, select, [standard, packed]) = shape.boolean_selection(words, init)?;
     let (_, [(_, fixed_at), (_, dynamic_at)]) = shape.values_selected_by(words, select, init)?;
@@ -366,7 +370,34 @@ fn codebook(
             && shape.plan().iterations()[id as usize].as_ref().parent() == Some(alphabet))
         .then_some(count)
     })?;
-    Some(literal_count.min(count))
+    Some([literal_count.min(count), literal_count.max(count)])
+}
+
+#[derive(Serialize)]
+pub(super) struct RunEffects {
+    pub(super) append: Site,
+    pub(super) input: Vec<Site>,
+    pub(super) codes: Vec<Site>,
+}
+
+pub(super) fn checked_run(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<RunEffects> {
+    shape.plan().blocks().iter().enumerate().find_map(|(site, block)| {
+        let site = site as Site;
+        if block.iteration() != Some(id) || shape.facts.is_reachable(site) != Ok(true) {
+            return None;
+        }
+        let ([prefix, _, width], _) = operation(shape, site, Primitive::SequenceAppendLeBytes)?;
+        if byte(shape, width) != Some(8) {
+            return None;
+        }
+        let body = body(shape, id, tail, site, prefix)?;
+        let reads = reads(shape, id, site, &body)?;
+        Some(RunEffects {
+            append: site,
+            input: reads.full_input.into_iter().chain(reads.partial_input).collect(),
+            codes: reads.full_words.into_iter().chain(reads.partial_words).collect(),
+        })
+    })
 }
 
 struct Body {

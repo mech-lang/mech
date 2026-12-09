@@ -22,15 +22,15 @@ pub(in super::super::super) struct Proof {
     explicit_widths: Value,
     explicit_width_bounds: [u64; 2],
     maximum_visits: u64,
-    maximum_active_visits: u64,
-    width_reads: [Site; 2],
+    pub(in super::super::super) maximum_active_visits: u64,
+    pub(in super::super::super) width_reads: [Site; 2],
     maximum_width_reads: u64,
     pub(in super::super::super) entry_prefix: Value,
     prefix_before_item_writer: Value,
     pub(in super::super::super) flush_appends: [Site; 2],
     maximum_added_bits: u64,
     maximum_pending_bits: u64,
-    maximum_flush_bytes: [u64; 2],
+    pub(in super::super::super) maximum_flush_bytes: [u64; 2],
     pub(in super::super::super) maximum_output_growth: u64,
 }
 

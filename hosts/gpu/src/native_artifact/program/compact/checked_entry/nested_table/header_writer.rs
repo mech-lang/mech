@@ -20,13 +20,17 @@ pub(in super::super) struct Proof {
     backedge: [Site; 2],
     producer: u32,
     alphabet: u32,
-    maximum_items: u64,
+    pub(in super::super) maximum_items: u64,
     maximum_visits: u64,
     item_row: Value,
     item_count: Value,
     codeword_row: Value,
     extra_widths: Value,
-    item_reads: [Site; 3],
+    pub(in super::super) item_reads: [Site; 3],
+    #[serde(skip)]
+    pub(in super::super) physical_item_elements: u64,
+    #[serde(skip)]
+    pub(in super::super) physical_code_elements: u64,
     pub(in super::super) append: Site,
     seed_prefix: Value,
     carried_prefix: Value,
@@ -34,7 +38,7 @@ pub(in super::super) struct Proof {
     result: Value,
     pub(super) maximum_item_bits: u64,
     maximum_pending_bits: u64,
-    maximum_append_bytes: u64,
+    pub(in super::super) maximum_append_bytes: u64,
     pub(super) maximum_total_append_bytes: u64,
 }
 
@@ -114,7 +118,9 @@ pub(in super::super) fn derive(
             // width-one degenerate code. The extra field uses at most seven bits.
             let width_source = canonical.get(&header.codes.canonical)?.width_source;
             let count_walk = widths.get(&width_source)?.count_walk;
-            let normal = *lengths.get(&count_walk)?.depth_limits.get(2)?;
+            let counts = lengths.get(&count_walk)?;
+            let normal = *counts.depth_limits.get(2)?;
+            let physical_code_elements = *counts.maximum_slots.get(2)?;
             let maximum_item_bits = normal.max(1).checked_add(7)?;
             let maximum_pending_bits = 7 + maximum_item_bits;
             let maximum_append_bytes = maximum_pending_bits / 8;
@@ -134,6 +140,8 @@ pub(in super::super) fn derive(
                     codeword_row: words,
                     extra_widths: extras,
                     item_reads: reads,
+                    physical_item_elements: header.initializers[1].yields,
+                    physical_code_elements,
                     append: at,
                     seed_prefix: prefix,
                     carried_prefix: row,
