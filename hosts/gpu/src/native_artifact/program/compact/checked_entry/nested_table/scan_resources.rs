@@ -7,7 +7,7 @@ use super::super::super::{
     latest_write::{Place, Resolver},
     stored_writer,
 };
-use super::{Action, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
+use super::{Action, Caller, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
 
 #[path = "scan_values.rs"]
 mod scan_values;
@@ -776,12 +776,6 @@ impl Bounds {
         row: SourceValue,
         site: Site,
     ) -> Option<scan_rows::Proof> {
-        if !matches!(
-            scan_rows::kind(shape, row)?,
-            CompactPortKind::U16Row | CompactPortKind::U32Row
-        ) {
-            return None;
-        }
         self.row_transport(
             shape,
             RowVersion {
@@ -1568,6 +1562,81 @@ fn limit_bound(
     }
 }
 
+/// Count a traversal whose zero-seeded rank advances one byte across the
+/// exact returned block interval. On reentry the caller carries that same
+/// block end as its new begin, including the rewind alternative.
+fn collected_block_visits(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    tail: &Tail,
+    scan: u32,
+    caller: &Caller,
+    end_field: usize,
+) -> Option<()> {
+    let parent = tail.parent()?;
+    let Loop::Tail(outer) = shape.plan().iterations().get(parent as usize)? else {
+        return None;
+    };
+    let Loop::Tail(scanner) = shape.plan().iterations().get(scan as usize)? else {
+        return None;
+    };
+    if outer.header() != caller.outer_header
+        || scanner.parent() != Some(parent)
+        || !shape.definition_precedes(scanner.exit(), tail.initialize())
+    {
+        return None;
+    }
+    shape.tail_geometry(id, tail)?;
+    let (rank, limit) = shape.rank_guard(id, tail)?;
+    let rank_lane = shape.lane(tail.carrier(), rank)? as usize;
+    let length_lane = shape.lane(tail.carrier(), limit)?;
+    if !shape.invariant_lane(tail, length_lane) {
+        return None;
+    }
+    let seed = shape.pack(tail.seed(), tail.initialize())?;
+    if shape.u64(*seed.get(rank_lane)?) != Some(0) {
+        return None;
+    }
+    let length = *seed.get(length_lane as usize)?;
+    let (subtract, &[end, begin]) = shape.primitive(length, Op::U64Sub)? else {
+        return None;
+    };
+    let values = scan_values::Transport::new(shape);
+    if !values.available(subtract, tail.initialize()) {
+        return None;
+    }
+    let binds = |value, expected: Place| {
+        values
+            .sources_until(
+                Place::value(value, subtract),
+                |place| place.same(&expected),
+                |_| Some(()),
+            )
+            .is_some_and(|sources| sources.iter().all(|source| source.same(&expected)))
+    };
+    if !binds(end, Place::field(scanner.result(), end_field, subtract))
+        || !binds(
+            begin,
+            Place::field(outer.carrier(), caller.outer_begin_lane as usize, subtract),
+        )
+    {
+        return None;
+    }
+    let next = shape.pack(tail.next(), tail.latch())?;
+    let advanced = shape.packed_source(*next.get(rank_lane)?, tail.latch());
+    let (increment, operands) = shape
+        .primitive(advanced, Op::U64Add)
+        .or_else(|| shape.primitive(advanced, Op::U64WrappingAdd))?;
+    if !shape.plus_one(operands, rank) || !values.available(increment, tail.latch()) {
+        return None;
+    }
+    super::branches(shape, Some(id)).find_map(|(guard, condition, _, _)| {
+        (binary(shape, condition, Op::U64Lt, guard) == Some([rank, limit])
+            && shape.true_edge_precedes(guard, tail.latch()))
+        .then_some(())
+    })
+}
+
 // Verify the tested rank and the exact transition on the actual backedge.
 fn counted(shape: &Shape<'_, '_>, id: u32, tail: &Tail, scan: u32, step: &Step) -> Option<u64> {
     shape.tail_geometry(id, tail)?;
@@ -1974,6 +2043,18 @@ pub(super) fn derive_inventory(
                         Loop::Tail(tail) => counted(&shape, id, tail, scan, step)
                             .or_else(|| positive_countdown(&shape, id, tail))
                             .map(|maximum| Visits::PerActivation { maximum })
+                            .or_else(|| {
+                                let caller = production.caller.as_ref()?;
+                                let carry = production.block_carry.as_ref()?;
+                                collected_block_visits(&shape, id, tail, scan, caller, carry.block_end_field())?;
+                                let bounds = bounds.as_mut()?;
+                                // The certified exact intervals sum to at
+                                // most N. The outer scan has at most N terminal
+                                // visits for this child across those blocks.
+                                let input = bounds.extents.input_elements;
+                                let expression = bounds.graph.binary(WorkOp::Add, input, input)?;
+                                Some(Visits::WholeCall { expression })
+                            })
                             .or_else(|| {
                                 tail.parent().is_none().then_some(())?;
                                 clipped(&shape, frames?, bounds.as_mut()?, id)

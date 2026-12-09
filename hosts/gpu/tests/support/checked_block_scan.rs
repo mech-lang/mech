@@ -388,6 +388,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                     assert_eq!(visits(475, length), length);
                     assert_eq!(visits(514, length), 262_145 * slides);
                     assert_eq!(visits(2521, length), 2 * length);
+                    assert_eq!(visits(2821, length), 2 * length);
                     assert_eq!(visits(8026, length), 258 * length);
                 }
                 for (header, maximum) in [

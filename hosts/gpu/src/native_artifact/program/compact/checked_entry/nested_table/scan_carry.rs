@@ -19,11 +19,17 @@ pub(super) struct Proof {
     reset_pointer: u64,
     preserved_length: bool,
     scan_position_is_distinct_from_block_end: bool,
+    #[serde(skip)]
+    block_end_field: usize,
 }
 
 impl Proof {
     pub(super) fn resource_sites(&self) -> ([Site; 2], Site, Site) {
         (self.carry_backedge, self.carry_read, self.carry_write)
+    }
+
+    pub(super) fn block_end_field(&self) -> usize {
+        self.block_end_field
     }
 }
 
@@ -120,6 +126,7 @@ pub(super) fn derive(
         reset_pointer: 0,
         preserved_length: true,
         scan_position_is_distinct_from_block_end: true,
+        block_end_field: fields.block_end,
     })
 }
 
