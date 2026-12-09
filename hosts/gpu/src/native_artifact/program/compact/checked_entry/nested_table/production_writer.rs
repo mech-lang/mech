@@ -2,19 +2,56 @@
 
 use super::super::{
     invalid,
-    production_entry::verify_buffer_recipe,
+    production_entry::{ProductionEntry, Source, verify_buffer_recipe},
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
-use super::{reduced_literal_entry::Candidate, writer_resources::VisitDomain};
+use super::{
+    Planning, Shape,
+    reduced_literal_entry::{self as literal, Backing, stored},
+    writer_resources::{VisitDomain, WriterScope},
+};
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::compact::recipes::Recipe;
 use crate::native_artifact::program::compact_invocation::production_work::{Op, WorkDag};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
-impl Candidate {
+pub(in crate::native_artifact::program::compact::checked_entry) enum Certificate {
+    Literal(literal::Candidate),
+    Stored(stored::Candidate),
+}
+
+impl Certificate {
+    pub(super) fn admit(shape: &Shape<'_, '_>, planning: &Planning) -> Option<ProductionEntry> {
+        let mut dag = WorkDag::default();
+        let writer = if let Ok(writer) = literal::derive(shape, &mut dag, planning) {
+            Self::Literal(writer)
+        } else {
+            dag = WorkDag::default();
+            Self::Stored(stored::derive(shape, &mut dag, planning).ok()?)
+        };
+        Some(ProductionEntry {
+            dag,
+            source: Source::Writer(Arc::new(writer)),
+        })
+    }
+
+    fn backing(&self) -> &BTreeMap<u32, Backing> {
+        match self {
+            Self::Literal(writer) => &writer.backing,
+            Self::Stored(writer) => &writer.backing,
+        }
+    }
+
+    fn scopes(&self) -> &[WriterScope] {
+        match self {
+            Self::Literal(writer) => &writer.writer.scopes,
+            Self::Stored(writer) => &writer.writer.scopes,
+        }
+    }
+
     pub fn owns_backing(&self) -> bool {
-        !self.backing.is_empty()
+        !self.backing().is_empty()
     }
 
     pub fn sites(
@@ -22,7 +59,7 @@ impl Candidate {
         actions: &[Recipe],
         blocks: usize,
     ) -> Result<LoopSites, NativeCompileError> {
-        for (&site, backing) in &self.backing {
+        for (&site, backing) in self.backing() {
             verify_buffer_recipe(
                 actions,
                 site,
@@ -32,8 +69,7 @@ impl Candidate {
             )?;
         }
         let cycles = self
-            .writer
-            .scopes
+            .scopes()
             .iter()
             .map(|scope| {
                 (
@@ -46,8 +82,7 @@ impl Candidate {
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {
-        self.writer
-            .scopes
+        self.scopes()
             .iter()
             .map(|scope| {
                 let maximum = dag
@@ -71,14 +106,23 @@ impl Candidate {
     }
 
     pub fn report(&self) -> serde_json::Value {
+        use serde_json::json;
+        let (source, actions, certificate) = match self {
+            Self::Literal(proof) => (
+                "closed_stored_literal_writer",
+                proof.actions.len(),
+                json!(proof),
+            ),
+            Self::Stored(proof) => ("closed_stored_writer", proof.actions.len(), json!(proof)),
+        };
         serde_json::json!({
             "whole_entry": {
-                "source_certificate": "closed_stored_literal_writer",
+                "source_certificate": source,
                 "selected_code": "pending",
-                "scopes": self.writer.scopes.len(),
-                "reachable_actions": self.actions.len(),
+                "scopes": self.scopes().len(),
+                "reachable_actions": actions,
             },
-            "production_writer": self,
+            "production_writer": certificate,
         })
     }
 }

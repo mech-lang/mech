@@ -8,7 +8,8 @@ use super::{
     shapes::{Shape, Site},
     stored_writer::operands_for,
     writer_resources::{
-        self, EffectKind, LiteralPublication, LiteralResources, VisitDomain, WriterScope,
+        self, EffectKind, LiteralPublication, LiteralResources, VisitDomain, WriterEffect,
+        WriterScope,
     },
 };
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, WorkDag};
@@ -16,6 +17,23 @@ use mech_core::{ValueData, snapshot::SequenceView};
 use mech_engine::native_artifact::{NativeBufferFrameAction, NativeCollectionSource};
 use serde::Serialize;
 use std::collections::BTreeMap;
+
+#[path = "reduced_stored_entry.rs"]
+pub(super) mod stored;
+
+struct EntryShape<'a> {
+    root: u32,
+    input_port: usize,
+    result: RowFact,
+    scopes: &'a mut Vec<WriterScope>,
+    effects: &'a [WriterEffect],
+    inactive_edges: &'a [Site],
+}
+
+struct Coverage {
+    actions: BTreeMap<Site, ActionProof>,
+    backing: BTreeMap<Site, Backing>,
+}
 
 #[derive(Serialize)]
 pub(in crate::native_artifact::program::compact::checked_entry) struct Candidate {
@@ -157,11 +175,7 @@ pub(super) fn derive(
         quad.terminal_guard,
     )?;
     let mut actions = BTreeMap::new();
-    for effect in &writer.effects {
-        record(&mut actions, effect.site, ActionProof::Writer)?;
-    }
     for (site, proof) in [
-        (result.row.at, ActionProof::PublicResult(result.row)),
         (
             empty_tokens.initial.row.at,
             ActionProof::Allocate {
@@ -180,14 +194,60 @@ pub(super) fn derive(
     }
     let codebook = outer_seed(shape, outer, token_seed[8], token.initialize()).ok_or(miss)?;
     static_reserve(shape, dag, codebook, outer.initialize(), &mut actions)?;
+    let Coverage { actions, backing } = cover_entry(
+        shape,
+        dag,
+        plan,
+        EntryShape {
+            root,
+            input_port: prefix.input_port,
+            result,
+            scopes: &mut writer.scopes,
+            effects: &writer.effects,
+            inactive_edges: &empty_tokens.inactive_edges,
+        },
+        actions,
+    )?;
+    Ok(Candidate {
+        root,
+        writer,
+        result,
+        empty_tokens,
+        actions,
+        backing,
+    })
+}
+
+fn cover_entry(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    plan: &Planning,
+    entry: EntryShape<'_>,
+    mut actions: BTreeMap<Site, ActionProof>,
+) -> Result<Coverage, Missing> {
+    let miss = (
+        shape.plan().entry(),
+        "stored or literal traversal has no measured public input",
+    );
+    if !matches!(shape.plan().outputs(), [output] if output.value() == entry.result.row.value) {
+        return Err((entry.result.row.at, "writer must cover the sole public row"));
+    }
+    for effect in entry.effects {
+        record(&mut actions, effect.site, ActionProof::Writer)?;
+    }
+    record(
+        &mut actions,
+        entry.result.row.at,
+        ActionProof::PublicResult(entry.result.row),
+    )?;
     let input = shape
         .plan()
         .inputs()
-        .get(prefix.input_port)
+        .get(entry.input_port)
         .ok_or(miss)?
         .value();
     let input_length = dag
-        .row_length(prefix.input_port, CompactPortKind::U8)
+        .row_length(entry.input_port, CompactPortKind::U8)
         .ok_or(miss)?;
     let input_extent = exact(input_length, 0, None);
     for (site, block) in shape.plan().blocks().iter().enumerate() {
@@ -207,7 +267,7 @@ pub(super) fn derive(
         .decisions
         .iter()
         .filter_map(|(&id, decision)| match decision {
-            Decision::Certified(proof) if proof.parent == Some(root) => Some((id, proof)),
+            Decision::Certified(proof) if proof.parent == Some(entry.root) => Some((id, proof)),
             _ => None,
         })
         .collect();
@@ -216,7 +276,7 @@ pub(super) fn derive(
         sampler_proof(
             shape,
             dag,
-            &mut writer.scopes,
+            entry.scopes,
             &mut actions,
             id,
             scope,
@@ -230,7 +290,7 @@ pub(super) fn derive(
         let Some(sampler) = reduction.sampled_from().and_then(|id| samplers.get(&id)) else {
             continue;
         };
-        let Some(scope) = tail(shape, id).filter(|scope| scope.parent() == Some(root)) else {
+        let Some(scope) = tail(shape, id).filter(|scope| scope.parent() == Some(entry.root)) else {
             continue;
         };
         let initialized = dag.constant(sampler.initializer.yields);
@@ -251,7 +311,7 @@ pub(super) fn derive(
             read,
             read_proof(row, result, selector, read, extent, guard),
         )?;
-        writer.scopes.push(local_scope(
+        entry.scopes.push(local_scope(
             dag,
             id,
             scope.header(),
@@ -260,7 +320,7 @@ pub(super) fn derive(
             reduction.visits() - 1,
         ));
     }
-    let scopes: BTreeMap<_, _> = writer
+    let scopes: BTreeMap<_, _> = entry
         .scopes
         .iter()
         .map(|scope| (scope.source, scope))
@@ -290,7 +350,7 @@ pub(super) fn derive(
         {
             continue;
         }
-        let action = if let Some(guard) = empty_tokens
+        let action = if let Some(guard) = entry
             .inactive_edges
             .iter()
             .copied()
@@ -321,20 +381,13 @@ pub(super) fn derive(
         }
         record(&mut actions, site, action)?;
     }
-    let backing = backing_requests(shape, &writer, &actions)?;
-    Ok(Candidate {
-        root,
-        writer,
-        result,
-        empty_tokens,
-        actions,
-        backing,
-    })
+    let backing = backing_requests(shape, entry.effects, &actions)?;
+    Ok(Coverage { actions, backing })
 }
 
 fn backing_requests(
     shape: &Shape<'_, '_>,
-    writer: &LiteralResources,
+    effects: &[WriterEffect],
     actions: &BTreeMap<Site, ActionProof>,
 ) -> Result<BTreeMap<Site, Backing>, Missing> {
     let plain = actions.iter().filter_map(|(&site, action)| match action {
@@ -344,7 +397,7 @@ fn backing_requests(
         }
         _ => None,
     });
-    let byte_writes = writer.effects.iter().filter_map(|effect| {
+    let byte_writes = effects.iter().filter_map(|effect| {
         let result = effect.result?;
         let payload = match effect.kind {
             EffectKind::AppendSpan { source, .. } => Some(source.row.row),

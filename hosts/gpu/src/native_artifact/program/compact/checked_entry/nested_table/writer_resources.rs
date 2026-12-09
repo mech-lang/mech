@@ -13,6 +13,8 @@ use crate::native_artifact::program::compact_invocation::production_work::{
     Expr, Op as WorkOp, WorkDag,
 };
 use header_runs::precode::writer as header_lengths;
+#[path = "writer_reduced_stored.rs"]
+pub(super) mod reduced_stored;
 #[path = "writer_standalone.rs"]
 pub(super) mod standalone;
 use serde::Serialize;
@@ -286,31 +288,7 @@ pub(super) fn derive_literal(
         maximum_bytes: span_bytes,
         whole_call_maximum_bytes: n,
     };
-    for (site, bytes) in store.header_appends.into_iter().zip([1, 1, 2, 2]) {
-        append(shape, dag, &mut effects, site, extent, bytes)?;
-    }
-    let (operands, result) = operation(shape, store.payload, Primitive::SequenceAppendSublist)
-        .ok_or((
-            store.payload,
-            "stored writer has no certified input span copy",
-        ))?;
-    let &[old, source, start, count] = operands else {
-        return Err((store.payload, "stored writer span operands changed"));
-    };
-    effects.push(write(
-        shape,
-        store.payload,
-        old,
-        result,
-        extent,
-        extent,
-        span_bytes,
-        EffectKind::AppendSpan {
-            source: input(source, store.payload),
-            start,
-            count,
-        },
-    ));
+    stored_effects(shape, dag, store, extent, input, &mut effects)?;
 
     if let Some(fixed) = prefix.fixed_header_append {
         append(
@@ -507,6 +485,43 @@ pub(super) fn derive_literal(
         dynamic_growth,
         publication,
     })
+}
+
+fn stored_effects(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    store: &stored_writer::Proof,
+    extent: RowExtent,
+    input: impl Fn(Value, Site) -> InputSpan,
+    effects: &mut Vec<WriterEffect>,
+) -> Result<(), Missing> {
+    for (site, bytes) in store.header_appends.into_iter().zip([1, 1, 2, 2]) {
+        append(shape, dag, effects, site, extent, bytes)?;
+    }
+    let (operands, result) = operation(shape, store.payload, Primitive::SequenceAppendSublist)
+        .ok_or((
+            store.payload,
+            "stored writer has no certified input span copy",
+        ))?;
+    let &[old, source, start, count] = operands else {
+        return Err((store.payload, "stored writer span operands changed"));
+    };
+    let source = input(source, store.payload);
+    effects.push(write(
+        shape,
+        store.payload,
+        old,
+        result,
+        extent,
+        extent,
+        source.maximum_bytes,
+        EffectKind::AppendSpan {
+            source,
+            start,
+            count,
+        },
+    ));
+    Ok(())
 }
 
 fn tail<'p>(shape: &Shape<'_, 'p>, id: u32) -> Option<&'p Tail> {
