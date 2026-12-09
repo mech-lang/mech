@@ -2,6 +2,7 @@
 mod entry;
 mod huffman_lengths;
 mod huffman_tree;
+mod huffman_widths;
 mod latest_write;
 mod phase_gather;
 mod phase_sort;
@@ -106,6 +107,7 @@ pub(super) struct Planning {
     phase_sorts: BTreeMap<u32, phase_sort::Proof>,
     huffman_trees: BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
     huffman_lengths: BTreeMap<u32, huffman_lengths::Proof>,
+    huffman_widths: BTreeMap<u32, huffman_widths::Proof>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
@@ -193,6 +195,7 @@ impl Planning {
         let phase_sorts = phase_sort::derive(&shape, &phase_gathers);
         let huffman_trees = huffman_tree::derive(&shape, &phase_gathers, &phase_sorts);
         let huffman_lengths = huffman_lengths::derive(&shape, &phases, &huffman_trees);
+        let huffman_widths = huffman_widths::derive(&shape, &huffman_lengths, &phases);
         let buffer_calls = facts.unsigned_buffer_calls();
         let decisions: BTreeMap<_, _> = writes
             .into_iter()
@@ -270,6 +273,7 @@ impl Planning {
             phase_sorts,
             huffman_trees,
             huffman_lengths,
+            huffman_widths,
             repeat_scans,
             tallies,
             consumed: BTreeSet::new(),
@@ -336,6 +340,12 @@ impl Planning {
                 self.consumed.insert(id);
                 continue;
             }
+            if self.huffman_widths.contains_key(&id)
+                || self.huffman_widths.values().any(|proof| proof.symbols.tail == id)
+            {
+                self.consumed.insert(id);
+                continue;
+            }
             if self.phase_sorts.contains_key(&id) {
                 self.consumed.insert(id);
                 continue;
@@ -357,7 +367,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees, &self.huffman_lengths),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees, &self.huffman_lengths, &self.huffman_widths),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -441,6 +451,11 @@ impl Planning {
             "clamp_consumed":self.consumed.contains(&proof.clamp.tail),
             "source":origin(proof.header), "proof":proof,
         })).collect();
+        let huffman_widths: Vec<_> = self.huffman_widths.iter().map(|(&id, proof)| json!({
+            "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+            "symbols_consumed":self.consumed.contains(&proof.symbols.tail),
+            "source":origin(proof.header), "proof":proof,
+        })).collect();
         let obligation = |(site, reason)| {
             let backedge = facts
                 .plan()
@@ -452,7 +467,7 @@ impl Planning {
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
         json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
-            "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "huffman_trees":huffman_trees, "huffman_lengths":huffman_lengths, "uncertified_nested_regions":outstanding,
+            "repeat_scans":repeat_scans, "tallies":tallies, "phases":phases, "phase_gathers":phase_gathers, "phase_sorts":phase_sorts, "huffman_trees":huffman_trees, "huffman_lengths":huffman_lengths, "huffman_widths":huffman_widths, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":entry.map_or_else(
                 || json!({"ownership_composition":"pending", "branch_composition":"pending",

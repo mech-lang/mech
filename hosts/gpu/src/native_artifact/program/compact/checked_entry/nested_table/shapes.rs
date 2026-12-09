@@ -979,6 +979,35 @@ impl<'a, 'p> Shape<'a, 'p> {
         Ok((input, offset, read_site))
     }
 
+    pub(super) fn only_row_effects(
+        &self,
+        id: u32,
+        reads: &BTreeSet<Site>,
+        writes: &BTreeSet<Site>,
+        active: Option<Site>,
+    ) -> bool {
+        self
+            .plan()
+            .blocks()
+            .iter()
+            .enumerate()
+            .all(|(site, block)| {
+                let site = site as Site;
+                if block.iteration() != Some(id) || self.facts.is_reachable(site) != Ok(true) {
+                    return true;
+                }
+                let Action::LibraryCall { template, .. } = block.action() else {
+                    return true;
+                };
+                let accounted = match template.primitive() {
+                    Primitive::MatrixScalarAccess => reads.contains(&site),
+                    Primitive::MatrixIndexedReplace => writes.contains(&site),
+                    _ => return true,
+                };
+                accounted && active.is_none_or(|fork| self.true_edge_precedes(fork, site))
+            })
+    }
+
     pub(super) fn guarded_u32(&self, value: Value, use_site: Site) -> Option<(Value, Value, Site)> {
         self.guarded_integer(value, use_site, Kind::U32)
     }

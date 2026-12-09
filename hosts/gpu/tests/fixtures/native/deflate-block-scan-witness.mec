@@ -55,3 +55,15 @@ scan-witness-reuse(input<[u8]>, position<u64>, history<u64>) => (out<(u64,u64,u6
   fresh := scan-witness-step(input, state)
   reused := scan-witness-step(input, fresh)
   out := (reused.next-position, bits/shift-right-wrap(reused.skip, 32u64), bits/and(reused.skip, 4294967295u64)).
+
+scan-witness-skip-tail(input<[u8]>, position<u64>, count<u64>) => (out<(u64,u64,u64)>) :=
+  state := scan-witness-seed(input, position, 0u64)
+  skip := ((count == 0u64)? | true => 0u64 | false => bits/or(bits/shift-left-wrap(count, 32u64), 16908289u64))
+  next := optimal-advance-position(state.tables, state.cache, state.next-hash3, state.next-hash4, input, position, state.base, state.next-slide, skip, state.cache-ptr, state.fresh-frequencies, state.fresh-observations, state.number-fresh, position, 3u64)
+  out := (next.next-position, bits/shift-right-wrap(next.skip, 32u64), next.cache-ptr).
+
+scan-witness-carry(input<[u8]>, position<u64>, changed<u64>) => (out<(u64,u64,u64,u64)>) :=
+  cold := [11u32 22u32 33u32 44u32]
+  state := scan-witness-seed(input, 0u64, 0u64)
+  moved := optimal-carry-block(cold, 2u64, 2u64, changed, 1u64, state.fresh-frequencies, state.fresh-observations, 0u64, position, position - 1u64)
+  out := (moved.cache-ptr, moved.block-begin, bt-word32(moved.cache[1u64]), bt-word32(moved.cache[2u64])).

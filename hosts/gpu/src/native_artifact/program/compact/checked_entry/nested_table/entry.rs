@@ -30,6 +30,7 @@ impl FixedEntry {
         phase_sorts: &BTreeMap<u32, phase_sort::Proof>,
         huffman_trees: &BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
         huffman_lengths: &BTreeMap<u32, huffman_lengths::Proof>,
+        huffman_widths: &BTreeMap<u32, huffman_widths::Proof>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -59,6 +60,8 @@ impl FixedEntry {
             .map(|proof| (proof.clamp.tail, proof.clamp.maximum_visits)).collect();
         let count_builders: BTreeMap<_, _> = huffman_lengths.values()
             .map(|proof| (proof.initializer.cursor, proof)).collect();
+        let width_symbols: BTreeMap<_, _> = huffman_widths.values()
+            .map(|proof| (proof.symbols.tail, &proof.symbols)).collect();
         let initializers: BTreeMap<_, _> = samplers
             .values()
             .map(|proof| (&proof.initializer, 1))
@@ -111,6 +114,10 @@ impl FixedEntry {
                 *lengths.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(&visits) = clamps.get(&id) {
                 visits
+            } else if let Some(widths) = huffman_widths.get(&id) {
+                *widths.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(symbols) = width_symbols.get(&id) {
+                symbols.visits
             } else if let Some(proof) = phases.get(&id) {
                 proof.body_visits
             } else if let Some(&visits) = window_bounds.get(&id) {
@@ -129,6 +136,7 @@ impl FixedEntry {
                         .or_else(|| phase_gathers.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| huffman_trees.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| huffman_lengths.get(&id).map(|proof| proof.visits.clone()))
+                        .or_else(|| huffman_widths.get(&id).map(|proof| proof.visits.clone()))
                         .or_else(|| count_builders.get(&id).map(|proof| proof.initializer_visits.clone()))
                         .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone())),
                 },
@@ -215,6 +223,9 @@ impl FixedEntry {
             for &(site, bytes, width) in &proof.writes {
                 copies.insert(site, FixedCopy { bytes, width });
             }
+        }
+        for symbols in width_symbols.values() {
+            copies.insert(symbols.write, FixedCopy { bytes: symbols.copy_bytes, width: 4 });
         }
         let mut append = None;
         let mut returns = Vec::new();

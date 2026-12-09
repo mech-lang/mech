@@ -19,10 +19,10 @@ pub(super) struct Proof {
     backedge: [Site; 2],
     tree: u32,
     pub(super) visits: Vec<u64>,
-    depth_limits: Vec<u64>,
+    pub(super) depth_limits: Vec<u64>,
     maximum_active_visits: Vec<u64>,
     terminal_visits: u64,
-    maximum_slots: Vec<u64>,
+    pub(super) maximum_slots: Vec<u64>,
     pub(super) clamp: Clamp,
     pub(super) initializer: Initializer,
     pub(super) initializer_visits: Vec<u64>,
@@ -267,7 +267,7 @@ fn prove(
     let clamp = prove_clamp(shape, clamp_id, clamp_tail, counts, limit, largest)?;
     let read_sites = BTreeSet::from([node_read, parent_read, count_read, prior_read]);
     let step_writes = BTreeSet::from([node_write, minus_write, count_write]);
-    if !row_effects(shape, id, &read_sites, &step_writes, Some(body)) {
+    if !shape.only_row_effects(id, &read_sites, &step_writes, Some(body)) {
         return None;
     }
 
@@ -354,7 +354,7 @@ fn prove_clamp(
             });
         (checked && is_terminal).then_some(read)
     })?;
-    if !row_effects(shape, id, &BTreeSet::from([read]), &BTreeSet::new(), None) {
+    if !shape.only_row_effects(id, &BTreeSet::from([read]), &BTreeSet::new(), None) {
         return None;
     }
     Some(Clamp {
@@ -404,35 +404,6 @@ fn write_u64(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<(Site, Val
         && shape.kind(word) == Some(Kind::U64)
         && shape.definition_precedes(site, at))
     .then_some((site, row, word, selector))
-}
-
-fn row_effects(
-    shape: &Shape<'_, '_>,
-    id: u32,
-    reads: &BTreeSet<Site>,
-    writes: &BTreeSet<Site>,
-    active: Option<Site>,
-) -> bool {
-    shape
-        .plan()
-        .blocks()
-        .iter()
-        .enumerate()
-        .all(|(site, block)| {
-            let site = site as Site;
-            if block.iteration() != Some(id) || shape.facts.is_reachable(site) != Ok(true) {
-                return true;
-            }
-            let Action::LibraryCall { template, .. } = block.action() else {
-                return true;
-            };
-            let accounted = match template.primitive() {
-                Primitive::MatrixScalarAccess => reads.contains(&site),
-                Primitive::MatrixIndexedReplace => writes.contains(&site),
-                _ => return true,
-            };
-            accounted && active.is_none_or(|fork| shape.true_edge_precedes(fork, site))
-        })
 }
 
 fn branches<'a>(shape: &'a Shape<'_, '_>, id: u32) -> impl Iterator<Item = (Site, Value)> + 'a {

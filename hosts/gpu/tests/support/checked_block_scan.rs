@@ -10,8 +10,8 @@ const WITNESS: &str = include_str!("../fixtures/native/deflate-block-scan-witnes
 
 fn source(entry: &str) -> String {
     let (definitions, _) = ENCODER
-        .split_once("\noptimal-collect-block(")
-        .expect("frozen per-block definitions");
+        .split_once("\n// Near-optimal backward path search")
+        .expect("frozen per-block and cache carry definitions");
     format!(
         "{definitions}\n{WITNESS}\nscan-witness-{entry}(input<[u8]>, offset<u64>, requested<u64>)\n"
     )
@@ -74,6 +74,30 @@ fn checked_block_scan_executes_cache_and_progress_witnesses() {
         let result = call_with_limits(&jit, &artifact, output, &repeated, 7, 2, policy).unwrap();
         assert_eq!(result, tuple(&[9, 256, (258 << 16) | 1]), "{form}/reuse");
         println!("per-block JIT {form}/reconstructed reuse: {result:?}");
+    }
+    let (programs, output) = artifacts(&source("skip-tail"));
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        for (len, from, incoming, after) in [
+            (8, 7, 0, [8, 0, 2]),
+            (8, 7, 1, [8, 0, 2]),
+            (270, 13, 257, [14, 256, 2]),
+        ] {
+            let result = call_with_limits(
+                &jit, &artifact, output, &repeated[..len], from, incoming, policy,
+            ).unwrap();
+            assert_eq!(result, tuple(&after), "{form}/skip-tail/N={len}/c={incoming}");
+        }
+    }
+    let (programs, output) = artifacts(&source("carry"));
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(programs) {
+        let jit = JitProgramArtifact::compile(&artifact, &mech_stdlib::source_catalog()).unwrap();
+        for (changed, expected) in [(0, [0, 8, 11, 22]), (1, [2, 7, 33, 44])] {
+            let result = call_with_limits(
+                &jit, &artifact, output, &repeated[..8], 8, changed, policy,
+            ).unwrap();
+            assert_eq!(result, tuple(&expected), "{form}/carry/{changed}");
+        }
     }
     let boundary = [
         ("boundary", 7, 2, tuple(&[12, 5, 0o43210])),
@@ -297,6 +321,19 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(rewind["maximum_match_count"], 256);
                 assert_eq!(rewind["terminal_preserves_pointer"], true);
                 assert_eq!(rewind["requires_checkpoint_within_header_suffix"], true);
+                let carry = &production["block_carry"];
+                assert_eq!(carry["checkpoint_write"], 2309);
+                assert_eq!(carry["changed_under_limit"], serde_json::json!([2173]));
+                assert_eq!(carry["carry_backedge"], serde_json::json!([8027, 8026]));
+                assert_eq!(carry["carry_read"], 8049);
+                assert_eq!(carry["carry_write"], 8064);
+                assert_eq!(carry["reset_pointer"], 0);
+                assert_eq!(carry["scan_position_is_distinct_from_block_end"], true);
+                assert_eq!(production["entry_premises_discharged"], true);
+                let work = &production["cursor_work"];
+                assert_eq!(work["advances_per_input_byte"], 1);
+                assert_eq!(work["rewind_groups_per_input_byte"], 1);
+                assert_eq!(work["carry_entries_per_input_byte"], 257);
                 for (length, expected) in [(8, 2056), (5838, 1_500_366), (5839, 1_500_513), (6000, 1_500_513)] {
                     assert_eq!(cap.min(step * length.min(position_cap)), expected, "{form}/N={length}");
                 }
@@ -322,6 +359,8 @@ fn checked_block_scan_production_premises_follow_the_public_caller() {
         ("caller", "observe-at, next-skip, begin, maximum-end", "observe-at, next-skip, next-position, maximum-end"),
         ("append_budget", "(bt-attach(tables, pending-lt, pending-gt, node), next-cache, next-ptr, pending-lt, pending-gt, node, depth, best-lt, best-gt, extended, new-best, false)", "(bt-attach(tables, pending-lt, pending-gt, node), next-cache, next-ptr, pending-lt, pending-gt, node, depth, best-lt, best-gt, extended, best-length, false)"),
         ("append_budget", "extended, new-best))", "extended, best-length))"),
+        ("block_carry", "cache: cache, cache-ptr: 0u64, frequencies: frequencies, fresh-frequencies: fresh-frequencies", "cache: cache, cache-ptr: position, frequencies: frequencies, fresh-frequencies: fresh-frequencies"),
+        ("block_carry", "optimal-counter(cache, source + index)", "optimal-counter(cache, index)"),
         ("rewind_header_walk", "header-at - bits/and(bt-word32(optimal-counter(cache, header-at)), 65535u64)", "header-at - bits/and(bt-word32(optimal-counter(cache, header-at)), 255u64)"),
         ("allocation", "bt-minimum(1500513u64, bits/wrapping-mul(cache-positions, 257u64))", "bt-minimum(1500512u64, bits/wrapping-mul(cache-positions, 257u64))"),
     ] {

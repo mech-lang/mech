@@ -1,4 +1,6 @@
 //! Connect the scan's conditional skip fact to its actual production caller.
+#[path = "scan_carry.rs"]
+mod carry;
 use super::super::{
     Action, CompactPortKind, Loop, Op, Primitive, Tail, Value,
     latest_write::{Place, Resolver},
@@ -15,6 +17,9 @@ pub(super) struct Production {
     allocation: Option<Allocation>,
     append_budget: Option<AppendBudget>,
     rewind_header_walk: Option<RewindHeaderWalk>,
+    block_carry: Option<carry::Proof>,
+    entry_premises_discharged: bool,
+    cursor_work: Option<CursorWork>,
 }
 
 impl Production {
@@ -27,10 +32,21 @@ impl Production {
             "checked packed-skip scan requires the production cache allocation"
         } else if self.append_budget.is_none() {
             "checked packed-skip scan requires strictly increasing match appends"
+        } else if self.block_carry.is_none() {
+            "checked packed-skip scan requires rewind checkpoint ordering and cache carry"
         } else {
-            "checked packed-skip scan requires rewind checkpoint ordering, cache carry and whole-entry work"
+            "checked packed-skip scan requires whole-entry work and heap ownership"
         }
     }
+}
+
+#[derive(Serialize)]
+struct CursorWork {
+    scan_position_lane: u32,
+    public_input_lane: u32,
+    advances_per_input_byte: u64,
+    rewind_groups_per_input_byte: u64,
+    carry_entries_per_input_byte: u64,
 }
 
 #[derive(Serialize)]
@@ -42,6 +58,7 @@ struct Ordinary {
     pointer_limit: Site,
     exclusive_pointer_bound: u64,
     conditional_checks: [Site; 2],
+    at_limit: Value,
 }
 
 #[derive(Serialize)]
@@ -146,12 +163,36 @@ pub(super) fn derive(
     let rewind_header_walk = append_budget
         .as_ref()
         .and_then(|append| rewind_header_walk(shape, id, tail, step, append));
+    let block_carry = ordinary
+        .as_ref()
+        .zip(caller.as_ref())
+        .zip(rewind_header_walk.as_ref())
+        .and_then(|((ordinary, caller), rewind)| {
+            carry::derive(shape, &resolve, tail, step, ordinary, caller, rewind)
+        });
+    // Each collection advances the same scanned cursor before returning or
+    // recursing. A checkpoint is made in the current collection, so rewind
+    // suffixes from different collections do not overlap in scanned positions.
+    let cursor_work = block_carry
+        .as_ref()
+        .zip(append_budget.as_ref())
+        .map(|(_, append)| CursorWork {
+            scan_position_lane: step.cursor_lane,
+            public_input_lane: step.input_lane,
+            advances_per_input_byte: 1,
+            rewind_groups_per_input_byte: 1,
+            carry_entries_per_input_byte: append.maximum_fresh_advance,
+        });
+    let entry_premises_discharged = cursor_work.is_some();
     Some(Production {
         ordinary,
         caller,
         allocation,
         append_budget,
         rewind_header_walk,
+        block_carry,
+        entry_premises_discharged,
+        cursor_work,
     })
 }
 
@@ -170,6 +211,11 @@ fn ordinary(
             .true_edge_precedes(site, tail.latch())
             .then_some((site, test))
     })?;
+    if !branches(shape, Some(id)).any(|(site, test, _, _)| {
+        test == keep && shape.branch_edge_precedes(site, false, tail.finish())
+    }) {
+        return None;
+    }
     let selected = resolve.resolve(Place::value(keep, keep_going));
     let (branch, [(when_zero, zero_at), (when_nonzero, nonzero_at)]) =
         shape.values_selected_by(selected.value, skip_zero, selected.at)?;
@@ -230,6 +276,7 @@ fn ordinary(
         pointer_limit,
         exclusive_pointer_bound: threshold,
         conditional_checks: [checks[0]?, checks[1]?],
+        at_limit: outside,
     })
 }
 

@@ -1071,6 +1071,7 @@ tree-frontier(input<[u8]>, output<[u8]>)
         ("selector", source.replace("huff-set32(a, branch, huff-packed(bits/or(parent", "huff-set32(a, built, huff-packed(bits/or(parent")),
         ("wrong-row", source.replace("huff-build-tree-loop(next, next-leaf", "huff-build-tree-loop(a, next-leaf")),
         ("extra-write", source.replace("  sym-e := bits/and(huff-word(huff-get32(second, built)), 1023u64)", "  ~extra := second\n  extra[1u64] = 1u32\n  sym-e := bits/and(huff-word(huff-get32(second, built)), 1023u64)").replace("huff-set32(second, built, huff-packed(bits/or(frequency, sym-e)))", "huff-set32(extra, built, huff-packed(bits/or(frequency, sym-e)))")),
+        ("width-selector", source.replace("huff-set32(entries, sym, entry).", "huff-set32(entries, sym + 1u64, entry).")),
         ("sort-key", source.replace("huff-insert-gapped-key(words, gap, at, huff-get32(words, at))", "huff-insert-gapped-key(words, gap, at, huff-get32(words, 0u64))")),
     ] {
         if case != "original" {
@@ -1081,7 +1082,7 @@ tree-frontier(input<[u8]>, output<[u8]>)
             let [tree] = tables["huffman_trees"].as_array().unwrap().as_slice() else {
                 panic!("{form}/{case}: {tables}");
             };
-            if case == "original" {
+            if matches!(case, "original" | "width-selector") {
                 assert_eq!(tree["consumed"], true, "{form}: {tree}");
                 let proof = &tree["proof"];
                 assert_eq!(proof["visits"], json!([288, 32, 19]));
@@ -1102,6 +1103,16 @@ tree-frontier(input<[u8]>, output<[u8]>)
                 assert_eq!(lengths["proof"]["visits"], json!([287, 31, 18]));
                 assert_eq!(lengths["proof"]["maximum_slots"], json!([288, 32, 19]));
                 assert_eq!(lengths["proof"]["clamp"]["maximum_visits"], 14);
+                let widths = tables["huffman_widths"].as_array().unwrap();
+                if case == "original" {
+                    let [width] = widths.as_slice() else { panic!("{form}: {widths:?}") };
+                    assert_eq!(width["consumed"], true);
+                    assert_eq!(width["symbols_consumed"], true);
+                    assert_eq!(width["proof"]["visits"], json!([15, 16, 8]));
+                    assert_eq!(width["proof"]["maximum_total_symbol_updates"], json!([288, 32, 19]));
+                } else {
+                    assert!(widths.is_empty(), "{form}/{case}: {widths:?}");
+                }
             } else {
                 assert_eq!(tree["status"], "refused", "{form}/{case}: {tree}");
             }
