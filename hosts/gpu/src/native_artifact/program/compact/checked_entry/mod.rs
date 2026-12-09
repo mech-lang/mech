@@ -14,6 +14,7 @@ mod prefix;
 pub(super) mod production_entry;
 pub(super) mod production_marks;
 mod production_operands;
+mod production_scan;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
 mod scans;
@@ -127,7 +128,7 @@ enum CheckedLoop {
     Collection(collection::CheckedCollection),
     Composition(collection_forest::CollectionForest),
     FixedByteTables(provenance::LoopSites),
-    Production(Box<production_entry::ProductionEntry>),
+    Production(Box<production_entry::ProductionEntry>, Option<provenance::LoopSites>),
 }
 impl CheckedLoop {
     fn sites(&self) -> Option<&provenance::LoopSites> {
@@ -136,7 +137,7 @@ impl CheckedLoop {
             Self::Collection(collection) => Some(&collection.sites),
             Self::Composition(forest) => Some(&forest.sites),
             Self::FixedByteTables(sites) => Some(sites),
-            Self::Production(_) => None,
+            Self::Production(_, sites) => sites.as_ref(),
         }
     }
 }
@@ -221,23 +222,28 @@ impl CheckedDefinition {
                     Some(CheckedLoop::FixedByteTables(entry.sites.clone()))
                 }
                 Some(admission::SourceLoop::Production(entry)) => {
-                    Some(CheckedLoop::Production(entry.clone()))
+                    let sites = match &entry.source {
+                        production_entry::Source::Scan(scan) => Some(scan.sites(actions, prepared.plan().blocks().len())?),
+                        production_entry::Source::Join(..) => None,
+                    };
+                    Some(CheckedLoop::Production(entry.clone(), sites))
                 }
                 None => None,
             };
         }
         let sites = self.loop_plan.as_ref().and_then(CheckedLoop::sites);
-        if let Some(sites) = sites.filter(|sites| !sites.is_fixed()) {
+        if let Some(sites) = sites.filter(|sites| !sites.is_fixed() && !sites.is_production()) {
             self.admission.append_sites = sites.mutations.clone();
         }
         Ok(sites.cloned())
     }
 
     pub(super) fn production_marks(&self) -> Option<production_marks::RowJoinMarks> {
-        let Some(CheckedLoop::Production(entry)) = &self.loop_plan else { return None };
+        let Some(CheckedLoop::Production(entry, _)) = &self.loop_plan else { return None };
+        let production_entry::Source::Join(join, publication) = &entry.source else { return None };
         Some(production_marks::RowJoinMarks::new(
-            entry.join.result.row.at,
-            entry.publication.returned.at,
+            join.result.row.at,
+            publication.returned.at,
         ))
     }
     pub(super) fn emission(
@@ -284,10 +290,10 @@ impl CheckedDefinition {
         if next != root.input_words || root.heap_abi != a.owns_backing() {
             return Err(invalid("unsupported selected root ABI"));
         }
-        let production = matches!(&self.loop_plan, Some(CheckedLoop::Production(_)));
+        let production = matches!(&self.loop_plan, Some(CheckedLoop::Production(..)));
         let entry = adapter::define(m, &root, &a.inputs, self.capacity_aware, production)?;
         let n = a.inputs.len() as u64;
-        let (r, production_work) = if let Some(CheckedLoop::Production(source)) = &mut self.loop_plan {
+        let (r, production_work) = if let Some(CheckedLoop::Production(source, _)) = &mut self.loop_plan {
             let selected = m.production_totals(
                 entry, root.function, source, self.capacity_aware, observation.as_deref_mut(),
             )?;
@@ -316,7 +322,7 @@ impl CheckedDefinition {
                 (contract::MAGIC_V7, 7)
             }
             Some(CheckedLoop::Composition(_)) => (contract::MAGIC_V6, 6),
-            Some(CheckedLoop::Production(_)) => (contract::MAGIC_V9, 9),
+            Some(CheckedLoop::Production(..)) => (contract::MAGIC_V9, 9),
             Some(CheckedLoop::FixedByteTables(_)) | None => (contract::MAGIC, contract::WORK_POLICY),
         };
         limit("stack_bytes", r.stack, self.limits.max_stack_bytes)?;

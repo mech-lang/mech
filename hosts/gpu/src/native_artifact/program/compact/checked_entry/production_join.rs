@@ -1,7 +1,7 @@
 //! Bind a complete row concatenation to the selected ABI, backing and copies.
 
 use super::super::{
-    production_entry::ProductionEntry,
+    production_entry::Join,
     production_marks::Role,
     production_operands::{CopySpan, Operand},
 };
@@ -138,7 +138,7 @@ impl Ledger {
         op
     }
 
-    fn adapter(
+    pub(super) fn adapter(
         &mut self,
         adapter: &FunctionFacts,
         root: FuncId,
@@ -215,7 +215,7 @@ pub(super) fn bind(
     root: FuncId,
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     declarations: &ModuleDeclarations,
-    source: &ProductionEntry,
+    source: &Join,
     capacity_aware: bool,
     zero: Expr,
 ) -> Result<Ledger, Error> {
@@ -230,8 +230,8 @@ pub(super) fn bind(
     let mut ledger = Ledger::default();
     ledger.adapter(get(adapter)?, root, capacity_aware)?;
     let f = get(root)?;
-    let left = source.join.left;
-    let right = source.join.right;
+    let left = source.left;
+    let right = source.right;
     let left_length = read(Role::LoanLoad, left.port * 6 + 1);
     let right_length = read(Role::LoanLoad, right.port * 6 + 1);
     let length = Operand::add(left_length.clone(), right_length.clone());

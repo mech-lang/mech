@@ -1,0 +1,480 @@
+//! Match each source row transfer to its current concrete alternatives and
+//! managed frame lane. Physical owner and capacity are selected later.
+use super::{
+    Action, Bounds, Branch, CompactPortKind, Loop, Place, Primitive, RowExtent, RowFact,
+    RowVersion, Scalar, Shape, Site, SourceValue as Value, Term, admission, scan_rows,
+    scan_values::Transport,
+};
+use mech_core::SchemaBody;
+use mech_engine::native_artifact::{
+    NativeBufferFrameLane as Lane, NativeMatchOrigin, NativeStructuralStep,
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Serialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::native_artifact::program::compact::checked_entry) enum Transfer {
+    Pack,
+    Copy,
+    Projection,
+    Seed,
+    Backedge,
+    Return,
+    Publish,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Ledger {
+    pub transfers: Vec<At>,
+    pub retirements: Vec<Retirement>,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Retirement {
+    pub site: Site,
+    pub owner_slot: Value,
+    pub fields: Vec<Field>,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct At {
+    pub site: Site,
+    pub source: NativeMatchOrigin,
+    pub role: Transfer,
+    pub requested_source: Option<Field>,
+    pub destination: Field,
+    pub managed: Option<usize>,
+    pub from: Option<Proof>,
+    pub unresolved: Option<Missing>,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Field {
+    pub current: RowVersion,
+    pub path: Vec<usize>,
+    pub element_bytes: u64,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Proof {
+    pub extent: RowExtent,
+    pub alternatives: Vec<RowVersion>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::native_artifact::program::compact::checked_entry) enum Missing {
+    FrameLayout,
+    TailGeometry,
+    ReturnTransport,
+    CurrentPublicResult,
+    UnsupportedProjection,
+    CurrentRowExtent,
+    StaleRowAfterUpdate,
+    RowLineage,
+}
+
+struct Collector<'a, 's, 'p> {
+    values: Transport<'s, 'p>,
+    bounds: Option<&'a mut Bounds>,
+    known: &'a BTreeMap<u32, RowFact>,
+    transfers: Vec<At>,
+    retirements: Vec<Retirement>,
+}
+
+pub(super) fn derive(
+    shape: &Shape<'_, '_>,
+    bounds: Option<&mut Bounds>,
+    known: &BTreeMap<u32, RowFact>,
+    publication: &BTreeSet<Site>,
+) -> Ledger {
+    let plan = shape.plan();
+    let tail_exits: BTreeMap<_, _> = plan
+        .iterations()
+        .iter()
+        .enumerate()
+        .filter_map(|(id, loop_)| {
+            let Loop::Tail(tail) = loop_ else { return None };
+            Some((tail.exit(), (id as u32, tail)))
+        })
+        .collect();
+    let mut collector = Collector {
+        values: Transport::new(shape),
+        bounds,
+        known,
+        transfers: Vec::new(),
+        retirements: Vec::new(),
+    };
+    for (site, block) in plan.blocks().iter().enumerate() {
+        let site = site as Site;
+        if shape.facts.is_reachable(site) != Ok(true) {
+            continue;
+        }
+        match block.action() {
+            Action::LibraryCall {
+                template,
+                operands,
+                output,
+            } if matches!(template.primitive(), Primitive::CompositePack(_)) => {
+                for (field, kind) in fields(shape, *output) {
+                    let Some((&ordinal, remaining)) = field.split_first() else {
+                        continue;
+                    };
+                    let source = operands
+                        .get(ordinal)
+                        .map(|&value| place(value, remaining, site));
+                    collector.transfer(site, Transfer::Pack, source, *output, field, kind, None);
+                }
+            }
+            Action::Scalar(Scalar::Copy { source, output }) => {
+                if let Some(&(id, tail)) = tail_exits.get(&site) {
+                    let matched = *source == tail.returned()
+                        && *output == tail.result()
+                        && shape.tail_geometry(id, tail).is_some();
+                    collector.copy_from(
+                        site,
+                        tail.finish(),
+                        Transfer::Copy,
+                        *source,
+                        *output,
+                        &[],
+                        (!matched).then_some(Missing::ReturnTransport),
+                    );
+                } else {
+                    collector.copy(site, Transfer::Copy, *source, *output, &[], None);
+                }
+            }
+            Action::Structural {
+                source,
+                path,
+                output,
+                ..
+            } => {
+                let prefix = path
+                    .iter()
+                    .map(|step| match step {
+                        NativeStructuralStep::TupleItem { ordinal } => Some(*ordinal as usize),
+                        _ => None,
+                    })
+                    .collect::<Option<Vec<_>>>();
+                if let Some(prefix) = prefix {
+                    collector.copy(site, Transfer::Projection, *source, *output, &prefix, None);
+                } else {
+                    for (field, kind) in fields(shape, *output) {
+                        collector.transfer(
+                            site,
+                            Transfer::Projection,
+                            None,
+                            *output,
+                            field,
+                            kind,
+                            Some(Missing::UnsupportedProjection),
+                        );
+                    }
+                }
+            }
+            Action::LibraryCall {
+                template, output, ..
+            } if template.primitive() == Primitive::RecordFieldAccess => {
+                if let Some((frame, ordinal)) = shape.frame_projection(*output) {
+                    collector.copy(site, Transfer::Projection, frame, *output, &[ordinal], None);
+                } else {
+                    for (field, kind) in fields(shape, *output) {
+                        collector.transfer(
+                            site,
+                            Transfer::Projection,
+                            None,
+                            *output,
+                            field,
+                            kind,
+                            None,
+                        );
+                    }
+                }
+            }
+            _ => (),
+        }
+        if let Term::Scalar(Branch::Complete) = block.terminator() {
+            for output in plan.outputs() {
+                collector.copy(
+                    site,
+                    Transfer::Publish,
+                    output.value(),
+                    output.value(),
+                    &[],
+                    (!publication.contains(&site)).then_some(Missing::CurrentPublicResult),
+                );
+            }
+        }
+        if let Some(action) = shape.frames.and_then(|frames| frames.action(site as usize)) {
+            for &owner in action.retire() {
+                let fields = fields(shape, owner)
+                    .into_iter()
+                    .map(|(field, kind)| coordinate(owner, site, field, kind))
+                    .collect();
+                collector.retirements.push(Retirement {
+                    site,
+                    owner_slot: owner,
+                    fields,
+                });
+            }
+        }
+    }
+
+    for (id, loop_) in plan.iterations().iter().enumerate() {
+        let Loop::Tail(tail) = loop_ else { continue };
+        if shape.facts.is_reachable(tail.header()) != Ok(true) {
+            continue;
+        }
+        let checked = shape.tail_geometry(id as u32, tail).is_some();
+        for (site, role, source, destination) in [
+            (
+                tail.initialize(),
+                Transfer::Seed,
+                tail.seed(),
+                tail.carrier(),
+            ),
+            (
+                tail.latch(),
+                Transfer::Backedge,
+                tail.next(),
+                tail.carrier(),
+            ),
+            (
+                tail.finish(),
+                Transfer::Return,
+                tail.returned(),
+                tail.result(),
+            ),
+        ] {
+            collector.copy(
+                site,
+                role,
+                source,
+                destination,
+                &[],
+                (!checked).then_some(Missing::TailGeometry),
+            );
+        }
+    }
+    Ledger {
+        transfers: collector.transfers,
+        retirements: collector.retirements,
+    }
+}
+
+impl Ledger {
+    pub(super) fn unresolved_sites(&self) -> impl Iterator<Item = Site> + '_ {
+        self.transfers
+            .iter()
+            .filter_map(|entry| entry.unresolved.as_ref().map(|_| entry.site))
+    }
+}
+
+fn place(value: Value, fields: &[usize], at: Site) -> Place {
+    Place {
+        value,
+        fields: fields.to_vec(),
+        at,
+    }
+}
+
+fn coordinate(value: Value, at: Site, path: Vec<usize>, kind: CompactPortKind) -> Field {
+    Field {
+        current: RowVersion { value, at },
+        path,
+        element_bytes: kind.element_bytes().expect("unsigned row"),
+    }
+}
+
+impl Collector<'_, '_, '_> {
+    fn copy(
+        &mut self,
+        site: Site,
+        role: Transfer,
+        source: Value,
+        result: Value,
+        prefix: &[usize],
+        missing: Option<Missing>,
+    ) {
+        self.copy_from(site, site, role, source, result, prefix, missing)
+    }
+
+    fn copy_from(
+        &mut self,
+        site: Site,
+        use_site: Site,
+        role: Transfer,
+        source: Value,
+        result: Value,
+        prefix: &[usize],
+        missing: Option<Missing>,
+    ) {
+        for (field, kind) in fields(self.values.shape, result) {
+            let mut source_field = prefix.to_vec();
+            source_field.extend_from_slice(&field);
+            self.transfer(
+                site,
+                role,
+                Some(place(source, &source_field, use_site)),
+                result,
+                field,
+                kind,
+                missing,
+            );
+        }
+    }
+
+    fn transfer(
+        &mut self,
+        site: Site,
+        role: Transfer,
+        source: Option<Place>,
+        result: Value,
+        field: Vec<usize>,
+        kind: CompactPortKind,
+        missing: Option<Missing>,
+    ) {
+        let shape = self.values.shape;
+        let destination = coordinate(result, site, field, kind);
+        let requested_source = source
+            .as_ref()
+            .map(|place| coordinate(place.value, place.at, place.fields.clone(), kind));
+        let slot = slot(shape, result, &destination.path);
+        let proof = if let Some(reason) = missing {
+            Err(reason)
+        } else if let (Some(source), Some(_)) = (source, slot) {
+            self.prove(kind, source)
+        } else {
+            Err(Missing::FrameLayout)
+        };
+        let (from, unresolved) = match proof {
+            Ok(proof) => (Some(proof), None),
+            Err(reason) => (None, Some(reason)),
+        };
+        self.transfers.push(At {
+            site,
+            source: shape.plan().blocks()[site as usize].origin(),
+            role,
+            requested_source,
+            destination,
+            managed: slot.flatten(),
+            from,
+            unresolved,
+        });
+    }
+
+    fn prove(&mut self, kind: CompactPortKind, source: Place) -> Result<Proof, Missing> {
+        let shape = self.values.shape;
+        let bounds = self
+            .bounds
+            .as_deref_mut()
+            .ok_or(Missing::CurrentRowExtent)?;
+        let proof = scan_rows::derive_field(
+            &mut bounds.graph,
+            &self.values,
+            kind,
+            source.clone(),
+            self.known,
+        )
+        .ok_or(Missing::CurrentRowExtent)?;
+        let updates = match kind {
+            CompactPortKind::U16Row
+                if shape
+                    .facts
+                    .lexical_ancestor(Some(bounds.scan), shape.scope(source.at)) =>
+            {
+                bounds.table_updates.clone()
+            }
+            CompactPortKind::U32Row => {
+                let origin = scan_rows::derive_field(
+                    &mut bounds.graph,
+                    &self.values,
+                    kind,
+                    source.clone(),
+                    &bounds.known_rows,
+                )
+                .ok_or(Missing::RowLineage)?;
+                let alternatives: BTreeSet<_> = origin
+                    .alternatives
+                    .iter()
+                    .map(|row| row.value.get())
+                    .collect();
+                bounds
+                    .counter_updates
+                    .iter()
+                    .filter_map(|(&site, from)| (!alternatives.is_disjoint(from)).then_some(site))
+                    .collect()
+            }
+            _ => BTreeSet::new(),
+        };
+        if !updates.is_empty() {
+            scan_rows::current(&self.values, source, &updates)
+                .ok_or(Missing::StaleRowAfterUpdate)?;
+        }
+        Ok(Proof {
+            extent: proof.extent,
+            alternatives: proof.alternatives,
+        })
+    }
+}
+
+/// Direct rows have their own slot. Aggregate rows must match a managed frame
+/// lane at the exact canonical field path, including nested record paths.
+fn slot(shape: &Shape<'_, '_>, value: Value, path: &[usize]) -> Option<Option<usize>> {
+    let Some((&first, rest)) = path.split_first() else {
+        return scan_rows::kind(shape, value).map(|_| None);
+    };
+    let frames = shape.frames?;
+    let mut field = *frames.fields(value)?.get(first)?;
+    for &next in rest {
+        if !matches!(field.lane(), Lane::Composite { .. }) {
+            return None;
+        }
+        field = *frames.children(field)?.get(next)?;
+    }
+    match field.lane() {
+        Lane::Managed { at } => Some(Some(at)),
+        _ => None,
+    }
+}
+
+fn fields(shape: &Shape<'_, '_>, value: Value) -> Vec<(Vec<usize>, CompactPortKind)> {
+    fn rows(
+        body: &SchemaBody,
+        fields: &mut Vec<(Vec<usize>, CompactPortKind)>,
+        path: &mut Vec<usize>,
+    ) {
+        if let Some(kind) = admission::LayoutDomain::UnsignedRows.row(body) {
+            fields.push((path.clone(), kind));
+            return;
+        }
+        match body {
+            SchemaBody::Tuple(parts) => {
+                for (ordinal, part) in parts.iter().enumerate() {
+                    path.push(ordinal);
+                    rows(part, fields, path);
+                    path.pop();
+                }
+            }
+            SchemaBody::Record(parts) => {
+                for (ordinal, part) in parts.iter().enumerate() {
+                    path.push(ordinal);
+                    rows(&part.schema, fields, path);
+                    path.pop();
+                }
+            }
+            _ => (),
+        }
+    }
+    let mut result = Vec::new();
+    rows(
+        shape.plan().values()[value.get() as usize]
+            .definition()
+            .body(),
+        &mut result,
+        &mut Vec::new(),
+    );
+    result
+}

@@ -16,6 +16,7 @@ pub(super) enum LoopDomain {
     EmptySeededTail { constructor: u32 },
     BorrowedPrefixTail,
     MaterializedCollection { typed_width: Option<u64> },
+    Production,
 }
 impl LoopDomain {
     fn constructor(self) -> Option<u32> {
@@ -157,6 +158,26 @@ impl LoopSites {
         });
         sites.fixed = Some(FixedSites { cycles, copies });
         Ok(sites)
+    }
+
+    pub(super) fn production(
+        cycles: BTreeMap<u32, (usize, usize, Option<u32>)>,
+        blocks: usize,
+    ) -> Result<Self, NativeCompileError> {
+        let (&first, &(header, latch, _)) = cycles.first_key_value()
+            .ok_or_else(|| invalid("missing production scope provenance"))?;
+        if cycles.keys().any(|&id| id > SITE_MASK) {
+            return Err(invalid("production loop provenance exceeds 29 bits"));
+        }
+        let mut result = Self::new(
+            first, header, latch, LoopDomain::Production, BTreeSet::new(), BTreeSet::new(), blocks,
+        )?;
+        result.composition = Some(CompositionSites { cycles, pushes: BTreeMap::new(), tail: false });
+        Ok(result)
+    }
+
+    pub(super) fn is_production(&self) -> bool {
+        self.domain == LoopDomain::Production
     }
 
     pub(super) fn fixed_visits(&self) -> Option<&BTreeMap<u32, FixedCycle>> {

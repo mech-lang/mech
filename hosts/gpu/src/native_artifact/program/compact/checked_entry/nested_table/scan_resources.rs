@@ -2,12 +2,37 @@
 //! proofs. The selected code still needs a complete effect and owner ledger.
 
 use super::super::super::{
-    Branch, Decision, Facts, ResourceMembers, Scalar, Term, admission,
-    huffman_tree::binary,
+    Branch, Decision, Facts, Kind, ResourceMembers, Scalar, Term, Value as SourceValue, admission,
+    huffman_tree::binary, member_scopes,
     latest_write::{Place, Resolver},
     stored_writer,
 };
 use super::{Action, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
+
+#[path = "scan_values.rs"]
+mod scan_values;
+#[path = "scan_selectors.rs"]
+pub(in crate::native_artifact::program::compact::checked_entry) mod scan_selectors;
+#[path = "scan_rows.rs"]
+pub(in crate::native_artifact::program::compact::checked_entry) mod scan_rows;
+#[path = "scan_output.rs"]
+pub(in crate::native_artifact::program::compact::checked_entry) mod scan_output;
+#[path = "scan_effects.rs"]
+pub(in crate::native_artifact::program::compact::checked_entry) mod scan_effects;
+#[path = "scan_inventory.rs"]
+pub(in crate::native_artifact::program::compact::checked_entry) mod scan_inventory;
+#[path = "scan_ownership.rs"]
+pub(in crate::native_artifact::program::compact::checked_entry) mod scan_ownership;
+#[path = "scan_frame_owners.rs"]
+pub(in crate::native_artifact::program::compact::checked_entry) mod scan_frame_owners;
+
+use scan_effects::{
+    BufferChange, Change, Collection as CollectionFamily, Effect, IndexWitness, KnownIndex,
+    Lifecycle, Span, Stage,
+};
+use scan_inventory::{ActionRef, EffectAt, Inventory, Row, Scope};
+
+use crate::native_artifact::program::compact::checked_entry::production_entry::{RowExtent, RowFact, RowVersion};
 use crate::native_artifact::program::compact_invocation::production_work::{
     Expr, Op as WorkOp, WorkDag,
 };
@@ -23,13 +48,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(tag = "domain", rename_all = "snake_case")]
-enum Visits {
+pub(in crate::native_artifact::program::compact::checked_entry) enum Visits {
     WholeCall { expression: Expr },
     PerActivation { maximum: u64 },
 }
 
 #[derive(Serialize)]
-struct Extents {
+pub(in crate::native_artifact::program::compact::checked_entry) struct Extents {
     input_port: usize,
     input_elements: Expr,
     cache_elements: Expr,
@@ -50,9 +75,37 @@ struct Bounds {
     rebase_collection: u32,
     table_replacements: BTreeSet<Site>,
     table_rows: BTreeSet<u32>,
-    prefix_effects: BTreeMap<Site, Value>,
+    table_updates: BTreeSet<Site>,
+    counter_updates: BTreeMap<Site, BTreeSet<u32>>,
+    scan: u32,
+    match_length: Option<scan_selectors::ProvenLimit>,
+    prefix_effects: BTreeMap<Site, BufferChange>,
     fixed_rows: BTreeMap<u32, (Site, u64)>,
     bounded_results: BTreeMap<u32, (Site, Expr)>,
+    diagnostic_result: Option<RowVersion>,
+    known_rows: BTreeMap<u32, RowFact>,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct IndexedEffect {
+    pub initialized: scan_rows::Proof,
+    pub selector: RowVersion,
+    pub range: scan_selectors::Range,
+    pub result: Option<RowVersion>,
+    pub copied: Expr,
+}
+
+impl IndexedEffect {
+    fn report(&self) -> Value {
+        json!({
+            "access": if self.result.is_some() { "initialized-row-replacement" } else { "initialized-row-read" },
+            "row":self.initialized.row.row.value,
+            "initialized_elements":self.initialized.row.extent.minimum,
+            "element_bytes":self.initialized.row.kind.element_bytes(),
+            "maximum_copy_bytes": self.copied,
+            "proof":self,
+        })
+    }
 }
 
 impl Bounds {
@@ -129,6 +182,77 @@ impl Bounds {
                 Some((proof.result.get(), (proof.exit, proof.initializer.yields)))
             })
             .collect();
+        let seed_row = |collection: u32, kind, exact, minimum| {
+            let builder = shape.plan().collections().get(collection as usize)?;
+            let value = builder.output();
+            let row = RowVersion {
+                value,
+                at: builder.finish(),
+            };
+            Some((
+                value.get(),
+                RowFact {
+                    row,
+                    kind,
+                    extent: RowExtent {
+                        exact: Some(exact),
+                        minimum,
+                        upper: exact,
+                        reservation: None,
+                    },
+                },
+            ))
+        };
+        let table_elements = graph.constant(rebase.elements);
+        let known_rows = BTreeMap::from([
+            seed_row(
+                rebase.collection,
+                CompactPortKind::U16Row,
+                table_elements,
+                rebase.elements,
+            )?,
+            seed_row(
+                allocation.initializer.collection,
+                CompactPortKind::U32Row,
+                cache_elements,
+                0,
+            )?,
+        ]);
+        let table_updates = shape
+            .plan()
+            .blocks()
+            .iter()
+            .enumerate()
+            .filter_map(|(site, block)| {
+                let Action::LibraryCall {
+                    template, output, ..
+                } = block.action()
+                else {
+                    return None;
+                };
+                (shape.facts.lexical_ancestor(Some(scan), block.iteration())
+                    && template.primitive() == Primitive::MatrixIndexedReplace
+                    && scan_rows::kind(shape, *output) == Some(CompactPortKind::U16Row))
+                .then_some(site as Site)
+            })
+            .chain([shape
+                .plan()
+                .collections()
+                .get(rebase.collection as usize)?
+                .finish()])
+            .collect();
+        let read = step.cache_read.as_ref()?;
+        let match_length = step
+            .match_lengths
+            .as_ref()
+            .filter(|_| read.length_mask == u64::from(u16::MAX))
+            .and_then(|_| {
+                Some(scan_selectors::ProvenLimit {
+                    value: read.length,
+                    definition: shape.site(read.length)?,
+                    maximum: appends.maximum_length,
+                })
+            });
         let mut bounds = Self {
             graph,
             extents: Extents {
@@ -157,12 +281,90 @@ impl Bounds {
             rebase_collection: rebase.collection,
             table_replacements: rebase.replacements,
             table_rows: rebase.row_values,
+            table_updates,
+            counter_updates: BTreeMap::new(),
+            scan,
+            match_length,
             prefix_effects: BTreeMap::new(),
             fixed_rows,
             bounded_results: BTreeMap::new(),
+            diagnostic_result: None,
+            known_rows,
         };
+        bounds.index_counter_updates(shape);
         let _ = bounds.single_byte_output(shape, outer);
         Some(bounds)
+    }
+
+    fn index_counter_updates(&mut self, shape: &Shape<'_, '_>) {
+        let values = scan_values::Transport::new(shape);
+        for (index, block) in shape.plan().blocks().iter().enumerate() {
+            let site = index as Site;
+            if !shape
+                .facts
+                .lexical_ancestor(Some(self.scan), block.iteration())
+                || shape.facts.is_reachable(site) != Ok(true)
+            {
+                continue;
+            }
+            let Action::LibraryCall {
+                template, operands, ..
+            } = block.action()
+            else {
+                continue;
+            };
+            if !matches!(
+                template.primitive(),
+                Primitive::MatrixIndexedReplace | Primitive::SequenceClear
+            ) {
+                continue;
+            }
+            let Some(&row) = operands.first() else {
+                continue;
+            };
+            if scan_rows::kind(shape, row) != Some(CompactPortKind::U32Row) {
+                continue;
+            }
+            let coordinates = RowVersion {
+                value: row,
+                at: site,
+            };
+            if let Some(proof) = scan_rows::derive(
+                &mut self.graph,
+                &values,
+                coordinates,
+                Place::value(row, site),
+                &self.known_rows,
+            ) {
+                self.counter_updates.insert(
+                    site,
+                    proof
+                        .alternatives
+                        .iter()
+                        .map(|row| row.value.get())
+                        .collect(),
+                );
+            }
+        }
+    }
+
+    fn current_counter(
+        &self,
+        values: &scan_values::Transport<'_, '_>,
+        proof: &scan_rows::Proof,
+        start: Place,
+    ) -> Option<()> {
+        let origins: BTreeSet<_> = proof
+            .alternatives
+            .iter()
+            .map(|origin| origin.value.get())
+            .collect();
+        let updates: BTreeSet<_> = self
+            .counter_updates
+            .iter()
+            .filter_map(|(&site, changed)| (!origins.is_disjoint(changed)).then_some(site))
+            .collect();
+        scan_rows::current(values, start, &updates)
     }
 
     // A single append must dominate both edges and replace the same carrier
@@ -227,16 +429,19 @@ impl Bounds {
         }
         let visits = self.extents.input_elements;
         let extent = self.graph.binary(WorkOp::Add, initial, visits)?;
-        self.prefix_effects.insert(
-            site,
-            json!({
-                "row":prefix, "result":result, "returned":tail.result(), "element_bytes":1,
-                "maximum_initialized_extent":extent, "maximum_copy_bytes":extent,
-                "maximum_append_elements":1, "maximum_total_append_elements":visits,
-            }),
-        );
+        let returned = RowVersion { value: tail.result(), at: tail.exit() };
+        self.prefix_effects.insert(site, BufferChange {
+            before: Some(upper_row(prefix, site, kind, extent)),
+            after: upper_row(result, site, kind, extent),
+            copied: extent,
+            change: Change::Append { elements: 1, total: Some(visits), returned: Some(returned) },
+        });
         self.bounded_results
             .insert(tail.result().get(), (tail.exit(), extent));
+        self.diagnostic_result = Some(RowVersion {
+            value: tail.result(),
+            at: tail.exit(),
+        });
         Some(())
     }
 
@@ -367,22 +572,64 @@ impl Bounds {
         self.bounded_results.insert(step.result.get(), result);
         let part = graph.constant(step.chunk);
         let span = graph.binary(WorkOp::Minimum, input, part)?;
+        let kind = CompactPortKind::U8;
         for site in step.headers {
+            let Action::LibraryCall {
+                template,
+                operands,
+                output,
+            } = shape.action(site)
+            else {
+                return None;
+            };
+            let &before = operands.first()?;
+            let elements = append_elements(shape, template.primitive(), operands, kind)?;
             self.prefix_effects.insert(
                 site,
-                json!({
-                    "row":"stored-prefix", "maximum_initialized_extent":peak,
-                    "element_bytes":1, "maximum_copy_bytes":peak,
-                }),
+                BufferChange {
+                    before: Some(upper_row(before, site, kind, peak)),
+                    after: upper_row(*output, site, kind, peak),
+                    copied: peak,
+                    change: Change::Append {
+                        elements,
+                        total: None,
+                        returned: None,
+                    },
+                },
             );
         }
+        let Action::LibraryCall {
+            operands, output, ..
+        } = shape.action(payload)
+        else {
+            return None;
+        };
+        let &[before, payload_row, start, length] = operands.as_ref() else {
+            return None;
+        };
         self.prefix_effects.insert(
             payload,
-            json!({
-                "row":"stored-prefix", "maximum_initialized_extent":peak,
-                "element_bytes":1, "maximum_copy_bytes":peak, "maximum_span_bytes":span,
-                "maximum_total_span_bytes":input,
-            }),
+            BufferChange {
+                before: Some(upper_row(before, payload, kind, peak)),
+                after: upper_row(*output, payload, kind, peak),
+                copied: peak,
+                change: Change::Span(Span {
+                    row: RowVersion {
+                        value: payload_row,
+                        at: payload,
+                    },
+                    start: RowVersion {
+                        value: start,
+                        at: payload,
+                    },
+                    length: RowVersion {
+                        value: length,
+                        at: payload,
+                    },
+                    maximum_bytes: span,
+                    total_bytes: input,
+                }),
+            },
         );
         Some(())
     }
@@ -392,7 +639,7 @@ impl Bounds {
         shape: &Shape<'_, '_>,
         output: super::Value,
         site: Site,
-    ) -> Option<(CompactPortKind, Expr, usize, BTreeSet<u32>)> {
+    ) -> Option<(CompactPortKind, Expr, usize, Vec<RowVersion>)> {
         let plan = shape.plan();
         let ty = plan.values()[output.get() as usize].definition();
         let kind = admission::LayoutDomain::UnsignedRows.row(ty.body())?;
@@ -401,7 +648,7 @@ impl Bounds {
         let mut pending = vec![Place::field(row, ordinal, site)];
         let mut seen = BTreeSet::new();
         let mut maximum = self.graph.constant(0);
-        let mut sources = BTreeSet::new();
+        let mut sources = BTreeMap::new();
         while let Some(place) = pending.pop() {
             let place = resolver.resolve(place);
             if !seen.insert((place.value.get(), place.at, place.fields.clone())) {
@@ -429,62 +676,288 @@ impl Bounds {
                     continue;
                 }
             };
-            sources.insert(place.value.get());
+            sources.insert(
+                (place.value.get(), place.at),
+                RowVersion {
+                    value: place.value,
+                    at: place.at,
+                },
+            );
             maximum = self.graph.binary(WorkOp::Maximum, maximum, extent)?;
         }
-        (!sources.is_empty()).then_some((kind, maximum, ordinal, sources))
+        (!sources.is_empty()).then_some((kind, maximum, ordinal, sources.into_values().collect()))
     }
 
-    fn effect(&mut self, shape: &Shape<'_, '_>, site: Site, action: &Action) -> Option<Value> {
-        if let Some(stored) = self.prefix_effects.get(&site) {
-            return Some(stored.clone());
-        }
-        if let Action::LibraryCall {
+    fn indexed_effect(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        site: Site,
+        action: &Action,
+    ) -> Option<IndexedEffect> {
+        let Action::LibraryCall {
             template,
             operands,
             output,
         } = action
+        else {
+            return None;
+        };
+        let (row, selector, result) = match (template.primitive(), operands.as_ref()) {
+            (Primitive::MatrixScalarAccess, &[row, selector]) => (row, selector, None),
+            (Primitive::MatrixIndexedReplace, &[row, _, selector]) => {
+                (row, selector, Some(*output))
+            }
+            _ => return None,
+        };
+        let kind = scan_rows::kind(shape, row)?;
+        if !matches!(kind, CompactPortKind::U16Row | CompactPortKind::U32Row)
+            || result.is_some_and(|value| scan_rows::kind(shape, value) != Some(kind))
+            || result.is_none() && shape.kind(*output) != admission::element(kind)
         {
-            let primitive = template.primitive();
-            if primitive == Primitive::RecordFieldAccess {
-                let (kind, maximum, ordinal, sources) = self.projection(shape, *output, site)?;
-                return Some(json!({
-                    "access":"row-projection", "result":output, "projected_field":ordinal,
-                    "source_rows":sources, "maximum_initialized_extent":maximum,
-                    "element_bytes":kind.element_bytes(), "copied_extent":0,
-                }));
+            return None;
+        }
+        if let &[_, word, _] = operands.as_ref()
+            && shape.kind(word) != admission::element(kind)
+        {
+            return None;
+        }
+        let values = scan_values::Transport::new(shape);
+        let range = scan_selectors::range(&values, selector, site, self.match_length)?;
+        let initialized = scan_rows::derive(
+            &mut self.graph,
+            &values,
+            RowVersion {
+                value: row,
+                at: site,
+            },
+            Place::value(row, site),
+            &self.known_rows,
+        )?;
+        if range.minimum == 0 || range.maximum > initialized.row.extent.minimum {
+            return None;
+        }
+        if kind == CompactPortKind::U16Row
+            && shape
+                .facts
+                .lexical_ancestor(Some(self.scan), shape.scope(site))
+        {
+            if initialized.alternatives.iter().any(|version| {
+                !self.table_rows.contains(&version.value.get())
+                    && !self.known_rows.contains_key(&version.value.get())
+            }) {
+                return None;
             }
-            if primitive == Primitive::SequenceLength {
-                let &[row] = operands.as_ref() else {
-                    return None;
-                };
-                let (kind, extent) = self.row_extent(shape, row, site, 0)?;
-                return Some(json!({
-                    "access":"row-metadata", "row":row, "initialized_extent":extent,
-                    "element_bytes":kind.element_bytes(), "copied_extent":0,
-                }));
+            scan_rows::current(&values, Place::value(row, site), &self.table_updates)?;
+        } else if kind == CompactPortKind::U32Row {
+            self.current_counter(&values, &initialized, Place::value(row, site))?;
+        }
+        let copied = if result.is_some() {
+            let width = self.graph.constant(kind.element_bytes()?);
+            self.graph
+                .binary(WorkOp::Multiply, initialized.row.extent.upper, width)?
+        } else {
+            self.graph.constant(0)
+        };
+        Some(IndexedEffect {
+            initialized,
+            selector: RowVersion {
+                value: selector,
+                at: site,
+            },
+            range,
+            result: result.map(|value| RowVersion { value, at: site }),
+            copied,
+        })
+    }
+
+    fn length_transport(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        row: SourceValue,
+        site: Site,
+    ) -> Option<scan_rows::Proof> {
+        if !matches!(
+            scan_rows::kind(shape, row)?,
+            CompactPortKind::U16Row | CompactPortKind::U32Row
+        ) {
+            return None;
+        }
+        self.row_transport(
+            shape,
+            RowVersion {
+                value: row,
+                at: site,
+            },
+            Place::value(row, site),
+        )
+    }
+
+    fn projection_transport(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        output: SourceValue,
+        site: Site,
+    ) -> Option<(usize, scan_rows::Proof)> {
+        if !matches!(
+            scan_rows::kind(shape, output)?,
+            CompactPortKind::U16Row | CompactPortKind::U32Row
+        ) {
+            return None;
+        }
+        let (frame, ordinal) = shape.frame_projection(output)?;
+        let proof = self.row_transport(
+            shape,
+            RowVersion {
+                value: output,
+                at: site,
+            },
+            Place::field(frame, ordinal, site),
+        )?;
+        Some((ordinal, proof))
+    }
+
+    fn row_transport(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        row: RowVersion,
+        start: Place,
+    ) -> Option<scan_rows::Proof> {
+        let values = scan_values::Transport::new(shape);
+        let proof = scan_rows::derive(
+            &mut self.graph,
+            &values,
+            row,
+            start.clone(),
+            &self.known_rows,
+        )?;
+        if proof.row.kind == CompactPortKind::U16Row
+            && shape
+                .facts
+                .lexical_ancestor(Some(self.scan), shape.scope(row.at))
+        {
+            scan_rows::current(&values, start, &self.table_updates)?;
+        } else if proof.row.kind == CompactPortKind::U32Row {
+            self.current_counter(&values, &proof, start)?;
+        }
+        Some(proof)
+    }
+
+    fn effect(&mut self, shape: &Shape<'_, '_>, site: Site, action: &Action) -> Option<Effect> {
+        if shape.term(site) == Term::Scalar(Branch::Complete) {
+            return scan_output::derive(self, shape, site).map(Effect::Publication);
+        }
+        if let Action::CollectionElement { iteration } = action {
+            let (source, element) = collection_input(shape, *iteration)?;
+            let progress = CollectionProgress::derive(shape.facts, *iteration).ok()?;
+            if progress.body != site {
+                return None;
             }
-            if primitive == Primitive::SequenceReserve {
-                let &[row, amount] = operands.as_ref() else {
+            let output = RowVersion {
+                value: element,
+                at: site,
+            };
+            let row = self.row_transport(
+                shape,
+                RowVersion {
+                    value: source,
+                    at: site,
+                },
+                Place::value(source, site),
+            )?;
+            if shape.kind(element) != admission::element(row.row.kind) {
+                return None;
+            }
+            return Some(Effect::CollectionRead {
+                generator: *iteration,
+                header: progress.header,
+                latch: progress.latch,
+                input: row.row,
+                element: output,
+            });
+        }
+        if let Some(proof) = self.indexed_effect(shape, site, action) {
+            return Some(Effect::Indexed(proof));
+        }
+        if let Some(&bound) = self.prefix_effects.get(&site) {
+            return Some(Effect::Buffer(bound));
+        }
+        let Action::LibraryCall {
+            template,
+            operands,
+            output,
+        } = action
+        else {
+            return self
+                .collection_effect(shape, site, action)
+                .map(Effect::Collection);
+        };
+        let operation = template.primitive();
+        let result = RowVersion {
+            value: *output,
+            at: site,
+        };
+        match (operation, operands.as_ref()) {
+            (Primitive::RecordFieldAccess, _) => {
+                if let Some((field, proof)) = self.projection_transport(shape, *output, site) {
+                    let sources = proof.alternatives.clone();
+                    return Some(Effect::Projection {
+                        row: proof.row,
+                        field,
+                        sources,
+                        trace: Some(proof),
+                    });
+                }
+                let (kind, upper, field, sources) = self.projection(shape, *output, site)?;
+                let row = upper_row(*output, site, kind, upper);
+                Some(Effect::Projection {
+                    row,
+                    field,
+                    sources,
+                    trace: None,
+                })
+            }
+            (Primitive::SequenceLength, &[row]) => {
+                if let Some(proof) = self.length_transport(shape, row, site) {
+                    return Some(Effect::Length {
+                        row: proof.row,
+                        result,
+                        trace: Some(proof),
+                    });
+                }
+                let (kind, upper) = self.row_extent(shape, row, site, 0)?;
+                let row = upper_row(row, site, kind, upper);
+                Some(Effect::Length {
+                    row,
+                    result,
+                    trace: None,
+                })
+            }
+            (Primitive::SequenceReserve, &[row, amount]) => {
+                let (kind, upper) = self.row_extent(shape, row, site, 0)?;
+                if scan_rows::kind(shape, *output) != Some(kind) {
                     return None;
-                };
-                let (kind, extent) = self.row_extent(shape, row, site, 0)?;
+                }
+                let before = upper_row(row, site, kind, upper);
                 let additional = bound_scalar(&mut self.graph, shape, amount, site, 0)?;
-                let requested = self.graph.binary(WorkOp::Add, extent, additional)?;
-                let width = self.graph.constant(kind.element_bytes()?);
-                let copy = self.graph.binary(WorkOp::Multiply, extent, width)?;
-                return Some(json!({
-                    "row":row, "result":output, "initialized_extent":extent,
-                    "element_bytes":kind.element_bytes(), "maximum_reserve_request":requested,
-                    "maximum_copy_bytes":copy,
-                }));
+                let requested = self.graph.binary(WorkOp::Add, upper, additional)?;
+                let copied = self.copy_bytes(kind, upper)?;
+                let mut after = before;
+                after.row = result;
+                after.extent.reservation = Some(requested);
+                Some(Effect::Buffer(BufferChange {
+                    before: Some(before),
+                    after,
+                    copied,
+                    change: Change::Reserve {
+                        amount: RowVersion {
+                            value: amount,
+                            at: site,
+                        },
+                    },
+                }))
             }
-            if matches!(
-                primitive,
-                Primitive::SequenceAppend | Primitive::SequenceAppendLeBytes
-            ) {
-                let &row = operands.first()?;
-                let (kind, initialized) = self.row_extent(shape, row, site, 0).or_else(|| {
+            (Primitive::SequenceAppend | Primitive::SequenceAppendLeBytes, &[row, ..]) => {
+                let (kind, upper) = self.row_extent(shape, row, site, 0).or_else(|| {
                     let defined = shape.site(row)?;
                     if defined == site || !shape.definition_precedes(defined, site) {
                         return None;
@@ -492,104 +965,267 @@ impl Bounds {
                     let (kind, extent, _, _) = self.projection(shape, row, defined)?;
                     Some((kind, extent))
                 })?;
-                let declared = shape.plan().values()[output.get() as usize].definition();
-                if admission::LayoutDomain::UnsignedRows.row(declared.body()) != Some(kind) {
+                if scan_rows::kind(shape, *output) != Some(kind) {
                     return None;
                 }
-                let elements = append_elements(shape, primitive, operands, kind)?;
+                let elements = append_elements(shape, operation, operands, kind)?;
                 let appended = self.graph.constant(elements);
-                let result = self.graph.binary(WorkOp::Add, initialized, appended)?;
-                let width = kind.element_bytes()?;
-                let element_bytes = self.graph.constant(width);
-                let copy = self
-                    .graph
-                    .binary(WorkOp::Multiply, initialized, element_bytes)?;
-                return Some(json!({
-                    "row":row, "result":output, "initialized_extent":initialized,
-                    "result_extent":result, "element_bytes":width, "append_elements":elements,
-                    "maximum_copy_bytes":copy,
-                }));
+                let extended = self.graph.binary(WorkOp::Add, upper, appended)?;
+                let mut after = upper_row(*output, site, kind, extended);
+                after.extent.minimum = elements;
+                let copied = self.copy_bytes(kind, upper)?;
+                Some(Effect::Buffer(BufferChange {
+                    before: Some(upper_row(row, site, kind, upper)),
+                    after,
+                    copied,
+                    change: Change::Append {
+                        elements,
+                        total: None,
+                        returned: None,
+                    },
+                }))
             }
-            if primitive == Primitive::SequenceWithCapacity {
-                let &[_, amount] = operands.as_ref() else {
+            (Primitive::SequenceWithCapacity, &[element, amount]) => {
+                let kind = scan_rows::kind(shape, *output)?;
+                if shape.kind(element) != admission::element(kind) {
                     return None;
-                };
-                let ty = shape.plan().values()[output.get() as usize].definition();
-                let kind = admission::LayoutDomain::UnsignedRows.row(ty.body())?;
+                }
                 let capacity = bound_scalar(&mut self.graph, shape, amount, site, 0)?;
-                return Some(json!({
-                    "row":output, "initialized_elements":0, "maximum_capacity_request":capacity,
-                    "element_bytes":kind.element_bytes(), "copied_extent":0,
-                }));
+                let extent = scan_rows::exact(&mut self.graph, 0, Some(capacity));
+                Some(Effect::Buffer(BufferChange {
+                    before: None,
+                    after: RowFact {
+                        row: result,
+                        kind,
+                        extent,
+                    },
+                    copied: self.graph.constant(0),
+                    change: Change::Capacity {
+                        amount: RowVersion {
+                            value: amount,
+                            at: site,
+                        },
+                    },
+                }))
             }
+            (Primitive::SequenceClear, &[row]) => {
+                let kind = scan_rows::kind(shape, row)?;
+                if scan_rows::kind(shape, *output) != Some(kind) {
+                    return None;
+                }
+                let before = self.row_transport(
+                    shape,
+                    RowVersion {
+                        value: row,
+                        at: site,
+                    },
+                    Place::value(row, site),
+                )?;
+                let extent = scan_rows::exact(&mut self.graph, 0, before.row.extent.reservation);
+                Some(Effect::Buffer(BufferChange {
+                    before: Some(before.row),
+                    after: RowFact {
+                        row: result,
+                        kind,
+                        extent,
+                    },
+                    copied: self.graph.constant(0),
+                    change: Change::Clear,
+                }))
+            }
+            (Primitive::MatrixScalarAccess, &[row, index]) => {
+                let kind = scan_rows::kind(shape, row)?;
+                if shape.kind(*output) != admission::element(kind)
+                    || self.scan_table(shape, kind, site)
+                {
+                    return None;
+                }
+                let selector = RowVersion {
+                    value: index,
+                    at: site,
+                };
+                if let Some(which) = self.cache_reads.iter().position(|&known| known == site) {
+                    let witness = [
+                        IndexWitness::LatestCache,
+                        IndexWitness::RewindHeader,
+                        IndexWitness::CarriedCache,
+                    ][which];
+                    return self
+                        .cache_index(kind, row, selector, None, witness)
+                        .map(Effect::KnownIndex);
+                }
+                let (guard, length) = guarded_read(shape, site, row, index)?;
+                let initialized_upper = self
+                    .row_extent(shape, row, site, 0)
+                    .map(|(_, extent)| extent);
+                Some(Effect::GuardedRead {
+                    row: RowVersion {
+                        value: row,
+                        at: site,
+                    },
+                    kind,
+                    selector,
+                    guard,
+                    length: RowVersion {
+                        value: length,
+                        at: shape.site(length)?,
+                    },
+                    initialized_upper,
+                })
+            }
+            (Primitive::MatrixIndexedReplace, &[row, word, index]) => {
+                let kind = scan_rows::kind(shape, row)?;
+                if scan_rows::kind(shape, *output) != Some(kind)
+                    || shape.kind(word) != admission::element(kind)
+                    || self.scan_table(shape, kind, site)
+                {
+                    return None;
+                }
+                let selector = RowVersion {
+                    value: index,
+                    at: site,
+                };
+                if let Some(which) = self
+                    .cache_replacements
+                    .iter()
+                    .position(|&known| known == site)
+                {
+                    let witness = [
+                        IndexWitness::ShortMatch,
+                        IndexWitness::LongMatch,
+                        IndexWitness::RewindHeader,
+                        IndexWitness::CarriedCache,
+                    ][which];
+                    return self
+                        .cache_index(kind, row, selector, Some(result), witness)
+                        .map(Effect::KnownIndex);
+                }
+                if !self.table_replacements.contains(&site) || kind != CompactPortKind::U16Row {
+                    return None;
+                }
+                let extent = scan_rows::exact(&mut self.graph, self.extents.table_elements, None);
+                Some(Effect::KnownIndex(KnownIndex {
+                    row: RowFact {
+                        row: RowVersion {
+                            value: row,
+                            at: site,
+                        },
+                        kind,
+                        extent,
+                    },
+                    result: Some(RowFact {
+                        row: result,
+                        kind,
+                        extent,
+                    }),
+                    selector,
+                    returned: None,
+                    maximum_selector: None,
+                    copied: self.graph.constant(self.extents.table_bytes),
+                    witness: IndexWitness::MatchTable,
+                }))
+            }
+            _ => None,
         }
+    }
 
-        if self.cache_reads.contains(&site) {
-            return Some(
-                json!({"row":"cache", "initialized_extent":self.extents.cache_elements,
-                              "element_bytes":4, "copied_extent":0}),
-            );
+    fn cache_index(
+        &mut self,
+        kind: CompactPortKind,
+        row: SourceValue,
+        selector: RowVersion,
+        result: Option<RowVersion>,
+        witness: IndexWitness,
+    ) -> Option<KnownIndex> {
+        if kind != CompactPortKind::U32Row {
+            return None;
         }
-        if let Action::LibraryCall {
-            template,
-            operands,
-            output,
-        } = action
-            && template.primitive() == Primitive::MatrixScalarAccess
-        {
-            let &[row, index] = operands.as_ref() else {
-                return None;
-            };
-            let ty = shape.plan().values()[row.get() as usize].definition();
-            let kind = admission::LayoutDomain::UnsignedRows.row(ty.body())?;
-            if shape.kind(*output) != admission::element(kind) {
-                return None;
-            }
-            let (guard, length) = guarded_read(shape, site, row, index)?;
-            let extent = self
-                .row_extent(shape, row, site, 0)
-                .map(|(_, extent)| extent);
-            return Some(json!({
-                "access":"guarded-row-read", "row":row, "guard":guard,
-                "initialized_length_value":length, "initialized_extent":extent,
-                "element_bytes":kind.element_bytes(), "copied_extent":0,
-            }));
-        }
-        if self.cache_replacements.contains(&site) {
-            return Some(
-                json!({"row":"cache", "initialized_extent":self.extents.cache_elements,
-                              "element_bytes":4, "maximum_copy_bytes":self.extents.cache_bytes}),
-            );
-        }
-        if self.table_replacements.contains(&site) {
-            return Some(json!({
-                "row":"match-table", "initialized_elements":self.extents.table_elements,
-                "element_bytes":2, "maximum_copy_bytes":self.extents.table_bytes,
-            }));
-        }
-        let collection = match action {
-            Action::CollectionBegin { collection }
-            | Action::CollectionPush { collection, .. }
-            | Action::CollectionFinish { collection } => *collection,
+        let upper = self.extents.cache_elements;
+        let extent = RowExtent {
+            exact: Some(upper),
+            minimum: 0,
+            upper,
+            reservation: None,
+        };
+        let copied = if result.is_some() {
+            self.extents.cache_bytes
+        } else {
+            self.graph.constant(0)
+        };
+        Some(KnownIndex {
+            row: RowFact {
+                row: RowVersion {
+                    value: row,
+                    at: selector.at,
+                },
+                kind,
+                extent,
+            },
+            selector,
+            result: result.map(|row| RowFact { row, kind, extent }),
+            returned: None,
+            maximum_selector: None,
+            copied,
+            witness,
+        })
+    }
+
+    fn scan_table(&self, shape: &Shape<'_, '_>, kind: CompactPortKind, site: Site) -> bool {
+        kind == CompactPortKind::U16Row
+            && shape
+                .facts
+                .lexical_ancestor(Some(self.scan), shape.scope(site))
+    }
+
+    fn copy_bytes(&mut self, kind: CompactPortKind, length: Expr) -> Option<Expr> {
+        let width = self.graph.constant(kind.element_bytes()?);
+        self.graph.binary(WorkOp::Multiply, length, width)
+    }
+
+    fn collection_effect(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        site: Site,
+        action: &Action,
+    ) -> Option<Lifecycle> {
+        let (collection, stage) = match *action {
+            Action::CollectionBegin { collection } => (collection, Stage::Begin),
+            Action::CollectionPush { collection, .. } => (collection, Stage::Push),
+            Action::CollectionFinish { collection } => (collection, Stage::Finish),
             _ => return None,
         };
-        if collection == self.cache_collection {
-            Some(
-                json!({"row":"cache", "bounded_extent":self.extents.cache_elements,
-                        "element_bytes":4}),
+        let plan = shape.plan();
+        let builder = plan.collections().get(collection as usize)?;
+        let result = builder.output();
+        let kind = scan_rows::kind(shape, result)?;
+        let expected = match stage {
+            Stage::Begin => builder.begin(),
+            Stage::Push => builder.push(),
+            Stage::Finish => builder.finish(),
+        };
+        if site != expected
+            || matches!(action, Action::CollectionPush { value, .. }
+            if shape.kind(*value) != admission::element(kind))
+        {
+            return None;
+        }
+        let (family, total, minimum, copied) = if collection == self.cache_collection {
+            (
+                CollectionFamily::Cache,
+                self.extents.cache_elements,
+                0,
+                self.extents.cache_bytes,
             )
         } else if collection == self.rebase_collection {
-            Some(
-                json!({"row":"match-table", "initialized_elements":self.extents.table_elements,
-                        "element_bytes":2, "maximum_copy_bytes":self.extents.table_bytes}),
+            let total = self.graph.constant(self.extents.table_elements);
+            let copied = self.graph.constant(self.extents.table_bytes);
+            (
+                CollectionFamily::MatchTable,
+                total,
+                self.extents.table_elements,
+                copied,
             )
         } else {
-            let plan = shape.plan();
-            let builder = plan.collections().get(collection as usize)?;
-            let output = plan.values()[builder.output().get() as usize]
-                .definition()
-                .body();
-            let kind = admission::LayoutDomain::UnsignedRows.row(output)?;
             let &[id] = builder.generators() else {
                 return None;
             };
@@ -603,13 +1239,74 @@ impl Bounds {
             let Term::Scalar(Branch::Jump(next)) = shape.term(builder.finish()) else {
                 return None;
             };
-            let initializer =
-                shape.zero_row(collection as usize, kind, builder.parent(), next, end)?;
-            Some(json!({
-                "row":"private-zero-initializer", "initialized_elements":initializer.yields,
-                "element_bytes":kind.element_bytes(), "maximum_copy_bytes":initializer.maximum_copy_bytes_per_push,
-            }))
-        }
+            let checked = shape.zero_row(collection as usize, kind, builder.parent(), next, end)?;
+            let total = self.graph.constant(checked.yields);
+            let copied = self.graph.constant(checked.maximum_copy_bytes_per_push);
+            (
+                CollectionFamily::ZeroInitializer,
+                total,
+                checked.yields,
+                copied,
+            )
+        };
+        let extent = match stage {
+            Stage::Begin => scan_rows::exact(&mut self.graph, 0, None),
+            Stage::Push => RowExtent {
+                exact: None,
+                minimum: 0,
+                upper: total,
+                reservation: None,
+            },
+            Stage::Finish => RowExtent {
+                exact: Some(total),
+                minimum,
+                upper: total,
+                reservation: None,
+            },
+        };
+        let maximum_copy_bytes = if matches!(stage, Stage::Begin) {
+            self.graph.constant(0)
+        } else {
+            copied
+        };
+        Some(Lifecycle {
+            collection,
+            family,
+            stage,
+            initialized_total: total,
+            maximum_copy_bytes,
+            row: RowFact {
+                row: RowVersion {
+                    value: result,
+                    at: site,
+                },
+                kind,
+                extent,
+            },
+        })
+    }
+}
+
+fn collection_input(shape: &Shape<'_, '_>, iteration: u32) -> Option<(SourceValue, SourceValue)> {
+    let Loop::Collection(cursor) = shape.plan().iterations().get(iteration as usize)? else {
+        return None;
+    };
+    let NativeCollectionSource::Value(source) = *cursor.source() else {
+        return None;
+    };
+    Some((source, cursor.element()?))
+}
+
+fn upper_row(value: SourceValue, at: Site, kind: CompactPortKind, upper: Expr) -> RowFact {
+    RowFact {
+        row: RowVersion { value, at },
+        kind,
+        extent: RowExtent {
+            exact: None,
+            minimum: 0,
+            upper,
+            reservation: None,
+        },
     }
 }
 
@@ -1104,6 +1801,7 @@ fn clipped(
 fn invocation_visits(
     graph: &mut WorkDag,
     scopes: &BTreeMap<u32, (Option<u32>, Option<Visits>)>,
+    phase_scopes: &BTreeMap<u32, member_scopes::Scope>,
     id: u32,
 ) -> Option<Expr> {
     let mut seen = BTreeSet::new();
@@ -1120,8 +1818,28 @@ fn invocation_visits(
                 return graph.binary(WorkOp::Multiply, expression, factor);
             }
             Visits::PerActivation { maximum } => {
-                factor = factor.checked_mul(maximum)?;
-                scope = parent;
+                let phase = phase_scopes.get(&id).filter(|phase| phase.maximum == maximum);
+                let enclosing = if let Some(aggregate) = phase.and_then(|phase| phase.aggregate_parent) {
+                    if parent != Some(aggregate) {
+                        return None;
+                    }
+                    scopes.get(&aggregate)?.0
+                } else {
+                    parent
+                };
+                if let Some(visits) = phase.and_then(|phase| phase.phase_visits.as_ref()) {
+                    let &(caller, activation) = scopes.get(&enclosing?)?;
+                    let Visits::PerActivation { maximum: phases } = activation? else { return None };
+                    if visits.len() as u64 != phases || visits.iter().any(|&visits| visits > maximum) {
+                        return None;
+                    }
+                    let total = visits.iter().try_fold(0_u64, |sum, &count| sum.checked_add(count))?;
+                    factor = factor.checked_mul(total)?;
+                    scope = caller;
+                } else {
+                    factor = factor.checked_mul(maximum)?;
+                    scope = enclosing;
+                }
             }
         }
     }
@@ -1131,42 +1849,109 @@ fn invocation_visits(
 fn member_visits(members: &ResourceMembers<'_>, id: u32) -> Option<Visits> {
     let maximum = if let Some(Decision::Certified(proof)) = members.tables.get(&id) {
         proof.work.total_visits
+    } else if let Some(Ok(tally)) = members.tallies.get(&id) {
+        tally.visits
     } else {
-        members.tallies.get(&id)?.as_ref().ok()?.visits
+        members.phase_scopes.get(&id)?.maximum
     };
     Some(Visits::PerActivation { maximum })
 }
 
-fn member_write(members: &ResourceMembers<'_>, id: u32, site: Site) -> Option<Value> {
-    if let Some(Decision::Certified(proof)) = members.tables.get(&id)
-        && proof.write == site
+fn member_write(
+    shape: &Shape<'_, '_>,
+    graph: &mut WorkDag,
+    members: &ResourceMembers<'_>,
+    id: u32,
+    site: Site,
+) -> Option<Effect> {
+    let Action::LibraryCall {
+        template,
+        operands,
+        output,
+    } = shape.action(site)
+    else {
+        return None;
+    };
+    let &[row, word, selector] = operands.as_ref() else {
+        return None;
+    };
+    if template.primitive() != Primitive::MatrixIndexedReplace
+        || shape.kind(selector) != Some(Kind::U64)
     {
-        return Some(json!({
-            "row":proof.row, "returned_row":proof.returned,
-            "initialized_elements":proof.initializer.yields, "element_bytes":1,
-            "maximum_copy_bytes":proof.work.maximum_copy_bytes_per_write,
-            "selector_upper_bound":proof.selector_upper_bound,
-        }));
-    }
-    let tally = members.tallies.get(&id)?.as_ref().ok()?;
-    if tally.write != site {
         return None;
     }
-    let extent = tally.initializer.yields;
-    Some(json!({
-        "row":"bounded-tally", "initialized_elements":extent,
-        "element_bytes":4, "maximum_copy_bytes":extent.checked_mul(4)?,
+    let kind = scan_rows::kind(shape, row)?;
+    if scan_rows::kind(shape, *output) != Some(kind) || shape.kind(word) != admission::element(kind)
+    {
+        return None;
+    }
+    let (extent, copied, maximum_selector, returned, witness) =
+        if let Some(Decision::Certified(proof)) = members.tables.get(&id)
+            && proof.write == site
+            && proof.row == row
+            && kind == CompactPortKind::U8
+        {
+            (
+                proof.initializer.yields,
+                proof.work.maximum_copy_bytes_per_write,
+                Some(proof.selector_upper_bound),
+                Some(RowVersion {
+                    value: proof.returned,
+                    at: proof.exit,
+                }),
+                IndexWitness::InitializedByteTable,
+            )
+        } else {
+            let tally = members.tallies.get(&id)?.as_ref().ok()?;
+            if tally.write != site || kind != CompactPortKind::U32Row {
+                return None;
+            }
+            let extent = tally.initializer.yields;
+            (
+                extent,
+                extent.checked_mul(kind.element_bytes()?)?,
+                Some(extent),
+                None,
+                IndexWitness::Tally,
+            )
+        };
+    let extent = scan_rows::exact(graph, extent, None);
+    Some(Effect::KnownIndex(KnownIndex {
+        row: RowFact {
+            row: RowVersion {
+                value: row,
+                at: site,
+            },
+            kind,
+            extent,
+        },
+        result: Some(RowFact {
+            row: RowVersion {
+                value: *output,
+                at: site,
+            },
+            kind,
+            extent,
+        }),
+        selector: RowVersion {
+            value: selector,
+            at: site,
+        },
+        returned,
+        maximum_selector,
+        copied: graph.constant(copied),
+        witness,
     }))
 }
 
-pub(super) fn inventory(
+pub(super) fn derive_inventory(
     production: &Production,
     step: &Step,
     facts: &Facts<'_>,
     frames: Option<&NativeBufferFrames>,
     scan: u32,
     members: &ResourceMembers<'_>,
-) -> Value {
+) -> Inventory {
     let shape = Shape::new(facts, frames);
     let mut bounds = Bounds::derive(production, step, &shape, scan, members);
     let plan = shape.plan();
@@ -1204,23 +1989,24 @@ pub(super) fn inventory(
         .iter()
         .map(|(&id, &(parent, visits))| {
             let geometry = plan.iterations()[id as usize].as_ref();
-            let invocation = bounds
-                .as_mut()
-                .and_then(|bounds| invocation_visits(&mut bounds.graph, &scopes, id));
-            json!({
-                "id":id, "header":geometry.header(), "latch":geometry.latch(),
-                "parent":parent, "source":plan.blocks()[geometry.header() as usize].origin(),
-                "visits":visits, "invocation_visits":invocation,
-            })
+            let invocation = bounds.as_mut().and_then(|bounds| {
+                invocation_visits(&mut bounds.graph, &scopes, members.phase_scopes, id)
+            });
+            Scope {
+                id,
+                header: geometry.header(),
+                latch: geometry.latch(),
+                parent,
+                source: plan.blocks()[geometry.header() as usize].origin(),
+                visits,
+                invocation_visits: invocation,
+                phase_certificate: members
+                    .phase_scopes
+                    .get(&id)
+                    .map(scan_inventory::Phase::from),
+            }
         })
         .collect();
-    let row = |value: mech_engine::native_artifact::NativeMatchValue| {
-        let kind = admission::LayoutDomain::UnsignedRows
-            .row(plan.values()[value.get() as usize].definition().body())?;
-        Some(
-            json!({"value":value, "kind":format!("{kind:?}"), "element_bytes":kind.element_bytes()}),
-        )
-    };
     let effects: Vec<_> = plan
         .blocks()
         .iter()
@@ -1231,17 +2017,27 @@ pub(super) fn inventory(
                 return None;
             }
             let action = block.action();
-            let local = bounds
-                .as_mut()
-                .and_then(|bounds| bounds.effect(&shape, site, action))
-                .or_else(|| member_write(members, block.iteration()?, site));
-            let effect = match action {
+            let local = bounds.as_mut().and_then(|bounds| {
+                bounds.effect(&shape, site, action).or_else(|| {
+                    member_write(&shape, &mut bounds.graph, members, block.iteration()?, site)
+                })
+            });
+            let row = |value| {
+                Some(Row {
+                    version: RowVersion { value, at: site },
+                    kind: scan_rows::kind(&shape, value)?,
+                })
+            };
+            let action = match action {
                 Action::CollectionBegin { collection }
                 | Action::CollectionPush { collection, .. }
                 | Action::CollectionFinish { collection } => {
-                    let builder = &plan.collections()[*collection as usize];
-                    json!({"operation":format!("{action:?}"), "collection":collection,
-                       "row":row(builder.output())})
+                    let builder = plan.collections().get(*collection as usize)?;
+                    ActionRef::Collection {
+                        action: action.clone(),
+                        collection: *collection,
+                        result: row(builder.output()),
+                    }
                 }
                 Action::LibraryCall {
                     template,
@@ -1250,33 +2046,98 @@ pub(super) fn inventory(
                 } => {
                     let sources: Vec<_> = operands.iter().copied().filter_map(row).collect();
                     let result = row(*output);
-                    if matches!(template.primitive(), Primitive::CompositePack(_))
-                        || (sources.is_empty() && result.is_none())
-                    {
+                    let primitive = template.primitive();
+                    let scalar_projection = matches!(primitive, Primitive::RecordFieldAccess | Primitive::TupleScalarProjection)
+                        && shape.kind(*output).is_some();
+                    if matches!(primitive, Primitive::CompositePack(_)) || scalar_projection {
                         return None;
                     }
-                    json!({"operation":format!("{:?}", template.primitive()), "rows":sources,
-                       "result":result})
+                    ActionRef::Library {
+                        operation: template.primitive(),
+                        operands: operands.to_vec(),
+                        rows: sources,
+                        result,
+                    }
+                }
+                Action::CollectionElement { iteration } => {
+                    let Loop::Collection(cursor) = plan.iterations().get(*iteration as usize)? else {
+                        return None;
+                    };
+                    match cursor.source() {
+                        NativeCollectionSource::U64Range(_) => return None,
+                        NativeCollectionSource::Value(source) => ActionRef::CollectionRead {
+                            generator: *iteration,
+                            source: row(*source),
+                            element: cursor.element()?,
+                        },
+                    }
                 }
                 _ if block.terminator() == Term::Scalar(Branch::Complete) => {
-                    json!({"operation":"publication", "results":plan.outputs().iter()
-                      .filter_map(|port| row(port.value())).collect::<Vec<_>>()})
+                    ActionRef::Publication(
+                        plan.outputs()
+                            .iter()
+                            .filter_map(|port| row(port.value()))
+                            .collect(),
+                    )
                 }
-                _ => return None,
+                Action::Scalar(_)
+                | Action::Structural { .. }
+                | Action::Initialize { .. }
+                | Action::Latch { .. }
+                | Action::PrepareU64Range { .. } => return None,
+                _ => ActionRef::Unsupported(action.clone()),
             };
-            Some(
-                json!({"site":site, "parent":block.iteration(), "source":block.origin(),
-                    "effect":effect, "proven_extent":local}),
-            )
+            Some(EffectAt {
+                site,
+                parent: block.iteration(),
+                source: block.origin(),
+                action,
+                bound: local,
+            })
         })
         .collect();
+    let ownership = scan_ownership::derive(&shape, &effects, bounds.as_mut());
+    let (graph, extents) = bounds
+        .map(|bounds| (Some(bounds.graph), Some(bounds.extents)))
+        .unwrap_or_default();
+    let host_values =
+        !plan.observations().is_empty() || !plan.effects().is_empty() || plan.has_activation();
+    Inventory {
+        graph,
+        extents,
+        loops,
+        effects,
+        ownership,
+        host_values,
+    }
+}
 
-    json!({
-        "status":"source obligations remain",
-        "extents":bounds.as_ref().map(|bounds| &bounds.extents),
-        "expressions":bounds.as_ref().map(|bounds| bounds.graph.records()),
-        "first_unresolved_loop":loops.iter().find(|cycle| cycle["invocation_visits"].is_null()),
-        "first_unresolved_effect":effects.iter().find(|effect| effect["proven_extent"].is_null()),
-        "loops":loops, "effects":effects, "selected_code":"pending",
-    })
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phase_children_scale_with_blocks_and_whole_call_scan_stops_at_its_own_budget() {
+        let mut dag = WorkDag::default();
+        let blocks = dag.row_length(0, CompactPortKind::U8).unwrap();
+        let scan_visits = dag.with_constant(WorkOp::SaturatingSubtract, blocks, 1).unwrap();
+        let mut scopes = BTreeMap::from([
+            (0, (None, Some(Visits::WholeCall { expression: blocks }))),
+            (1, (Some(0), Some(Visits::PerActivation { maximum: 3 }))),
+            (2, (Some(1), Some(Visits::PerActivation { maximum: 9 }))),
+            (3, (Some(0), Some(Visits::WholeCall { expression: scan_visits }))),
+        ]);
+        let phase_scopes = BTreeMap::from([(2, member_scopes::Scope {
+            maximum: 9,
+            phase_visits: Some(vec![2, 4, 9]),
+            aggregate_parent: None,
+        })]);
+        let expected = dag.constant(15);
+        let expected = dag.binary(WorkOp::Multiply, expected, blocks).unwrap();
+        assert_eq!(invocation_visits(&mut dag, &scopes, &phase_scopes, 2), Some(expected));
+        assert_eq!(invocation_visits(&mut dag, &scopes, &phase_scopes, 3), Some(scan_visits));
+
+        scopes.get_mut(&2).unwrap().0 = Some(0);
+        assert_eq!(invocation_visits(&mut dag, &scopes, &phase_scopes, 2), None);
+    }
 }

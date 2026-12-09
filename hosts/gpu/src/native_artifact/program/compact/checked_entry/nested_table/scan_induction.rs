@@ -2,7 +2,7 @@
 #[path = "scan_carry.rs"]
 mod carry;
 #[path = "scan_resources.rs"]
-mod resources;
+pub(in crate::native_artifact::program::compact::checked_entry) mod resources;
 use super::super::{
     Action, CompactPortKind, Loop, Op, Primitive, Tail, Value,
     latest_write::{Place, Resolver},
@@ -49,16 +49,18 @@ impl Production {
         }
     }
 
-    pub(super) fn resource_inventory(
+    pub(super) fn resource_facts(
         &self,
         step: &Step,
         facts: &super::super::Facts<'_>,
         frames: Option<&mech_engine::native_artifact::NativeBufferFrames>,
         scan: u32,
         members: &super::super::ResourceMembers<'_>,
-    ) -> serde_json::Value {
-        resources::inventory(self, step, facts, frames, scan, members)
+    ) -> resources::scan_inventory::Inventory {
+        resources::derive_inventory(self, step, facts, frames, scan, members)
     }
+
+
 }
 
 #[derive(Serialize)]

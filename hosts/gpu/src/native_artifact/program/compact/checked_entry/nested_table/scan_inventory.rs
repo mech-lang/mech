@@ -1,0 +1,252 @@
+//! Source diagnostics are rendered from the same typed inventory that records
+//! known effects and the exact rows at unproved operations.
+
+use super::{
+    Action, CompactPortKind, Expr, Extents, Primitive, RowVersion, Site, SourceValue, Visits,
+    WorkDag, member_scopes, scan_effects::Effect, scan_ownership::Ownership,
+};
+use mech_engine::native_artifact::NativeMatchOrigin;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Row {
+    pub version: RowVersion,
+    pub kind: CompactPortKind,
+}
+
+impl Row {
+    pub fn report(self) -> Value {
+        json!({"value":self.version.value, "kind":format!("{:?}", self.kind), "element_bytes":self.kind.element_bytes()})
+    }
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry) enum ActionRef {
+    Collection {
+        action: Action,
+        collection: u32,
+        result: Option<Row>,
+    },
+    Library {
+        operation: Primitive,
+        operands: Vec<SourceValue>,
+        rows: Vec<Row>,
+        result: Option<Row>,
+    },
+    CollectionRead {
+        generator: u32,
+        source: Option<Row>,
+        element: SourceValue,
+    },
+    Publication(Vec<Row>),
+    Unsupported(Action),
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::native_artifact::program::compact::checked_entry) enum Obligation {
+    ScanPremises,
+    SelectorAndInitializedRow,
+    CurrentRowProjection,
+    CurrentRowLength,
+    BackingRequest,
+    GrowthAndCopy,
+    InitializedReset,
+    CollectionLifecycle,
+    CollectionElement,
+    CurrentPublicResult,
+    UnsupportedEffect,
+}
+
+impl ActionRef {
+    fn obligation(&self, premises: bool) -> Obligation {
+        if !premises {
+            return Obligation::ScanPremises;
+        }
+        match self {
+            Self::Collection { .. } => Obligation::CollectionLifecycle,
+            Self::CollectionRead { .. } => Obligation::CollectionElement,
+            Self::Publication(_) => Obligation::CurrentPublicResult,
+            Self::Unsupported(_) => Obligation::UnsupportedEffect,
+            Self::Library { operation, .. } => match operation {
+                Primitive::MatrixScalarAccess | Primitive::MatrixIndexedReplace => {
+                    Obligation::SelectorAndInitializedRow
+                }
+                Primitive::RecordFieldAccess => Obligation::CurrentRowProjection,
+                Primitive::SequenceLength => Obligation::CurrentRowLength,
+                Primitive::SequenceReserve | Primitive::SequenceWithCapacity => {
+                    Obligation::BackingRequest
+                }
+                Primitive::SequenceAppend
+                | Primitive::SequenceAppendLeBytes
+                | Primitive::SequenceAppendSublist => Obligation::GrowthAndCopy,
+                Primitive::SequenceClear => Obligation::InitializedReset,
+                _ => Obligation::UnsupportedEffect,
+            },
+        }
+    }
+
+    fn report(&self) -> Value {
+        match self {
+            Self::Collection {
+                action,
+                collection,
+                result,
+            } => {
+                json!({"operation":format!("{action:?}"), "collection":collection, "row":result.map(Row::report)})
+            }
+            Self::Library {
+                operation,
+                operands,
+                rows,
+                result,
+            } => json!({"operation":format!("{operation:?}"), "operands":operands,
+                       "rows":rows.iter().copied().map(Row::report).collect::<Vec<_>>(), "result":result.map(Row::report)}),
+            Self::CollectionRead {
+                generator,
+                source,
+                element,
+            } => json!({
+                "operation":"CollectionElementRead", "iteration":generator,
+                "row":source.map(Row::report), "element":element,
+            }),
+            Self::Unsupported(action) => json!({"operation":format!("{action:?}")}),
+            Self::Publication(results) => {
+                json!({"operation":"publication", "results":results.iter().copied().map(Row::report).collect::<Vec<_>>()})
+            }
+        }
+    }
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry) struct EffectAt {
+    pub site: Site,
+    pub parent: Option<u32>,
+    pub source: NativeMatchOrigin,
+    pub action: ActionRef,
+    pub bound: Option<Effect>,
+}
+
+impl EffectAt {
+    fn needs_bound(&self) -> bool {
+        self.bound.as_ref().is_none_or(Effect::extent_only)
+    }
+
+    fn report(&self, premises: bool) -> Value {
+        json!({
+            "site":self.site, "parent":self.parent, "source": self.source, "effect":self.action.report(),
+            "proven_extent": self.bound.as_ref().map(Effect::report),
+            "unresolved": self.needs_bound().then(|| self.action.obligation(premises)),
+        })
+    }
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Scope {
+    pub id: u32,
+    pub header: Site,
+    pub latch: Site,
+    pub parent: Option<u32>,
+    pub source: NativeMatchOrigin,
+    pub visits: Option<Visits>,
+    pub invocation_visits: Option<Expr>,
+    pub phase_certificate: Option<Phase>,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Phase {
+    pub maximum: u64,
+    pub phase_visits: Option<Vec<u64>>,
+    pub aggregate_parent: Option<u32>,
+}
+
+impl From<&member_scopes::Scope> for Phase {
+    fn from(scope: &member_scopes::Scope) -> Self {
+        Self {
+            maximum: scope.maximum,
+            phase_visits: scope.phase_visits.clone(),
+            aggregate_parent: scope.aggregate_parent,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "class", rename_all = "snake_case")]
+pub(in crate::native_artifact::program::compact::checked_entry) enum SourceGap {
+    EntryPremises,
+    HostValues,
+    Scope { scope: u32, site: Site },
+    Effect { site: Site, obligation: Obligation },
+    Ownership { site: Site },
+    Publication,
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry) struct Inventory {
+    pub graph: Option<WorkDag>,
+    pub extents: Option<Extents>,
+    pub loops: Vec<Scope>,
+    pub effects: Vec<EffectAt>,
+    pub ownership: Ownership,
+    pub host_values: bool,
+}
+
+impl Inventory {
+    pub fn source_gap(&self) -> Option<SourceGap> {
+        if self.graph.is_none() || self.extents.is_none() {
+            return Some(SourceGap::EntryPremises);
+        }
+        if self.host_values {
+            return Some(SourceGap::HostValues);
+        }
+        if let Some(scope) = self
+            .loops
+            .iter()
+            .find(|scope| scope.visits.is_none() || scope.invocation_visits.is_none())
+        {
+            return Some(SourceGap::Scope {
+                scope: scope.id,
+                site: scope.header,
+            });
+        }
+        if let Some(effect) = self.effects.iter().find(|effect| effect.needs_bound()) {
+            return Some(SourceGap::Effect {
+                site: effect.site,
+                obligation: effect.action.obligation(true),
+            });
+        }
+        if let Some(site) = self.ownership.first_unresolved() {
+            return Some(SourceGap::Ownership { site });
+        }
+        let publishes = self
+            .effects
+            .iter()
+            .filter(|effect| matches!(effect.bound, Some(Effect::Publication(_))))
+            .count();
+        (publishes != 1).then_some(SourceGap::Publication)
+    }
+
+    pub fn report(&self) -> Value {
+        let premises = self.extents.is_some();
+        let unresolved: Vec<_> = self
+            .effects
+            .iter()
+            .filter(|effect| effect.needs_bound())
+            .map(|effect| effect.report(premises))
+            .collect();
+        let source_gap = self.source_gap();
+        json!({
+            "status": if source_gap.is_some() { "source obligations remain" } else { "source resource and transport obligations discharged" },
+            "source_gap":source_gap,
+            "extents":self.extents,
+            "expressions":self.graph.as_ref().map(WorkDag::records),
+            "first_unresolved_loop":self.loops.iter().find(|scope| scope.invocation_visits.is_none()),
+            "first_unresolved_effect":unresolved.first(),
+            "unresolved_effects":unresolved,
+            "loops":self.loops,
+            "effects":self.effects.iter().map(|effect| effect.report(premises)).collect::<Vec<_>>(),
+            "first_unresolved_ownership":self.ownership.first_unresolved(),
+            "owns_backing":self.ownership.owns_backing(),
+            "ownership":self.ownership,
+            "selected_code":"pending",
+        })
+    }
+}

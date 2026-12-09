@@ -178,6 +178,18 @@ pub(super) fn derive_with_nested_tables(
         ));
     };
     if let Some(mut planning) = super::nested_table::Planning::derive(facts, frames) {
+        if let Some(production) = planning.production_scan(facts, frames) {
+            let mut inventory = planning.report(facts, frames, None);
+            inventory["whole_entry"] = production.report()["whole_entry"].clone();
+            *report = Some(inventory);
+            let admission = Admission {
+                inputs: plan.inputs().iter().map(|p| port(p.ty().definition())).collect::<Result<_, _>>()?,
+                output: port(result.ty().definition())?,
+                append_sites: BTreeSet::new(),
+                cycle: Some(SourceLoop::Production(Box::new(production))),
+            };
+            return Ok((admission, Flow::derive(plan)?));
+        }
         let entry = planning.admit(facts);
         *report = Some(planning.report(facts, frames, entry.as_ref().ok()));
         let entry = entry?;

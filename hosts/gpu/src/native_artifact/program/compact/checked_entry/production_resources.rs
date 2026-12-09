@@ -9,7 +9,6 @@ use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations}
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
-#[cfg_attr(not(test), expect(dead_code, reason = "production acyclic rows have no source loop budget"))]
 pub(in crate::native_artifact::program::compact) enum Visits {
     PerActivation(Expr),
     WholeCall(Expr),

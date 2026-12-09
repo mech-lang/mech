@@ -746,11 +746,27 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
     observation: Option<&mut serde_json::Value>,
 ) -> Result<production::SelectedWork, Error> {
     let zero = source.dag.constant(0);
-    let ledger = production_join::bind(adapter, root, definitions, declarations, source, capacity_aware, zero)?;
+    let (loops, ledger) = match &source.source {
+        super::production_entry::Source::Join(join, _) => (
+            BTreeMap::new(), production_join::bind(adapter, root, definitions, declarations, join, capacity_aware, zero)?,
+        ),
+        super::production_entry::Source::Scan(scan) => {
+            let mut ledger = production_join::Ledger::default();
+            let facts = definitions.get(&adapter).ok_or_else(|| invalid("selected scan adapter lacks resource facts"))?
+                .as_ref().map_err(Clone::clone)?;
+            ledger.adapter(facts, root, capacity_aware)?;
+            (scan.budgets(&mut source.dag)?, ledger)
+        }
+    };
     let selected = production::compose(
-        adapter, definitions, declarations, &BTreeMap::new(), &BTreeMap::new(), &ledger.effects,
+        adapter, definitions, declarations, &loops, &BTreeMap::new(), &ledger.effects,
         &ledger.memory, &ledger.copies, sizes, cc, &mut source.dag,
     )?;
+    if matches!(source.source, super::production_entry::Source::Scan(_)) {
+        // Adapter and scope facts are insufficient for a successful scan.
+        // Its selected effects and final owner transfer must also be bound.
+        return Err(invalid("selected scan lacks certified buffer and publication bindings"));
+    }
     if let Some(report) = observation {
         report["production_selected"] = serde_json::json!({
             "helpers": ledger.effects.len(), "memory": ledger.memory.len(),

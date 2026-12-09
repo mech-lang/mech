@@ -60,8 +60,13 @@ pub(super) struct Publication {
 #[derive(Clone)]
 pub(in crate::native_artifact::program::compact) struct ProductionEntry {
     pub dag: WorkDag,
-    pub(super) join: Join,
-    pub(super) publication: Publication,
+    pub(super) source: Source,
+}
+
+#[derive(Clone)]
+pub(super) enum Source {
+    Join(Join, Publication),
+    Scan(std::sync::Arc<super::production_scan::ScanCertificate>),
 }
 
 impl ProductionEntry {
@@ -182,8 +187,7 @@ impl ProductionEntry {
                     };
                     return Ok(Some(Self {
                         dag,
-                        join,
-                        publication,
+                        source: Source::Join(join, publication),
                     }));
                 }
                 _ => return Ok(None),
@@ -193,12 +197,15 @@ impl ProductionEntry {
     }
 
     pub fn owns_backing(&self) -> bool {
-        self.join.result.extent.reservation.is_some()
+        match &self.source {
+            Source::Join(join, _) => join.result.extent.reservation.is_some(),
+            Source::Scan(scan) => scan.owns_backing(),
+        }
     }
 
     pub fn output(&self) -> CompactPort {
         CompactPort {
-            kind: self.join.result.kind,
+            kind: Kind::U8,
             // A successful concatenation of two checked row loans has one row.
             // Its dependent column count is expressed by the certificate DAG.
             shape: Some(crate::native_artifact::CompactShape {
@@ -213,11 +220,14 @@ impl ProductionEntry {
     }
 
     pub fn report(&self) -> serde_json::Value {
-        serde_json::json!({
-            "whole_entry": {"source_certificate": "row_concatenation", "selected_code": "pending"},
-            "row_join": self.join,
-            "publication": self.publication,
-            "expressions": self.dag.records(),
-        })
+        match &self.source {
+            Source::Join(join, publication) => serde_json::json!({
+                "whole_entry": {"source_certificate": "row_concatenation", "selected_code": "pending"},
+                "row_join": join,
+                "publication": publication,
+                "expressions": self.dag.records(),
+            }),
+            Source::Scan(scan) => scan.report(),
+        }
     }
 }

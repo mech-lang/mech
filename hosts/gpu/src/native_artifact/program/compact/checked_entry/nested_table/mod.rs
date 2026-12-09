@@ -8,6 +8,7 @@ mod huffman_widths;
 mod latest_write;
 mod literal_quad;
 mod literal_terminal;
+mod member_scopes;
 mod phase_gather;
 mod phase_sort;
 mod phases;
@@ -21,6 +22,7 @@ mod stored_writer;
 mod tally;
 
 pub(super) use entry::FixedEntry;
+pub(super) use scanned_cursor::induction::resources::{Visits as ScanVisits, scan_inventory::Inventory as ScanInventory};
 
 use super::{admission, bounded::refuse, collection};
 use crate::native_artifact::{CompactPortKind, NativeCompileError};
@@ -105,6 +107,7 @@ enum Decision {
 struct ResourceMembers<'a> {
     tables: &'a BTreeMap<u32, Decision>,
     tallies: &'a BTreeMap<u32, Result<tally::Proof, Missing>>,
+    phase_scopes: &'a BTreeMap<u32, member_scopes::Scope>,
 }
 
 /// The same decisions drive refusal and the attached compiler report. They
@@ -139,6 +142,32 @@ pub(super) struct Planning {
 }
 
 impl Planning {
+    pub(super) fn production_scan(
+        &self,
+        facts: &Facts<'_>,
+        frames: &super::BufferFrames,
+    ) -> Option<super::production_entry::ProductionEntry> {
+        let mut scans = self.scanned_cursors.iter();
+        let (&id, step) = scans.next()?;
+        if scans.next().is_some() {
+            return None;
+        }
+        let bounds = self.phase_scopes(facts);
+        let members = ResourceMembers {
+            tables: &self.decisions, tallies: &self.tallies, phase_scopes: &bounds,
+        };
+        let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
+        let inventory = step.resource_facts(facts, Some(frames), id, &members)?;
+        super::production_scan::ScanCertificate::admit(inventory)
+    }
+
+    fn phase_scopes(&self, facts: &Facts<'_>) -> BTreeMap<u32, member_scopes::Scope> {
+        (0..facts.plan().iterations().len()).filter_map(|id| {
+            let id = id as u32;
+            Some((id, member_scopes::derive(self, id)?))
+        }).collect()
+    }
+
     pub(super) fn derive(facts: &Facts<'_>, frames: &super::BufferFrames) -> Option<Self> {
         let plan = facts.plan();
         let mut writes = BTreeMap::<u32, Vec<u32>>::new();
@@ -476,7 +505,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies, &self.phases, &self.phase_gathers, &self.phase_sorts, &self.huffman_trees, &self.huffman_lengths, &self.huffman_widths, &self.huffman_starts, &self.huffman_canonical, &self.huffman_trims, &self.header_runs, &self.header_precode, &self.header_prices),
+            None => FixedEntry::derive(facts, self),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -618,7 +647,10 @@ impl Planning {
             );
         }
         if !self.scanned_cursors.is_empty() {
-            let members = ResourceMembers { tables: &self.decisions, tallies: &self.tallies };
+            let phase_scopes = self.phase_scopes(facts);
+            let members = ResourceMembers {
+                tables: &self.decisions, tallies: &self.tallies, phase_scopes: &phase_scopes,
+            };
             let buffer_frames = super::buffer_frames(facts, frames).as_ref().ok();
             let resource_inventory: BTreeMap<_, _> = self.scanned_cursors.iter()
                 .filter_map(|(&id, step)| Some((id, step.resource_inventory(facts, buffer_frames, id, &members)?)))

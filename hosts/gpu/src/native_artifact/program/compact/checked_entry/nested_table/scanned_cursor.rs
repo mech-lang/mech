@@ -1,6 +1,6 @@
 //! Local transport facts used by checked scans with a packed skip lane.
 #[path = "scan_induction.rs"]
-mod induction;
+pub(in crate::native_artifact::program::compact::checked_entry) mod induction;
 use super::{Action, Branch, Kind, Op, Primitive, Scalar, Tail, Term, Value};
 use super::{
     latest_write, scan_length,
@@ -65,6 +65,16 @@ struct SkipTransition {
 }
 
 impl Step {
+    pub(super) fn resource_facts(
+        &self,
+        facts: &super::Facts<'_>,
+        frames: Option<&mech_engine::native_artifact::NativeBufferFrames>,
+        scan: u32,
+        members: &super::ResourceMembers<'_>,
+    ) -> Option<induction::resources::scan_inventory::Inventory> {
+        Some(self.production.as_ref()?.resource_facts(self, facts, frames, scan, members))
+    }
+
     pub(super) fn resource_inventory(
         &self,
         facts: &super::Facts<'_>,
@@ -72,11 +82,7 @@ impl Step {
         scan: u32,
         members: &super::ResourceMembers<'_>,
     ) -> Option<serde_json::Value> {
-        Some(
-            self.production
-                .as_ref()?
-                .resource_inventory(self, facts, frames, scan, members),
-        )
+        Some(self.resource_facts(facts, frames, scan, members)?.report())
     }
 
     pub(super) fn outstanding(&self) -> &'static str {

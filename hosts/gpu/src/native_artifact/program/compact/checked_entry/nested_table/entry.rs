@@ -19,25 +19,12 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct FixedEntr
 }
 
 impl FixedEntry {
-    pub(super) fn derive(
-        facts: &Facts<'_>,
-        decisions: &BTreeMap<u32, Decision>,
-        reductions: &BTreeMap<u32, Result<reduction::Proof, Missing>>,
-        repeat_scans: &BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
-        tallies: &BTreeMap<u32, Result<tally::Proof, Missing>>,
-        phases: &BTreeMap<u32, Result<phases::Proof, Missing>>,
-        phase_gathers: &BTreeMap<u32, Result<phase_gather::Proof, Missing>>,
-        phase_sorts: &BTreeMap<u32, phase_sort::Proof>,
-        huffman_trees: &BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
-        huffman_lengths: &BTreeMap<u32, huffman_lengths::Proof>,
-        huffman_widths: &BTreeMap<u32, huffman_widths::Proof>,
-        huffman_starts: &BTreeMap<u32, huffman_codes::Proof>,
-        huffman_canonical: &BTreeMap<u32, huffman_codes::Canonical>,
-        huffman_trims: &BTreeMap<u32, huffman_codes::Trim>,
-        header_runs: &BTreeMap<u32, Result<header_runs::Proof, Missing>>,
-        header_precode: &BTreeMap<u32, header_runs::precode::Proof>,
-        header_prices: &BTreeMap<u32, header_runs::pricing::Proof>,
-    ) -> Result<Self, Missing> {
+    pub(super) fn derive(facts: &Facts<'_>, proofs: &Planning) -> Result<Self, Missing> {
+        let Planning {
+            decisions, reductions, repeat_scans, tallies, phases, phase_gathers, phase_sorts,
+            huffman_trees, huffman_lengths, huffman_widths, huffman_starts, huffman_canonical,
+            header_runs, ..
+        } = proofs;
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
         let samplers: BTreeMap<_, _> = decisions
@@ -62,15 +49,11 @@ impl FixedEntry {
             .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
         let header_runs: BTreeMap<_, _> = header_runs.iter()
             .filter_map(|(&id, result)| Some((id, result.as_ref().ok()?))).collect();
-        let header_searches: BTreeMap<_, _> = header_runs.iter()
-            .map(|(&id, proof)| (proof.search.iteration, (id, &proof.search))).collect();
         let header_initializers: BTreeMap<_, _> = header_runs.values()
             .flat_map(|proof| proof.initializers.iter().map(move |row| (row.cursor, (row, &proof.visits))))
             .collect();
         let phase_rows: BTreeMap<_, _> = phases.values()
             .flat_map(|proof| &proof.rows).map(|row| (row.initializer.cursor, row)).collect();
-        let clamps: BTreeMap<_, _> = huffman_lengths.values()
-            .map(|proof| (proof.clamp.tail, proof.clamp.maximum_visits)).collect();
         let count_builders: BTreeMap<_, _> = huffman_lengths.values()
             .map(|proof| (proof.initializer.cursor, proof)).collect();
         let width_symbols: BTreeMap<_, _> = huffman_widths.values()
@@ -99,6 +82,7 @@ impl FixedEntry {
             if facts.is_reachable(cycle.header()) != Ok(true) {
                 continue;
             }
+            let member = member_scopes::derive(proofs, id);
             let visits = if let Some((initializer, _)) = initializers.get(&id) {
                 initializer
                     .visits
@@ -119,36 +103,8 @@ impl FixedEntry {
                     .ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(tally) = tallies.get(&id) {
                 tally.visits
-            } else if let Some(gather) = phase_gathers.get(&id) {
-                *gather.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(tree) = huffman_trees.get(&id) {
-                *tree.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(sort) = phase_sorts.get(&id) {
-                sort.visits
-            } else if let Some(lengths) = huffman_lengths.get(&id) {
-                *lengths.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(&visits) = clamps.get(&id) {
-                visits
-            } else if let Some(widths) = huffman_widths.get(&id) {
-                *widths.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(symbols) = width_symbols.get(&id) {
-                symbols.visits
-            } else if let Some(starts) = huffman_starts.get(&id) {
-                *starts.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(canonical) = huffman_canonical.get(&id) {
-                *canonical.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(trim) = huffman_trims.get(&id) {
-                trim.visits
-            } else if let Some(header) = header_runs.get(&id) {
-                *header.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some((_, search)) = header_searches.get(&id) {
-                *search.visits_per_header.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(trim) = header_precode.get(&id) {
-                *trim.visits.iter().max().ok_or((cycle.header(), UNBOUNDED))?
-            } else if let Some(pricing) = header_prices.get(&id) {
-                pricing.visits
-            } else if let Some(proof) = phases.get(&id) {
-                proof.body_visits
+            } else if let Some(member) = &member {
+                member.maximum
             } else if let Some(&visits) = window_bounds.get(&id) {
                 visits
             } else {
@@ -161,22 +117,8 @@ impl FixedEntry {
                     latch: cycle.latch() as usize,
                     parent: cycle.parent(),
                     visits,
-                    aggregate_parent: header_searches.get(&id).map(|(parent, _)| *parent),
-                    phase_visits: phase_rows.get(&id).map(|row| row.visits.clone())
-                        .or_else(|| phase_gathers.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| huffman_trees.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| huffman_lengths.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| huffman_widths.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| huffman_starts.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| huffman_canonical.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| count_builders.get(&id).map(|proof| proof.initializer_visits.clone()))
-                        .or_else(|| phase_sorts.get(&id).and_then(|proof| proof.visits_by_gap.clone()))
-                        .or_else(|| header_runs.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| header_precode.get(&id).map(|proof| proof.visits.clone()))
-                        .or_else(|| header_searches.get(&id).map(|(_, search)| search.visits_per_header.clone()))
-                        .or_else(|| header_initializers.get(&id).map(|(_, active)| {
-                            active.iter().map(|&v| if v == 0 { 0 } else { visits }).collect()
-                        })),
+                    aggregate_parent: member.as_ref().and_then(|member| member.aggregate_parent),
+                    phase_visits: member.and_then(|member| member.phase_visits),
                 },
             );
         }
