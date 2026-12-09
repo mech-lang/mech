@@ -195,12 +195,32 @@ impl TargetIsa for AArch64Backend {
                     "AArch64 block layout metadata".into(),
                 ));
             }
-            block_layout::apply(
+            if let Err(original) = block_layout::apply(
                 &mut emit_result.buffer,
                 &func.aarch64_block_layout,
                 func.aarch64_block_layout_literal_start,
                 func.aarch64_block_layout_thread_jumps,
-            )?;
+            ) {
+                // A saved literal offset may differ after final emission.
+                // The same complete order must still match every emitted
+                // block head, using only a verified trailing literal pool.
+                match (func.aarch64_block_layout_literal_start, emit_result.first_literal) {
+                    (Some(saved), Some(actual))
+                        if saved != actual && actual >= emit_result.body_len =>
+                    {
+                        block_layout::apply_with_body(
+                            &mut emit_result.buffer,
+                            &func.aarch64_block_layout,
+                            Some(actual),
+                            Some(emit_result.body_len),
+                            func.aarch64_block_layout_thread_jumps,
+                        ).map_err(|refusal| crate::CodegenError::Unsupported(alloc::format!(
+                            "saved literal offset {saved}, emitted pool {actual}: {refusal}",
+                        )))?;
+                    }
+                    _ => return Err(original),
+                }
+            }
         }
         let value_labels_ranges = emit_result.value_labels_ranges;
         let buffer = emit_result.buffer;

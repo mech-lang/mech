@@ -1591,14 +1591,23 @@ impl<I: VCodeInst> MachBuffer<I> {
 
     /// Finish any deferred emissions and/or fixups.
     pub fn finish(
-        mut self,
+        self,
         constants: &VCodeConstants,
         ctrl_plane: &mut ControlPlane,
     ) -> MachBufferFinalized<Stencil> {
+        self.finish_with_literal_offset(constants, ctrl_plane).0
+    }
+
+    pub(crate) fn finish_with_literal_offset(
+        mut self,
+        constants: &VCodeConstants,
+        ctrl_plane: &mut ControlPlane,
+    ) -> (MachBufferFinalized<Stencil>, Option<CodeOffset>) {
         let _tt = timing::vcode_emit_finish();
 
         self.finish_emission_maybe_forcing_veneers(ForceVeneers::No, ctrl_plane);
 
+        let first_literal = self.used_constants.iter().map(|&(_, offset)| offset).min();
         let alignment = self.finish_constants(constants);
 
         // Resolve all labels to their offsets.
@@ -1629,22 +1638,25 @@ impl<I: VCodeInst> MachBuffer<I> {
         let mut srclocs = self.srclocs;
         srclocs.sort_by_key(|entry| entry.start);
 
-        MachBufferFinalized {
-            data: self.data,
-            relocs: finalized_relocs,
-            traps: self.traps,
-            call_sites: self.call_sites,
-            patchable_call_sites: self.patchable_call_sites,
-            exception_handlers: finalized_exception_handlers,
-            srclocs,
-            debug_tags: self.debug_tags,
-            debug_tag_pool: self.debug_tag_pool,
-            user_stack_maps: self.user_stack_maps,
-            unwind_info: self.unwind_info,
-            alignment,
-            frame_layout: self.frame_layout,
-            nop_units: I::gen_nop_units(),
-        }
+        (
+            MachBufferFinalized {
+                data: self.data,
+                relocs: finalized_relocs,
+                traps: self.traps,
+                call_sites: self.call_sites,
+                patchable_call_sites: self.patchable_call_sites,
+                exception_handlers: finalized_exception_handlers,
+                srclocs,
+                debug_tags: self.debug_tags,
+                debug_tag_pool: self.debug_tag_pool,
+                user_stack_maps: self.user_stack_maps,
+                unwind_info: self.unwind_info,
+                alignment,
+                frame_layout: self.frame_layout,
+                nop_units: I::gen_nop_units(),
+            },
+            first_literal,
+        )
     }
 
     /// Add an external relocation at the given offset.

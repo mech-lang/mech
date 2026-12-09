@@ -105,6 +105,16 @@ pub(super) fn apply(
     literal_start: Option<u32>,
     thread_jumps: bool,
 ) -> CodegenResult<()> {
+    apply_with_body(buffer, layout, literal_start, None, thread_jumps)
+}
+
+pub(super) fn apply_with_body(
+    buffer: &mut MachBufferFinalized<Stencil>,
+    layout: &[u32],
+    literal_start: Option<u32>,
+    body_len: Option<u32>,
+    thread_jumps: bool,
+) -> CodegenResult<()> {
     let unsupported = |reason| {
         CodegenError::Unsupported(alloc::format!("AArch64 block layout profile: {reason}"))
     };
@@ -127,13 +137,29 @@ pub(super) fn apply(
     {
         return Err(unsupported("nondefault source locations"));
     }
-    let code_end = literal_start.map_or(Some(buffer.data.len()), |offset| {
+    let pool_start = literal_start.map_or(Some(buffer.data.len()), |offset| {
         let offset = usize::try_from(offset).ok()?;
         (offset > 0 && offset % WORD_BYTES == 0 && offset < buffer.data.len()).then_some(offset)
     }).ok_or_else(|| CodegenError::Unsupported(alloc::format!(
         "AArch64 block layout profile: literal pool at {literal_start:?} in {} emitted bytes",
         buffer.data.len(),
     )))?;
+    let code_end = body_len.map_or(pool_start, |len| len as usize);
+    if code_end % WORD_BYTES != 0
+        || code_end > pool_start
+        || buffer.data[code_end..pool_start]
+            .chunks_exact(WORD_BYTES)
+            .any(|word| {
+                !matches!(
+                    u32::from_le_bytes(word.try_into().unwrap()),
+                    0 | 0xd503_201f
+                )
+            })
+    {
+        return Err(unsupported(
+            "executable words between the body and literal pool",
+        ));
+    }
     let mut original: Vec<_> = buffer.data[..code_end]
         .chunks_exact(WORD_BYTES)
         .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
@@ -194,7 +220,7 @@ pub(super) fn apply(
                 let displacement = (((word >> 5) << 13) as i32) >> 13;
                 let target = index.checked_add_signed(displacement as isize)?;
                 let byte = target.checked_mul(WORD_BYTES)?;
-                if byte < code_end || byte.checked_add(width)? > buffer.data.len() {
+                if byte < pool_start || byte.checked_add(width)? > buffer.data.len() {
                     return None;
                 }
                 literals.push((index, target));
@@ -354,7 +380,7 @@ pub(super) fn apply(
         // Preserve the trailing pool's position modulo 16, so all aligned
         // 4/8/16-byte entries remain aligned when the pool moves together.
         let alignment = 16 / WORD_BYTES;
-        let original_residue = (code_end / WORD_BYTES) % alignment;
+        let original_residue = (pool_start / WORD_BYTES) % alignment;
         while code.len() % alignment != original_residue {
             code.push(0xd503_201f);
         }
@@ -363,7 +389,7 @@ pub(super) fn apply(
             let at =
                 copied[old].ok_or_else(|| unsupported("missing instruction for literal load"))?;
             let target = pool
-                .checked_add(target - code_end / WORD_BYTES)
+                .checked_add(target - pool_start / WORD_BYTES)
                 .ok_or_else(|| unsupported("literal offset overflow"))?;
             code[at] = Branch {
                 target,
@@ -374,7 +400,7 @@ pub(super) fn apply(
             .ok_or_else(|| unsupported("reordered literal outside instruction range"))?;
         }
         code.extend(
-            buffer.data[code_end..]
+            buffer.data[pool_start..]
                 .chunks_exact(WORD_BYTES)
                 .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap())),
         );
@@ -415,7 +441,7 @@ fn moved_offset(copied: &[Option<usize>], old: usize) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::apply;
+    use super::{apply, apply_with_body};
     use crate::isa::aarch64::inst::Inst;
     use crate::machinst::{MachBuffer, VCodeConstants};
     use alloc::vec::Vec;
@@ -470,6 +496,35 @@ mod tests {
             .flat_map(u32::to_le_bytes)
             .collect();
         assert_eq!(buffer.data(), expected);
+    }
+
+    #[test]
+    fn emitted_literal_start_requires_the_complete_original_block_order() {
+        let mut buffer = MachBuffer::<Inst>::new();
+        let ret = 0xd65f_03c0;
+        for word in [
+            0x5800_0140,
+            0x1400_0003,
+            0xd280_0000,
+            ret,
+            ret,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x89ab_cdef,
+            0x0123_4567,
+        ] {
+            buffer.put4(word);
+        }
+        let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
+        let original = buffer.data().to_vec();
+        assert!(apply(&mut buffer, &[0, 16, 8], Some(8), true).is_err());
+        assert!(apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(20), true).is_err());
+        assert_eq!(buffer.data(), original);
+        apply_with_body(&mut buffer, &[0, 16, 8], Some(40), Some(20), true).unwrap();
+        assert_eq!(&buffer.data()[buffer.data().len() - 8..], &original[40..]);
     }
 
     #[test]

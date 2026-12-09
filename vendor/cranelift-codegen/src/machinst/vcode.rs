@@ -216,6 +216,12 @@ pub struct VCode<I: VCodeInst> {
 pub struct EmitResult {
     /// The MachBuffer containing the machine code.
     pub buffer: MachBufferFinalized<Stencil>,
+    /// End of the emitted body before pending traps, veneers and literals.
+    #[cfg(feature = "arm64")]
+    pub(crate) body_len: CodeOffset,
+    /// Earliest actual literal placement, including internally placed pools.
+    #[cfg(feature = "arm64")]
+    pub(crate) first_literal: Option<CodeOffset>,
 
     /// Conservative range containing only the trailing cold blocks, before
     /// constant-pool finalization. Branch folding may remove its first words.
@@ -1501,8 +1507,17 @@ impl<I: VCodeInst> VCode<I> {
             }
         }
 
+        #[cfg(feature = "arm64")]
+        let (buffer, first_literal) =
+            buffer.finish_with_literal_offset(&self.constants, ctrl_plane);
+        #[cfg(not(feature = "arm64"))]
+        let buffer = buffer.finish(&self.constants, ctrl_plane);
         EmitResult {
-            buffer: buffer.finish(&self.constants, ctrl_plane),
+            buffer,
+            #[cfg(feature = "arm64")]
+            body_len: func_body_len,
+            #[cfg(feature = "arm64")]
+            first_literal,
             cold_code: cold_code_start.map(|start| start..func_body_len),
             bb_offsets,
             bb_edges,
