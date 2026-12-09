@@ -212,7 +212,10 @@ impl TargetIsa for AArch64Backend {
                             &mut emit_result.buffer,
                             &func.aarch64_block_layout,
                             Some(actual),
-                            Some(emit_result.body_len),
+                            Some(block_layout::BodyBoundary {
+                                end: emit_result.body_len,
+                                previous_literal: func.regalloc_block_frequencies.as_ref().map(|_| saved),
+                            }),
                             func.aarch64_block_layout_thread_jumps,
                         ).map_err(|refusal| crate::CodegenError::Unsupported(alloc::format!(
                             "saved literal offset {saved}, emitted pool {actual}: {refusal}",

@@ -108,11 +108,17 @@ pub(super) fn apply(
     apply_with_body(buffer, layout, literal_start, None, thread_jumps)
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct BodyBoundary {
+    pub end: u32,
+    pub previous_literal: Option<u32>,
+}
+
 pub(super) fn apply_with_body(
     buffer: &mut MachBufferFinalized<Stencil>,
     layout: &[u32],
     literal_start: Option<u32>,
-    body_len: Option<u32>,
+    body: Option<BodyBoundary>,
     thread_jumps: bool,
 ) -> CodegenResult<()> {
     let unsupported = |reason| {
@@ -144,7 +150,7 @@ pub(super) fn apply_with_body(
         "AArch64 block layout profile: literal pool at {literal_start:?} in {} emitted bytes",
         buffer.data.len(),
     )))?;
-    let code_end = body_len.map_or(pool_start, |len| len as usize);
+    let code_end = body.map_or(pool_start, |body| body.end as usize);
     if code_end % WORD_BYTES != 0
         || code_end > pool_start
         || buffer.data[code_end..pool_start]
@@ -258,6 +264,11 @@ pub(super) fn apply_with_body(
         }
     }
     ends[head] = original.len();
+    let relocated = body
+        .and_then(|body| body.previous_literal)
+        .zip(literal_start)
+        .and_then(|(previous, current)| relocate_suffix(layout, &heads, previous, current));
+    let layout = relocated.as_deref().unwrap_or(layout);
     let mut order = Vec::with_capacity(layout.len());
     for &byte in layout {
         let offset = byte as usize;
@@ -439,9 +450,60 @@ fn moved_offset(copied: &[Option<usize>], old: usize) -> Option<u32> {
     u32::try_from(WORD_BYTES.checked_mul(new_word)?).ok()
 }
 
+/// A matched pre-allocation profile can retain its block permutation when
+/// exactly one emitted block changed extent. Match the complete ordered
+/// heads, and require the same displacement through the trailing pool.
+fn relocate_suffix(
+    layout: &[u32],
+    heads: &[bool],
+    previous: u32,
+    current: u32,
+) -> Option<Vec<u32>> {
+    let current_heads: Vec<_> = heads
+        .iter()
+        .enumerate()
+        .filter_map(|(index, &head)| {
+            head.then(|| u32::try_from(index.checked_mul(WORD_BYTES)?).ok())
+                .flatten()
+        })
+        .collect();
+    let mut original = layout.to_vec();
+    original.sort_unstable();
+    if original.len() != current_heads.len()
+        || original.first() != Some(&0)
+        || original.windows(2).any(|pair| pair[0] == pair[1])
+        || original
+            .iter()
+            .any(|&offset| offset >= previous || offset % WORD_BYTES as u32 != 0)
+    {
+        return None;
+    }
+    let pairs = || original.iter().zip(&current_heads);
+    let pivot = pairs().position(|(old, new)| old != new)?;
+    let delta = i64::from(current) - i64::from(previous);
+    if pivot == 0
+        || delta == 0
+        || !pairs()
+            .skip(pivot)
+            .all(|(&old, &new)| i64::from(new) - i64::from(old) == delta)
+    {
+        return None;
+    }
+    layout
+        .iter()
+        .map(|&offset| {
+            if offset < original[pivot] {
+                Some(offset)
+            } else {
+                u32::try_from(i64::from(offset) + delta).ok()
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{apply, apply_with_body};
+    use super::{BodyBoundary, apply, apply_with_body};
     use crate::isa::aarch64::inst::Inst;
     use crate::machinst::{MachBuffer, VCodeConstants};
     use alloc::vec::Vec;
@@ -521,9 +583,23 @@ mod tests {
         let mut buffer = buffer.finish(&VCodeConstants::default(), &mut ControlPlane::default());
         let original = buffer.data().to_vec();
         assert!(apply(&mut buffer, &[0, 16, 8], Some(8), true).is_err());
-        assert!(apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(20), true).is_err());
+        let body = BodyBoundary {
+            end: 20,
+            previous_literal: None,
+        };
+        assert!(apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(body), true).is_err());
         assert_eq!(buffer.data(), original);
-        apply_with_body(&mut buffer, &[0, 16, 8], Some(40), Some(20), true).unwrap();
+        let invalid = BodyBoundary {
+            previous_literal: Some(32),
+            ..body
+        };
+        assert!(apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(invalid), true).is_err());
+        assert_eq!(buffer.data(), original);
+        let shifted = BodyBoundary {
+            previous_literal: Some(36),
+            ..body
+        };
+        apply_with_body(&mut buffer, &[0, 12, 8], Some(40), Some(shifted), true).unwrap();
         assert_eq!(&buffer.data()[buffer.data().len() - 8..], &original[40..]);
     }
 
