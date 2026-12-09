@@ -61,7 +61,7 @@ impl FixedEntry {
         let initializers: BTreeMap<_, _> = samplers
             .values()
             .map(|proof| (&proof.initializer, 1))
-            .chain(repeat_scans.values().map(|proof| (&proof.initializer, 4)))
+            .chain(repeat_scans.values().map(|proof| (&proof.scan.initializer, 4)))
             .chain(tallies.values().map(|proof| (&proof.initializer, 4)))
             .chain(phase_rows.values().map(|row| (&row.initializer, 4)))
             .chain(count_builders.values().map(|proof| (&proof.initializer, 8)))
@@ -97,9 +97,9 @@ impl FixedEntry {
                 ))?;
                 sampler_reductions.insert(id, sampler);
                 proof.visits()
-            } else if let Some(scan) = repeat_scans.get(&id) {
-                scan.active_visits
-                    .checked_add(scan.terminal_visits)
+            } else if let Some(proof) = repeat_scans.get(&id) {
+                proof.scan.active_visits
+                    .checked_add(proof.scan.terminal_visits)
                     .ok_or((cycle.header(), UNBOUNDED))?
             } else if let Some(tally) = tallies.get(&id) {
                 tally.visits
@@ -164,13 +164,13 @@ impl FixedEntry {
                 FixedCopy::row(sampler.work.maximum_copy_bytes_per_write, 1),
             );
         }
-        for scan in repeat_scans.values() {
-            if Some(scan.input) != expected_input {
-                return Err((scan.header, UNOWNED));
+        for proof in repeat_scans.values() {
+            if Some(proof.input) != expected_input {
+                return Err((proof.header, UNOWNED));
             }
             copies.insert(
-                scan.history_write,
-                FixedCopy::row(scan.history_copy_bytes, 4),
+                proof.scan.history_write,
+                FixedCopy::row(proof.scan.history_copy_bytes, 4),
             );
         }
         for tally in tallies.values() {

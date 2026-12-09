@@ -13,7 +13,6 @@ pub(super) struct Proof {
     backedge: [u32; 2],
     pub(super) parent: u32,
     parent_backedge: [u32; 2],
-    pub(super) initializer: Initializer,
     pub(super) input: Value,
     pub(super) input_length: Value,
     minimum_input_length: u64,
@@ -21,6 +20,17 @@ pub(super) struct Proof {
     trailing_bytes: u64,
     pub(super) maximum_windows: u64,
     window_step: u64,
+    #[serde(flatten)]
+    pub(super) scan: ScanProof,
+    #[serde(skip)]
+    pub(super) entry_guard: u32,
+    #[serde(skip)]
+    pub(super) continuation: u32,
+}
+
+#[derive(Serialize)]
+pub(super) struct ScanProof {
+    pub(super) initializer: Initializer,
     pub(super) active_visits: u64,
     pub(super) terminal_visits: u64,
     pub(super) history_slot_maximum: u64,
@@ -35,9 +45,15 @@ pub(super) struct Proof {
     #[serde(skip)]
     pub(super) history_guard: u32,
     #[serde(skip)]
-    pub(super) entry_guard: u32,
+    window_start: Value,
     #[serde(skip)]
-    pub(super) continuation: u32,
+    window_input: Value,
+}
+
+impl ScanProof {
+    pub(super) fn required_trailing_bytes(&self) -> Option<u64> {
+        self.active_visits.checked_add(3)
+    }
 }
 
 struct Guard {
@@ -83,45 +99,107 @@ fn guard(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Guard> {
     })
 }
 
-struct Windows {
-    input: Value,
-    length: Value,
-    min: u64,
-    max: u64,
-    reserve: u64,
-    step: u64,
-    visits: u64,
-    entry_guard: u32,
-    continuation: u32,
+pub(super) struct ClippedWindows {
+    pub(super) input: Value,
+    pub(super) start: Value,
+    pub(super) limit: Value,
+    pub(super) step: u64,
+    pub(super) continuation: u32,
 }
 
-fn windows(
+pub(super) fn clipped_windows(
     shape: &Shape<'_, '_>,
     parent_id: u32,
     parent: &Tail,
-    start: Value,
-    input: Value,
     child: &Tail,
-) -> Option<Windows> {
+    scan: &ScanProof,
+) -> Option<ClippedWindows> {
     shape.tail_geometry(parent_id, parent)?;
+    let start = scan.window_start;
+    let input = scan.window_input;
     let position_lane = shape.lane(parent.carrier(), start)? as usize;
+    let input_lane = shape.lane(parent.carrier(), input)? as usize;
     let seed = shape.pack(parent.seed(), parent.initialize())?;
     let next = shape.pack(parent.next(), parent.latch())?;
     if seed.len() != 3 || next.len() != seed.len() {
         return None;
     }
-    let position_seed = shape.u64(seed[position_lane])?;
-    let input_lane = shape.lane(parent.carrier(), input)? as usize;
     let last_lane = (0..seed.len()).find(|&lane| lane != position_lane && lane != input_lane)?;
     let last = next[last_lane];
     if shape.lane(parent.carrier(), last)? as usize != last_lane
         || !shape.invariant_lane(parent, input_lane as u32)
         || !shape.invariant_lane(parent, last_lane as u32)
+        || !shape.definition_precedes(shape.site(start)?, child.initialize())
+        || !shape.definition_precedes(shape.site(input)?, child.initialize())
     {
         return None;
     }
     let loan = shape.borrowed_row(seed[input_lane], parent.initialize())?;
-    let (last_at, &[length, span_tail]) = shape.primitive(seed[last_lane], Op::U64Sub)? else {
+    let (advance, &[position, delta]) = shape.primitive(next[position_lane], Op::U64Add)? else {
+        return None;
+    };
+    let (difference, step, _) = shape.clipped_limit(delta, Some(parent_id), advance)?;
+    let (subtract, &[limit, current]) = shape.primitive(difference, Op::U64Sub)? else {
+        return None;
+    };
+    if position != start
+        || limit != last
+        || current != start
+        || step == 0
+        || !shape.definition_precedes(advance, parent.latch())
+    {
+        return None;
+    }
+    let continuation = shape
+        .plan()
+        .blocks()
+        .iter()
+        .enumerate()
+        .find_map(|(site, _)| {
+            let site = site as u32;
+            if shape.scope(site) != Some(parent_id) {
+                return None;
+            }
+            let (predicate, _, _) = shape.branch(site)?;
+            let (and, &[child_result, in_range]) = shape.primitive(predicate, Op::BoolAnd)? else {
+                return None;
+            };
+            let (test, args) = shape.primitive(in_range, Op::U64Lt)?;
+            (child_result == child.result()
+                && args == [start, last]
+                && shape.definition_precedes(child.exit(), and)
+                && shape.definition_precedes(test, and)
+                && shape.definition_precedes(and, site)
+                && shape.true_edge_precedes(site, subtract)
+                && shape.true_edge_precedes(site, parent.latch()))
+            .then_some(site)
+        })?;
+    Some(ClippedWindows {
+        input: loan,
+        start: seed[position_lane],
+        limit: seed[last_lane],
+        step,
+        continuation,
+    })
+}
+
+struct EntryWindows {
+    length: Value,
+    min: u64,
+    max: u64,
+    reserve: u64,
+    visits: u64,
+    entry_guard: u32,
+}
+
+fn entry_windows(
+    shape: &Shape<'_, '_>,
+    parent: &Tail,
+    windows: &ClippedWindows,
+    trailing_bytes: u64,
+) -> Option<EntryWindows> {
+    let position_seed = shape.u64(windows.start)?;
+    let (last_at, &[length, span_tail]) = shape.primitive(windows.limit, Op::U64Sub)? else {
         return None;
     };
     let length_at = shape.site(length)?;
@@ -132,7 +210,7 @@ fn windows(
         return None;
     };
     if template.primitive() != Primitive::SequenceLength
-        || operands.as_ref() != [loan]
+        || operands.as_ref() != [windows.input]
         || !shape.definition_precedes(length_at, last_at)
     {
         return None;
@@ -176,70 +254,23 @@ fn windows(
     if min < 4096
         || max > 65_535
         || min > max
+        || reserve < trailing_bytes
         || min.checked_sub(reserve)? < position_seed
         || !shape.definition_precedes(branch, parent.initialize())
         || !shape.definition_precedes(last_at, parent.initialize())
     {
         return None;
     }
-
-    let (advance, &[position, delta]) = shape.primitive(next[position_lane], Op::U64Add)? else {
-        return None;
-    };
-    let (difference, step, _) = shape.clipped_limit(delta, Some(parent_id), advance)?;
-    let (subtract, &[limit, current]) = shape.primitive(difference, Op::U64Sub)? else {
-        return None;
-    };
-    if position != start
-        || limit != last
-        || current != start
-        || step == 0
-        || !shape.definition_precedes(advance, parent.latch())
-    {
-        return None;
-    }
-    let continuation = shape
-        .plan()
-        .blocks()
-        .iter()
-        .enumerate()
-        .find_map(|(site, _)| {
-            let site = site as u32;
-            if shape.scope(site) != Some(parent_id) {
-                return None;
-            }
-            let Some((predicate, _, _)) = shape.branch(site) else {
-                return None;
-            };
-            let Some((and, &[child_result, in_range])) = shape.primitive(predicate, Op::BoolAnd)
-            else {
-                return None;
-            };
-            let Some((test, args)) = shape.primitive(in_range, Op::U64Lt) else {
-                return None;
-            };
-            (child_result == child.result()
-                && args == [start, last]
-                && shape.definition_precedes(child.exit(), and)
-                && shape.definition_precedes(test, and)
-                && shape.definition_precedes(and, site)
-                && shape.true_edge_precedes(site, subtract)
-                && shape.true_edge_precedes(site, parent.latch()))
-            .then_some(site)
-        })?;
     let visits = (max.checked_sub(reserve)?.checked_sub(position_seed)?)
-        .div_ceil(step)
+        .div_ceil(windows.step)
         .checked_add(1)?;
-    Some(Windows {
-        input: loan,
+    Some(EntryWindows {
         length,
         min,
         max,
         reserve,
-        step,
         visits,
         entry_guard: branch,
-        continuation,
     })
 }
 
@@ -312,12 +343,46 @@ pub(super) fn prove(
     write: u32,
 ) -> Result<Proof, Missing> {
     let bad = (tail.header(), WINDOW);
-    let control = guard(shape, id, tail).ok_or(bad)?;
-    shape.tail_geometry(id, tail).ok_or(bad)?;
+    let scan = prove_scan(shape, id, tail, write)?;
     let parent_id = tail.parent().ok_or(bad)?;
     let Loop::Tail(parent) = &shape.plan().iterations()[parent_id as usize] else {
         return Err(bad);
     };
+    let windows = clipped_windows(shape, parent_id, parent, tail, &scan).ok_or(bad)?;
+    let bounds = entry_windows(
+        shape,
+        parent,
+        &windows,
+        scan.required_trailing_bytes().ok_or(bad)?,
+    )
+    .ok_or(bad)?;
+    Ok(Proof {
+        header: tail.header(),
+        backedge: [tail.latch(), tail.header()],
+        parent: parent_id,
+        parent_backedge: [parent.latch(), parent.header()],
+        input: windows.input,
+        input_length: bounds.length,
+        minimum_input_length: bounds.min,
+        maximum_input_length: bounds.max,
+        trailing_bytes: bounds.reserve,
+        maximum_windows: bounds.visits,
+        window_step: windows.step,
+        scan,
+        entry_guard: bounds.entry_guard,
+        continuation: windows.continuation,
+    })
+}
+
+pub(super) fn prove_scan(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    tail: &Tail,
+    write: u32,
+) -> Result<ScanProof, Missing> {
+    let bad = (tail.header(), WINDOW);
+    let control = guard(shape, id, tail).ok_or(bad)?;
+    shape.tail_geometry(id, tail).ok_or(bad)?;
     let Action::LibraryCall {
         operands,
         output: updated,
@@ -420,10 +485,6 @@ pub(super) fn prove(
     }
     let input = input.ok_or(bad)?;
     let input_lane = role(input)?;
-    let bounds = windows(shape, parent_id, parent, start, seed[input_lane], tail).ok_or(bad)?;
-    if bounds.reserve < span.checked_add(3).ok_or(bad)? {
-        return Err(bad);
-    }
     let (read, read_index) = history.ok_or((write, OWNER))?;
     if offset(shape, read_index, hash, read) != Some(1) {
         return Err((read, SLOT));
@@ -519,20 +580,9 @@ pub(super) fn prove(
         }
     }
 
-    Ok(Proof {
-        header: tail.header(),
-        backedge: [tail.latch(), tail.header()],
-        parent: parent_id,
-        parent_backedge: [parent.latch(), parent.header()],
+    Ok(ScanProof {
         history_copy_bytes: initializer.yields.checked_mul(4).ok_or(bad)?,
         initializer,
-        input: bounds.input,
-        input_length: bounds.length,
-        minimum_input_length: bounds.min,
-        maximum_input_length: bounds.max,
-        trailing_bytes: bounds.reserve,
-        maximum_windows: bounds.visits,
-        window_step: bounds.step,
         active_visits: span,
         terminal_visits: 1,
         history_slot_maximum: maximum_slot,
@@ -542,7 +592,7 @@ pub(super) fn prove(
         input_position: control.position,
         input_guard: control.site,
         history_guard,
-        entry_guard: bounds.entry_guard,
-        continuation: bounds.continuation,
+        window_start: start,
+        window_input: seed[input_lane],
     })
 }

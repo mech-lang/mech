@@ -207,18 +207,8 @@ fn certify(
             sample_bytes,
         )
         .ok_or(missing)?;
-    // ceil(remaining / advance) without overflowing a rounded numerator.
-    let before_last = dag
-        .with_constant(WorkOp::SaturatingSubtract, remaining, 1)
-        .ok_or(missing)?;
-    let complete_steps = dag
-        .with_constant(WorkOp::FloorDivide, before_last, progress.advance)
-        .ok_or(missing)?;
+    let active = clipped_visits(dag, remaining, progress.advance).ok_or(missing)?;
     let one = dag.constant(1);
-    let partial_step = dag.binary(WorkOp::Minimum, remaining, one).ok_or(missing)?;
-    let active = dag
-        .binary(WorkOp::Add, complete_steps, partial_step)
-        .ok_or(missing)?;
     let terminal = if outer.parent().is_none() {
         let entered = dag
             .with_constant(
@@ -288,6 +278,16 @@ fn certify(
         actions,
         backing,
     })
+}
+
+/// Bound the advancing steps of `position + min(last - position, step)`.
+pub(super) fn clipped_visits(dag: &mut WorkDag, remaining: Expr, step: u64) -> Option<Expr> {
+    // Compute ceil(remaining / step) without overflowing the numerator.
+    let before_last = dag.with_constant(WorkOp::SaturatingSubtract, remaining, 1)?;
+    let complete = dag.with_constant(WorkOp::FloorDivide, before_last, step)?;
+    let one = dag.constant(1);
+    let partial = dag.binary(WorkOp::Minimum, remaining, one)?;
+    dag.binary(WorkOp::Add, complete, partial)
 }
 
 #[derive(Serialize)]

@@ -7,7 +7,8 @@ use super::super::{
 };
 use super::{
     Loop, Missing, Op, Planning, RowFact, RowVersion, Shape, Site, Value, WorkDag, binary,
-    header_runs::branches, match_history_seed, screening_anchors, screening_samples, tail, version,
+    header_runs::branches, match_history_seed, screening_anchors, screening_repeat,
+    screening_samples, tail, version,
 };
 use crate::native_artifact::program::compact_invocation::production_work::Expr;
 use serde::Serialize;
@@ -26,9 +27,8 @@ pub(in super::super) struct Span {
 pub(in super::super) struct Certificate {
     span: Span,
     stored_decision: RowVersion,
-    /// The sparse result selects the second scan. Its own work remains a
-    /// separate controller obligation for the whole entry.
     sparse_producer: RowVersion,
+    pub(in super::super) sparse_repeats: screening_repeat::Certificate,
     pub(in super::super) sparse_activation: Activation,
     pub(in super::super) activations: [Activation; 3],
     pub(in super::super) samples: screening_samples::Certificate,
@@ -151,10 +151,18 @@ pub(in super::super) fn derive(
         })
         .ok_or(route)?;
     let sparse_scan = screening_anchors::derive_in_block(shape, dag, span, sparse_anchor)?;
+    let sparse_repeats = screening_repeat::derive_in_block(
+        shape,
+        dag,
+        span,
+        sparse_activation,
+        version(sparse_anchor.predicate, sparse_anchor.guard),
+    )?;
     Ok(Certificate {
         span,
         stored_decision: stored,
-        sparse_producer: version(sparse.result(), sparse.exit()),
+        sparse_producer: sparse_repeats.returned,
+        sparse_repeats,
         sparse_activation,
         activations: [sampler, uniform_anchor, sparse_anchor],
         samples,
