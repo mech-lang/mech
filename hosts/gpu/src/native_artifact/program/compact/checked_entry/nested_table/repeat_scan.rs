@@ -225,55 +225,12 @@ fn windows(
     })
 }
 
-/// Follow one activation with consistent decisions for repeated lowered
-/// literal tests of the same predicate. This shape has at most four distinct
-/// decisions. Reaching another branch or a cycle withdraws the certificate.
-fn paths(
+pub(super) fn offset(
     shape: &Shape<'_, '_>,
-    id: u32,
-    tail: &Tail,
-    truths: BTreeMap<u32, bool>,
-    stop: u32,
-) -> Result<Vec<Vec<u32>>, Missing> {
-    let mut done = Vec::new();
-    let mut pending = vec![(tail.body(), Vec::new(), truths)];
-    while let Some((mut site, mut path, mut truths)) = pending.pop() {
-        loop {
-            if site == stop {
-                done.push(path);
-                break;
-            }
-            if shape.scope(site) != Some(id) || path.contains(&site) {
-                return Err((site, PATH));
-            }
-            path.push(site);
-            if let Term::Scalar(Branch::Jump(next)) = shape.term(site) {
-                site = next;
-                continue;
-            }
-            let (predicate, no, yes) = shape.branch(site).ok_or((site, PATH))?;
-            let predicate = shape.resolve(&path, predicate);
-            if let Some(truth) = truths
-                .get(&predicate.get())
-                .copied()
-                .or_else(|| shape.boolean(predicate))
-            {
-                site = if truth { yes } else { no };
-                continue;
-            }
-            if truths.len() == 4 || !path.contains(&shape.site(predicate).ok_or((site, PATH))?) {
-                return Err((site, PATH));
-            }
-            truths.insert(predicate.get(), false);
-            pending.push((no, path.clone(), truths.clone()));
-            truths.insert(predicate.get(), true);
-            site = yes;
-        }
-    }
-    Ok(done)
-}
-
-fn plus(shape: &Shape<'_, '_>, mut value: Value, root: Value, site: u32) -> Option<u64> {
+    mut value: Value,
+    root: Value,
+    site: u32,
+) -> Option<u64> {
     let mut offset = 0_u64;
     let mut use_site = site;
     while value != root {
@@ -431,7 +388,7 @@ pub(super) fn prove(
                 {
                     input = Some(source);
                     input_reads.insert(at);
-                    let offset = plus(shape, index, control.position, at).ok_or((at, WINDOW))?;
+                    let offset = offset(shape, index, control.position, at).ok_or((at, WINDOW))?;
                     offsets.insert(offset);
                 } else {
                     return Err((at, OWNER));
@@ -450,7 +407,7 @@ pub(super) fn prove(
         return Err(bad);
     }
     let (read, read_index) = history.ok_or((write, OWNER))?;
-    if plus(shape, read_index, hash, read) != Some(1) {
+    if offset(shape, read_index, hash, read) != Some(1) {
         return Err((read, SLOT));
     }
     let guarded = shape
@@ -487,12 +444,13 @@ pub(super) fn prove(
         })
         .ok_or((read, SLOT))?;
 
-    for path in paths(
+    for path in super::shapes::paths(
         shape,
         id,
         tail,
         BTreeMap::from([(control.condition.get(), false)]),
         tail.finish(),
+        PATH,
     )? {
         if path
             .iter()
@@ -501,12 +459,13 @@ pub(super) fn prove(
             return Err((tail.finish(), PATH));
         }
     }
-    for path in paths(
+    for path in super::shapes::paths(
         shape,
         id,
         tail,
         BTreeMap::from([(control.condition.get(), true), (guarded.get(), true)]),
         tail.latch(),
+        PATH,
     )? {
         if !path.contains(&read)
             || !path.contains(&write)

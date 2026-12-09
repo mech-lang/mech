@@ -766,3 +766,46 @@ probe(input<[u8]>, output<[u8]>)
         }
     }
 }
+
+#[test]
+fn checked_literal_tally_bounds_both_block_endpoints() {
+    let shared = include_str!("../../../../libraries/mechdeflate/mechdeflate.mec");
+    let get8 = &shared[shared.find("\nhuff-get8(").unwrap()..shared.find("\nhuff-get32(").unwrap()];
+    let tally = &shared[shared.find("\noptimal-literal-count-step(").unwrap()
+        ..shared.find("\noptimal-choose-all-literals(").unwrap()];
+    let source = format!("{}{get8}{tally}
+probe(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
+  begin := 1u64
+  limit := begin + bt-minimum(sequence/length(input) - begin, 65535u64)
+  end := ((limit - begin >= 8192u64)? | true => begin + (limit - begin) / 2u64 | false => limit)
+  frequencies := [0u32 | i <- 0u64..=320u64, i < 320u64]
+  counts := optimal-literal-counts(input, begin, end - begin, 0u64, frequencies)
+  count := huff-get32(counts, 0u64)
+  mark := ((count == 0u32)? | true => 0u8 | false => 1u8)
+  out := sequence/append(output, mark).
+probe(input<[u8]>, output<[u8]>)
+", repeat_scan_definitions());
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
+        let mut report = NativeCompilationReport::default();
+        let result = mech_gpu::native_artifact::emit_checked_compact_library_object(
+            &artifact, &mech_stdlib::source_catalog(),
+            &NativeCompilerConfiguration::capture([]), NativeCompileLimits::default(),
+            "literal_tally", Some(&mut report),
+        );
+        let report = report.json(&Json::Null);
+        let tables = &report["checked_admission_inventory"]["nested_byte_tables"];
+        assert_eq!(tables["tallies"][0]["consumed"], true, "{form}: {:?}, {tables}", result.as_ref().err());
+        assert_eq!(tables["tallies"][0]["proof"]["span"], 65_535, "{form}");
+        assert_eq!(tables["tallies"][0]["proof"]["visits"], 65_536, "{form}");
+        assert!(result.is_ok(), "{form}: {:?}, {tables}", result.err());
+    }
+    let wide = source.replace("65535u64", "4294967296u64");
+    for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&wide).0) {
+        let (error, tables) = decision(&artifact);
+        assert!(
+            matches!(error, NativeCompileError::InvalidPlan { reason, .. } if reason.contains("finite span")),
+            "{form}: {error:?}, {tables}"
+        );
+        assert_eq!(tables["tallies"][0]["status"], "refused", "{form}");
+    }
+}

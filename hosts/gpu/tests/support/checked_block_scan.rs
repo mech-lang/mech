@@ -174,6 +174,10 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                     serde_json::json!([435])
                 );
                 assert_eq!(tables["reductions"][0]["consumed"], true);
+                assert_eq!(scan["header_write"]["site"], 2094);
+                assert_eq!(scan["nonzero_continuation"], serde_json::json!([2158, 2481]));
+                assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
+                assert_eq!(scan["count_update"]["reuse_subtract"], 2114);
                 assert_eq!(scan["step"], 2139);
                 assert_eq!(scan["returned_cursor_fields"], serde_json::json!([4]));
             }

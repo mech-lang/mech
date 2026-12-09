@@ -1,6 +1,6 @@
 //! Local transport facts used by checked scans with a packed skip lane.
 use super::shapes::{Shape, Site};
-use super::{Action, Kind, Op, Primitive, Scalar, Tail, Value};
+use super::{Action, Branch, Kind, Op, Primitive, Scalar, Tail, Term, Value};
 
 fn outputs_in_scope<'a>(
     shape: &'a Shape<'_, '_>,
@@ -35,6 +35,9 @@ pub(super) struct Step {
     limit_branch: Site,
     cache_read: Option<GuardedRead>,
     packing: Option<Packing>,
+    count_update: Option<CountUpdate>,
+    header_write: Option<HeaderWrite>,
+    nonzero_continuation: Option<[Site; 2]>,
 }
 
 #[derive(serde::Serialize)]
@@ -119,6 +122,7 @@ struct Packing {
     zero_branch: Site,
     packed_at: Site,
     count: Value,
+    searching: Value,
     fresh_payload: Value,
     reused_payload: Value,
 }
@@ -179,10 +183,176 @@ impl Packing {
             zero_branch,
             packed_at,
             count,
+            searching,
             fresh_payload,
             reused_payload,
         })
     }
+}
+
+#[derive(serde::Serialize)]
+struct CountUpdate {
+    searching: Site,
+    best_guard: Site,
+    fresh_subtract: Site,
+    reuse_subtract: Site,
+    reused_field: usize,
+}
+
+impl CountUpdate {
+    fn extract(
+        shape: &Shape<'_, '_>,
+        packing: &Packing,
+        read: &GuardedRead,
+        prior_count: Value,
+        limit: Value,
+    ) -> Option<Self> {
+        let (searching, [(new, new_use), (old, old_use)]) =
+            shape.values_selected_by(packing.count, packing.searching, packing.packed_at)?;
+        let (compare, &[decoded, zero]) = shape.primitive(packing.searching, Op::U64Eq)? else {
+            return None;
+        };
+        if decoded != prior_count || shape.u64(zero) != Some(0) {
+            return None;
+        }
+        let (old_at, &[decoded, decrement]) = shape.primitive(old, Op::U64WrappingSub)? else {
+            return None;
+        };
+        if decoded != prior_count
+            || shape.u64(decrement) != Some(1)
+            || !shape.definition_precedes(old_at, old_use)
+        {
+            return None;
+        }
+        let (best_guard, test, [new, empty]) = shape.boolean_selection(new, new_use)?;
+        let (and, &[minimum, complete]) = shape.primitive(test, Op::BoolAnd)? else {
+            return None;
+        };
+        let (minimum_at, &[best, floor]) = shape.primitive(minimum, Op::U64Ge)? else {
+            return None;
+        };
+        let (complete_at, &[matched, upper]) = shape.primitive(complete, Op::U64Ge)? else {
+            return None;
+        };
+        let (new_at, &[length, decrement]) = shape.primitive(new, Op::U64WrappingSub)? else {
+            return None;
+        };
+        let (reused_frame, reused_field) = shape.frame_projection(packing.reused_payload)?;
+        if shape.u64(empty) != Some(0)
+            || best != read.length
+            || matched != best
+            || upper != limit
+            || shape.u64(floor) != Some(3)
+            || length != best
+            || shape.u64(decrement) != Some(1)
+            || reused_frame != read.returned_frame
+            || !shape.definition_precedes(compare, searching)
+            || !shape.definition_precedes(minimum_at, and)
+            || !shape.definition_precedes(complete_at, and)
+            || !shape.definition_precedes(and, best_guard)
+            || !shape.true_edge_precedes(searching, best_guard)
+            || !shape.true_edge_precedes(best_guard, new_at)
+        {
+            return None;
+        }
+        Some(Self {
+            searching,
+            best_guard,
+            fresh_subtract: new_at,
+            reuse_subtract: old_at,
+            reused_field,
+        })
+    }
+}
+
+#[derive(serde::Serialize)]
+struct HeaderWrite {
+    site: Site,
+    row: Value,
+    returned_pointer: Value,
+    pointer_advance: Site,
+}
+
+impl HeaderWrite {
+    fn extract(
+        shape: &Shape<'_, '_>,
+        id: u32,
+        tail: &Tail,
+        fields: &[Value],
+        read: &GuardedRead,
+    ) -> Option<Self> {
+        let returned_pointer =
+            shape.packed_source(fields[read.previous_pointer_lane as usize], tail.latch());
+        let (pointer_advance, add) = shape.primitive(returned_pointer, Op::U64WrappingAdd)?;
+        if !shape.plus_one(add, read.read_pointer) {
+            return None;
+        }
+        outputs_in_scope(shape, id).find_map(|(site, row)| {
+            let Action::LibraryCall {
+                template,
+                operands,
+                output,
+            } = shape.action(site)
+            else {
+                return None;
+            };
+            let &[before, entry, index] = operands.as_ref() else {
+                return None;
+            };
+            let (index_at, args) = shape.primitive(index, Op::U64WrappingAdd)?;
+            if template.primitive() != Primitive::MatrixIndexedReplace
+                || before != read.cache
+                || row != *output
+                || shape.kind(entry) != Some(Kind::U32)
+                || !shape.plus_one(args, read.read_pointer)
+                || !shape.definition_precedes(index_at, site)
+                || !shape.definition_precedes(site, pointer_advance)
+                || !fields
+                    .iter()
+                    .any(|&field| shape.packed_source(field, tail.latch()) == row)
+            {
+                return None;
+            }
+            Some(Self {
+                site,
+                row,
+                returned_pointer,
+                pointer_advance,
+            })
+        })
+    }
+}
+
+fn nonzero_continuation(
+    shape: &Shape<'_, '_>,
+    step: Site,
+    word: Value,
+    id: u32,
+) -> Option<[Site; 2]> {
+    shape
+        .plan()
+        .blocks()
+        .iter()
+        .enumerate()
+        .find_map(|(site, block)| {
+            let site = site as Site;
+            if block.iteration() != Some(id) {
+                return None;
+            }
+            let (test, nonzero, zero) = shape.branch(site)?;
+            let (compare, &[packed, literal]) = shape.primitive(test, Op::U64Eq)? else {
+                return None;
+            };
+            if shape.u64(literal) != Some(0)
+                || shape.packed_source(packed, compare) != word
+                || shape.term(zero) != Term::Scalar(Branch::Reject)
+                || !shape.definition_precedes(step, compare)
+                || !shape.definition_precedes(compare, site)
+            {
+                return None;
+            }
+            Some([site, nonzero])
+        })
 }
 
 impl Step {
@@ -270,6 +440,18 @@ impl Step {
         let packing = cache_read
             .as_ref()
             .and_then(|read| Packing::extract(shape, next_word, tail.latch(), prior_count, read));
+        let count_update = packing
+            .as_ref()
+            .zip(cache_read.as_ref())
+            .and_then(|(packed, read)| {
+                CountUpdate::extract(shape, packed, read, prior_count, limit)
+            });
+        let header_write = cache_read
+            .as_ref()
+            .and_then(|read| HeaderWrite::extract(shape, id, tail, fields, read));
+        let nonzero_continuation = packing
+            .as_ref()
+            .and_then(|_| nonzero_continuation(shape, step, next_word, id));
         Some(Self {
             header: tail.header(),
             backedge: [tail.latch(), tail.header()],
@@ -288,6 +470,9 @@ impl Step {
             limit_branch,
             cache_read,
             packing,
+            count_update,
+            header_write,
+            nonzero_continuation,
         })
     }
 }

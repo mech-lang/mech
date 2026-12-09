@@ -30,7 +30,7 @@ pub(super) struct Initializer {
     pub(super) finish: Site,
     pub yields: u64,
     pub(super) visits: u64,
-    maximum_copy_bytes_per_push: u64,
+    pub(super) maximum_copy_bytes_per_push: u64,
 }
 
 impl<'a, 'p> Shape<'a, 'p> {
@@ -76,6 +76,14 @@ impl<'a, 'p> Shape<'a, 'p> {
             _ => None,
         }
     }
+    pub(super) fn is_one_u32(&self, value: Value) -> bool {
+        matches!(self.literals.get(&value.get()), Some(ValueData::U32(1)))
+    }
+
+    pub(super) fn is_zero_u8(&self, value: Value) -> bool {
+        matches!(self.literals.get(&value.get()), Some(ValueData::U8(0)))
+    }
+
     pub(super) fn u64(&self, v: Value) -> Option<u64> {
         match self.literals.get(&v.get())? {
             ValueData::U64(n) => Some(*n),
@@ -317,14 +325,51 @@ impl<'a, 'p> Shape<'a, 'p> {
     /// Require the actual true edge, within the current loop activation.
     /// An instruction in the branch block executes before either edge.
     pub(super) fn true_edge_precedes(&self, branch: Site, site: Site) -> bool {
+        self.branch_edge_precedes(branch, true, site)
+    }
+
+    fn branch_edge_precedes(&self, branch: Site, truth: bool, site: Site) -> bool {
         let Some((_, no, yes)) = self.branch(branch) else { return false };
         let scope = self.scope(branch);
+        let selected = if truth { yes } else { no };
         no != yes
-            && self.scope(yes) == scope
+            && self.scope(selected) == scope
             && self.scope(site) == scope
-            && self.facts.predecessors(yes).ok() == Some(&[branch])
-            && !self.backedges.contains(&(branch, yes))
-            && self.current_precedes(&[yes], site, scope)
+            && self.facts.predecessors(selected).ok() == Some(&[branch])
+            && !self.backedges.contains(&(branch, selected))
+            && self.current_precedes(&[selected], site, scope)
+    }
+
+    /// The two definitions may occur after nested branches in either arm.
+    pub(super) fn values_selected_by(
+        &self,
+        value: Value,
+        predicate: Value,
+        use_site: Site,
+    ) -> Option<(Site, [(Value, Site); 2])> {
+        let [a, b] = self.facts.definition_sites(value.get()).ok()? else { return None };
+        let [a, b] = [a.site()?, b.site()?];
+        let scope = self.scope(use_site);
+        if !self.current_precedes(&[a, b], use_site, scope) {
+            return None;
+        }
+        let source = |at| match self.action(at) {
+            Action::Scalar(Scalar::Copy { source, output }) if *output == value => Some((*source, at)),
+            _ => None,
+        };
+        for (branch, block) in self.plan().blocks().iter().enumerate() {
+            let branch = branch as Site;
+            if block.iteration() != scope || !self.branch(branch).is_some_and(|(test, _, _)| test == predicate) {
+                continue;
+            }
+            if self.branch_edge_precedes(branch, true, a) && self.branch_edge_precedes(branch, false, b) {
+                return Some((branch, [source(a)?, source(b)?]));
+            }
+            if self.branch_edge_precedes(branch, true, b) && self.branch_edge_precedes(branch, false, a) {
+                return Some((branch, [source(b)?, source(a)?]));
+            }
+        }
+        None
     }
 
     pub(super) fn definition_precedes(&self, definition: Site, use_site: Site) -> bool {
@@ -1095,4 +1140,53 @@ impl<'a, 'p> Shape<'a, 'p> {
         }
         result
     }
+}
+
+/// Follow one activation with consistent decisions for repeated lowered
+/// literal tests of the same predicate. This shape has at most four distinct
+/// decisions. Reaching another branch or a cycle withdraws the certificate.
+pub(super) fn paths(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    tail: &Tail,
+    truths: BTreeMap<u32, bool>,
+    stop: u32,
+    reason: &'static str,
+) -> Result<Vec<Vec<u32>>, Missing> {
+    let mut done = Vec::new();
+    let mut pending = vec![(tail.body(), Vec::new(), truths)];
+    while let Some((mut site, mut path, mut truths)) = pending.pop() {
+        loop {
+            if site == stop {
+                done.push(path);
+                break;
+            }
+            if shape.scope(site) != Some(id) || path.contains(&site) {
+                return Err((site, reason));
+            }
+            path.push(site);
+            if let Term::Scalar(Branch::Jump(next)) = shape.term(site) {
+                site = next;
+                continue;
+            }
+            let (predicate, no, yes) = shape.branch(site).ok_or((site, reason))?;
+            let predicate = shape.resolve(&path, predicate);
+            if let Some(truth) = truths
+                .get(&predicate.get())
+                .copied()
+                .or_else(|| shape.boolean(predicate))
+            {
+                site = if truth { yes } else { no };
+                continue;
+            }
+            if truths.len() == 4 || !path.contains(&shape.site(predicate).ok_or((site, reason))?) {
+                return Err((site, reason));
+            }
+            truths.insert(predicate.get(), false);
+            pending.push((no, path.clone(), truths.clone()));
+            truths.insert(predicate.get(), true);
+            site = yes;
+        }
+    }
+    Ok(done)
 }

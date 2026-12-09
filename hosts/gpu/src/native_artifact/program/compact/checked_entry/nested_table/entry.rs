@@ -24,6 +24,7 @@ impl FixedEntry {
         decisions: &BTreeMap<u32, Decision>,
         reductions: &BTreeMap<u32, Result<reduction::Proof, Missing>>,
         repeat_scans: &BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
+        tallies: &BTreeMap<u32, Result<tally::Proof, Missing>>,
     ) -> Result<Self, Missing> {
         let plan = facts.plan();
         let shape = Shape::new(facts, None);
@@ -38,10 +39,14 @@ impl FixedEntry {
             .iter()
             .filter_map(|(&id, result)| result.as_ref().ok().map(|scan| (id, scan)))
             .collect();
+        let tallies: BTreeMap<_, _> = tallies.iter()
+            .filter_map(|(&id, result)| result.as_ref().ok().map(|tally| (id, tally)))
+            .collect();
         let initializers: BTreeMap<_, _> = samplers
             .values()
             .map(|proof| (&proof.initializer, 1))
             .chain(repeat_scans.values().map(|proof| (&proof.initializer, 4)))
+            .chain(tallies.values().map(|proof| (&proof.initializer, 4)))
             .map(|(initializer, width)| (initializer.cursor, (initializer, width)))
             .collect();
         let mut window_bounds = BTreeMap::new();
@@ -75,6 +80,8 @@ impl FixedEntry {
                 scan.active_visits
                     .checked_add(scan.terminal_visits)
                     .ok_or((cycle.header(), UNBOUNDED))?
+            } else if let Some(tally) = tallies.get(&id) {
+                tally.visits
             } else if let Some(&visits) = window_bounds.get(&id) {
                 visits
             } else {
@@ -98,6 +105,7 @@ impl FixedEntry {
             .next()
             .map(|sampler| sampler.input)
             .or_else(|| repeat_scans.values().next().map(|scan| scan.input))
+            .or_else(|| tallies.values().next().map(|tally| tally.input))
             .ok_or((plan.entry(), UNOWNED))?;
         let prefix = match input {
             value if value == first.value() => second,
@@ -152,6 +160,15 @@ impl FixedEntry {
                     width: 4,
                 },
             );
+        }
+        for tally in tallies.values() {
+            if tally.input != input {
+                return Err((tally.header, UNOWNED));
+            }
+            copies.insert(tally.write, FixedCopy {
+                bytes: tally.initializer.maximum_copy_bytes_per_push,
+                width: 4,
+            });
         }
         let mut append = None;
         let mut returns = Vec::new();

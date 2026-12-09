@@ -4,6 +4,7 @@ mod reduction;
 mod repeat_scan;
 mod scanned_cursor;
 mod shapes;
+mod tally;
 
 pub(super) use entry::FixedEntry;
 
@@ -94,6 +95,7 @@ pub(super) struct Planning {
     reductions: BTreeMap<u32, Result<reduction::Proof, Missing>>,
     scanned_cursors: BTreeMap<u32, scanned_cursor::Step>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
+    tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
     outstanding: Vec<(u32, &'static str)>,
     first_outstanding: Option<Missing>,
@@ -156,14 +158,22 @@ impl Planning {
                 .then_some(id)
             })
             .collect();
-        history_writes.retain(|&id, _| {
+        let mut tally_writes = BTreeMap::new();
+        history_writes.retain(|&id, sites| {
             let Loop::Tail(tail) = &plan.iterations()[id as usize] else { return false };
-            repeat_scan::candidate(&shape, id, tail)
+            if repeat_scan::candidate(&shape, id, tail) {
+                true
+            } else {
+                if tally::candidate(&shape, id, tail) {
+                    tally_writes.insert(id, std::mem::take(sites));
+                }
+                false
+            }
         });
-        if writes.is_empty() && reducers.is_empty() && history_writes.is_empty() {
+        if writes.is_empty() && reducers.is_empty() && history_writes.is_empty() && tally_writes.is_empty() {
             return None;
         }
-        if !writes.is_empty() || !history_writes.is_empty() {
+        if !writes.is_empty() || !history_writes.is_empty() || !tally_writes.is_empty() {
             shape.frames = super::buffer_frames(facts, frames).as_ref().ok();
         }
         let buffer_calls = facts.unsigned_buffer_calls();
@@ -225,11 +235,21 @@ impl Planning {
             };
             (id, result)
         }).collect();
+        let tallies = tally_writes.into_iter().map(|(id, sites)| {
+            let Loop::Tail(tail) = &plan.iterations()[id as usize] else { unreachable!() };
+            let result = match sites.as_slice() {
+                &[write] => tally::prove(&shape, id, tail, write),
+                &[_, extra, ..] => Err((extra, "checked byte tally requires one indexed write")),
+                [] => unreachable!(),
+            };
+            (id, result)
+        }).collect();
         Some(Self {
             decisions,
             reductions,
             scanned_cursors,
             repeat_scans,
+            tallies,
             consumed: BTreeSet::new(),
             outstanding: Vec::new(),
             first_outstanding: None,
@@ -260,6 +280,13 @@ impl Planning {
                 }
                 continue;
             }
+            if let Some(tally) = self.tallies.get(&id) {
+                match tally {
+                    Ok(_) => { self.consumed.insert(id); }
+                    Err(reason) => self.outstanding.push(*reason),
+                }
+                continue;
+            }
             match self.decisions.get(&id) {
                 Some(Decision::Certified(_)) => {
                     self.consumed.insert(id);
@@ -278,7 +305,7 @@ impl Planning {
         }
         let admission = match self.outstanding.first().copied() {
             Some(first) => Err(first),
-            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans),
+            None => FixedEntry::derive(facts, &self.decisions, &self.reductions, &self.repeat_scans, &self.tallies),
         };
         admission.map_err(|(site, reason)| {
             self.first_outstanding = Some((site, reason));
@@ -317,6 +344,15 @@ impl Planning {
                 "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
             }),
         }).collect();
+        let tallies: Vec<_> = self.tallies.iter().map(|(&id, decision)| match decision {
+            Ok(proof) => json!({
+                "iteration":id, "status":"certified", "consumed":self.consumed.contains(&id),
+                "source":origin(proof.header), "proof":proof,
+            }),
+            Err((site, reason)) => json!({
+                "iteration":id, "status":"refused", "site":site, "source":origin(*site), "reason":reason,
+            }),
+        }).collect();
         let obligation = |(site, reason)| {
             let backedge = facts
                 .plan()
@@ -328,7 +364,7 @@ impl Planning {
         };
         let outstanding: Vec<_> = self.outstanding.iter().copied().map(obligation).collect();
         json!({"regions":rows, "reductions":reductions, "scanned_cursors":self.scanned_cursors,
-            "repeat_scans":repeat_scans, "uncertified_nested_regions":outstanding,
+            "repeat_scans":repeat_scans, "tallies":tallies, "uncertified_nested_regions":outstanding,
             "first_outstanding":self.first_outstanding.map(obligation),
             "whole_entry":entry.map_or_else(
                 || json!({"ownership_composition":"pending", "branch_composition":"pending",
