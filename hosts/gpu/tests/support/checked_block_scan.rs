@@ -414,6 +414,9 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 let sample = effect(393);
                 assert_eq!(sample["selector_upper_bound"], 256);
                 assert_eq!(sample["maximum_copy_bytes"], 256);
+                let sampled_length = effect(428);
+                assert_eq!(sampled_length["access"], "row-metadata");
+                assert_eq!(resource_value(resources, &sampled_length["initialized_extent"], [8, 9]), 256);
                 assert!(resources["first_unresolved_effect"].is_object());
                 assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
                 assert_eq!(scan["count_update"]["reuse_subtract"], 2114);

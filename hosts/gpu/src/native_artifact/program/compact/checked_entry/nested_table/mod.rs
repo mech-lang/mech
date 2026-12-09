@@ -6,6 +6,7 @@ mod huffman_lengths;
 mod huffman_tree;
 mod huffman_widths;
 mod latest_write;
+mod literal_quad;
 mod phase_gather;
 mod phase_sort;
 mod phases;
@@ -126,6 +127,7 @@ pub(super) struct Planning {
     header_precode: BTreeMap<u32, header_runs::precode::Proof>,
     header_prices: BTreeMap<u32, header_runs::pricing::Proof>,
     stored_writers: BTreeMap<u32, stored_writer::Proof>,
+    literal_quads: BTreeMap<u32, literal_quad::Proof>,
     repeat_scans: BTreeMap<u32, Result<repeat_scan::Proof, Missing>>,
     tallies: BTreeMap<u32, Result<tally::Proof, Missing>>,
     consumed: BTreeSet<u32>,
@@ -226,6 +228,7 @@ impl Planning {
         let header_precode = header_runs::precode::derive(&shape, &phases, &header_runs);
         let header_prices = header_runs::pricing::derive(&shape);
         let stored_writers = stored_writer::derive(&shape);
+        let literal_quads = literal_quad::derive(&shape, &stored_writers, &phases, &header_runs);
         let buffer_calls = facts.unsigned_buffer_calls();
         let decisions: BTreeMap<_, _> = writes
             .into_iter()
@@ -319,6 +322,7 @@ impl Planning {
             header_precode,
             header_prices,
             stored_writers,
+            literal_quads,
             repeat_scans,
             tallies,
             consumed: BTreeSet::new(),
@@ -358,6 +362,10 @@ impl Planning {
                 || self.header_prices.contains_key(&id)
             {
                 self.consumed.insert(id);
+                continue;
+            }
+            if let Some(quad) = self.literal_quads.get(&id) {
+                self.outstanding.push((quad.next_prefix_append, "checked literal writer needs the token terminal, final flush and initialized output prefix bounds"));
                 continue;
             }
             if let Some(stored) = self.stored_writers.get(&id) {
@@ -627,6 +635,17 @@ impl Planning {
                     "iteration":id,
                     "status":"certified",
                     "consumed":self.consumed.contains(&id),
+                    "source":origin(proof.header),
+                    "proof":proof,
+                })).collect::<Vec<_>>()
+            );
+        }
+        if !self.literal_quads.is_empty() {
+            report["literal_quad_writers"] = json!(
+                self.literal_quads.iter().map(|(&id, proof)| json!({
+                    "iteration":id,
+                    "status":"certified_local",
+                    "consumed":false,
                     "source":origin(proof.header),
                     "proof":proof,
                 })).collect::<Vec<_>>()

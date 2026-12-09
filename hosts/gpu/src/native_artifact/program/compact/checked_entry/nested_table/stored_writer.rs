@@ -16,10 +16,10 @@ const PATH: &str = "stored block must append a header and payload along the curr
 pub(super) struct Proof {
     pub(super) header: Site,
     backedge: [Site; 2],
-    parent: u32,
-    input: Value,
-    start: Value,
-    end: Value,
+    pub(super) parent: u32,
+    pub(super) input: Value,
+    pub(super) start: Value,
+    pub(super) end: Value,
     prefix: Value,
     initial_prefix: Value,
     parent_prefix_lane: usize,
@@ -30,7 +30,7 @@ pub(super) struct Proof {
     header_appends: [Site; 4],
     payload: Site,
     maximum_header_bytes: u64,
-    maximum_payload_bytes: u64,
+    pub(super) maximum_payload_bytes: u64,
 }
 
 impl Proof {
@@ -510,7 +510,7 @@ fn suffix(
     Some(path)
 }
 
-fn byte_literal(shape: &Shape<'_, '_>, value: Value) -> Option<u8> {
+pub(super) fn byte_literal(shape: &Shape<'_, '_>, value: Value) -> Option<u8> {
     shape.plan().constants().iter().find_map(|c| {
         if c.value() != value {
             return None;
@@ -538,7 +538,7 @@ fn buffer_operation<'p>(
     (template.primitive() == operation).then_some((operands.as_ref(), *output))
 }
 
-fn operands_for<const N: usize>(
+pub(super) fn operands_for<const N: usize>(
     shape: &Shape<'_, '_>,
     value: Value,
     operation: Primitive,

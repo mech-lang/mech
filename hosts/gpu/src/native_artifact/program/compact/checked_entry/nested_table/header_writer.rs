@@ -219,7 +219,7 @@ fn carrier_field(tail: &Tail, place: &Place) -> Option<usize> {
     (place.value == tail.carrier()).then_some(lane)
 }
 
-pub(super) fn visit_source(
+pub(in super::super) fn visit_source(
     shape: &Shape<'_, '_>,
     resolver: &Resolver<'_, '_>,
     phase: &phases::Proof,

@@ -69,6 +69,12 @@ pub(super) struct CodeRow {
     normal_width_bound: u64,
 }
 
+impl Proof {
+    pub(super) fn assembled_codebook(&self) -> (Site, u64) {
+        (self.codes.append, self.codes.physical_length)
+    }
+}
+
 pub(super) fn derive(
     shape: &Shape<'_, '_>,
     phases: &BTreeMap<u32, Result<phases::Proof, Missing>>,
@@ -280,7 +286,7 @@ fn selection(
     None
 }
 
-fn branches<'a>(shape: &'a Shape<'_, '_>, id: u32) -> impl Iterator<Item = (Site, Value)> + 'a {
+pub(super) fn branches<'a>(shape: &'a Shape<'_, '_>, id: u32) -> impl Iterator<Item = (Site, Value)> + 'a {
     shape
         .plan()
         .blocks()

@@ -1103,15 +1103,23 @@ impl<'a, 'p> Shape<'a, 'p> {
         }
     }
 
-    pub(super) fn borrowed_row(&self, mut row: Value, mut frontier: Site) -> Option<Value> {
+    pub(super) fn borrowed_row(&self, row: Value, frontier: Site) -> Option<Value> {
+        self.row_origin(row, frontier, |row, _| {
+            self.plan().inputs().iter().any(|port| {
+                port.value() == row && admission::bytes(port.ty().definition().body())
+            })
+        })
+    }
+
+    pub(super) fn row_origin(
+        &self,
+        mut row: Value,
+        mut frontier: Site,
+        mut known: impl FnMut(Value, Site) -> bool,
+    ) -> Option<Value> {
         let mut seen = BTreeSet::new();
         while seen.insert(row.get()) {
-            if self
-                .plan()
-                .inputs()
-                .iter()
-                .any(|p| p.value() == row && admission::bytes(p.ty().definition().body()))
-            {
+            if known(row, frontier) {
                 return Some(row);
             }
             let definition = self.site(row)?;

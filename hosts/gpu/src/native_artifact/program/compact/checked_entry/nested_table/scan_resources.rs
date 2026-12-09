@@ -50,6 +50,7 @@ struct Bounds {
     rebase_collection: u32,
     table_replacements: BTreeSet<Site>,
     stored_effects: BTreeMap<Site, Value>,
+    fixed_rows: BTreeMap<u32, (Site, u64)>,
     stored_results: BTreeMap<u32, (Site, Expr)>,
 }
 
@@ -59,6 +60,7 @@ impl Bounds {
         step: &Step,
         shape: &Shape<'_, '_>,
         scan: u32,
+        members: &ResourceMembers<'_>,
     ) -> Option<Self> {
         let caller = production.caller.as_ref()?;
         let allocation = production.allocation.as_ref()?;
@@ -116,6 +118,16 @@ impl Bounds {
         if loops.len() != domains.len() {
             return None;
         }
+        let fixed_rows = members
+            .tables
+            .values()
+            .filter_map(|decision| {
+                let Decision::Certified(proof) = decision else {
+                    return None;
+                };
+                Some((proof.result.get(), (proof.exit, proof.initializer.yields)))
+            })
+            .collect();
         Some(Self {
             graph,
             extents: Extents {
@@ -144,6 +156,7 @@ impl Bounds {
             rebase_collection: rebase.collection,
             table_replacements: rebase.replacements,
             stored_effects: BTreeMap::new(),
+            fixed_rows,
             stored_results: BTreeMap::new(),
         })
     }
@@ -166,6 +179,15 @@ impl Bounds {
                 .position(|port| port.value() == borrowed)?;
             let kind = CompactPortKind::U8;
             return Some((kind, self.graph.row_length(port, kind)?));
+        }
+
+        if let Some(origin) = shape.row_origin(row, site, |value, at| {
+            self.fixed_rows
+                .get(&value.get())
+                .is_some_and(|&(exit, _)| exit != at && shape.definition_precedes(exit, at))
+        }) {
+            let (_, extent) = self.fixed_rows[&origin.get()];
+            return Some((CompactPortKind::U8, self.graph.constant(extent)));
         }
 
         let row = shape.packed_source(row, site);
@@ -969,7 +991,7 @@ pub(super) fn inventory(
     members: &ResourceMembers<'_>,
 ) -> Value {
     let shape = Shape::new(facts, frames);
-    let mut bounds = Bounds::derive(production, step, &shape, scan);
+    let mut bounds = Bounds::derive(production, step, &shape, scan, members);
     let plan = shape.plan();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
