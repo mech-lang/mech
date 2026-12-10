@@ -260,16 +260,16 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 "block_scan_witness",
                 Some(&mut report),
             );
-            assert!(result.is_err(), "{case}/{form} emitted a checked object");
             let report = report.json(&Json::Null);
             let tables = &report["checked_admission_inventory"]["nested_byte_tables"];
             let first = &tables["first_outstanding"];
             let scan = &tables["scanned_cursors"]["14"];
-            assert_eq!(
-                first["backedge"],
-                serde_json::json!([476, 475]),
-                "{case}/{form}"
-            );
+            if case == "frozen" {
+                assert_eq!(tables["whole_entry"]["source_certificate"], "closed_row_scan");
+            } else {
+                assert!(result.is_err(), "{case}/{form} emitted a checked object");
+                assert_eq!(first["backedge"], serde_json::json!([476, 475]), "{case}/{form}");
+            }
             assert_eq!(scan.is_object(), has_cursor, "{case}/{form}");
             assert_eq!(scan["cache_read"].is_object(), has_read, "{case}/{form}");
             assert_eq!(scan["packing"].is_object(), has_packing, "{case}/{form}");
@@ -427,7 +427,10 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                     assert_eq!(read["guard"], 601, "{form}/{site}");
                     assert_eq!(resource_value(resources, &read["initialized_extent"], [8, 9]), 8);
                 }
-                assert!(resources["first_unresolved_effect"].is_object());
+                assert_eq!(loops.len(), 81, "{form}");
+                assert_eq!(effects.len(), 606, "{form}");
+                assert!(resources["source_gap"].is_null(), "{form}: {}", resources["source_gap"]);
+                assert!(resources["first_unresolved_effect"].is_null(), "{form}");
                 assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
                 assert_eq!(scan["count_update"]["reuse_subtract"], 2114);
                 assert_eq!(scan["step"], 2139);
