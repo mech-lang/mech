@@ -1,5 +1,6 @@
 //! Check the selected packed-matrix helper against its caller's bounded view.
 use super::{Operand, Operands, branch, linear_address, producer};
+use cranelift_codegen::flowgraph::ControlFlowGraph;
 use cranelift_codegen::ir::{
     self, AbiParam, InstructionData, MemFlags, Opcode, condcodes::IntCC, types,
 };
@@ -50,7 +51,8 @@ pub(in crate::native_artifact::program::compact) fn verify_matrix_word(
     {
         return None;
     }
-    let mut operands = Operands { f, roots: BTreeMap::new() };
+    let cfg = ControlFlowGraph::with_function(f);
+    let mut operands = Operands { f, cfg: &cfg, roots: BTreeMap::new() };
     let pointer = operands.root(pointer)?;
     let rows = operands.root(rows)?;
     let columns = operands.root(columns)?;

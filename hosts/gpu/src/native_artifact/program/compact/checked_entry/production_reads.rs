@@ -5,7 +5,7 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    program::{codegen::cfg_cleanup::incoming_block_arguments, compact::recipes::Recipe},
+    program::{codegen::cfg_cleanup::{incoming_block_arguments, uniform_block_argument}, compact::recipes::Recipe},
 };
 use cranelift_codegen::{
     Context,
@@ -59,7 +59,7 @@ impl SourceRead {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(in crate::native_artifact::program::compact) struct ReadOperands {
     pub data: ir::Value,
     pub selector: ir::Value,
@@ -197,11 +197,11 @@ impl CompactedRead {
             .after_compaction(&context.func)
             .ok_or_else(|| invalid("value compaction lost a certified read operand"))?;
         let f = &context.func;
-        let (address, guard) =
-            verify(f, control, self.access, ReadOperands::from_words(words))
-                .ok_or_else(|| {
+        let (address, guard, selector) =
+            verify(f, control, self.access, ReadOperands::from_words(words), None)
+                .map_err(|reason| {
                     eprintln!(
-                        "compact-stage: lowered read at {} does not bind {words:?}: {} with {}",
+                        "compact-stage: lowered read at {} does not bind {words:?}: {} with {} ({reason})",
                         self.access.source.site, f.dfg.display_inst(self.access.load),
                         f.dfg.display_inst(self.access.guard)
                     );
@@ -212,13 +212,61 @@ impl CompactedRead {
             (guard.inst, context.observe_operand(guard.inst, 0, guard.condition))
         });
         let operands = words.map(|value| context.observe_value(value));
+        let index = IndexFormula::observe(context, selector)
+            .ok_or_else(|| invalid("lowered read could not retain its current ordinal"))?;
         Ok(ObservedRead {
             access: self.access,
             address_use,
             bound_use,
             operands,
+            index,
         })
     }
+}
+
+/// Keep the original selector arithmetic independently of removed SSA
+/// definitions. Only its exact input words need to survive value selection.
+struct IndexFormula {
+    expression: Operand,
+    words: BTreeMap<ir::Value, usize>,
+}
+
+impl IndexFormula {
+    fn observe(context: &mut Context, expression: Operand) -> Option<Self> {
+        let mut words = BTreeMap::new();
+        map_index_words(&expression, &mut |word| {
+            words.entry(word).or_insert_with(|| context.observe_value(word));
+            Some(Operand::CurrentWord(word))
+        })?;
+        Some(Self { expression, words })
+    }
+
+    fn selected(&self, context: &Context, operands: &mut Operands<'_>) -> Option<Operand> {
+        map_index_words(&self.expression, &mut |word| {
+            let observed = context.observed_value(*self.words.get(&word)?)?;
+            operands.index_word(observed, 12)
+        })
+    }
+}
+
+fn map_index_words(
+    operand: &Operand,
+    word: &mut impl FnMut(ir::Value) -> Option<Operand>,
+) -> Option<Operand> {
+    Some(match operand {
+        Operand::CurrentWord(value) => word(*value)?,
+        Operand::Constant(value) => Operand::Constant(*value),
+        Operand::Add(left, right) => Operand::add(map_index_words(left, word)?, map_index_words(right, word)?),
+        Operand::Difference(left, right) => Operand::difference(map_index_words(left, word)?, map_index_words(right, word)?),
+        Operand::Mask(value, mask) => Operand::mask(map_index_words(value, word)?, *mask),
+        Operand::Bytes(value, width) => {
+            Operand::product(map_index_words(value, word)?, Operand::Constant(i64::from(*width)))
+        }
+        Operand::Product(left, right) => {
+            Operand::product(map_index_words(left, word)?, map_index_words(right, word)?)
+        }
+        _ => return None,
+    })
 }
 
 pub(in crate::native_artifact::program::compact) struct ObservedRead {
@@ -226,9 +274,32 @@ pub(in crate::native_artifact::program::compact) struct ObservedRead {
     address_use: usize,
     bound_use: Option<(ir::Inst, usize)>,
     operands: [usize; 6],
+    index: IndexFormula,
+}
+
+fn transport_words<'a>(
+    context: &mut Context,
+    repair: &BTreeMap<ir::Value, ir::Value>,
+    observations: impl IntoIterator<Item = &'a mut usize>,
+) {
+    for observed in observations {
+        if let Some(current) = context.observed_value(*observed)
+            && let Some(&replacement) = repair.get(&current)
+        {
+            *observed = context.observe_value(replacement);
+        }
+    }
 }
 
 impl ObservedRead {
+    pub fn selected_load(&self) -> ir::Inst {
+        self.access.load
+    }
+
+    pub fn transport(&mut self, context: &mut Context, repairs: &BTreeMap<ir::Value, ir::Value>) {
+        transport_words(context, repairs, self.operands.iter_mut().chain(self.index.words.values_mut()));
+    }
+
     pub fn marker(&self) -> u32 {
         self.access.marker.bits()
     }
@@ -249,27 +320,33 @@ impl ObservedRead {
         else {
             return None;
         };
-        let (address, guard) = verify(
-            f,
-            control,
-            self.access,
-            ReadOperands {
-                data,
-                selector,
-                length,
-                rows,
-                columns,
-                physical,
-            },
-        )?;
+        let words = ReadOperands { data, selector, length, rows, columns, physical };
+        let (address, guard, _) = match verify(f, control, self.access, words, Some((context, &self.index))) {
+            Ok(proof) => proof,
+            Err(reason) => {
+                if context.want_disasm {
+                    eprintln!("compact-stage: selected indexed read {}: {reason}, {words:?}", self.access.source.site);
+                    if reason == "selected byte address uses an unknown word" {
+                        eprintln!("compact-stage: source selector {:?} with words {:?}", self.index.expression,
+                            self.index.words.iter().map(|(before, &index)| (before, context.observed_value(index))).collect::<Vec<_>>());
+                    }
+                }
+                return None;
+            }
+        };
         if let (Some((recorded, observed)), Some(selected)) = (self.bound_use, guard)
             && recorded == selected.inst
             && context.observed_value(observed) != f.dfg.try_resolve_aliases(selected.condition)
         {
             return None;
         }
-        (context.observed_value(self.address_use) == f.dfg.try_resolve_aliases(address))
-            .then_some(self.access.source)
+        if context.observed_value(self.address_use) != f.dfg.try_resolve_aliases(address) {
+            if context.want_disasm {
+                eprintln!("compact-stage: selected indexed read {} rematerialized {address} from {:?}", self.access.source.site, context.observed_value(self.address_use));
+            }
+            return None;
+        }
+        Some(self.access.source)
     }
 }
 
@@ -278,10 +355,11 @@ fn verify(
     control: &ReadControl,
     access: Access,
     words: ReadOperands,
-) -> Option<(ir::Value, Option<Guard>)> {
-    let load_block = f.layout.inst_block(access.load)?;
+    selected: Option<(&Context, &IndexFormula)>,
+) -> Result<(ir::Value, Option<Guard>, Operand), &'static str> {
+    let load_block = f.layout.inst_block(access.load).ok_or("lost its selected load")?;
     if !control.dom.is_reachable(load_block) || f.srcloc(access.load) != access.marker {
-        return None;
+        return Err("lost its selected load or marker");
     }
     let InstructionData::Load {
         opcode,
@@ -290,43 +368,46 @@ fn verify(
         ..
     } = f.dfg.insts[access.load]
     else {
-        return None;
+        return Err("changed its selected load opcode");
     };
     let width = match opcode {
         Opcode::Uload8 => 1,
         Opcode::Uload16 => 2,
         Opcode::Uload32 => 4,
         Opcode::Load => 8,
-        _ => return None,
+        _ => return Err("changed its selected load opcode"),
     };
     if width != access.source.width
         || flags != ir::MemFlags::new()
         || f.dfg.ctrl_typevar(access.load) != types::I64
     {
-        return None;
+        return Err("changed its selected load width or flags");
     }
     let &[address] = f.dfg.inst_args(access.load) else {
-        return None;
+        return Err("lost its selected load address");
     };
     let mut operands = Operands {
         f,
+        cfg: &control.cfg,
         roots: BTreeMap::new(),
     };
-    let data = operands.root(words.data)?;
-    let length = operands.root(words.length)?;
-    let rows = operands.root(words.rows)?;
-    let columns = operands.root(words.columns)?;
-    let selector = operands.affine_word(words.selector, 12)?;
-    let zero_based = Operand::add(selector, Operand::Constant(-1));
+    let data = operands.root(words.data).ok_or("lost its current row data")?;
+    let length = operands.root(words.length).ok_or("lost its current initialized length")?;
+    let rows = operands.root(words.rows).ok_or("lost its current row count")?;
+    let columns = operands.root(words.columns).ok_or("lost its current column count")?;
+    let selector = match selected {
+        Some((context, index)) => index.selected(context, &mut operands),
+        None => operands.index_word(words.selector, 12),
+    }.ok_or("lost its selected ordinal")?;
+    let zero_based = Operand::add(selector.clone(), Operand::Constant(-1));
 
     let cfg = &control.cfg;
     let runtime_unit = rows == Operand::Constant(1) || columns == Operand::Constant(1);
     let contiguous = || operands.selected(words.physical)
         .is_some_and(|word| equivalent(&word, &zero_based));
     let physical = if access.source.linear || runtime_unit && contiguous() {
-        if !contiguous() {
-            return None;
-        }
+        // The selected load must compute this ordinal from the current row.
+        // Selection may leave the original intermediate index unused.
         zero_based.clone()
     } else {
         verify_matrix_index(
@@ -336,21 +417,26 @@ fn verify(
             zero_based.clone(),
             rows,
             columns,
-        )?
+        ).ok_or("changed its selected matrix translation")?
     };
     let bytes = Operand::product(physical, Operand::Constant(i64::from(width)));
     let expected = Operand::add(data, bytes);
     let actual = Operand::add(
-        operands.selected(address)?,
+        operands.selected(address).ok_or("selected byte address uses an unknown word")?,
         Operand::Constant(i64::from(i32::from(offset))),
     );
-    if linear_address(actual) != linear_address(expected) {
-        return None;
+    let actual = linear_address(actual);
+    let expected = linear_address(expected);
+    if actual != expected {
+        if selected.is_some_and(|(context, _)| context.want_disasm) {
+            eprintln!("compact-stage: selected address {actual:?}, certified {expected:?}");
+        }
+        return Err("selected byte address differs from the current row and ordinal");
     }
 
     let guard = proves_bound(&operands, control, access.guard, access.load, &zero_based, &length);
     if let Some(guard) = guard {
-        return Some((address, Some(guard)));
+        return Ok((address, Some(guard), selector));
     }
 
     // A compile-time initialized length is the current row's length operand
@@ -360,7 +446,7 @@ fn verify(
         && (*index as u64) < (*length as u64)
         && (*length as u64).checked_mul(u64::from(width)).is_some()
     {
-        return Some((address, None));
+        return Ok((address, None, selector));
     }
 
     // Rerun the bound proof on the retained edge if selection removed
@@ -373,9 +459,9 @@ fn verify(
             && let Some(guard) =
                 proves_bound(&operands, control, edge.inst, access.load, &zero_based, &length)
         {
-            return Some((address, Some(guard)));
+            return Ok((address, Some(guard), selector));
         }
-        block = control.dom.idom(block)?;
+        block = control.dom.idom(block).ok_or("lost the current initialized-length check")?;
     }
 }
 
@@ -453,6 +539,7 @@ fn linear_address(operand: Operand) -> (i64, BTreeMap<Operand, i64>) {
 
 struct Operands<'a> {
     f: &'a ir::Function,
+    cfg: &'a ControlFlowGraph,
     roots: BTreeMap<ir::Value, Operand>,
 }
 
@@ -460,14 +547,14 @@ impl Operands<'_> {
     fn root(&mut self, value: ir::Value) -> Option<Operand> {
         let value = self.f.dfg.try_resolve_aliases(value)?;
         let operand = match Operand::selected(self.f, value) {
-            Some(literal @ Operand::Constant(_)) => literal,
+            Some(literal @ (Operand::Constant(_) | Operand::StaticAddress(_))) => literal,
             _ => Operand::CurrentWord(value),
         };
         self.roots.insert(value, operand.clone());
         Some(operand)
     }
 
-    fn affine_word(&mut self, base: ir::Value, depth: u8) -> Option<Operand> {
+    fn index_word(&mut self, base: ir::Value, depth: u8) -> Option<Operand> {
         let f = self.f;
         let base = f.dfg.try_resolve_aliases(base)?;
         if f.dfg.value_type(base) != types::I64 {
@@ -479,18 +566,52 @@ impl Operands<'_> {
         let Some(remaining) = depth.checked_sub(1) else {
             return self.root(base);
         };
-        // Keep opaque inputs as current SSA words. Following only modular word
-        // addition and subtraction permits the selector to cancel a rebased
-        // offset and reuse the proven ordinal without substituting another row.
-        let word = match producer(f, base).map(|inst| f.dfg.insts[inst]) {
-            Some(InstructionData::Binary { opcode: Opcode::Iadd, args: [a, b] }) => {
-                Operand::add(self.affine_word(a, remaining)?, self.affine_word(b, remaining)?)
+        if let ValueDef::Param(block, lane) = f.dfg.value_def(base)
+            && let Some(input) = uniform_block_argument(f, self.cfg, block, lane)
+            && input != base
+        {
+            let word = self.index_word(input, remaining)?;
+            self.roots.insert(base, word.clone());
+            return Some(word);
+        }
+        // Keep opaque inputs as current SSA words. Trace modular arithmetic
+        // and exact literal masks so selection can rematerialize the same index.
+        let data = match f.dfg.value_def(base) {
+            ValueDef::Result(inst, 0) => Some(f.dfg.insts[inst]),
+            _ => None,
+        };
+        let word = match data {
+            Some(InstructionData::Binary {
+                opcode: Opcode::Iadd | Opcode::UaddOverflow,
+                args: [a, b],
+            }) => {
+                Operand::add(self.index_word(a, remaining)?, self.index_word(b, remaining)?)
             }
             Some(InstructionData::Binary { opcode: Opcode::Isub, args: [a, b] }) => {
-                Operand::difference(self.affine_word(a, remaining)?, self.affine_word(b, remaining)?)
+                Operand::difference(self.index_word(a, remaining)?, self.index_word(b, remaining)?)
             }
             Some(InstructionData::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm }) => {
-                Operand::add(self.affine_word(arg, remaining)?, Operand::Constant(imm.bits()))
+                Operand::add(self.index_word(arg, remaining)?, Operand::Constant(imm.bits()))
+            }
+            Some(InstructionData::Binary { opcode: Opcode::Imul, args: [a, b] }) => {
+                Operand::product(self.index_word(a, remaining)?, self.index_word(b, remaining)?)
+            }
+            Some(InstructionData::BinaryImm64 { opcode: Opcode::ImulImm, arg, imm }) => {
+                Operand::product(self.index_word(arg, remaining)?, Operand::Constant(imm.bits()))
+            }
+            Some(InstructionData::BinaryImm64 { opcode: Opcode::IshlImm, arg, imm })
+                if (0..=3).contains(&imm.bits()) =>
+            {
+                Operand::product(self.index_word(arg, remaining)?, Operand::Constant(1 << imm.bits()))
+            }
+            Some(InstructionData::Binary { opcode: Opcode::Band, args: [a, b] }) => {
+                match (self.index_word(a, remaining)?, self.index_word(b, remaining)?) {
+                    (Operand::Constant(mask), word) | (word, Operand::Constant(mask)) => Operand::mask(word, mask),
+                    _ => return self.root(base),
+                }
+            }
+            Some(InstructionData::BinaryImm64 { opcode: Opcode::BandImm, arg, imm }) => {
+                Operand::mask(self.index_word(arg, remaining)?, imm.bits())
             }
             _ => return self.root(base),
         };
@@ -644,6 +765,7 @@ mod tests {
         UnitRows,
         Static(i64, i64),
         Reused,
+        Masked(bool),
     }
 
     fn value(ordinal: u32) -> NativeMatchValue {
@@ -719,6 +841,12 @@ mod tests {
                 b.switch_to_block(checked);
                 (b.ins().iadd_imm(selector, 1), length)
             }
+            Change::Masked(_) => {
+                let narrowed = b.ins().band_imm(selector, 0xffff_ffff);
+                let ordinal = b.ins().band_imm(narrowed, 65535);
+                let scaled = b.ins().imul_imm(ordinal, 2);
+                (b.ins().iadd_imm(scaled, 2), length)
+            }
             _ => (selector, length),
         };
         let index = b.ins().iadd_imm(selector, -1);
@@ -734,10 +862,16 @@ mod tests {
             b.ins().brif(valid, good, &[], bad, &[])
         };
         b.switch_to_block(good);
-        let address_index = if matches!(change, Change::Selector) {
-            b.ins().iadd_imm(other_selector, -1)
-        } else {
-            index
+        let address_index = match change {
+            Change::Selector => b.ins().iadd_imm(other_selector, -1),
+            Change::Masked(changed) => {
+                let original = b.block_params(entry)[2];
+                let mask = b.ins().iconst(types::I64, if changed { 65534 } else { 65535 });
+                let ordinal = b.ins().band(original, mask);
+                let scaled = b.ins().ishl_imm(ordinal, 1);
+                b.ins().iadd_imm(scaled, 1)
+            }
+            _ => index,
         };
         let physical = if linear {
             address_index
@@ -982,6 +1116,15 @@ mod tests {
             assert!(
                 witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none(),
             );
+        }
+    }
+
+    #[test]
+    fn rematerialized_read_keeps_the_exact_mask_and_current_index() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        for changed in [false, true] {
+            let (context, anchor, _) = fixture(true, 4, Change::Masked(changed), cc);
+            assert_eq!(observe(context, anchor).is_ok(), !changed);
         }
     }
 

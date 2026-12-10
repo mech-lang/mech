@@ -72,6 +72,17 @@ pub(in crate::native_artifact::program) fn incoming<'a>(
     })
 }
 
+pub(in crate::native_artifact::program) fn uniform_argument(
+    function: &Function,
+    cfg: &ControlFlowGraph,
+    block: Block,
+    ordinal: usize,
+) -> Option<Value> {
+    let mut arguments = incoming(function, cfg, block, ordinal).map(|(_, word)| word);
+    let first = arguments.next()??;
+    arguments.all(|word| word == Some(first)).then_some(first)
+}
+
 fn graph(
     function: &Function,
     cfg: &ControlFlowGraph,

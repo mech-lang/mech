@@ -7,7 +7,7 @@ use cranelift_codegen::cursor::{Cursor, FuncCursor};
 use cranelift_codegen::dominator_tree::DominatorTree;
 use cranelift_codegen::flowgraph::ControlFlowGraph;
 use cranelift_codegen::ir::{
-    Block, BlockArg, BlockCall, Function, InstBuilder, InstructionData as Data, Value,
+    Block, BlockArg, BlockCall, Function, Inst, InstBuilder, InstructionData as Data, Value,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use values::Word;
@@ -31,12 +31,15 @@ pub(in crate::native_artifact) struct Report {
     pub selected_conditions: usize,
     pub repair_parameters: usize,
     pub routes: Vec<SelectedRoute>,
+    #[serde(skip)]
+    pub witness_repairs: BTreeMap<Inst, BTreeMap<Value, Value>>,
 }
 
 fn rewrite(
     f: &mut Function,
     dom: &DominatorTree,
     repairs: &BTreeMap<Block, BTreeMap<Value, Value>>,
+    mut observe: impl FnMut(Inst, &BTreeMap<Value, Value>),
 ) {
     enum Step {
         Enter(Block),
@@ -71,6 +74,7 @@ fn rewrite(
                     continue;
                 }
                 for inst in layout.block_insts(block) {
+                    observe(inst, &active);
                     for value in dfg.inst_args_mut(inst) {
                         if let Some(&new) = active.get(value) {
                             *value = new;
@@ -113,6 +117,7 @@ pub(super) fn optimize(
     dom: &DominatorTree,
     origins: Option<&[Block]>,
     equate_transports: bool,
+    witnesses: Option<&BTreeSet<Inst>>,
 ) -> Report {
     let mut report = Report::default();
     // Unknown/exceptional edge values keep the original entry/landing contract.
@@ -249,7 +254,11 @@ pub(super) fn optimize(
         report.selected_conditions += plan.conditions;
     }
     if report.threaded_edges != 0 {
-        rewrite(f, dom, &replacements);
+        rewrite(f, dom, &replacements, |inst, active| {
+            if witnesses.is_some_and(|witnesses| witnesses.contains(&inst)) {
+                report.witness_repairs.insert(inst, active.clone());
+            }
+        });
     }
     report
 }

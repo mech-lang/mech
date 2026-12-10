@@ -1,7 +1,7 @@
 //! Verify the selected alternatives of one confined source word pack.
 use super::{
     Operand, Operands, ReadControl, SourceRead, Words, branch, invalid, linear_address,
-    only_predecessor, producer,
+    only_predecessor, producer, transport_words,
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -142,6 +142,14 @@ impl CompactedPackRead {
 }
 
 impl ObservedPackRead {
+    pub fn selected_load(&self) -> ir::Inst {
+        self.access.load
+    }
+
+    pub fn transport(&mut self, context: &mut Context, repairs: &BTreeMap<ir::Value, ir::Value>) {
+        transport_words(context, repairs, &mut self.words);
+    }
+
     pub fn bind(&self, context: &Context, control: &ReadControl) -> Option<()> {
         let mut access = self.access;
         let [
@@ -244,10 +252,10 @@ impl PackAccess {
         let &[address] = f.dfg.inst_args(self.load) else {
             return Err("word pack lost its selected load address");
         };
-        let mut operands = Operands { f, roots: BTreeMap::new() };
+        let mut operands = Operands { f, cfg: &control.cfg, roots: BTreeMap::new() };
         let pointer = operands.root(words.data).ok_or("word pack lost its current row pointer")?;
         let length = operands.root(words.length).ok_or("word pack lost its current initialized length")?;
-        let base = operands.affine_word(words.base, 12).ok_or("word pack lost its current base")?;
+        let base = operands.index_word(words.base, 12).ok_or("word pack lost its current base")?;
         let rows = operands.root(words.rows).ok_or("word pack lost its current row count")?;
         let columns = operands.root(words.columns).ok_or("word pack lost its current column count")?;
         let ordinal = Operand::add(base.clone(), Operand::Constant(start as i64));

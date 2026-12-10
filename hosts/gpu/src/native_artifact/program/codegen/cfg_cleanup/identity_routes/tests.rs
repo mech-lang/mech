@@ -231,6 +231,7 @@ fn identity_route_preserves_transport_inputs_through_a_shared_predecessor() {
         &context.domtree,
         None,
         false,
+        None,
     );
     context.flowgraph();
     context.verify(module.isa()).unwrap();
@@ -243,7 +244,7 @@ fn identity_route_preserves_transport_inputs_through_a_shared_predecessor() {
 
 #[test]
 fn identity_routes_repair_detaches_shared_calls_only_when_arguments_change() {
-    check_repair_call_lists(rewrite);
+    check_repair_call_lists(|f, dom, repairs| rewrite(f, dom, repairs, |_, _| {}));
 }
 
 #[test]
@@ -430,9 +431,24 @@ fn identity_routes_keep_both_edges_to_one_join_and_parallel_payload_order() {
     old.func = c.func.clone();
     let before = define(&mut module, &mut old, "same_join_before");
     let on = CompilationControls::new(OptimizationOptions::default());
-    let report = forward_identity_routes(&on, &mut c, module.isa()).unwrap();
+    use super::super::{IdentityRouteOptions, RouteCleanup, RouteSequence};
+    let stores = c.func.layout.blocks().flat_map(|block| c.func.layout.block_insts(block))
+        .filter(|&inst| c.func.dfg.insts[inst].opcode().can_store())
+        .map(|inst| (inst, c.func.dfg.inst_args(inst)[0]))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let observed = stores.keys().copied().collect();
+    let report = RouteSequence::new(&on, &mut c, module.isa(), RouteCleanup::Ordered)
+        .forward_identity(IdentityRouteOptions::default().observing(&observed)).unwrap();
     assert_eq!(report.threaded_edges, 2);
     assert!(report.repair_parameters >= 4);
+    assert_eq!(report.witness_repairs.len(), stores.len());
+    for (inst, old) in stores {
+        let replacement = report.witness_repairs[&inst][&old];
+        assert_eq!(
+            c.func.dfg.try_resolve_aliases(c.func.dfg.inst_args(inst)[0]),
+            c.func.dfg.try_resolve_aliases(replacement),
+        );
+    }
     let after = define(&mut module, &mut c, "same_join_after");
     for flag in [0, 1, 2, u64::MAX] {
         for left in [0, 17, u64::MAX] {

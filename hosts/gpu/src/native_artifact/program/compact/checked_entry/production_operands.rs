@@ -18,6 +18,7 @@ pub(super) enum Operand {
     PacketWord(i32),
     CurrentWord(ir::Value),
     Result(u32, usize),
+    StaticAddress(ir::GlobalValue),
     LocalAddress(ir::StackSlot, i32),
     LocalWord(ir::StackSlot, i32),
     Add(Box<Operand>, Box<Operand>),
@@ -25,6 +26,7 @@ pub(super) enum Operand {
     Minimum(Box<Operand>, Box<Operand>),
     Product(Box<Operand>, Box<Operand>),
     Bytes(Box<Operand>, u8),
+    Mask(Box<Operand>, i64),
 }
 
 impl Operand {
@@ -44,6 +46,16 @@ impl Operand {
 
     pub fn selected_with(function: &ir::Function, value: ir::Value, roots: &BTreeMap<ir::Value, Self>) -> Option<Self> {
         Self::derive(function, &OnceCell::new(), roots, value, 12)
+    }
+
+    pub fn mask(value: Self, mask: i64) -> Self {
+        match (value, mask) {
+            (_, 0) => Self::Constant(0),
+            (value, -1) => value,
+            (Self::Constant(value), mask) => Self::Constant(value & mask),
+            (Self::Mask(value, earlier), mask) => Self::mask(*value, earlier & mask),
+            (value, mask) => Self::Mask(Box::new(value), mask),
+        }
     }
 
     pub fn difference(left: Self, right: Self) -> Self {
@@ -125,6 +137,13 @@ impl Operand {
                 opcode: Opcode::Iconst,
                 imm,
             } => Self::Constant(imm.bits()),
+            InstructionData::UnaryGlobalValue {
+                opcode: Opcode::GlobalValue | Opcode::SymbolValue,
+                global_value,
+            } if matches!(
+                function.global_values[global_value],
+                ir::GlobalValueData::Symbol { tls: false, .. }
+            ) => Self::StaticAddress(global_value),
             InstructionData::Load { offset, .. } => {
                 let address = scalar(function.dfg.inst_args(inst)[0]);
                 if super::production_marks::AllocationOwner::allocation_for_packet(mark).is_some() {
@@ -206,6 +225,16 @@ impl Operand {
                 arg,
                 imm,
             } => Self::product(scalar(arg)?, Self::Constant(imm.bits())),
+            InstructionData::Binary {
+                opcode: Opcode::Band,
+                args: [left, right],
+            } => match (scalar(left)?, scalar(right)?) {
+                (Self::Constant(mask), value) | (value, Self::Constant(mask)) => Self::mask(value, mask),
+                _ => return None,
+            },
+            InstructionData::BinaryImm64 { opcode: Opcode::BandImm, arg, imm } => {
+                Self::mask(scalar(arg)?, imm.bits())
+            }
             InstructionData::Binary {
                 opcode: Opcode::Ishl,
                 args: [value, amount],
@@ -308,6 +337,36 @@ mod tests {
     fn retained_constant_addition_preserves_the_exact_requested_count() {
         assert_eq!(Operand::add(Operand::Constant(1), Operand::Constant(255)), Operand::Constant(256));
         assert_eq!(Operand::add(Operand::Constant(-1), Operand::Constant(1)), Operand::Constant(0));
+    }
+
+    #[test]
+    fn symbol_selection_preserves_the_exact_static_address() {
+        let mut function = ir::Function::new();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        let symbol = |name: &str, tls| ir::GlobalValueData::Symbol {
+            name: ir::ExternalName::testcase(name),
+            offset: 0.into(),
+            colocated: true,
+            tls,
+        };
+        let table = b.create_global_value(symbol("table", false));
+        let other = b.create_global_value(symbol("other", false));
+        let thread_local = b.create_global_value(symbol("thread_local", true));
+        let before = b.ins().global_value(types::I64, table);
+        let selected = b.ins().symbol_value(types::I64, table);
+        let changed = b.ins().symbol_value(types::I64, other);
+        let tls = b.ins().global_value(types::I64, thread_local);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let expected = Some(Operand::StaticAddress(table));
+        assert_eq!(Operand::selected(&function, before), expected);
+        assert_eq!(Operand::selected(&function, selected), expected);
+        assert_ne!(Operand::selected(&function, changed), expected);
+        assert_eq!(Operand::selected(&function, tls), None);
     }
 
     #[test]
