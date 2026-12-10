@@ -1,0 +1,127 @@
+//! Collect the Level 6 writer's typed scope budgets without flattening phase visits.
+use super::{
+    Planning, Shape, match_blocks::Geometry, member_scopes,
+    writer_resources::{VisitDomain, WriterScope},
+};
+use super::super::resources::production::{Loop, Visits};
+use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default, Serialize)]
+pub(super) struct Coverage {
+    scopes: BTreeMap<u32, Loop>,
+    conflicts: BTreeSet<u32>,
+}
+
+impl Coverage {
+    pub(super) fn include(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        dag: &mut WorkDag,
+        scopes: impl IntoIterator<Item = WriterScope>,
+    ) {
+        for scope in scopes {
+            let Some(source) = shape.plan().iterations().get(scope.source as usize) else {
+                self.conflicts.insert(scope.source);
+                continue;
+            };
+            let source = source.as_ref();
+            if (scope.header, scope.latch, scope.parent) != (source.header(), source.latch(), source.parent())
+                || matches!(scope.domain, VisitDomain::PerAncestorActivation(ancestor)
+                    if !shape.facts.lexical_ancestor(Some(ancestor), scope.parent))
+            {
+                self.conflicts.insert(scope.source);
+                continue;
+            }
+            self.record(scope.source, scope.budget(dag));
+        }
+    }
+
+    pub(super) fn include_match(&mut self, shape: &Shape<'_, '_>, dag: &mut WorkDag, geometry: &Geometry) {
+        let terminal = dag.constant(1);
+        self.include(shape, dag, [WriterScope {
+            source: geometry.iteration,
+            header: geometry.header,
+            latch: geometry.latch,
+            parent: None,
+            active: geometry.active_blocks,
+            terminal,
+            domain: VisitDomain::WholeCall,
+        }]);
+        for boundary in &geometry.searches {
+            let active = dag.constant(boundary.active_visits);
+            let terminal = dag.constant(boundary.terminal_visits);
+            self.include(shape, dag, [WriterScope {
+                source: boundary.iteration,
+                header: boundary.header,
+                latch: boundary.latch,
+                parent: Some(boundary.parent),
+                active,
+                terminal,
+                domain: VisitDomain::PerActivation,
+            }]);
+        }
+    }
+
+    pub(super) fn include_phases(&mut self, shape: &Shape<'_, '_>, dag: &mut WorkDag, planning: &Planning) {
+        for (id, source) in shape.plan().iterations().iter().enumerate() {
+            let id = id as u32;
+            let Some(member) = member_scopes::derive(planning, id) else { continue };
+            let parent = source.as_ref().parent();
+            let visits = phase_visits(dag, shape, planning, parent, &member);
+            self.record(id, visits.map(|visits| Loop { parent, visits }));
+        }
+    }
+
+    fn record(&mut self, id: u32, value: Option<Loop>) {
+        match value {
+            Some(value) if self.scopes.get(&id).is_none_or(|previous| previous == &value) => {
+                self.scopes.insert(id, value);
+            }
+            _ => {
+                self.conflicts.insert(id);
+            }
+        }
+    }
+
+    pub(super) fn uncovered(&self, shape: &Shape<'_, '_>) -> Vec<(u32, u32)> {
+        shape.plan().iterations().iter().enumerate().filter_map(|(id, loop_)| {
+            let id = id as u32;
+            let header = loop_.as_ref().header();
+            (shape.facts.is_reachable(header) != Ok(false)
+                && (!self.scopes.contains_key(&id) || self.conflicts.contains(&id)))
+                .then_some((id, header))
+        }).collect()
+    }
+}
+
+fn phase_visits(
+    dag: &mut WorkDag,
+    shape: &Shape<'_, '_>,
+    planning: &Planning,
+    parent: Option<u32>,
+    member: &member_scopes::Scope,
+) -> Option<Visits> {
+    let phase = if let Some(aggregate) = member.aggregate_parent {
+        (parent == Some(aggregate)).then_some(())?;
+        shape.plan().iterations().get(aggregate as usize)?.as_ref().parent()
+    } else {
+        parent
+    };
+    if let Some(counts) = &member.phase_visits {
+        let phase = phase?;
+        let activation = member_scopes::derive(planning, phase)?;
+        if counts.len() as u64 != activation.maximum
+            || counts.iter().any(|&count| count > member.maximum)
+        {
+            return None;
+        }
+        let total = counts.iter().try_fold(0_u64, |sum, &count| sum.checked_add(count))?;
+        return Some(Visits::PerAncestorActivation { scope: phase, visits: dag.constant(total) });
+    }
+    Some(match member.aggregate_parent {
+        Some(aggregate) => Visits::PerAncestorActivation { scope: aggregate, visits: dag.constant(member.maximum) },
+        None => Visits::PerActivation(dag.constant(member.maximum)),
+    })
+}

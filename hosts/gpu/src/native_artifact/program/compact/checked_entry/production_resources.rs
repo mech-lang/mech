@@ -10,13 +10,14 @@ use cranelift_codegen::{ir, isa::CallConv};
 use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq, serde::Serialize)]
 pub(in crate::native_artifact::program::compact) enum Visits {
     PerActivation(Expr),
     WholeCall(Expr),
     PerAncestorActivation { scope: u32, visits: Expr },
 }
 
+#[derive(Eq, PartialEq, serde::Serialize)]
 pub(in crate::native_artifact::program::compact) struct Loop {
     pub parent: Option<u32>,
     pub visits: Visits,

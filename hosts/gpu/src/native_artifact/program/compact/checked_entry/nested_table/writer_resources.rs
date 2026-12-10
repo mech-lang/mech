@@ -38,6 +38,22 @@ pub(super) struct WriterScope {
     pub(super) domain: VisitDomain,
 }
 
+impl WriterScope {
+    pub(super) fn budget(
+        self,
+        dag: &mut WorkDag,
+    ) -> Option<super::super::resources::production::Loop> {
+        use super::super::resources::production::{Loop, Visits};
+        let maximum = dag.binary(WorkOp::Add, self.active, self.terminal)?;
+        let visits = match self.domain {
+            VisitDomain::PerActivation => Visits::PerActivation(maximum),
+            VisitDomain::WholeCall => Visits::WholeCall(maximum),
+            VisitDomain::PerAncestorActivation(scope) => Visits::PerAncestorActivation { scope, visits: maximum },
+        };
+        Some(Loop { parent: self.parent, visits })
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 pub(super) struct InputSpan {
     /// Current row at the use, whose initialized length is the public length.

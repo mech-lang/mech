@@ -5,16 +5,16 @@ use super::super::{
     production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
     production_spans::SourceSpan,
     provenance::LoopSites,
-    resources::production::{Loop, Visits},
+    resources::production::Loop,
 };
 use super::{
     Planning, Shape,
     reduced_literal_entry::{self as literal, ActionProof, Backing, Stage, stored},
-    writer_resources::{EffectKind, VisitDomain, WriterScope},
+    writer_resources::{EffectKind, WriterScope},
 };
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::compact::recipes::Recipe;
-use crate::native_artifact::program::compact_invocation::production_work::{Op, WorkDag};
+use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(in crate::native_artifact::program::compact::checked_entry) enum Certificate {
@@ -146,28 +146,11 @@ impl Certificate {
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {
-        self.scopes()
-            .iter()
-            .map(|scope| {
-                let maximum = dag
-                    .binary(Op::Add, scope.active, scope.terminal)
-                    .ok_or_else(|| {
-                        invalid("stored/literal scope lost its active and terminal bound")
-                    })?;
-                let visits = match scope.domain {
-                    VisitDomain::PerActivation => Visits::PerActivation(maximum),
-                    VisitDomain::WholeCall => Visits::WholeCall(maximum),
-                    VisitDomain::PerAncestorActivation(scope) => Visits::PerAncestorActivation { scope, visits: maximum },
-                };
-                Ok((
-                    scope.source,
-                    Loop {
-                        parent: scope.parent,
-                        visits,
-                    },
-                ))
-            })
-            .collect()
+        self.scopes().iter().map(|&scope| {
+            let budget = scope.budget(dag)
+                .ok_or_else(|| invalid("stored/literal scope lost its active and terminal bound"))?;
+            Ok((scope.source, budget))
+        }).collect()
     }
 
     pub fn report(&self) -> serde_json::Value {

@@ -8,6 +8,7 @@ mod huffman_widths;
 mod latest_write;
 mod literal_quad;
 mod literal_terminal;
+mod level6_scopes;
 mod match_blocks;
 mod member_scopes;
 mod writer_resources;
@@ -886,6 +887,77 @@ impl Planning {
             let sparse_controllers: BTreeMap<_, _> = self.repeat_scans.keys().map(|&id| {
                 (id, screening_repeat::derive(&shape, &mut dag, self, id))
             }).collect();
+            let mut scope_coverage = level6_scopes::Coverage::default();
+            if !matches.is_empty() {
+                scope_coverage.include_phases(&shape, &mut dag, self);
+                for geometry in matches.values().filter_map(|result| result.as_ref().ok()) {
+                    scope_coverage.include_match(&shape, &mut dag, geometry);
+                }
+                let literal_scopes = literals.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied());
+                let stored_scopes = standalone.iter().filter_map(|result| result.as_ref().ok()).map(|proof| proof.scope);
+                scope_coverage.include(&shape, &mut dag, literal_scopes.chain(stored_scopes));
+
+                let screening_scopes = screening.values().flat_map(|proof| proof.scopes.iter().copied())
+                    .chain(short_samples.values().flat_map(|proof| proof.scopes.iter().copied()))
+                    .chain(anchors.values().flat_map(|proof| proof.scopes.iter().copied()))
+                    .chain(sparse_controllers.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes.iter().copied()))
+                    .chain(stored_controllers.values().filter_map(|(result, _)| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes));
+                scope_coverage.include(&shape, &mut dag, screening_scopes);
+
+                for (seed, boundaries, repeated) in match_entry.values() {
+                    if let Ok(seed) = seed {
+                        scope_coverage.include(&shape, &mut dag, seed.scopes.iter().copied());
+                    }
+                    for (_, proof) in boundaries {
+                        if let Ok(proof) = proof {
+                            scope_coverage.include(&shape, &mut dag, proof.scopes.iter().copied());
+                        }
+                    }
+                    if let Some(Ok(repeated)) = repeated {
+                        let scopes = repeated.samples.scopes.iter()
+                            .chain(repeated.anchors.iter().flat_map(|proof| &proof.scopes))
+                            .chain(&repeated.sparse_repeats.scopes);
+                        scope_coverage.include(&shape, &mut dag, scopes.copied());
+                    }
+                }
+                let parser_scopes = match_refills.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied())
+                    .chain(sampled_bounds.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes.iter().copied()))
+                    .chain(sampled_complete.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes.iter().copied()))
+                    .chain(dense_continuations.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes.iter().copied()))
+                    .chain(dense_interiors.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes.iter().copied()))
+                    .chain(dense_clipped.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes.iter().copied()));
+                scope_coverage.include(&shape, &mut dag, parser_scopes);
+                for (wide, seek) in wide_resources.values() {
+                    if let Ok(wide) = wide {
+                        scope_coverage.include(&shape, &mut dag, wide.scopes.iter().map(|&scope| {
+                            seek.filter(|seek| seek.source == scope.source).unwrap_or(scope)
+                        }));
+                    }
+                }
+                let histograms = match_histograms.values().flat_map(|(sampled, parsed)| {
+                    sampled.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied())
+                        .chain(parsed.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied()))
+                });
+                scope_coverage.include(&shape, &mut dag, histograms);
+                let writer_scopes = match_stored.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied())
+                    .chain(parser_pricing.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|proof| proof.scopes));
+                scope_coverage.include(&shape, &mut dag, writer_scopes);
+                report["writer_scope_coverage"] = json!({
+                    "budgets": scope_coverage,
+                    "uncovered": scope_coverage.uncovered(&shape),
+                });
+            }
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_entry": match_entry, "match_output": match_outputs,
