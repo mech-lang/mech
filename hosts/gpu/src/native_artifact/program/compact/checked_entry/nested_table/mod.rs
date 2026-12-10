@@ -688,7 +688,7 @@ impl Planning {
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
             use reduced_literal_entry::{
-                match_block_screening, match_entry_samples, match_history_seed, screening_anchors,
+                match_block_screening, match_entry_samples, match_history_seed, match_refill, screening_anchors,
                 screening_repeat, screening_samples, screening_store,
             };
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
@@ -710,6 +710,7 @@ impl Planning {
                 .map(|source| derive_standalone(&shape, &mut dag, source))
                 .collect();
             let matches = match_blocks::derive(&shape, &mut dag);
+            let mut match_refills = BTreeMap::new();
             let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;
                 let seed = match_history_seed::derive(&shape, &mut dag, geometry);
@@ -722,6 +723,9 @@ impl Planning {
                 let repeated_screening = seed.as_ref().ok().map(|history| {
                     match_block_screening::derive(&shape, &mut dag, self, geometry, history)
                 });
+                if let Ok(history) = &seed {
+                    match_refills.insert(id, match_refill::derive(&shape, &mut dag, geometry, history));
+                }
                 Some((id, (seed, samples, repeated_screening)))
             }).collect();
             let match_outputs: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
@@ -769,6 +773,7 @@ impl Planning {
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_entry": match_entry, "match_output": match_outputs, "publications": publications,
+                "match_refills": match_refills,
                 "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
                 "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",
