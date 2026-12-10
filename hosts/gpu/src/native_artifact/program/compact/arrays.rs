@@ -872,6 +872,7 @@ impl Arrays {
         operation: P,
         operands: &[V],
         output: V,
+        checked_spans: &mut Vec<super::checked_entry::production_spans::SpanAnchor>,
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let ty = layout.ty(output.get());
@@ -1110,16 +1111,16 @@ impl Arrays {
                 same_elements(element, layout.ty(operands[1].get()).element()?)?;
                 row(b, &view, error);
                 row(b, &other, error);
-                let (start, count) = if operation == P::SequenceAppendSublist {
+                let (start, count, span) = if operation == P::SequenceAppendSublist {
                     unsigned(element)?;
-                    let start = words.read(b, layout.slot(operands[2].get()));
-                    let start = b.ins().umin(start, other[1]);
+                    let begin = words.read(b, layout.slot(operands[2].get()));
+                    let start = b.ins().umin(begin, other[1]);
                     let remaining = b.ins().isub(other[1], start);
-                    let count = words.read(b, layout.slot(operands[3].get()));
-                    let count = b.ins().umin(count, remaining);
-                    (start, count)
+                    let request = words.read(b, layout.slot(operands[3].get()));
+                    let count = b.ins().umin(request, remaining);
+                    (start, count, Some((begin, request)))
                 } else {
-                    (zero, other[1])
+                    (zero, other[1], None)
                 };
                 let length = checked_add(b, view[1], count, error);
                 let mut out = if operation == P::MatrixHorizontal(2) {
@@ -1149,6 +1150,13 @@ impl Arrays {
                     b.func.set_srcloc(copy, ProductionRole::Copy.location(1));
                 } else if let Some(location) = bounded.and_then(|proof| proof.span(site)) {
                     b.func.set_srcloc(copy, location);
+                    if let Some((begin, request)) = span
+                        && bounded.is_some_and(|proof| proof.is_production())
+                    {
+                        checked_spans.push(super::checked_entry::production_spans::SpanAnchor::capture(
+                            location, width, [out[0], view[1], other[0], other[1], begin, request],
+                        )?);
+                    }
                 }
                 out[1] = length;
                 out[3] = one;

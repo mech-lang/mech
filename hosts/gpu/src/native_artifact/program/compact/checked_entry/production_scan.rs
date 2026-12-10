@@ -4,6 +4,7 @@ use super::{
     invalid,
     nested_table::{ScanInventory, ScanVisits},
     production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
+    production_spans::SourceSpan,
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
@@ -42,6 +43,10 @@ impl ScanCertificate {
 
     pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
         self.inventory.materialized_collections()
+    }
+
+    pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
+        self.inventory.spans()
     }
 
     pub fn sites(

@@ -983,6 +983,7 @@ fn define_entry<M: ResourceModule>(
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut outline_packets = BTreeMap::new();
+        let mut checked_spans = Vec::new();
         let mut omitted_copy_owners = Vec::new();
         let mut countdown_values = vec![(None, None); countdowns.len()];
         {
@@ -1523,6 +1524,7 @@ fn define_entry<M: ResourceModule>(
                             *operation,
                             operands,
                             *output,
+                            &mut checked_spans,
                             error,
                         )?;
                         if location.is_some() {
@@ -2358,9 +2360,13 @@ fn define_entry<M: ResourceModule>(
             "compact-stage: compact values before={}",
             context.func.dfg.num_values()
         );
+        let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
+        let checked_spans = checked_spans.into_iter().map(|span| span.after_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
         eprintln!("compact-stage: CFG cleanup");
         let controls =
@@ -2955,6 +2961,7 @@ fn define_entry<M: ResourceModule>(
                 Ok(CountdownValues { iteration: proof.iteration, rank, seed })
             }).collect::<Result<Vec<_>, _>>()?;
         let defined = super::function_unit::ReadyFunction::new(function, context)
+            .with_spans(checked_spans)
             .define_with_countdowns(module, selected_countdowns)?;
         let function = defined.function();
         let compiled = defined

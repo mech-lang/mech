@@ -3,13 +3,14 @@
 use super::super::{
     invalid,
     production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
+    production_spans::SourceSpan,
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
 use super::{
     Planning, Shape,
     reduced_literal_entry::{self as literal, ActionProof, Backing, Stage, stored},
-    writer_resources::{VisitDomain, WriterScope},
+    writer_resources::{EffectKind, VisitDomain, WriterScope},
 };
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::compact::recipes::Recipe;
@@ -70,6 +71,27 @@ impl Certificate {
             Self::Literal(proof) => Some(proof.empty_tokens.initial),
             Self::Stored(_) => None,
         }
+    }
+
+    pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
+        let effects = match self {
+            Self::Literal(writer) => &writer.writer.effects,
+            Self::Stored(writer) => &writer.writer.effects,
+        };
+        effects.iter().filter_map(|effect| {
+            let EffectKind::AppendSpan { source, start, count } = effect.kind else { return None };
+            Some(SourceSpan {
+                site: effect.site,
+                scope: effect.scope,
+                previous: effect.current.row,
+                payload: source.row.row,
+                start,
+                count,
+                result: effect.result?.row,
+                width: u8::try_from(effect.current.kind.element_bytes()?).ok()?,
+                maximum_bytes: source.maximum_bytes,
+            })
+        })
     }
 
     pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {

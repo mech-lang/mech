@@ -278,7 +278,12 @@ impl LoopSites {
         site: usize,
     ) -> Option<SourceLoc> {
         let i = u32::try_from(site).ok()?;
-        self.spans.contains(&i).then(|| SourceLoc::new(SPAN | i))
+        if !self.spans.contains(&i) { return None; }
+        if self.is_production() {
+            super::production_marks::span_copy(i)
+        } else {
+            Some(SourceLoc::new(SPAN | i))
+        }
     }
     pub(in crate::native_artifact::program::compact) fn header(
         &self,

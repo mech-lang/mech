@@ -16,6 +16,7 @@ pub(super) enum Operand {
     Constant(i64),
     Read(u32),
     PacketWord(i32),
+    CurrentWord(ir::Value),
     Result(u32, usize),
     LocalAddress(ir::StackSlot, i32),
     LocalWord(ir::StackSlot, i32),
@@ -38,7 +39,11 @@ impl Operand {
     }
 
     pub fn selected(function: &ir::Function, value: ir::Value) -> Option<Self> {
-        Self::derive(function, &OnceCell::new(), value, 12)
+        Self::selected_with(function, value, &BTreeMap::new())
+    }
+
+    pub fn selected_with(function: &ir::Function, value: ir::Value, roots: &BTreeMap<ir::Value, Self>) -> Option<Self> {
+        Self::derive(function, &OnceCell::new(), roots, value, 12)
     }
 
     pub fn difference(left: Self, right: Self) -> Self {
@@ -92,6 +97,7 @@ impl Operand {
     fn derive(
         function: &ir::Function,
         cfg: &OnceCell<ControlFlowGraph>,
+        roots: &BTreeMap<ir::Value, Self>,
         value: ir::Value,
         remaining: u8,
     ) -> Option<Self> {
@@ -100,12 +106,15 @@ impl Operand {
         if function.dfg.value_type(value) != ir::types::I64 {
             return None;
         }
-        let scalar = |value| Self::derive(function, cfg, value, next);
+        if let Some(origin) = roots.get(&value) {
+            return Some(origin.clone());
+        }
+        let scalar = |value| Self::derive(function, cfg, roots, value, next);
         let (inst, index) = match function.dfg.value_def(value) {
             ValueDef::Param(block, index) if function.layout.entry_block() == Some(block) => {
                 return Some(Self::Parameter(index));
             }
-            ValueDef::Param(..) => return Self::invariant_parameter(function, cfg, value, next),
+            ValueDef::Param(..) => return Self::invariant_parameter(function, cfg, roots, value, next),
             ValueDef::Result(inst, index) => (inst, index),
             _ => return None,
         };
@@ -207,6 +216,7 @@ impl Operand {
     fn invariant_parameter(
         function: &ir::Function,
         cfg: &OnceCell<ControlFlowGraph>,
+        roots: &BTreeMap<ir::Value, Self>,
         value: ir::Value,
         remaining: u8,
     ) -> Option<Self> {
@@ -223,7 +233,8 @@ impl Operand {
             if visited.len() > 256 {
                 return None;
             }
-            if let ValueDef::Param(block, index) = function.dfg.value_def(value)
+            if !roots.contains_key(&value)
+                && let ValueDef::Param(block, index) = function.dfg.value_def(value)
                 && Some(block) != function.layout.entry_block()
             {
                 for (_, argument) in incoming_block_arguments(function, graph, block, index) {
@@ -233,7 +244,7 @@ impl Operand {
                 }
                 continue;
             }
-            let current = Self::derive(function, cfg, value, remaining)?;
+            let current = Self::derive(function, cfg, roots, value, remaining)?;
             if origin.as_ref().is_some_and(|origin| origin != &current) {
                 return None;
             }

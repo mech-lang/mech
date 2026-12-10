@@ -4,6 +4,7 @@ use super::super::{
     production_entry::{Join, RowFact},
     production_marks::{self, AllocationOwner, Role},
     production_operands::{CopySpan, Operand},
+    production_spans::SourceSpan,
     production_terminal::{Marks, SelectedTerminal},
 };
 use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
@@ -135,6 +136,38 @@ fn allocation_layout(
 }
 
 impl Ledger {
+    pub(super) fn append_span(
+        &mut self,
+        facts: &FunctionFacts,
+        entry: FuncId,
+        declarations: &ModuleDeclarations,
+        source: &SourceSpan,
+    ) -> Result<(), Error> {
+        let marker = production_marks::span_copy(source.site)
+            .ok_or_else(|| invalid("append span has no selected identity"))?.bits();
+        let (width, actual) = facts.production.spans.get(&marker)
+            .filter(|(width, _)| *width == source.width)
+            .ok_or_else(|| invalid("selected append is missing the certified copy operands"))?;
+        let Some([(callee, _)]) = facts.production.calls.get(&marker).map(Vec::as_slice) else {
+            return Err(invalid("selected append span has no unique native copy"));
+        };
+        let helper = match declarations.get_function_decl(*callee).name.as_deref() {
+            Some("memcpy") => Helper::Memcpy,
+            Some("memmove") => Helper::Memmove,
+            _ => return Err(invalid("selected append span changed its copy helper")),
+        };
+        let op = Operation { scope: source.scope, marker, helper };
+        let effect = Effect {
+            width: *width, consume: false, max_per_visit: 1,
+            copied_bytes: source.maximum_bytes, initialized_bytes: None,
+        };
+        if self.effects.insert(op, effect).is_some() {
+            return Err(invalid("duplicate production span effect"));
+        }
+        self.copies.insert((entry, op), actual.clone());
+        Ok(())
+    }
+
     pub(super) fn zero_collection(
         &mut self,
         facts: &FunctionFacts,

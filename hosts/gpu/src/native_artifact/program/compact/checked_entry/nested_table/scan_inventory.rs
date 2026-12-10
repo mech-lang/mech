@@ -3,9 +3,9 @@
 
 use super::{
     Action, CompactPortKind, Expr, Extents, Primitive, RowVersion, Site, SourceValue, Visits,
-    WorkDag, member_scopes, scan_effects::{Collection, Effect, Stage}, scan_ownership::Ownership,
+    WorkDag, member_scopes, scan_effects::{Change, Collection, Effect, Stage}, scan_ownership::Ownership,
 };
-use crate::native_artifact::program::compact::checked_entry::production_entry::{RowFact, RowVersion as ProductionRow};
+use crate::native_artifact::program::compact::checked_entry::{production_entry::{RowFact, RowVersion as ProductionRow}, production_spans::SourceSpan};
 use mech_engine::native_artifact::NativeMatchOrigin;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -211,6 +211,24 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Inventory
 }
 
 impl Inventory {
+    pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
+        self.effects.iter().filter_map(|effect| {
+            let Some(Effect::Buffer(change)) = &effect.bound else { return None };
+            let Change::Span(span) = change.change else { return None };
+            Some(SourceSpan {
+                site: effect.site,
+                scope: effect.parent,
+                previous: change.before?.row,
+                payload: span.row,
+                start: span.start.value,
+                count: span.length.value,
+                result: change.after.row,
+                width: u8::try_from(change.after.kind.element_bytes()?).ok()?,
+                maximum_bytes: span.maximum_bytes,
+            })
+        })
+    }
+
     pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
         let finished: std::collections::BTreeMap<_, _> = self.effects.iter().filter_map(|effect| {
             let Some(Effect::Collection(lifecycle)) = &effect.bound else { return None };

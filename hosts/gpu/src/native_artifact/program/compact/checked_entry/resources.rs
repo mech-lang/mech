@@ -2,6 +2,7 @@ use super::super::inlining::module_callee;
 use super::{
     invalid,
     production_operands::Operand,
+    production_spans::SelectedSpan,
     provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
 };
@@ -60,6 +61,7 @@ struct ProductionOperands {
     stack_slots: BTreeMap<ir::StackSlot, (u32, u8)>,
     allocation_owner_packets: BTreeSet<u32>,
     guarded_allocation_refs: BTreeSet<u32>,
+    spans: BTreeMap<u32, (u8, [Operand; 3])>,
 }
 
 impl ProductionOperands {
@@ -212,7 +214,7 @@ pub(in crate::native_artifact) fn summarize(
     id: FuncId,
     relocs: &[ModuleReloc],
 ) -> Result<FunctionFacts, Error> {
-    summarize_with_loops(context, id, relocs, &[])
+    summarize_with_bindings(context, id, relocs, &[], &[])
 }
 
 /// Physical control anchors from the ordinary outlined emitter. They belong to
@@ -224,11 +226,12 @@ pub(in crate::native_artifact) struct LoopAnchor {
     pub latch: ir::Inst,
 }
 
-pub(in crate::native_artifact) fn summarize_with_loops(
+pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     context: &Context,
     id: FuncId,
     relocs: &[ModuleReloc],
     outlines: &[LoopAnchor],
+    span_bindings: &[SelectedSpan],
 ) -> Result<FunctionFacts, Error> {
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -256,6 +259,10 @@ pub(in crate::native_artifact) fn summarize_with_loops(
     let mut memory = BTreeMap::<_, Vec<_>>::new();
     let mut production = ProductionOperands::default();
     let owner_cfg = std::cell::OnceCell::new();
+    let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
+    if expected_spans.len() != span_bindings.len() {
+        return Err(invalid("source lowering duplicated a production span"));
+    }
     let traced = order.iter().any(|&block| {
         f.layout.block_insts(block).any(|inst| {
             f.srcloc(inst).bits() & !super::provenance::SITE_MASK == MEMORY_MARK
@@ -288,7 +295,16 @@ pub(in crate::native_artifact) fn summarize_with_loops(
                     calls.push(Call::from_literals(callee, f.srcloc(inst).bits(), constant));
                     let marker = f.srcloc(inst).bits();
                     if marker & !super::provenance::SITE_MASK == MEMORY_MARK {
-                        let operands = args.iter().map(|&value| Operand::selected(f, value)).collect();
+                        let operands = if let Some(span) = expected_spans.get(&marker) {
+                            let bound = span.bind(f, inst).ok_or_else(|| invalid("selected append span changes its current address, offset or count"))?;
+                            let operands = bound.iter().cloned().map(Some).collect();
+                            if production.spans.insert(marker, (span.width, bound)).is_some() {
+                                return Err(invalid("selected append duplicated a certified span"));
+                            }
+                            operands
+                        } else {
+                            args.iter().map(|&value| Operand::selected(f, value)).collect()
+                        };
                         production.calls.entry(marker).or_default().push((callee, operands));
                     }
                     targets.insert(callee);
@@ -306,6 +322,7 @@ pub(in crate::native_artifact) fn summarize_with_loops(
                         if !production_owner_operands::packet_word(f, cfg, inst, allocation.bits())
                             || !production.allocation_owner_packets.insert(marker)
                         {
+                            eprintln!("compact-stage: selected owner packet {marker:#x} in {block} cannot reach allocation {:#x}: {}", allocation.bits(), f.dfg.display_inst(inst));
                             return Err(invalid("selected owner packet load has no unique successful allocation"));
                         }
                     }
@@ -323,6 +340,7 @@ pub(in crate::native_artifact) fn summarize_with_loops(
                                 if !production_owner_operands::guarded(f, cfg, inst)
                                     || !production.guarded_allocation_refs.insert(marker)
                                 {
+                                    eprintln!("compact-stage: selected allocation owner reference {marker:#x} in {block} lacks its guard: {} at {:?}", f.dfg.display_inst(inst), fact.address);
                                     return Err(invalid("selected allocation reference access has no unique non-null guard"));
                                 }
                             }
@@ -348,6 +366,9 @@ pub(in crate::native_artifact) fn summarize_with_loops(
             calls,
             successors,
         });
+    }
+    if !production.spans.keys().eq(expected_spans.keys()) {
+        return Err(invalid("selected body omitted a certified append span"));
     }
     for reloc in relocs {
         match &reloc.name {
@@ -911,6 +932,13 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_materialized_collections"] = serde_json::json!(materialized);
+            }
+            let spans = source.spans();
+            for span in &spans {
+                ledger.append_span(facts, selected_entry, declarations, span)?;
+            }
+            if let Some(report) = observation.as_deref_mut() {
+                report["production_bound_spans"] = serde_json::json!(spans.len());
             }
             let outlines = production_outlines(facts, definitions, source, &loops, &root.outline_packets)?;
             if let Some(report) = observation.as_deref_mut() {

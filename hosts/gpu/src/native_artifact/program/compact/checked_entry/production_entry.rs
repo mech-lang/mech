@@ -241,6 +241,14 @@ impl ProductionEntry {
         }
     }
 
+    pub(super) fn spans(&self) -> Vec<super::production_spans::SourceSpan> {
+        match &self.source {
+            Source::Scan(scan) => scan.spans().collect(),
+            Source::Writer(writer) => writer.spans().collect(),
+            Source::Join(..) => Vec::new(),
+        }
+    }
+
     pub fn output(&self) -> CompactPort {
         CompactPort {
             kind: Kind::U8,

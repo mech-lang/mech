@@ -15,6 +15,7 @@ pub(super) mod production_entry;
 pub(super) mod production_marks;
 mod production_operands;
 mod production_scan;
+pub(super) mod production_spans;
 pub(super) mod production_terminal;
 pub(in crate::native_artifact::program::compact) mod provenance;
 pub(in crate::native_artifact) mod resources;
@@ -233,11 +234,17 @@ impl CheckedDefinition {
                     {
                         return Err(invalid("prepared production return changed the certified row"));
                     }
-                    let sites = match &entry.source {
+                    let mut sites = match &entry.source {
                         production_entry::Source::Scan(scan) => Some(scan.sites(actions, prepared.plan().blocks().len())?),
                         production_entry::Source::Writer(writer) => Some(writer.sites(actions, prepared.plan().blocks().len())?),
                         production_entry::Source::Join(..) => None,
                     };
+                    if let Some(sites) = &mut sites {
+                        for span in entry.spans() {
+                            span.verify_recipe(actions)?;
+                            sites.spans.insert(span.site);
+                        }
+                    }
                     Some(CheckedLoop::Production(entry.clone(), sites))
                 }
                 None => None,
