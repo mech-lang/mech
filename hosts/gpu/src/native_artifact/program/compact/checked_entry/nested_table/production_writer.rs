@@ -353,35 +353,53 @@ impl Certificate {
                     }
                 }
             }
-        } else {
-            for (&site, action) in self.actions() {
-                let (row, result, selector) = match action {
-                    ActionProof::Replace { row, result, selector, .. }
-                    | ActionProof::ReplaceWithinExtent { row, result, selector, .. }
-                        if row.kind == crate::native_artifact::CompactPortKind::U8 => (row, result, *selector),
-                    _ => continue,
-                };
-                let exact = matches!(actions.get(site as usize), Some(Recipe::Buffer {
-                    operation: mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace,
-                    operands, output,
-                }) if operands.first() == Some(&row.row.value)
-                    && operands.get(2) == Some(&selector) && *output == result.row.value);
-                if !exact || super::super::production_marks::indexed_read(site).is_none() {
-                    return Err(invalid("prepared indexed replacement changed its exact source action"));
+        }
+        for (&site, action) in self.actions() {
+            let (row, result, selector, maximum) = match action {
+                ActionProof::Replace { row, result, selector, maximum_selector, .. } => {
+                    (row, result, *selector, Some(*maximum_selector))
                 }
-                let schema = plan.values()[row.row.value.get() as usize].definition().body();
-                sites.replacements.insert(site, SourceRead {
-                    site,
-                    scope: self.physical_scope(plan.blocks()[site as usize].iteration()),
-                    row: row.row,
-                    selector: RowVersion { value: selector, at: site },
-                    output: result.row.value,
-                    width: 1,
-                    linear: has_linear_order(schema),
-                    fixed_initialized: None,
-                    initialized_selector: None,
-                });
+                ActionProof::ReplaceWithinExtent { row, result, selector, .. } => {
+                    (row, result, *selector, None)
+                }
+                _ => continue,
+            };
+            if sites.replacements.contains_key(&site)
+                || !matches!(self, Self::Full(_)) && row.kind != crate::native_artifact::CompactPortKind::U8
+            {
+                continue;
             }
+            let width = row.kind.element_bytes().and_then(|width| u8::try_from(width).ok())
+                .filter(|width| matches!(width, 1 | 2 | 4 | 8))
+                .ok_or_else(|| invalid("prepared indexed replacement lacks its scalar width"))?;
+            let Some(Recipe::Buffer {
+                operation: mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace,
+                operands, ..
+            }) = actions.get(site as usize) else {
+                return Err(invalid("prepared indexed replacement lost its original operation"));
+            };
+            let &[_, word, _] = operands.as_ref() else {
+                return Err(invalid("prepared indexed replacement changed its source packet"));
+            };
+            let schema = plan.values()[row.row.value.get() as usize].definition().body();
+            let read = SourceRead {
+                site,
+                scope: self.physical_scope(plan.blocks()[site as usize].iteration()),
+                row: row.row,
+                selector: RowVersion { value: selector, at: site },
+                output: result.row.value,
+                width,
+                linear: has_linear_order(schema),
+                fixed_initialized: None,
+                initialized_selector: maximum.and_then(|maximum| {
+                    super::super::production_reads::InitializedSelector::prove(1, maximum, row.extent.minimum)
+                }),
+            };
+            read.verify_replacement(actions, word)?;
+            if super::super::production_marks::indexed_read(site).is_none() {
+                return Err(invalid("prepared indexed replacement lacks its selected identity"));
+            }
+            sites.replacements.insert(site, read);
         }
         sites.scalar_appends.extend(self.effects().iter().filter_map(|effect| {
             matches!(effect.kind, EffectKind::AppendByte { .. } | EffectKind::AppendLe { .. })
@@ -389,7 +407,7 @@ impl Certificate {
         }));
         if let Self::Full(_) = self {
             sites.scalar_appends.extend(self.actions().iter().filter_map(|(&site, action)| {
-                matches!(action, ActionProof::AppendElement { row, .. } if row.kind == crate::native_artifact::CompactPortKind::U8)
+                matches!(action, ActionProof::AppendElement { row, .. } if matches!(row.kind.element_bytes(), Some(1 | 2 | 4 | 8)))
                     .then_some(site)
             }));
         }

@@ -7,7 +7,7 @@ use crate::native_artifact::{
     NativeCompileError,
     program::{
         codegen::cfg_cleanup::{
-            incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
+            exact_integer, incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
         },
         compact::recipes::Recipe,
     },
@@ -548,15 +548,16 @@ fn verify(
     let runtime_unit = rows == Operand::Constant(1) || columns == Operand::Constant(1);
     let stride = Operand::Constant(i64::from(width));
     let displacement = Operand::Constant(i64::from(i32::from(offset)));
-    let actual_address = |operands: &Operands<'_>| {
-        Some(linear_address(Operand::add(operands.selected(address)?, displacement.clone())))
+    let actual_address = |operands: &mut Operands<'_>| {
+        let word = operands.selected(address).or_else(|| operands.index_word(address, 24))?;
+        Some(linear_address(Operand::add(word, displacement.clone())))
     };
     let direct_address = || linear_address(Operand::add(
         data.clone(), Operand::product(zero_based.clone(), stride.clone()),
     ));
     let contiguous = runtime_unit && (
         operands.selected(words.physical).is_some_and(|word| equivalent(&word, &zero_based))
-            || actual_address(&operands) == Some(direct_address())
+            || actual_address(&mut operands) == Some(direct_address())
     );
     let physical = if access.source.linear || contiguous {
         // Recheck the actual address below even when the original matrix
@@ -574,10 +575,21 @@ fn verify(
     };
     let bytes = Operand::product(physical, stride);
     let expected = linear_address(Operand::add(data, bytes));
-    let actual = actual_address(&operands).ok_or("selected byte address uses an unknown word")?;
+    let actual = actual_address(&mut operands).ok_or("selected byte address uses an unknown word")?;
     if actual != expected {
         if selected.is_some_and(|(context, _)| context.want_disasm) {
             eprintln!("compact-stage: selected address {actual:?}, certified {expected:?}");
+            let mut words = vec![address];
+            let mut seen = std::collections::BTreeSet::new();
+            while let Some(word) = words.pop() {
+                if !seen.insert(word) || seen.len() > 16 {
+                    continue;
+                }
+                if let Some(inst) = producer(f, word) {
+                    eprintln!("compact-stage: address term {}", f.dfg.display_inst(inst));
+                    words.extend(f.dfg.inst_args(inst).iter().rev().copied());
+                }
+            }
         }
         return Err("selected byte address differs from the current row and ordinal");
     }
@@ -661,15 +673,23 @@ fn proves_bound(
     let (condition, destinations) = branch(f, candidate)?;
     let zero = Operand::Constant(0);
     let starts_at_zero = equivalent(index, &zero);
+    let within_length = |bound: &Operand| {
+        equivalent(bound, length) || matches!((bound, length),
+            (Operand::Constant(bound), Operand::Constant(length)) if (*bound as u64) <= (*length as u64))
+    };
+    let covers_index = |bound: &Operand| {
+        equivalent(bound, index) || matches!((bound, index),
+            (Operand::Constant(bound), Operand::Constant(index)) if (*bound as u64) >= (*index as u64))
+    };
     let success = if let Some((test, lhs, rhs)) = operands.bound_comparison(condition) {
         let exactly_nonempty = starts_at_zero
             && (equivalent(&lhs, length) && equivalent(&rhs, &zero)
                 || equivalent(&rhs, length) && equivalent(&lhs, &zero));
         match test {
-            IntCC::UnsignedLessThan if equivalent(&lhs, index) && equivalent(&rhs, length) => 0,
-            IntCC::UnsignedGreaterThanOrEqual if equivalent(&lhs, index) && equivalent(&rhs, length) => 1,
-            IntCC::UnsignedGreaterThan if equivalent(&lhs, length) && equivalent(&rhs, index) => 0,
-            IntCC::UnsignedLessThanOrEqual if equivalent(&lhs, length) && equivalent(&rhs, index) => 1,
+            IntCC::UnsignedLessThan if covers_index(&lhs) && within_length(&rhs) => 0,
+            IntCC::UnsignedGreaterThanOrEqual if covers_index(&lhs) && within_length(&rhs) => 1,
+            IntCC::UnsignedGreaterThan if within_length(&lhs) && covers_index(&rhs) => 0,
+            IntCC::UnsignedLessThanOrEqual if within_length(&lhs) && covers_index(&rhs) => 1,
             IntCC::NotEqual if exactly_nonempty => 0,
             IntCC::Equal if exactly_nonempty => 1,
             _ => return None,
@@ -793,13 +813,18 @@ impl Operands<'_> {
         let Some(remaining) = depth.checked_sub(1) else {
             return self.root(base);
         };
-        if let ValueDef::Param(block, lane) = f.dfg.value_def(base)
-            && let Some(input) = uniform_block_argument(f, self.cfg, block, lane)
-            && input != base
-        {
-            let word = self.index_word(input, remaining)?;
-            self.roots.insert(base, word.clone());
-            return Some(word);
+        if let ValueDef::Param(block, lane) = f.dfg.value_def(base) {
+            let word = if let Some(input) = uniform_block_argument(f, self.cfg, block, lane)
+                && input != base
+            {
+                self.index_word(input, remaining)
+            } else {
+                self.paired_mask(block, lane)
+            };
+            if let Some(word) = word {
+                self.roots.insert(base, word.clone());
+                return Some(word);
+            }
         }
         // Keep opaque inputs as current SSA words. Trace modular arithmetic
         // and exact literal masks so selection can rematerialize the same index.
@@ -855,6 +880,41 @@ impl Operands<'_> {
         Some(word)
     }
 
+    fn paired_mask(&self, block: ir::Block, lane: usize) -> Option<Operand> {
+        let f = self.f;
+        let incoming = incoming_block_arguments(f, self.cfg, block, lane)
+            .map(|(from, value)| Some((from, value?)))
+            .collect::<Option<Vec<_>>>()?;
+        if incoming.len() < 2 {
+            return None;
+        }
+        for (other, &current) in f.dfg.block_params(block).iter().enumerate() {
+            let Some(root) = self.roots.get(&current) else { continue };
+            if other == lane || f.dfg.value_type(current) != types::I64 {
+                continue;
+            }
+            let source = incoming_block_arguments(f, self.cfg, block, other).collect::<Vec<_>>();
+            if source.len() != incoming.len() || !source.iter().zip(&incoming).all(|(a, b)| a.0 == b.0) {
+                continue;
+            }
+            let pairs = source.iter().zip(&incoming).map(|(&(_, value), &(_, masked))| {
+                Some((f.dfg.try_resolve_aliases(value?)?, f.dfg.try_resolve_aliases(masked)?))
+            }).collect::<Option<Vec<_>>>();
+            let Some(pairs) = pairs else { continue };
+            let mask = pairs.iter().find_map(|&(value, masked)| masking_word(f, value, masked));
+            let Some(mask) = mask else { continue };
+            let exact = pairs.iter().all(|&(value, masked)| {
+                masking_word(f, value, masked) == Some(mask)
+                    || exact_integer(f, value).zip(exact_integer(f, masked))
+                        .is_some_and(|(value, masked)| value & mask as u64 == masked)
+            });
+            if exact {
+                return Some(Operand::mask(root.clone(), mask));
+            }
+        }
+        None
+    }
+
     fn selected(&self, value: ir::Value) -> Option<Operand> {
         Operand::selected_with(self.f, value, &self.roots)
     }
@@ -899,6 +959,23 @@ impl Operands<'_> {
             (Operand::Constant(1), value) | (value, Operand::Constant(1)) => Some(value),
             _ => None,
         }
+    }
+}
+
+fn masking_word(f: &ir::Function, current: ir::Value, masked: ir::Value) -> Option<i64> {
+    if f.dfg.value_type(masked) != types::I64 {
+        return None;
+    }
+    let same = |arg| f.dfg.try_resolve_aliases(arg) == Some(current);
+    match f.dfg.insts[producer(f, masked)?] {
+        InstructionData::BinaryImm64 { opcode: Opcode::BandImm, arg, imm } if same(arg) => Some(imm.bits()),
+        InstructionData::Binary { opcode: Opcode::Band, args: [left, right] } if same(left) => {
+            exact_integer(f, right).map(|word| word as i64)
+        }
+        InstructionData::Binary { opcode: Opcode::Band, args: [left, right] } if same(right) => {
+            exact_integer(f, left).map(|word| word as i64)
+        }
+        _ => None,
     }
 }
 
@@ -1027,6 +1104,8 @@ mod tests {
         Masked(bool),
         LoadedByte,
         ShiftedLength,
+        TightBound(u64),
+        MinimumLength(u64),
     }
 
     fn value(ordinal: u32) -> NativeMatchValue {
@@ -1110,6 +1189,8 @@ mod tests {
                 let byte = b.ins().uload8(types::I64, MemFlags::new(), other_data, 0);
                 (b.ins().iadd_imm(byte, 1), b.ins().iconst(types::I64, 256))
             }
+            Change::TightBound(_) => (selector, b.ins().iconst(types::I64, 256)),
+            Change::MinimumLength(_) => (b.ins().iconst(types::I64, 8), length),
             Change::ShiftedLength => {
                 let one = b.ins().iconst(types::I64, 1);
                 let count = b.ins().band_imm(length, 63);
@@ -1124,12 +1205,14 @@ mod tests {
             _ => (selector, length),
         };
         let index = b.ins().iadd_imm(selector, -1);
-        let limit = if matches!(change, Change::BoundLength) {
-            other_length
-        } else {
-            length
+        let limit = match change {
+            Change::BoundLength => other_length,
+            Change::TightBound(bound) => b.ins().iconst(types::I64, bound as i64),
+            _ => length,
         };
-        let valid = if matches!(change, Change::Nonempty(_)) {
+        let valid = if let Change::MinimumLength(bound) = change {
+            b.ins().icmp_imm(IntCC::UnsignedGreaterThan, length, bound as i64)
+        } else if matches!(change, Change::Nonempty(_)) {
             b.ins().icmp_imm(IntCC::NotEqual, limit, 0)
         } else {
             b.ins().icmp(IntCC::UnsignedLessThan, index, limit)
@@ -1414,6 +1497,57 @@ mod tests {
             witness.access.source.fixed_initialized = insufficient;
             assert!(witness.bind(&context, &control, load).is_none());
         }
+    }
+
+    #[test]
+    fn selected_constant_guard_cannot_exceed_the_initialized_row() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        for (bound, valid) in [(16, true), (256, true), (257, false)] {
+            let (context, anchor, _) = fixture(true, 1, Change::TightBound(bound), cc);
+            assert_eq!(observe(context, anchor).is_ok(), valid);
+        }
+    }
+
+    #[test]
+    fn selected_minimum_length_covers_the_current_constant_ordinal() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        for (minimum_exclusive, valid) in [(6, false), (7, true), (31, true)] {
+            let (context, anchor, _) = fixture(true, 1, Change::MinimumLength(minimum_exclusive), cc);
+            assert_eq!(observe(context, anchor).is_ok(), valid);
+        }
+    }
+
+    #[test]
+    fn paired_mask_requires_each_incoming_current_word() {
+        let mut f = ir::Function::new();
+        f.signature.params.extend([AbiParam::new(types::I64); 3]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut f, &mut frontend);
+        let [entry, nonzero, join] = core::array::from_fn(|_| b.create_block());
+        let current = b.append_block_param(join, types::I64);
+        let masked = b.append_block_param(join, types::I64);
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [test, value, stale]: [_; 3] = b.block_params(entry).try_into().unwrap();
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().brif(test, nonzero, &[], join, &[zero.into(), zero.into()]);
+        b.switch_to_block(nonzero);
+        let narrowed = b.ins().band_imm(value, 0xffff_ffff);
+        let predecessor = b.ins().jump(join, &[value.into(), narrowed.into()]);
+        b.switch_to_block(join);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let selected = |f: &ir::Function| {
+            let cfg = ControlFlowGraph::with_function(f);
+            let mut words = Operands {
+                f, cfg: &cfg, roots: BTreeMap::from([(current, Operand::CurrentWord(current))]),
+            };
+            words.index_word(masked, 12)
+        };
+        assert_eq!(selected(&f), Some(Operand::mask(Operand::CurrentWord(current), 0xffff_ffff)));
+        f.dfg.replace(predecessor).jump(join, &[stale.into(), narrowed.into()]);
+        assert_eq!(selected(&f), Some(Operand::CurrentWord(masked)));
     }
 
     #[test]

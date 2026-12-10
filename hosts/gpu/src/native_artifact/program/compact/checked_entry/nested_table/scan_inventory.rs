@@ -361,8 +361,8 @@ impl Inventory {
             let width = u8::try_from(proof.before?.kind.element_bytes()?).ok()?;
             let scalar = match (proof.change, operation) {
                 (Change::Reserve { .. }, Primitive::SequenceReserve) => false,
-                (Change::Append { .. }, Primitive::SequenceAppend | Primitive::SequenceAppendLeBytes)
-                    if width == 1 => true,
+                (Change::Append { .. }, Primitive::SequenceAppend) if matches!(width, 1 | 2 | 4 | 8) => true,
+                (Change::Append { .. }, Primitive::SequenceAppendLeBytes) if width == 1 => true,
                 _ => return None,
             };
             Some((effect.site, effect.parent, width, proof.copied, scalar))

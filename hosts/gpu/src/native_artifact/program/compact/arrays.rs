@@ -1017,7 +1017,7 @@ impl Arrays {
         let one = b.ins().iconst(types::I64, 1);
         if let Some((site, stores)) = checked {
             let [value] = *values else {
-                return Err(backend("certified byte append does not have one scalar"));
+                return Err(backend("certified append does not have one scalar"));
             };
             let finish = b.current_block().expect("scalar append block");
             let end = b.func.dfg.num_insts();
@@ -1079,6 +1079,8 @@ impl Arrays {
         checked_stores: &mut Vec<ScalarStores<[Value; 4]>>,
         checked_writables: &mut Vec<WritableSpan<[Value; 7]>>,
         allocation_counts: &mut Vec<(Inst, Value)>,
+        retirement_source: Option<(u32, Option<u32>)>,
+        retirements: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let ty = layout.ty(output.get());
@@ -1196,10 +1198,10 @@ impl Arrays {
                 row(b, &view, error);
                 same_elements(element, layout.ty(operands[1].get()))?;
                 let values = read(words, b, layout, operands[1]);
-                let checked = if width == 1 && bounded.is_some_and(|proof| proof.scalar_append(site)) {
+                let checked = if bounded.is_some_and(|proof| proof.scalar_append(site)) {
                     Some(CheckedAppend {
                         site: bounded.and_then(|proof| proof.direct_writable(site))
-                            .ok_or_else(|| backend("certified byte append lacks its copy bound"))?,
+                            .ok_or_else(|| backend("certified scalar append lacks its copy bound"))?,
                         stores: checked_stores,
                         writables: checked_writables,
                     })
@@ -1287,7 +1289,7 @@ impl Arrays {
                         let site = b.ins().iconst(types::I64, (site as u64 | (1 << 60)) as i64);
                         b.ins().call(observer, &[self.heap, site, selected]);
                     }
-                    self.retire(b, words, &[slot], error);
+                    self.retire_checked(b, words, &[slot], error, retirement_source, retirements)?;
                 }
                 let indexed = self
                     .indexed_stores

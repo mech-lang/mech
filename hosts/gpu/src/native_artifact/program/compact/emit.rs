@@ -1559,6 +1559,8 @@ fn define_entry<M: ResourceModule>(
                             &mut checked_scalar_stores,
                             &mut checked_writables,
                             &mut direct_allocation_counts,
+                            ownership,
+                            checked_retirements,
                             error,
                         )?;
                         if location.is_some() {
