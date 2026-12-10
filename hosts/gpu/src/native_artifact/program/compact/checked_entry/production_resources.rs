@@ -373,7 +373,10 @@ impl Graph<'_> {
             .effects
             .get(&op)
             .filter(|_| matches!(marker & !SITE_MASK, PREFIX | SEED | SPAN | MEMORY_MARK))
-            .ok_or_else(|| invalid("selected production helper lacks source effect"))?;
+            .ok_or_else(|| {
+                eprintln!("compact-stage: body {} has no source {helper:?} effect at {marker:#x} in scope {scope:?}", caller.as_u32());
+                invalid("selected production helper lacks source effect")
+            })?;
         let width = i64::from(effect.width);
         let consume = i64::from(effect.consume);
         let initialize = effect.initialized_bytes.is_some();
@@ -563,6 +566,9 @@ impl Graph<'_> {
         } else {
             None
         };
+        if f.production.phase_packet.is_some() && outline.is_none() {
+            return Err(invalid("selected numeric packets lack a certified caller"));
+        }
         if !f.cycles.is_empty() {
             if outline.is_none() {
                 if scope.is_some() || inherited != u32::MAX || self.cyclic.is_some() {

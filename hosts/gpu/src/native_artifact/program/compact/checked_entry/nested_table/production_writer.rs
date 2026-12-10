@@ -263,6 +263,7 @@ impl Certificate {
                 width,
                 linear: has_linear_order(schema),
                 fixed_initialized: None,
+                initialized_selector: None,
             };
             read.verify_recipe(actions)?;
             if super::super::production_marks::indexed_read(site).is_none()
@@ -296,6 +297,7 @@ impl Certificate {
                 width: 1,
                 linear: has_linear_order(schema),
                 fixed_initialized: None,
+                initialized_selector: None,
             });
         }
         sites.scalar_appends.extend(self.effects().iter().filter_map(|effect| {

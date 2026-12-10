@@ -4,7 +4,7 @@
 mod owners;
 pub(in crate::native_artifact::program::compact) use owners::{CapturedOwners, OwnerObservations, SpanOwners};
 pub(super) use owners::OwnerTransfer;
-pub(super) use owners::bind_retirement;
+pub(super) use owners::{bind_retirement, check_count};
 
 use super::{
     invalid,

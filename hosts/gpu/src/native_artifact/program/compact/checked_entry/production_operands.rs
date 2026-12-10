@@ -384,6 +384,17 @@ fn branch_minimum(
         None
     }
 
+    let mut predecessors = cfg.pred_iter(block);
+    if let Some(edge) = predecessors.next()
+        && predecessors.next().is_none()
+        && let InstructionData::Brif { arg: condition, blocks: [yes, no], .. } = f.dfg.insts[edge.inst]
+        && [yes, no].into_iter().all(|edge| edge.block(&f.dfg.value_lists) == block)
+    {
+        let [Some(ir::BlockArg::Value(yes)), Some(ir::BlockArg::Value(no))] =
+            [yes, no].map(|edge| edge.args(&f.dfg.value_lists).nth(index))
+        else { return None };
+        return (unsigned_minimum(f, condition, yes, no) == Some(true)).then_some([yes, no]);
+    }
     let mut inputs = incoming_block_arguments(f, cfg, block, index);
     let ((a, a_value), (b, b_value)) = (inputs.next()?, inputs.next()?);
     if inputs.next().is_some() || a == b {
@@ -494,6 +505,32 @@ mod tests {
         )));
         f.dfg.replace(alternative).jump(merge, &[unrelated.into()]);
         assert_eq!(Operand::selected(&f, count), None);
+    }
+
+    #[test]
+    fn branch_minimum_binds_both_arguments_when_edges_share_a_destination() {
+        use cranelift_codegen::ir::{condcodes::IntCC, types::I64};
+        let mut f = ir::Function::new();
+        f.signature.params.push(AbiParam::new(I64));
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut f, &mut frontend);
+        let [entry, join] = core::array::from_fn(|_| b.create_block());
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let word = b.block_params(entry)[0];
+        let upper = b.ins().iconst(I64, 17);
+        let compare = b.ins().icmp_imm(IntCC::UnsignedLessThan, word, 17);
+        let wrong = b.ins().iconst(I64, 18);
+        let bounded = b.append_block_param(join, I64);
+        let branch = b.ins().brif(compare, join, &[word.into()], join, &[upper.into()]);
+        b.switch_to_block(join);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+
+        assert_eq!(Operand::selected(&f, bounded), Some(Operand::minimum(Operand::Parameter(0), Operand::Constant(17))));
+        f.dfg.replace(branch).brif(compare, join, &[word.into()], join, &[wrong.into()]);
+        assert!(Operand::selected(&f, bounded).is_none());
     }
 
     #[test]

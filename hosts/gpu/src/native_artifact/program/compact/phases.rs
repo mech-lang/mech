@@ -459,6 +459,7 @@ impl Phase {
         error: Block,
         root_entry: bool,
         checked_outline: bool,
+        mut phase_effects: Option<PhaseEffects<'_>>,
         seeded: Option<&seeded_histograms::Route>,
         mut vector_guards: Option<&mut Vec<vector_guard_facts::Guard>>,
     ) -> Result<(), NativeCompileError> {
@@ -494,7 +495,14 @@ impl Phase {
             b.switch_to_block(inspect);
             let count = b.ins().load(types::I64, MemFlags::new(), owner, 0);
             let unique = b.ins().icmp_imm(IntCC::Equal, count, 1);
-            b.ins().brif(unique, next, &[], fallback, &[]);
+            let branch = b.ins().brif(unique, next, &[], fallback, &[]);
+            if let Some(effects) = &mut phase_effects {
+                let cranelift_codegen::ir::ValueDef::Result(load, 0) = b.func.dfg.value_def(count)
+                else { unreachable!("phase owner count has a load") };
+                effects.owners.push(super::checked_entry::production_owner_access::OwnerAccess::unique(
+                    b.func, effects.owners.len(), effects.site.1, owner, load, branch,
+                )?);
+            }
             b.switch_to_block(next);
         }
         for &array in &self.fixed_arrays {
@@ -857,17 +865,10 @@ impl Phase {
                 }
                 for &slot in &exit.owners {
                     let owner = words.read(b, slot);
-                    storage.retain(b, owner);
+                    phase_retain(storage, b, owner, phase_effects.as_mut())?;
                 }
-                for owner in old {
-                    storage.release(b, owner, error);
-                }
-                storage.retire(
-                    b,
-                    words,
-                    &owners.retire_bypass(self.header, exit.site, &exit.owners),
-                    error,
-                );
+                phase_retire(storage, b, words, error, old,
+                    &owners.retire_bypass(self.header, exit.site, &exit.owners), phase_effects.as_mut())?;
                 b.ins().jump(
                     source_blocks[exit.site]
                         .ok_or_else(|| backend("private cold continuation is absent"))?,
@@ -1023,18 +1024,11 @@ impl Phase {
                 words.write(b, source, zero);
             } else {
                 let owner = words.read(b, slot);
-                storage.retain(b, owner);
+                phase_retain(storage, b, owner, phase_effects.as_mut())?;
             }
         }
-        for owner in prior {
-            storage.release(b, owner, error);
-        }
-        storage.retire(
-            b,
-            words,
-            &owners.retire_bypass(self.header, self.exit, &self.output_owners),
-            error,
-        );
+        phase_retire(storage, b, words, error, prior,
+            &owners.retire_bypass(self.header, self.exit, &self.output_owners), phase_effects.as_mut())?;
         b.ins().jump(destination, &[]);
         b.switch_to_block(fallback);
         if let Some(observe) = observe {
@@ -2090,4 +2084,40 @@ pub(super) fn observer<M: Module>(
         .declare_function("mech_compact_phase_observe", Linkage::Import, &signature)
         .map_err(backend)?;
     Ok(Some(module.declare_func_in_func(id, b.func)))
+}
+
+
+pub(super) struct PhaseEffects<'a> {
+    pub site: (u32, Option<u32>),
+    pub owners: &'a mut Vec<super::checked_entry::production_owner_access::OwnerAccess<Value>>,
+    pub retirements: &'a mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+}
+
+fn phase_retain(
+    storage: &Arrays, b: &mut FunctionBuilder<'_>, owner: Value, effects: Option<&mut PhaseEffects<'_>>,
+) -> Result<(), NativeCompileError> {
+    if let Some(effects) = effects {
+        storage.retain_checked(b, owner, effects.site.1, effects.owners)?;
+    } else {
+        storage.retain(b, owner);
+    }
+    Ok(())
+}
+
+fn phase_retire(
+    storage: &Arrays, b: &mut FunctionBuilder<'_>, words: &Words, error: Block,
+    prior: Vec<Value>, slots: &[usize], effects: Option<&mut PhaseEffects<'_>>,
+) -> Result<(), NativeCompileError> {
+    if let Some(effects) = effects {
+        for owner in prior {
+            storage.release_checked(b, owner, error, effects.site, effects.retirements)?;
+        }
+        storage.retire_checked(b, words, slots, error, Some(effects.site), effects.retirements)
+    } else {
+        for owner in prior {
+            storage.release(b, owner, error);
+        }
+        storage.retire(b, words, slots, error);
+        Ok(())
+    }
 }

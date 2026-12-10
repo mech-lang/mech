@@ -82,6 +82,16 @@ impl ScanCertificate {
         }
         sites.retirements.extend(self.inventory.ownership.buffer_calls.iter().map(|call| call.site));
         sites.retirements.extend(self.inventory.ownership.frames.retirements.iter().map(|retirement| retirement.site));
+        sites.retirements.extend(self.inventory.ownership.frames.transfers.iter().map(|transfer| transfer.site));
+        sites.retirements.extend(self.inventory.collection_owner_sites());
+        for (replacement, word) in self.inventory.indexed_replacements(plan) {
+            replacement.verify_replacement(actions, word)?;
+            if super::production_marks::indexed_read(replacement.site).is_none()
+                || sites.replacements.insert(replacement.site, replacement).is_some()
+            {
+                return Err(invalid("indexed replacement lacks one production site identity"));
+            }
+        }
         for read in self.inventory.indexed_reads(plan) {
             read.verify_recipe(actions)?;
             if super::production_marks::indexed_read(read.site).is_none()

@@ -47,6 +47,21 @@ pub(in crate::native_artifact::program::compact) struct SourceRead {
     /// Exact initialized length proved for all source alternatives of this
     /// same row. A storage or copy bound cannot be substituted here.
     pub(super) fixed_initialized: Option<u64>,
+    pub(super) initialized_selector: Option<InitializedSelector>,
+}
+
+/// A positive one-based selector checked against the initialized lower bound
+/// of the same source row. Reservation and upper bounds cannot make this.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct InitializedSelector {
+    maximum: u64,
+    initialized: u64,
+}
+
+impl InitializedSelector {
+    pub(super) fn prove(minimum: u64, maximum: u64, initialized: u64) -> Option<Self> {
+        (minimum > 0 && minimum <= maximum && maximum <= initialized).then_some(Self { maximum, initialized })
+    }
 }
 
 impl SourceRead {
@@ -63,6 +78,19 @@ impl SourceRead {
             return Err(invalid(
                 "prepared read changed its certified row, selector, result or width",
             ));
+        }
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::compact::checked_entry) fn verify_replacement(
+        self, actions: &[Recipe], value: NativeMatchValue,
+    ) -> Result<(), NativeCompileError> {
+        use mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace;
+        if self.row.at != self.site || self.selector.at != self.site || !matches!(self.width, 1 | 2 | 4 | 8)
+            || !matches!(actions.get(self.site as usize), Some(Recipe::Buffer { operation: MatrixIndexedReplace, operands, output })
+                if operands.as_ref() == [self.row.value, value, self.selector.value] && *output == self.output)
+        {
+            return Err(invalid("prepared replacement changed its certified row, index, value or result"));
         }
         Ok(())
     }
@@ -556,6 +584,19 @@ fn verify(
         }
     }
 
+    if selected.is_some() && let Some(source) = access.source.initialized_selector {
+        // The selected pointer and full ordinal above have already been
+        // rebound to this source operation. A remaining length literal must
+        // agree with the lower bound taken over all current row alternatives.
+        let compatible = match length {
+            Operand::Constant(length) => (length as u64) >= source.initialized,
+            _ => true,
+        };
+        if compatible && source.maximum.checked_mul(u64::from(width)).is_some() {
+            return Ok((address, None, selector));
+        }
+    }
+
     // Rerun the bound proof on the retained edge if selection removed
     // the read's first guard after normalizing its one-based selector.
     let mut block = load_block;
@@ -953,6 +994,7 @@ mod tests {
             width,
             linear,
             fixed_initialized: None,
+            initialized_selector: None,
         }
     }
 

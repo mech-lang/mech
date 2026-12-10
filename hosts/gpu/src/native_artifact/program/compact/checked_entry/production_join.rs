@@ -26,6 +26,30 @@ pub(super) struct Ledger {
     pub forwarded_owner_loads: Vec<u32>,
 }
 
+/// Exit corridors can lie outside the selected natural loop, even when the
+/// source statement is part of its terminal visit. Charge the retained
+/// operation once on that corridor, after validating the ancestry.
+fn owner_scope(
+    facts: &FunctionFacts, parents: &BTreeMap<u32, Option<u32>>,
+    expected: Option<u32>, physical: Option<u32>,
+) -> Result<Option<u32>, Error> {
+    let selected = if let Some(physical) = physical {
+        Some(facts.source_scope(physical))
+    } else if let Some(root) = facts.cycles.iter().find(|cycle| cycle.parent.is_none()) {
+        parents.get(&facts.source_scope(root.id)).copied()
+            .ok_or_else(|| invalid("selected owner update has no enclosing activation"))?
+    } else {
+        // An acyclic outlined body inherits the call's validated source scope.
+        expected
+    };
+    let mut scope = expected;
+    while selected != scope {
+        scope = scope.and_then(|inner| parents.get(&inner).copied())
+            .ok_or_else(|| invalid("selected owner update left its source scope ancestry"))?;
+    }
+    Ok(selected)
+}
+
 fn call(
     f: &FunctionFacts,
     role: Role,
@@ -255,15 +279,42 @@ impl Ledger {
         &mut self,
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
+        parents: &BTreeMap<u32, Option<u32>>,
         zero: Expr,
     ) -> Result<(), Error> {
-        for (&id, &(scope, helper)) in &facts.production.retirements {
-            let markers = production_marks::retirement(id)
+        for (&id, &(scope, effect)) in &facts.production.retirements {
+            let [load, store, call] = production_marks::retirement(id)
                 .ok_or_else(|| invalid("source retirement identity exceeds the production range"))?
                 .map(|location| location.bits());
-            self.retirement(facts, declarations, scope, markers, helper, zero)?;
+            for (retained, marker) in effect.memory.into_iter().zip([load, store]) {
+                if retained {
+                    self.owner_memory(facts, parents, scope, marker)?;
+                }
+            }
+            if let Some(helper) = effect.release {
+                let mut blocks = facts.blocks.iter().filter(|block| block.calls.iter().any(|entry| entry.source == call));
+                let block = blocks.next().ok_or_else(|| invalid("retirement lost its selected call block"))?;
+                if blocks.next().is_some() {
+                    return Err(invalid("retirement retained more than one call block"));
+                }
+                let selected = owner_scope(facts, parents, scope, block.scope)?;
+                self.release_call(facts, declarations, selected, call, helper, zero)?;
+            }
         }
         Ok(())
+    }
+
+    pub(super) fn owner_memory(
+        &mut self, facts: &FunctionFacts, parents: &BTreeMap<u32, Option<u32>>,
+        scope: Option<u32>, marker: u32,
+    ) -> Result<(), Error> {
+        let mut positions = facts.memory.iter().filter(|(_, accesses)| accesses.iter().any(|access| access.marker == marker));
+        let (&at, _) = positions.next().ok_or_else(|| invalid("owner update lost its selected access block"))?;
+        if positions.next().is_some() {
+            return Err(invalid("owner update retained more than one access block"));
+        }
+        let selected = owner_scope(facts, parents, scope, facts.blocks[at].scope)?;
+        self.memory_access(facts, selected, marker)
     }
 
     fn retirement(
@@ -281,6 +332,18 @@ impl Ledger {
         } else if facts.memory.values().flatten().any(|access| [load, store].contains(&access.marker)) {
             return Err(invalid("shared retirement retained an inline owner effect"));
         }
+        self.release_call(facts, declarations, scope, free, helper, zero)
+    }
+
+    fn release_call(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        scope: Option<u32>,
+        free: u32,
+        helper: Helper,
+        zero: Expr,
+    ) -> Result<(), Error> {
         let Some([(callee, _)]) = facts.production.calls.get(&free).map(Vec::as_slice) else {
             return Err(invalid("selected retirement has no unique owner release"));
         };

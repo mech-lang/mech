@@ -76,7 +76,12 @@ fn selected_success(f: &Function, test: Value) -> (Value, bool) {
     }
 }
 
-fn seeds(declarations: &ModuleDeclarations, context: &Context, selected: bool) -> BTreeMap<Value, Seed> {
+fn seeds(
+    declarations: &ModuleDeclarations,
+    context: &Context,
+    frame_allocations: Option<&BTreeMap<Inst, BoundAllocation>>,
+) -> BTreeMap<Value, Seed> {
+    let selected = frame_allocations.is_some();
     let f = &context.func;
     let positive = |value| positive_literal(f, value) || selected && positive_word(f, &context.cfg, value);
     let mut seeds = BTreeMap::new();
@@ -107,16 +112,17 @@ fn seeds(declarations: &ModuleDeclarations, context: &Context, selected: bool) -
         let ValueDef::Result(call, 0) = f.dfg.value_def(f.dfg.resolve_aliases(result)) else {
             continue;
         };
-        if !allocation(declarations, f, call) {
-            continue;
-        }
-        let [_, capacity, stride, _, _] = f.dfg.inst_args(call) else {
-            continue;
+        let nonempty = if let Some(relay) = frame_allocations.and_then(|relays| relays.get(&call)) {
+            relay.stride > 0 && positive(relay.capacity)
+        } else if allocation(declarations, f, call) {
+            matches!(f.dfg.inst_args(call), [_, capacity, stride, _, _] if positive(*capacity) && positive(*stride))
+        } else {
+            false
         };
         let [_, owner] = f.dfg.inst_results(call) else {
             continue;
         };
-        if positive(*capacity) && positive(*stride) {
+        if nonempty {
             seeds.insert(
                 *owner,
                 Seed {
@@ -251,8 +257,11 @@ pub(super) struct SelectedCounts<'a> {
 }
 
 impl<'a> SelectedCounts<'a> {
-    pub fn new(declarations: &'a ModuleDeclarations, context: &'a Context) -> Self {
-        Self { declarations, context, seeds: seeds(declarations, context, true) }
+    pub fn new(
+        declarations: &'a ModuleDeclarations, context: &'a Context,
+        frame_allocations: &BTreeMap<Inst, BoundAllocation>,
+    ) -> Self {
+        Self { declarations, context, seeds: seeds(declarations, context, Some(frame_allocations)) }
     }
 
     pub fn before(&self, inst: Inst, owner: Value) -> Option<u64> {
@@ -434,7 +443,7 @@ pub(super) fn fold<M: Module>(
     mut adoptions: Option<&mut BTreeMap<Inst, FoldedAdoption>>,
 ) -> (usize, usize) {
     context.flowgraph();
-    let seeds = seeds(module.declarations(), context, false);
+    let seeds = seeds(module.declarations(), context, None);
     let f = &context.func;
     let loads = f
         .layout

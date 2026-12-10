@@ -65,6 +65,7 @@ type FinishReport = Box<
 struct BuiltPhaseIr {
     context: Context,
     report: numeric_compact::Report,
+    production: bool,
 }
 
 struct PhaseReportFacts {
@@ -78,7 +79,7 @@ struct PhaseReportFacts {
 }
 
 impl BuiltPhaseIr {
-    fn into_ready(self, function: FuncId) -> (ReadyFunction, PhaseReportFacts) {
+    fn into_ready(mut self, function: FuncId) -> (ReadyFunction, PhaseReportFacts) {
         let facts = PhaseReportFacts {
             pack_sites: self.report.read_pack_sites,
             read_guards: self.report.proven_scalar_read_guards,
@@ -88,7 +89,15 @@ impl BuiltPhaseIr {
             changed_writes: self.report.proven_changed_writes,
             private_writes: self.report.private_write_sites,
         };
-        (ReadyFunction::new(function, self.context).with_loops(self.report.loop_anchors), facts)
+        let packet = if self.production {
+            super::super::checked_entry::resources::PhasePacket::capture(&mut self.context)
+        } else {
+            None
+        };
+        let ready = ReadyFunction::new(function, self.context)
+            .with_loops(self.report.loop_anchors)
+            .with_phase_packet(packet);
+        (ready, facts)
     }
 }
 
@@ -980,7 +989,7 @@ fn prepare_impl<M: ResourceModule>(
         no_growth,
         true,
     )?;
-    let BuiltPhaseIr { context, report } = &mut built;
+    let BuiltPhaseIr { context, report, .. } = &mut built;
     let cleanup = &phase_cleanup.cleanup;
     let pack_halfwords = cfg!(target_arch = "aarch64")
         && module.isa().endianness() == cranelift_codegen::ir::Endianness::Little
@@ -1635,6 +1644,7 @@ fn prepare_impl<M: ResourceModule>(
                     let BuiltPhaseIr {
                         context: mut fast,
                         report: fast_report,
+                        ..
                     } = fast;
                     if let Some(loads) = phase_storage::input_word_loads(&fast.func, input_words) {
                         let fast_capture = Capture {
@@ -3046,7 +3056,7 @@ fn phase_ir<M: ResourceModule>(
         b.seal_all_blocks();
         b.finalize();
     }
-    Ok(BuiltPhaseIr { context, report })
+    Ok(BuiltPhaseIr { context, report, production: module.tracks_production_scopes() })
 }
 
 pub(super) struct PhaseCleanup {
@@ -3072,7 +3082,7 @@ fn optimize_phase(
     no_growth: Option<&NoGrowth>,
     report_diagnostics: bool,
 ) -> Result<PhaseCleanup, NativeCompileError> {
-    let BuiltPhaseIr { context, report } = built;
+    let BuiltPhaseIr { context, report, .. } = built;
     let compiler_inputs = controls.inputs();
     let selected = |option| {
         compiler_inputs.var_os(option).is_some_and(|selection| {

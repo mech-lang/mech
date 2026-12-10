@@ -2,6 +2,8 @@
 
 use cranelift_codegen::ir::SourceLoc;
 
+const OWNER_ACCESS: u32 = 0x0c00_0000;
+
 pub(super) const MASK: u32 = 0xc000_0000;
 const ALLOCATION_SITE: u32 = 1 << 28;
 const TERMINAL_ROUTE: u32 = 1 << 27;
@@ -15,6 +17,12 @@ const PACKED_READ: u32 = 1 << 21;
 const SPAN_OWNER: u32 = 1 << 20;
 const RETIREMENT: u32 = 1 << 19;
 const CONTINUATION: u32 = 1 << 18;
+
+pub(in crate::native_artifact::program::compact) fn owner_access(id: u32) -> Option<[SourceLoc; 2]> {
+    (id < 1 << 19).then(|| {
+        [0, 1].map(|lane| SourceLoc::new(MASK | OWNER_ACCESS | (id << 1) | lane))
+    })
+}
 
 pub(in crate::native_artifact::program::compact) fn span_owner(
     site: u32,

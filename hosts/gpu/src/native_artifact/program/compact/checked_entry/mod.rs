@@ -13,6 +13,7 @@ pub(in crate::native_artifact::program) mod nested_table;
 mod prefix;
 pub(super) mod production_entry;
 pub(super) mod production_marks;
+pub(super) mod production_owner_access;
 pub(super) mod production_reads;
 pub(super) mod production_scalar_stores;
 pub(super) mod production_retirement;

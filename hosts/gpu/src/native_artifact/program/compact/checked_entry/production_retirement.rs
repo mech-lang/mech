@@ -5,15 +5,18 @@ use super::{
     production_operands::Operand,
     production_spans::bind_retirement,
     production_values::Words,
-    resources::{production::Helper, production_owner_operands::same_owner},
+    resources::{
+        production::Helper,
+        production_owner_operands::{guarded_by, publication_guard, reaching_count, same_owner},
+    },
 };
 use crate::native_artifact::{
     NativeCompileError,
-    program::compact::release_stubs::BoundRelease,
+    program::compact::{inlining::module_callee, release_stubs::BoundRelease},
 };
-use cranelift_codegen::{Context, ir::{self, InstBuilder, InstructionData, types}};
-use cranelift_module::ModuleDeclarations;
-use std::collections::BTreeMap;
+use cranelift_codegen::{Context, ir::{self, InstBuilder, InstructionData, MemFlags, Opcode, types}};
+use cranelift_module::{Linkage, ModuleDeclarations};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact::program::compact) struct Retirement<W> {
     pub id: u32,
@@ -34,6 +37,12 @@ pub(in crate::native_artifact::program::compact) struct OwnerObservation {
 pub(in crate::native_artifact::program::compact) struct CapturedRetirement {
     retirement: Retirement<ir::Value>,
     heap: ir::Value,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SelectedRetirement {
+    pub memory: [bool; 2],
+    pub release: Option<Helper>,
 }
 
 impl<W> Retirement<W> {
@@ -108,31 +117,43 @@ impl Retirement<OwnerObservation> {
         Some(CapturedRetirement { retirement, heap })
     }
 
-    /// Late identity forwarding can leave the retiring arm syntactically
-    /// present even for a statically unowned row. Recheck its original edge
-    /// in the retained function before discarding that arm.
-    pub fn prune_null_guard(&self, context: &mut Context) -> bool {
-        let Some(guard) = self.guard else { return false };
-        let Some(owner) = context.observed_value(self.word.owner) else {
+    pub fn null_guard_owner(&self, context: &Context) -> Option<(ir::Inst, ir::Value)> {
+        let guard = self.guard?;
+        let owner = context.observed_value(self.word.owner)?;
+        let f = &context.func;
+        f.layout.inst_block(guard)?;
+        let InstructionData::Brif { arg, .. } = f.dfg.insts[guard] else { return None };
+        let arg = f.dfg.try_resolve_aliases(arg)?;
+        let same_zero = Operand::selected(f, arg) == Some(Operand::Constant(0))
+            && Operand::selected(f, owner) == Some(Operand::Constant(0));
+        (f.dfg.value_type(arg) == types::I64 && (same_owner(f, owner, arg) || same_zero))
+            .then_some((guard, arg))
+    }
+
+    /// Discard the source retirement arm only when every current incoming
+    /// value, including any carried loop value, leaves its exact owner null.
+    pub fn prune_null_guard(&self, context: &mut Context, empty: &BTreeSet<ir::Value>) -> bool {
+        let Some((guard, owner)) = self.null_guard_owner(context) else { return false };
+        if !empty.contains(&owner) {
             return false;
-        };
+        }
         let f = &mut context.func;
-        if !self.word.null_at_lowering || f.layout.inst_block(guard).is_none() {
-            return false;
-        }
-        let InstructionData::Brif { arg, blocks: [_, skip], .. } = f.dfg.insts[guard] else {
-            return false;
-        };
-        if f.dfg.value_type(arg) != types::I64
-            || Operand::selected(f, arg) != Some(Operand::Constant(0))
-            || Operand::selected(f, owner) != Some(Operand::Constant(0))
-        {
-            return false;
-        }
+        let InstructionData::Brif { blocks: [_, skip], .. } = f.dfg.insts[guard] else { return false };
         let target = skip.block(&f.dfg.value_lists);
         let args = skip.args(&f.dfg.value_lists).collect::<Vec<_>>();
         f.dfg.replace(guard).jump(target, &args);
         true
+    }
+
+    pub(super) fn describe(&self, context: &Context) -> String {
+        let f = &context.func;
+        let operations = self.instructions().chain(self.guard).map(|at| {
+            match f.layout.inst_block(at) {
+                Some(block) => format!("{at} in {block}: {}", f.dfg.display_inst(at)),
+                None => format!("{at} absent, unreachable={}", context.was_pruned_unreachable(at)),
+            }
+        }).collect::<Vec<_>>();
+        format!("current owner {:?}, {operations:?}", context.observed_value(self.word.owner))
     }
 
     pub(super) fn bind(
@@ -140,7 +161,10 @@ impl Retirement<OwnerObservation> {
         context: &Context,
         declarations: Option<&ModuleDeclarations>,
         relays: &BTreeMap<ir::Inst, BoundRelease>,
-    ) -> Option<Option<Helper>> {
+        count_before: impl Fn(ir::Inst, ir::Value) -> Option<u64>,
+        present: impl Fn(ir::Inst, ir::Value) -> bool,
+        bound_access: impl Fn(ir::Inst) -> bool,
+    ) -> Option<Option<SelectedRetirement>> {
         let f = &context.func;
         let owner = context.observed_value(self.word.owner);
         if !self.remains_in(f) {
@@ -158,11 +182,106 @@ impl Retirement<OwnerObservation> {
             None => Operand::selected(f, value) == Some(Operand::Parameter(0)),
         };
         let markers = production_marks::retirement(self.id)?;
-        bind_retirement(
-            context, self.inline, self.call, markers, declarations, relays, heap,
-            |value| same_owner(f, owner, value),
-        ).map(Some)
+        let current = |value| same_owner(f, owner, value);
+        if let Some(release) = bind_retirement(
+            context, self.inline, self.call, markers, declarations, relays, heap, current,
+        ) {
+            return Some(Some(SelectedRetirement { memory: [release == Helper::Free; 2], release: Some(release) }));
+        }
+        let [load, store] = self.inline.map(|at| at.filter(|&at| f.layout.inst_block(at).is_some()));
+        if load.is_some() {
+            return None;
+        }
+        let (access, prior) = if let Some(store) = store {
+            let (count, expression) = forwarded_decrement(
+                context, store, markers[1], owner, &count_before, &bound_access,
+            )?;
+            (Some(count), Some(expression))
+        } else {
+            (None, None)
+        };
+        let Some(block) = f.layout.inst_block(self.call) else {
+            return matches!(prior, Some(Operand::Constant(nonzero)) if nonzero != 0)
+                .then_some(Some(SelectedRetirement { memory: [false, true], release: None }));
+        };
+        if f.srcloc(self.call) != markers[2] {
+            return None;
+        }
+        let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[self.call] else {
+            return None;
+        };
+        let (target, actual_heap, actual_owner) = if let Some(relay) = relays.get(&self.call) {
+            (relay.provider, relay.heap, relay.owner)
+        } else {
+            let &[actual_heap, actual_owner] = f.dfg.inst_args(self.call) else { return None };
+            (module_callee(f, func_ref)?, actual_heap, actual_owner)
+        };
+        let declaration = declarations?.get_function_decl(target);
+        if declaration.linkage != Linkage::Import || !heap(actual_heap) || !current(actual_owner) {
+            return None;
+        }
+        let release = match (store, access, declaration.name.as_deref()) {
+            (Some(store), Some(count), Some("mech_compact_free")) => {
+                let after_zero = publication_guard(f, &context.cfg, block, count, false)
+                    .is_some_and(|branch| context.domtree.dominates(store, branch, &f.layout));
+                if !after_zero && !(prior == Some(Operand::Constant(0))
+                    && context.domtree.dominates(store, self.call, &f.layout))
+                {
+                    return None;
+                }
+                Helper::Free
+            }
+            (None, None, Some("mech_compact_release_owner")) => {
+                // The nullable arm was already simplified, so corroborate
+                // that the current owner is live at the actual shared call.
+                let remaining = present(self.call, actual_owner)
+                    || reaching_count(f, &context.cfg, self.call, actual_owner)
+                        .is_some_and(|(at, _)| bound_access(at));
+                if !remaining {
+                    return None;
+                }
+                Helper::ReleaseOwner
+            }
+            _ => return None,
+        };
+        Some(Some(SelectedRetirement { memory: [false, store.is_some()], release: Some(release) }))
     }
+}
+
+fn forwarded_decrement(
+    context: &Context,
+    store: ir::Inst,
+    marker: ir::SourceLoc,
+    owner: ir::Value,
+    count_before: impl Fn(ir::Inst, ir::Value) -> Option<u64>,
+    bound_access: impl Fn(ir::Inst) -> bool,
+) -> Option<(ir::Value, Operand)> {
+    let f = &context.func;
+    let block = f.layout.inst_block(store)?;
+    let InstructionData::Store { opcode: Opcode::Store, flags, args: [count, pointer], offset } =
+        f.dfg.insts[store] else { return None };
+    if flags != MemFlags::new() || offset != 0.into() || f.dfg.ctrl_typevar(store) != types::I64
+        || f.srcloc(store) != marker || !same_owner(f, owner, pointer)
+    {
+        return None;
+    }
+    let mut roots = BTreeMap::new();
+    let previous = if let Some(previous) = count_before(store, pointer) {
+        Operand::Constant(i64::try_from(previous).ok()?)
+    } else {
+        let (access, prior) = reaching_count(f, &context.cfg, store, pointer)?;
+        if !bound_access(access) {
+            guarded_by(f, &context.cfg, block, true, |tested| same_owner(f, owner, tested))?;
+        }
+        let prior = f.dfg.try_resolve_aliases(prior)?;
+        let expression = Operand::selected(f, prior).unwrap_or(Operand::CurrentWord(prior));
+        roots.insert(prior, expression.clone());
+        expression
+    };
+    let expected = Operand::add(previous, Operand::Constant(-1));
+    let selected = Operand::selected_with(f, count, &roots)?;
+    (selected == expected || super::production_reads::linear_address(selected)
+        == super::production_reads::linear_address(expected.clone())).then_some((count, expected))
 }
 
 impl CapturedRetirement {
@@ -220,6 +339,78 @@ mod tests {
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
     #[test]
+    fn a_retirement_arm_is_empty_only_when_each_carried_owner_is_zero() {
+        use crate::native_artifact::program::codegen::cfg_cleanup::zero_words;
+        for live_carry in [false, true] {
+            let mut context = Context::new();
+            context.func.signature.params.extend([AbiParam::new(types::I64); 2]);
+            let mut builder = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+            let [entry, loop_, retire, step, done] = core::array::from_fn(|_| b.create_block());
+            let owner = b.append_block_param(loop_, types::I64);
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let [live, more]: [_; 2] = b.block_params(entry).try_into().unwrap();
+            let zero = b.ins().iconst(types::I64, 0);
+            b.ins().jump(loop_, &[zero.into()]);
+            b.switch_to_block(loop_);
+            let guard = b.ins().brif(owner, retire, &[], step, &[]);
+            b.switch_to_block(retire);
+            let release = b.ins().jump(step, &[]);
+            b.switch_to_block(step);
+            let carried = if live_carry { live } else { owner };
+            b.ins().brif(more, loop_, &[carried.into()], done, &[]);
+            b.switch_to_block(done);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+
+            context.flowgraph();
+            let empty = zero_words(&context, &BTreeSet::from([owner]));
+            let retirement = Retirement {
+                id: 0, source: 0, scope: None,
+                word: OwnerObservation { owner: context.observe_value(owner), captured_heap: None, null_at_lowering: false },
+                inline: [None; 2], call: release, guard: Some(guard),
+            };
+            assert_eq!(retirement.prune_null_guard(&mut context, &empty), !live_carry);
+            context.flowgraph();
+            assert_eq!(context.domtree.is_reachable(retire), live_carry);
+        }
+    }
+
+    #[test]
+    fn forwarded_decrement_requires_the_same_guarded_owner_and_previous_count() {
+        for (change_owner, change_count) in [(false, false), (true, false), (false, true)] {
+            let mut context = Context::new();
+            context.func.signature.params.extend([AbiParam::new(types::I64); 3]);
+            let mut builder = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut context.func, &mut builder);
+            let [entry, update, done] = core::array::from_fn(|_| b.create_block());
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let [owner, other, count]: [_; 3] = b.block_params(entry).try_into().unwrap();
+            b.ins().brif(owner, update, &[], done, &[]);
+            b.switch_to_block(update);
+            let increment = b.ins().iadd_imm(count, 1);
+            let original = b.ins().store(MemFlags::new(), increment, owner, 0);
+            let actual = if change_count { increment } else { count };
+            let pointer = if change_owner { other } else { owner };
+            let selected = b.ins().store(MemFlags::new(), actual, pointer, 0);
+            let marker = production_marks::retirement(0).unwrap()[1];
+            b.func.set_srcloc(selected, marker);
+            b.ins().jump(done, &[]);
+            b.switch_to_block(done);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            context.flowgraph();
+
+            let proof = forwarded_decrement(&context, selected, marker, owner, |_, _| None, |at| at == original);
+            assert_eq!(proof.is_some(), !change_owner && !change_count);
+        }
+    }
+
+    #[test]
     fn only_a_proven_null_current_owner_loses_its_release_edge() {
         for change_guard in [false, true] {
             let mut context = Context::new();
@@ -256,7 +447,7 @@ mod tests {
                 call: exit,
                 guard: Some(guard),
             };
-            assert_eq!(retirement.prune_null_guard(&mut context), !change_guard);
+            assert_eq!(retirement.prune_null_guard(&mut context, &BTreeSet::from([zero])), !change_guard);
             context.flowgraph();
             assert_eq!(context.domtree.is_reachable(retire), change_guard);
         }

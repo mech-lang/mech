@@ -24,6 +24,7 @@ pub(in crate::native_artifact::program::compact) struct ScalarStores<W> {
     stores: Vec<(usize, ir::Inst)>,
     finish: ir::Block,
     range: Option<(ir::Block, ir::Inst)>,
+    native_width: Option<u8>,
     words: W,
 }
 
@@ -34,6 +35,7 @@ impl<W> ScalarStores<W> {
             stores: self.stores,
             finish: self.finish,
             range: self.range,
+            native_width: self.native_width,
             words: transform(self.words)
                 .ok_or_else(|| invalid("scalar append lost its current data, prefix or value"))?,
         })
@@ -60,7 +62,19 @@ impl ScalarStores<[ir::Value; 4]> {
                 stores.push((stores.len(), inst));
             }
         }
-        Ok(Self { site, stores, finish, range, words })
+        Ok(Self { site, stores, finish, range, native_width: None, words })
+    }
+
+    pub fn capture_replacement(
+        function: &mut ir::Function, site: u32, words: [ir::Value; 4],
+        emitted: Range<usize>, finish: ir::Block, width: u8,
+    ) -> Result<Self, NativeCompileError> {
+        let mut stores = Self::capture(function, site, words, emitted, finish, None)?;
+        if stores.stores.len() != 1 || !matches!(width, 1 | 2 | 4 | 8) {
+            return Err(invalid("indexed replacement changed its single native-width store"));
+        }
+        stores.native_width = Some(width);
+        Ok(stores)
     }
 
     pub fn before_compaction(self, f: &ir::Function) -> Result<ScalarStores<Words<4>>, NativeCompileError> {
@@ -94,6 +108,7 @@ pub(in crate::native_artifact::program::compact) struct CapturedStores {
     finish: ir::Block,
     range: Option<(ir::Block, ir::Inst)>,
     count: ir::Value,
+    native_width: Option<u8>,
 }
 
 impl CapturedStores {
@@ -119,7 +134,7 @@ impl CapturedStores {
             stores.push((ordinal, at));
             words.push([data, prefix, word].map(|word| context.observe_scoped_value(at, word)));
         }
-        Some(ScalarStores { site: self.site, stores, finish, range, words: StoreObservations { words, count } })
+        Some(ScalarStores { site: self.site, stores, finish, range, native_width: self.native_width, words: StoreObservations { words, count } })
     }
 }
 
@@ -139,10 +154,20 @@ impl ScalarStores<StoreObservations> {
             stores.push((ordinal, at, [data, prefix, word]));
         }
         let count = context.observed_value(self.words.count)?;
-        Some(CapturedStores { site: self.site, stores, finish: self.finish, range: self.range, count })
+        Some(CapturedStores { site: self.site, stores, finish: self.finish, range: self.range, count, native_width: self.native_width })
     }
 
-    pub(super) fn bind(&self, context: &Context) -> Option<Vec<u32>> {
+    pub fn current_count(&self, context: &Context) -> Option<ir::Value> {
+        self.range?;
+        let word = context.observed_value(self.words.count)?;
+        constant_count(&context.func, word).is_none().then_some(word)
+    }
+
+    pub(super) fn bind(
+        &self,
+        context: &Context,
+        bounds: &BTreeMap<ir::Value, u8>,
+    ) -> Option<Vec<u32>> {
         if !context.domtree.is_reachable(self.finish) {
             if context.want_disasm {
                 eprintln!("compact-stage: scalar store {} finish {} is unreachable, stores {:?}", self.site, self.finish, self.stores);
@@ -150,10 +175,31 @@ impl ScalarStores<StoreObservations> {
             return self.instructions().all(|store| context.was_pruned_unreachable(store))
                 .then(Vec::new);
         }
+        if let Some(width) = self.native_width {
+            let &[(lane, store)] = self.stores.as_slice() else { return None };
+            let &[observations] = self.words.words.as_slice() else { return None };
+            let [Some(data), Some(offset), Some(word)] = observations.map(|index| context.observed_value(index))
+            else { return None };
+            let f = &context.func;
+            let marker = production_marks::scalar_store(self.site, lane)?;
+            let block = f.layout.inst_block(store)?;
+            if f.srcloc(store) != marker || !context.domtree.dominates(block, self.finish, &f.layout) {
+                return None;
+            }
+            let exact = verify_store_order(f, store, [data, offset, word], &BTreeMap::new(), Some(width))?;
+            return (exact == (0, width)).then(|| vec![marker.bits()]);
+        }
         let count_word = context.observed_value(self.words.count)?;
         let Some(count) = constant_count(&context.func, count_word) else {
             let (begin, guard) = self.range?;
-            return paths::bind(self, context, begin, guard, count_word);
+            let maximum = bounds.get(&count_word).copied();
+            let result = paths::bind(self, context, begin, guard, count_word, maximum);
+            if result.is_none() && context.want_disasm {
+                let f = &context.func;
+                eprintln!("compact-stage: scalar store {} with count {count_word} (maximum {maximum:?}), begin {begin}, finish {}, guard {guard} in {:?}", self.site,
+                    self.finish, f.layout.inst_block(guard));
+            }
+            return result;
         };
         let mut written = 0_u16;
         let mut retained = Vec::new();
@@ -183,18 +229,19 @@ impl ScalarStores<StoreObservations> {
             ) else {
                 if context.want_disasm {
                     let f = &context.func;
-                    let describe = |value| match f.dfg.value_def(value) {
-                        ValueDef::Result(inst, _) => {
-                            let values = f.dfg.inst_args(inst).iter().map(|&arg| {
-                                match f.dfg.value_def(f.dfg.resolve_aliases(arg)) {
-                                    ValueDef::Result(input, _) => f.dfg.display_inst(input).to_string(),
-                                    _ => arg.to_string(),
-                                }
-                            }).collect::<Vec<_>>();
-                            format!("{} from {values:?}", f.dfg.display_inst(inst))
+                    fn describe(f: &ir::Function, value: ir::Value, depth: u8) -> String {
+                        if depth == 0 {
+                            return value.to_string();
                         }
-                        _ => value.to_string(),
-                    };
+                        match f.dfg.value_def(f.dfg.resolve_aliases(value)) {
+                            ValueDef::Result(inst, _) => {
+                                let values = f.dfg.inst_args(inst).iter().map(|&arg| describe(f, arg, depth - 1)).collect::<Vec<_>>();
+                                format!("{} from {values:?}", f.dfg.display_inst(inst))
+                            }
+                            _ => value.to_string(),
+                        }
+                    }
+                    let describe = |value| describe(f, value, 3);
                     let actual = f.dfg.inst_args(store).iter().map(|&value| describe(value)).collect::<Vec<_>>();
                     eprintln!("compact-stage: scalar store {} {} uses {actual:?}, expected {:?}", self.site,
                         f.dfg.display_inst(store), [data, prefix, word].map(describe));
@@ -222,6 +269,13 @@ fn verify_store(
     [data, prefix, word]: [ir::Value; 3],
     inherited: &BTreeMap<ir::Value, Operand>,
 ) -> Option<(u8, u8)> {
+    verify_store_order(f, store, [data, prefix, word], inherited, None)
+}
+
+fn verify_store_order(
+    f: &ir::Function, store: ir::Inst, [data, prefix, word]: [ir::Value; 3],
+    inherited: &BTreeMap<ir::Value, Operand>, native_width: Option<u8>,
+) -> Option<(u8, u8)> {
     let InstructionData::Store { opcode, args: [value, address], offset, flags } = f.dfg.insts[store]
     else { return None };
     let width = match opcode {
@@ -231,10 +285,12 @@ fn verify_store(
         Opcode::Istore32 => 4,
         _ => return None,
     };
-    if !matches!(width, 1 | 2 | 4 | 8)
-        || (flags != MemFlags::new().with_endianness(Endianness::Little)
-            && !(width == 1 && flags == MemFlags::new()))
-    {
+    let native = MemFlags::new();
+    let order_matches = match native_width {
+        Some(expected) => u32::from(expected) == width && flags == native,
+        None => flags == native.with_endianness(Endianness::Little) || width == 1 && flags == native,
+    };
+    if !matches!(width, 1 | 2 | 4 | 8) || !order_matches {
         return None;
     }
     let width = u8::try_from(width).ok()?;
@@ -464,7 +520,7 @@ mod tests {
     #[test]
     fn variable_store_paths_require_the_current_count_and_every_byte() {
         for (mode, mutation) in [
-            (Packing::Ends, 0), (Packing::Widths, 0), (Packing::Ends, 1), (Packing::Ends, 2),
+            (Packing::Ends, 0), (Packing::Widths, 0), (Packing::Ends, 1), (Packing::Ends, 2), (Packing::Ends, 3),
         ] {
             let mut context = Context::new();
             context.func.signature.params.extend([AbiParam::new(types::I64); 5]);
@@ -478,8 +534,13 @@ mod tests {
             let [data, prefix, word, count, unrelated]: [_; 5] =
                 b.block_params(entry).try_into().unwrap();
             let tested = if mutation == 1 { unrelated } else { count };
-            let valid = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, tested, 8);
-            let guard = b.ins().brif(valid, begin, &[], deny, &[]);
+            let guard = if mutation == 3 {
+                let excessive = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, tested, 8);
+                b.ins().brif(excessive, deny, &[], begin, &[])
+            } else {
+                let valid = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, tested, 8);
+                b.ins().brif(valid, begin, &[], deny, &[])
+            };
             b.switch_to_block(deny);
             b.ins().return_(&[]);
             b.switch_to_block(begin);
@@ -504,7 +565,7 @@ mod tests {
             context.func.dfg.compact_values();
             context.flowgraph();
             let stores = stores.observe(&mut context).unwrap();
-            assert_eq!(stores.bind(&context).is_some(), mutation == 0, "mutation {mutation}");
+            assert_eq!(stores.bind(&context, &BTreeMap::new()).is_some(), matches!(mutation, 0 | 3), "mutation {mutation}");
         }
     }
 }

@@ -1200,6 +1200,7 @@ fn retarget(
 use super::checked_entry::{
     invalid, production_marks,
     production_reads::{CapturedRead, ReadControl},
+    production_owner_access::{CapturedOwnerAccess, OwnerAccess},
     production_retirement::{CapturedRetirement, OwnerObservation, Retirement},
     production_scalar_stores::{CapturedStores, ScalarStores, StoreObservations},
     production_spans::{CapturedCopy, CapturedOwners, CapturedWritable, ObservedSpan, ObservedWritable, OwnerObservations, SpanOwners, WritableSpan},
@@ -1217,12 +1218,13 @@ pub(super) struct ContinuationWrites {
     pub copies: Vec<CapturedCopy>,
     pub writables: Vec<CapturedWritable>,
     pub owners: Vec<CapturedOwners>,
+    pub owner_accesses: Vec<CapturedOwnerAccess>,
     pub stores: Vec<CapturedStores>,
 }
 
 impl ContinuationWrites {
     pub fn is_empty(&self) -> bool {
-        self.copies.is_empty() && self.writables.is_empty() && self.owners.is_empty() && self.stores.is_empty()
+        self.copies.is_empty() && self.writables.is_empty() && self.owners.is_empty() && self.owner_accesses.is_empty() && self.stores.is_empty()
     }
 
     fn observe(
@@ -1249,6 +1251,12 @@ impl ContinuationWrites {
                     .ok_or_else(|| invalid("outlined append split its current owner transfer"))?);
             }
         }
+        for owner in &self.owner_accesses {
+            if owner.instructions().any(|at| (map.instruction)(at).is_some()) {
+                bindings.owner_accesses.push(owner.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined phase changed its exact owner access"))?);
+            }
+        }
         for stores in &self.stores {
             if stores.instructions().any(|at| (map.instruction)(at).is_some()) {
                 bindings.scalar_stores.push(stores.transfer(context, map)
@@ -1262,6 +1270,7 @@ impl ContinuationWrites {
         self.copies.iter().map(CapturedCopy::instruction)
             .chain(self.writables.iter().map(CapturedWritable::instruction))
             .chain(self.owners.iter().flat_map(CapturedOwners::instructions))
+            .chain(self.owner_accesses.iter().flat_map(CapturedOwnerAccess::instructions))
             .chain(self.stores.iter().flat_map(CapturedStores::instructions))
     }
 }
@@ -1273,6 +1282,7 @@ struct OutlinedBindings {
     spans: Vec<ObservedSpan>,
     writables: Vec<WritableSpan<ObservedWritable>>,
     scalar_owners: Vec<SpanOwners<OwnerObservations>>,
+    owner_accesses: Vec<OwnerAccess<usize>>,
     scalar_stores: Vec<ScalarStores<StoreObservations>>,
 }
 
@@ -1284,6 +1294,7 @@ impl OutlinedBindings {
             spans: &self.spans,
             writables: &self.writables,
             scalar_owners: &self.scalar_owners,
+            owner_accesses: &self.owner_accesses,
             scalar_stores: &self.scalar_stores,
             ..SelectedBindings::default()
         }

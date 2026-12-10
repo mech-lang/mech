@@ -1,10 +1,10 @@
 //! Validate all selected paths through the guarded scalar append region.
 
-use super::{Operand, ScalarStores, StoreObservations, current_word, offset_word, scalar_word, verify_store};
-use crate::native_artifact::program::codegen::cfg_cleanup::masked_integer_comparison;
+use super::{Operand, ScalarStores, StoreObservations, bits::CountBits, current_word, offset_word, scalar_word, verify_store};
+use crate::native_artifact::program::codegen::cfg_cleanup::{exact_integer_with, masked_integer_comparison};
 use cranelift_codegen::{
     Context,
-    ir::{Block, BlockArg, BlockCall, Function, Inst, InstructionData, Opcode, Value, ValueDef, condcodes::IntCC, types},
+    ir::{Block, BlockArg, BlockCall, Function, Inst, InstructionData, Opcode, Value, ValueDef, condcodes::{CondCode, IntCC}, types},
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,42 +14,49 @@ pub(super) fn bind(
     begin: Block,
     guard: Inst,
     count: Value,
+    maximum: Option<u8>,
 ) -> Option<Vec<u32>> {
     let f = &context.func;
     if !context.domtree.is_reachable(begin) {
         return None;
     }
     let count = f.dfg.try_resolve_aliases(count)?;
-    let (test, blocks) = branch(f, guard)?;
     let current = |value| f.dfg.try_resolve_aliases(value) == Some(count);
     if f.dfg.value_type(count) != types::I64 {
         return None;
     }
-    let zero_to_eight = match predicate(f, test)? {
-        InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args: [left, right] } => {
-            match cond {
-                IntCC::UnsignedLessThanOrEqual if current(left) => literal(f, right) == Some(8),
-                IntCC::UnsignedLessThan if current(left) => literal(f, right) == Some(9),
-                IntCC::UnsignedGreaterThanOrEqual if current(right) => literal(f, left) == Some(8),
-                IntCC::UnsignedGreaterThan if current(right) => literal(f, left) == Some(9),
-                _ => false,
+    if let Some((test, blocks)) = branch(f, guard) {
+        let (condition, limit) = match predicate(f, test)? {
+            InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args: [left, right] } => {
+                if current(left) {
+                    (cond, literal(f, right)?)
+                } else if current(right) {
+                    (cond.swap_args(), literal(f, left)?)
+                } else {
+                    return None;
+                }
             }
+            InstructionData::IntCompareImm { opcode: Opcode::IcmpImm, cond, arg, imm, .. }
+                if current(arg) => (cond, imm.bits() as u64),
+            _ => return None,
+        };
+        let bounded = match (condition, limit) {
+            (IntCC::UnsignedLessThanOrEqual, 8) | (IntCC::UnsignedLessThan, 9) => 0,
+            (IntCC::UnsignedGreaterThan, 8) | (IntCC::UnsignedGreaterThanOrEqual, 9) => 1,
+            _ => return None,
+        };
+        // The same current count must take the bounded edge before entering any
+        // write. A check against another row's argument cannot supply this bound.
+        let good = blocks[bounded].block(&f.dfg.value_lists);
+        let mut predecessors = context.cfg.pred_iter(good);
+        if good == blocks[1 - bounded].block(&f.dfg.value_lists)
+            || !predecessors.next().is_some_and(|edge| edge.inst == guard)
+            || predecessors.next().is_some()
+            || !context.domtree.dominates(good, begin, &f.layout)
+        {
+            return None;
         }
-        InstructionData::IntCompareImm { opcode: Opcode::IcmpImm, cond, arg, imm } => {
-            current(arg) && matches!((cond, imm.bits()),
-                (IntCC::UnsignedLessThanOrEqual, 8) | (IntCC::UnsignedLessThan, 9))
-        }
-        _ => false,
-    };
-    // The same current count must take the bounded edge before entering any
-    // write. A check against another row's argument cannot supply this bound.
-    let good = blocks[0].block(&f.dfg.value_lists);
-    let mut predecessors = context.cfg.pred_iter(good);
-    if !zero_to_eight || good == blocks[1].block(&f.dfg.value_lists)
-        || !predecessors.next().is_some_and(|edge| edge.inst == guard)
-        || predecessors.next().is_some()
-        || !context.domtree.dominates(good, begin, &f.layout)
-    {
+    } else if maximum.is_none() {
         return None;
     }
 
@@ -61,13 +68,15 @@ pub(super) fn bind(
         ))))
         .collect::<Option<BTreeMap<_, _>>>()?;
     let mut observed = BTreeSet::new();
-    for n in 0..=8 {
+    for n in 0..=i64::from(maximum.unwrap_or(8)) {
+        let Some(bits) = CountBits::from_count(f, count, n as u64) else { continue };
         let mut roots = BTreeMap::from([(count, Operand::Constant(n))]);
         for (_, words) in expected.values() {
-            let [Some(data), Some(prefix), Some(word)] = *words else { return None };
-            current_word(f, data, &mut roots)?;
-            offset_word(f, prefix, &mut roots, 8)?;
-            scalar_word(f, word, &mut roots, 8)?;
+            if let [Some(data), Some(prefix), Some(word)] = *words {
+                current_word(f, data, &mut roots)?;
+                offset_word(f, prefix, &mut roots, 8)?;
+                scalar_word(f, word, &mut roots, 8)?;
+            }
         }
         let mut seen = BTreeSet::new();
         let mut block = begin;
@@ -84,7 +93,22 @@ pub(super) fn bind(
                     if f.srcloc(inst) != *marker {
                         return None;
                     }
-                    let (at, width) = verify_store(f, inst, [*data, *prefix, *word], &roots)?;
+                    let Some((at, width)) = verify_store(f, inst, [*data, *prefix, *word], &roots) else {
+                        if context.want_disasm {
+                            let describe = |word: Value| {
+                                let word = f.dfg.resolve_aliases(word);
+                                match f.dfg.value_def(word) {
+                                    ValueDef::Result(at, _) => format!("{word}: {}", f.dfg.display_inst(at)),
+                                    _ => word.to_string(),
+                                }
+                            };
+                            eprintln!(
+                                "compact-stage: scalar store {} path count {n} rejected {} in {block}, expected {:?}",
+                                stores.site, f.dfg.display_inst(inst), [*data, *prefix, *word].map(describe),
+                            );
+                        }
+                        return None;
+                    };
                     if i64::from(at.checked_add(width)?) > n {
                         return None;
                     }
@@ -98,7 +122,12 @@ pub(super) fn bind(
             let jump = match f.dfg.insts[end] {
                 InstructionData::Jump { destination, .. } => destination,
                 InstructionData::Brif { arg, blocks, .. } => {
-                    let condition = truth(f, arg, &roots)?;
+                    let condition = truth(f, arg, &roots, &bits).or_else(|| {
+                        if context.want_disasm {
+                            eprintln!("compact-stage: scalar store {} path count {n} has an unknown branch {}", stores.site, f.dfg.display_inst(end));
+                        }
+                        None
+                    })?;
                     blocks[usize::from(!condition)]
                 }
                 _ => return None,
@@ -115,10 +144,57 @@ pub(super) fn bind(
             }
         }
         if footprint != (1_u16 << n) - 1 {
+            if context.want_disasm {
+                eprintln!("compact-stage: scalar store {} path count {n} has footprint {footprint:#x}", stores.site);
+            }
             return None;
         }
     }
-    (observed.len() == expected.len()).then(|| observed.into_iter().collect())
+    if observed.len() == expected.len() {
+        return Some(observed.into_iter().collect());
+    }
+
+    // A late width proof can exclude an arm still present in the selected
+    // body. Any route into that arm must start at this store sequence.
+    // The ledger can conservatively charge its retained machine instruction.
+    maximum?;
+    for (&at, (marker, words)) in &expected {
+        if observed.contains(&marker.bits()) {
+            continue;
+        }
+        let block = f.layout.inst_block(at)?;
+        let [Some(data), Some(prefix), Some(word)] = *words else { return None };
+        if f.srcloc(at) != *marker
+            || !controlled_by(context, block, begin, stores.finish)
+            || verify_store(f, at, [data, prefix, word], &BTreeMap::new()).is_none()
+        {
+            return None;
+        }
+        observed.insert(marker.bits());
+    }
+    Some(observed.into_iter().collect())
+}
+
+fn controlled_by(context: &Context, block: Block, begin: Block, finish: Block) -> bool {
+    let f = &context.func;
+    if !context.domtree.dominates(begin, block, &f.layout) {
+        return false;
+    }
+    let mut pending = vec![block];
+    let mut seen = BTreeSet::new();
+    while let Some(current) = pending.pop() {
+        if current == begin || !seen.insert(current) {
+            continue;
+        }
+        if current == finish || seen.len() > 128 {
+            return false;
+        }
+        let predecessors = context.cfg.pred_iter(current)
+            .filter(|edge| context.domtree.is_reachable(edge.block))
+            .map(|edge| edge.block);
+        pending.extend(predecessors);
+    }
+    true
 }
 
 fn branch(f: &Function, inst: Inst) -> Option<(Value, [BlockCall; 2])> {
@@ -141,7 +217,17 @@ fn literal(f: &Function, value: Value) -> Option<u64> {
     super::exact_integer(f, value)
 }
 
-fn truth(f: &Function, test: Value, roots: &BTreeMap<Value, Operand>) -> Option<bool> {
+fn truth(
+    f: &Function, test: Value, roots: &BTreeMap<Value, Operand>, bits: &CountBits,
+) -> Option<bool> {
+    if let Some(value) = exact_integer_with(f, test, |value| {
+        match roots.get(&value) {
+            Some(Operand::Constant(value)) => Some(*value as u64),
+            _ => bits.integer(f, value),
+        }
+    }) {
+        return Some(value != 0);
+    }
     let word = |value| match Operand::selected_with(f, value, roots)? {
         Operand::Constant(value) => Some(value as u64),
         _ => None,

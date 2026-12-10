@@ -63,12 +63,15 @@ pub(in crate::native_artifact::program) fn unsigned_minimum(
             ),
             _ => return None,
         };
+        let same_word = |a, b| a == b || word_ranges::literal(f, a)
+            .is_some_and(|constant| word_ranges::literal(f, b) == Some(constant));
         let is_right = |v| {
-            right == Some(v) || immediate.is_some_and(|n| word_ranges::literal(f, v) == Some(n))
+            right.is_some_and(|right| same_word(right, v))
+                || immediate.is_some_and(|n| word_ranges::literal(f, v) == Some(n))
         };
-        let cond = if left == yes && is_right(no) {
+        let cond = if same_word(left, yes) && is_right(no) {
             cond
-        } else if left == no && is_right(yes) {
+        } else if same_word(left, no) && is_right(yes) {
             cond.swap_args()
         } else {
             return None;

@@ -460,3 +460,37 @@ fn zero_extending_loads_keep_exact_width_facts_but_signed_and_full_words_do_not(
         }
     }
 }
+
+#[test]
+fn byte_count_width_proves_a_nonmask_ceiling_only_for_the_current_word() {
+    use super::{byte_counts, fold_byte_counts};
+    use cranelift_codegen::ir::Opcode;
+    use std::collections::BTreeSet;
+
+    for (mask, same_word, expected) in [(3, true, 1), (7, true, 0), (3, false, 0)] {
+        let mut context = Context::new();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 2]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let [entry, yes, no] = core::array::from_fn(|_| b.create_block());
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let &[word, other] = b.block_params(entry) else { unreachable!() };
+        let count = b.ins().band_imm(word, mask);
+        let checked = if same_word { count } else { other };
+        let above = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, checked, 4);
+        let branch = b.ins().brif(above, yes, &[], no, &[]);
+        for at in [yes, no] {
+            b.switch_to_block(at);
+            b.ins().return_(&[]);
+        }
+        b.seal_all_blocks();
+        b.finalize();
+
+        context.flowgraph();
+        let counts = BTreeSet::from([count]);
+        assert_eq!(byte_counts(&context.func, &context.cfg, &counts)[&count], mask as u8);
+        assert_eq!(fold_byte_counts(&mut context.func, &context.cfg, &context.domtree, &counts), expected);
+        assert_eq!(context.func.dfg.insts[branch].opcode(), if expected == 1 { Opcode::Jump } else { Opcode::Brif });
+    }
+}

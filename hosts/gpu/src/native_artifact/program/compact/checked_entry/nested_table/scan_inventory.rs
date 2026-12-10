@@ -6,7 +6,7 @@ use super::{
     WorkDag, member_scopes, scan_effects::{Change, Collection, Effect, PhaseInitialization, Stage}, scan_ownership::Ownership,
 };
 use crate::native_artifact::program::compact::checked_entry::{production_entry::{RowFact, RowVersion as ProductionRow}, production_spans::SourceSpan};
-use crate::native_artifact::program::compact::checked_entry::production_reads::SourceRead;
+use crate::native_artifact::program::compact::checked_entry::production_reads::{InitializedSelector, SourceRead};
 use mech_engine::native_artifact::{NativeMatchOrigin, NativeProgramArtifactPlan};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -213,6 +213,14 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Inventory
     pub host_values: bool,
 }
 
+fn replacement(effect: &EffectAt) -> Option<(RowFact, ProductionRow, ProductionRow, Expr)> {
+    match effect.bound.as_ref()? {
+        Effect::Indexed(proof) => Some((proof.initialized.row, proof.selector, proof.result?, proof.copied)),
+        Effect::KnownIndex(proof) => Some((proof.row, proof.selector, proof.result?.row, proof.copied)),
+        _ => None,
+    }
+}
+
 impl Inventory {
     pub fn indexed_reads<'a>(
         &'a self,
@@ -226,15 +234,16 @@ impl Inventory {
                 return None;
             };
             let &[source, index] = operands.as_slice() else { return None; };
-            let (row, selector, kind, extent) = match effect.bound.as_ref()? {
+            let (row, selector, kind, extent, initialized_selector) = match effect.bound.as_ref()? {
                 Effect::Indexed(proof) if proof.result.is_none() => {
                     let row = proof.initialized.row;
-                    (row.row, proof.selector, row.kind, Some(row.extent))
+                    let bound = InitializedSelector::prove(proof.range.minimum, proof.range.maximum, row.extent.minimum);
+                    (row.row, proof.selector, row.kind, Some(row.extent), bound)
                 }
                 Effect::KnownIndex(proof) if proof.result.is_none() => {
-                    (proof.row.row, proof.selector, proof.row.kind, Some(proof.row.extent))
+                    (proof.row.row, proof.selector, proof.row.kind, Some(proof.row.extent), None)
                 }
-                Effect::GuardedRead { row, selector, kind, .. } => (*row, *selector, *kind, None),
+                Effect::GuardedRead { row, selector, kind, .. } => (*row, *selector, *kind, None, None),
                 _ => return None,
             };
             let fixed_initialized = extent.and_then(|extent| {
@@ -259,7 +268,42 @@ impl Inventory {
                 width: u8::try_from(kind.element_bytes()?).ok()?,
                 linear: has_linear_order(schema),
                 fixed_initialized,
+                initialized_selector,
             })
+        })
+    }
+
+    pub fn indexed_replacements<'a>(
+        &'a self,
+        plan: &'a NativeProgramArtifactPlan,
+    ) -> impl Iterator<Item = (SourceRead, SourceValue)> + 'a {
+        use crate::native_artifact::program::codegen::numeric_words::has_linear_order;
+        self.effects.iter().filter_map(|effect| {
+            let ActionRef::Library { operation: Primitive::MatrixIndexedReplace, operands, .. } = &effect.action
+            else { return None };
+            let &[source, word, index] = operands.as_slice() else { return None };
+            let (row, selector, output, _) = replacement(effect)?;
+            if [row.row, selector] != [ProductionRow { value: source, at: effect.site }, ProductionRow { value: index, at: effect.site }]
+                || output.at != effect.site
+            {
+                return None;
+            }
+            let schema = plan.values().get(source.get() as usize)?.definition().body();
+            let fixed_initialized = row.extent.exact.and_then(|exact| self.graph.as_ref()?.constant_value(exact))
+                .filter(|&count| count == row.extent.minimum);
+            let initialized_selector = match effect.bound.as_ref()? {
+                Effect::Indexed(proof) => InitializedSelector::prove(
+                    proof.range.minimum, proof.range.maximum, row.extent.minimum,
+                ),
+                _ => None,
+            };
+            Some((SourceRead {
+                site: effect.site, scope: effect.parent,
+                row: row.row, selector, output: output.value,
+                width: u8::try_from(row.kind.element_bytes()?).ok()?, linear: has_linear_order(schema),
+                fixed_initialized,
+                initialized_selector,
+            }, word))
         })
     }
 
@@ -284,6 +328,9 @@ impl Inventory {
 
     pub fn direct_writables(&self) -> impl Iterator<Item = (u32, Option<u32>, u8, Expr, bool)> + '_ {
         self.effects.iter().filter_map(|effect| {
+            if let Some((row, _, _, copied)) = replacement(effect) {
+                return Some((effect.site, effect.parent, u8::try_from(row.kind.element_bytes()?).ok()?, copied, false));
+            }
             let Some(Effect::Buffer(proof)) = &effect.bound else { return None };
             let ActionRef::Library { operation, .. } = &effect.action else { return None };
             let width = u8::try_from(proof.before?.kind.element_bytes()?).ok()?;
@@ -294,6 +341,13 @@ impl Inventory {
                 _ => return None,
             };
             Some((effect.site, effect.parent, width, proof.copied, scalar))
+        })
+    }
+
+    pub fn collection_owner_sites(&self) -> impl Iterator<Item = Site> + '_ {
+        self.effects.iter().filter_map(|at| {
+            matches!(&at.bound, Some(Effect::Collection(lifecycle))
+                if matches!(lifecycle.stage, Stage::Begin | Stage::Finish)).then_some(at.site)
         })
     }
 

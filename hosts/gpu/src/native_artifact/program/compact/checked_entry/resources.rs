@@ -96,7 +96,8 @@ struct ProductionOperands {
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
     span_owner_moves: BTreeMap<u32, OwnerTransfer>,
     scalar_stores: BTreeMap<u32, Vec<u32>>,
-    retirements: BTreeMap<u32, (Option<u32>, production::Helper)>,
+    retirements: BTreeMap<u32, (Option<u32>, super::production_retirement::SelectedRetirement)>,
+    owner_accesses: BTreeMap<u32, Option<u32>>,
     span_unique_reads: BTreeSet<u32>,
     span_writables: BTreeMap<u32, (production::Helper, u8, bool)>,
     shared_writables: BTreeMap<u32, RegisterBacking>,
@@ -113,6 +114,7 @@ struct ProductionOperands {
     fixed_replays: BTreeMap<u32, (FuncId, u8)>,
     scope_origins: BTreeMap<u32, u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
+    phase_packet: Option<[u32; 2]>,
 }
 
 #[derive(Clone)]
@@ -349,6 +351,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
     pub spans: &'a [ObservedSpan],
     pub retirements: &'a [Retirement<OwnerObservation>],
+    pub owner_accesses: &'a [super::production_owner_access::OwnerAccess<usize>],
     pub scalar_owners: &'a [SpanOwners<OwnerObservations>],
     pub scalar_stores: &'a [ScalarStores<StoreObservations>],
     pub writables: &'a [WritableSpan<ObservedWritable>],
@@ -361,6 +364,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
     pub frame_relays: Option<&'a FrameRelays>,
+    pub phase_packet: Option<&'a PhasePacket>,
 }
 
 pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
@@ -371,7 +375,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
+        outlines, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, phase_packet,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -422,10 +426,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         let marker = super::production_marks::packed_read(read.source.first)
             .ok_or_else(|| invalid("packed read source marker exceeds its range"))?.bits();
         let control = read_control.get_or_init(|| ReadControl::new(f));
-        if read.bind(context, control).is_none() {
-            return Err(invalid("selected word pack changed its initialized window or alternatives"));
-        }
-        if expected_reads.contains_key(&marker) || expected_packs.insert(marker, read).is_some() {
+        let access = read.bind(context, control)
+            .ok_or_else(|| invalid("selected word pack changed its initialized window or alternatives"))?;
+        if expected_reads.contains_key(&marker) || expected_packs.insert(marker, (read, access)).is_some() {
             return Err(invalid("selected word pack duplicated a source marker"));
         }
     }
@@ -438,6 +441,13 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     if expected_spans.len() != span_bindings.len() {
         return Err(invalid("source lowering duplicated a production span"));
+    }
+    let packet_accesses = phase_packet.map(|packet| packet.bind(context)).transpose()?;
+    if declarations.and_then(|d| d.get_function_decl(id).name.as_deref()).is_some_and(|name| name.starts_with("mech_compact_numeric_")) {
+        eprintln!("compact-stage: numeric summary for {id}: packet footprint {:?}", packet_accesses.as_ref().map(|(_, footprint)| footprint));
+    }
+    if let Some((_, footprint)) = &packet_accesses {
+        production.phase_packet = Some(*footprint);
     }
     let traced = order.iter().any(|&block| {
         f.layout.block_insts(block).any(|inst| {
@@ -500,8 +510,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         }
                         targets.insert(replay.target);
                     }
-                    if let Some(read) = expected_packs.get(&marker)
-                        && (read.access.matrix.is_none_or(|arm| {
+                    if let Some((_, access)) = expected_packs.get(&marker)
+                        && (access.matrix.is_none_or(|arm| {
                             arm.call != inst || arm.target != callee.as_u32()
                         }) || !matched_pack_calls.insert(marker))
                     {
@@ -626,7 +636,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             return Err(invalid("selected owner packet load has no unique successful allocation"));
                         }
                     }
-                    if traced && production.stack_access(f, inst)? {
+                    if packet_accesses.as_ref().is_some_and(|(allowed, _)| allowed.contains(&inst))
+                        || traced && production.stack_access(f, inst)?
+                    {
                         continue;
                     }
                     let opcode = data.opcode();
@@ -635,14 +647,14 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         let fact = (marker & !super::provenance::SITE_MASK == MEMORY_MARK)
                             .then(|| MemoryFact::selected(f, inst, marker)).flatten();
                         if let Some(fact) = fact {
-                            if let Some(read) = expected_packs.get(&marker) {
-                                if read.access.load != inst || !matched_pack_loads.insert(marker) {
+                            if let Some((read, access)) = expected_packs.get(&marker) {
+                                if access.load != inst || !matched_pack_loads.insert(marker) {
                                     return Err(invalid("selected packed read has another wide load"));
                                 }
                                 production.packed_reads.insert(marker, PackedReadFact {
                                     scope: read.source.scope,
-                                    width: read.access.width,
-                                    matrix: read.access.matrix.map(|arm| FuncId::from_u32(arm.target)),
+                                    width: access.width,
+                                    matrix: access.matrix.map(|arm| FuncId::from_u32(arm.target)),
                                     members: read.source.members.iter().map(|member| member.site).collect(),
                                     continuation: read.source.next,
                                 });
@@ -678,7 +690,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                     folded_adoptions.and_then(|proofs| proofs.get(&inst))
                                         .and_then(|proof| proof.before(declarations, context, inst, &frame_relays.allocations))
                                         .or_else(|| owner_counts.get_or_init(|| {
-                                            super::super::owner_counts::SelectedCounts::new(declarations, context)
+                                            super::super::owner_counts::SelectedCounts::new(declarations, context, &frame_relays.allocations)
                                         }).before(inst, owner))
                                 });
                                 if let Some(count) = count {
@@ -697,7 +709,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             }
                             memory.entry(blocks.len()).or_default().push(fact);
                         } else {
-                            if traced && unmodeled_effect.is_none() {
+                            if (context.want_disasm || phase_packet.is_some()) && unmodeled_effect.is_none() {
                                 let describe = |value| {
                                     match f.dfg.value_def(f.dfg.resolve_aliases(value)) {
                                         ir::ValueDef::Result(producer, _) => f.dfg.display_inst(producer).to_string(),
@@ -753,7 +765,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     if !matched_pack_loads.iter().eq(expected_packs.keys())
         || !matched_pack_calls.iter().copied().eq(
-            expected_packs.iter().filter_map(|(&marker, read)| read.access.matrix.map(|_| marker)),
+            expected_packs.iter().filter_map(|(&marker, (_, access))| access.matrix.map(|_| marker)),
         )
     {
         return Err(invalid("selected body lost a packed read alternative"));
@@ -824,6 +836,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             return Err(invalid("selected append duplicated an owner transfer"));
         }
     }
+    let counts = scalar_stores.iter().filter_map(|stores| stores.current_count(context)).collect();
+    let byte_counts = super::super::super::codegen::cfg_cleanup::byte_count_bounds(context, &counts);
     for stores in scalar_stores {
         if stores.instructions().any(|at| moved_effects.is_some_and(|moved| moved.contains(&at))) {
             if stores.instructions().any(|at| f.layout.inst_block(at).is_some()) {
@@ -831,7 +845,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             }
             continue;
         }
-        let markers = stores.bind(context).ok_or_else(|| {
+        let markers = stores.bind(context, &byte_counts).ok_or_else(|| {
             eprintln!("compact-stage: scalar append at source site {} changed its selected byte stores", stores.site);
             invalid("selected scalar append changed its exact byte stores")
         })?;
@@ -839,6 +853,29 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             return Err(invalid("selected scalar append duplicated a source effect"));
         }
     }
+    for owner in owner_accesses {
+        if owner.instructions().any(|at| moved_effects.is_some_and(|moved| moved.contains(&at))) {
+            if owner.instructions().any(|at| f.layout.inst_block(at).is_some()) {
+                return Err(invalid("outlined owner access also remained in its original body"));
+            }
+            continue;
+        }
+        let markers = owner.bind(context, |at, owner| declarations.and_then(|declarations| {
+            owner_counts.get_or_init(|| super::super::owner_counts::SelectedCounts::new(declarations, context, &frame_relays.allocations))
+                .before(at, owner)
+        })).ok_or_else(|| {
+                if context.want_disasm {
+                    eprintln!("compact-stage: phase ownership {}", owner.describe(context));
+                }
+                invalid("selected phase changed its current owner inspection or retain")
+            })?;
+        for marker in markers {
+            if production.owner_accesses.insert(marker, owner.scope).is_some() {
+                return Err(invalid("selected phase duplicated an owner inspection or retain"));
+            }
+        }
+    }
+    let selected_owners = std::cell::OnceCell::new();
     for retirement in retirements {
         if moved_effects.is_some_and(|moved| moved.contains(&retirement.call)) {
             if retirement.remains_in(f) {
@@ -846,9 +883,25 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             }
             continue;
         }
-        let selected = retirement.bind(context, declarations, &frame_relays.releases)
-            .ok_or_else(|| {
-                eprintln!("compact-stage: last-use retirement {} at source site {} changed its selected owner", retirement.id, retirement.source);
+        let selected = retirement.bind(
+            context, declarations, &frame_relays.releases,
+            |at, owner| declarations.and_then(|declarations| {
+                owner_counts.get_or_init(|| super::super::owner_counts::SelectedCounts::new(declarations, context, &frame_relays.allocations))
+                    .before(at, owner)
+            }),
+            |at, owner| declarations.is_some_and(|declarations| {
+                selected_owners.get_or_init(|| {
+                    super::super::backing_owners::SelectedOwners::new(declarations, context, &frame_relays.allocations)
+                }).at(at, owner)
+            }),
+            |at| {
+                let marker = f.srcloc(at).bits();
+                production.owner_accesses.contains_key(&marker) || production.guarded_allocation_refs.contains(&marker)
+            },
+        ).ok_or_else(|| {
+                if context.want_disasm {
+                    eprintln!("compact-stage: last-use retirement {} at source site {}: {}", retirement.id, retirement.source, retirement.describe(context));
+                }
                 invalid("selected last-use retirement changed its current owner")
             })?;
         if let Some(helper) = selected
@@ -1315,6 +1368,10 @@ pub(in crate::native_artifact::program::compact) mod production;
 #[path = "production_join.rs"]
 mod production_join;
 
+#[path = "production_phase_packet.rs"]
+mod production_phase_packet;
+pub(in crate::native_artifact::program::compact) use production_phase_packet::PhasePacket;
+
 /// Invocation-local packet ranges reserved by the ordinary phase lowerer.
 pub(in crate::native_artifact::program::compact) struct OutlinePackets {
     pub input: ir::StackSlot,
@@ -1351,7 +1408,7 @@ fn production_outlines(
             let Some(header) = outline_header(call.source) else { continue };
             let Some(Ok(body)) = definitions.get(&call.callee) else { continue };
             let replay = facts.production.fixed_replays.get(&call.source);
-            if body.cycles.is_empty() && replay.is_none() {
+            if body.cycles.is_empty() && replay.is_none() && body.production.phase_packet.is_none() {
                 continue;
             }
             let scope = source.scope_at(header)
@@ -1369,7 +1426,10 @@ fn production_outlines(
             };
             if *target != call.callee || packets.get(&header)
                 .is_none_or(|packet| !packet.matches(args, &facts.production.stack_slots)
-                    || replay.is_some_and(|&replay| packet.fixed_replay != Some(replay)))
+                    || replay.is_some_and(|&replay| packet.fixed_replay != Some(replay))
+                    || body.production.phase_packet.is_some_and(|[input, output]| {
+                        input > packet.input_bytes || output > packet.output_bytes
+                    }))
             {
                 return Err(invalid("outlined activation changed its native context or packet addresses"));
             }
@@ -1515,6 +1575,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 }
                 Source::Join(..) => unreachable!(),
             };
+            let parents = loops.iter().map(|(&id, scope)| (id, scope.parent)).collect();
             let mut materialized = Vec::new();
             for (scope, header, parent, row, phase) in collections {
                 if ledger.zero_collection(facts, declarations, scope, header, parent, row, phase, &mut source.dag)? {
@@ -1528,7 +1589,10 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             for body in definitions.values().filter_map(|facts| facts.as_ref().ok())
                 .chain(continued_bodies.iter().map(|&(_, facts)| facts))
             {
-                ledger.last_use_retirements(body, declarations, zero)?;
+                ledger.last_use_retirements(body, declarations, &parents, zero)?;
+                for (&marker, &scope) in &body.production.owner_accesses {
+                    ledger.owner_memory(body, &parents, scope, marker)?;
+                }
             }
             let spans = source.spans();
             for span in &spans {

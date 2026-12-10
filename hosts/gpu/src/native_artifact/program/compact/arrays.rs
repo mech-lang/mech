@@ -300,6 +300,20 @@ impl Arrays {
     pub fn retain(&self, b: &mut FunctionBuilder<'_>, owner: Value) {
         self.retain_marked(b, owner, None);
     }
+    pub(super) fn retain_checked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        scope: Option<u32>,
+        accesses: &mut Vec<super::checked_entry::production_owner_access::OwnerAccess<Value>>,
+    ) -> Result<(), NativeCompileError> {
+        let instructions = self.retain_with_locations(b, owner, None);
+        accesses.push(super::checked_entry::production_owner_access::OwnerAccess::retain(
+            b.func, accesses.len(), scope, owner, instructions,
+        )?);
+        Ok(())
+    }
+
     pub(super) fn retain_marked(&self, b: &mut FunctionBuilder<'_>, owner: Value, role: Option<ProductionRole>) {
         self.retain_with_locations(b, owner, role.map(|role| [role.location(0), role.location(1)]));
     }
@@ -418,25 +432,37 @@ impl Arrays {
         site: Option<(u32, Option<u32>)>,
         ledger: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
     ) -> Result<(), NativeCompileError> {
-        use super::checked_entry::{invalid, production_marks, production_retirement::Retirement};
-        let Some((source, scope)) = site.filter(|_| {
+        let Some(site) = site.filter(|_| {
             slots.len() <= 1 || self.release_groups.is_none()
         }) else {
             self.retire(b, words, slots, error);
             return Ok(());
         };
         for &slot in slots {
-            let id = u32::try_from(ledger.len()).map_err(|_| invalid("retirement identity overflows"))?;
-            let markers = production_marks::retirement(id)
-                .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
             let zero = b.ins().iconst(types::I64, 0);
             let owner = words.read(b, slot);
             words.write(b, slot, zero);
-            let ([load, store, call], guard) = self.release_owner(b, owner, error, Some(markers));
-            ledger.push(Retirement {
-                id, source, scope, word: owner, inline: [Some(load), Some(store)], call, guard: Some(guard),
-            });
+            self.release_checked(b, owner, error, site, ledger)?;
         }
+        Ok(())
+    }
+
+    pub(super) fn release_checked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        error: Block,
+        (source, scope): (u32, Option<u32>),
+        ledger: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+    ) -> Result<(), NativeCompileError> {
+        use super::checked_entry::{invalid, production_marks, production_retirement::Retirement};
+        let id = u32::try_from(ledger.len()).map_err(|_| invalid("retirement identity overflows"))?;
+        let markers = production_marks::retirement(id)
+            .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
+        let ([load, store, call], guard) = self.release_owner(b, owner, error, Some(markers));
+        ledger.push(Retirement {
+            id, source, scope, word: owner, inline: [Some(load), Some(store)], call, guard: Some(guard),
+        });
         Ok(())
     }
 
@@ -1252,8 +1278,8 @@ impl Arrays {
                 if let Some(proof) = proof.filter(|_| indexed.is_none()) {
                     let end = b.func.dfg.num_insts();
                     let finish = b.current_block().expect("indexed replacement finish");
-                    checked_stores.push(ScalarStores::capture(
-                        b.func, proof.site, [out[0], bytes, values[0], one], first..end, finish, None,
+                    checked_stores.push(ScalarStores::capture_replacement(
+                        b.func, proof.site, [out[0], bytes, values[0], one], first..end, finish, proof.width,
                     )?);
                 }
                 b.ins().jump(

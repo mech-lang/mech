@@ -992,6 +992,7 @@ fn define_entry<M: ResourceModule>(
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
         let mut checked_retirements = Vec::new();
+        let mut owner_accesses = Vec::new();
         let mut allocation_counts = Vec::new();
         let mut direct_allocation_counts = Vec::new();
         let mut publication_values = None;
@@ -1380,13 +1381,18 @@ fn define_entry<M: ResourceModule>(
             let mut emit_action = |b: &mut FunctionBuilder<'_>,
                                    site: usize,
                                    error: Block,
-                                   private: Option<&super::private_chains::Admitted<'_>>|
+                                   private: Option<&super::private_chains::Admitted<'_>>,
+                                   owner_accesses: &mut Vec<_>,
+                                   checked_retirements: &mut Vec<_>|
              -> Result<Option<([Value; 2], [cranelift_codegen::ir::Inst; 2])>, NativeCompileError> {
                 let block = &plan.blocks()[site];
                 if flow.skip_action[site] {
                     return Ok(None);
                 }
                 let mut span_owners = None;
+                let ownership = shared.bounded.as_ref()
+                    .filter(|proof| private.is_none() && proof.retires_at(site as u32))
+                    .map(|proof| (site as u32, proof.physical_scope(block.iteration())));
                 let mut previous = vec![];
                 if memory {
                     for &value in &flow.defs[site] {
@@ -1578,6 +1584,7 @@ fn define_entry<M: ResourceModule>(
                             b.set_srcloc(location);
                         }
                         let handled = if let Some(arrays) = &arrays {
+                            previous.extend(collections.begin_owner(b, block.action()));
                             collections.action(
                                 b,
                                 &words,
@@ -1744,6 +1751,8 @@ fn define_entry<M: ResourceModule>(
                                             .ok_or_else(|| super::checked_entry::invalid("append owner site exceeds its marker range"))?;
                                         let retain = arrays.retain_with_locations(b, acquire, Some([load, store]));
                                         span_owners = Some(([source_owner, owner], retain));
+                                    } else if let Some((_, scope)) = ownership {
+                                        arrays.retain_checked(b, acquire, scope, owner_accesses)?;
                                     } else {
                                         arrays.retain(b, acquire);
                                     }
@@ -1763,6 +1772,8 @@ fn define_entry<M: ResourceModule>(
                                     let allocation = shared.bounded.as_ref().and_then(|proof| proof.allocation(site));
                                     if let Some(allocation) = allocation {
                                         arrays.retain_allocation(b, owner, allocation);
+                                    } else if let Some((_, scope)) = ownership {
+                                        arrays.retain_checked(b, owner, scope, owner_accesses)?;
                                     } else {
                                         arrays.retain_marked(b, owner, fresh_join.then_some(ProductionRole::Adopt));
                                     }
@@ -1771,11 +1782,21 @@ fn define_entry<M: ResourceModule>(
                         }
                     }
                     for owner in previous {
-                        arrays.release(b, owner, error);
+                        if let Some(origin) = ownership {
+                            arrays.release_checked(b, owner, error, origin, checked_retirements)?;
+                        } else {
+                            arrays.release(b, owner, error);
+                        }
                     }
                 }
-                if let Some(arrays) = &arrays {
-                    collections.after(b, arrays, block.action(), error);
+                if let Some(arrays) = &arrays
+                    && let Some(owner) = collections.finish_owner(b, block.action())
+                {
+                    if let Some(origin) = ownership {
+                        arrays.release_checked(b, owner, error, origin, checked_retirements)?;
+                    } else {
+                        arrays.release(b, owner, error);
+                    }
                 }
                 Ok(span_owners)
             };
@@ -1914,6 +1935,17 @@ fn define_entry<M: ResourceModule>(
                         error,
                         worker.is_none(),
                         production_entry,
+                        if production_entry && !is_helper {
+                            let source = u32::try_from(site).map_err(|_| {
+                                super::checked_entry::invalid("production phase source identity exceeds the plan")
+                            })?;
+                            let scope = shared.bounded.as_ref().and_then(|bound| bound.physical_scope(block.iteration()));
+                            Some(phases::PhaseEffects {
+                                site: (source, scope), owners: &mut owner_accesses, retirements: &mut checked_retirements,
+                            })
+                        } else {
+                            None
+                        },
                         seeded.get(&site),
                         vector_guards.as_mut(),
                     )?;
@@ -1999,7 +2031,7 @@ fn define_entry<M: ResourceModule>(
                         if route_locations {
                             b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(current as u32));
                         }
-                        let span_owners = emit_action(&mut b, current, failure, Some(&private))?;
+                        let span_owners = emit_action(&mut b, current, failure, Some(&private), &mut owner_accesses, &mut checked_retirements)?;
                         debug_assert!(span_owners.is_none());
                         let arrays = arrays.as_ref().expect("private interval requires storage");
                         arrays.retire(&mut b, &words, &owner_flow.retire_after(current), failure);
@@ -2037,7 +2069,7 @@ fn define_entry<M: ResourceModule>(
                 if route_locations {
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
-                let span_owners = emit_action(&mut b, site, error, None)?;
+                let span_owners = emit_action(&mut b, site, error, None, &mut owner_accesses, &mut checked_retirements)?;
                 let mut production_header = shared.bounded.as_ref()
                     .filter(|proof| proof.is_production())
                     .and_then(|proof| proof.header(site));
@@ -2516,6 +2548,8 @@ fn define_entry<M: ResourceModule>(
         let checked_writables = checked_writables.into_iter()
             .map(|row| row.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let owner_accesses = owner_accesses.into_iter().map(|owner| owner.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
@@ -2555,6 +2589,8 @@ fn define_entry<M: ResourceModule>(
             .collect::<Result<Vec<_>, _>>()?;
         let mut checked_writables = checked_writables.into_iter()
             .map(|row| row.observe_compacted(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let owner_accesses = owner_accesses.into_iter().map(|owner| owner.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.observe(&mut context))
@@ -2669,6 +2705,9 @@ fn define_entry<M: ResourceModule>(
                 context.verify(module.isa()).map_err(backend)?;
             }
         }
+        let byte_counts = checked_scalar_stores.iter()
+            .filter_map(|stores| stores.current_count(&context)).collect();
+        cfg_cleanup::fold_proved_byte_counts(&mut context, module.isa(), &byte_counts)?;
         let checked_traversals = if outline_traversals {
             let all = traversal_stage.as_deref() == Some(std::ffi::OsStr::new("all"));
             let shared = checked_traversals::share(
@@ -2784,6 +2823,7 @@ fn define_entry<M: ResourceModule>(
                 owners: checked_spans.iter().filter_map(|span| span.owner_transfer())
                     .chain(&checked_scalar_owners).filter_map(|owners| owners.capture_outline(&context)).collect(),
                 stores: checked_scalar_stores.iter().filter_map(|stores| stores.capture_outline(&context)).collect(),
+                owner_accesses: owner_accesses.iter().filter_map(|owner| owner.capture_outline(&context)).collect(),
             };
             let record = (!reads.is_empty() || !retirements.is_empty() || !writes.is_empty())
                 .then_some(checked_traversals::ContinuationEffects {
@@ -3262,18 +3302,26 @@ fn define_entry<M: ResourceModule>(
                     .ok_or_else(|| super::checked_entry::invalid("writable relay changed its current view"))?;
             }
         }
-        let mut pruned_retirement = false;
-        for retirement in &checked_retirements {
-            pruned_retirement |= retirement.prune_null_guard(&mut context);
-        }
-        if pruned_retirement {
+        if !checked_retirements.is_empty() {
             context.flowgraph();
-            context.eliminate_unreachable_code(module.isa()).map_err(backend)?;
+            let candidates = checked_retirements.iter().filter_map(|retirement| {
+                retirement.null_guard_owner(&context).map(|(_, owner)| owner)
+            }).collect();
+            let empty = cfg_cleanup::zero_words(&context, &candidates);
+            let mut changed = false;
+            for retirement in &checked_retirements {
+                changed |= retirement.prune_null_guard(&mut context, &empty);
+            }
+            if changed {
+                context.flowgraph();
+                context.eliminate_unreachable_code(module.isa()).map_err(backend)?;
+            }
         }
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
             .with_retirements(checked_retirements)
+            .with_owner_accesses(owner_accesses)
             .with_scalar_owners(checked_scalar_owners)
             .with_scalar_stores(checked_scalar_stores)
             .with_writables(checked_writables)

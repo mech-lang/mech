@@ -18,6 +18,7 @@ pub(super) struct ReadyFunction {
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
     retirements: Vec<Retirement<OwnerObservation>>,
+    owner_accesses: Vec<super::checked_entry::production_owner_access::OwnerAccess<usize>>,
     scalar_owners: Vec<SpanOwners<OwnerObservations>>,
     scalar_stores: Vec<ScalarStores<StoreObservations>>,
     writables: Vec<WritableSpan<ObservedWritable>>,
@@ -29,6 +30,7 @@ pub(super) struct ReadyFunction {
     publication: Option<Publication>,
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
     frame_relays: Option<FrameRelays>,
+    phase_packet: Option<resources::PhasePacket>,
     // Field drop order releases the context before disconnecting the witness.
     #[cfg(test)]
     ir_alive: Option<std::sync::mpsc::Sender<()>>,
@@ -55,6 +57,7 @@ impl ReadyFunction {
             loops: Vec::new(),
             spans: Vec::new(),
             retirements: Vec::new(),
+            owner_accesses: Vec::new(),
             scalar_owners: Vec::new(),
             scalar_stores: Vec::new(),
             writables: Vec::new(),
@@ -66,6 +69,7 @@ impl ReadyFunction {
             publication: None,
             folded_adoptions: BTreeMap::new(),
             frame_relays: None,
+            phase_packet: None,
             #[cfg(test)]
             ir_alive: None,
         }
@@ -97,6 +101,14 @@ impl ReadyFunction {
 
     pub(super) fn with_scalar_stores(mut self, stores: Vec<ScalarStores<StoreObservations>>) -> Self {
         self.scalar_stores = stores;
+        self
+    }
+
+    pub(super) fn with_owner_accesses(
+        mut self,
+        owners: Vec<super::checked_entry::production_owner_access::OwnerAccess<usize>>,
+    ) -> Self {
+        self.owner_accesses = owners;
         self
     }
 
@@ -135,6 +147,7 @@ impl ReadyFunction {
             outlines: &self.loops,
             spans: &self.spans,
             retirements: &self.retirements,
+            owner_accesses: &self.owner_accesses,
             scalar_owners: &self.scalar_owners,
             scalar_stores: &self.scalar_stores,
             writables: &self.writables,
@@ -147,6 +160,7 @@ impl ReadyFunction {
             publication: self.publication.as_ref(),
             folded_adoptions: Some(&self.folded_adoptions),
             frame_relays: self.frame_relays.as_ref(),
+            phase_packet: self.phase_packet.as_ref(),
         }
     }
 
@@ -164,6 +178,18 @@ impl ReadyFunction {
 
     pub(super) fn with_frame_relays(mut self, allocations: Option<FrameRelays>) -> Self {
         self.frame_relays = allocations;
+        self
+    }
+
+    pub(super) fn with_phase_packet(mut self, packet: Option<resources::PhasePacket>) -> Self {
+        self.phase_packet = packet;
+        self
+    }
+
+    pub(super) fn capture_phase_packet(mut self) -> Self {
+        if self.phase_packet.is_none() {
+            self.phase_packet = resources::PhasePacket::capture(&mut self.context);
+        }
         self
     }
 
@@ -232,8 +258,8 @@ impl ReadyFunction {
         }
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty() || !self.reads.is_empty()
             || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
-            || !self.scalar_owners.is_empty() || !self.scalar_stores.is_empty()
-            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some()) && module.checked_resources()
+            || !self.owner_accesses.is_empty() || !self.scalar_owners.is_empty() || !self.scalar_stores.is_empty()
+            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some() || self.phase_packet.is_some()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

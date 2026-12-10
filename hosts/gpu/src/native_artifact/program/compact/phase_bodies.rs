@@ -83,6 +83,11 @@ pub(super) fn define_prepared_body<M: ResourceModule>(
     symbol: &str,
     bodies: Option<&mut PhaseBodies>,
 ) -> Result<(DefinedFunction, String), NativeCompileError> {
+    let ready = if module.tracks_production_scopes() {
+        ready.capture_phase_packet()
+    } else {
+        ready
+    };
     let Some(bodies) = bodies else {
         return Ok((ready.define(module)?, symbol.into()));
     };

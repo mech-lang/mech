@@ -269,6 +269,53 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn guarded_by(
     None
 }
 
+/// Find the count available at a selected reference update along a single
+/// incoming path. Intervening calls or writes end the proof.
+pub(in crate::native_artifact::program::compact::checked_entry) fn reaching_count(
+    f: &ir::Function,
+    cfg: &ControlFlowGraph,
+    update: ir::Inst,
+    owner: ir::Value,
+) -> Option<(ir::Inst, ir::Value)> {
+    use ir::MemFlags;
+    let mut block = f.layout.inst_block(update)?;
+    let mut before = update;
+    let mut visited = BTreeSet::new();
+    while visited.insert(block) && visited.len() <= 64 {
+        while let Some(at) = f.layout.prev_inst(before) {
+            before = at;
+            let data = f.dfg.insts[at];
+            match data {
+                InstructionData::Store { opcode: Opcode::Store, flags, args: [count, pointer], offset }
+                    if flags == MemFlags::new() && offset == 0.into()
+                        && f.dfg.ctrl_typevar(at) == types::I64 && same_owner(f, owner, pointer) =>
+                {
+                    return Some((at, count));
+                }
+                InstructionData::Load { opcode: Opcode::Load, flags, arg, offset }
+                    if flags == MemFlags::new() && offset == 0.into()
+                        && f.dfg.ctrl_typevar(at) == types::I64 && same_owner(f, owner, arg) =>
+                {
+                    return Some((at, f.dfg.first_result(at)));
+                }
+                _ if data.opcode().is_call() || data.opcode().can_store()
+                    || data.opcode().can_trap() || data.opcode().other_side_effects() =>
+                {
+                    return None;
+                }
+                _ => {}
+            }
+        }
+        let (previous, edge) = predecessor(cfg, block)?;
+        if !matches!(f.dfg.insts[edge].opcode(), Opcode::Jump | Opcode::Brif) {
+            return None;
+        }
+        block = previous;
+        before = edge;
+    }
+    None
+}
+
 /// Recognize a selected reference-count load forwarded from the last store.
 pub(in crate::native_artifact::program::compact::checked_entry) fn uninterrupted(
     f: &ir::Function,

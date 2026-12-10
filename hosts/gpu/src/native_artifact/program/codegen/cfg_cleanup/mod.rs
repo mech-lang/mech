@@ -160,6 +160,16 @@ pub(super) fn constant_integer(
     depth: usize,
     steps: &mut usize,
 ) -> Option<u64> {
+    constant_integer_with(function, value, depth, steps, &|_| None)
+}
+
+fn constant_integer_with(
+    function: &Function,
+    value: Value,
+    depth: usize,
+    steps: &mut usize,
+    bound: &impl Fn(Value) -> Option<u64>,
+) -> Option<u64> {
     if depth == 0 || *steps == 0 {
         return None;
     }
@@ -170,10 +180,13 @@ pub(super) fn constant_integer(
         return None;
     }
     let mask = integer_mask(ty.bits())?;
+    if let Some(known) = bound(value) {
+        return Some(known & mask);
+    }
     let ValueDef::Result(inst, 0) = function.dfg.value_def(value) else {
         return None;
     };
-    let mut get = |argument| constant_integer(function, argument, depth - 1, steps);
+    let mut get = |argument| constant_integer_with(function, argument, depth - 1, steps, bound);
     let result = match function.dfg.insts[inst] {
         InstructionData::UnaryImm {
             opcode: Opcode::Iconst,
@@ -249,6 +262,15 @@ pub(super) fn constant_integer(
 pub(in crate::native_artifact::program) fn exact_integer(function: &Function, value: Value) -> Option<u64> {
     let mut steps = MAX_CONSTANT_STEPS;
     constant_integer(function, value, MAX_CONSTANT_DEPTH, &mut steps)
+}
+
+pub(in crate::native_artifact::program) fn exact_integer_with(
+    function: &Function,
+    value: Value,
+    bound: impl Fn(Value) -> Option<u64>,
+) -> Option<u64> {
+    let mut steps = MAX_CONSTANT_STEPS;
+    constant_integer_with(function, value, MAX_CONSTANT_DEPTH, &mut steps, &bound)
 }
 
 fn constant_condition(function: &Function, value: Value) -> Option<bool> {
@@ -781,6 +803,40 @@ pub(in crate::native_artifact::program) fn coalesce_literal_join_arguments(
     }
     context.verify(isa).map_err(backend)?;
     Ok((literals, removed))
+}
+
+pub(in crate::native_artifact::program) fn byte_count_bounds(
+    context: &Context,
+    counts: &std::collections::BTreeSet<Value>,
+) -> std::collections::BTreeMap<Value, u8> {
+    if counts.is_empty() {
+        return Default::default();
+    }
+    known_widths::byte_counts(&context.func, &context.cfg, counts)
+}
+
+pub(in crate::native_artifact::program) fn zero_words(
+    context: &Context,
+    words: &std::collections::BTreeSet<Value>,
+) -> std::collections::BTreeSet<Value> {
+    byte_count_bounds(context, words).into_iter()
+        .filter_map(|(word, maximum)| (maximum == 0 && words.contains(&word)).then_some(word))
+        .collect()
+}
+
+pub(in crate::native_artifact::program) fn fold_proved_byte_counts(
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+    counts: &std::collections::BTreeSet<Value>,
+) -> Result<(), NativeCompileError> {
+    if counts.is_empty() {
+        return Ok(());
+    }
+    context.flowgraph();
+    if known_widths::fold_byte_counts(&mut context.func, &context.cfg, &context.domtree, counts) != 0 {
+        context.compute_flowgraph_and_cleanup(isa).map_err(backend)?;
+    }
+    Ok(())
 }
 
 pub(in crate::native_artifact::program) fn positive_word(

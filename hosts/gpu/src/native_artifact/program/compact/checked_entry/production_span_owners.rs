@@ -290,7 +290,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn bind_retireme
     }
 }
 
-fn check_count(
+pub(in crate::native_artifact::program::compact::checked_entry) fn check_count(
     context: &Context,
     [load, store]: [ir::Inst; 2],
     delta: i64,

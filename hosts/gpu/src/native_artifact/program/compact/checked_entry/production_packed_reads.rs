@@ -136,6 +136,9 @@ impl CompactedPackRead {
             .bind(&context.func, control, operands)
             .map_err(invalid)?;
         let words = words.map(|value| context.observe_scoped_value(self.access.load, value));
+        if let Some(matrix) = self.access.matrix {
+            context.observe_pruning(matrix.call);
+        }
         Ok(ObservedPackRead {
             source: self.source,
             access: self.access,
@@ -145,7 +148,7 @@ impl CompactedPackRead {
 }
 
 impl ObservedPackRead {
-    pub fn bind(&self, context: &Context, control: &ReadControl) -> Option<()> {
+    pub fn bind(&self, context: &Context, control: &ReadControl) -> Option<PackAccess> {
         let mut access = self.access;
         let [
             Some(data),
@@ -160,6 +163,15 @@ impl ObservedPackRead {
         else {
             return None;
         };
+        if let Some(matrix) = access.matrix
+            && context.was_pruned_unreachable(matrix.call)
+        {
+            let unit = |word| Operand::selected(&context.func, word) == Some(Operand::Constant(1));
+            if !unit(rows) && !unit(columns) {
+                return None;
+            }
+            access.matrix = None;
+        }
         let operands = pack_operands(&mut access, [data, length, base, rows, columns, result]);
         // Code selection may rematerialize the address in each successor.
         // Recheck it against the exact current row and bounded ordinal.
@@ -167,7 +179,7 @@ impl ObservedPackRead {
             eprintln!("compact-stage: packed read at source site {}: {reason}", self.source.first);
             return None;
         }
-        Some(())
+        Some(access)
     }
 }
 

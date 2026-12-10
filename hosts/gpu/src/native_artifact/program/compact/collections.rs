@@ -184,19 +184,17 @@ impl Collections {
         b.def_var(cursor.index, count);
         Ok(())
     }
-    pub fn after(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-        arrays: &Arrays,
-        action: &Action,
-        error: Block,
-    ) {
-        if let Action::CollectionFinish { collection } = action {
-            let owner = self.view(b, *collection)[5];
-            let zero = b.ins().iconst(types::I64, 0);
-            b.def_var(self.builders[*collection as usize][5], zero);
-            arrays.release(b, owner, error);
-        }
+    pub fn begin_owner(&self, b: &mut FunctionBuilder<'_>, action: &Action) -> Option<Value> {
+        let Action::CollectionBegin { collection } = action else { return None };
+        Some(self.view(b, *collection)[5])
+    }
+
+    pub fn finish_owner(&self, b: &mut FunctionBuilder<'_>, action: &Action) -> Option<Value> {
+        let Action::CollectionFinish { collection } = action else { return None };
+        let owner = self.view(b, *collection)[5];
+        let zero = b.ins().iconst(types::I64, 0);
+        b.def_var(self.builders[*collection as usize][5], zero);
+        Some(owner)
     }
     pub fn action(
         &self,
@@ -212,7 +210,6 @@ impl Collections {
         let one = b.ins().iconst(types::I64, 1);
         match action {
             Action::CollectionBegin { collection } => {
-                let previous = self.view(b, *collection)[5];
                 let (rows, known) = match plan.collections()[*collection as usize].kind() {
                     ComprehensionKind::MatrixHorizontalBlocks {
                         rows: MatrixBlockRows::Fixed(n),
@@ -238,7 +235,6 @@ impl Collections {
                     known,
                 );
                 self.set(b, *collection, &[zero, zero, zero, rows, zero, zero]);
-                arrays.release(b, previous, error);
             }
             Action::PrepareU64Range { iteration } => {
                 let Loop::Collection(generator) = &plan.iterations()[*iteration as usize] else {

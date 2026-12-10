@@ -43,6 +43,65 @@ impl Bit {
     }
 }
 
+/// Relate the current count to its exact bit expressions. A selected test
+/// may read the same field through a widened mask instead of the count SSA.
+pub(super) struct CountBits(BTreeMap<Bit, bool>);
+
+impl CountBits {
+    pub(super) fn from_count(f: &Function, count: Value, assigned: u64) -> Option<Self> {
+        let ty = f.dfg.value_type(count);
+        if !ty.is_int() || ty.bits() > 64 {
+            return None;
+        }
+        let mut known = BTreeMap::new();
+        for index in 0..u8::try_from(ty.bits()).ok()? {
+            let Some(expression) = bit(f, &BTreeMap::new(), count, index, &mut 256) else { continue };
+            let value = assigned >> index & 1 != 0;
+            if matches!(expression, Bit::Constant(expected) if expected != value)
+                || known.insert(expression, value).is_some_and(|prior| prior != value)
+            {
+                return None;
+            }
+        }
+        Some(Self(known))
+    }
+
+    pub(super) fn integer(&self, f: &Function, word: Value) -> Option<u64> {
+        let ty = f.dfg.value_type(word);
+        if !ty.is_int() || ty.bits() > 64 {
+            return None;
+        }
+        let mut result = 0;
+        for index in 0..u8::try_from(ty.bits()).ok()? {
+            let expression = bit(f, &BTreeMap::new(), word, index, &mut 256)?;
+            result |= u64::from(self.value(&expression)?) << index;
+        }
+        Some(result)
+    }
+
+    fn value(&self, bit: &Bit) -> Option<bool> {
+        if let Some(&value) = self.0.get(bit) {
+            return Some(value);
+        }
+        match bit {
+            Bit::Constant(value) => Some(*value),
+            Bit::Not(bit) => Some(!self.value(bit)?),
+            Bit::Combine(Logic::And, a, b) => match (self.value(a), self.value(b)) {
+                (Some(false), _) | (_, Some(false)) => Some(false),
+                (Some(a), Some(b)) => Some(a && b),
+                _ => None,
+            },
+            Bit::Combine(Logic::Or, a, b) => match (self.value(a), self.value(b)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(a), Some(b)) => Some(a || b),
+                _ => None,
+            },
+            Bit::Combine(Logic::Xor, a, b) => Some(self.value(a)? ^ self.value(b)?),
+            _ => None,
+        }
+    }
+}
+
 pub(super) fn equal(
     f: &Function,
     roots: &BTreeMap<Value, Operand>,
@@ -52,8 +111,8 @@ pub(super) fn equal(
     width: u8,
 ) -> bool {
     let same = |index| {
-        let mut actual_budget = 96;
-        let mut expected_budget = 96;
+        let mut actual_budget = 256;
+        let mut expected_budget = 256;
         let actual = bit(f, roots, actual, index, &mut actual_budget);
         actual.is_some() && actual == bit(f, roots, word, offset + index, &mut expected_budget)
     };
@@ -65,7 +124,7 @@ fn bit(
     roots: &BTreeMap<Value, Operand>,
     value: Value,
     index: u8,
-    budget: &mut u8,
+    budget: &mut u16,
 ) -> Option<Bit> {
     *budget = budget.checked_sub(1)?;
     let value = f.dfg.try_resolve_aliases(value)?;
@@ -83,7 +142,7 @@ fn bit(
     let ValueDef::Result(inst, 0) = f.dfg.value_def(value) else {
         return Some(Bit::Word(value, index));
     };
-    let shift = |op, word, amount: i64, budget: &mut u8| {
+    let shift = |op, word, amount: i64, budget: &mut u16| {
         let amount = (amount as u8) & (width - 1);
         let shifted = match op {
             Opcode::Ishl | Opcode::IshlImm => index.checked_sub(amount),
