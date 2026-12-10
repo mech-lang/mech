@@ -6,6 +6,7 @@ use super::{
 };
 use super::{Place, scan_values::available};
 use mech_core::{ValueData, snapshot::SequenceView};
+use mech_engine::native_artifact::{NativeCollectionSource, NativeControlLoop, NativeCollectionPrimitive};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -152,12 +153,15 @@ impl Solver<'_, '_, '_> {
                     }
                     shape.u64(right)
                 };
-                let inclusive =
-                    comparison(Op::U64Le).or_else(|| comparison(Op::U64Lt)?.checked_sub(1))?;
-                shape.true_edge_precedes(site, at).then_some(inclusive)
+                let range = if let Some(maximum) = comparison(Op::U64Le).or_else(|| comparison(Op::U64Lt)?.checked_sub(1)) {
+                    Range::up_to(maximum)
+                } else {
+                    let minimum = comparison(Op::U64Ge).or_else(|| comparison(Op::U64Gt)?.checked_add(1))?;
+                    Range { minimum, maximum: u64::MAX }
+                };
+                shape.true_edge_precedes(site, at).then_some(range)
             })
-            .min()
-            .map(Range::up_to)
+            .reduce(|a, b| Range { minimum: a.minimum.max(b.minimum), maximum: a.maximum.min(b.maximum) })
     }
 
     fn guarded_byte_maximum(&self, value: Value, at: Site) -> Option<u64> {
@@ -191,6 +195,57 @@ impl Solver<'_, '_, '_> {
         Some(u64::from(maximum))
     }
 
+    fn collection_element(&mut self, value: Value, site: Site) -> Option<Range> {
+        let shape = self.values.shape;
+        let super::Action::CollectionElement { iteration } = shape.action(site) else { return None };
+        let NativeControlLoop::Collection(cursor) = shape.plan().iterations().get(*iteration as usize)? else { return None };
+        if cursor.body() != site || cursor.element() != Some(value) {
+            return None;
+        }
+        let NativeCollectionSource::U64Range(range) = cursor.source() else { return None };
+        let &[start, end] = range.operands();
+        let minimum = self.at(start, range.prepare())?.minimum;
+        let end = self.at(end, range.prepare())?.maximum;
+        let maximum = match range.template().primitive() {
+            NativeCollectionPrimitive::RangeInclusive => end,
+            NativeCollectionPrimitive::RangeExclusive => end.checked_sub(1)?,
+            _ => return None,
+        };
+        (minimum <= maximum).then_some(Range { minimum, maximum })
+    }
+
+    fn constant_word_mask(&mut self, value: Value, at: Site, mask: u64) -> Option<Range> {
+        let shape = self.values.shape;
+        let (cast, &[word]) = shape.primitive(value, Op::U32ToU64)? else { return None };
+        let read = shape.site(word)?;
+        let super::Action::LibraryCall { template, operands, output } = shape.action(read) else { return None };
+        let &[row, index] = operands.as_ref() else { return None };
+        if *output != word || template.primitive() != NativeCollectionPrimitive::MatrixScalarAccess
+            || !available(shape, read, cast) || !available(shape, cast, at)
+        {
+            return None;
+        }
+        let constant = shape.plan().constants().iter().find(|constant| constant.value() == row)?;
+        let ValueData::Matrix(matrix) = constant.constant().data() else { return None };
+        let Range { minimum, maximum } = self.at(index, read)?;
+        let start = usize::try_from(minimum.checked_sub(1)?).ok()?;
+        let stop = usize::try_from(maximum).ok()?;
+        fn masked_bounds(mut words: impl Iterator<Item = Option<u32>>, mask: u64) -> Option<(u64, u64)> {
+            words.try_fold((u64::MAX, 0), |(minimum, maximum), word| {
+                let value = u64::from(word?) & mask;
+                Some((minimum.min(value), maximum.max(value)))
+            })
+        }
+        let (minimum, maximum) = match matrix.elements() {
+            SequenceView::U32(words) => masked_bounds(words.get(start..stop)?.iter().copied().map(Some), mask),
+            SequenceView::Values(words) => masked_bounds(words.get(start..stop)?.iter().map(|word| {
+                if let ValueData::U32(word) = word { Some(*word) } else { None }
+            }), mask),
+            _ => None,
+        }?;
+        (minimum <= maximum).then_some(Range { minimum, maximum })
+    }
+
     fn leaf(&mut self, value: Value, at: Site) -> Option<Range> {
         let shape = self.values.shape;
         if let Some(value) = shape.u64(value) {
@@ -206,6 +261,9 @@ impl Solver<'_, '_, '_> {
         {
             return Some(Range::up_to(limit.maximum));
         }
+        if let Some(range) = self.collection_element(value, site) {
+            return Some(range);
+        }
         let operands = |op| {
             let (_, values) = shape.primitive(value, op)?;
             <[Value; 2]>::try_from(values).ok()
@@ -216,7 +274,9 @@ impl Solver<'_, '_, '_> {
             } else {
                 (b, shape.u64(a)?)
             };
-            return (shape.kind(bits) == Some(Kind::U64)).then_some(Range::up_to(mask));
+            return (shape.kind(bits) == Some(Kind::U64)).then(|| {
+                self.constant_word_mask(bits, site, mask).unwrap_or(Range::up_to(mask))
+            });
         }
         for (op, kind, maximum) in [
             (Op::U8ToU64, Kind::U8, u64::from(u8::MAX)),
@@ -243,7 +303,7 @@ impl Solver<'_, '_, '_> {
         }
         if let Some([base, shift]) = operands(Op::U64ShrWrap) {
             let shift = u32::try_from(self.at(shift, site)?.exact()?).ok()?;
-            let base = self.at(base, site)?;
+            let base = self.at(base, site).unwrap_or(Range::up_to(u64::MAX));
             return Some(Range {
                 minimum: base.minimum.checked_shr(shift)?,
                 maximum: base.maximum.checked_shr(shift)?,

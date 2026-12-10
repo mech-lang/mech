@@ -579,7 +579,7 @@ fn backing_requests(
         .collect()
 }
 
-fn empty_tokens(
+pub(super) fn empty_tokens(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     outer: &Tail,

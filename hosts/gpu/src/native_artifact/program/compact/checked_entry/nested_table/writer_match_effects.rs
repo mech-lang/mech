@@ -1,13 +1,17 @@
 //! Reuse the match traversal's current prefixes and code-table read proofs.
 
 use super::{
-    ReadBound, Shape, WorkDag, WriterEffect, append, header_lengths, header_runs,
+    InputSpan, ReadBound, RowExtent, Shape, WorkDag, WriterEffect, append,
     exact, read, read_operands, row,
 };
 use super::super::{
-    Missing, match_blocks::{Geometry, output::MatchOutput},
-    scanned_cursor::induction::resources::scan_rows,
+    Action, CompactPortKind, Loop, Missing, Planning, Primitive, Value,
+    latest_write::Resolver,
+    literal_quad,
+    match_blocks::{Geometry, output::MatchOutput},
+    scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
 };
+use mech_engine::native_artifact::NativeIterationValueScope;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in super::super) fn derive(
@@ -15,14 +19,65 @@ pub(in super::super) fn derive(
     dag: &mut WorkDag,
     blocks: &Geometry,
     output: &MatchOutput,
-    lengths: &BTreeMap<u32, header_lengths::Proof>,
-    items: &BTreeMap<u32, header_runs::writer::Proof>,
+    planning: &Planning,
 ) -> Result<Vec<WriterEffect>, Missing> {
     let mut effects = Vec::new();
+    let resolver = Resolver::new(shape);
+    let transport = Transport::new(shape);
     for proof in blocks.writers.values() {
         let writer = proof.as_ref().map_err(|&missing| missing)?;
         for site in [writer.run_effects.append, writer.append, writer.terminal_flush] {
             append(shape, dag, &mut effects, site, output.initialized, 8)?;
+        }
+        let budget = blocks.token_budget.as_ref()
+            .ok_or((writer.header, "matched writer lost the current token budget"))?;
+        let (tokens, selector) = read_operands(shape, writer.token_read)?;
+        if tokens != writer.token_row.value {
+            return Err((writer.token_read, "matched writer changed its counted token row"));
+        }
+        let token_extent = RowExtent {
+            exact: None, minimum: 0, upper: budget.per_block_tokens, reservation: None,
+        };
+        effects.push(read(shape, dag, writer.token_read,
+            row(tokens, writer.token_read, CompactPortKind::U64Row, token_extent), selector, writer.token_bound));
+        for &site in &writer.run_effects.input {
+            let (input, selector) = read_operands(shape, site)?;
+            let current = row(input, site, CompactPortKind::U8, blocks.input.extent);
+            let span = InputSpan {
+                row: current, begin: writer.start, end: writer.next_match,
+                maximum_bytes: blocks.block_bytes, whole_call_maximum_bytes: blocks.input.extent.upper,
+            };
+            effects.push(read(shape, dag, site, current, selector, ReadBound::Clipped(span)));
+        }
+        let Loop::Tail(tail) = &shape.plan().iterations()[writer.iteration as usize] else {
+            return Err((writer.header, "matched writer lost its checked Tail"));
+        };
+        let words = shape.pack(tail.seed(), tail.initialize()).and_then(|lanes| lanes.get(8))
+            .ok_or((writer.header, "matched writer lost its current codebook seed"))?;
+        let codebook = literal_quad::codebook(
+            shape, &resolver, &planning.phases, &planning.header_runs, tail, *words,
+        ).map(|[minimum, maximum]| {
+            let upper = dag.constant(maximum);
+            RowExtent { exact: (minimum == maximum).then_some(upper), minimum, upper, reservation: None }
+        });
+        if let Some(extent) = codebook.filter(|extent| extent.minimum >= 256) {
+            for &site in &writer.run_effects.codes {
+                let (table, selector) = read_operands(shape, site)?;
+                if scan_rows::kind(shape, table) != Some(CompactPortKind::U32Row) {
+                    return Err((site, "matched writer code read changed the current element kind"));
+                }
+                effects.push(read(shape, dag, site, row(table, site, CompactPortKind::U32Row, extent),
+                    selector, ReadBound::Initialized { maximum_selector: 256 }));
+            }
+        }
+        if let Some(extent) = codebook {
+            codebook_seed_reads(shape, &transport, dag, writer, *words, extent, &mut effects);
+        }
+        if let Some(extent) = codebook.filter(|extent| extent.minimum >= 257) {
+            let (table, selector) = read_operands(shape, writer.terminal_symbol)?;
+            effects.push(read(shape, dag, writer.terminal_symbol,
+                row(table, writer.terminal_symbol, CompactPortKind::U32Row, extent),
+                selector, ReadBound::Initialized { maximum_selector: 257 }));
         }
         for proof in &writer.coded_reads {
             let site = proof.current.at;
@@ -42,8 +97,14 @@ pub(in super::super) fn derive(
                 return Err((site, "ordinary code read changed its certified row or selector"));
             }
             let width = scan_rows::kind(shape, source).ok_or((site, "code read has no unsigned row"))?;
-            if let Some(initialized) = proof.initialized.filter(|&extent| proof.maximum_selector <= extent) {
-                let extent = exact(dag.constant(initialized), initialized);
+            let extent = if let Some(initialized) = proof.initialized {
+                Some(exact(dag.constant(initialized), initialized))
+            } else {
+                // The matched writer verified that these reads use its
+                // invariant codebook lane, including both seed alternatives.
+                codebook
+            };
+            if let Some(extent) = extent.filter(|extent| proof.maximum_selector <= extent.minimum) {
                 effects.push(read(shape, dag, site, row(source, site, width, extent), selector,
                     ReadBound::Initialized { maximum_selector: proof.maximum_selector }));
             }
@@ -64,9 +125,9 @@ pub(in super::super) fn derive(
         append(shape, dag, &mut effects, site, output.initialized, bytes)?;
     }
     for scope in dynamic {
-        let proof = lengths.get(&scope)
+        let proof = planning.header_length_writers.get(&scope)
             .ok_or((output.result.at, "match header lost its checked length writer"))?;
-        let item = items.get(&proof.item_writer)
+        let item = planning.header_item_writers.get(&proof.item_writer)
             .ok_or((proof.header, "match header lost its checked precode items"))?;
         for (site, bytes) in proof.flush_appends.into_iter().zip(proof.maximum_flush_bytes) {
             append(shape, dag, &mut effects, site, output.initialized, bytes)?;
@@ -78,4 +139,47 @@ pub(in super::super) fn derive(
         return Err((pair[0].site, "match writer effects overlap at the same source action"));
     }
     Ok(effects)
+}
+
+
+fn codebook_seed_reads(
+    shape: &Shape<'_, '_>, transport: &Transport<'_, '_>, dag: &mut WorkDag,
+    writer: &super::super::match_blocks::consumers::Writer,
+    codebook: Value, extent: RowExtent, effects: &mut Vec<WriterEffect>,
+) {
+    let Some(&NativeIterationValueScope::Immutable { iteration }) = shape.plan().value_scopes().get(codebook.get() as usize)
+    else { return };
+    let Ok(definitions) = shape.facts.definition_sites(codebook.get()) else { return };
+    let Some(sites) = definitions.iter().map(|definition| definition.site()).collect::<Option<Vec<_>>>()
+    else { return };
+    if sites.is_empty() {
+        return;
+    }
+    for proof in &writer.coded_reads {
+        let Some(builder) = shape.plan().collections().get(proof.collection as usize) else { continue };
+        let &[generator] = builder.generators() else { continue };
+        for (site, block) in shape.plan().blocks().iter().enumerate() {
+            let site = site as u32;
+            if block.iteration() != Some(generator)
+                || !shape.facts.lexical_ancestor(iteration, Some(generator))
+            {
+                continue;
+            }
+            let Action::LibraryCall { template, operands, .. } = block.action() else { continue };
+            let &[source, selector] = operands.as_ref() else { continue };
+            if template.primitive() != Primitive::MatrixScalarAccess || source != codebook
+                || !shape.current_precedes(&sites, site, iteration)
+                || effects.iter().any(|effect| effect.site == site)
+            {
+                continue;
+            }
+            let Some(range) = scan_selectors::range(transport, selector, site, None) else { continue };
+            if range.minimum == 0 || range.maximum > extent.minimum {
+                continue;
+            }
+            let current = row(source, site, CompactPortKind::U32Row, extent);
+            effects.push(read(shape, dag, site, current, selector,
+                ReadBound::Initialized { maximum_selector: range.maximum }));
+        }
+    }
 }

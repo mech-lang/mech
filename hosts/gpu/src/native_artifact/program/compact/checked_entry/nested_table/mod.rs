@@ -200,6 +200,20 @@ impl Planning {
         }).collect()
     }
 
+    fn phase_reads(&self) -> BTreeSet<Site> {
+        let gathers = self.phase_gathers.values().filter_map(|proof| Some(proof.as_ref().ok()?.read));
+        let trees = self.huffman_trees.values().filter_map(|proof| proof.as_ref().ok())
+            .flat_map(|proof| proof.read_sites.iter().copied());
+        let lengths = self.huffman_lengths.values().flat_map(|proof| {
+            proof.read_sites.iter().copied().chain([proof.clamp.read])
+        });
+        let widths = self.huffman_widths.values().map(|proof| proof.symbols.read);
+        let starts = self.huffman_starts.values().flat_map(|proof| proof.reads);
+        let canonical = self.huffman_canonical.values().flat_map(|proof| proof.reads);
+        let trims = self.huffman_trims.values().map(|proof| proof.read);
+        gathers.chain(trees).chain(lengths).chain(widths).chain(starts).chain(canonical).chain(trims).collect()
+    }
+
     fn phase_writes(&self) -> BTreeMap<Site, (CompactPortKind, u64)> {
         let gather = self.phase_gathers.values().filter_map(|proof| {
             let proof = proof.as_ref().ok()?;
@@ -842,7 +856,7 @@ impl Planning {
                 let geometry = geometry.as_ref().ok()?;
                 let output = match_outputs.get(&id)?.as_ref().ok()?;
                 Some((id, writer_resources::matched::derive(
-                    &shape, &mut dag, geometry, output, &self.header_length_writers, &self.header_item_writers,
+                    &shape, &mut dag, geometry, output, self,
                 )))
             }).collect();
             let match_stored: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
@@ -911,6 +925,18 @@ impl Planning {
                         && let Some(prefix) = self.literal_prefixes.get(&id)
                     {
                         scope_coverage.include_inactive_literal(&shape, id, prefix);
+                        if let Some(terminal) = self.literal_terminals.get(&prefix.token_terminal)
+                            && let Some(quad) = self.literal_quads.get(&terminal.literal_quad)
+                            && let (Some(Loop::Tail(outer)), Some(Loop::Tail(token))) = (
+                                shape.plan().iterations().get(id as usize),
+                                shape.plan().iterations().get(prefix.token_terminal as usize),
+                            )
+                            && let Ok(empty) = reduced_literal_entry::empty_tokens(
+                                &shape, &mut dag, outer, token, prefix.token_terminal, quad.terminal_guard,
+                            )
+                        {
+                            scope_coverage.include_empty_tokens(&empty);
+                        }
                     }
                 }
 
@@ -964,12 +990,14 @@ impl Planning {
                         .chain(parsed.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied()))
                 });
                 scope_coverage.include(&shape, &mut dag, histograms);
+                let mut parsed_selectors = BTreeMap::new();
                 for (&id, (_, seed)) in &match_histograms {
                     if let Some(geometry) = matches.get(&id).and_then(|result| result.as_ref().ok())
                         && let Ok(seed) = seed
-                        && let Some(scopes) = match_histogram::parsed_visits(&shape, &mut dag, geometry, seed)
+                        && let Some(parsed) = match_histogram::parsed_visits(&shape, &mut dag, geometry, seed)
                     {
-                        scope_coverage.include(&shape, &mut dag, scopes);
+                        scope_coverage.include(&shape, &mut dag, parsed.scopes);
+                        parsed_selectors.extend(parsed.selectors);
                     }
                 }
                 let writer_scopes = match_stored.values().filter_map(|result| result.as_ref().ok())
@@ -979,6 +1007,15 @@ impl Planning {
                 scope_coverage.include(&shape, &mut dag, writer_scopes);
                 scope_coverage.include_writer_members(&shape, &mut dag, self);
                 let mut actions = level6_actions::Coverage::default();
+                actions.token_selectors(parsed_selectors);
+                for matched in matches.values().filter_map(|result| result.as_ref().ok()) {
+                    actions.matched_codes(matched);
+                }
+                for proof in self.header_runs.values().filter_map(|result| result.as_ref().ok()) {
+                    if let Some((span, result)) = proof.assembled_span(&shape, &self.phases, &mut dag) {
+                        actions.assembled_codes(span, result);
+                    }
+                }
                 for (seed, boundaries, repeated) in match_entry.values() {
                     if let Ok(seed) = seed {
                         actions.include(&seed.actions);
@@ -1037,7 +1074,9 @@ impl Planning {
                 for publication in publications.values().filter_map(|proof| proof.as_ref().ok()) {
                     actions.publication(publication);
                 }
-                report["writer_action_coverage"] = actions.report(&shape, &scope_coverage, &mut dag);
+                report["writer_action_coverage"] = actions.report(
+                    &shape, &scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
+                );
                 report["writer_scope_coverage"] = json!({
                     "budgets": scope_coverage,
                     "uncovered": scope_coverage.uncovered(&shape),

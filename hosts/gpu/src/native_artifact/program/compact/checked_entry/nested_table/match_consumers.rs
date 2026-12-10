@@ -26,6 +26,7 @@ pub(in super::super) struct Writer {
     pub(in super::super) final_prefix: RowVersion,
     pub(in super::super) token_row: RowVersion,
     pub(in super::super) token_read: Site,
+    pub(in super::super) token_bound: super::super::writer_resources::ReadBound,
     pub(in super::super) token_count: RowVersion,
     pub(in super::super) start: Value,
     pub(in super::super) next_match: Value,
@@ -115,6 +116,11 @@ fn prove(
         return None;
     }
     let (loaded, more, token_read, tokens) = token_value(shape, id, tail, rank, count, next[7], 7)?;
+    let guard = branches(shape, id).find_map(|(site, test)| {
+        (test == more && shape.true_edge_precedes(site, token_read)).then_some(site)
+    })?;
+    let length = RowVersion { value: count, at: shape.site(count)? };
+    let token_bound = super::super::writer_resources::ReadBound::CurrentLength { length, guard };
     if !edge(shape, id, more, true, latch) || !edge(shape, id, more, false, finish) {
         return None;
     }
@@ -233,6 +239,7 @@ fn prove(
             at: token_read,
         },
         token_read,
+        token_bound,
         token_count: RowVersion {
             value: count,
             at: tail.header(),

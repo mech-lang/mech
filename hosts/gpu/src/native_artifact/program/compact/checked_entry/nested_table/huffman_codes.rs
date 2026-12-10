@@ -19,7 +19,7 @@ pub(super) struct Proof {
     pub(super) initializer: Initializer,
     pub(super) write: Site,
     selector_bounds: [u64; 2],
-    reads: [Site; 2],
+    pub(super) reads: [Site; 2],
 }
 
 pub(super) fn derive(
@@ -202,7 +202,7 @@ pub(super) struct Canonical {
     pub(super) width_source: u32,
     pub(super) visits: Vec<u64>,
     pub(super) writes: [(Site, u64); 2],
-    reads: [Site; 4],
+    pub(super) reads: [Site; 4],
     pub(super) maximum_width: u64,
     #[serde(skip)]
     pub(super) final_phase_width: u64,
@@ -459,7 +459,7 @@ pub(super) struct Trim {
     backedge: [Site; 2],
     pub(super) visits: u64,
     pub(super) result_bounds: [u64; 2],
-    read: Site,
+    pub(super) read: Site,
 }
 
 pub(super) fn trim_suffixes(

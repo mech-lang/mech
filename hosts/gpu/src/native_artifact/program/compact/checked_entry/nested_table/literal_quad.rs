@@ -281,7 +281,7 @@ fn caller(
     })
 }
 
-fn codebook(
+pub(super) fn codebook(
     shape: &Shape<'_, '_>,
     resolver: &Resolver<'_, '_>,
     phases: &BTreeMap<u32, Result<phases::Proof, Missing>>,

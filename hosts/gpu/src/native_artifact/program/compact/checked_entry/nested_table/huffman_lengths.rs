@@ -27,7 +27,7 @@ pub(super) struct Proof {
     pub(super) initializer: Initializer,
     pub(super) initializer_visits: Vec<u64>,
     pub(super) writes: [(Site, u64, u64); 5],
-    read_sites: BTreeSet<Site>,
+    pub(super) read_sites: BTreeSet<Site>,
 }
 
 #[derive(Serialize)]
@@ -35,7 +35,7 @@ pub(super) struct Clamp {
     pub(super) tail: u32,
     backedge: [Site; 2],
     pub(super) maximum_visits: u64,
-    read: Site,
+    pub(super) read: Site,
 }
 
 pub(super) fn derive(

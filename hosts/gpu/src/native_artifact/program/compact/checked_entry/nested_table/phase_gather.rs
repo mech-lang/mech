@@ -25,7 +25,7 @@ pub(super) struct Proof {
     pub(super) symbols: Vec<u64>,
     used_bounds: Vec<u64>,
     pub(super) ordinal_bits: u64,
-    read: Site,
+    pub(super) read: Site,
     used_lane: u32,
 }
 

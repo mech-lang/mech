@@ -332,12 +332,17 @@ pub(in super::super) fn derive_parsed_seed(
 }
 
 /// Bound both traversals over the same disjoint parsed token intervals.
+pub(in super::super) struct ParsedTraversal {
+    pub(in super::super) scopes: [WriterScope; 2],
+    pub(in super::super) selectors: BTreeMap<Site, u64>,
+}
+
 pub(in super::super) fn parsed_visits(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     blocks: &Geometry,
     seed: &ParsedSeed,
-) -> Option<[WriterScope; 2]> {
+) -> Option<ParsedTraversal> {
     let tokens = blocks.token_budget.as_ref()?;
     let id = seed.consumer;
     let consumer = tail(shape, id)?;
@@ -403,8 +408,26 @@ pub(in super::super) fn parsed_visits(
     let mut scopes = Vec::new();
     let mut actions = BTreeMap::new();
     tally_literals(shape, dag, child, run, blocks, seed.initial, &mut scopes, &mut actions).ok()?;
+    let maximum_symbol = tokens.packing.values().map(|part| part.maximum_length_symbol).max()?;
+    let selectors = shape.plan().blocks().iter().enumerate().filter_map(|(site, block)| {
+        let site = site as Site;
+        if block.iteration() != Some(id) || !branches(shape, id).any(|(guard, test)| {
+            test == more && shape.true_edge_precedes(guard, site)
+        }) {
+            return None;
+        }
+        let ([_, _, selector], _) = operation(shape, site, Primitive::MatrixIndexedReplace)?;
+        let symbol = add_left(shape, selector, 1, site)?;
+        let [recipe, mask] = binary(shape, symbol, Op::U64BitAnd, site)?;
+        let [shifted, recipe_mask] = binary(shape, recipe, Op::U64BitAnd, site)?;
+        let [word, shift] = binary(shape, shifted, Op::U64ShrWrap, site)?;
+        if word != loaded || [mask, recipe_mask, shift].map(|v| shape.u64(v)) != [Some(511), Some(131071), Some(42)] {
+            return None;
+        }
+        Some((site, maximum_symbol.checked_add(1)?))
+    }).collect();
     let terminal = dag.constant(1);
-    Some([
+    let scopes = [
         WriterScope {
             source: id,
             header: consumer.header(),
@@ -423,7 +446,8 @@ pub(in super::super) fn parsed_visits(
             terminal: tokens.per_block_literal_runs,
             domain: VisitDomain::PerAncestorActivation(blocks.iteration),
         },
-    ])
+    ];
+    Some(ParsedTraversal { scopes, selectors })
 }
 
 fn sentinel_initializer(

@@ -27,7 +27,7 @@ pub(super) struct Symbols {
     pub(super) visits: u64,
     pub(super) write: Site,
     pub(super) copy_bytes: u64,
-    read: Site,
+    pub(super) read: Site,
 }
 
 pub(super) fn derive(

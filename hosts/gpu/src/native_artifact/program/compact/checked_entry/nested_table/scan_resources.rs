@@ -646,66 +646,26 @@ impl Bounds {
         scopes: &BTreeMap<u32, (Option<u32>, Option<Visits>)>,
         proof: &header_runs::Proof,
     ) -> Option<()> {
-        let (site, total) = proof.assembled_codebook();
-        let codes = &proof.codes;
-        let scope = shape.scope(site)?;
-        let parent = scopes.get(&scope)?.0?;
-        let phase = members.phases.get(&scope)?.as_ref().ok()?;
-        if !phase.reaches(1, site)
-            || (0..phase.body_visits).any(|ordinal| ordinal != 1 && phase.reaches(ordinal, site))
-        {
-            return None;
-        }
-        let Action::LibraryCall { template, operands, output } = shape.action(site) else {
-            return None;
-        };
-        let &[previous, suffix, start, count] = operands.as_ref() else {
-            return None;
-        };
-        let kind = CompactPortKind::U32Row;
-        if template.primitive() != Primitive::SequenceAppendSublist
-            || [previous, suffix, *output]
-                .into_iter()
-                .any(|row| scan_rows::kind(shape, row) != Some(kind))
-            || shape.u64(start) != Some(0)
-        {
-            return None;
-        }
-        let width = kind.element_bytes()?;
-        let prefix = codes.prefix_copy_bytes.checked_div(width)?;
-        let count_elements = shape.u64(count)?;
-        if prefix.checked_add(count_elements)? != total
-            || count_elements.checked_mul(width)? != codes.suffix_copy_bytes
-        {
-            return None;
-        }
+        let (copy, after) = proof.assembled_span(shape, members.phases, &mut self.graph)?;
+        let parent = scopes.get(&copy.scope?)?.0?;
         let calls = invocation_visits(&mut self.graph, scopes, members.phase_scopes, parent)?;
-        let copied = self.graph.constant(codes.prefix_copy_bytes);
-        let bytes = self.graph.constant(codes.suffix_copy_bytes);
-        let total_bytes = self.graph.binary(WorkOp::Multiply, calls, bytes)?;
+        let total_bytes = self.graph.binary(WorkOp::Multiply, calls, copy.maximum_bytes)?;
+        let bytes = self.graph.constant_value(copy.maximum_prefix_bytes)?;
+        let prefix = bytes.checked_div(u64::from(copy.width))?;
         let before = RowFact {
-            row: RowVersion { value: previous, at: site },
-            kind,
+            row: copy.previous,
+            kind: after.kind,
             extent: scan_rows::exact(&mut self.graph, prefix, None),
         };
-        let after = RowFact {
-            row: RowVersion { value: *output, at: site },
-            kind,
-            extent: scan_rows::exact(&mut self.graph, total, None),
-        };
-        self.prefix_effects.insert(site, BufferChange {
-            before: Some(before),
-            after,
-            copied,
+        let version = |value| RowVersion { value, at: copy.site };
+        self.prefix_effects.insert(copy.site, BufferChange {
+            before: Some(before), after, copied: copy.maximum_prefix_bytes,
             change: Change::Span(Span {
-                row: RowVersion { value: suffix, at: site },
-                start: RowVersion { value: start, at: site },
-                length: RowVersion { value: count, at: site },
-                maximum_bytes: bytes,
-                total_bytes,
+                row: copy.payload, start: version(copy.start), length: version(copy.count),
+                maximum_bytes: copy.maximum_bytes, total_bytes,
             }),
         });
-        self.known_rows.insert(output.get(), after);
+        self.known_rows.insert(after.row.value.get(), after);
         Some(())
     }
 

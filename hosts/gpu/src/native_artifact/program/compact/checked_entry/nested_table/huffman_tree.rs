@@ -35,7 +35,7 @@ pub(super) struct Proof {
     terminal_reads: u64,
     terminal_writes: u64,
     pub(super) writes: BTreeSet<Site>,
-    read_sites: BTreeSet<Site>,
+    pub(super) read_sites: BTreeSet<Site>,
     copy_bytes_by_phase: Vec<u64>,
     pub(super) copy_bytes: u64,
 }

@@ -13,6 +13,7 @@ pub(super) struct Coverage {
     scopes: BTreeMap<u32, Loop>,
     conflicts: BTreeSet<u32>,
     inactive: BTreeMap<u32, u32>,
+    empty_token_edges: BTreeSet<u32>,
 }
 
 impl Coverage {
@@ -206,6 +207,10 @@ impl Coverage {
         }
     }
 
+    pub(super) fn include_empty_tokens(&mut self, proof: &super::reduced_literal_entry::EmptyTokens) {
+        self.empty_token_edges.extend(proof.inactive_edges.iter().copied());
+    }
+
     fn record(&mut self, id: u32, value: Option<Loop>) {
         match value {
             Some(value) if self.scopes.get(&id).is_none_or(|previous| previous == &value) => {
@@ -223,7 +228,7 @@ impl Coverage {
 
     pub(super) fn inactive_at(&self, shape: &Shape<'_, '_>, site: u32) -> bool {
         shape.scope(site).is_some_and(|scope| self.inactive.contains_key(&scope))
-            || self.inactive.values().any(|&edge| shape.true_edge_precedes(edge, site))
+            || self.inactive.values().chain(&self.empty_token_edges).any(|&edge| shape.true_edge_precedes(edge, site))
     }
 
     pub(super) fn uncovered(&self, shape: &Shape<'_, '_>) -> Vec<(u32, u32)> {

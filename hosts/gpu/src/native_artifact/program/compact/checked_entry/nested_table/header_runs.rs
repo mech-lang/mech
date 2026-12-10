@@ -81,6 +81,53 @@ impl Proof {
     pub(super) fn assembled_codebook(&self) -> (Site, u64) {
         (self.codes.append, self.codes.physical_length)
     }
+
+    pub(super) fn assembled_span(
+        &self,
+        shape: &Shape<'_, '_>,
+        phases: &BTreeMap<u32, Result<phases::Proof, Missing>>,
+        graph: &mut crate::native_artifact::program::compact_invocation::production_work::WorkDag,
+    ) -> Option<(super::super::production_spans::SourceSpan, super::super::production_entry::RowFact)> {
+        use super::super::production_entry::{RowExtent, RowFact, RowVersion};
+        use super::super::production_spans::SourceSpan;
+        use super::scanned_cursor::induction::resources::scan_rows;
+        let (site, total) = self.assembled_codebook();
+        let scope = shape.scope(site)?;
+        let phase = phases.get(&scope)?.as_ref().ok()?;
+        if !phase.reaches(1, site)
+            || (0..phase.body_visits).any(|ordinal| ordinal != 1 && phase.reaches(ordinal, site))
+        {
+            return None;
+        }
+        let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
+        let &[previous, payload, start, count] = operands.as_ref() else { return None };
+        let kind = super::CompactPortKind::U32Row;
+        if template.primitive() != Primitive::SequenceAppendSublist
+            || [previous, payload, *output].into_iter().any(|row| scan_rows::kind(shape, row) != Some(kind))
+            || shape.u64(start) != Some(0)
+        {
+            return None;
+        }
+        let width = kind.element_bytes()?;
+        let prefix = self.codes.prefix_copy_bytes.checked_div(width)?;
+        let elements = shape.u64(count)?;
+        if prefix.checked_add(elements)? != total || elements.checked_mul(width)? != self.codes.suffix_copy_bytes {
+            return None;
+        }
+        let version = |value| RowVersion { value, at: site };
+        let exact = graph.constant(total);
+        let result = RowFact {
+            row: version(*output),
+            kind,
+            extent: RowExtent { exact: Some(exact), minimum: total, upper: exact, reservation: None },
+        };
+        Some((SourceSpan {
+            site, scope: Some(scope), previous: version(previous), payload: version(payload), start, count,
+            result: result.row, width: u8::try_from(width).ok()?,
+            maximum_bytes: graph.constant(self.codes.suffix_copy_bytes),
+            maximum_prefix_bytes: graph.constant(self.codes.prefix_copy_bytes),
+        }, result))
+    }
 }
 
 pub(super) fn derive(
