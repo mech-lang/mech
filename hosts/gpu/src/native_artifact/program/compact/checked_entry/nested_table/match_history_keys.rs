@@ -213,39 +213,44 @@ fn long_write(shape: &Shape<'_, '_>, blocks: &Geometry, site: Site, lower: u64) 
     long_branch(shape, blocks, current, lower)
 }
 
-fn long_branch(shape: &Shape<'_, '_>, blocks: &Geometry, site: Site, lower: u64) -> Option<Site> {
+pub(super) fn long_branch(
+    shape: &Shape<'_, '_>,
+    blocks: &Geometry,
+    site: Site,
+    lower: u64,
+) -> Option<Site> {
     branches(shape, blocks.iteration).find_map(|(at, condition)| {
         if !shape.true_edge_precedes(at, site) {
             return None;
         }
-        let test = |value| {
+        let lower_bound = |value| {
             if let Some([length, limit]) = binary(shape, value, Op::U64Gt, at) {
-                length == blocks.length
-                    && shape
-                        .u64(limit)
-                        .is_some_and(|n| n.saturating_add(1) >= lower)
+                (length == blocks.length).then_some(shape.u64(limit)?.checked_add(1)?)
             } else if let Some([length, limit]) = binary(shape, value, Op::U64Ge, at) {
-                length == blocks.length && shape.u64(limit).is_some_and(|n| n >= lower)
+                (length == blocks.length).then_some(shape.u64(limit)?)
             } else {
-                false
+                None
             }
+            .filter(|&bound| bound >= lower)
         };
-        requires(shape, condition, at, &test, 0).then_some(at)
+        conjunct(shape, condition, at, &lower_bound, 0).map(|_| at)
     })
 }
 
-fn requires(
+pub(super) fn conjunct<T>(
     shape: &Shape<'_, '_>,
     predicate: Value,
     at: Site,
-    test: &impl Fn(Value) -> bool,
+    extract: &impl Fn(Value) -> Option<T>,
     depth: u8,
-) -> bool {
-    test(predicate)
-        || (depth < 8
-            && binary(shape, predicate, Op::BoolAnd, at).is_some_and(|parts| {
-                parts
-                    .into_iter()
-                    .any(|part| requires(shape, part, at, test, depth + 1))
-            }))
+) -> Option<T> {
+    if let Some(found) = extract(predicate) {
+        return Some(found);
+    }
+    if depth == 8 {
+        return None;
+    }
+    binary(shape, predicate, Op::BoolAnd, at)?
+        .into_iter()
+        .find_map(|part| conjunct(shape, part, at, extract, depth + 1))
 }

@@ -1,6 +1,10 @@
 //! Bind sampled acceptance and its forward/backward reads to the current block.
 
-use super::super::{huffman_tree::scalar, match_blocks::Geometry, repeat_scan::offset};
+use super::super::{
+    huffman_tree::scalar,
+    match_blocks::{Geometry, project},
+    repeat_scan::offset,
+};
 use super::{
     ActionProof, CompactPortKind, Missing, Op, Primitive, Region, RowFact, RowVersion, Shape, Site,
     Value, WorkDag, WriterScope, binary, cover_actions, header_runs::branches, local_scope,
@@ -35,6 +39,7 @@ pub(in super::super) struct Certificate {
     backward_limit: Value,
     previous_end: Value,
     token_write: Site,
+    pub(in super::super) deferred: Option<InactiveDeferred>,
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) actions: BTreeMap<Site, ActionProof>,
 }
@@ -235,8 +240,92 @@ pub(in super::super) fn derive(
         backward_limit: first.limit,
         previous_end: first.previous_end,
         token_write: at,
+        deferred: inactive_deferred(shape, blocks, parser, sampled),
         scopes,
         actions,
+    })
+}
+
+#[derive(Serialize)]
+pub(in super::super) struct InactiveDeferred {
+    pub(in super::super) parser: u32,
+    initialize: Site,
+    input_guard: Site,
+    pub(in super::super) probe: Site,
+    short_maximum: u64,
+    pub(in super::super) children: Vec<u32>,
+}
+
+fn inactive_deferred(
+    shape: &Shape<'_, '_>,
+    blocks: &Geometry,
+    parser: u32,
+    sampled: &super::Tail,
+) -> Option<InactiveDeferred> {
+    let paths = blocks.parser_paths.as_ref()?.as_ref().ok()?;
+    let next = paths
+        .alternatives
+        .iter()
+        .find(|path| path.first == [parser])?
+        .last?;
+    let dense = blocks.dense.get(&next)?.as_ref().ok()?;
+    let tail = tail(shape, next)?;
+    let initialize = tail.initialize();
+    let seed = shape.pack(tail.seed(), initialize)?;
+    if tail.parent() != Some(blocks.iteration)
+        || project(shape, *seed.get(1)?) != Some((sampled.result(), 0))
+        || !shape.definition_precedes(sampled.exit(), initialize)
+        || dense.deferred_match.is_empty()
+    {
+        return None;
+    }
+    let (probe, short_maximum, input_guard) = branches(shape, next).find_map(|(at, test)| {
+        if !dense
+            .deferred_match
+            .iter()
+            .all(|arm| shape.true_edge_precedes(at, arm.probe_length.at))
+        {
+            return None;
+        }
+        let length_limit = |value| {
+            let [length, cap] = binary(shape, value, Op::U64Le, at)?;
+            let lane = shape.lane(tail.carrier(), length)?;
+            (seed.get(lane as usize) == Some(&blocks.length) && shape.invariant_lane(tail, lane))
+                .then_some(shape.u64(cap)?)
+        };
+        let short = match_history_keys::conjunct(shape, test, at, &length_limit, 0)?;
+        let input_guard =
+            match_history_keys::long_branch(shape, blocks, initialize, short.checked_add(1)?)?;
+        Some((at, short, input_guard))
+    })?;
+    let nested = shape
+        .plan()
+        .iterations()
+        .iter()
+        .enumerate()
+        .map(|(id, child)| (id as u32, child.as_ref()));
+    let direct: Vec<_> = nested
+        .clone()
+        .filter_map(|(id, child)| {
+            (child.parent() == Some(next) && shape.true_edge_precedes(probe, child.initialize()))
+                .then_some(id)
+        })
+        .collect();
+    let children = nested
+        .filter_map(|(id, _)| {
+            direct
+                .iter()
+                .any(|&root| shape.facts.lexical_ancestor(Some(root), Some(id)))
+                .then_some(id)
+        })
+        .collect();
+    Some(InactiveDeferred {
+        parser: next,
+        initialize,
+        input_guard,
+        probe,
+        short_maximum,
+        children,
     })
 }
 

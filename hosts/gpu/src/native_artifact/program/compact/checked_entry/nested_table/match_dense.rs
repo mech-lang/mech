@@ -38,7 +38,7 @@ impl DenseWindow {
 
 #[derive(Serialize)]
 pub(in super::super::super) struct ProducerArm {
-    probe_length: RowVersion,
+    pub(in super::super::super) probe_length: RowVersion,
     guard: Site,
     floor: Value,
     distance: Value,
