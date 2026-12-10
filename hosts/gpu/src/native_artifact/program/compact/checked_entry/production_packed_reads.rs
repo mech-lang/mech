@@ -116,7 +116,6 @@ pub(in crate::native_artifact::program::compact) struct ObservedPackRead {
     pub source: SourcePack,
     pub access: PackAccess,
     words: [usize; 6],
-    address: usize,
 }
 
 impl CompactedPackRead {
@@ -130,19 +129,14 @@ impl CompactedPackRead {
             .after_compaction(&context.func)
             .ok_or_else(|| invalid("value compaction lost a word pack observation"))?;
         let operands = pack_operands(&mut self.access, words);
-        let address = self
-            .access
+        self.access
             .bind(&context.func, control, operands)
-            .ok_or_else(|| {
-                invalid("lowered word pack changed its initialized window or selected alternatives")
-            })?;
-        let address = context.observe_operand(self.access.load, 0, address);
+            .map_err(invalid)?;
         let words = words.map(|value| context.observe_value(value));
         Ok(ObservedPackRead {
             source: self.source,
             access: self.access,
             words,
-            address,
         })
     }
 }
@@ -164,9 +158,13 @@ impl ObservedPackRead {
             return None;
         };
         let operands = pack_operands(&mut access, [data, length, base, rows, columns, result]);
-        let address = access.bind(&context.func, control, operands)?;
-        (context.observed_value(self.address) == context.func.dfg.try_resolve_aliases(address))
-            .then_some(())
+        // Code selection may rematerialize the address in each successor.
+        // Recheck it against the exact current row and bounded ordinal.
+        if let Err(reason) = access.bind(&context.func, control, operands) {
+            eprintln!("compact-stage: packed read at source site {}: {reason}", self.source.first);
+            return None;
+        }
+        Some(())
     }
 }
 
@@ -220,57 +218,45 @@ impl PackAccess {
         f: &ir::Function,
         control: &ReadControl,
         words: PackOperands,
-    ) -> Option<ir::Value> {
-        let load_block = f.layout.inst_block(self.load)?;
-        if !control.dom.is_reachable(load_block) {
-            return None;
-        }
+    ) -> Result<(), &'static str> {
+        f.layout.inst_block(self.load)
+            .filter(|&block| control.dom.is_reachable(block))
+            .ok_or("word pack lost its reachable selected load")?;
         let opcode = match self.width {
             2 => Opcode::Uload16,
             4 => Opcode::Uload32,
             8 => Opcode::Load,
-            _ => return None,
+            _ => return Err("word pack uses an unsupported width"),
         };
-        let stop = self.offset.checked_add(u64::from(self.width) - 1)?;
-        let start = self.offset.checked_sub(1)?;
-        let InstructionData::Load {
-            opcode: selected,
-            flags,
-            offset,
-            ..
-        } = f.dfg.insts[self.load]
+        let stop = self.offset.checked_add(u64::from(self.width) - 1)
+            .ok_or("word pack window overflows")?;
+        let start = self.offset.checked_sub(1).ok_or("word pack starts before the first element")?;
+        let InstructionData::Load { opcode: selected, flags, offset, .. } = f.dfg.insts[self.load]
         else {
-            return None;
+            return Err("word pack changed its selected load opcode");
         };
         if selected != opcode
             || f.dfg.ctrl_typevar(self.load) != types::I64
-            || flags
-                != MemFlags::new()
-                    .with_notrap()
-                    .with_endianness(Endianness::Little)
+            || flags != MemFlags::new().with_notrap().with_endianness(Endianness::Little)
         {
-            return None;
+            return Err("word pack changed its selected load width or flags");
         }
         let &[address] = f.dfg.inst_args(self.load) else {
-            return None;
+            return Err("word pack lost its selected load address");
         };
-        let mut operands = Operands {
-            f,
-            roots: BTreeMap::new(),
-        };
-        let pointer = operands.root(words.data)?;
-        let length = operands.root(words.length)?;
-        let base = operands.root(words.base)?;
-        let rows = operands.root(words.rows)?;
-        let columns = operands.root(words.columns)?;
+        let mut operands = Operands { f, roots: BTreeMap::new() };
+        let pointer = operands.root(words.data).ok_or("word pack lost its current row pointer")?;
+        let length = operands.root(words.length).ok_or("word pack lost its current initialized length")?;
+        let base = packed_base(&mut operands, words.base, 12).ok_or("word pack lost its current base")?;
+        let rows = operands.root(words.rows).ok_or("word pack lost its current row count")?;
+        let columns = operands.root(words.columns).ok_or("word pack lost its current column count")?;
         let ordinal = Operand::add(base.clone(), Operand::Constant(start as i64));
         let actual = Operand::add(
-            operands.selected(address)?,
+            operands.selected(address).ok_or("word pack load address has an unknown selected term")?,
             Operand::Constant(i32::from(offset).into()),
         );
-        if linear_address(actual) != linear_address(Operand::add(pointer.clone(), ordinal.clone()))
-        {
-            return None;
+        if linear_address(actual) != linear_address(Operand::add(pointer.clone(), ordinal.clone())) {
+            return Err("word pack load address differs from the current row and ordinal");
         }
 
         let stop = Operand::Constant(stop as i64);
@@ -278,17 +264,19 @@ impl PackAccess {
         // A runtime check of length alone does not prove the current base fits.
         let within = Operand::difference(length.clone(), stop.clone());
         let effect = self.matrix.map_or(self.load, |matrix| matrix.branch);
-        if !selected_order(&operands, control, effect, (&stop, &length))
-            || !selected_order(&operands, control, effect, (&base, &within))
-        {
-            return None;
+        if !selected_order(&operands, control, effect, (&stop, &length)) {
+            return Err("word pack lost the current length guard before subtraction");
+        }
+        if !selected_order(&operands, control, effect, (&base, &within)) {
+            return Err("word pack lost the bound on its current base");
         }
         if let Some(matrix) = self.matrix {
-            matrix.verify(&operands, control, self, [pointer, ordinal, rows, columns])?;
+            matrix.verify(&operands, control, self, [pointer, ordinal, rows, columns])
+                .ok_or("word pack changed its selected matrix alternative")?;
         } else if !self.linear && rows != Operand::Constant(1) && columns != Operand::Constant(1) {
-            return None;
+            return Err("word pack has no selected alternative for its matrix shape");
         }
-        Some(address)
+        Ok(())
     }
 }
 
@@ -348,16 +336,9 @@ impl MatrixAlternative {
         let [p, i, r, c, w] = f.dfg.inst_args(self.call) else {
             return None;
         };
-        let selected = [*p, *i, *r, *c, *w].map(|word| operands.selected(word));
-        if selected
-            != [
-                pointer,
-                ordinal,
-                rows,
-                columns,
-                Operand::Constant(access.width.into()),
-            ]
-            .map(Some)
+        let selected = [*p, *r, *c, *w].map(|word| operands.selected(word));
+        if selected != [pointer, rows, columns, Operand::Constant(access.width.into())].map(Some)
+            || linear_address(operands.selected(*i)?) != linear_address(ordinal)
         {
             return None;
         }
@@ -436,9 +417,44 @@ fn selected_order(
     }
 }
 
+fn packed_base(operands: &mut Operands<'_>, base: ir::Value, depth: u8) -> Option<Operand> {
+    let f = operands.f;
+    let base = f.dfg.try_resolve_aliases(base)?;
+    if f.dfg.value_type(base) != types::I64 {
+        return None;
+    }
+    if let Some(root) = operands.roots.get(&base) {
+        return Some(root.clone());
+    }
+    let Some(remaining) = depth.checked_sub(1) else {
+        return operands.root(base);
+    };
+    // Keep opaque inputs as current SSA words. Following only modular word
+    // addition and subtraction permits the selector to cancel a rebased
+    // offset and reuse the proven ordinal without substituting another row.
+    let word = match producer(f, base).map(|inst| f.dfg.insts[inst]) {
+        Some(InstructionData::Binary { opcode: Opcode::Iadd, args: [a, b] }) => {
+            Operand::add(packed_base(operands, a, remaining)?, packed_base(operands, b, remaining)?)
+        }
+        Some(InstructionData::Binary { opcode: Opcode::Isub, args: [a, b] }) => {
+            Operand::difference(packed_base(operands, a, remaining)?, packed_base(operands, b, remaining)?)
+        }
+        Some(InstructionData::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm }) => {
+            Operand::add(packed_base(operands, arg, remaining)?, Operand::Constant(imm.bits()))
+        }
+        _ => return operands.root(base),
+    };
+    operands.roots.insert(base, word.clone());
+    Some(word)
+}
+
 fn same_order((left, right): (&Operand, &Operand), (lower, upper): (&Operand, &Operand)) -> bool {
-    linear_address(left.clone()) == linear_address(lower.clone())
-        && linear_address(right.clone()) == linear_address(upper.clone())
+    let at_least = |actual: &Operand, bound: &Operand| {
+        linear_address(actual.clone()) == linear_address(bound.clone())
+            || matches!((actual, bound), (Operand::Constant(actual), Operand::Constant(bound))
+                if (*actual as u64) >= (*bound as u64))
+    };
+    at_least(left, lower) && at_least(upper, right)
 }
 
 fn same_strict_order(
@@ -462,8 +478,8 @@ fn same_strict_order(
     false
 }
 
-/// Selection may test the byte Boolean directly or compare its one-bit
-/// zero extension against the exact Boolean literal.
+/// Selection can test a comparison directly, through bit zero, or by
+/// comparing its zero extension against a Boolean literal.
 fn predicate(f: &ir::Function, condition: ir::Value) -> Option<(ir::Value, bool)> {
     let literal = |value| {
         let InstructionData::UnaryImm {
@@ -476,6 +492,15 @@ fn predicate(f: &ir::Function, condition: ir::Value) -> Option<(ir::Value, bool)
         Some(imm.bits())
     };
     let (test, value, bit) = match f.dfg.insts[producer(f, condition)?] {
+        InstructionData::BinaryImm64 { opcode: Opcode::BandImm, arg, imm } if imm.bits() == 1 => {
+            // A Cranelift integer comparison produces exactly zero or one.
+            let compare = f.dfg.insts[producer(f, arg)?].opcode();
+            return matches!(compare, Opcode::Icmp | Opcode::IcmpImm).then_some((arg, true));
+        }
+        InstructionData::Unary { opcode: Opcode::Uextend, arg } => {
+            let compare = f.dfg.insts[producer(f, arg)?].opcode();
+            return matches!(compare, Opcode::Icmp | Opcode::IcmpImm).then_some((arg, true));
+        }
         InstructionData::IntCompareImm { cond, arg, imm, .. } => (cond, arg, imm.bits()),
         InstructionData::IntCompare {
             cond, args: [a, b], ..
@@ -520,9 +545,15 @@ mod tests {
         other: ir::Value,
         subtract: ir::Inst,
         enough: ir::Inst,
+        bound: ir::Value,
+        fits: ir::Inst,
     }
 
     fn fixture() -> Fixture {
+        fixture_with_window(4, false)
+    }
+
+    fn fixture_with_window(minimum: i64, rematerialize: bool) -> Fixture {
         let mut context = Context::new();
         let cc = cranelift_codegen::isa::CallConv::SystemV;
         let word = AbiParam::new(types::I64);
@@ -560,17 +591,23 @@ mod tests {
         b.append_block_params_for_function_params(entry);
         b.append_block_param(next, types::I64);
         b.switch_to_block(entry);
-        let [data, length, base, rows, columns, other] = b.block_params(entry).try_into().unwrap();
+        let [data, length, initial, rows, columns, other] = b.block_params(entry).try_into().unwrap();
         let enough = b
             .ins()
-            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, 4);
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, minimum);
         let enough = b.ins().brif(enough, subtraction, &[], failure, &[]);
         b.switch_to_block(subtraction);
+        let base = if rematerialize { b.ins().iadd_imm(initial, 1) } else { initial };
         let limit = b.ins().iadd_imm(length, -4);
         let subtract = producer(b.func, limit).unwrap();
-        let fits = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, base, limit);
-        let fits = b.ins().uextend(types::I64, fits);
-        let fits = b.ins().icmp_imm(IntCC::Equal, fits, 1);
+        let bound = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, base, limit);
+        let fits = if rematerialize {
+            b.ins().band_imm(bound, 1)
+        } else {
+            let extended = b.ins().uextend(types::I64, bound);
+            b.ins().icmp_imm(IntCC::Equal, extended, 1)
+        };
+        let fit_test = producer(b.func, fits).unwrap();
         b.ins().brif(fits, split, &[], failure, &[]);
         b.switch_to_block(split);
         let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
@@ -578,7 +615,8 @@ mod tests {
         let contiguous = b.ins().bor(row, column);
         let branch = b.ins().brif(contiguous, flat, &[], matrix, &[]);
         b.switch_to_block(flat);
-        let address = b.ins().iadd(data, base);
+        let ordinal = if rematerialize { b.ins().iadd_imm(initial, 1) } else { base };
+        let address = b.ins().iadd(data, ordinal);
         let loaded = b.ins().uload32(
             MemFlags::new()
                 .with_notrap()
@@ -590,7 +628,8 @@ mod tests {
         b.ins().jump(next, &[loaded.into()]);
         b.switch_to_block(matrix);
         let width = b.ins().iconst(types::I64, 4);
-        let call = b.ins().call(target, &[data, base, rows, columns, width]);
+        let ordinal = if rematerialize { b.ins().iadd_imm(initial, 1) } else { base };
+        let call = b.ins().call(target, &[data, ordinal, rows, columns, width]);
         let called = b.inst_results(call)[0];
         b.ins().jump(next, &[called.into()]);
         b.switch_to_block(next);
@@ -625,6 +664,8 @@ mod tests {
             other,
             subtract,
             enough,
+            bound,
+            fits: fit_test,
         }
     }
 
@@ -633,7 +674,7 @@ mod tests {
         fixture
             .access
             .bind(f, &ReadControl::new(f), fixture.words)
-            .is_some()
+            .is_ok()
     }
 
     #[test]
@@ -656,6 +697,43 @@ mod tests {
             .optimize(isa.as_ref(), &mut Default::default())
             .unwrap();
         assert!(selected(&fixture), "{}", fixture.context.func.display());
+    }
+
+    #[test]
+    fn packed_window_accepts_a_stronger_guard_and_the_same_rematerialized_base() {
+        let mut fixture = fixture_with_window(8, true);
+        assert!(selected(&fixture));
+        assert!(!selected(&fixture_with_window(2, true)));
+        let mut wrong_guard = fixture_with_window(8, true);
+        wrong_guard.context.func.dfg.replace(wrong_guard.fits).band_imm(wrong_guard.bound, 2);
+        assert!(!selected(&wrong_guard));
+        let call = fixture.access.matrix.unwrap().call;
+        let f = &mut fixture.context.func;
+        let wrong = producer(f, f.dfg.inst_args(call)[1]).unwrap();
+        let entry = f.layout.entry_block().unwrap();
+        let initial = f.dfg.block_params(entry)[2];
+        f.dfg.replace(wrong).iadd_imm(initial, 2);
+        assert!(!selected(&fixture));
+    }
+
+    #[test]
+    fn packed_window_retains_its_index_when_selection_cancels_a_rebase() {
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+
+        let mut fixture = fixture_with_window(8, true);
+        let f = &mut fixture.context.func;
+        let entry = f.layout.entry_block().unwrap();
+        let initial = f.dfg.block_params(entry)[2];
+        let base = producer(f, fixture.words.base).unwrap();
+        let mut cursor = FuncCursor::new(f).at_inst(base);
+        let ordinal = cursor.ins().iadd_imm(initial, 1);
+        let relative = cursor.ins().isub(ordinal, fixture.other);
+        let relative_inst = producer(cursor.func, relative).unwrap();
+        cursor.func.dfg.replace(base).iadd(fixture.other, relative);
+        assert!(selected(&fixture));
+
+        fixture.context.func.dfg.replace(relative_inst).isub(ordinal, fixture.words.rows);
+        assert!(!selected(&fixture));
     }
 
     #[test]
