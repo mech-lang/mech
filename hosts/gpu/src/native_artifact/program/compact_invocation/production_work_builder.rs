@@ -73,6 +73,10 @@ impl WorkDag {
         &self.nodes
     }
 
+    pub fn record(&self, expression: Expr) -> [u64; 3] {
+        self.nodes[expression.0]
+    }
+
     pub fn encode(
         &self,
         root: Expr,

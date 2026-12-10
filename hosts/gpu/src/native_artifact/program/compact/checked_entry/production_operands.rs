@@ -1,4 +1,4 @@
-use crate::native_artifact::program::codegen::cfg_cleanup::incoming_block_arguments;
+use crate::native_artifact::program::codegen::cfg_cleanup::{incoming_block_arguments, unsigned_minimum};
 use cranelift_codegen::{
     flowgraph::ControlFlowGraph,
     ir::{self, InstructionData, Opcode, ValueDef},
@@ -22,6 +22,7 @@ pub(super) enum Operand {
     Add(Box<Operand>, Box<Operand>),
     Difference(Box<Operand>, Box<Operand>),
     Minimum(Box<Operand>, Box<Operand>),
+    Product(Box<Operand>, Box<Operand>),
     Bytes(Box<Operand>, u8),
 }
 
@@ -62,6 +63,18 @@ impl Operand {
             }
             _ if left <= right => Self::Minimum(Box::new(left), Box::new(right)),
             _ => Self::Minimum(Box::new(right), Box::new(left)),
+        }
+    }
+
+    pub fn product(left: Self, right: Self) -> Self {
+        match (left, right) {
+            (Self::Constant(a), Self::Constant(z)) => Self::Constant(a.wrapping_mul(z)),
+            (Self::Constant(0), _) | (_, Self::Constant(0)) => Self::Constant(0),
+            (Self::Constant(1), value) | (value, Self::Constant(1)) => value,
+            (Self::Constant(width @ (2 | 4 | 8)), value)
+            | (value, Self::Constant(width @ (2 | 4 | 8))) => Self::Bytes(Box::new(value), width as u8),
+            (left, right) if left <= right => Self::Product(Box::new(left), Box::new(right)),
+            (left, right) => Self::Product(Box::new(right), Box::new(left)),
         }
     }
 
@@ -159,6 +172,16 @@ impl Operand {
                 opcode: Opcode::Umin,
                 args,
             } => Self::minimum(scalar(args[0])?, scalar(args[1])?),
+            InstructionData::Binary {
+                opcode: Opcode::Imul,
+                args,
+            } => Self::product(scalar(args[0])?, scalar(args[1])?),
+            InstructionData::Ternary {
+                opcode: Opcode::Select | Opcode::SelectSpectreGuard,
+                args: [condition, yes, no],
+            } if unsigned_minimum(function, condition, yes, no) == Some(true) => {
+                Self::minimum(scalar(yes)?, scalar(no)?)
+            }
             InstructionData::BinaryImm64 {
                 opcode: Opcode::IaddImm,
                 arg,
@@ -168,7 +191,7 @@ impl Operand {
                 opcode: Opcode::ImulImm,
                 arg,
                 imm,
-            } => Self::bytes(scalar(arg)?, u8::try_from(imm.bits()).ok()?)?,
+            } => Self::product(scalar(arg)?, Self::Constant(imm.bits())),
             InstructionData::BinaryImm64 {
                 opcode: Opcode::IshlImm,
                 arg,

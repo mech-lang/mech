@@ -87,19 +87,40 @@ fn view_packet(slots: &BTreeMap<cranelift_codegen::ir::StackSlot, (u32, u8)>, sl
     })
 }
 
+fn count_operand(dag: &WorkDag, extent: Expr) -> Option<Operand> {
+    fn derive(records: &[[u64; 3]], [op, left, right]: [u64; 3], depth: u8) -> Option<Operand> {
+        let remaining = depth.checked_sub(1)?;
+        let args = || {
+            let operand = |index| derive(records, *records.get(index)?, remaining);
+            Some((operand(usize::try_from(left).ok()?)?, operand(usize::try_from(right).ok()?)?))
+        };
+        match op {
+            op if op == Op::Constant as u64 => Some(Operand::Constant(i64::try_from(left).ok()?)),
+            op if op == Op::RowLength as u64 && left < 2 && right == CompactPortKind::U8 as u64 => {
+                Some(read(Role::LoanLoad, (left as usize) * 6 + 1))
+            }
+            op if op == Op::Add as u64 => { let (a, b) = args()?; Some(Operand::add(a, b)) }
+            op if op == Op::Multiply as u64 => { let (a, b) = args()?; Some(Operand::product(a, b)) }
+            op if op == Op::Minimum as u64 => { let (a, b) = args()?; Some(Operand::minimum(a, b)) }
+            _ => None,
+        }
+    }
+    derive(dag.records(), dag.record(extent), 12)
+}
+
 fn allocation_layout(
     helper: Helper,
     args: &[Option<Operand>],
-    capacity: i64,
+    capacity: &Operand,
     width: u8,
     initialize: bool,
     slots: &BTreeMap<cranelift_codegen::ir::StackSlot, (u32, u8)>,
 ) -> bool {
     use Operand::{Constant, LocalAddress, Parameter};
-    let [Some(Parameter(0)), Some(Constant(actual)), Some(Constant(stride)), Some(Constant(align)), Some(Constant(zeroed)), result @ ..] = args else {
+    let [Some(Parameter(0)), Some(actual), Some(Constant(stride)), Some(Constant(align)), Some(Constant(zeroed)), result @ ..] = args else {
         return false;
     };
-    *actual == capacity
+    actual == capacity
         && *stride == i64::from(width)
         && *align == i64::from(width)
         && *zeroed == i64::from(initialize)
@@ -128,8 +149,10 @@ impl Ledger {
         if !facts.production.calls.contains_key(&marker) {
             return Ok(false);
         }
-        let Some(count) = row.extent.exact.and_then(|extent| dag.constant_value(extent))
-            .filter(|&count| count == row.extent.minimum) else {
+        let Some(extent) = row.extent.exact.filter(|&extent| extent == row.extent.upper) else {
+            return Err(invalid("selected collection has no exact initialized count"));
+        };
+        let Some(capacity) = count_operand(dag, extent) else {
             eprintln!("compact-stage: selected collection at {site} uses dependent count {:?} and helper operands {:?}",
                 row.extent.exact, facts.production.calls.get(&marker));
             return Err(invalid("selected collection lacks a checked dependent initialized count"));
@@ -137,11 +160,11 @@ impl Ledger {
         let width = row.kind.element_bytes().and_then(|width| u8::try_from(width).ok())
             .filter(|width| matches!(width, 1 | 2 | 4 | 8))
             .ok_or_else(|| invalid("selected collection has unsupported element width"))?;
-        let bytes = count.checked_mul(u64::from(width))
-            .ok_or_else(|| invalid("selected collection initialized size overflows"))?;
         let zero = dag.constant(0);
-        let initialized_bytes = Some(dag.constant(bytes));
-        self.allocation(facts, declarations, marker, scope, count, width, zero, initialized_bytes)?;
+        let stride = dag.constant(u64::from(width));
+        let bytes = dag.binary(Op::Multiply, extent, stride)
+            .ok_or_else(|| invalid("selected collection initialized size overflows"))?;
+        self.allocation(facts, declarations, marker, scope, capacity, width, zero, Some(bytes))?;
         Ok(true)
     }
 
@@ -201,11 +224,12 @@ impl Ledger {
             .ok_or_else(|| invalid("empty source allocation has unsupported element width"))?;
         let capacity = row.extent.reservation
             .and_then(|extent| dag.constant_value(extent))
+            .and_then(|capacity| i64::try_from(capacity).ok())
             .ok_or_else(|| invalid("empty source allocation lacks a constant capacity request"))?;
         if row.extent.minimum != 0 || row.extent.exact != Some(zero) {
             return Err(invalid("source allocation does not start with zero initialized elements"));
         }
-        self.allocation(facts, declarations, marker, None, capacity, width, zero, None)
+        self.allocation(facts, declarations, marker, None, Operand::Constant(capacity), width, zero, None)
     }
 
     fn allocation(
@@ -214,7 +238,7 @@ impl Ledger {
         declarations: &ModuleDeclarations,
         marker: u32,
         scope: Option<u32>,
-        capacity: u64,
+        capacity: Operand,
         width: u8,
         zero: Expr,
         initialized_bytes: Option<Expr>,
@@ -227,9 +251,9 @@ impl Ledger {
             Some("mech_compact_allocate_backing") => Helper::AllocateBacking,
             _ => return Err(invalid("source allocation changed its selected helper")),
         };
-        if !allocation_layout(helper, args, capacity as i64, width, initialized_bytes.is_some(), &facts.production.stack_slots) {
+        if !allocation_layout(helper, args, &capacity, width, initialized_bytes.is_some(), &facts.production.stack_slots) {
             eprintln!(
-                "compact-stage: selected {helper:?} at {marker:#x}, scope {scope:?}: expected capacity {capacity}, width {width}, initialized {}, selected operands {args:?}",
+                "compact-stage: selected {helper:?} at {marker:#x}, scope {scope:?}: expected capacity {capacity:?}, width {width}, initialized {}, selected operands {args:?}",
                 initialized_bytes.is_some(),
             );
             return Err(invalid("selected allocation changed capacity, width, initialization or packet"));
@@ -674,7 +698,7 @@ mod tests {
         use Operand::{Constant, LocalAddress, Parameter};
         let valid = [Parameter(0), Constant(17), Constant(8), Constant(8), Constant(0)].map(Some);
         let layout = |args: &[_]| {
-            allocation_layout(Helper::AllocateBacking, args, 17, 8, false, &BTreeMap::new())
+            allocation_layout(Helper::AllocateBacking, args, &Constant(17), 8, false, &BTreeMap::new())
         };
         assert!(layout(&valid));
         for (index, wrong) in [Parameter(1), Constant(0), Constant(4), Constant(4), Constant(1)]
@@ -688,14 +712,35 @@ mod tests {
         let packet = [valid.to_vec(), vec![Some(LocalAddress(slot, 0))]].concat();
         for (shape, accepted) in [((48, 3), true), ((40, 3), false), ((48, 2), false)] {
             assert_eq!(
-                allocation_layout(Helper::Allocate, &packet, 17, 8, false, &BTreeMap::from([(slot, shape)])),
+                allocation_layout(Helper::Allocate, &packet, &Constant(17), 8, false, &BTreeMap::from([(slot, shape)])),
                 accepted,
             );
         }
         let mut zeroed = valid.clone();
         zeroed[4] = Some(Constant(1));
-        assert!(allocation_layout(Helper::AllocateBacking, &zeroed, 17, 8, true, &BTreeMap::new()));
-        assert!(!allocation_layout(Helper::AllocateBacking, &valid, 17, 8, true, &BTreeMap::new()));
+        assert!(allocation_layout(Helper::AllocateBacking, &zeroed, &Constant(17), 8, true, &BTreeMap::new()));
+        assert!(!allocation_layout(Helper::AllocateBacking, &valid, &Constant(17), 8, true, &BTreeMap::new()));
+    }
+
+    #[test]
+    fn dependent_initialization_uses_bounded_current_loan_length() {
+        use Operand::{Constant, Parameter};
+        let mut dag = WorkDag::default();
+        let length = dag.row_length(1, CompactPortKind::U8).unwrap();
+        let maximum = dag.constant(10);
+        let factor = dag.constant(17);
+        let clipped = dag.binary(Op::Minimum, length, maximum).unwrap();
+        let extent = dag.binary(Op::Multiply, clipped, factor).unwrap();
+        let capacity = count_operand(&dag, extent).unwrap();
+        let expected = Operand::product(Constant(17), Operand::minimum(Constant(10), read(Role::LoanLoad, 7)));
+        assert_eq!(capacity, expected);
+        let mut args = [Parameter(0), expected, Constant(4), Constant(4), Constant(1)].map(Some);
+        let satisfies = |args: &[_]| allocation_layout(Helper::AllocateBacking, args, &capacity, 4, true, &BTreeMap::new());
+        assert!(satisfies(&args));
+        for wrong in [Constant(170), read(Role::LoanLoad, 1), read(Role::LoanLoad, 8)] {
+            args[1] = Some(wrong);
+            assert!(!satisfies(&args));
+        }
     }
 
     #[test]

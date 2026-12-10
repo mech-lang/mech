@@ -60,6 +60,7 @@ pub(in crate::native_artifact::program) use dead_values::eliminate as eliminate_
 pub(in crate::native_artifact::program) use known_widths::admit_loop_masks;
 pub(in crate::native_artifact::program) use local_phis::controller_passthrough;
 pub(in crate::native_artifact::program) use local_phis::incoming as incoming_block_arguments;
+pub(in crate::native_artifact::program) use selected_values::unsigned_minimum;
 
 pub(in crate::native_artifact::program) fn carry_branch_outcomes(
     context: &mut Context,

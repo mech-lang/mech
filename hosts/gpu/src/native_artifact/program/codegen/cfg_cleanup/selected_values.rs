@@ -9,7 +9,7 @@ use cranelift_codegen::ir::{
     Function, InstBuilder, InstructionData as Data, Opcode, Value, ValueDef,
 };
 
-pub(super) fn unsigned_minimum(
+pub(in crate::native_artifact::program) fn unsigned_minimum(
     f: &Function,
     condition: Value,
     yes: Value,
