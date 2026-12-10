@@ -41,7 +41,7 @@ use mech_engine::native_artifact::{
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-use shapes::{Initializer, Shape};
+use shapes::{Initializer, Shape, Site};
 
 type Missing = (u32, &'static str);
 const PROGRESS: &str = "checked byte-table Tail requires a guarded checked unit increment";
@@ -113,6 +113,7 @@ struct ResourceMembers<'a> {
     tables: &'a BTreeMap<u32, Decision>,
     tallies: &'a BTreeMap<u32, Result<tally::Proof, Missing>>,
     phase_scopes: &'a BTreeMap<u32, member_scopes::Scope>,
+    phase_writes: &'a BTreeMap<Site, u64>,
     canonical_words: &'a BTreeMap<u32, huffman_codes::Canonical>,
     phases: &'a BTreeMap<u32, Result<phases::Proof, Missing>>,
     precode: &'a BTreeMap<u32, header_runs::precode::Proof>,
@@ -173,8 +174,10 @@ impl Planning {
             return None;
         }
         let bounds = self.phase_scopes(facts);
+        let phase_writes = self.phase_writes();
         let members = ResourceMembers {
             tables: &self.decisions, tallies: &self.tallies, phase_scopes: &bounds,
+            phase_writes: &phase_writes,
             canonical_words: &self.huffman_canonical,
             phases: &self.phases,
             precode: &self.header_precode,
@@ -190,6 +193,17 @@ impl Planning {
             let id = id as u32;
             Some((id, member_scopes::derive(self, id)?))
         }).collect()
+    }
+
+    fn phase_writes(&self) -> BTreeMap<Site, u64> {
+        let gather = self.phase_gathers.values().filter_map(|proof| {
+            let proof = proof.as_ref().ok()?;
+            Some((proof.write, proof.copy_bytes))
+        });
+        let sort = self.phase_sorts.values().filter_map(|proof| proof.replacement);
+        let trees = self.huffman_trees.values().filter_map(|proof| proof.as_ref().ok())
+            .flat_map(|proof| proof.writes.iter().map(|&site| (site, proof.copy_bytes)));
+        gather.chain(sort).chain(trees).collect()
     }
 
     pub(super) fn derive(facts: &Facts<'_>, frames: &super::BufferFrames) -> Option<Self> {
@@ -672,8 +686,10 @@ impl Planning {
         }
         if !self.scanned_cursors.is_empty() {
             let phase_scopes = self.phase_scopes(facts);
+            let phase_writes = self.phase_writes();
             let members = ResourceMembers {
                 tables: &self.decisions, tallies: &self.tallies, phase_scopes: &phase_scopes,
+                phase_writes: &phase_writes,
                 canonical_words: &self.huffman_canonical,
                 phases: &self.phases,
                 precode: &self.header_precode,

@@ -1414,6 +1414,46 @@ impl Bounds {
         }
     }
 
+    fn phase_write(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        site: Site,
+        action: &Action,
+        members: &ResourceMembers<'_>,
+    ) -> Option<Effect> {
+        let &copied = members.phase_writes.get(&site)?;
+        let Action::LibraryCall { template, operands, output } = action else {
+            return None;
+        };
+        let &[row, word, selector] = operands.as_ref() else {
+            return None;
+        };
+        let kind = CompactPortKind::U32Row;
+        if template.primitive() != Primitive::MatrixIndexedReplace
+            || shape.kind(word) != admission::element(kind)
+            || shape.kind(selector) != Some(Kind::U64)
+            || scan_rows::kind(shape, *output) != Some(kind)
+        {
+            return None;
+        }
+        let current = self.length_transport(shape, row, site)?.row;
+        if current.kind != kind {
+            return None;
+        }
+        Some(Effect::KnownIndex(KnownIndex {
+            row: current,
+            selector: RowVersion { value: selector, at: site },
+            result: Some(RowFact {
+                row: RowVersion { value: *output, at: site },
+                ..current
+            }),
+            returned: None,
+            maximum_selector: Some(copied.checked_div(kind.element_bytes()?)?),
+            copied: self.graph.constant(copied),
+            witness: IndexWitness::HuffmanPhase,
+        }))
+    }
+
     fn cache_index(
         &mut self,
         kind: CompactPortKind,
@@ -2751,9 +2791,9 @@ pub(super) fn derive_inventory(
             }
             let action = block.action();
             let local = bounds.as_mut().and_then(|bounds| {
-                bounds.effect(&shape, site, action).or_else(|| {
-                    member_write(&shape, &mut bounds.graph, members, block.iteration()?, site)
-                })
+                bounds.effect(&shape, site, action)
+                    .or_else(|| bounds.phase_write(&shape, site, action, members))
+                    .or_else(|| member_write(&shape, &mut bounds.graph, members, block.iteration()?, site))
             });
             let row = |value| {
                 Some(Row {
