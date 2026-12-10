@@ -2,7 +2,7 @@
 use super::{
     invalid, production_marks, production_operands::Operand,
     production_spans::check_count, production_values::Words,
-    resources::production_owner_operands::{guarded_by, reaching_count, same_owner},
+    resources::production_owner_operands::{dominating_owner_guard, reaching_count, same_owner},
 };
 use crate::native_artifact::{
     NativeCompileError, program::compact::checked_traversals::OutlineProjection,
@@ -181,7 +181,7 @@ impl OwnerAccess<usize> {
                 {
                     return None;
                 }
-                guarded_by(f, &context.cfg, block, true, matches)?;
+                dominating_owner_guard(context, block, matches)?;
                 let InstructionData::Brif { arg, blocks, .. } = f.dfg.insts[branch] else { return None };
                 let yes = blocks[0].block(&f.dfg.value_lists);
                 let no = blocks[1].block(&f.dfg.value_lists);
@@ -217,7 +217,7 @@ impl OwnerAccess<usize> {
                 let previous = if let Some(count) = initial_count(store, pointer) {
                     Operand::Constant(i64::try_from(count).ok()?)
                 } else {
-                    guarded_by(f, &context.cfg, block, true, matches)?;
+                    dominating_owner_guard(context, block, matches)?;
                     let (_, count) = reaching_count(f, &context.cfg, store, pointer)?;
                     let count = f.dfg.try_resolve_aliases(count)?;
                     let value = Operand::selected(f, count).unwrap_or(Operand::CurrentWord(count));

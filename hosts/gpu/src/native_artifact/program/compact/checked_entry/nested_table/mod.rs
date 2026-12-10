@@ -563,7 +563,7 @@ impl Planning {
         };
         let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
         let inventory = step.resource_facts(facts, Some(frames), id, &members)?;
-        super::production_scan::ScanCertificate::admit(inventory)
+        super::production_scan::ScanCertificate::admit(inventory, facts.plan())
     }
 
     fn phase_scopes(&self, facts: &Facts<'_>) -> BTreeMap<u32, member_scopes::Scope> {

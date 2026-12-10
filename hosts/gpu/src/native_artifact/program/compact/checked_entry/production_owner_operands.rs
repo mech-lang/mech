@@ -269,6 +269,25 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn guarded_by(
     None
 }
 
+/// A nullable owner guard can cover a joined corridor, for example after
+/// the release of an alias with its own successful and failed exit paths.
+pub(in crate::native_artifact::program::compact::checked_entry) fn dominating_owner_guard(
+    context: &cranelift_codegen::Context,
+    mut block: ir::Block,
+    matches: impl Fn(ir::Value) -> bool,
+) -> Option<ir::Inst> {
+    let f = &context.func;
+    while let Some(dominator) = context.domtree.idom(block) {
+        if let Some((_, branch)) = predecessor(&context.cfg, block)
+            && test(f, branch, block).is_some_and(|(tested, nonzero)| nonzero && matches(tested))
+        {
+            return Some(branch);
+        }
+        block = dominator;
+    }
+    None
+}
+
 /// Find the count available at a selected reference update along a single
 /// incoming path. Intervening calls or writes end the proof.
 pub(in crate::native_artifact::program::compact::checked_entry) fn reaching_count(

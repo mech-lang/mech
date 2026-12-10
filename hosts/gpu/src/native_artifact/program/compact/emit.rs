@@ -990,6 +990,7 @@ fn define_entry<M: ResourceModule>(
         let mut checked_writables = Vec::new();
         let mut inactive_branches = Vec::new();
         let mut checked_reads = Vec::new();
+        let mut collection_reads = Vec::new();
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
         let mut checked_retirements = Vec::new();
@@ -1586,6 +1587,17 @@ fn define_entry<M: ResourceModule>(
                         }
                         let handled = if let Some(arrays) = &arrays {
                             previous.extend(collections.begin_owner(b, block.action()));
+                            let checked_push = shared.bounded.as_ref()
+                                .filter(|_| matches!(block.action(), Action::CollectionPush { .. }))
+                                .and_then(|proof| {
+                                    let site = proof.direct_writable(site)?;
+                                    Some(super::collections::CheckedCollectionPush {
+                                        scope: proof.physical_scope(block.iteration()),
+                                        append: arrays::CheckedAppend { site, writables: &mut checked_writables, stores: &mut checked_scalar_stores },
+                                        owners: owner_accesses,
+                                        retirements: checked_retirements,
+                                    })
+                                });
                             collections.action(
                                 b,
                                 &words,
@@ -1594,6 +1606,10 @@ fn define_entry<M: ResourceModule>(
                                 plan,
                                 block.action(),
                                 error,
+                                checked_push,
+                                shared.bounded.as_ref().filter(|proof| proof.is_production()).map(|sites| {
+                                    super::collections::CheckedCollectionRead { site, sites, reads: &mut collection_reads }
+                                }),
                             )?
                         } else {
                             false
@@ -2017,7 +2033,9 @@ fn define_entry<M: ResourceModule>(
                 }
                 if let Some(chain) = chains.iter().find(|chain| chain.first() == site) {
                     let ordinary = b.create_block();
-                    let private = chain.admit(&mut b, &words, &layout, ordinary);
+                    let owner_effects = shared.bounded.as_ref().filter(|proof| proof.is_production())
+                        .map(|proof| (proof.physical_scope(block.iteration()), &mut owner_accesses));
+                    let private = chain.admit(&mut b, &words, &layout, ordinary, owner_effects)?;
                     if let Some(observer) = transfer_observer {
                         let at = b.ins().iconst(types::I64, (site as u64 | (1 << 50)) as i64);
                         let selected = b.ins().iconst(types::I64, 1);
@@ -2035,18 +2053,19 @@ fn define_entry<M: ResourceModule>(
                         let span_owners = emit_action(&mut b, current, failure, Some(&private), &mut owner_accesses, &mut checked_retirements)?;
                         debug_assert!(span_owners.is_none());
                         let arrays = arrays.as_ref().expect("private interval requires storage");
-                        arrays.retire(&mut b, &words, &owner_flow.retire_after(current), failure);
+                        let origin = shared.bounded.as_ref().filter(|proof| proof.retires_at(current as u32))
+                            .map(|proof| (current as u32, proof.physical_scope(plan.blocks()[current].iteration())));
+                        arrays.retire_checked(
+                            &mut b, &words, &owner_flow.retire_after(current), failure, origin, &mut checked_retirements,
+                        )?;
                         let next = chain
                             .sites()
                             .get(position + 1)
                             .copied()
                             .unwrap_or(chain.exit());
-                        arrays.retire(
-                            &mut b,
-                            &words,
-                            &owner_flow.retire_on_edge(current, next),
-                            failure,
-                        );
+                        arrays.retire_checked(
+                            &mut b, &words, &owner_flow.retire_on_edge(current, next), failure, origin, &mut checked_retirements,
+                        )?;
                         failures.push((failure, current));
                     }
                     b.ins().jump(blocks[chain.exit()].unwrap(), &[]);
@@ -2180,11 +2199,16 @@ fn define_entry<M: ResourceModule>(
                         exit,
                     } = block.terminator()
                     {
+                        // The production ledger binds the individual reads
+                        // and writes of this cursor. Use that checked region
+                        // until the word kernel has a selected effect summary.
+                        let kernel = word_kernels.iter()
+                            .find(|kernel| kernel.proof.iteration == iteration)
+                            .filter(|_| !shared.bounded.as_ref().is_some_and(|sites| {
+                                sites.has_collection_read(iteration)
+                            }));
                         let reuse_pointwise_source = reuse_pointwise_sources
-                            && word_kernels
-                                .iter()
-                                .find(|kernel| kernel.proof.iteration == iteration)
-                                .is_some_and(|kernel| {
+                            && kernel.is_some_and(|kernel| {
                                     let owner = layout.slot(kernel.proof.source)
                                         + super::layout::ARRAY_OWNER;
                                     // The checked collection header is also a
@@ -2233,7 +2257,7 @@ fn define_entry<M: ResourceModule>(
                             })?,
                             prepared,
                             &initial,
-                            &word_kernels,
+                            kernel,
                             reuse_pointwise_source,
                             cursor.is_some(),
                             shared.bounded.as_ref().and_then(|proof| proof.allocation(site)),
@@ -2570,9 +2594,14 @@ fn define_entry<M: ResourceModule>(
             }).transpose()?;
             Ok::<_, NativeCompileError>((stores, words, retained, retired))
         }).transpose()?;
+        let collection_reads = collection_reads.into_iter()
+            .map(|read| read.before_collection_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
+        let collection_reads = collection_reads.into_iter().map(|read| read.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
         let (checked_reads, packed_reads) = if checked_reads.is_empty() && packed_reads.is_empty() {
             (Vec::new(), Vec::new())
         } else {
@@ -3341,6 +3370,7 @@ fn define_entry<M: ResourceModule>(
             .with_writables(checked_writables)
             .with_continuations(continuation_arguments, moved_effects)
             .with_reads(checked_reads)
+            .with_phase_accesses(collection_reads)
             .with_packed_reads(packed_reads)
             .with_allocation_counts(allocation_counts)
             .with_publication(publication)

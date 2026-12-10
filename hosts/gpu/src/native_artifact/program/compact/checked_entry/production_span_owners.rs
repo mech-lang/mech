@@ -6,7 +6,7 @@ use super::super::{
     production_values::Words,
     resources::{
         production::Helper,
-        production_owner_operands::{guarded_by, owner_when_changed, publication_guard, uninterrupted},
+        production_owner_operands::{dominating_owner_guard, guarded_by, owner_when_changed, publication_guard, uninterrupted},
     },
 };
 use crate::native_artifact::program::compact::{
@@ -312,7 +312,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn check_count(
         return None;
     }
     let load_block = f.layout.inst_block(load)?;
-    guarded_by(f, &context.cfg, load_block, true, matches_owner)?;
+    dominating_owner_guard(context, load_block, matches_owner)?;
     let origin = Operand::Read(f.srcloc(load).bits());
     let roots = BTreeMap::from([(f.dfg.first_result(load), origin.clone())]);
     (Operand::selected_with(f, count, &roots)? == Operand::add(origin, Operand::Constant(delta)))

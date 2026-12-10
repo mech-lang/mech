@@ -43,6 +43,7 @@ pub(in crate::native_artifact) struct LoopSites {
     pub(super) direct_writables: BTreeSet<u32>,
     pub(super) reads: BTreeMap<u32, super::production_reads::SourceRead>,
     pub(super) replacements: BTreeMap<u32, super::production_reads::SourceRead>,
+    pub(super) collection_reads: BTreeMap<u32, (u32, mech_engine::native_artifact::NativeMatchValue, mech_engine::native_artifact::NativeMatchValue, u8)>,
     pub(super) inactive_branches: BTreeMap<u32, (u32, u32)>,
     pub(super) collapsed_scopes: BTreeMap<u32, Option<u32>>,
 }
@@ -112,6 +113,7 @@ impl LoopSites {
             direct_writables: BTreeSet::new(),
             reads: BTreeMap::new(),
             replacements: BTreeMap::new(),
+            collection_reads: BTreeMap::new(),
             inactive_branches: BTreeMap::new(),
             collapsed_scopes: BTreeMap::new(),
         })
@@ -237,6 +239,10 @@ impl LoopSites {
 
     pub(in crate::native_artifact::program::compact) fn retires_at(&self, site: u32) -> bool {
         self.is_production() && self.retirements.contains(&site)
+    }
+
+    pub(in crate::native_artifact::program::compact) fn has_collection_read(&self, iteration: u32) -> bool {
+        self.collection_reads.values().any(|&(cursor, ..)| cursor == iteration)
     }
 
     pub(in crate::native_artifact::program::compact) fn is_production(&self) -> bool {

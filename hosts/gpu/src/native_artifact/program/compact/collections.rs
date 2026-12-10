@@ -2,7 +2,7 @@
 //! bodies remain in the shared source CFG; certified uniform regions alone
 //! use their existing same-Plan proof to construct an exact initialized prefix.
 use super::{
-    arrays::{self, Arrays},
+    arrays::{self, Arrays, CheckedAppend},
     constants::Initial,
     layout::Layout,
     packed,
@@ -34,6 +34,19 @@ struct Cursor {
     count: Variable,
     index: Variable,
 }
+pub(super) struct CheckedCollectionPush<'a> {
+    pub scope: Option<u32>,
+    pub append: CheckedAppend<'a>,
+    pub owners: &'a mut Vec<super::checked_entry::production_owner_access::OwnerAccess<Value>>,
+    pub retirements: &'a mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+}
+
+pub(super) struct CheckedCollectionRead<'a> {
+    pub site: usize,
+    pub sites: &'a super::checked_entry::provenance::LoopSites,
+    pub reads: &'a mut Vec<super::checked_entry::resources::PhaseAccessAnchor>,
+}
+
 pub(super) struct Collections {
     builders: Vec<Vec<Variable>>,
     cursors: Vec<Option<Cursor>>,
@@ -205,6 +218,8 @@ impl Collections {
         plan: &Plan,
         action: &Action,
         error: Block,
+        checked_push: Option<CheckedCollectionPush<'_>>,
+        checked_read: Option<CheckedCollectionRead<'_>>,
     ) -> Result<bool, NativeCompileError> {
         let zero = b.ins().iconst(types::I64, 0);
         let one = b.ins().iconst(types::I64, 1);
@@ -320,7 +335,18 @@ impl Collections {
                             .ins()
                             .imul_imm(index, source_ty.packed_bytes.unwrap() as i64);
                         let address = b.ins().iadd(view[0], offset);
-                        packed::load(b, address, source_ty)?
+                        let values = packed::load(b, address, source_ty)?;
+                        if let Some(checked) = checked_read
+                            && let &[read] = values.as_slice()
+                            && let cranelift_codegen::ir::ValueDef::Result(at, 0) = b.func.dfg.value_def(read)
+                            && let Ok(width) = u8::try_from(source_ty.packed_bytes.unwrap())
+                            && let Some(anchor) = super::checked_entry::resources::PhaseAccessAnchor::collection_read(
+                                checked.sites, checked.site, *iteration, *source, element, at, address, width,
+                            )?
+                        {
+                            checked.reads.push(anchor);
+                        }
+                        values
                     }
                 };
                 if values.len() != layout.ty(element.get()).words {
@@ -377,8 +403,16 @@ impl Collections {
                 }
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
-                let next = arrays.append_collection(b, &view, &values, element, error)?;
-                self.replace(b, arrays, *collection, &next, error);
+                if let Some(checked) = checked_push {
+                    let site = checked.append.site;
+                    let next = arrays.append_collection(b, &view, &values, element, error, Some(checked.append))?;
+                    arrays.retain_checked(b, next[5], checked.scope, checked.owners)?;
+                    self.set(b, *collection, &next);
+                    arrays.release_checked(b, view[5], error, (site, checked.scope), checked.retirements)?;
+                } else {
+                    let next = arrays.append_collection(b, &view, &values, element, error, None)?;
+                    self.replace(b, arrays, *collection, &next, error);
+                }
             }
             Action::CollectionFinish { collection } => {
                 let definition = &plan.collections()[*collection as usize];
@@ -419,7 +453,7 @@ impl Collections {
         arrays: &Arrays,
         prepared: &PreparedNativeProgram,
         initial: &BTreeMap<usize, Initial>,
-        kernels: &[Kernel],
+        kernel: Option<&Kernel>,
         reuse_pointwise_source: bool,
         certified_cursor: bool,
         production_allocation: Option<cranelift_codegen::ir::SourceLoc>,
@@ -501,7 +535,7 @@ impl Collections {
             b.ins().jump(exit, &[]);
             return Ok(selected.is_some());
         } else {
-            if let Some(kernel) = kernels.iter().find(|k| k.proof.iteration == iteration) {
+            if let Some(kernel) = kernel {
                 let index = b.use_var(cursor.index);
                 let count = b.use_var(cursor.count);
                 let old = self.view(b, kernel.proof.collection);

@@ -30,10 +30,10 @@ use mech_engine::native_artifact::{NativeCollectionPrimitive as P, NativeMatchVa
 
 pub(super) const BOUNDS: u64 = 0x19401;
 const INVALID: u64 = 0x19403;
-struct CheckedAppend<'a> {
-    site: u32,
-    stores: &'a mut Vec<ScalarStores<[Value; 4]>>,
-    writables: &'a mut Vec<WritableSpan<[Value; 7]>>,
+pub(super) struct CheckedAppend<'a> {
+    pub site: u32,
+    pub stores: &'a mut Vec<ScalarStores<[Value; 4]>>,
+    pub writables: &'a mut Vec<WritableSpan<[Value; 7]>>,
 }
 
 pub(in crate::native_artifact) struct Arrays {
@@ -1003,9 +1003,13 @@ impl Arrays {
             };
             let finish = b.current_block().expect("scalar append block");
             let end = b.func.dfg.num_insts();
-            stores.push(ScalarStores::capture(
-                b.func, site, [out[0], view[1], value, one], first..end, finish, None,
-            )?);
+            let width = u8::try_from(element.packed_bytes.unwrap()).map_err(backend)?;
+            let write = if width == 1 {
+                ScalarStores::capture(b.func, site, [out[0], view[1], value, one], first..end, finish, None)?
+            } else {
+                ScalarStores::capture_replacement(b.func, site, [out[0], bytes, value, one], first..end, finish, width, false)?
+            };
+            stores.push(write);
         }
         out[1] = length;
         out[3] = one;
@@ -1019,6 +1023,7 @@ impl Arrays {
         values: &[Value],
         element: &Type,
         error: Block,
+        checked: Option<CheckedAppend<'_>>,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let one = b.ins().iconst(types::I64, 1);
         let length = checked_add(b, view[1], one, error);
@@ -1034,7 +1039,7 @@ impl Arrays {
         b.ins().jump(done, &[capacity.into()]);
         b.switch_to_block(done);
         let capacity = b.block_params(done)[0];
-        self.append_at_capacity(b, view, values, element, true, length, capacity, error, None)
+        self.append_at_capacity(b, view, values, element, true, length, capacity, error, checked)
     }
     pub(super) fn emit(
         &self,

@@ -1,5 +1,5 @@
 //! Selected memory effects of the ordinary checked numeric phase lowerer.
-use super::super::{production_marks, provenance::LoopSites};
+use super::super::{production_marks, production_values::Words, provenance::LoopSites};
 use super::{Error, invalid};
 use cranelift_codegen::{
     Context,
@@ -81,6 +81,34 @@ impl PhaseAccessAnchor {
         }))
     }
 
+    pub(in crate::native_artifact::program::compact) fn collection_read(
+        sites: &LoopSites,
+        site: usize,
+        iteration: u32,
+        source: mech_engine::native_artifact::NativeMatchValue,
+        element: mech_engine::native_artifact::NativeMatchValue,
+        instruction: ir::Inst,
+        address: ir::Value,
+        width: u8,
+    ) -> Result<Option<Self>, Error> {
+        let site = u32::try_from(site).map_err(|_| invalid("collection read site overflows"))?;
+        let Some(expected) = sites.collection_reads.get(&site) else { return Ok(None) };
+        if *expected != (iteration, source, element, width) {
+            return Err(invalid("collection read lost its current row and cursor"));
+        }
+        let marker = production_marks::phase_access(site, false)
+            .ok_or_else(|| invalid("collection read exceeds its marker range"))?;
+        Ok(Some(Self { instruction, marker, address, value: None, division: None, scope: Some(iteration), width, write: false }))
+    }
+
+    pub(in crate::native_artifact::program::compact) fn before_collection_compaction(
+        self, function: &ir::Function,
+    ) -> Result<CompactedCollectionRead, Error> {
+        let address = Words::before_compaction(function, [self.address])
+            .ok_or_else(|| invalid("collection read lost its selected address"))?;
+        Ok(CompactedCollectionRead { anchor: self, address })
+    }
+
     pub fn observe(self, context: &mut Context) -> PhaseAccess {
         context.observe_pruning(self.instruction);
         if !self.write {
@@ -106,6 +134,19 @@ impl PhaseAccessAnchor {
             value,
             division,
         }
+    }
+}
+
+pub(in crate::native_artifact::program::compact) struct CompactedCollectionRead {
+    anchor: PhaseAccessAnchor,
+    address: Words<1>,
+}
+
+impl CompactedCollectionRead {
+    pub fn observe(self, context: &mut Context) -> Result<PhaseAccess, Error> {
+        let [address] = self.address.after_compaction(&context.func)
+            .ok_or_else(|| invalid("collection read address did not survive value compaction"))?;
+        Ok(PhaseAccessAnchor { address, ..self.anchor }.observe(context))
     }
 }
 

@@ -159,7 +159,14 @@ impl Certificate {
             Some((effect.site, self.physical_scope(effect.scope), u8::try_from(effect.current.kind.element_bytes()?).ok()?,
                 effect.copy_bytes?))
         });
-        let managed = self.actions().iter().filter_map(|(&site, action)| {
+        let managed = self.actions().iter().filter_map(move |(&site, action)| {
+            if let ActionProof::Collection { cursor, stage: Stage::Push, finished, copy_bytes: Some(copy), .. } = action
+                && let Self::Full(writer) = self
+                && writer.scopes.contains_key(cursor)
+            {
+                let width = u8::try_from(finished.kind.element_bytes()?).ok()?;
+                return Some((site, Some(*cursor), width, *copy));
+            }
             let (row, copy) = match action {
                 ActionProof::Replace { row, copy_bytes, .. }
                 | ActionProof::ReplaceWithinExtent { row, copy_bytes, .. }
@@ -318,6 +325,21 @@ impl Certificate {
         if let Self::Full(writer) = self {
             sites.inactive_branches = writer.inactive_branches.clone();
             sites.collapsed_scopes = writer.collapsed_scopes.clone();
+            for (&site, action) in &writer.actions {
+                let ActionProof::Collection { cursor, collection, stage: Stage::Push, finished, .. } = action
+                else { continue };
+                let builder = &plan.collections()[*collection as usize];
+                if builder.push() != site
+                    || builder.generators() != [*cursor]
+                    || builder.output() != finished.row.value
+                    || builder.finish() != finished.row.at
+                    || !matches!(plan.blocks()[site as usize].action(),
+                        mech_engine::native_artifact::NativeIterationAction::CollectionPush { collection: actual, .. }
+                            if actual == collection)
+                {
+                    return Err(invalid("selected builder changed its certified push or result"));
+                }
+            }
             for &(read, incoming) in &writer.indexed {
                 if let Some(incoming) = incoming {
                     read.verify_replacement(actions, incoming)?;

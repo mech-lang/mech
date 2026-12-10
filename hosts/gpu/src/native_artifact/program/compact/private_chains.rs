@@ -8,7 +8,7 @@ use super::{
 };
 use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as P, NativeIterationAction as Action,
@@ -63,7 +63,8 @@ impl Chain {
         words: &Words,
         layout: &Layout,
         fallback: Block,
-    ) -> Admitted<'chain> {
+        effects: Option<(Option<u32>, &mut Vec<super::checked_entry::production_owner_access::OwnerAccess<Value>>)>,
+    ) -> Result<Admitted<'chain>, crate::native_artifact::NativeCompileError> {
         let owner = words.read(
             b,
             layout.slot(self.source.get()) + super::layout::ARRAY_OWNER,
@@ -75,9 +76,17 @@ impl Chain {
         b.switch_to_block(inspect);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
         let unique = b.ins().icmp_imm(IntCC::Equal, refs, 1);
-        b.ins().brif(unique, private, &[], fallback, &[]);
+        let branch = b.ins().brif(unique, private, &[], fallback, &[]);
+        if let Some((scope, effects)) = effects {
+            let cranelift_codegen::ir::ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
+                unreachable!("private-chain owner count comes from a load");
+            };
+            effects.push(super::checked_entry::production_owner_access::OwnerAccess::unique(
+                b.func, effects.len(), scope, owner, load, branch,
+            )?);
+        }
         b.switch_to_block(private);
-        Admitted { chain: self }
+        Ok(Admitted { chain: self })
     }
 }
 

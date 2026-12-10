@@ -273,6 +273,24 @@ impl Inventory {
         })
     }
 
+    pub fn collection_reads(
+        &self,
+    ) -> impl Iterator<Item = (u32, u32, SourceValue, SourceValue, u8)> + '_ {
+        self.effects.iter().filter_map(|effect| {
+            let ActionRef::CollectionRead { generator, source: Some(source), element } = &effect.action else {
+                return None;
+            };
+            let Effect::CollectionRead { generator: cursor, input, element: current, .. } = effect.bound.as_ref()? else {
+                return None;
+            };
+            if generator != cursor || input.row.value != source.version.value || current.value != *element {
+                return None;
+            }
+            Some((effect.site, *generator, source.version.value, *element,
+                u8::try_from(source.kind.element_bytes()?).ok()?))
+        })
+    }
+
     pub fn indexed_replacements<'a>(
         &'a self,
         plan: &'a NativeProgramArtifactPlan,
@@ -330,6 +348,13 @@ impl Inventory {
         self.effects.iter().filter_map(|effect| {
             if let Some((row, _, _, copied)) = replacement(effect) {
                 return Some((effect.site, effect.parent, u8::try_from(row.kind.element_bytes()?).ok()?, copied, false));
+            }
+            if let Some(Effect::Collection(builder)) = &effect.bound
+                && matches!(builder.stage, Stage::Push)
+                && matches!(builder.family, Collection::MatchTable)
+            {
+                let width = u8::try_from(builder.row.kind.element_bytes()?).ok()?;
+                return Some((effect.site, effect.parent, width, builder.maximum_copy_bytes, false));
             }
             let Some(Effect::Buffer(proof)) = &effect.bound else { return None };
             let ActionRef::Library { operation, .. } = &effect.action else { return None };

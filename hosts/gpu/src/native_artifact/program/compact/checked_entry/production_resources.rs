@@ -627,6 +627,8 @@ impl Graph<'_> {
                 if !physical_cycles.insert(cycle.id)
                     || self.loops.get(&source).is_none_or(|scope| scope.parent != parent)
                 {
+                    eprintln!("compact-stage: selected scope {source} in {id} has parent {parent:?}, source parent {:?}",
+                        self.loops.get(&source).map(|scope| scope.parent));
                     return Err(invalid("selected production loops differ from source scope"));
                 }
                 self.selected_cycles.insert(source);

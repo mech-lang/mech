@@ -16,17 +16,43 @@ use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) struct ScanCertificate {
     inventory: ScanInventory,
+    source_parents: BTreeMap<u32, Option<u32>>,
 }
 
 impl ScanCertificate {
-    pub fn admit(inventory: ScanInventory) -> Option<ProductionEntry> {
+    pub fn admit(inventory: ScanInventory, plan: &NativeProgramArtifactPlan) -> Option<ProductionEntry> {
         if inventory.source_gap().is_some() {
             return None;
         }
         let dag = inventory.graph.as_ref()?.clone();
+        let facts = plan.facts();
+        let mut graph = BTreeMap::new();
+        for site in 0..u32::try_from(plan.blocks().len()).ok()? {
+            if facts.is_reachable(site).ok()? {
+                graph.insert(site, facts.successors(site).ok()?.into_iter().flatten().collect());
+            }
+        }
+        let cuts = inventory.loops.iter()
+            .map(|scope| (scope.id, (scope.header, scope.latch)))
+            .collect();
+        let source_parents = super::loop_regions::verify(plan.entry(), &graph, &cuts).ok()?.parents;
+        let source_scopes = inventory.loops.iter().map(|scope| (scope.id, scope)).collect::<BTreeMap<_, _>>();
+        for scope in &inventory.loops {
+            let mut lexical = scope.parent;
+            while lexical != source_parents[&scope.id] {
+                // A loop in the terminal arm may execute after the enclosing
+                // backedge is no longer reachable. Its source entry must
+                // still come through each enclosing activation it exits.
+                let ancestor = source_scopes.get(&lexical?)?;
+                if !facts.strictly_dominates(ancestor.header, scope.header).ok()? {
+                    return None;
+                }
+                lexical = ancestor.parent;
+            }
+        }
         Some(ProductionEntry {
             dag,
-            source: Source::Scan(Arc::new(Self { inventory })),
+            source: Source::Scan(Arc::new(Self { inventory, source_parents })),
         })
     }
 
@@ -46,6 +72,7 @@ impl ScanCertificate {
         &self,
     ) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact, Option<&PhaseInitialization>)> {
         self.inventory.materialized_collections()
+            .map(|(id, header, _, row, phase)| (id, header, self.source_parents[&id], row, phase))
     }
 
     pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
@@ -70,7 +97,7 @@ impl ScanCertificate {
         }
         let certified_scopes = self.inventory.loops.iter().map(|scope| scope.id).collect::<std::collections::BTreeSet<_>>();
         let cycles = self.inventory.loops.iter().map(|scope| {
-            (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
+            (scope.id, (scope.header as usize, scope.latch as usize, self.source_parents[&scope.id]))
         }).collect();
         let allocations = self.materialized_collections().map(|(_, header, _, _, _)| header)
             .chain(self.empty_allocations().map(|(_, row)| row.row.at)).collect();
@@ -98,6 +125,20 @@ impl ScanCertificate {
                 || sites.replacements.insert(replacement.site, replacement).is_some()
             {
                 return Err(invalid("indexed replacement lacks one production site identity"));
+            }
+        }
+        for (site, generator, source, element, width) in self.inventory.collection_reads() {
+            use mech_engine::native_artifact::{NativeCollectionSource, NativeControlLoop, NativeIterationAction};
+            let NativeControlLoop::Collection(cursor) = &plan.iterations()[generator as usize] else {
+                return Err(invalid("production selected collection read lost its cursor"));
+            };
+            if !matches!(plan.blocks()[site as usize].action(), NativeIterationAction::CollectionElement { iteration } if *iteration == generator)
+                || !matches!(cursor.source(), NativeCollectionSource::Value(value) if *value == source)
+                || cursor.element() != Some(element)
+                || !matches!(width, 1 | 2 | 4 | 8)
+                || sites.collection_reads.insert(site, (generator, source, element, width)).is_some()
+            {
+                return Err(invalid("production collection read changed its current row or cursor"));
             }
         }
         for read in self.inventory.indexed_reads(plan) {
@@ -145,7 +186,7 @@ impl ScanCertificate {
                 }
                 ScanVisits::WholeCall { expression } => Visits::WholeCall(expression),
             };
-            Ok((scope.id, Loop { parent: scope.parent, visits }))
+            Ok((scope.id, Loop { parent: self.source_parents[&scope.id], visits }))
         }).collect()
     }
 
