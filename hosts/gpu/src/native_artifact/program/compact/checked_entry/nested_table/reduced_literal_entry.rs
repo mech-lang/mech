@@ -40,6 +40,8 @@ pub(super) mod match_refill;
 pub(super) mod match_sampled_bounds;
 #[path = "match_sampled_complete.rs"]
 pub(super) mod match_sampled_complete;
+#[path = "match_stored_resources.rs"]
+pub(super) mod match_stored_resources;
 #[path = "match_wide_resources.rs"]
 pub(super) mod match_wide_resources;
 #[path = "screening_anchors.rs"]

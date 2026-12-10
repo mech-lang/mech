@@ -606,7 +606,7 @@ fn operation<'p>(
     (template.primitive() == expected).then_some((operands.as_ref(), *output))
 }
 
-fn write(
+pub(super) fn write(
     shape: &Shape<'_, '_>,
     site: Site,
     old: Value,
@@ -627,7 +627,7 @@ fn write(
     }
 }
 
-fn append(
+pub(super) fn append(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     effects: &mut Vec<WriterEffect>,
