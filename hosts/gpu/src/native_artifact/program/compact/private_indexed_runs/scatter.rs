@@ -239,6 +239,7 @@ impl Visit {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Proof {
     pub(super) last: u64,
     pub(super) index: Index,
