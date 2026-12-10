@@ -22,6 +22,7 @@ const MAX_OPERATIONS: usize = 128;
 const MAX_AXES: usize = 4;
 const MAX_INPUTS: usize = 8;
 const MAX_PACKED_BYTES: u64 = 1024 * 1024;
+const LOCAL_PACKED_BYTES: u64 = 8 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Index {
@@ -87,7 +88,7 @@ pub(in crate::native_artifact::program::compact) struct Window {
     pub count: u64,
     pub(super) axes: Vec<Extent>,
     pub inputs: Vec<Input>,
-    pub packed_bytes: u64,
+    packed_bytes: u64,
     pub(super) interior: Expression,
     pub(super) edge: Cell,
     pub(super) magnitude: i64,
@@ -682,6 +683,16 @@ fn magnitude(cells: &[Cell]) -> Option<i64> {
 }
 
 impl Window {
+    pub(in crate::native_artifact::program::compact) fn heap_scratch_bytes(&self) -> Option<u64> {
+        (self.packed_bytes > LOCAL_PACKED_BYTES).then_some(self.packed_bytes)
+    }
+
+    pub(super) fn stack_scratch_bytes(&self) -> Option<u32> {
+        (1..=LOCAL_PACKED_BYTES)
+            .contains(&self.packed_bytes)
+            .then_some(self.packed_bytes as u32)
+    }
+
     pub(in crate::native_artifact::program::compact) fn derive(
         plan: &Plan,
         layout: &Layout,
