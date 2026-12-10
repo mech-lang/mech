@@ -1,6 +1,5 @@
-//! The reduced scan returns the selected current byte row through the same
-//! public branch joins as its normal caller. The diagnostic outer loop and
-//! stored writer supply separately proven initialized growth anchors.
+//! Join the current compressed row and the small stored results at publication.
+//! The outer scan and stored writer supply proven initialized growth anchors.
 
 use super::{
     Action, Bounds, CompactPortKind, Expr, Place, Primitive, RowExtent, RowFact, RowVersion, Shape,
@@ -30,7 +29,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Route {
 }
 
 pub(super) fn derive(bounds: &mut Bounds, shape: &Shape<'_, '_>, at: Site) -> Option<Proof> {
-    let diagnostic = bounds.diagnostic_result?;
+    let stream = bounds.publication_stream?;
     let [output] = shape.plan().outputs() else {
         return None;
     };
@@ -49,12 +48,12 @@ pub(super) fn derive(bounds: &mut Bounds, shape: &Shape<'_, '_>, at: Site) -> Op
     let mut maximum_terminal_copy = bounds.graph.constant(0);
     for route in &alternatives {
         route.last_writer?;
-        if route.anchor == Some(diagnostic) {
+        if route.anchor == Some(stream) {
             match route.appended {
                 0 => unchanged = true,
                 1 => {
                     flushed = true;
-                    let (_, before) = bounds.bounded_results[&diagnostic.value.get()];
+                    let (_, before) = bounds.bounded_results[&stream.value.get()];
                     maximum_terminal_copy =
                         bounds
                             .graph

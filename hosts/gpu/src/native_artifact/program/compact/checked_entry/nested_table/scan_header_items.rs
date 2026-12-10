@@ -20,16 +20,16 @@ pub(super) struct Proof {
     extras: Value,
     pub(super) initialized_items: u64,
     pub(super) initialized_codes: u64,
-    maximum_items: u64,
+    pub(super) maximum_items: u64,
     pub(super) maximum_visits: u64,
     pub(super) reads: [Site; 3],
     maximum_item_reads: u64,
-    append: Site,
-    starting_prefix: Value,
+    pub(super) append: Site,
+    pub(super) starting_prefix: Value,
     returned: Value,
     maximum_bits_per_item: u64,
-    maximum_append_bytes: u64,
-    maximum_growth: u64,
+    pub(super) maximum_append_bytes: u64,
+    pub(super) maximum_growth: u64,
     payload: Payload,
 }
 
@@ -44,6 +44,10 @@ impl Proof {
 
     pub(super) fn run_producer(&self) -> u32 {
         self.run_producer
+    }
+
+    pub(super) fn static_append(&self) -> Site {
+        self.payload.static_append
     }
 
     pub(super) fn payload_selection(&self) -> Site {

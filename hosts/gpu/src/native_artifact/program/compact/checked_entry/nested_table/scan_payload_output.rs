@@ -13,10 +13,10 @@ pub(super) struct Proof {
     pub(super) block_append: Site,
     pub(super) block_return: Value,
     pub(super) public_append: Site,
-    maximum_block_flush_bytes: u64,
-    maximum_public_flush_bytes: u64,
+    pub(super) maximum_block_flush_bytes: u64,
+    pub(super) maximum_public_flush_bytes: u64,
     public_guard: Site,
-    selected: Value,
+    pub(super) selected: Value,
     output: Value,
 }
 

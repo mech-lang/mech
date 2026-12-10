@@ -34,6 +34,8 @@ mod scan_payload_output;
 mod scan_payload_width;
 #[path = "scan_payload_tail.rs"]
 mod scan_payload_tail;
+#[path = "scan_writer_extent.rs"]
+mod scan_writer_extent;
 #[path = "scan_stored_block.rs"]
 mod scan_stored_block;
 
@@ -114,7 +116,7 @@ struct Bounds {
     prefix_effects: BTreeMap<Site, BufferChange>,
     fixed_rows: BTreeMap<u32, (Site, u64)>,
     bounded_results: BTreeMap<u32, (Site, Expr)>,
-    diagnostic_result: Option<RowVersion>,
+    publication_stream: Option<RowVersion>,
     known_rows: BTreeMap<u32, RowFact>,
 }
 
@@ -331,7 +333,7 @@ impl Bounds {
             prefix_effects: BTreeMap::new(),
             fixed_rows,
             bounded_results: BTreeMap::new(),
-            diagnostic_result: None,
+            publication_stream: None,
             known_rows,
         };
         bounds.index_counter_updates(shape);
@@ -481,7 +483,7 @@ impl Bounds {
         });
         self.bounded_results
             .insert(tail.result().get(), (tail.exit(), extent));
-        self.diagnostic_result = Some(RowVersion {
+        self.publication_stream = Some(RowVersion {
             value: tail.result(),
             at: tail.exit(),
         });
@@ -2516,13 +2518,13 @@ pub(super) fn derive_inventory(
                             let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
                             return Some(Visits::WholeCall { expression });
                         }
-                        let header = precode_items.values().find(|header| header.payload_iteration() == id)?;
+                        let (&header_id, header) = precode_items.iter().find(|(_, header)| header.payload_iteration() == id)?;
                         let pass_id = header.parse_plan();
                         let pass = parse_passes.get(&pass_id)?;
                         let path = parse_paths.get(&pass.path_scope())?;
                         let tally = path_tallies.get(&pass.rows.count_scope)?;
                         let stored = stored_blocks.values().find(|proof| shape.scope(proof.output_join().1) == tail.parent())?;
-                        let (payload, partial) = scan_payload::derive(&shape, id, tail, header, pass_id, pass, path, tally, stored, members, production.caller.as_ref()?.public_edge[0])?;
+                        let (mut payload, partial) = scan_payload::derive(&shape, id, tail, header, pass_id, pass, path, tally, stored, members, production.caller.as_ref()?.public_edge[0])?;
                         let bounds = bounds.as_mut()?;
                         let input = bounds.extents.input_elements;
                         let cap = bounds.graph.constant(payload.block_cap);
@@ -2542,6 +2544,8 @@ pub(super) fn derive_inventory(
                             (site, (CompactPortKind::U32Row, payload.widths.codebook_elements, IndexWitness::PayloadTable))
                         })));
                         let expression = bounds.graph.binary(WorkOp::Add, input, input)?;
+                        payload.writer_extent = precode_lengths.values().find(|lengths| lengths.header_items == header_id)
+                            .and_then(|lengths| scan_writer_extent::compose(bounds, &shape, tail.parent()?, stored, lengths, header, &payload));
                         payloads.insert(id, payload);
                         partial_literals.insert(partial.iteration, partial);
                         Some(Visits::WholeCall { expression })

@@ -16,14 +16,14 @@ pub(super) struct Proof {
     block_length: Site,
     block_cap: u64,
     maximum_visits: u64,
-    maximum_payload_per_visit: u64,
-    maximum_header_per_visit: u64,
+    pub(super) maximum_payload_per_visit: u64,
+    pub(super) maximum_header_per_visit: u64,
     maximum_growth_per_block: u64,
-    header_appends: [Site; 4],
-    append_span: Site,
-    prefix: Value,
+    pub(super) header_appends: [Site; 4],
+    pub(super) append_span: Site,
+    pub(super) prefix: Value,
     returned_frame: Value,
-    output: Output,
+    pub(super) output: Output,
 }
 
 impl Proof {
@@ -33,10 +33,10 @@ impl Proof {
 }
 
 #[derive(Serialize)]
-struct Output {
-    lanes: [u32; 3],
+pub(super) struct Output {
+    pub(super) lanes: [u32; 3],
     carried_join: Value,
-    initial_prefix: Value,
+    pub(super) initial_prefix: Value,
     stored_arm: Site,
 }
 

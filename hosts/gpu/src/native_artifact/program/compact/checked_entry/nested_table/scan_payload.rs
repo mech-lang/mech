@@ -21,7 +21,7 @@ pub(super) struct Proof {
     input: Value,
     current_prefix: Value,
     result: Value,
-    append: Site,
+    pub(super) append: Site,
     path_guard: Site,
     pub(super) node_read: Site,
     pub(super) minimum_nodes: u64,
@@ -34,6 +34,8 @@ pub(super) struct Proof {
     #[serde(skip)]
     pub(super) table_reads: Vec<(Site, CompactPortKind, u64)>,
     pub(super) widths: scan_payload_width::Proof,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) writer_extent: Option<super::scan_writer_extent::Proof>,
 }
 
 impl Proof {
@@ -179,6 +181,7 @@ pub(super) fn derive(
             quad_reads,
             table_reads,
             widths,
+            writer_extent: None,
         },
         tail_proof,
     ))

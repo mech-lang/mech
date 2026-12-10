@@ -30,11 +30,11 @@ pub(super) struct Proof {
     maximum_row_reads: u64,
     pub(super) initial_prefix: Value,
     output_lane: u32,
-    first_append: Site,
-    second_append: Site,
+    pub(super) first_append: Site,
+    pub(super) second_append: Site,
     pub(super) second_output: Value,
     maximum_added_bits: u64,
-    maximum_second_flush_bytes: u64,
+    pub(super) maximum_second_flush_bytes: u64,
     pub(super) header_items: u32,
 }
 
