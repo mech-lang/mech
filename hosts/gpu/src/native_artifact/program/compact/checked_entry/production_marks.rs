@@ -8,6 +8,7 @@ const TERMINAL_ROUTE: u32 = 1 << 27;
 const OUTLINE_CALL: u32 = 1 << 26;
 const ALLOCATION_OWNER: u32 = 1 << 25;
 const SPAN_COPY: u32 = 1 << 24;
+const SPAN_WRITABLE: u32 = 1 << 23;
 
 pub(in crate::native_artifact::program::compact) fn outline_call(
     header: usize,
@@ -25,6 +26,10 @@ pub(super) fn outline_header(marker: u32) -> Option<u32> {
 
 pub(super) fn span_copy(site: u32) -> Option<SourceLoc> {
     (site < SPAN_COPY).then(|| SourceLoc::new(MASK | SPAN_COPY | site))
+}
+
+pub(in crate::native_artifact::program::compact) fn span_writable(site: u32) -> Option<SourceLoc> {
+    (site < SPAN_WRITABLE).then(|| SourceLoc::new(MASK | SPAN_WRITABLE | site))
 }
 
 pub(super) fn terminal(route: usize, lane: usize) -> SourceLoc {

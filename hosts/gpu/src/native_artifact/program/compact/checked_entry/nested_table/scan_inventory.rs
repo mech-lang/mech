@@ -225,6 +225,7 @@ impl Inventory {
                 result: change.after.row,
                 width: u8::try_from(change.after.kind.element_bytes()?).ok()?,
                 maximum_bytes: span.maximum_bytes,
+                maximum_prefix_bytes: change.copied,
             })
         })
     }

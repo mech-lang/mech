@@ -165,6 +165,31 @@ impl Ledger {
             return Err(invalid("duplicate production span effect"));
         }
         self.copies.insert((entry, op), actual.clone());
+        let writable = production_marks::span_writable(source.site)
+            .ok_or_else(|| invalid("span writable helper has no selected identity"))?.bits();
+        let &(helper, width, consume) = facts.production.span_writables.get(&writable)
+            .filter(|(_, width, _)| *width == source.width)
+            .ok_or_else(|| invalid("selected span lacks its current writable owner"))?;
+        let Some([(callee, _)]) = facts.production.calls.get(&writable).map(Vec::as_slice) else {
+            return Err(invalid("selected writable span has no unique native acquisition"));
+        };
+        let expected = match helper {
+            Helper::Writable => "mech_compact_writable",
+            Helper::WritableScalar => "mech_compact_writable_scalar",
+            Helper::WritableScalarBacking => "mech_compact_writable_scalar_backing",
+            _ => return Err(invalid("selected span changed its writable ABI")),
+        };
+        if declarations.get_function_decl(*callee).name.as_deref() != Some(expected) {
+            return Err(invalid("selected span changed its writable helper"));
+        }
+        let operation = Operation { scope: source.scope, marker: writable, helper };
+        let effect = Effect {
+            width, consume, max_per_visit: 1,
+            copied_bytes: source.maximum_prefix_bytes, initialized_bytes: None,
+        };
+        if self.effects.insert(operation, effect).is_some() {
+            return Err(invalid("duplicate production writable effect"));
+        }
         Ok(())
     }
 

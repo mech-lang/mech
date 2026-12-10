@@ -6,12 +6,16 @@ use super::{
     production_marks,
     production_operands::{CopySpan, Operand},
     production_values::Words,
+    resources::production::Helper,
 };
 use crate::native_artifact::{
     NativeCompileError,
     program::{compact::recipes::Recipe, compact_invocation::production_work::Expr},
 };
-use cranelift_codegen::{Context, ir};
+use cranelift_codegen::{
+    Context,
+    ir::{self, InstructionData, Opcode, types},
+};
 use mech_engine::native_artifact::{NativeCollectionPrimitive, NativeMatchValue};
 use std::collections::BTreeMap;
 
@@ -25,6 +29,7 @@ pub(super) struct SourceSpan {
     pub result: RowVersion,
     pub width: u8,
     pub maximum_bytes: Expr,
+    pub maximum_prefix_bytes: Expr,
 }
 
 impl SourceSpan {
@@ -36,6 +41,7 @@ impl SourceSpan {
             self.count,
         ];
         if production_marks::span_copy(self.site).is_none()
+            || production_marks::span_writable(self.site).is_none()
             || !matches!(self.width, 1 | 2 | 4 | 8)
             || !matches!(actions.get(self.site as usize), Some(Recipe::Buffer {
                 operation: NativeCollectionPrimitive::SequenceAppendSublist, operands, output,
@@ -53,6 +59,26 @@ pub(in crate::native_artifact::program::compact) struct SpanAnchor {
     marker: u32,
     width: u8,
     operands: [ir::Value; 6],
+    writable: Option<WritableSpan<[ir::Value; 7]>>,
+}
+
+#[derive(Clone, Copy)]
+struct WritableSpan<W> {
+    marker: u32,
+    consume: bool,
+    alignment: u8,
+    words: W,
+}
+
+impl<W> WritableSpan<W> {
+    fn map<T>(self, pass: impl FnOnce(W) -> Option<T>) -> Option<WritableSpan<T>> {
+        Some(WritableSpan {
+            marker: self.marker,
+            consume: self.consume,
+            alignment: self.alignment,
+            words: pass(self.words)?,
+        })
+    }
 }
 
 impl SpanAnchor {
@@ -69,7 +95,30 @@ impl SpanAnchor {
             marker: marker.bits(),
             width,
             operands,
+            writable: None,
         })
+    }
+
+    pub fn with_writable(
+        mut self,
+        marker: ir::SourceLoc,
+        row: [ir::Value; 6],
+        minimum: ir::Value,
+        consume: bool,
+        alignment: usize,
+    ) -> Result<Self, NativeCompileError> {
+        let [data, length, capacity, rows, columns, owner] = row;
+        let alignment = u8::try_from(alignment)
+            .ok()
+            .filter(|alignment| alignment.is_power_of_two())
+            .ok_or_else(|| invalid("writable span lacks its native alignment"))?;
+        self.writable = Some(WritableSpan {
+            marker: marker.bits(),
+            consume,
+            alignment,
+            words: [data, length, capacity, rows, columns, owner, minimum],
+        });
+        Ok(self)
     }
 
     pub fn before_compaction(
@@ -82,6 +131,14 @@ impl SpanAnchor {
             marker: self.marker,
             width: self.width,
             operands,
+            writable: self
+                .writable
+                .map(|writable| {
+                    writable
+                        .map(|words| Words::before_compaction(function, words))
+                        .ok_or_else(|| invalid("writable span lost its current source row"))
+                })
+                .transpose()?,
         })
     }
 }
@@ -90,6 +147,7 @@ pub(in crate::native_artifact::program::compact) struct CompactedSpan {
     marker: u32,
     width: u8,
     operands: Words<6>,
+    writable: Option<WritableSpan<Words<7>>>,
 }
 
 impl CompactedSpan {
@@ -105,6 +163,14 @@ impl CompactedSpan {
             marker: self.marker,
             width: self.width,
             operands,
+            writable: self
+                .writable
+                .map(|writable| {
+                    writable
+                        .map(|words| words.after_compaction(function))
+                        .ok_or_else(|| invalid("writable span lost a word during value compaction"))
+                })
+                .transpose()?,
         })
     }
 }
@@ -113,6 +179,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedSpan {
     marker: u32,
     width: u8,
     operands: [ir::Value; 6],
+    writable: Option<WritableSpan<[ir::Value; 7]>>,
 }
 
 impl SelectedSpan {
@@ -121,6 +188,9 @@ impl SelectedSpan {
             marker: self.marker,
             width: self.width,
             operands: self.operands.map(|value| context.observe_value(value)),
+            writable: self.writable.and_then(|writable| {
+                writable.map(|words| Some(words.map(|value| context.observe_value(value))))
+            }),
         }
     }
 }
@@ -129,9 +199,81 @@ pub(in crate::native_artifact::program::compact) struct ObservedSpan {
     pub marker: u32,
     pub width: u8,
     operands: [usize; 6],
+    writable: Option<WritableSpan<[usize; 7]>>,
 }
 
 impl ObservedSpan {
+    pub(super) fn writable_marker(&self) -> Option<u32> {
+        self.writable.map(|writable| writable.marker)
+    }
+
+    pub(super) fn bind_writable(
+        &self,
+        context: &Context,
+        call: ir::Inst,
+    ) -> Option<(Helper, u8, bool)> {
+        let writable = self.writable?;
+        let f = &context.func;
+        let [heap, args @ ..] = f.dfg.inst_args(call) else {
+            return None;
+        };
+        let operand = |value| Operand::selected(f, value);
+        if operand(*heap) != Some(Operand::Parameter(0)) {
+            return None;
+        }
+        let same = |actual, lane| {
+            context
+                .observed_value(writable.words[lane])
+                .is_some_and(|expected| f.dfg.try_resolve_aliases(actual) == Some(expected))
+        };
+        let literal = |value, expected| operand(value) == Some(Operand::Constant(expected));
+        let view = |value| {
+            let Operand::LocalAddress(slot, 0) = operand(value)? else {
+                return None;
+            };
+            let spec = f.sized_stack_slots.get(slot)?;
+            (spec.size >= 48 && spec.align_shift >= 3).then_some(slot)
+        };
+        let width = i64::from(self.width);
+        let consume = i64::from(writable.consume);
+        let helper = if let [input, flag, minimum, stride, alignment, output] = args
+            && literal(*flag, consume)
+            && literal(*stride, width)
+            && literal(*alignment, i64::from(writable.alignment))
+        {
+            let input = view(*input)?;
+            let output = view(*output)?;
+            if input == output || !same(*minimum, 6) || !check_packet_writes(f, call, input, same) {
+                return None;
+            }
+            Helper::Writable
+        } else {
+            let [data, length, capacity, owner, minimum, layout, output @ ..] = args else {
+                return None;
+            };
+            if writable.alignment != self.width
+                || !literal(*layout, width * 2 + consume)
+                || ![
+                    (*data, 0),
+                    (*length, 1),
+                    (*capacity, 2),
+                    (*owner, 5),
+                    (*minimum, 6),
+                ]
+                .into_iter()
+                .all(|(value, lane)| same(value, lane))
+            {
+                return None;
+            }
+            match output {
+                [] => Helper::WritableScalarBacking,
+                [output] if view(*output).is_some() => Helper::WritableScalar,
+                _ => return None,
+            }
+        };
+        Some((helper, self.width, writable.consume))
+    }
+
     pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
         let function = &context.func;
         let mut roots = BTreeMap::new();
@@ -186,11 +328,72 @@ impl ObservedSpan {
     }
 }
 
+fn check_packet_writes(
+    f: &ir::Function,
+    call: ir::Inst,
+    packet: ir::StackSlot,
+    same: impl Fn(ir::Value, usize) -> bool,
+) -> bool {
+    let mut lanes = [false; 6];
+    let mut previous = f.layout.prev_inst(call);
+    while let Some(inst) = previous {
+        let data = f.dfg.insts[inst];
+        let (slot, offset, value) = match data {
+            InstructionData::StackStore {
+                stack_slot,
+                offset,
+                arg,
+                ..
+            } => (stack_slot, i32::from(offset), arg),
+            InstructionData::Store {
+                opcode: Opcode::Store,
+                offset,
+                args: [value, address],
+                ..
+            } => {
+                let Some(Operand::LocalAddress(slot, base)) = Operand::selected(f, address) else {
+                    return false;
+                };
+                let Some(offset) = base.checked_add(offset.into()) else {
+                    return false;
+                };
+                (slot, offset, value)
+            }
+            _ if data.opcode().is_call() || data.opcode().can_store() => return false,
+            _ => {
+                previous = f.layout.prev_inst(inst);
+                continue;
+            }
+        };
+        if slot == packet {
+            if offset < 0 || offset % 8 != 0 || f.dfg.value_type(value) != types::I64 {
+                return false;
+            }
+            let lane = offset as usize / 8;
+            let Some(verified) = lanes.get_mut(lane) else {
+                return false;
+            };
+            if !*verified && !same(value, lane) {
+                return false;
+            }
+            *verified = true;
+            if lanes.into_iter().all(|verified| verified) {
+                return true;
+            }
+        }
+        previous = f.layout.prev_inst(inst);
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use cranelift_codegen::{
-        ir::{AbiParam, ExtFuncData, ExternalName, InstBuilder, Signature, types},
+        ir::{
+            AbiParam, ExtFuncData, ExternalName, InstBuilder, Signature, StackSlotData,
+            StackSlotKind, types,
+        },
         isa::CallConv,
     };
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
@@ -248,6 +451,83 @@ mod tests {
             let mut context = Context::for_function(function);
             let selected = selected.observe(&mut context);
             assert_eq!(selected.bind(&context, call).is_some(), mutation == 0);
+        }
+    }
+
+    #[test]
+    fn span_writable_accepts_only_the_current_packet_and_consume_mode() {
+        for mutation in 0..5 {
+            let mut function = ir::Function::new();
+            function
+                .signature
+                .params
+                .extend([AbiParam::new(types::I64); 8]);
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut function, &mut frontend);
+            let entry = b.create_block();
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let [heap, data, length, capacity, rows, columns, owner, minimum]: [_; 8] =
+                b.block_params(entry).try_into().unwrap();
+            let row = [data, length, capacity, rows, columns, owner];
+            let slot = StackSlotData::new(StackSlotKind::ExplicitSlot, 48, 3);
+            let input = b.create_sized_stack_slot(slot.clone());
+            let output = b.create_sized_stack_slot(slot);
+            for (lane, word) in row.into_iter().enumerate() {
+                let wrong = (mutation == 1 && lane == 1) || (mutation == 2 && lane == 5);
+                b.ins()
+                    .stack_store(if wrong { minimum } else { word }, input, lane as i32 * 8);
+            }
+            let input_address = b.ins().stack_addr(types::I64, input, 0);
+            let output_address =
+                b.ins()
+                    .stack_addr(types::I64, if mutation == 3 { input } else { output }, 0);
+            let consume = b.ins().iconst(types::I64, i64::from(mutation != 4));
+            let one = b.ins().iconst(types::I64, 1);
+            let mut signature = Signature::new(CallConv::SystemV);
+            signature.params.extend([AbiParam::new(types::I64); 7]);
+            let signature = b.import_signature(signature);
+            let callee = b.import_function(ExtFuncData {
+                name: ExternalName::testcase("writable"),
+                signature,
+                colocated: false,
+                patchable: false,
+            });
+            let call = b.ins().call(
+                callee,
+                &[
+                    heap,
+                    input_address,
+                    consume,
+                    minimum,
+                    one,
+                    one,
+                    output_address,
+                ],
+            );
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            let pending = SpanAnchor::capture(production_marks::span_copy(17).unwrap(), 1, row)
+                .unwrap()
+                .with_writable(
+                    production_marks::span_writable(17).unwrap(),
+                    row,
+                    minimum,
+                    true,
+                    1,
+                )
+                .unwrap()
+                .before_compaction(&function)
+                .unwrap();
+            function.dfg.compact_values();
+            let selected = pending.after_compaction(&function).unwrap();
+            let mut context = Context::for_function(function);
+            let selected = selected.observe(&mut context);
+            assert_eq!(
+                selected.bind_writable(&context, call),
+                (mutation == 0).then_some((Helper::Writable, 1, true))
+            );
         }
     }
 }

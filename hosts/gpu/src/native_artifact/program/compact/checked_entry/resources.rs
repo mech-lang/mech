@@ -64,6 +64,7 @@ struct ProductionOperands {
     guarded_allocation_refs: BTreeSet<u32>,
     prior_allocation_counts: BTreeMap<u32, u64>,
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
+    span_writables: BTreeMap<u32, (production::Helper, u8, bool)>,
     public_values_verified: bool,
 }
 
@@ -267,6 +268,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let owner_cfg = std::cell::OnceCell::new();
     let owner_counts = std::cell::OnceCell::new();
     let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
+    let expected_writables = span_bindings.iter()
+        .filter_map(|span| Some((span.writable_marker()?, span))).collect::<BTreeMap<_, _>>();
     if expected_spans.len() != span_bindings.len() {
         return Err(invalid("source lowering duplicated a production span"));
     }
@@ -302,6 +305,13 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     calls.push(Call::from_literals(callee, f.srcloc(inst).bits(), constant));
                     let marker = f.srcloc(inst).bits();
                     if marker & !super::provenance::SITE_MASK == MEMORY_MARK {
+                        if let Some(span) = expected_writables.get(&marker) {
+                            let writable = span.bind_writable(context, inst)
+                                .ok_or_else(|| invalid("selected writable span changes its source row, capacity or owner mode"))?;
+                            if production.span_writables.insert(marker, writable).is_some() {
+                                return Err(invalid("selected append duplicated a writable span"));
+                            }
+                        }
                         let operands = if let Some(span) = expected_spans.get(&marker) {
                             let bound = span.bind(context, inst).ok_or_else(|| invalid("selected append span changes its current address, offset or count"))?;
                             let operands = bound.iter().cloned().map(Some).collect();
@@ -399,6 +409,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     if !production.spans.keys().eq(expected_spans.keys()) {
         return Err(invalid("selected body omitted a certified append span"));
+    }
+    if !production.span_writables.keys().eq(expected_writables.keys()) {
+        return Err(invalid("selected body omitted a writable span"));
     }
     if publication.is_some() {
         if !published.into_iter().all(|lane| lane) {

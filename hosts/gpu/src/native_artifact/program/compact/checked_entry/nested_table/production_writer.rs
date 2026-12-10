@@ -90,6 +90,7 @@ impl Certificate {
                 result: effect.result?.row,
                 width: u8::try_from(effect.current.kind.element_bytes()?).ok()?,
                 maximum_bytes: source.maximum_bytes,
+                maximum_prefix_bytes: effect.copy_bytes?,
             })
         })
     }
