@@ -1,8 +1,8 @@
-//! Prove the interior dense parser's ordinary and one-byte-deferred matches.
+//! Prove ordinary and one-byte-deferred matching in the two dense windows.
 
 use super::super::match_blocks::{DenseWindow, Geometry, ProbeLimit, ProducerArm, project};
 use super::{
-    ActionProof, Backing, Missing, Op, Primitive, Region, RowFact, RowVersion, Shape, Site,
+    ActionProof, Backing, Missing, Op, Primitive, Region, RowFact, RowVersion, Shape, Site, Tail,
     Value, VisitDomain, WorkDag, WriterScope, backing_requests, binary, cover_actions,
     header_runs::branches,
     local_scope,
@@ -11,7 +11,7 @@ use super::{
     match_refill::{self, HistoryRows},
     match_sampled_bounds::{Reads, extension_bytes, extension_words},
     match_sampled_complete::{Flow, plus_one_base},
-    operands_for, record, tail, version,
+    match_wide_resources, operands_for, record, tail, version,
 };
 use crate::native_artifact::program::compact_invocation::production_work::Op as WorkOp;
 use serde::Serialize;
@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 mod finish;
 
 const ENTRY: &str = "interior dense parsing needs the current clipped block and refilled history";
+const JOIN: &str = "clipped dense parsing must start with the chosen parser's current output";
 const PROBE: &str = "deferred probe must use the next byte and the just-indexed history";
 const PREFIX: &str =
     "deferred comparison needs the seven-byte suffix and its earlier eight-byte window";
@@ -29,6 +30,8 @@ const PREFIX: &str =
 pub(in super::super) struct Certificate {
     activation: Site,
     incoming: RowFact,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    predecessors: Option<[RowVersion; 2]>,
     active: Site,
     ordinary: ProbeProof,
     deferred: ProbeProof,
@@ -58,6 +61,19 @@ struct Choice {
     length: usize,
     probe: Site,
     choose: Site,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    room_for_next: Option<Value>,
+}
+
+enum Entry {
+    Refilled(RowFact),
+    Joined([RowVersion; 2]),
+}
+
+impl Entry {
+    fn clipped(&self) -> bool {
+        matches!(self, Self::Joined(_))
+    }
 }
 
 pub(in super::super) fn derive(
@@ -78,8 +94,100 @@ pub(in super::super) fn derive(
     if interiors.next().is_some() {
         return Err(bad);
     }
+    prove(
+        shape,
+        dag,
+        blocks,
+        seed,
+        window,
+        body,
+        Entry::Refilled(refill.joined),
+    )
+}
+
+pub(in super::super) fn derive_clipped(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    seed: &match_history_seed::Certificate,
+    wide: &match_wide_resources::Certificate,
+    interior: &Certificate,
+) -> Result<Certificate, Missing> {
+    let bad = (blocks.header, JOIN);
+    if interior.predecessors.is_some() {
+        return Err(bad);
+    }
+    let returned = [wide.returned(), interior.result.result];
+    let mut clipped = blocks.dense.values().filter_map(|proof| {
+        let window = proof.as_ref().ok()?;
+        let body = tail(shape, window.parser)?;
+        let initialize = body.initialize();
+        let &[_, history, tokens, covered, position, _, _, _, _, _, mode] =
+            shape.pack(body.seed(), initialize)?
+        else {
+            return None;
+        };
+        if shape.boolean(mode) != Some(false) {
+            return None;
+        }
+        let (frame, 0) = project(shape, history)? else {
+            return None;
+        };
+        if [tokens, covered, position]
+            .into_iter()
+            .enumerate()
+            .any(|(index, value)| project(shape, value) != Some((frame, index + 1)))
+        {
+            return None;
+        }
+        let [chosen_wide, chosen_interior] = joined_result(shape, blocks, frame, initialize)?;
+        for (expected, (value, at)) in returned.into_iter().zip([chosen_wide, chosen_interior]) {
+            if value != expected.value || !shape.definition_precedes(expected.at, at) {
+                return None;
+            }
+        }
+        Some((window, body))
+    });
+    let (window, body) = clipped.next().ok_or(bad)?;
+    if clipped.next().is_some() {
+        return Err(bad);
+    }
+    prove(
+        shape,
+        dag,
+        blocks,
+        seed,
+        window,
+        body,
+        Entry::Joined(returned),
+    )
+}
+
+fn joined_result(
+    shape: &Shape<'_, '_>,
+    blocks: &Geometry,
+    frame: Value,
+    initialize: Site,
+) -> Option<[(Value, Site); 2]> {
+    branches(shape, blocks.iteration).find_map(|(at, test)| {
+        let [length, cutoff] = binary(shape, test, Op::U64Gt, at)?;
+        let (_, rows) = shape.values_selected_by(frame, test, initialize)?;
+        (length == blocks.length && shape.u64(cutoff).is_some()).then_some(rows)
+    })
+}
+
+fn prove<'p>(
+    shape: &Shape<'_, 'p>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    seed: &match_history_seed::Certificate,
+    window: &DenseWindow,
+    body: &'p Tail,
+    entry: Entry,
+) -> Result<Certificate, Missing> {
     let init = body.initialize();
-    let bad = (init, ENTRY);
+    let clipped = entry.clipped();
+    let bad = (init, if clipped { JOIN } else { ENTRY });
     let owner = tail(shape, blocks.iteration).ok_or(bad)?;
     let &[
         source,
@@ -99,10 +207,7 @@ pub(in super::super) fn derive(
     };
     let (policy, _, _) = seed.hash_policy();
     if body.parent() != Some(blocks.iteration)
-        || [cursor, begin, end, length] != [blocks.begin, blocks.begin, blocks.end, blocks.length]
-        || shape.u64(covered) != Some(0)
-        || history != refill.joined.row.value
-        || !shape.definition_precedes(refill.joined.row.at, init)
+        || [begin, end, length] != [blocks.begin, blocks.end, blocks.length]
         || !shape.same_row(owner.carrier(), 10, width, init)
         || !shape.invariant_lane(owner, 10)
         || shape
@@ -111,13 +216,22 @@ pub(in super::super) fn derive(
             != Some(&policy.value)
         || !shape.current_precedes(&[policy.at], owner.initialize(), shape.scope(policy.at))
         || !shape.same_row(owner.carrier(), 0, source, init)
-        || !shape.same_row(owner.carrier(), blocks.reset.next_lane as u32, tokens, init)
         || ![0, 5, 6, 7, 8, 9, 10]
             .into_iter()
             .all(|lane| shape.invariant_lane(body, lane))
         || seed.caller != blocks.iteration
     {
         return Err(bad);
+    }
+    if let Entry::Refilled(incoming) = entry {
+        if cursor != blocks.begin
+            || shape.u64(covered) != Some(0)
+            || history != incoming.row.value
+            || !shape.definition_precedes(incoming.row.at, init)
+            || !shape.same_row(owner.carrier(), blocks.reset.next_lane as u32, tokens, init)
+        {
+            return Err(bad);
+        }
     }
     let &[input, _, _, _, _, _, _, length, width, stop, mode] =
         shape.pack(body.next(), body.latch()).ok_or(bad)?
@@ -149,7 +263,8 @@ pub(in super::super) fn derive(
     if first.position != window.cursor || shape.u64(first.arm.floor) != Some(0) {
         return Err(bad);
     }
-    let choice = verify_deferred_choice(shape, window, &second)?;
+    let room = clipped.then_some(mode);
+    let choice = verify_deferred_choice(shape, window, &second, room)?;
     let mut actions = BTreeMap::new();
     let mut scopes = Vec::new();
     let first_keys = first.history(shape, dag, blocks, seed, None, &mut actions)?;
@@ -166,7 +281,14 @@ pub(in super::super) fn derive(
             actions: &mut actions,
         },
     )?;
-    first.extensions(shape, dag, blocks, 8, &mut scopes, &mut actions)?;
+    first.extensions(
+        shape,
+        dag,
+        blocks,
+        [8, if clipped { 7 } else { 2 }],
+        &mut scopes,
+        &mut actions,
+    )?;
     let rows = HistoryRows::derive(dag, blocks.input, first_keys.row.row).ok_or(bad)?;
     let flow = Flow::new(shape, window.parser, window.write, &first_keys, rows);
     let update = record_update(
@@ -192,7 +314,14 @@ pub(in super::super) fn derive(
         choice.probe,
         &mut actions,
     )?;
-    second.extensions(shape, dag, blocks, 7, &mut scopes, &mut actions)?;
+    second.extensions(
+        shape,
+        dag,
+        blocks,
+        [7, if clipped { 7 } else { 3 }],
+        &mut scopes,
+        &mut actions,
+    )?;
 
     let result = finish::InteriorResult {
         shape,
@@ -216,9 +345,15 @@ pub(in super::super) fn derive(
         slow.parent(),
         2,
     ));
-    let active_visits = dag
-        .with_constant(WorkOp::SaturatingSubtract, blocks.block_bytes, 258)
-        .ok_or(bad)?;
+    // Both joined producers finish at or beyond their common reserved cut.
+    // The continuation thus has at most the reserved 258 bytes left to visit.
+    let active_visits = if clipped {
+        let reserve = dag.constant(258);
+        dag.binary(WorkOp::Minimum, blocks.block_bytes, reserve)
+    } else {
+        dag.with_constant(WorkOp::SaturatingSubtract, blocks.block_bytes, 258)
+    }
+    .ok_or(bad)?;
     scopes.push(WriterScope {
         source: window.parser,
         header: body.header(),
@@ -238,9 +373,14 @@ pub(in super::super) fn derive(
         &mut actions,
     )?;
     let backing = backing_requests(shape, &[], &actions)?;
+    let (incoming, predecessors) = match entry {
+        Entry::Refilled(row) => (row, None),
+        Entry::Joined(results) => (rows.row(history, init), Some(results)),
+    };
     Ok(Certificate {
         activation: init,
-        incoming: refill.joined,
+        incoming,
+        predecessors,
         active,
         ordinary: first.finish(first_keys, first_idle),
         deferred: second.finish(second_keys, second_idle),
@@ -341,7 +481,7 @@ impl<'a> Probe<'a> {
         shape: &Shape<'_, '_>,
         dag: &mut WorkDag,
         blocks: &Geometry,
-        width: u64,
+        [width, remainder]: [u64; 2],
         scopes: &mut Vec<WriterScope>,
         actions: &mut BTreeMap<Site, ActionProof>,
     ) -> Result<(), Missing> {
@@ -364,7 +504,7 @@ impl<'a> Probe<'a> {
         let remaining = 258 - width;
         for (scope, body, visits) in [
             (limit.word_walk, word, remaining / 8),
-            (limit.remainder_after_word, byte, remaining % 8),
+            (limit.remainder_after_word, byte, remainder),
             (limit.byte_walk, direct, 258 - 4),
         ] {
             scopes.push(local_scope(
@@ -416,8 +556,9 @@ impl<'a> Probe<'a> {
             4,
         )?;
         // The deferred cursor is P+1. Its seven-byte suffix comes from
-        // the ordinary word at P. A positive, non-borrowing distance
-        // puts the candidate at C <= P, so C+8 <= (P+1)+7.
+        // the ordinary word at P. The reuse test E-(P+1) >= 7 implies
+        // the ordinary wide test E-P >= 8 on a clipped visit. A positive,
+        // non-borrowing distance gives C <= P, so C+8 <= (P+1)+7.
         prior_prefix(
             self.limit,
             7,
@@ -451,12 +592,14 @@ fn verify_deferred_choice(
     shape: &Shape<'_, '_>,
     window: &DenseWindow,
     second: &Probe<'_>,
+    mode: Option<Value>,
 ) -> Result<Choice, Missing> {
     let at = window.write;
     let bad = (at, PROBE);
     let (choose, test, _) = shape.boolean_selection(window.start, at).ok_or(bad)?;
-    let (_, [after, (current_start, _)]) =
-        shape.values_selected_by(window.start, test, at).ok_or(bad)?;
+    let (_, [after, (current_start, _)]) = shape
+        .values_selected_by(window.start, test, at)
+        .ok_or(bad)?;
     let [next_length, current_length] = binary(shape, test, Op::U64Gt, choose).ok_or(bad)?;
     let (deferred, length) = project(shape, next_length).ok_or(bad)?;
     let (current, current_field) = project(shape, current_length).ok_or(bad)?;
@@ -472,7 +615,7 @@ fn verify_deferred_choice(
     {
         return Err(bad);
     }
-    let probe = branches(shape, window.parser)
+    let (probe, room_for_next) = branches(shape, window.parser)
         .find_map(|(at, condition)| {
             let (probe, [_, absent]) = shape.values_selected_by(deferred, condition, choose)?;
             let equal_four = |value| {
@@ -480,12 +623,28 @@ fn verify_deferred_choice(
                 (project(shape, measured) == Some((current, length)) && shape.u64(four) == Some(4))
                     .then_some(())
             };
+            let room_for_next = if let Some(mode) = mode {
+                let room = |predicate| {
+                    let [interior, test] = binary(shape, predicate, Op::BoolOr, at)?;
+                    let [available, measured] = binary(shape, test, Op::U64Gt, at)?;
+                    (interior == mode
+                        && project(shape, measured) == Some((current, length))
+                        && binary(shape, available, Op::U64Sub, at)?
+                            == [window.block_end, window.cursor])
+                    .then_some(predicate)
+                };
+                Some(match_history_keys::conjunct(
+                    shape, condition, at, &room, 0,
+                )?)
+            } else {
+                None
+            };
             let empty = shape.pack(absent.0, absent.1)?;
             (shape.u64(*empty.get(length)?) == Some(0)
                 && shape.true_edge_precedes(probe, second.read)
                 && shape.true_edge_precedes(probe, second.arm.probe_length.at)
                 && match_history_keys::conjunct(shape, condition, at, &equal_four, 0).is_some())
-            .then_some(probe)
+            .then_some((probe, room_for_next))
         })
         .ok_or(bad)?;
     Ok(Choice {
@@ -494,6 +653,7 @@ fn verify_deferred_choice(
         length,
         probe,
         choose,
+        room_for_next,
     })
 }
 

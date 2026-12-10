@@ -24,7 +24,7 @@ const REINDEX: &str = "interior reindex must retain one or two positions from th
 
 #[derive(Serialize)]
 pub(super) struct Closed {
-    result: RowVersion,
+    pub(super) result: RowVersion,
     current: RowFact,
     appended: RowFact,
     position: Value,

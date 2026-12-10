@@ -25,7 +25,7 @@ const INDEX: &str = "wide reindex must use the current match end and history";
 
 #[derive(Serialize)]
 pub(super) struct Closed {
-    result: RowVersion,
+    pub(super) result: RowVersion,
     current_tokens: RowFact,
     appended_tokens: RowFact,
     returned_history: RowFact,

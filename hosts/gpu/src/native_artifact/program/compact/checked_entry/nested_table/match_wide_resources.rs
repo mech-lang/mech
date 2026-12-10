@@ -35,6 +35,12 @@ pub(in super::super) struct Certificate {
     pub(in super::super) backing: BTreeMap<Site, Backing>,
 }
 
+impl Certificate {
+    pub(super) fn returned(&self) -> RowVersion {
+        self.result.result
+    }
+}
+
 #[derive(Serialize)]
 struct Seek {
     result: RowVersion,
