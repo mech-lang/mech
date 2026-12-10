@@ -3,6 +3,7 @@ use super::{
     invalid,
     production_operands::Operand,
     production_spans::ObservedSpan,
+    production_values::Publication,
     provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
 };
@@ -63,6 +64,7 @@ struct ProductionOperands {
     guarded_allocation_refs: BTreeSet<u32>,
     prior_allocation_counts: BTreeMap<u32, u64>,
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
+    public_values_verified: bool,
 }
 
 impl ProductionOperands {
@@ -215,7 +217,7 @@ pub(in crate::native_artifact) fn summarize(
     id: FuncId,
     relocs: &[ModuleReloc],
 ) -> Result<FunctionFacts, Error> {
-    summarize_with_bindings(context, id, relocs, &[], &[], None)
+    summarize_with_bindings(context, id, relocs, &[], &[], None, None)
 }
 
 /// Physical control anchors from the ordinary outlined emitter. They belong to
@@ -233,6 +235,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     relocs: &[ModuleReloc],
     outlines: &[LoopAnchor],
     span_bindings: &[ObservedSpan],
+    publication: Option<&Publication>,
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let f = &context.func;
@@ -260,6 +263,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let mut unmodeled_effect = None;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
     let mut production = ProductionOperands::default();
+    let mut published = [false; 6];
     let owner_cfg = std::cell::OnceCell::new();
     let owner_counts = std::cell::OnceCell::new();
     let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
@@ -340,6 +344,18 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         let fact = (marker & !super::provenance::SITE_MASK == MEMORY_MARK)
                             .then(|| MemoryFact::selected(f, inst, marker)).flatten();
                         if let Some(fact) = fact {
+                            if let Some(publication) = publication
+                                && let Some(lane) = (0..published.len()).find(|&lane| {
+                                    marker == super::production_marks::Role::Publish.marker(lane)
+                                })
+                            {
+                                if !data.opcode().can_store() || published[lane]
+                                    || !publication.matches(context, lane, f.dfg.inst_args(inst)[0])
+                                {
+                                    return Err(invalid("selected publication changed a current row word"));
+                                }
+                                published[lane] = true;
+                            }
                             if super::production_marks::AllocationOwner::is_refcount(marker) {
                                 let cfg = owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f));
                                 let store = data.opcode().can_store();
@@ -383,6 +399,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     if !production.spans.keys().eq(expected_spans.keys()) {
         return Err(invalid("selected body omitted a certified append span"));
+    }
+    if publication.is_some() {
+        if !published.into_iter().all(|lane| lane) {
+            return Err(invalid("selected publication omitted a current row word"));
+        }
+        production.public_values_verified = true;
     }
     for reloc in relocs {
         match &reloc.name {
@@ -918,9 +940,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 .ok_or_else(|| invalid("selected production body lacks resource facts"))?
                 .as_ref().map_err(Clone::clone)?;
             ledger.loan_packet(facts)?;
-            // The physical destination is checked independently of the still
-            // required source-to-backing and owner-transfer bindings.
-            production_join::verify_publication_packet(facts)?;
+            ledger.publication_packet(facts)?;
             if let Some(report) = observation.as_deref_mut() {
                 report["production_publication_packet"] = serde_json::json!(source.publication());
             }

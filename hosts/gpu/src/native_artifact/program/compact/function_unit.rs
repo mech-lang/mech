@@ -1,5 +1,5 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_spans::{ObservedSpan, SelectedSpan}, resources::{self, FunctionFacts, LoopAnchor, ResourceModule}};
+use super::checked_entry::{production_spans::{ObservedSpan, SelectedSpan}, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule}};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
 use cranelift_module::{FuncId, ModuleError, ModuleReloc};
@@ -9,6 +9,7 @@ pub(super) struct ReadyFunction {
     context: Context,
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
+    publication: Option<Publication>,
     // Field drop order releases the context before disconnecting the witness.
     #[cfg(test)]
     ir_alive: Option<std::sync::mpsc::Sender<()>>,
@@ -34,6 +35,7 @@ impl ReadyFunction {
             context,
             loops: Vec::new(),
             spans: Vec::new(),
+            publication: None,
             #[cfg(test)]
             ir_alive: None,
         }
@@ -50,6 +52,11 @@ impl ReadyFunction {
 
     pub(super) fn with_spans(mut self, spans: Vec<SelectedSpan>) -> Self {
         self.spans = spans.into_iter().map(|span| span.observe(&mut self.context)).collect();
+        self
+    }
+
+    pub(super) fn with_publication(mut self, values: Option<[ir::Value; 6]>) -> Self {
+        self.publication = values.map(|words| Publication::observe(&mut self.context, words));
         self
     }
 
@@ -77,7 +84,7 @@ impl ReadyFunction {
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
             .collect::<Vec<_>>();
         let summary = checked.then(|| {
-            resources::summarize_with_bindings(&self.context, self.function, &relocs, &self.loops, &self.spans, None)
+            resources::summarize_with_bindings(&self.context, self.function, &relocs, &self.loops, &self.spans, self.publication.as_ref(), None)
         });
         let signature = &mut self.context.func.signature;
         let call_conv = signature.call_conv;
@@ -116,14 +123,14 @@ impl ReadyFunction {
         for countdown in countdowns {
             countdown.verify(&self.context.func)?;
         }
-        if (!self.loops.is_empty() || !self.spans.is_empty()) && module.checked_resources() {
+        if (!self.loops.is_empty() || !self.spans.is_empty() || self.publication.is_some()) && module.checked_resources() {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;
             let relocs = code.buffer.relocs().iter()
                 .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
                 .collect::<Vec<_>>();
             let summary = resources::summarize_with_bindings(
-                &self.context, self.function, &relocs, &self.loops, &self.spans, Some(module.declarations()),
+                &self.context, self.function, &relocs, &self.loops, &self.spans, self.publication.as_ref(), Some(module.declarations()),
             );
             module.published_summary(self.function, summary);
         }

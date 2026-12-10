@@ -130,6 +130,20 @@ impl Context {
         self.func.dfg.try_resolve_aliases(*self.observed_values.get(index)?)
     }
 
+    /// Fork the function and its observations, with fresh analysis and code storage.
+    pub fn clone_for_recompile(&self) -> Self {
+        let mut context = Self::for_function(self.func.clone());
+        context.observed_values.clone_from(&self.observed_values);
+        context
+    }
+
+    /// Move the function and its observations into a fresh compilation context.
+    pub fn into_recompile(self) -> Self {
+        let mut context = Self::for_function(self.func);
+        context.observed_values = self.observed_values;
+        context
+    }
+
     /// Compile the function, and emit machine code into a `Vec<u8>`.
     #[deprecated = "use Context::compile"]
     pub fn compile_and_emit(

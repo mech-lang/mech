@@ -5,15 +5,13 @@ use super::{
     production_entry::RowVersion,
     production_marks,
     production_operands::{CopySpan, Operand},
+    production_values::Words,
 };
 use crate::native_artifact::{
     NativeCompileError,
     program::{compact::recipes::Recipe, compact_invocation::production_work::Expr},
 };
-use cranelift_codegen::{
-    Context,
-    ir::{self, ValueDef},
-};
+use cranelift_codegen::{Context, ir};
 use mech_engine::native_artifact::{NativeCollectionPrimitive, NativeMatchValue};
 use std::collections::BTreeMap;
 
@@ -51,34 +49,6 @@ impl SourceSpan {
     }
 }
 
-/// Instructions and block parameters retain their definitions through value
-/// compaction, which renumbers the original SSA handles.
-#[derive(Clone, Copy)]
-enum Origin {
-    Result(ir::Inst, usize),
-    Parameter(ir::Block, usize),
-}
-
-impl Origin {
-    fn capture(function: &ir::Function, value: ir::Value) -> Option<Self> {
-        match function
-            .dfg
-            .value_def(function.dfg.try_resolve_aliases(value)?)
-        {
-            ValueDef::Result(inst, lane) => Some(Self::Result(inst, lane)),
-            ValueDef::Param(block, lane) => Some(Self::Parameter(block, lane)),
-            _ => None,
-        }
-    }
-
-    fn value(self, function: &ir::Function) -> Option<ir::Value> {
-        match self {
-            Self::Result(inst, lane) => function.dfg.inst_results(inst).get(lane).copied(),
-            Self::Parameter(block, lane) => function.dfg.block_params(block).get(lane).copied(),
-        }
-    }
-}
-
 pub(in crate::native_artifact::program::compact) struct SpanAnchor {
     marker: u32,
     width: u8,
@@ -106,24 +76,12 @@ impl SpanAnchor {
         self,
         function: &ir::Function,
     ) -> Result<CompactedSpan, NativeCompileError> {
-        let origins = self.operands.map(|value| Origin::capture(function, value));
-        let [
-            Some(destination),
-            Some(previous),
-            Some(source),
-            Some(length),
-            Some(start),
-            Some(requested),
-        ] = origins
-        else {
-            return Err(invalid(
-                "append span uses an unsupported source word definition",
-            ));
-        };
+        let operands = Words::before_compaction(function, self.operands)
+            .ok_or_else(|| invalid("append span uses an unsupported source word definition"))?;
         Ok(CompactedSpan {
             marker: self.marker,
             width: self.width,
-            operands: [destination, previous, source, length, start, requested],
+            operands,
         })
     }
 }
@@ -131,7 +89,7 @@ impl SpanAnchor {
 pub(in crate::native_artifact::program::compact) struct CompactedSpan {
     marker: u32,
     width: u8,
-    operands: [Origin; 6],
+    operands: Words<6>,
 }
 
 impl CompactedSpan {
@@ -139,16 +97,14 @@ impl CompactedSpan {
         self,
         function: &ir::Function,
     ) -> Result<SelectedSpan, NativeCompileError> {
-        let values = self.operands.map(|origin| origin.value(function));
-        let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] = values else {
-            return Err(invalid(
-                "value compaction lost a certified append span operand",
-            ));
-        };
+        let operands = self
+            .operands
+            .after_compaction(function)
+            .ok_or_else(|| invalid("value compaction lost a certified append span operand"))?;
         Ok(SelectedSpan {
             marker: self.marker,
             width: self.width,
-            operands: [a, b, c, d, e, f],
+            operands,
         })
     }
 }
@@ -179,9 +135,12 @@ impl ObservedSpan {
     pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
         let function = &context.func;
         let mut roots = BTreeMap::new();
-        let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] =
-            self.operands.map(|index| context.observed_value(index))
-        else {
+        let actual_words = self.operands.map(|index| context.observed_value(index));
+        let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] = actual_words else {
+            eprintln!(
+                "compact-stage: selected append {:#x} lost a current row operand: {actual_words:?}",
+                self.marker
+            );
             return None;
         };
         let operands = [a, b, c, d, e, f];
@@ -209,12 +168,21 @@ impl ObservedSpan {
         else {
             return None;
         };
-        let [Some(a), Some(b), Some(c)] = [actual_destination, actual_source, actual_count]
-            .map(|value| Operand::selected_with(function, value, &roots))
-        else {
-            return None;
-        };
-        (expected == [a, b, c]).then_some(expected)
+        let actual = [actual_destination, actual_source, actual_count]
+            .map(|value| Operand::selected_with(function, value, &roots));
+        if actual
+            .iter()
+            .zip(&expected)
+            .all(|(actual, expected)| actual.as_ref() == Some(expected))
+        {
+            Some(expected)
+        } else {
+            eprintln!(
+                "compact-stage: selected append {:#x} operands {actual:?}, certified {expected:?}",
+                self.marker
+            );
+            None
+        }
     }
 }
 

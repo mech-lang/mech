@@ -276,7 +276,7 @@ impl PreparedObject {
         if selected.is_empty() {
             return Ok(());
         }
-        let mut candidate = Context::for_function(context.func.clone());
+        let mut candidate = context.clone_for_recompile();
         if !candidate
             .inline(super::inlining::OnceCalled(&selected))
             .map_err(|error| ModuleError::Backend(error.into()))?
@@ -380,7 +380,7 @@ impl PreparedObject {
         }
         // Use the same optimized IR that the compile-and-compare policy would
         // leave before inlining. Keep the original context for fallback.
-        let mut prepared = Context::for_function(context.func.clone());
+        let mut prepared = context.clone_for_recompile();
         let mut control_for_candidate = control.clone();
         let isa = self.isa();
         prepared
@@ -413,7 +413,7 @@ impl PreparedObject {
         if selected.is_empty() {
             return Ok(false);
         }
-        let mut candidate = Context::for_function(prepared.func);
+        let mut candidate = prepared.into_recompile();
         if self
             .compiler_inputs
             .var_os("MECH_COMPACT_ROUTE_DUMP")
@@ -842,7 +842,7 @@ impl Module for PreparedObject {
             summaries.insert(
                 id,
                 super::checked_entry::resources::summarize_with_bindings(
-                    context, id, &relocs, &[], &[], Some(&self.declarations),
+                    context, id, &relocs, &[], &[], None, Some(&self.declarations),
                 ),
             );
         }

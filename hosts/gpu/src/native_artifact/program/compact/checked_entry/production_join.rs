@@ -511,6 +511,23 @@ impl Ledger {
         }
         Ok(())
     }
+
+    pub(super) fn publication_packet(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
+        verify_publication_packet(facts)?;
+        if !facts.production.public_values_verified {
+            return Err(invalid("selected output lacks its current row words"));
+        }
+        for access in facts.memory.values().flatten().filter(|access| {
+            (0..6).any(|lane| access.marker == Role::Publish.marker(lane))
+        }) {
+            let site = MemorySite { scope: None, marker: access.marker };
+            let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
+            if self.memory.insert(site, effect).is_some() {
+                return Err(invalid("production publication duplicated a packet effect"));
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn bind(

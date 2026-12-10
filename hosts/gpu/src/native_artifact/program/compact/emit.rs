@@ -35,7 +35,7 @@ use crate::native_artifact::{
     compiler::{backend, compiled_stack_bytes, guard, offset, primitive},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, ValueDef, types};
+use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, Value, ValueDef, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
@@ -984,6 +984,7 @@ fn define_entry<M: ResourceModule>(
         let mut output_words = 0;
         let mut outline_packets = BTreeMap::new();
         let mut checked_spans = Vec::new();
+        let mut publication_values = None;
         let mut omitted_copy_owners = Vec::new();
         let mut countdown_values = vec![(None, None); countdowns.len()];
         {
@@ -2006,6 +2007,13 @@ fn define_entry<M: ResourceModule>(
                             results.push(words.read(&mut b, base + field));
                         }
                     }
+                    if production_entry && !is_helper && shared.production_publication == Some(site) {
+                        let packet: [Value; 6] = results.as_slice().try_into()
+                            .map_err(|_| super::checked_entry::invalid("production publication has no complete view"))?;
+                        if publication_values.replace(packet).is_some() {
+                            return Err(super::checked_entry::invalid("production publication has more than one physical packet"));
+                        }
+                    }
                     if let Some(arrays) = &arrays {
                         for &value in &flow.outputs {
                             for &lane in &layout.ty(value).owners {
@@ -2362,11 +2370,19 @@ fn define_entry<M: ResourceModule>(
         );
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let publication_values = publication_values.map(|values| {
+            super::checked_entry::production_values::Words::before_compaction(&context.func, values)
+                .ok_or_else(|| super::checked_entry::invalid("public row lost a current word definition"))
+        }).transpose()?;
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
         let checked_spans = checked_spans.into_iter().map(|span| span.after_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let publication_values = publication_values.map(|words| {
+            words.after_compaction(&context.func)
+                .ok_or_else(|| super::checked_entry::invalid("public row lost a word during value compaction"))
+        }).transpose()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
         eprintln!("compact-stage: CFG cleanup");
         let controls =
@@ -2962,6 +2978,7 @@ fn define_entry<M: ResourceModule>(
             }).collect::<Result<Vec<_>, _>>()?;
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_spans(checked_spans)
+            .with_publication(publication_values)
             .define_with_countdowns(module, selected_countdowns)?;
         let function = defined.function();
         let compiled = defined
