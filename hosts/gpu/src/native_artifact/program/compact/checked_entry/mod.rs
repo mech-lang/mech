@@ -14,6 +14,7 @@ mod prefix;
 pub(super) mod production_entry;
 pub(super) mod production_marks;
 pub(super) mod production_reads;
+pub(super) mod production_retirement;
 mod production_operands;
 mod production_scan;
 pub(super) mod production_spans;

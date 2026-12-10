@@ -11,6 +11,7 @@ use super::production_reads::{
 use super::{
     invalid,
     production_operands::Operand,
+    production_retirement::Retirement,
     production_spans::ObservedSpan,
     production_values::{Publication, RetirementLoad},
     provenance::{FixedCycle, LoopSites, Origin},
@@ -88,14 +89,15 @@ struct ProductionOperands {
     prior_allocation_counts: BTreeMap<u32, u64>,
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
     span_owner_moves: BTreeMap<u32, production::Helper>,
+    retirements: BTreeMap<u32, (Option<u32>, production::Helper)>,
     span_unique_reads: BTreeSet<u32>,
     span_writables: BTreeMap<u32, (production::Helper, u8, bool)>,
     public_values_verified: bool,
     public_retirement: Option<RetirementLoad>,
     indexed_reads: BTreeMap<u32, SourceRead>,
+    pruned_reads: BTreeSet<u32>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
     allocation_counts: BTreeMap<u32, Operand>,
-    pruned_reads: BTreeSet<u32>,
     frame_relays: BTreeMap<u32, (FuncId, u64)>,
     scope_origins: BTreeMap<u32, u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
@@ -304,6 +306,7 @@ pub(in crate::native_artifact) struct LoopAnchor {
 pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
     pub spans: &'a [ObservedSpan],
+    pub retirements: &'a [Retirement<(usize, bool)>],
     pub reads: &'a [ObservedRead],
     pub packed_reads: &'a [ObservedPackRead],
     pub allocation_counts: Option<&'a BTreeMap<ir::Inst, usize>>,
@@ -321,7 +324,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
+        outlines, spans: span_bindings, retirements, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -421,7 +424,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     let is_allocation = super::production_marks::is_allocation(marker);
                     let relay = frame_relays.allocations.get(&inst).filter(|_| is_allocation);
                     let release = frame_relays.releases.get(&inst)
-                        .filter(|_| super::production_marks::is_span_retirement(marker));
+                        .filter(|_| super::production_marks::is_frame_retirement(marker));
                     let writable_relay = frame_relays.writables.get(&inst)
                         .filter(|_| expected_writables.contains_key(&marker));
                     let provider = relay.map(|relay| relay.provider)
@@ -661,6 +664,18 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         })?;
         if production.span_owner_moves.insert(site, helper).is_some() {
             return Err(invalid("selected append span duplicated an owner transfer"));
+        }
+    }
+    for retirement in retirements {
+        let selected = retirement.bind(context, declarations, &frame_relays.releases)
+            .ok_or_else(|| {
+                eprintln!("compact-stage: last-use retirement {} at source site {} changed its selected owner", retirement.id, retirement.source);
+                invalid("selected last-use retirement changed its current owner")
+            })?;
+        if let Some(helper) = selected
+            && production.retirements.insert(retirement.id, (retirement.scope, helper)).is_some()
+        {
+            return Err(invalid("selected last-use retirement duplicated a source effect"));
         }
     }
     if !production.spans.keys().eq(expected_spans.keys()) {
@@ -1235,6 +1250,11 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                         }))
                         .collect::<Vec<_>>()
                 );
+                report["production_pruned_reads"] = serde_json::json!(
+                    definitions.values().filter_map(|facts| facts.as_ref().ok())
+                        .flat_map(|facts| &facts.production.pruned_reads)
+                        .collect::<Vec<_>>()
+                );
                 report["production_publication_packet"] = serde_json::json!(source.publication());
             }
             let (mut loops, collections) = match looped {
@@ -1250,11 +1270,6 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                         .map(|(scope, header, parent, row)| (scope, header, parent, row, None))
                         .collect();
                     (writer.budgets(&mut source.dag)?, collections)
-                report["production_pruned_reads"] = serde_json::json!(
-                    definitions.values().filter_map(|facts| facts.as_ref().ok())
-                        .flat_map(|facts| &facts.production.pruned_reads)
-                        .collect::<Vec<_>>()
-                );
                 }
                 Source::Join(..) => unreachable!(),
             };
@@ -1267,6 +1282,9 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_materialized_collections"] = serde_json::json!(materialized);
+            }
+            for body in definitions.values().filter_map(|body| body.as_ref().ok()) {
+                ledger.last_use_retirements(body, declarations, zero)?;
             }
             let spans = source.spans();
             for span in &spans {

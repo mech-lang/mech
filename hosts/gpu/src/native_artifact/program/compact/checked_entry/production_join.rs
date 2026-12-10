@@ -196,7 +196,7 @@ impl Ledger {
         let unique = production_marks::span_uniqueness(cranelift_codegen::ir::SourceLoc::new(writable))
             .ok_or_else(|| invalid("writable span uniqueness has no source identity"))?.bits();
         if facts.production.span_unique_reads.contains(&unique) {
-            self.span_owner_access(facts, source.scope, unique)?;
+            self.owner_access(facts, source.scope, unique)?;
         }
         if let Some(&helper) = facts.production.span_owner_moves.get(&source.site) {
             self.span_owner_move(facts, declarations, source, helper, zero)?;
@@ -215,43 +215,68 @@ impl Ledger {
         let [load_new, store_new, load_old, store_old, free] = production_marks::span_owner(source.site)
             .ok_or_else(|| invalid("source span owner effect exceeds its marker range"))?
             .map(|location| location.bits());
-        let effects = [load_new, store_new, load_old, store_old];
-        let present = if helper == Helper::Free { 4 } else { 2 };
-        for &marker in &effects[..present] {
-            self.span_owner_access(facts, source.scope, marker)?;
+        self.owner_access(facts, source.scope, load_new)?;
+        self.owner_access(facts, source.scope, store_new)?;
+        self.retirement(facts, declarations, source.scope, [load_old, store_old, free], helper, zero)
+    }
+
+    pub(super) fn last_use_retirements(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        zero: Expr,
+    ) -> Result<(), Error> {
+        for (&id, &(scope, helper)) in &facts.production.retirements {
+            let markers = production_marks::retirement(id)
+                .ok_or_else(|| invalid("source retirement identity exceeds the production range"))?
+                .map(|location| location.bits());
+            self.retirement(facts, declarations, scope, markers, helper, zero)?;
         }
-        if effects[present..].iter().any(|&marker| {
-            facts.memory.values().flatten().any(|access| access.marker == marker)
-        }) {
-            return Err(invalid("shared span retirement retained a second inline owner effect"));
+        Ok(())
+    }
+
+    fn retirement(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        scope: Option<u32>,
+        [load, store, free]: [u32; 3],
+        helper: Helper,
+        zero: Expr,
+    ) -> Result<(), Error> {
+        if helper == Helper::Free {
+            self.owner_access(facts, scope, load)?;
+            self.owner_access(facts, scope, store)?;
+        } else if facts.memory.values().flatten().any(|access| [load, store].contains(&access.marker)) {
+            return Err(invalid("shared retirement retained an inline owner effect"));
         }
         let Some([(callee, _)]) = facts.production.calls.get(&free).map(Vec::as_slice) else {
-            return Err(invalid("selected span has no unique owner release"));
+            return Err(invalid("selected retirement has no unique owner release"));
         };
         let name = match helper {
             Helper::Free => "mech_compact_free",
             Helper::ReleaseOwner => "mech_compact_release_owner",
             Helper::ReleaseNullable => "mech_compact_release_nullable",
-            _ => return Err(invalid("selected span has an unsupported owner release")),
+            _ => return Err(invalid("selected retirement has an unsupported helper")),
         };
         if declarations.get_function_decl(*callee).name.as_deref() != Some(name) {
-            return Err(invalid("selected span changed its owner release helper"));
+            return Err(invalid("selected retirement changed its helper"));
         }
-        let op = Operation { scope: source.scope, marker: free, helper };
+        let op = Operation { scope, marker: free, helper };
         let effect = Effect { width: 0, consume: false, max_per_visit: 1, copied_bytes: zero, initialized_bytes: None };
         if self.effects.insert(op, effect).is_some() {
-            return Err(invalid("duplicate production span owner release"));
+            return Err(invalid("duplicate production owner release"));
         }
         Ok(())
     }
 
-    fn span_owner_access(&mut self, facts: &FunctionFacts, scope: Option<u32>, marker: u32) -> Result<(), Error> {
+    fn owner_access(&mut self, facts: &FunctionFacts, scope: Option<u32>, marker: u32) -> Result<(), Error> {
         let mut accesses = facts.memory.values().flatten().filter(|access| access.marker == marker);
-        let fact = accesses.next().ok_or_else(|| invalid("selected span lost an owner memory effect"))?;
+        let fact = accesses.next().ok_or_else(|| invalid("selected owner operation lost a memory effect"))?;
         let site = MemorySite { scope, marker };
         let effect = MemoryEffect { shape: fact.shape, max_per_visit: 1 };
         if accesses.next().is_some() || self.memory.insert(site, effect).is_some() {
-            return Err(invalid("selected span duplicated an owner memory effect"));
+            return Err(invalid("selected owner operation duplicated a memory effect"));
         }
         Ok(())
     }

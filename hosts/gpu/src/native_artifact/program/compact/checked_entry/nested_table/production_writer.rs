@@ -96,17 +96,20 @@ impl Certificate {
     }
 
     pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
-        let actions = match self {
-            Self::Literal(writer) => &writer.actions,
-            Self::Stored(writer) => &writer.actions,
-        };
-        actions.values().filter_map(|action| {
+        self.actions().values().filter_map(|action| {
             let ActionProof::Collection { cursor, stage: Stage::Finish, finished, .. } = action else {
                 return None;
             };
             let scope = self.scopes().iter().find(|scope| scope.source == *cursor)?;
             Some((scope.source, scope.header, scope.parent, *finished))
         })
+    }
+
+    fn actions(&self) -> &BTreeMap<u32, ActionProof> {
+        match self {
+            Self::Literal(writer) => &writer.actions,
+            Self::Stored(writer) => &writer.actions,
+        }
     }
 
     pub fn sites(
@@ -135,7 +138,11 @@ impl Certificate {
             .collect();
         let allocations = self.empty_allocation().map(|row| row.row.at).into_iter()
             .chain(self.materialized_collections().map(|(_, header, _, _)| header)).collect();
-        LoopSites::production(cycles, blocks, allocations)
+        let mut sites = LoopSites::production(cycles, blocks, allocations)?;
+        sites.retirements.extend(self.actions().iter().filter_map(|(&site, action)| {
+            (!matches!(action, ActionProof::Inactive { .. })).then_some(site)
+        }));
+        Ok(sites)
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {

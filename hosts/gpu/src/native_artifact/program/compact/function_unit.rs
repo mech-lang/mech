@@ -1,5 +1,5 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
+use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_retirement::Retirement, production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
 use super::{owner_counts::FoldedAdoption, release_stubs::FrameRelays};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
@@ -11,6 +11,7 @@ pub(super) struct ReadyFunction {
     context: Context,
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
+    retirements: Vec<Retirement<(usize, bool)>>,
     reads: Vec<ObservedRead>,
     packed_reads: Vec<ObservedPackRead>,
     allocation_counts: BTreeMap<ir::Inst, usize>,
@@ -42,6 +43,7 @@ impl ReadyFunction {
             context,
             loops: Vec::new(),
             spans: Vec::new(),
+            retirements: Vec::new(),
             reads: Vec::new(),
             packed_reads: Vec::new(),
             allocation_counts: BTreeMap::new(),
@@ -67,6 +69,11 @@ impl ReadyFunction {
         self
     }
 
+    pub(super) fn with_retirements(mut self, retirements: Vec<Retirement<(usize, bool)>>) -> Self {
+        self.retirements = retirements;
+        self
+    }
+
     pub(super) fn with_reads(mut self, reads: Vec<ObservedRead>) -> Self {
         self.reads = reads;
         self
@@ -86,6 +93,7 @@ impl ReadyFunction {
         SelectedBindings {
             outlines: &self.loops,
             spans: &self.spans,
+            retirements: &self.retirements,
             reads: &self.reads,
             packed_reads: &self.packed_reads,
             allocation_counts: Some(&self.allocation_counts),
@@ -176,7 +184,7 @@ impl ReadyFunction {
         for countdown in countdowns {
             countdown.verify(&self.context.func)?;
         }
-        if (!self.loops.is_empty() || !self.spans.is_empty() || !self.reads.is_empty()
+        if (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty() || !self.reads.is_empty()
             || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
             || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some()) && module.checked_resources()
         {

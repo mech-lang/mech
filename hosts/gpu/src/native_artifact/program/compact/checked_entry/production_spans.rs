@@ -3,6 +3,7 @@
 #[path = "production_span_owners.rs"]
 mod owners;
 pub(in crate::native_artifact::program::compact) use owners::SpanOwners;
+pub(super) use owners::bind_retirement;
 
 use super::{
     invalid,

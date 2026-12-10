@@ -988,6 +988,7 @@ fn define_entry<M: ResourceModule>(
         let mut checked_reads = Vec::new();
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
+        let mut checked_retirements = Vec::new();
         let mut allocation_counts = Vec::new();
         let mut publication_values = None;
         let mut omitted_copy_owners = Vec::new();
@@ -2108,6 +2109,9 @@ fn define_entry<M: ResourceModule>(
                     b.ins().return_(&[zero, zero]);
                 } else {
                     let mut edges = BTreeMap::new();
+                    let retirement_source = shared.bounded.as_ref()
+                        .filter(|proof| proof.retires_at(site as u32))
+                        .map(|_| (site as u32, block.iteration()));
                     if let Some(arrays) = &arrays {
                         let retired = owner_flow.retire_after(site);
                         if let Some((owners, retain)) = span_owners {
@@ -2122,7 +2126,10 @@ fn define_entry<M: ResourceModule>(
                                 site, words: owners, retain, retire,
                             });
                         } else {
-                            arrays.retire(&mut b, &words, &retired, error);
+                            arrays.retire_checked(
+                                &mut b, &words, &retired, error, retirement_source,
+                                &mut checked_retirements,
+                            )?;
                         }
                         for &next in &flow.successors[site] {
                             if !owner_flow.retire_on_edge(site, next).is_empty() {
@@ -2255,12 +2262,14 @@ fn define_entry<M: ResourceModule>(
                     if let Some(arrays) = &arrays {
                         for (next, edge) in edges {
                             b.switch_to_block(edge);
-                            arrays.retire(
+                            arrays.retire_checked(
                                 &mut b,
                                 &words,
                                 &owner_flow.retire_on_edge(site, next),
                                 error,
-                            );
+                                retirement_source,
+                                &mut checked_retirements,
+                            )?;
                             let jump = b.ins().jump(blocks[source_routes[next]].unwrap(), &[]);
                             if let Some(location) = shared
                                 .bounded
@@ -2482,6 +2491,9 @@ fn define_entry<M: ResourceModule>(
         }
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let checked_retirements = checked_retirements.into_iter()
+            .map(|retirement| retirement.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
         let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
             super::checked_entry::production_values::Words::before_compaction(&context.func, [count])
                 .map(|count| (call, count))
@@ -2512,6 +2524,9 @@ fn define_entry<M: ResourceModule>(
             (scalar, packed)
         };
         let mut checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_retirements = checked_retirements.into_iter()
+            .map(|retirement| retirement.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
             let [count] = count.after_compaction(&context.func).ok_or_else(|| {
@@ -3167,6 +3182,7 @@ fn define_entry<M: ResourceModule>(
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
+            .with_retirements(checked_retirements)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)
             .with_allocation_counts(allocation_counts)

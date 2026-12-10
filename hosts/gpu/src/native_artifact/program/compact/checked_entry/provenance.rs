@@ -38,6 +38,7 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) composition: Option<CompositionSites>,
     fixed: Option<FixedSites>,
     allocations: BTreeSet<u32>,
+    pub(super) retirements: BTreeSet<u32>,
     pub(super) reads: BTreeMap<u32, super::production_reads::SourceRead>,
 }
 #[derive(Clone, Debug, serde::Serialize)]
@@ -101,6 +102,7 @@ impl LoopSites {
             composition: None,
             fixed: None,
             allocations: BTreeSet::new(),
+            retirements: BTreeSet::new(),
             reads: BTreeMap::new(),
         })
     }
@@ -191,6 +193,10 @@ impl LoopSites {
         let site = u32::try_from(site).ok()?;
         self.allocations.contains(&site).then_some(())?;
         super::production_marks::allocation(site)
+    }
+
+    pub(in crate::native_artifact::program::compact) fn retires_at(&self, site: u32) -> bool {
+        self.is_production() && self.retirements.contains(&site)
     }
 
     pub(in crate::native_artifact::program::compact) fn is_production(&self) -> bool {

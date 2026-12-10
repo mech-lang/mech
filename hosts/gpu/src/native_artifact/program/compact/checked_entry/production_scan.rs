@@ -65,6 +65,8 @@ impl ScanCertificate {
         }).collect();
         let allocations = self.materialized_collections().map(|(_, header, _, _, _)| header).collect();
         let mut sites = LoopSites::production(cycles, plan.blocks().len(), allocations)?;
+        sites.retirements.extend(self.inventory.ownership.buffer_calls.iter().map(|call| call.site));
+        sites.retirements.extend(self.inventory.ownership.frames.retirements.iter().map(|retirement| retirement.site));
         for read in self.inventory.indexed_reads(plan) {
             read.verify_recipe(actions)?;
             if super::production_marks::indexed_read(read.site).is_none()

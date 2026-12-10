@@ -12,6 +12,7 @@ const SPAN_WRITABLE: u32 = 1 << 23;
 const INDEXED_READ: u32 = 1 << 22;
 const PACKED_READ: u32 = 1 << 21;
 const SPAN_OWNER: u32 = 1 << 20;
+const RETIREMENT: u32 = 1 << 19;
 
 pub(in crate::native_artifact::program::compact) fn span_owner(
     site: u32,
@@ -21,8 +22,15 @@ pub(in crate::native_artifact::program::compact) fn span_owner(
     })
 }
 
-pub(super) fn is_span_retirement(marker: u32) -> bool {
-    marker & !(SPAN_OWNER - 1) == MASK | SPAN_OWNER && marker & 7 == 4
+pub(in crate::native_artifact::program::compact) fn retirement(id: u32) -> Option<[SourceLoc; 3]> {
+    (id < RETIREMENT / 4).then(|| {
+        core::array::from_fn(|lane| SourceLoc::new(MASK | RETIREMENT | (id << 2) | lane as u32))
+    })
+}
+
+pub(super) fn is_frame_retirement(marker: u32) -> bool {
+    (marker & !(SPAN_OWNER - 1) == MASK | SPAN_OWNER && marker & 7 == 4)
+        || (marker & !(RETIREMENT - 1) == MASK | RETIREMENT && marker & 3 == 2)
 }
 
 pub(in crate::native_artifact::program::compact) fn outline_call(

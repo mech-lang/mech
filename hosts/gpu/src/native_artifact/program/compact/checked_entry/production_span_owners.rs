@@ -64,9 +64,8 @@ impl SpanOwners<[usize; 2]> {
             return None;
         };
         let [retain_load, retain_store] = self.retain;
-        let [retire_load, retire_store, free] = self.retire;
         let [acquire_read, acquire_write, release_read, release_write, release_call] = span_owner(self.site)?;
-        if [retain_load, retain_store, free].into_iter().zip([acquire_read, acquire_write, release_call])
+        if [retain_load, retain_store].into_iter().zip([acquire_read, acquire_write])
             .any(|(inst, location)| f.layout.inst_block(inst).is_none() || f.srcloc(inst) != location)
         {
             return None;
@@ -75,39 +74,60 @@ impl SpanOwners<[usize; 2]> {
         let acquired = |value| selected_owner(f, value, new, old);
         let released = |value| selected_owner(f, value, old, new);
         check_count(context, self.retain, 1, acquired)?;
-        let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[free] else { return None };
-        let block = f.layout.inst_block(free)?;
-        let (target, heap, owner) = if let Some(relay) = frame_releases.get(&free) {
-            (relay.provider, relay.heap, relay.owner)
-        } else {
-            let &[heap, owner] = f.dfg.inst_args(free) else { return None };
-            let callee = module_callee(f, func_ref);
-            // An inline free may use a test-only declaration in the focused verifier.
-            if f.layout.inst_block(retire_load).is_some() && f.layout.inst_block(retire_store).is_some() {
-                if Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
-                    || f.srcloc(retire_load) != release_read || f.srcloc(retire_store) != release_write
-                {
-                    return None;
-                }
-                let count = check_count(context, [retire_load, retire_store], -1, released)?;
-                let zero = publication_guard(f, &context.cfg, block, count, false)?;
-                return context.domtree.dominates(retire_store, zero, &f.layout).then_some((self.site, Helper::Free));
-            }
-            (callee?, heap, owner)
-        };
-        if f.layout.inst_block(retire_load).is_some() || f.layout.inst_block(retire_store).is_some()
-            || Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
-        {
-            return None;
-        }
-        let provider = declarations?.get_function_decl(target);
-        let helper = match (provider.linkage, provider.name.as_deref()) {
-            (Linkage::Import, Some("mech_compact_release_owner")) => Helper::ReleaseOwner,
-            (Linkage::Import, Some("mech_compact_release_nullable")) => Helper::ReleaseNullable,
-            _ => return None,
-        };
-        guarded_by(f, &context.cfg, block, true, released)?;
+        let helper = bind_retirement(
+            context, self.retire, [release_read, release_write, release_call],
+            declarations, frame_releases, released,
+        )?;
         Some((self.site, helper))
+    }
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry) fn bind_retirement(
+    context: &Context,
+    [load, store, call]: [ir::Inst; 3],
+    [read, write, release]: [ir::SourceLoc; 3],
+    declarations: Option<&ModuleDeclarations>,
+    frame_releases: &BTreeMap<ir::Inst, BoundRelease>,
+    released: impl Fn(ir::Value) -> bool,
+) -> Option<Helper> {
+    let f = &context.func;
+    let block = f.layout.inst_block(call)?;
+    if f.srcloc(call) != release {
+        return None;
+    }
+    let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[call]
+    else { return None };
+    let inline = f.layout.inst_block(load).is_some() && f.layout.inst_block(store).is_some();
+    let (target, heap, owner) = if let Some(relay) = frame_releases.get(&call) {
+        (relay.provider, relay.heap, relay.owner)
+    } else {
+        let &[heap, owner] = f.dfg.inst_args(call) else { return None };
+        let callee = module_callee(f, func_ref);
+        if inline {
+            if Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
+                || f.srcloc(load) != read || f.srcloc(store) != write
+            {
+                return None;
+            }
+            let count = check_count(context, [load, store], -1, released)?;
+            let zero = publication_guard(f, &context.cfg, block, count, false)?;
+            return context.domtree.dominates(store, zero, &f.layout).then_some(Helper::Free);
+        }
+        (callee?, heap, owner)
+    };
+    if f.layout.inst_block(load).is_some() || f.layout.inst_block(store).is_some()
+        || Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
+    {
+        return None;
+    }
+    let provider = declarations?.get_function_decl(target);
+    match (provider.linkage, provider.name.as_deref()) {
+        (Linkage::Import, Some("mech_compact_release_owner")) => {
+            guarded_by(f, &context.cfg, block, true, released)?;
+            Some(Helper::ReleaseOwner)
+        }
+        (Linkage::Import, Some("mech_compact_release_nullable")) => Some(Helper::ReleaseNullable),
+        _ => None,
     }
 }
 

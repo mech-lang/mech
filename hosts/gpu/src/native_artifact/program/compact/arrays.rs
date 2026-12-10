@@ -398,6 +398,31 @@ impl Arrays {
         self.release_owner(b, owner, error, Some(locations))
     }
 
+    pub(super) fn retire_checked(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        slots: &[usize],
+        error: Block,
+        site: Option<(u32, Option<u32>)>,
+        ledger: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
+    ) -> Result<(), NativeCompileError> {
+        use super::checked_entry::{invalid, production_marks, production_retirement::Retirement};
+        let (Some((source, scope)), &[slot]) = (site, slots) else {
+            self.retire(b, words, slots, error);
+            return Ok(());
+        };
+        let id = u32::try_from(ledger.len()).map_err(|_| invalid("retirement identity overflows"))?;
+        let markers = production_marks::retirement(id)
+            .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
+        let zero = b.ins().iconst(types::I64, 0);
+        let owner = words.read(b, slot);
+        words.write(b, slot, zero);
+        let instructions = self.release_owner(b, owner, error, Some(markers));
+        ledger.push(Retirement { id, source, scope, word: owner, instructions });
+        Ok(())
+    }
+
     pub fn retire(
         &self,
         b: &mut FunctionBuilder<'_>,
