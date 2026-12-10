@@ -274,8 +274,8 @@ fn mismatch_bound(
         let alternative = shape.values_selected_by(delta, test, guard)?;
         (word == width && shape.u64(seven) == Some(7)).then_some(alternative)
     })?;
-    let [same, _] = binary(shape, masked, Op::U64BitAnd, selected)?;
-    if same != normal {
+    let [same, mask] = binary(shape, masked, Op::U64BitAnd, selected)?;
+    if same != normal || shape.u64(mask) != Some((1 << 56) - 1) {
         return None;
     }
     let [current, previous] = binary(shape, normal, Op::U64BitXor, guard)?;

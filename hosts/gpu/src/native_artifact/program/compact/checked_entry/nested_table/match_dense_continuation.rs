@@ -214,7 +214,7 @@ pub(in super::super) fn derive(
     })
 }
 
-fn certify_pairs(
+pub(super) fn certify_pairs(
     dense: &Tail,
     limit: &ProbeLimit,
     floor: Value,
@@ -227,7 +227,6 @@ fn certify_pairs(
     let comparison = &limit.comparison;
     let at = comparison.at;
     let wide = comparison.wide;
-    let full = comparison.full;
     let bad = (at, READ);
     let parser = shape.scope(at).ok_or(bad)?;
     let (wide_guard, [word, narrow]) = shape
@@ -261,7 +260,23 @@ fn certify_pairs(
         .ok_or(bad)?;
     reads.prefix(word.0, word.1, input, position, wide_guard, 8)?;
     reads.prefix(prefix.0, prefix.1, input, position, readable, 4)?;
+    prior_prefix(limit, 8, [input, prior], active, reads)?;
+    idle_floor(shape, parser, floor, limit.in_window, 0, reads.actions)
+}
 
+pub(super) fn prior_prefix(
+    limit: &ProbeLimit,
+    long_width: u64,
+    [input, prior]: [Value; 2],
+    active: Site,
+    reads: &mut Reads<'_, '_, '_>,
+) -> Result<(), Missing> {
+    let shape = reads.shape;
+    let comparison = &limit.comparison;
+    let at = comparison.at;
+    let full = comparison.full;
+    let wide = comparison.wide;
+    let bad = (at, READ);
     let (prior_guard, [word, prefix]) = shape
         .values_selected_by(comparison.previous, full, at)
         .ok_or(bad)?;
@@ -275,31 +290,39 @@ fn certify_pairs(
     let (_, [long, short]) = shape
         .values_selected_by(width, wide, prior_guard)
         .ok_or(bad)?;
-    if [long.0, short.0, seven].map(|value| shape.u64(value)) != [Some(8), Some(4), Some(7)] {
+    if [long.0, short.0, seven].map(|value| shape.u64(value)) != [Some(long_width), Some(4), Some(7)] {
         return Err(bad);
     }
     reads.prefix(word.0, word.1, input, prior, prior_guard, 8)?;
     // The other arm uses the same ready and distance checks. Its own
     // certificate records the chosen edge of the width test.
-    reads.prefix_on(prefix.0, prefix.1, input, prior, (prior_guard, false), 4)?;
+    reads.prefix_on(prefix.0, prefix.1, input, prior, (prior_guard, false), 4)
+}
 
+pub(super) fn idle_floor(
+    shape: &Shape<'_, '_>,
+    parser: u32,
+    floor: Value,
+    in_window: Site,
+    upper: u64,
+    actions: &mut BTreeMap<Site, ActionProof>,
+) -> Result<Site, Missing> {
     let idle = branches(shape, parser)
         .find_map(|(site, test)| {
             let [best, threshold] = binary(shape, test, Op::U64Ge, site)?;
             (best == floor
-                && shape.u64(best) == Some(0)
-                && shape.u64(threshold) == Some(8)
-                && shape.true_edge_precedes(limit.in_window, site))
+                && shape.u64(threshold).is_some_and(|threshold| threshold > upper)
+                && shape.true_edge_precedes(in_window, site))
             .then_some(site)
         })
-        .ok_or(bad)?;
+        .ok_or((in_window, READ))?;
     for (site, block) in shape.plan().blocks().iter().enumerate() {
         let site = site as Site;
         if block.iteration() == Some(parser)
             && shape.true_edge_precedes(idle, site)
             && operation::<2>(shape, site, Primitive::MatrixScalarAccess).is_some()
         {
-            record(reads.actions, site, ActionProof::Inactive { guard: idle })?;
+            record(actions, site, ActionProof::Inactive { guard: idle })?;
         }
     }
     Ok(idle)

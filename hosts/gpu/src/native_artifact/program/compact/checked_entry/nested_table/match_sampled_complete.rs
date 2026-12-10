@@ -387,6 +387,10 @@ impl<'a, 'p> Flow<'a, 'p> {
             .flatten()
     }
 
+    pub(super) fn recognizes(&self, site: Site, selector: Value) -> bool {
+        self.keys.recognizes(site, selector)
+    }
+
     fn history(
         &self,
         bounds: &match_sampled_bounds::Certificate,
@@ -511,7 +515,7 @@ impl<'a, 'p> Flow<'a, 'p> {
         };
         if current != initial
             || [loan, begin, stop, size] != [input, from, end, *input_length]
-            || shape.u64(bits) != Some(bounds.history.width.into())
+            || shape.u64(bits) != bounds.history.width.map(u64::from)
             || !slow.fields.is_empty()
             || linear.parent() != Some(parser)
             || !shape.definition_precedes(linear.exit(), slow.at)
@@ -596,7 +600,7 @@ impl<'a, 'p> Flow<'a, 'p> {
         let mut inactive = Vec::new();
         let mut writes = [0, 0];
         // The source's complete fast matcher has four guarded lanes. This
-        // caller supplies exactly two; the later lanes must take their prior rows.
+        // Callers supply one or two keys; the later lanes must take their prior rows.
         for threshold in (2..=4).rev() {
             let pick = self
                 .choice(incoming, |at, test| {
@@ -656,7 +660,7 @@ pub(super) fn fast_interval(
     at: Site,
     end: Value,
     length: Value,
-    exactly_two: impl FnOnce(Value) -> bool,
+    at_most_two: impl FnOnce(Value) -> bool,
 ) -> Option<(Value, Value)> {
     let [position_and_count, readable] = binary(shape, test, Op::BoolAnd, at)?;
     let [before, measured] = binary(shape, position_and_count, Op::BoolAnd, at)?;
@@ -666,7 +670,7 @@ pub(super) fn fast_interval(
     let [origin, pair] = binary(shape, from, Op::U64Sub, at)?;
     (limit == end
         && origin == end
-        && exactly_two(pair)
+        && at_most_two(pair)
         && shape.u64(four) == Some(4)
         && shape.u64(eight) == Some(8)
         && binary(shape, count, Op::U64WrappingSub, at) == Some([end, from])

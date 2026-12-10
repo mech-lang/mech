@@ -21,9 +21,11 @@ pub(super) struct Certificate {
     pub(super) row: scan_rows::Proof,
     key: Value,
     pub(super) selector: Value,
-    pub(super) width: u32,
+    pub(super) width: Option<u32>,
     factor: u64,
-    pub(super) long_guard: Site,
+    pub(super) long_guard: Option<Site>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    query_width: Option<RowVersion>,
     writes: Vec<Write>,
 }
 
@@ -53,6 +55,27 @@ pub(super) fn derive(
     read: Site,
     expected_key: Value,
 ) -> Result<Certificate, Missing> {
+    let probe = Probe { parser, read, key: expected_key, latest: None };
+    let certificate = policy_lookup(shape, dag, blocks, seed, probe)?;
+    certificate.width.is_some().then_some(certificate).ok_or((read, BAD))
+}
+
+pub(super) struct Probe {
+    pub(super) parser: u32,
+    pub(super) read: Site,
+    pub(super) key: Value,
+    /// The just-indexed row, when this probe follows another in the same visit.
+    pub(super) latest: Option<Value>,
+}
+
+pub(super) fn policy_lookup(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    seed: &match_history_seed::Certificate,
+    probe: Probe,
+) -> Result<Certificate, Missing> {
+    let Probe { parser, read, key: expected_key, latest } = probe;
     let missing = (read, BAD);
     let ([row, selector], _) =
         operation(shape, read, Primitive::MatrixScalarAccess).ok_or(missing)?;
@@ -62,12 +85,12 @@ pub(super) fn derive(
     if parser == blocks.iteration
         || !shape.facts.lexical_ancestor(Some(blocks.iteration), Some(parser))
         || shape.scope(read) != Some(parser)
-        || !shape.same_row(parser_tail.carrier(), 1, row, read)
+        || !latest.map_or_else(|| shape.same_row(parser_tail.carrier(), 1, row, read), |current| row == current)
         || !shape.invariant_lane(owner, 10)
     {
         return Err(missing);
     }
-    let long_guard = long_write(shape, blocks, read, large_from).ok_or(missing)?;
+    let long_guard = long_write(shape, blocks, read, large_from);
     let [minimum_width, _, large_width] = widths;
     let hash = slot(shape, selector, read).ok_or(missing)?;
     let shift = 32_u32.checked_sub(large_width).ok_or(missing)?;
@@ -86,7 +109,7 @@ pub(super) fn derive(
     // small positive distance that would make the keys adjacent modulo 2^32.
     // Adjacent keys separate by either factor or its complement and cannot
     // occur in the same bucket. A zero seed has no position to borrow from.
-    width.check(hash.shift, read).ok_or(missing)?;
+    let (query_width, _) = width.check(hash.shift, read).ok_or(missing)?;
     if hash.key != expected_key
         || hash.factor < bucket
         || WORD_SPACE
@@ -128,9 +151,10 @@ pub(super) fn derive(
         row: lineage,
         key: expected_key,
         selector,
-        width: large_width,
+        width: long_guard.map(|_| large_width),
         factor: hash.factor,
         long_guard,
+        query_width: if long_guard.is_none() { query_width } else { None },
         writes,
     })
 }

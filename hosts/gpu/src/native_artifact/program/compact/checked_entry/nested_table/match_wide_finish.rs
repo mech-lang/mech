@@ -230,7 +230,7 @@ impl WideResult<'_, '_> {
             return Err(bad);
         };
         if [row, loan, begin, stop, size] != [initial, input, from, end, length]
-            || shape.u64(width) != Some(keys.width.into())
+            || shape.u64(width) != keys.width.map(u64::from)
             || linear.parent() != Some(window.parser)
             || !slow.fields.is_empty()
             || !shape.definition_precedes(linear.exit(), slow.at)

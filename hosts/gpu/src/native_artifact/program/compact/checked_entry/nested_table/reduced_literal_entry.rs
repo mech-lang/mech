@@ -22,6 +22,8 @@ use std::collections::BTreeMap;
 pub(super) mod match_block_screening;
 #[path = "match_dense_continuation.rs"]
 pub(super) mod match_dense_continuation;
+#[path = "match_dense_interior.rs"]
+pub(super) mod match_dense_interior;
 #[path = "match_entry_samples.rs"]
 pub(super) mod match_entry_samples;
 #[path = "match_history_keys.rs"]
