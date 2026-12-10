@@ -16,12 +16,12 @@ use crate::machinst::{
     TextSectionBuilder, VCode, compile,
 };
 use crate::result::CodegenResult;
-use crate::settings as shared_settings;
+use crate::settings::{self as shared_settings, Configurable};
 use alloc::string::String;
 use alloc::{boxed::Box, vec::Vec};
 use core::fmt;
 use cranelift_control::ControlPlane;
-use target_lexicon::{Aarch64Architecture, Architecture, OperatingSystem, Triple};
+use target_lexicon::{Aarch64Architecture, Architecture, OperatingSystem, Triple, Vendor};
 
 // New backend:
 mod abi;
@@ -76,6 +76,21 @@ impl AArch64Backend {
         let abi = abi::AArch64Callee::new(func, self, &self.isa_flags, &sigs)?;
         compile::compile::<AArch64Backend>(func, domtree, self, abi, emit_info, sigs, ctrl_plane)
     }
+
+    fn can_retry_profiled_return(&self, func: &Function) -> bool {
+        func.aarch64_block_layout_retry_auth_return
+            && !func.aarch64_block_layout.is_empty()
+            && func.regalloc_block_frequencies.is_some()
+            && self.triple.vendor == Vendor::Apple
+            && matches!(
+                self.triple.operating_system,
+                OperatingSystem::Darwin(_) | OperatingSystem::MacOSX { .. }
+            )
+            && func.signature.call_conv == crate::isa::CallConv::AppleAarch64
+            && self.isa_flags.sign_return_address()
+            && self.isa_flags.sign_return_address_with_bkey()
+            && !self.isa_flags.has_pauth()
+    }
 }
 
 impl TargetIsa for AArch64Backend {
@@ -86,6 +101,7 @@ impl TargetIsa for AArch64Backend {
         want_disasm: bool,
         ctrl_plane: &mut ControlPlane,
     ) -> CodegenResult<CompiledCodeStencil> {
+        let retry_control = self.can_retry_profiled_return(func).then(|| ctrl_plane.clone());
         let (vcode, mut regalloc_result) = self.compile_vcode(func, domtree, ctrl_plane)?;
         if func.forward_spill_reloads {
             spill_forwarding::forward(&vcode, &mut regalloc_result);
@@ -195,12 +211,13 @@ impl TargetIsa for AArch64Backend {
                     "AArch64 block layout metadata".into(),
                 ));
             }
-            if let Err(original) = block_layout::apply(
+            let layout = block_layout::apply(
                 &mut emit_result.buffer,
                 &func.aarch64_block_layout,
                 func.aarch64_block_layout_literal_start,
                 func.aarch64_block_layout_thread_jumps,
-            ) {
+            )
+            .or_else(|original| {
                 // A saved literal offset may differ after final emission.
                 // The same complete order must still match every emitted
                 // block head, using only a verified trailing literal pool.
@@ -219,10 +236,33 @@ impl TargetIsa for AArch64Backend {
                             func.aarch64_block_layout_thread_jumps,
                         ).map_err(|refusal| crate::CodegenError::Unsupported(alloc::format!(
                             "saved literal offset {saved}, emitted pool {actual}: {refusal}",
-                        )))?;
+                        )))
                     }
-                    _ => return Err(original),
+                    _ => Err(original),
                 }
+            });
+            if let Err(refusal) = layout {
+                let Some(mut retry_control) = retry_control else {
+                    return Err(refusal);
+                };
+                // Baseline mode may emit AUTIBSP; RET on a host where the
+                // profile was measured with RETAB. Re-emit from the same IR
+                // and require both the VCode and the entire block order again.
+                let mut builder = IsaBuilder::from_target_isa(self);
+                builder.enable("has_pauth").expect("AArch64 pointer authentication");
+                let isa = builder.finish_with_aarch64_compilation_options(
+                    self.flags.clone(),
+                    self.compilation_options.clone(),
+                )?;
+                let code = isa
+                    .compile_function(func, domtree, false, &mut retry_control)
+                    .map_err(|retry| crate::CodegenError::Unsupported(alloc::format!(
+                        "{refusal}; Apple RETAB profile check: {retry}"
+                    )))?;
+                *ctrl_plane = retry_control;
+                #[cfg(feature = "std")]
+                std::eprintln!("AArch64 block layout profile used Apple RETAB for {}", func.name);
+                return Ok(code);
             }
         }
         let value_labels_ranges = emit_result.value_labels_ranges;

@@ -242,6 +242,11 @@ pub struct FunctionStencil {
     #[cfg_attr(feature = "enable-serde", serde(skip))]
     pub aarch64_block_layout_thread_jumps: bool,
 
+    /// A checked caller with Apple pointer authentication may retry a saved
+    /// layout with the one-word authenticated return after full validation.
+    #[cfg_attr(feature = "enable-serde", serde(skip))]
+    pub aarch64_block_layout_retry_auth_return: bool,
+
     /// Source locations.
     ///
     /// Track the original source location for each instruction. The source locations are not
@@ -299,6 +304,7 @@ impl FunctionStencil {
         self.aarch64_block_layout.clear();
         self.aarch64_block_layout_literal_start = None;
         self.aarch64_block_layout_thread_jumps = false;
+        self.aarch64_block_layout_retry_auth_return = false;
         self.srclocs.clear();
         self.debug_tags.clear();
         self.stack_limit = None;
@@ -510,6 +516,7 @@ impl Function {
                 aarch64_block_layout: Vec::new(),
                 aarch64_block_layout_literal_start: None,
                 aarch64_block_layout_thread_jumps: false,
+                aarch64_block_layout_retry_auth_return: false,
                 srclocs: SecondaryMap::new(),
                 stack_limit: None,
                 debug_tags: DebugTags::default(),

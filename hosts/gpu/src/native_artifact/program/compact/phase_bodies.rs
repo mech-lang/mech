@@ -43,6 +43,14 @@ pub(super) fn define_body<M: ResourceModule>(
 ) -> Result<(DefinedFunction, String), NativeCompileError> {
     super::phase_layout::apply_comparison_options(compiler_inputs, &mut context, symbol);
     prepare_body(compiler_inputs, module.isa(), &mut context)?;
+    #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+    if module.tracks_production_scopes()
+        && !context.func.aarch64_block_layout.is_empty()
+        && context.func.regalloc_block_frequencies.is_some()
+    {
+        context.func.aarch64_block_layout_retry_auth_return =
+            std::arch::is_aarch64_feature_detected!("paca");
+    }
     define_prepared_body(
         module,
         ReadyFunction::new(function, context),
