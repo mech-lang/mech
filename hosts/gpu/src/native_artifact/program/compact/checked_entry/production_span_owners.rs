@@ -88,9 +88,11 @@ impl SpanOwners<[usize; 2]> {
         let acquired = |value| owner_when_changed(f, value, new, old);
         let released = |value| owner_when_changed(f, value, old, new);
         check_count(context, self.retain, 1, acquired)?;
+        let [load, store, call] = self.retire;
+        let heap = |heap| Operand::selected(f, heap) == Some(Operand::Parameter(0));
         let helper = bind_retirement(
-            context, self.retire, [release_read, release_write, release_call],
-            declarations, frame_releases, released,
+            context, [Some(load), Some(store)], call, [release_read, release_write, release_call],
+            declarations, frame_releases, heap, released,
         )?;
         Some((self.site, helper))
     }
@@ -98,10 +100,12 @@ impl SpanOwners<[usize; 2]> {
 
 pub(in crate::native_artifact::program::compact::checked_entry) fn bind_retirement(
     context: &Context,
-    [load, store, call]: [ir::Inst; 3],
+    inline: [Option<ir::Inst>; 2],
+    call: ir::Inst,
     [read, write, release]: [ir::SourceLoc; 3],
     declarations: Option<&ModuleDeclarations>,
     frame_releases: &BTreeMap<ir::Inst, BoundRelease>,
+    heap_matches: impl Fn(ir::Value) -> bool,
     released: impl Fn(ir::Value) -> bool,
 ) -> Option<Helper> {
     let f = &context.func;
@@ -111,14 +115,14 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn bind_retireme
     }
     let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[call]
     else { return None };
-    let inline = f.layout.inst_block(load).is_some() && f.layout.inst_block(store).is_some();
+    let inline = inline.map(|at| at.filter(|&at| f.layout.inst_block(at).is_some()));
     let (target, heap, owner) = if let Some(relay) = frame_releases.get(&call) {
         (relay.provider, relay.heap, relay.owner)
     } else {
         let &[heap, owner] = f.dfg.inst_args(call) else { return None };
         let callee = module_callee(f, func_ref);
-        if inline {
-            if Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
+        if let [Some(load), Some(store)] = inline {
+            if !heap_matches(heap) || !released(owner)
                 || f.srcloc(load) != read || f.srcloc(store) != write
             {
                 return None;
@@ -129,9 +133,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn bind_retireme
         }
         (callee?, heap, owner)
     };
-    if f.layout.inst_block(load).is_some() || f.layout.inst_block(store).is_some()
-        || Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
-    {
+    if inline != [None; 2] || !heap_matches(heap) || !released(owner) {
         return None;
     }
     let provider = declarations?.get_function_decl(target);

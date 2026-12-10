@@ -408,18 +408,24 @@ impl Arrays {
         ledger: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
     ) -> Result<(), NativeCompileError> {
         use super::checked_entry::{invalid, production_marks, production_retirement::Retirement};
-        let (Some((source, scope)), &[slot]) = (site, slots) else {
+        let Some((source, scope)) = site.filter(|_| {
+            slots.len() <= 1 || self.release_groups.is_none()
+        }) else {
             self.retire(b, words, slots, error);
             return Ok(());
         };
-        let id = u32::try_from(ledger.len()).map_err(|_| invalid("retirement identity overflows"))?;
-        let markers = production_marks::retirement(id)
-            .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
-        let zero = b.ins().iconst(types::I64, 0);
-        let owner = words.read(b, slot);
-        words.write(b, slot, zero);
-        let (instructions, guard) = self.release_owner(b, owner, error, Some(markers));
-        ledger.push(Retirement { id, source, scope, word: owner, instructions, guard });
+        for &slot in slots {
+            let id = u32::try_from(ledger.len()).map_err(|_| invalid("retirement identity overflows"))?;
+            let markers = production_marks::retirement(id)
+                .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
+            let zero = b.ins().iconst(types::I64, 0);
+            let owner = words.read(b, slot);
+            words.write(b, slot, zero);
+            let ([load, store, call], guard) = self.release_owner(b, owner, error, Some(markers));
+            ledger.push(Retirement {
+                id, source, scope, word: owner, inline: [Some(load), Some(store)], call, guard: Some(guard),
+            });
+        }
         Ok(())
     }
 

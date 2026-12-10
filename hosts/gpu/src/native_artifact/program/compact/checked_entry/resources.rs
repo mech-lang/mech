@@ -11,7 +11,7 @@ use super::production_reads::{
 use super::{
     invalid,
     production_operands::Operand,
-    production_retirement::Retirement,
+    production_retirement::{OwnerObservation, Retirement},
     production_spans::{ObservedSpan, SpanOwners},
     production_values::{Publication, RetirementLoad},
     provenance::{FixedCycle, LoopSites, Origin},
@@ -315,10 +315,10 @@ pub(in crate::native_artifact::program::compact) type ContinuationBodies =
 pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
     pub spans: &'a [ObservedSpan],
-    pub retirements: &'a [Retirement<(usize, bool)>],
+    pub retirements: &'a [Retirement<OwnerObservation>],
     pub scalar_owners: &'a [SpanOwners<[usize; 2]>],
     pub continuation_arguments: Option<&'a ContinuationArguments>,
-    pub moved_reads: Option<&'a BTreeSet<ir::Inst>>,
+    pub moved_effects: Option<&'a BTreeSet<ir::Inst>>,
     pub reads: &'a [ObservedRead],
     pub packed_reads: &'a [ObservedPackRead],
     pub allocation_counts: Option<&'a BTreeMap<ir::Inst, usize>>,
@@ -336,7 +336,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, scalar_owners, continuation_arguments, moved_reads, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
+        outlines, spans: span_bindings, retirements, scalar_owners, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -692,7 +692,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         if production.indexed_reads.contains_key(&marker) {
             continue;
         }
-        if moved_reads.is_some_and(|moved| moved.contains(&read.selected_load())) {
+        if moved_effects.is_some_and(|moved| moved.contains(&read.selected_load())) {
             if f.layout.inst_block(read.selected_load()).is_some() {
                 return Err(invalid("outlined indexed read also remained in its original body"));
             }
@@ -727,6 +727,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         }
     }
     for retirement in retirements {
+        if moved_effects.is_some_and(|moved| moved.contains(&retirement.call)) {
+            if retirement.remains_in(f) {
+                return Err(invalid("outlined retirement also remained in its original body"));
+            }
+            continue;
+        }
         let selected = retirement.bind(context, declarations, &frame_relays.releases)
             .ok_or_else(|| {
                 eprintln!("compact-stage: last-use retirement {} at source site {} changed its selected owner", retirement.id, retirement.source);
@@ -1353,7 +1359,9 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             if let Some(report) = observation.as_deref_mut() {
                 report["production_materialized_collections"] = serde_json::json!(materialized);
             }
-            for body in definitions.values().filter_map(|body| body.as_ref().ok()) {
+            for body in definitions.values().chain(root.continuation_bodies.values())
+                .filter_map(|body| body.as_ref().ok())
+            {
                 ledger.last_use_retirements(body, declarations, zero)?;
             }
             let spans = source.spans();

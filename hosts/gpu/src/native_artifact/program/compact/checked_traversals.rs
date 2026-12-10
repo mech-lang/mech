@@ -1200,11 +1200,13 @@ fn retarget(
 use super::checked_entry::{
     invalid, production_marks,
     production_reads::{CapturedRead, ReadControl},
+    production_retirement::CapturedRetirement,
     resources::{self, FunctionFacts, SelectedBindings},
 };
 
-pub(super) struct ContinuationReads<'a> {
-    pub source: &'a [CapturedRead],
+pub(super) struct ContinuationEffects<'a> {
+    pub reads: &'a [CapturedRead],
+    pub retirements: &'a [CapturedRetirement],
     pub calls: &'a mut Vec<ContinuationCall>,
     pub moved: &'a mut BTreeSet<Inst>,
 }
@@ -1217,7 +1219,7 @@ pub(super) struct ContinuationCall {
 }
 
 struct SelectedContinuation {
-    loads: Vec<Inst>,
+    moved: Vec<Inst>,
     facts: Result<FunctionFacts, NativeCompileError>,
 }
 
@@ -1361,11 +1363,11 @@ pub(super) fn share_continuations<M: Module>(
     module: &mut M,
     root: &mut Function,
     families: Vec<Vec<Candidate>>,
-    reads: Option<ContinuationReads<'_>>,
+    effects: Option<ContinuationEffects<'_>>,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
     let direct_inputs =
         direct_input_limit(compiler_inputs, "MECH_COMPACT_DIRECT_CONTINUATION_WORDS")?;
-    share_families_with_reads(
+    share_families_with_effects(
         compiler_inputs,
         module,
         root,
@@ -1373,7 +1375,7 @@ pub(super) fn share_continuations<M: Module>(
         RegionKind::Continuation { direct_inputs },
         false,
         CaptureBindings::capture(compiler_inputs),
-        reads,
+        effects,
     )
 }
 
@@ -1402,7 +1404,7 @@ fn prepare_bodies<M: Module>(
     region_kind: RegionKind,
     register_inputs: bool,
     register_outputs: bool,
-    readings: &[CapturedRead],
+    effects: Option<&ContinuationEffects<'_>>,
 ) -> Result<Vec<Prepared>, NativeCompileError> {
     let refusal_regions = region_kind == RegionKind::Refusal;
     let compose_origins = region_kind.is_continuation();
@@ -1481,16 +1483,30 @@ fn prepare_bodies<M: Module>(
             };
             Some(captures.get(&word).copied().unwrap_or(word))
         };
-        let moved = readings.iter()
+        let reads = effects.into_iter().flat_map(|effects| effects.reads)
             .filter(|read| remap_instruction(read.original_load()).is_some())
             .collect::<Vec<_>>();
+        let retirements = effects.into_iter().flat_map(|effects| effects.retirements)
+            .filter(|retirement| remap_instruction(retirement.original_call()).is_some())
+            .collect::<Vec<_>>();
+        let moved = reads.iter().map(|read| read.original_load())
+            .chain(retirements.iter().map(|retirement| retirement.original_call()))
+            .collect::<Vec<_>>();
         let observed = if moved.is_empty() {
-            Ok(Vec::new())
+            Ok((Vec::new(), Vec::new()))
         } else if !traversal.register_outputs || traversal.packed_inputs && !traversal.register_inputs || !traversal.slots.is_empty() {
-            Err(invalid("outlined reads require their verified direct register captures"))
+            Err(invalid("outlined effects require their verified direct register captures"))
         } else {
             let control = ReadControl::new(&context.func);
-            moved.iter().map(|read| read.transfer(&mut context, &control, remap_instruction, remap_word)).collect()
+            let read_bindings = reads.iter()
+                .map(|read| read.transfer(&mut context, &control, remap_instruction, remap_word))
+                .collect::<Result<Vec<_>, _>>();
+            read_bindings.and_then(|read_bindings| {
+                let retirements = retirements.iter()
+                    .map(|retirement| retirement.transfer(&mut context, remap_instruction, remap_word))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok((read_bindings, retirements))
+            })
         };
         if region_kind == RegionKind::Phase {
             // Local IR preparation deliberately starts with a fresh Function.
@@ -1613,13 +1629,14 @@ fn prepare_bodies<M: Module>(
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, function))
             .collect::<Vec<_>>();
         let selected = (!moved.is_empty()).then(|| SelectedContinuation {
-            loads: moved.iter().map(|read| read.original_load()).collect(),
-            facts: observed.and_then(|reads| {
+            facts: observed.and_then(|(reads, retirements)| {
                 resources::summarize_with_bindings(
-                    &context, function, &relocs, SelectedBindings { reads: &reads, ..SelectedBindings::default() },
+                    &context, function, &relocs,
+                    SelectedBindings { reads: &reads, retirements: &retirements, ..SelectedBindings::default() },
                     Some(module.declarations()),
                 )
             }),
+            moved,
         });
         let short_append = short_appends
             .then(|| ShortAppend::recognize(compiler_inputs, &context.func))
@@ -1694,10 +1711,10 @@ fn share_families<M: Module>(
     pack_large_refusals: bool,
     bindings: CaptureBindings,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
-    share_families_with_reads(compiler_inputs, module, root, families, region_kind, pack_large_refusals, bindings, None)
+    share_families_with_effects(compiler_inputs, module, root, families, region_kind, pack_large_refusals, bindings, None)
 }
 
-fn share_families_with_reads<M: Module>(
+fn share_families_with_effects<M: Module>(
     compiler_inputs: &CompilationInputs,
     module: &mut M,
     root: &mut Function,
@@ -1705,9 +1722,8 @@ fn share_families_with_reads<M: Module>(
     region_kind: RegionKind,
     pack_large_refusals: bool,
     bindings: CaptureBindings,
-    mut reads: Option<ContinuationReads<'_>>,
+    mut effects: Option<ContinuationEffects<'_>>,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
-    let source_reads = reads.as_ref().map_or(&[][..], |reads| reads.source);
     let refusal_regions = region_kind == RegionKind::Refusal;
     if families.is_empty() {
         return Ok(None);
@@ -1796,7 +1812,7 @@ fn share_families_with_reads<M: Module>(
         region_kind,
         bindings.register_inputs,
         bindings.register_outputs,
-        source_reads,
+        effects.as_ref(),
     )?;
     if (bindings.align_outputs || bindings.pad_outputs)
         && let Some(dom) = dominance.as_ref()
@@ -1840,7 +1856,7 @@ fn share_families_with_reads<M: Module>(
                 region_kind,
                 bindings.register_inputs,
                 bindings.register_outputs,
-                source_reads,
+                effects.as_ref(),
             )?);
         }
     }
@@ -1981,17 +1997,21 @@ fn share_families_with_reads<M: Module>(
         };
         for (traversal, context) in selected.traversals.iter().zip(selected.contexts) {
             let (at, arguments) = traversal.replace(module, root, target, packets, observer, cold);
-            if let (Some(reads), Some(context)) = (reads.as_mut(), context) {
+            if let (Some(effects), Some(context)) = (effects.as_mut(), context) {
                 let marker = production_marks::continuation(traversal.candidate.header)
                     .ok_or_else(|| invalid("selected continuation source identity is too large"))?;
                 root.set_srcloc(at, marker);
                 let facts = if target == selected.function {
                     context.facts
                 } else {
-                    Err(invalid("outlined read is hidden behind an unverified short continuation"))
+                    Err(invalid("outlined effect is hidden behind an unverified short continuation"))
                 };
-                reads.moved.extend(context.loads);
-                reads.calls.push(ContinuationCall { at, callee: target, arguments, facts });
+                for moved in context.moved {
+                    if !effects.moved.insert(moved) {
+                        return Err(invalid("selected continuation duplicated an original effect"));
+                    }
+                }
+                effects.calls.push(ContinuationCall { at, callee: target, arguments, facts });
             }
         }
         let mut entry = serde_json::json!({

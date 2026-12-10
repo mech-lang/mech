@@ -2713,16 +2713,21 @@ fn define_entry<M: ResourceModule>(
         } else {
             continuation_families
         };
-        let mut moved_reads = BTreeSet::new();
+        let mut moved_effects = BTreeSet::new();
         let mut continuation_records = Vec::new();
         let checked_continuations = if let Some(families) = continuation_families {
             let reads = checked_reads.iter().filter_map(|read| read.capture_for_outline(&context))
                 .collect::<Vec<_>>();
-            let record = (!reads.is_empty()).then_some(checked_traversals::ContinuationReads {
-                source: &reads,
-                calls: &mut continuation_records,
-                moved: &mut moved_reads,
-            });
+            let retirements = checked_retirements.iter()
+                .filter_map(|retirement| retirement.capture_for_outline(&context))
+                .collect::<Vec<_>>();
+            let record = (!reads.is_empty() || !retirements.is_empty())
+                .then_some(checked_traversals::ContinuationEffects {
+                    reads: &reads,
+                    retirements: &retirements,
+                    calls: &mut continuation_records,
+                    moved: &mut moved_effects,
+                });
             let shared = checked_traversals::share_continuations(
                 compiler_inputs,
                 module,
@@ -3200,7 +3205,7 @@ fn define_entry<M: ResourceModule>(
             .with_spans(checked_spans)
             .with_retirements(checked_retirements)
             .with_scalar_owners(checked_scalar_owners)
-            .with_continuations(continuation_arguments, moved_reads)
+            .with_continuations(continuation_arguments, moved_effects)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)
             .with_allocation_counts(allocation_counts)
