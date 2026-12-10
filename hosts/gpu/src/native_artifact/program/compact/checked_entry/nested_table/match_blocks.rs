@@ -25,6 +25,7 @@ pub(super) mod packing;
 #[path = "match_tokens.rs"]
 mod tokens;
 pub(super) use tokens::dense::{DenseWindow, limits::ProbeLimit};
+pub(super) use tokens::wide::WideWindow;
 
 const GRID: u64 = 8192;
 const SAMPLE_BYTES: u64 = 512;

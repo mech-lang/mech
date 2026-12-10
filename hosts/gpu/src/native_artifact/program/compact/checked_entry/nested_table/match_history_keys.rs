@@ -59,14 +59,15 @@ pub(super) fn derive(
     let owner = tail(shape, blocks.iteration).ok_or(missing)?;
     let parser_tail = tail(shape, parser).ok_or(missing)?;
     let (source_width, widths, large_from) = seed.hash_policy();
-    if parser_tail.parent() != Some(blocks.iteration)
+    if parser == blocks.iteration
+        || !shape.facts.lexical_ancestor(Some(blocks.iteration), Some(parser))
+        || shape.scope(read) != Some(parser)
         || !shape.same_row(parser_tail.carrier(), 1, row, read)
         || !shape.invariant_lane(owner, 10)
     {
         return Err(missing);
     }
-    let long_guard =
-        long_branch(shape, blocks, parser_tail.initialize(), large_from).ok_or(missing)?;
+    let long_guard = long_write(shape, blocks, read, large_from).ok_or(missing)?;
     let [minimum_width, _, large_width] = widths;
     let hash = slot(shape, selector, read).ok_or(missing)?;
     let shift = 32_u32.checked_sub(large_width).ok_or(missing)?;

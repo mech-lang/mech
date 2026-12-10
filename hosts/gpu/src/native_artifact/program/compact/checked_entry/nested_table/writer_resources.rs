@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 pub(super) enum VisitDomain {
     PerActivation,
     WholeCall,
+    PerAncestorActivation(u32),
 }
 
 #[derive(Clone, Copy, Serialize)]

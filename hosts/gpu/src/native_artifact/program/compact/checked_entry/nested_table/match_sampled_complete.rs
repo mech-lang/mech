@@ -571,7 +571,7 @@ impl<'a, 'p> Flow<'a, 'p> {
         let bad = (at, ROW);
         let ([old, payload, selector], result) =
             operation(shape, at, Primitive::MatrixIndexedReplace).ok_or(bad)?;
-        let (_, position) = match_history_keys::packed(shape, payload, at).ok_or(bad)?;
+        let (key, position) = match_history_keys::packed(shape, payload, at).ok_or(bad)?;
         if result != value || !self.keys.recognizes(at, selector) {
             return Err(bad);
         }
@@ -579,6 +579,7 @@ impl<'a, 'p> Flow<'a, 'p> {
             .record_replace(at, [old, result, selector], actions)?;
         Ok(Write {
             old,
+            key,
             position,
             selector,
         })
@@ -639,6 +640,7 @@ impl<'a, 'p> Flow<'a, 'p> {
 
 pub(super) struct Write {
     pub(super) old: Value,
+    pub(super) key: Value,
     pub(super) position: Value,
     pub(super) selector: Value,
 }

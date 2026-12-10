@@ -383,14 +383,43 @@ impl Reads<'_, '_, '_> {
                 let &[small] = scalar(self.shape, word, Op::U32ToU64, at).ok_or(bad)? else {
                     return Err(bad);
                 };
-                let &[packed] = scalar(self.shape, small, Op::U64ToU32, at).ok_or(bad)? else {
-                    return Err(bad);
-                };
-                word = packed;
+                word = self.narrow_source(small, at)?;
                 0b1111
             }
             _ => return Err(bad),
         };
+        self.packed(word, at, input, base, edge, mask)
+    }
+
+    pub(super) fn prefix32(
+        &mut self,
+        word: Value,
+        at: Site,
+        input: Value,
+        base: Value,
+        guard: Site,
+    ) -> Result<(), Missing> {
+        let packed = self.narrow_source(word, at)?;
+        self.packed(packed, at, input, base, (guard, true), 0b1111)
+    }
+
+    fn narrow_source(&self, value: Value, at: Site) -> Result<Value, Missing> {
+        let bad = (at, READ);
+        let &[packed] = scalar(self.shape, value, Op::U64ToU32, at).ok_or(bad)? else {
+            return Err(bad);
+        };
+        Ok(packed)
+    }
+
+    fn packed(
+        &mut self,
+        word: Value,
+        at: Site,
+        input: Value,
+        base: Value,
+        edge: (Site, bool),
+        mask: u8,
+    ) -> Result<(), Missing> {
         let mut loaded = 0_u8;
         let mut pending = vec![(word, 0_u64)];
         while let Some((value, lane)) = pending.pop() {
@@ -415,7 +444,7 @@ impl Reads<'_, '_, '_> {
                 loaded |= flag;
             }
         }
-        (loaded == mask).then_some(()).ok_or(bad)
+        (loaded == mask).then_some(()).ok_or((at, READ))
     }
 
     fn byte(

@@ -688,7 +688,7 @@ impl Planning {
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
             use reduced_literal_entry::{
-                match_block_screening, match_dense_continuation, match_entry_samples, match_history_seed, match_refill, match_sampled_bounds, match_sampled_complete, screening_anchors,
+                match_block_screening, match_dense_continuation, match_entry_samples, match_history_seed, match_refill, match_sampled_bounds, match_sampled_complete, match_wide_resources, screening_anchors,
                 screening_repeat, screening_samples, screening_store,
             };
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
@@ -714,6 +714,7 @@ impl Planning {
             let mut sampled_bounds = BTreeMap::new();
             let mut sampled_complete = BTreeMap::new();
             let mut dense_continuations = BTreeMap::new();
+            let mut wide_resources = BTreeMap::new();
             let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;
                 let seed = match_history_seed::derive(&shape, &mut dag, geometry);
@@ -729,6 +730,16 @@ impl Planning {
                 if let Ok(history) = &seed {
                     let refill = match_refill::derive(&shape, &mut dag, geometry, history);
                     if let Ok(refill) = &refill {
+                        let wide = match_wide_resources::derive(&shape, &mut dag, geometry, history, refill);
+                        let selected_seek = wide.as_ref().ok().and_then(|proof| {
+                            let budget = &proof.seek_budget;
+                            let mut scope = *proof.scopes.iter().find(|scope| scope.source == budget.scope)?;
+                            scope.active = budget.visits;
+                            scope.terminal = dag.constant(0);
+                            scope.domain = writer_resources::VisitDomain::PerAncestorActivation(budget.ancestor);
+                            Some(scope)
+                        });
+                        wide_resources.insert(id, (wide, selected_seek));
                         let sampled = match_sampled_bounds::derive(&shape, &mut dag, geometry, history, refill);
                         if let Ok(sampled) = &sampled {
                             let complete = match_sampled_complete::derive(&shape, &mut dag, geometry, sampled);
@@ -790,6 +801,7 @@ impl Planning {
                 "match_entry": match_entry, "match_output": match_outputs, "publications": publications,
                 "match_refills": match_refills, "sampled_bounds": sampled_bounds,
                 "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
+                "wide_resources": wide_resources,
                 "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
                 "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",

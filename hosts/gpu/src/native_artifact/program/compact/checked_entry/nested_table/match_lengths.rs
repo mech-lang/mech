@@ -18,6 +18,12 @@ pub(in super::super::super) struct LengthRange {
     pub(in super::super::super) maximum_distance: u64,
     pub(in super::super::super) word_extension: u32,
     pub(in super::super::super) byte_extension: u32,
+    #[serde(skip)]
+    pub(in super::super::super) probe: Value,
+    #[serde(skip)]
+    pub(in super::super::super) difference: Value,
+    #[serde(skip)]
+    pub(in super::super::super) comparison: Site,
 }
 
 pub(super) fn wide(
@@ -117,6 +123,9 @@ pub(super) fn wide_on(
             maximum_distance: 32768,
             word_extension,
             byte_extension,
+            probe: window,
+            difference: delta,
+            comparison: first_word,
         },
     ))
 }

@@ -150,6 +150,7 @@ impl Certificate {
                 let visits = match scope.domain {
                     VisitDomain::PerActivation => Visits::PerActivation(maximum),
                     VisitDomain::WholeCall => Visits::WholeCall(maximum),
+                    VisitDomain::PerAncestorActivation(scope) => Visits::PerAncestorActivation { scope, visits: maximum },
                 };
                 Ok((
                     scope.source,
