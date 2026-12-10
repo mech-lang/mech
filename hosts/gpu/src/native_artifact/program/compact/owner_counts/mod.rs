@@ -289,19 +289,22 @@ impl FoldedAdoption {
         store: Inst,
     ) -> Option<u64> {
         let f = &context.func;
+        let allocation_block = f.layout.inst_block(self.allocation)?;
+        f.layout.inst_block(store)?;
         if !allocation(declarations, f, self.allocation)
             || !context.domtree.dominates(self.allocation, store, &f.layout)
         {
             return None;
         }
-        let allocation_block = f.layout.inst_block(self.allocation)?;
         let branch = f.layout.last_inst(allocation_block)?;
         let Data::Brif { arg, blocks, .. } = f.dfg.insts[branch] else {
             return None;
         };
         let (tested, nonzero_on_yes) = selected_success(f, arg);
-        let success = blocks[usize::from(!nonzero_on_yes)].block(&f.dfg.value_lists);
-        if f.dfg.try_resolve_aliases(tested) != f.dfg.inst_results(self.allocation).first().copied()
+        let [yes, no] = blocks.map(|destination| destination.block(&f.dfg.value_lists));
+        let success = if nonzero_on_yes { yes } else { no };
+        if yes == no
+            || f.dfg.try_resolve_aliases(tested) != f.dfg.inst_results(self.allocation).first().copied()
             || !context.cfg.pred_iter(success).map(|incoming| incoming.inst).eq([branch])
             || !context.domtree.dominates(success, store, &f.layout)
         {
