@@ -26,6 +26,8 @@ pub(super) mod match_dense_continuation;
 pub(super) mod match_dense_interior;
 #[path = "match_entry_samples.rs"]
 pub(super) mod match_entry_samples;
+#[path = "match_histogram.rs"]
+pub(super) mod match_histogram;
 #[path = "match_history_keys.rs"]
 mod match_history_keys;
 #[path = "match_history_seed.rs"]
