@@ -218,7 +218,7 @@ pub(in crate::native_artifact) fn summarize(
     id: FuncId,
     relocs: &[ModuleReloc],
 ) -> Result<FunctionFacts, Error> {
-    summarize_with_bindings(context, id, relocs, &[], &[], None, None)
+    summarize_with_bindings(context, id, relocs, &[], &[], None, &BTreeMap::new(), None)
 }
 
 /// Physical control anchors from the ordinary outlined emitter. They belong to
@@ -237,6 +237,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     outlines: &[LoopAnchor],
     span_bindings: &[ObservedSpan],
     publication: Option<&Publication>,
+    folded_adoptions: &BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>,
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let f = &context.func;
@@ -371,8 +372,11 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 let store = data.opcode().can_store();
                                 let owner = f.dfg.inst_args(inst)[usize::from(store)];
                                 let count = declarations.and_then(|declarations| {
-                                    owner_counts.get_or_init(|| super::super::owner_counts::SelectedCounts::new(declarations, context))
-                                        .before(inst, owner)
+                                    folded_adoptions.get(&inst)
+                                        .and_then(|proof| proof.before(declarations, context, inst))
+                                        .or_else(|| owner_counts.get_or_init(|| {
+                                            super::super::owner_counts::SelectedCounts::new(declarations, context)
+                                        }).before(inst, owner))
                                 });
                                 if let Some(count) = count {
                                     production.prior_allocation_counts.insert(marker, count);

@@ -842,7 +842,7 @@ impl Module for PreparedObject {
             summaries.insert(
                 id,
                 super::checked_entry::resources::summarize_with_bindings(
-                    context, id, &relocs, &[], &[], None, Some(&self.declarations),
+                    context, id, &relocs, &[], &[], None, &BTreeMap::new(), Some(&self.declarations),
                 ),
             );
         }

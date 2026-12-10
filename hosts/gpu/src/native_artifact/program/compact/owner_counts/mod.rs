@@ -274,7 +274,121 @@ impl<'a> SelectedCounts<'a> {
     }
 }
 
-pub(super) fn fold<M: Module>(module: &M, context: &mut Context) -> (usize, usize) {
+pub(super) struct FoldedAdoption {
+    allocation: Inst,
+    allocation_args: [usize; 5],
+    owner: usize,
+    previous_count: u64,
+}
+
+impl FoldedAdoption {
+    pub fn before(
+        &self,
+        declarations: &ModuleDeclarations,
+        context: &Context,
+        store: Inst,
+    ) -> Option<u64> {
+        let f = &context.func;
+        if !allocation(declarations, f, self.allocation)
+            || !context.domtree.dominates(self.allocation, store, &f.layout)
+        {
+            return None;
+        }
+        let allocation_block = f.layout.inst_block(self.allocation)?;
+        let branch = f.layout.last_inst(allocation_block)?;
+        let Data::Brif { arg, blocks, .. } = f.dfg.insts[branch] else {
+            return None;
+        };
+        let (tested, nonzero_on_yes) = selected_success(f, arg);
+        let success = blocks[usize::from(!nonzero_on_yes)].block(&f.dfg.value_lists);
+        if f.dfg.try_resolve_aliases(tested) != f.dfg.inst_results(self.allocation).first().copied()
+            || !context.cfg.pred_iter(success).map(|incoming| incoming.inst).eq([branch])
+            || !context.domtree.dominates(success, store, &f.layout)
+        {
+            return None;
+        }
+        let same_word = |expected, actual| {
+            context.observed_value(expected).zip(f.dfg.try_resolve_aliases(actual))
+                .is_some_and(|(expected, actual)| expected == actual)
+        };
+        if !self.allocation_args.into_iter().zip(f.dfg.inst_args(self.allocation))
+            .all(|(expected, &actual)| same_word(expected, actual))
+        {
+            return None;
+        }
+        let Data::Store { opcode: Opcode::Store, args: [value, address], flags, offset } =
+            f.dfg.insts[store]
+        else {
+            return None;
+        };
+        let ValueDef::Result(literal, 0) = f.dfg.value_def(f.dfg.try_resolve_aliases(value)?) else {
+            return None;
+        };
+        let Data::UnaryImm { opcode: Opcode::Iconst, imm } = f.dfg.insts[literal] else {
+            return None;
+        };
+        (offset == 0.into() && flags == MemFlags::new()
+            && same_word(self.owner, address)
+            && imm.bits() as u64 == self.previous_count.checked_add(1)?)
+            .then_some(self.previous_count)
+    }
+}
+
+fn bind_adoption(
+    context: &mut Context,
+    load: Inst,
+    owner: Value,
+    seed: Seed,
+    previous_count: u64,
+) -> Option<(Inst, FoldedAdoption)> {
+    use super::checked_entry::production_marks::AllocationOwner;
+
+    let f = &context.func;
+    let mark = f.srcloc(seed.allocation);
+    if AllocationOwner::Refcount.location(mark)? != f.srcloc(load) {
+        return None;
+    }
+    let adopt = AllocationOwner::Adopt.location(mark)?;
+    let mut candidate = f.layout.next_inst(load);
+    let store = loop {
+        let inst = candidate?;
+        let opcode = f.dfg.insts[inst].opcode();
+        if opcode.can_store() {
+            break inst;
+        }
+        if opcode.is_call() || opcode.is_branch() || opcode.can_trap() {
+            return None;
+        }
+        candidate = f.layout.next_inst(inst);
+    };
+    let Data::Store { opcode: Opcode::Store, args: [value, address], flags, offset } =
+        f.dfg.insts[store]
+    else {
+        return None;
+    };
+    let ValueDef::Result(add, 0) = f.dfg.value_def(f.dfg.try_resolve_aliases(value)?) else {
+        return None;
+    };
+    if f.srcloc(store) != adopt || f.dfg.try_resolve_aliases(address)? != owner
+        || offset != 0.into() || flags != MemFlags::new()
+        || !matches!(f.dfg.insts[add], Data::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm }
+            if imm.bits() == 1 && f.dfg.try_resolve_aliases(arg) == Some(f.dfg.first_result(load)))
+    {
+        return None;
+    }
+    let args: [Value; 5] = f.dfg.inst_args(seed.allocation).try_into().ok()?;
+    let allocation_args = core::array::from_fn(|operand| {
+        context.observe_operand(seed.allocation, operand, args[operand])
+    });
+    let owner = context.observe_operand(store, 1, owner);
+    Some((store, FoldedAdoption { allocation: seed.allocation, allocation_args, owner, previous_count }))
+}
+
+pub(super) fn fold<M: Module>(
+    module: &M,
+    context: &mut Context,
+    mut adoptions: Option<&mut BTreeMap<Inst, FoldedAdoption>>,
+) -> (usize, usize) {
     context.flowgraph();
     let seeds = seeds(module.declarations(), context, false);
     let f = &context.func;
@@ -315,6 +429,11 @@ pub(super) fn fold<M: Module>(module: &M, context: &mut Context) -> (usize, usiz
         };
         let point = (block, query.context.func.layout.prev_inst(inst));
         if let Some(count) = query.before(point, 0) {
+            if let Some(adoptions) = &mut adoptions
+                && let Some((store, proof)) = bind_adoption(context, inst, owner, seed, count)
+            {
+                adoptions.insert(store, proof);
+            }
             context.func.dfg.insts[inst] = Data::UnaryImm {
                 opcode: Opcode::Iconst,
                 imm: (count as i64).into(),

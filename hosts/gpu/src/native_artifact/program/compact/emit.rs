@@ -2685,12 +2685,15 @@ fn define_entry<M: ResourceModule>(
             )?;
             eprintln!("compact parallel join arguments coalesced: {removed}");
         }
+        let mut folded_adoptions = BTreeMap::new();
         if outline_allowed
             && compiler_inputs
                 .var_os("MECH_COMPACT_FOLD_FRESH_OWNER_COUNTS")
                 .is_some()
         {
-            let (backings, loads) = super::owner_counts::fold(module, &mut context);
+            let (backings, loads) = super::owner_counts::fold(
+                module, &mut context, production_entry.then_some(&mut folded_adoptions),
+            );
             context.verify(module.isa()).map_err(backend)?;
             eprintln!("compact fresh owner counts: {backings} backings, {loads} loads folded");
         }
@@ -2989,6 +2992,7 @@ fn define_entry<M: ResourceModule>(
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_spans(checked_spans)
             .with_publication(publication)
+            .with_folded_adoptions(folded_adoptions)
             .define_with_countdowns(module, selected_countdowns)?;
         let function = defined.function();
         let compiled = defined

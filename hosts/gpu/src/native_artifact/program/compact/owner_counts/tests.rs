@@ -301,7 +301,7 @@ fn compile(shape: Shape, optimize: bool) -> (JITModule, Entry, usize) {
     b.finalize();
     context.verify(module.isa()).unwrap();
     let folded = if optimize {
-        fold(&module, &mut context).1
+        fold(&module, &mut context, None).1
     } else {
         0
     };
