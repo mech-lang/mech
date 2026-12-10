@@ -217,6 +217,15 @@ impl Coverage {
         }
     }
 
+    pub(super) fn covers(&self, iteration: u32) -> bool {
+        self.scopes.contains_key(&iteration) && !self.conflicts.contains(&iteration)
+    }
+
+    pub(super) fn inactive_at(&self, shape: &Shape<'_, '_>, site: u32) -> bool {
+        shape.scope(site).is_some_and(|scope| self.inactive.contains_key(&scope))
+            || self.inactive.values().any(|&edge| shape.true_edge_precedes(edge, site))
+    }
+
     pub(super) fn uncovered(&self, shape: &Shape<'_, '_>) -> Vec<(u32, u32)> {
         shape.plan().iterations().iter().enumerate().filter_map(|(id, loop_)| {
             let id = id as u32;

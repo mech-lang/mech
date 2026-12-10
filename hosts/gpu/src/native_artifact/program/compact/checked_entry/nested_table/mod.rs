@@ -8,6 +8,7 @@ mod huffman_widths;
 mod latest_write;
 mod literal_quad;
 mod literal_terminal;
+mod level6_actions;
 mod level6_scopes;
 mod match_blocks;
 mod member_scopes;
@@ -970,6 +971,63 @@ impl Planning {
                         .flat_map(|proof| proof.scopes));
                 scope_coverage.include(&shape, &mut dag, writer_scopes);
                 scope_coverage.include_writer_members(&shape, &mut dag, self);
+                let mut actions = level6_actions::Coverage::default();
+                for (seed, boundaries, repeated) in match_entry.values() {
+                    if let Ok(seed) = seed {
+                        actions.include(&seed.actions);
+                    }
+                    for (_, proof) in boundaries {
+                        if let Ok(proof) = proof {
+                            actions.include(&proof.actions);
+                        }
+                    }
+                    if let Some(Ok(proof)) = repeated {
+                        actions.include(&proof.samples.actions);
+                        for anchor in &proof.anchors {
+                            actions.include(&anchor.actions);
+                        }
+                        actions.include(&proof.sparse_repeats.actions);
+                    }
+                }
+                actions.include_many(match_refills.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(sampled_bounds.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(sampled_complete.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(dense_continuations.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(dense_interiors.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(dense_clipped.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(parser_dispatch.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(parser_pricing.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(wide_resources.values().filter_map(|(proof, _)| proof.as_ref().ok().map(|proof| &proof.actions)));
+                actions.include_many(screening.values().map(|proof| &proof.actions));
+                actions.include_many(short_samples.values().map(|proof| &proof.actions));
+                actions.include_many(anchors.values().map(|proof| &proof.actions));
+                actions.include_many(sparse_controllers.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+                for (proof, prelude) in stored_controllers.values() {
+                    if let Ok(proof) = proof {
+                        actions.include(&proof.actions);
+                    }
+                    if let Some(Ok(prelude)) = prelude {
+                        actions.include(&prelude.actions);
+                    }
+                }
+                for (sampled, parsed) in match_histograms.values() {
+                    actions.include_many(sampled.as_ref().ok().map(|proof| &proof.actions));
+                    actions.include_many(parsed.as_ref().ok().map(|proof| &proof.actions));
+                }
+                for matched in match_stored.values().filter_map(|proof| proof.as_ref().ok()) {
+                    actions.include(&matched.actions);
+                    actions.writer(&matched.effects);
+                }
+                for literal in literals.values().filter_map(|proof| proof.as_ref().ok()) {
+                    actions.writer(&literal.effects);
+                }
+                for stored in standalone.iter().filter_map(|proof| proof.as_ref().ok()) {
+                    actions.writer(&stored.effects);
+                }
+                for publication in publications.values().filter_map(|proof| proof.as_ref().ok()) {
+                    actions.publication(publication);
+                }
+                report["writer_action_coverage"] = actions.report(&shape, &scope_coverage, &mut dag);
                 report["writer_scope_coverage"] = json!({
                     "budgets": scope_coverage,
                     "uncovered": scope_coverage.uncovered(&shape),

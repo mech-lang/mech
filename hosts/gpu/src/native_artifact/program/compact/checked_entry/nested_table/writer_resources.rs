@@ -707,7 +707,7 @@ fn read(
     }
 }
 
-fn current_length_guard(
+pub(super) fn current_length_guard(
     shape: &Shape<'_, '_>,
     read: Site,
     row: Value,
