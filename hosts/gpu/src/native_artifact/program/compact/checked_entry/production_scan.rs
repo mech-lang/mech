@@ -65,14 +65,37 @@ impl ScanCertificate {
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {
+        let scopes: BTreeMap<_, _> = self.inventory.loops.iter().map(|scope| (scope.id, scope)).collect();
         self.inventory.loops.iter().map(|scope| {
-            if scope.phase_certificate.as_ref().is_some_and(|phase| {
-                phase.phase_visits.is_some() || phase.aggregate_parent.is_some()
-            }) {
-                return Err(invalid("selected scan phase awaits its activation binding"));
-            }
             let visits = match scope.visits.ok_or_else(|| invalid("scan scope lost its visit bound"))? {
-                ScanVisits::PerActivation { maximum } => Visits::PerActivation(dag.constant(maximum)),
+                ScanVisits::PerActivation { maximum } => {
+                    let phase = scope.phase_certificate.as_ref().filter(|phase| phase.maximum == maximum);
+                    let shared = phase.and_then(|phase| phase.aggregate_parent);
+                    let enclosing = if let Some(parent) = shared {
+                        if scope.parent != Some(parent) {
+                            return Err(invalid("shared scan visits lack their certified parent"));
+                        }
+                        scopes.get(&parent).and_then(|parent| parent.parent)
+                    } else {
+                        scope.parent
+                    };
+                    if let Some(phases) = phase.and_then(|phase| phase.phase_visits.as_ref()) {
+                        let parent = enclosing.and_then(|id| scopes.get(&id)).ok_or_else(|| invalid("scan phase lacks its parent activation"))?;
+                        let Some(ScanVisits::PerActivation { maximum: activations }) = parent.visits else {
+                            return Err(invalid("scan phase parent requires a local visit bound"));
+                        };
+                        if phases.len() as u64 != activations || phases.iter().any(|&visits| visits > maximum) {
+                            return Err(invalid("scan phase visits differ from the certified parent domain"));
+                        }
+                        let total = phases.iter().try_fold(0_u64, |sum, &visits| sum.checked_add(visits))
+                            .ok_or_else(|| invalid("scan phase visit counts overflow"))?;
+                        Visits::PerAncestorActivation { scope: parent.id, visits: dag.constant(total) }
+                    } else if let Some(parent) = shared {
+                        Visits::PerAncestorActivation { scope: parent, visits: dag.constant(maximum) }
+                    } else {
+                        Visits::PerActivation(dag.constant(maximum))
+                    }
+                }
                 ScanVisits::WholeCall { expression } => Visits::WholeCall(expression),
             };
             Ok((scope.id, Loop { parent: scope.parent, visits }))

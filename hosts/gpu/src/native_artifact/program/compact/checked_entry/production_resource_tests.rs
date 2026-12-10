@@ -278,6 +278,31 @@ fn public_packet_edge_enters_the_source_root_scope() {
 }
 
 #[test]
+fn phase_budget_is_applied_once_per_certified_ancestor_activation() {
+    let mut test = Workload::new();
+    let baseline = test.compose().unwrap();
+    let initial = test.dynamic(baseline, 17);
+    let visits = test.dag.constant(5);
+    // The phase budget spans the inner scan but is shared by the outer activation.
+    test.loops.get_mut(&3).unwrap().visits = Visits::PerAncestorActivation { scope: 1, visits };
+    let selected = test.compose().unwrap();
+    assert_eq!(test.dynamic(selected, 17), initial - 18 * 3 * 5);
+    assert_eq!(selected.fixed, baseline.fixed + 5 * 5);
+    test.loops.get_mut(&3).unwrap().visits = Visits::PerAncestorActivation { scope: 4, visits };
+    assert!(test.compose().is_err());
+    // A whole-call parent cannot turn a once-per-activation charge into a visit charge.
+    test.loops.get_mut(&3).unwrap().visits = Visits::PerAncestorActivation { scope: 2, visits };
+    assert!(test.compose().is_err());
+
+    let local = test.dag.constant(3);
+    test.loops.get_mut(&2).unwrap().visits = Visits::PerActivation(local);
+    let selected = test.compose().unwrap();
+    test.loops.get_mut(&3).unwrap().visits = Visits::PerActivation(local);
+    let uncorrelated = test.compose().unwrap();
+    assert_eq!(test.dynamic(selected, 17), test.dynamic(uncorrelated, 17) - 3 * 5 * (3 * 3 - 5));
+}
+
+#[test]
 fn rejects_incomplete_loop_and_operation_certificates() {
     for case in 0..10 {
         let mut test = Workload::new();
@@ -659,7 +684,7 @@ fn outlined_alternatives_share_one_source_scope_without_sequential_reentry() {
         calls.push(call);
     }
     let selected = test.compose().unwrap();
-    assert_eq!(test.dynamic(selected, 17), 31 * 3 + 18 * (4 + 20 + 3 * 700 + 15));
+    assert_eq!(test.dynamic(selected, 17), 31 * 3 + 18 * (4 + 20 + 3 * 700));
     test.function_mut(enclosing).blocks[5].calls.push(calls[1]);
     assert!(matches!(test.compose(), Err(Error::InvalidPlan {
         reason: "outlined production scope is invoked more than once per source activation", ..

@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(in crate::native_artifact::program::compact) enum Visits {
     PerActivation(Expr),
     WholeCall(Expr),
+    PerAncestorActivation { scope: u32, visits: Expr },
 }
 
 pub(in crate::native_artifact::program::compact) struct Loop {
@@ -193,6 +194,7 @@ impl Work {
 struct Path {
     work: Work,
     whole_call: BTreeMap<u32, Work>,
+    ancestor_work: BTreeMap<(u32, u32), Work>,
     effects: BTreeMap<SelectedEffect, u64>,
     cyclic_invocations: u64,
     activations: BTreeMap<u32, u64>,
@@ -203,6 +205,7 @@ impl Path {
         Self {
             work: Work::fixed(0, dag),
             whole_call: BTreeMap::new(),
+            ancestor_work: BTreeMap::new(),
             effects: BTreeMap::new(),
             cyclic_invocations: 0,
             activations: BTreeMap::new(),
@@ -211,7 +214,7 @@ impl Path {
 
     fn sum(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
         self.work = self.work.sum(other.work, dag)?;
-        self.include_whole_call(other, dag)?;
+        self.include_aggregate_work(other, dag)?;
         self.cyclic_invocations = add(self.cyclic_invocations, other.cyclic_invocations)?;
         for (&edge, &count) in &other.activations {
             let total = self.activations.entry(edge).or_default();
@@ -226,7 +229,7 @@ impl Path {
 
     fn greatest(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
         self.work = self.work.greatest(other.work, dag)?;
-        self.include_whole_call(other, dag)?;
+        self.include_aggregate_work(other, dag)?;
         self.cyclic_invocations = self.cyclic_invocations.max(other.cyclic_invocations);
         for (&edge, &count) in &other.activations {
             let total = self.activations.entry(edge).or_default();
@@ -239,16 +242,34 @@ impl Path {
         Ok(())
     }
 
-    fn include_whole_call(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
+    fn include_aggregate_work(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
         // Different branches may run on different parent visits. A bound
         // shared across all visits to one scope can be charged once. A
-        // different whole-call scope retains its own obligation.
+        // different source scope retains its own obligation. The same rule
+        // applies to a phase budget shared across one ancestor activation.
         for (&scope, &budget) in &other.whole_call {
             if let Some(cost) = self.whole_call.get_mut(&scope) {
                 *cost = cost.greatest(budget, dag)?;
             } else {
                 self.whole_call.insert(scope, budget);
             }
+        }
+        for (&scope, &budget) in &other.ancestor_work {
+            if let Some(cost) = self.ancestor_work.get_mut(&scope) {
+                *cost = cost.greatest(budget, dag)?;
+            } else {
+                self.ancestor_work.insert(scope, budget);
+            }
+        }
+        Ok(())
+    }
+
+    fn charge_ancestor(&mut self, scope: u32, dag: &mut WorkDag) -> Result<(), Error> {
+        let children: Vec<_> = self.ancestor_work.range((scope, 0)..=(scope, u32::MAX))
+            .map(|(&key, _)| key).collect();
+        for child in children {
+            let charge = self.ancestor_work.remove(&child).expect("known phase charge");
+            self.work = self.work.sum(charge, dag)?;
         }
         Ok(())
     }
@@ -402,6 +423,7 @@ impl Graph<'_> {
         Ok(Path {
             work,
             whole_call: BTreeMap::new(),
+            ancestor_work: BTreeMap::new(),
             effects: BTreeMap::from([(op, 1)]),
             cyclic_invocations: 0,
             activations: BTreeMap::new(),
@@ -559,8 +581,15 @@ impl Graph<'_> {
             cost.effects.clear();
             cost.activations.clear();
             let source = &self.loops[&cycle.id];
+            let pending_here = cost.ancestor_work.range((cycle.id, 0)..=(cycle.id, u32::MAX)).next().is_some();
+            if pending_here && !matches!(source.visits, Visits::PerActivation(_)) {
+                return Err(invalid("selected phase parent lacks a local activation budget"));
+            }
             match source.visits {
-                Visits::PerActivation(visits) => cost.work = cost.work.scale(visits, self.dag)?,
+                Visits::PerActivation(visits) => {
+                    cost.work = cost.work.scale(visits, self.dag)?;
+                    cost.charge_ancestor(cycle.id, self.dag)?;
+                }
                 Visits::WholeCall(visits) if source.parent.is_none() => {
                     // Neither a real source parent nor a selected caller can
                     // repeat this root scope. Its actual entry still takes
@@ -571,6 +600,17 @@ impl Graph<'_> {
                     let charged = cost.work.scale(visits, self.dag)?;
                     if cost.whole_call.insert(cycle.id, charged).is_some() {
                         return Err(invalid("production scope duplicates its whole-call budget"));
+                    }
+                    cost.work = Work::fixed(0, self.dag);
+                }
+                Visits::PerAncestorActivation { scope, visits } => {
+                    let mut ancestors = std::iter::successors(source.parent, |parent| self.loops.get(parent)?.parent);
+                    if !ancestors.by_ref().take(self.loops.len()).any(|parent| parent == scope) {
+                        return Err(invalid("selected phase charge lacks its source ancestor"));
+                    }
+                    let charge = cost.work.scale(visits, self.dag)?;
+                    if cost.ancestor_work.insert((scope, cycle.id), charge).is_some() {
+                        return Err(invalid("selected phase charge duplicates a source scope"));
                     }
                     cost.work = Work::fixed(0, self.dag);
                 }
@@ -634,6 +674,9 @@ pub(super) fn compose(
     };
     let result = graph.visit(root, None, u32::MAX)?;
     graph.check_effects(&result.path)?;
+    if !result.path.ancestor_work.is_empty() {
+        return Err(invalid("selected phase work did not reach its source activation"));
+    }
     if result.path.cyclic_invocations != u64::from(graph.cyclic.is_some())
         || !graph.selected_cycles.keys().eq(loops.keys())
         || !graph.selected_activations.iter().copied().eq(outlines.keys().copied())
