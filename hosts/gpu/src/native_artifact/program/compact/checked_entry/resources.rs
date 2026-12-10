@@ -111,6 +111,7 @@ struct ProductionOperands {
     public_retirement: Option<RetirementLoad>,
     indexed_reads: BTreeMap<u32, SourceRead>,
     pruned_reads: BTreeSet<u32>,
+    forwarded_reads: BTreeSet<u32>,
     pruned_continuations: BTreeSet<(FuncId, u32)>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
     allocation_counts: BTreeMap<u32, Operand>,
@@ -119,8 +120,8 @@ struct ProductionOperands {
     scope_origins: BTreeMap<u32, u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
     phase_packet: Option<[u32; 2]>,
-}
     phase_accesses: BTreeMap<u32, Option<u32>>,
+}
 
 #[derive(Clone)]
 struct PackedReadFact {
@@ -276,10 +277,10 @@ fn defined_unsigned_division(
         f.dfg.insts[inst] else { return false };
     super::super::super::codegen::cfg_cleanup::exact_integer(f, divisor)
         .is_some_and(|divisor| divisor != 0)
-}
         || f.layout.inst_block(inst).is_some_and(|block| {
             production_owner_operands::publication_guard(f, cfg, block, divisor, true).is_some()
         })
+}
 
 fn literal(f: &ir::Function, v: ir::Value) -> Option<i64> {
     let ir::ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.resolve_aliases(v)) else {
@@ -377,8 +378,8 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
     pub frame_relays: Option<&'a FrameRelays>,
     pub phase_packet: Option<&'a PhasePacket>,
-}
     pub phase_accesses: &'a [PhaseAccess],
+}
 
 pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     context: &Context,
@@ -455,7 +456,6 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     if expected_spans.len() != span_bindings.len() {
         return Err(invalid("source lowering duplicated a production span"));
     }
-    let packet_accesses = phase_packet.map(|packet| packet.bind(context)).transpose()?;
     let mut phase_markers = BTreeMap::new();
     for effect in phase_accesses {
         if let Some((at, marker, scope)) = effect.bind(context)?
@@ -464,6 +464,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             return Err(invalid("selected phase duplicated its current row access"));
         }
     }
+    let packet_accesses = phase_packet.map(|packet| packet.bind(context)).transpose()?;
     if declarations.and_then(|d| d.get_function_decl(id).name.as_deref()).is_some_and(|name| name.starts_with("mech_compact_numeric_")) {
         eprintln!("compact-stage: numeric summary for {id}: packet footprint {:?}", packet_accesses.as_ref().map(|(_, footprint)| footprint));
     }
@@ -749,10 +750,10 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         && (!matches!(opcode, Opcode::Udiv | Opcode::Urem)
                             || !defined_unsigned_division(f, owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f)), inst))
                     {
-                        unmodeled_effect.get_or_insert((f.srcloc(inst).bits(), opcode));
                         if phase_packet.is_some() && unmodeled_effect.is_none() {
                             eprintln!("compact-stage: unmatched selected instruction in {block}: {}", f.dfg.display_inst(inst));
                         }
+                        unmodeled_effect.get_or_insert((f.srcloc(inst).bits(), opcode));
                     }
                 }
             }
@@ -806,6 +807,10 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             if f.layout.inst_block(read.selected_load()).is_some() {
                 return Err(invalid("outlined indexed read also remained in its original body"));
             }
+            continue;
+        }
+        if read.forwarded(context) {
+            production.forwarded_reads.insert(marker);
             continue;
         }
         if !read.pruned(context) {
@@ -1396,14 +1401,14 @@ mod production_join;
 #[path = "production_phase_packet.rs"]
 mod production_phase_packet;
 pub(in crate::native_artifact::program::compact) use production_phase_packet::PhasePacket;
+#[path = "production_phase_access.rs"]
+mod production_phase_access;
+pub(in crate::native_artifact::program) use production_phase_access::{PhaseAccess, PhaseAccessAnchor};
 
 /// Invocation-local packet ranges reserved by the ordinary phase lowerer.
 pub(in crate::native_artifact::program::compact) struct OutlinePackets {
     pub input: ir::StackSlot,
     pub output: ir::StackSlot,
-#[path = "production_phase_access.rs"]
-mod production_phase_access;
-pub(in crate::native_artifact::program) use production_phase_access::{PhaseAccess, PhaseAccessAnchor};
     pub input_bytes: u32,
     pub output_bytes: u32,
     pub fixed_replay: Option<(FuncId, u8)>,
@@ -1567,6 +1572,12 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                             "members": read.members, "continuation": read.continuation,
                             "matrix": read.matrix.map(|id| id.as_u32()),
                         }))
+                        .collect::<Vec<_>>()
+                );
+                report["production_forwarded_reads"] = serde_json::json!(
+                    definitions.values().filter_map(|facts| facts.as_ref().ok())
+                        .chain(continued_bodies.iter().map(|&(_, facts)| facts))
+                        .flat_map(|facts| &facts.production.forwarded_reads)
                         .collect::<Vec<_>>()
                 );
                 report["production_pruned_reads"] = serde_json::json!(

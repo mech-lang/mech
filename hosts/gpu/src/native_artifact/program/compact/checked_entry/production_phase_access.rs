@@ -79,6 +79,9 @@ impl PhaseAccessAnchor {
 
     pub fn observe(self, context: &mut Context) -> PhaseAccess {
         context.observe_pruning(self.instruction);
+        if !self.write {
+            context.observe_load_forwarding(self.instruction);
+        }
         let address =
             context.observe_operand(self.instruction, usize::from(self.write), self.address);
         let value = self
@@ -103,6 +106,13 @@ impl PhaseAccess {
             return Ok(None);
         }
         let missing = || invalid("selected numeric phase changed its current row access");
+        if !self.anchor.write
+            && context.was_load_forwarded(at)
+            && matches!(f.dfg.inst_args(at), [address]
+                if context.observed_value(self.address).is_some_and(|expected| f.dfg.try_resolve_aliases(*address) == Some(expected)))
+        {
+            return Ok(None);
+        }
         if f.layout.inst_block(at).is_none() {
             return Err(missing());
         }

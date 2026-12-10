@@ -267,6 +267,7 @@ impl CompactedRead {
                     invalid("lowered read changed its address, width or bound")
                 })?;
         context.observe_pruning(self.access.load);
+        context.observe_load_forwarding(self.access.load);
         let address_use = context.observe_operand(self.access.load, 0, address);
         let bound_use = guard.map(|guard| {
             (guard.inst, context.observe_operand(guard.inst, 0, guard.condition))
@@ -380,6 +381,7 @@ impl CapturedRead {
         });
         let operands = words.words().map(|value| context.observe_scoped_value(access.load, value));
         context.observe_pruning(access.load);
+        context.observe_load_forwarding(access.load);
         Ok(ObservedRead { access, address_use, bound_use, operands, index })
     }
 }
@@ -412,6 +414,15 @@ impl ObservedRead {
             selector: self.index.expression.clone(),
             leaves,
         })
+    }
+
+    pub(super) fn forwarded(&self, context: &Context) -> bool {
+        let f = &context.func;
+        let load = self.access.load;
+        context.was_load_forwarded(load)
+            && f.srcloc(load) == self.access.marker
+            && matches!(f.dfg.inst_args(load), [address]
+                if context.observed_value(self.address_use).is_some_and(|expected| f.dfg.try_resolve_aliases(*address) == Some(expected)))
     }
 
     pub(super) fn pruned(&self, context: &Context) -> bool {
@@ -1426,6 +1437,32 @@ mod tests {
         context.compute_flowgraph_and_cleanup(isa.as_ref()).unwrap();
         assert!(witness.pruned(&context));
         assert!(witness.pruned(&context.clone_for_recompile()));
+    }
+
+    #[test]
+    fn redundant_load_requires_the_current_address_and_alias_forwarding() {
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+
+        for same_row in [true, false] {
+            let (context, anchor, entry) = fixture(true, 4, Change::None, isa.default_call_conv());
+            let (mut context, witness) = observe(context, anchor).unwrap();
+            let load = witness.selected_load();
+            let other_row = context.func.dfg.block_params(entry)[1];
+            let address = context.func.dfg.inst_args(load)[0];
+            let mut cursor = FuncCursor::new(&mut context.func).at_inst(load);
+            cursor.ins().uload32(MemFlags::new(), if same_row { address } else { other_row }, 0);
+            context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+            assert_eq!(witness.forwarded(&context), same_row);
+            if same_row {
+                let mut changed = context.clone_for_recompile();
+                changed.func.dfg.inst_args_mut(load)[0] = other_row;
+                assert!(!witness.forwarded(&changed));
+            }
+        }
     }
 
     #[test]

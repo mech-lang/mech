@@ -64,6 +64,7 @@ pub struct Context {
     observed_values: Vec<Value>,
     observed_uses: ObservedUses,
     observed_pruning: BTreeMap<Inst, bool>,
+    observed_forwarding: BTreeMap<Inst, bool>,
     observed_scopes: BTreeMap<Inst, Vec<usize>>,
 }
 
@@ -91,6 +92,7 @@ impl Context {
             observed_values: Vec::new(),
             observed_uses: ObservedUses::default(),
             observed_pruning: BTreeMap::new(),
+            observed_forwarding: BTreeMap::new(),
             observed_scopes: BTreeMap::new(),
         }
     }
@@ -106,6 +108,7 @@ impl Context {
         self.observed_values.clear();
         self.observed_uses.clear();
         self.observed_pruning.clear();
+        self.observed_forwarding.clear();
         self.observed_scopes.clear();
     }
 
@@ -187,6 +190,18 @@ impl Context {
         self.observed_pruning.get(&inst) == Some(&true) && self.func.layout.inst_block(inst).is_none()
     }
 
+    /// Observe whether ordinary alias analysis removes this load by forwarding
+    /// the value from an equal, dominating memory location.
+    pub fn observe_load_forwarding(&mut self, inst: Inst) {
+        self.observed_forwarding.entry(inst).or_insert(false);
+    }
+
+    /// Query a registered load after optimization. A removed instruction
+    /// without a forwarding witness does not satisfy this observation.
+    pub fn was_load_forwarded(&self, inst: Inst) -> bool {
+        self.observed_forwarding.get(&inst) == Some(&true) && self.func.layout.inst_block(inst).is_none()
+    }
+
     fn record_unreachable(&mut self) {
         for (&inst, pruned) in &mut self.observed_pruning {
             if let Some(block) = self.func.layout.inst_block(inst) {
@@ -206,6 +221,7 @@ impl Context {
         context.observed_values.clone_from(&self.observed_values);
         context.observed_uses.clone_from(&self.observed_uses);
         context.observed_pruning.clone_from(&self.observed_pruning);
+        context.observed_forwarding.clone_from(&self.observed_forwarding);
         context.observed_scopes.clone_from(&self.observed_scopes);
         context
     }
@@ -216,6 +232,7 @@ impl Context {
         context.observed_values = self.observed_values;
         context.observed_uses = self.observed_uses;
         context.observed_pruning = self.observed_pruning;
+        context.observed_forwarding = self.observed_forwarding;
         context.observed_scopes = self.observed_scopes;
         context
     }
@@ -609,6 +626,7 @@ impl Context {
         pass.run(&mut OperandObservers {
             uses: &self.observed_uses,
             values: &mut self.observed_values,
+            forwarded_loads: &mut self.observed_forwarding,
         });
         log::debug!("egraph stats: {:?}", pass.stats);
         trace!("After egraph optimization:\n{}", self.func.display());

@@ -16,7 +16,7 @@ use crate::opts::generated_code::SkeletonInstSimplification;
 use crate::scoped_hash_map::{Entry as ScopedEntry, ScopedHashMap};
 use crate::take_and_replace::TakeAndReplace;
 use crate::trace;
-use alloc::vec::Vec;
+use alloc::{collections::BTreeMap, vec::Vec};
 use core::cmp::Ordering;
 use core::hash::Hasher;
 use cranelift_control::ControlPlane;
@@ -72,6 +72,7 @@ pub(crate) type ObservedUses = FxHashMap<Inst, Vec<(usize, usize)>>;
 pub(crate) struct OperandObservers<'a> {
     pub(crate) uses: &'a ObservedUses,
     pub(crate) values: &'a mut [Value],
+    pub(crate) forwarded_loads: &'a mut BTreeMap<Inst, bool>,
 }
 
 impl OperandObservers<'_> {
@@ -430,6 +431,7 @@ where
         &mut self,
         inst: Inst,
         block: Block,
+        forwarded_load: Option<&mut bool>,
     ) -> Option<SkeletonInstSimplification> {
         self.stats.skeleton_inst += 1;
 
@@ -504,6 +506,9 @@ where
                 .process_inst(self.func, self.alias_analysis_state, inst)
         {
             self.stats.alias_analysis_removed += 1;
+            if let Some(observed) = forwarded_load {
+                *observed = true;
+            }
             let result = self.func.dfg.first_result(inst);
             trace!(
                 " -> inst {} has result {} replaced with {}",
@@ -913,7 +918,11 @@ impl<'a> EgraphPass<'a> {
                             // enode in the eclass, so we can remove it.
                             cursor.remove_inst_and_step_back();
                         } else {
-                            if let Some(cmd) = ctx.optimize_skeleton_inst(inst, block) {
+                            if let Some(cmd) = ctx.optimize_skeleton_inst(
+                                inst,
+                                block,
+                                observers.forwarded_loads.get_mut(&inst),
+                            ) {
                                 Self::execute_skeleton_inst_simplification(
                                     cmd,
                                     &mut cursor,
