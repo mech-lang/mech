@@ -707,6 +707,21 @@ fn proves_bound(
     .then_some(Guard { inst: candidate, condition })
 }
 
+pub(super) fn same_selected_word(
+    f: &ir::Function, cfg: &ControlFlowGraph, first: ir::Value, second: ir::Value,
+) -> bool {
+    let comparison = f.dfg.try_resolve_aliases(first).zip(f.dfg.try_resolve_aliases(second));
+    if comparison.is_some_and(|(first, second)| first == second) {
+        return true;
+    }
+    if [first, second].into_iter().any(|word| f.dfg.value_type(word) != types::I64) {
+        return false;
+    }
+    let mut words = Operands { f, cfg, roots: BTreeMap::new() };
+    words.index_word(first, 12).zip(words.index_word(second, 12))
+        .is_some_and(|(first, second)| equivalent(&first, &second))
+}
+
 fn equivalent(a: &Operand, b: &Operand) -> bool {
     a == b || linear_address(a.clone()) == linear_address(b.clone())
 }

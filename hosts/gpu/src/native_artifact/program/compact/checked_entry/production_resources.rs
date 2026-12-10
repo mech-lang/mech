@@ -357,6 +357,7 @@ struct Graph<'a> {
     selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
     used_matrix_words: BTreeSet<FuncId>,
+    used_dot_products: BTreeSet<FuncId>,
     used_frame_relays: BTreeSet<FuncId>,
 }
 
@@ -601,6 +602,9 @@ impl Graph<'_> {
                 eprintln!("compact-stage: selected production function {name:?} ({id}) refused: {error:?}");
                 error.clone()
             })?;
+        if f.production.dot_body_work.is_some() {
+            return Err(invalid("selected dot product call lacks its checked source views"));
+        }
         if f.production.matrix_word_work.is_some() {
             return Err(invalid("selected matrix word was called without its checked packed read"));
         }
@@ -713,6 +717,22 @@ impl Graph<'_> {
                 } else {
                     let child = if let Some(read) = f.production.packed_reads.get(&call.source) {
                         self.matrix_word(call, scope, marker, read)?
+                    } else if let Some(&(source, end)) = f.production.dot_calls.get(&call.source) {
+                        let actual = self.loops.get(&source).ok_or_else(|| invalid("selected dot product has no source scope"))?;
+                        if actual.parent != scope
+                            || !matches!(actual.visits, Visits::PerActivation(visits)
+                                if self.dag.constant_value(visits).is_some_and(|count| count > end))
+                        {
+                            return Err(invalid("selected dot product changed its source activation or visit bound"));
+                        }
+                        let body = self.definitions.get(&call.callee).ok_or_else(|| invalid("selected dot product lacks its issued body"))?
+                            .as_ref().map_err(Clone::clone)?;
+                        let work = body.production.dot_body_work.ok_or_else(|| invalid("selected dot product lacks its verified recurrence"))?;
+                        self.used_dot_products.insert(call.callee);
+                        let mut path = Path::empty(self.dag);
+                        path.work.fixed = work.checked_mul(add(end, 2)?)
+                            .ok_or_else(|| invalid("selected dot product work overflows"))?;
+                        Activation { path, stack: body.frame }
                     } else {
                         self.visit(call.callee, scope, marker)?
                     };
@@ -725,6 +745,13 @@ impl Graph<'_> {
         let mut paths = Vec::with_capacity(f.blocks.len());
         let mut children = BTreeMap::new();
         let mut cycles = f.cycles.iter().collect::<Vec<_>>();
+        let segmented = cycles.iter().filter(|cycle| cycle.segment)
+            .map(|cycle| f.source_scope(cycle.id)).collect::<BTreeSet<_>>();
+        if segmented.iter().any(|&scope| !cycles.iter().any(|cycle| !cycle.segment && f.source_scope(cycle.id) == scope)
+            || !matches!(self.loops[&scope].visits, Visits::PerActivation(_)))
+        {
+            return Err(invalid("grouped loop lacks a selected tail and a local source budget"));
+        }
         // In the cut CFG, descendant headers precede their ancestors in
         // reverse topological order. Attach each charge at its actual entry
         // so the parent's alternatives still meet at a path maximum.
@@ -748,7 +775,7 @@ impl Graph<'_> {
             }
             match source.visits {
                 Visits::PerActivation(visits) => {
-                    if self.continued_scopes.contains(&scope_id) {
+                    if self.continued_scopes.contains(&scope_id) || segmented.contains(&scope_id) {
                         if cost.continued_visits.insert(scope_id, cost.work).is_some() {
                             return Err(invalid("outlined continuation duplicated its source visit cost"));
                         }
@@ -785,7 +812,9 @@ impl Graph<'_> {
             }
             // Mutually exclusive physical occurrences share one source
             // budget. A path entering two is a repeated activation.
-            cost.activations.insert(scope_id, 1);
+            if !cycle.segment {
+                cost.activations.insert(scope_id, 1);
+            }
             children.insert(position, (cycle.parent, cost));
         }
         let mut path = self.scope_path(f, &costs, &children, None, &mut paths)?;
@@ -851,6 +880,7 @@ pub(super) fn compose(
         selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
         used_matrix_words: BTreeSet::new(),
+        used_dot_products: BTreeSet::new(),
         used_frame_relays: BTreeSet::new(),
     };
     let mut result = graph.visit(root, None, u32::MAX)?;
@@ -881,6 +911,7 @@ pub(super) fn compose(
     let mut code = 0;
     let bodies: BTreeSet<_> = graph.completed.keys().map(|&(id, _, _)| id)
         .chain(graph.used_matrix_words.iter().copied())
+        .chain(graph.used_dot_products.iter().copied())
         .chain(graph.used_frame_relays.iter().copied()).collect();
     for id in bodies {
         code = add(

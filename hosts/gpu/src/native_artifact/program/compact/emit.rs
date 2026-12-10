@@ -994,6 +994,7 @@ fn define_entry<M: ResourceModule>(
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
         let mut checked_retirements = Vec::new();
+        let mut dot_calls = Vec::new();
         let mut owner_accesses = Vec::new();
         let mut allocation_counts = Vec::new();
         let mut direct_allocation_counts = Vec::new();
@@ -1989,7 +1990,14 @@ fn define_entry<M: ResourceModule>(
                     }
                 }
                 if let Some(reduction) = reductions.get(&site) {
-                    reduction.emit(
+                    let retirement_source = shared.bounded.as_ref().filter(|proof| proof.retires_at(site as u32))
+                        .map(|proof| (site as u32, proof.physical_scope(block.iteration())));
+                    let production_scope = shared.bounded.as_ref().filter(|proof| proof.is_production())
+                        .and_then(|proof| proof.production_scope_at(site));
+                    if production_entry && production_scope.is_none() {
+                        return Err(super::checked_entry::invalid("dot product lacks a production source scope"));
+                    }
+                    let binding = reduction.emit(
                         module,
                         &mut b,
                         reduction_function.expect("declared reduction"),
@@ -1999,7 +2007,11 @@ fn define_entry<M: ResourceModule>(
                         transfer_observer,
                         blocks[reduction.exit].expect("reachable reduction exit"),
                         error,
-                    );
+                        retirement_source,
+                        production_scope,
+                        &mut checked_retirements,
+                    )?;
+                    dot_calls.extend(binding);
                     remaining[reduction.exit] -= 1;
                     if remaining[reduction.exit] == 0 {
                         b.seal_block(blocks[reduction.exit].unwrap());
@@ -2580,6 +2592,8 @@ fn define_entry<M: ResourceModule>(
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let dot_calls = dot_calls.into_iter().map(|call| call.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
         let allocation_counts = allocation_counts.into_iter().chain(direct_allocation_counts).map(|(call, count)| {
             super::checked_entry::production_values::Words::before_compaction(&context.func, [count])
                 .map(|count| (call, count))
@@ -2623,6 +2637,8 @@ fn define_entry<M: ResourceModule>(
             .map(|row| row.observe_compacted(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let owner_accesses = owner_accesses.into_iter().map(|owner| owner.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let dot_calls = dot_calls.into_iter().map(|call| call.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.observe(&mut context))
@@ -3366,6 +3382,7 @@ fn define_entry<M: ResourceModule>(
             .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
             .with_retirements(checked_retirements)
+            .with_dot_calls(dot_calls)
             .with_owner_accesses(owner_accesses)
             .with_scalar_owners(checked_scalar_owners)
             .with_scalar_stores(checked_scalar_stores)

@@ -104,6 +104,7 @@ impl Workload {
                 header: ir::Block::from_u32(id * 2),
                 latch: ir::Block::from_u32(id * 2 + 1),
                 additional_latches: Vec::new(),
+                segment: false,
             })
             .to_vec();
 
@@ -372,6 +373,7 @@ fn one_source_loop_can_select_either_physical_body_once() {
         id, parent: None, header: ir::Block::from_u32(id * 2),
         latch: ir::Block::from_u32(id * 2 + 1),
         additional_latches: Vec::new(),
+        segment: false,
     }).to_vec();
     let mut selected = function(64, blocks, cycles);
     selected.production.scope_origins.insert(2, 1);
@@ -386,6 +388,11 @@ fn one_source_loop_can_select_either_physical_body_once() {
 
     test.function_mut(entry).blocks[2].successors = vec![1];
     assert!(test.compose().is_err(), "two bodies may not execute in one source activation");
+
+    test.function_mut(entry).cycles[1].segment = true;
+    let grouped = test.compose().unwrap();
+    assert_eq!(grouped.fixed, 12 + 2 + 3 + (9 + 5) * 3);
+    assert_eq!(test.dynamic(grouped, 17), 0);
 }
 
 #[test]

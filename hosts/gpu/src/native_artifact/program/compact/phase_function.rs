@@ -66,6 +66,7 @@ struct BuiltPhaseIr {
     context: Context,
     report: numeric_compact::Report,
     production: bool,
+    production_sites: Option<std::sync::Arc<super::super::checked_entry::provenance::LoopSites>>,
     accesses: Vec<super::super::checked_entry::resources::PhaseAccess>,
 }
 
@@ -991,7 +992,7 @@ fn prepare_impl<M: ResourceModule>(
         no_growth,
         true,
     )?;
-    let BuiltPhaseIr { context, report, .. } = &mut built;
+    let BuiltPhaseIr { context, report, accesses, production, .. } = &mut built;
     let cleanup = &phase_cleanup.cleanup;
     let pack_halfwords = cfg!(target_arch = "aarch64")
         && module.isa().endianness() == cranelift_codegen::ir::Endianness::Little
@@ -1086,12 +1087,17 @@ fn prepare_impl<M: ResourceModule>(
             }
             if !floors.is_empty() {
                 context.flowgraph();
+                let mut fusions = Vec::new();
                 let (packed, stores) = cfg_cleanup::packed_halfword_reads::fold(
                     &mut context.func,
                     &context.cfg,
                     &context.domtree,
                     &floors,
+                    |fusion| fusions.push(fusion),
                 );
+                for fusion in fusions {
+                    super::super::checked_entry::resources::PhaseAccess::fuse_halfwords(context, accesses, fusion)?;
+                }
                 paired_halfword_stores = Some(stores);
                 if packed != 0 {
                     context.verify(module.isa()).map_err(backend)?;
@@ -1303,13 +1309,18 @@ fn prepare_impl<M: ResourceModule>(
             .filter_map(|write| bases.get(&write.array).map(|&base| (write.store, base)))
             .collect();
         context.flowgraph();
+        let mut scheduled = None;
         if cfg_cleanup::independent_private_read::schedule(
             &mut context.func,
             &context.cfg,
             &context.domtree,
             &views,
             &writes,
+            |effects| scheduled = Some(effects),
         ) {
+            if let Some(scheduled) = scheduled {
+                super::super::checked_entry::resources::PhaseAccess::repair_scheduled_halfwords(context, accesses, scheduled)?;
+            }
             context.verify(module.isa()).map_err(backend)?;
             if compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
                 eprintln!("{symbol} scheduled independent private read");
@@ -1971,7 +1982,11 @@ fn prepare_impl<M: ResourceModule>(
         && let Some(stores) = paired_halfword_stores
     {
         context.compute_cfg();
-        let packed = stores.fold(&mut context.func, &context.cfg);
+        let mut fusions = Vec::new();
+        let packed = stores.fold(&mut context.func, &context.cfg, |fusion| fusions.push(fusion));
+        for fusion in fusions {
+            super::super::checked_entry::resources::PhaseAccess::fuse_halfwords(context, accesses, fusion)?;
+        }
         if packed != 0 {
             context.verify(module.isa()).map_err(backend)?;
         }
@@ -2463,12 +2478,17 @@ fn prepare_impl<M: ResourceModule>(
     }
     if let Some(floors) = zero_store_floors {
         context.flowgraph();
+        let mut fusions = Vec::new();
         let zeroes = cfg_cleanup::packed_halfword_reads::fold_zero_stores(
             &mut context.func,
             &context.cfg,
             &context.domtree,
             &floors,
+            |fusion| fusions.push(fusion),
         );
+        for fusion in fusions {
+            super::super::checked_entry::resources::PhaseAccess::fuse_halfwords(context, accesses, fusion)?;
+        }
         if zeroes != 0 {
             packed_halfword_stores += zeroes;
             context.verify(module.isa()).map_err(backend)?;
@@ -2713,10 +2733,31 @@ fn prepare_impl<M: ResourceModule>(
             && let Some(scatter) =
                 gap_proof::byte_scatter::prove(&context.func, input_extent, src, dst)
         {
-            gap_proof::byte_scatter::lower(&mut context.func, scatter);
-            context.flowgraph();
-            context.verify(module.isa()).map_err(backend)?;
-            eprintln!("{symbol} verified checked byte scatter");
+            let scope = report.loop_anchors.iter().find(|anchor| anchor.header == scatter.header(&context.func))
+                .map(|anchor| anchor.source);
+            let certified = scope.is_some_and(|scope| scatter.source_effects.into_iter().enumerate().all(|(lane, instruction)| {
+                accesses.iter().any(|effect| effect.is_byte_effect(scope, instruction, lane == 1))
+            }));
+            if !*production || certified {
+                let group = gap_proof::byte_scatter::lower(&mut context.func, scatter);
+                if *production {
+                    let source = scope.expect("proved grouped byte access scope");
+                    let site = u32::try_from(header).map_err(|_| backend("grouped byte scatter source overflows"))?;
+                    for (lane, instruction) in group.effects.into_iter().enumerate() {
+                        let access = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+                            &context.func, site, Some(source), lane, instruction,
+                        )?;
+                        accesses.push(access.observe(context));
+                    }
+                    context.observe_pruning(group.latch);
+                    report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                        source, header: group.header, latch: group.latch, segment: true,
+                    });
+                }
+                context.flowgraph();
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("{symbol} verified checked byte scatter");
+            }
         }
     }
     if nonzero_pack && let Some(pack) = gap_proof::nonzero_pack::prove(&context.func) {
@@ -3076,7 +3117,7 @@ fn phase_ir<M: ResourceModule>(
         context.observe_pruning(anchor.latch);
     }
     let accesses = report.production_accesses.iter().map(|anchor| anchor.observe(&mut context)).collect();
-    Ok(BuiltPhaseIr { context, report, accesses, production: module.tracks_production_scopes() })
+    Ok(BuiltPhaseIr { context, report, accesses, production: module.tracks_production_scopes(), production_sites: sites })
 }
 
 pub(super) struct PhaseCleanup {
@@ -3131,7 +3172,7 @@ fn with_forwarded_phase_loops<T>(
                 continue;
             }
             anchors.push(super::super::checked_entry::resources::LoopAnchor {
-                source: original.source, header: route.destination, latch: route.instruction,
+                source: original.source, header: route.destination, latch: route.instruction, segment: original.segment,
             });
             retained.push((original.source, route.instruction));
         }
@@ -3209,7 +3250,7 @@ fn forward_phase_jumps(
             anchor.latch = latch;
             anchor.header = header;
             moved_edges.extend(retained.into_iter().map(|(latch, header)| {
-                super::super::checked_entry::resources::LoopAnchor { source: anchor.source, header, latch }
+                super::super::checked_entry::resources::LoopAnchor { source: anchor.source, header, latch, segment: anchor.segment }
             }));
         }
     }
@@ -3232,7 +3273,7 @@ fn optimize_phase(
     no_growth: Option<&NoGrowth>,
     report_diagnostics: bool,
 ) -> Result<PhaseCleanup, NativeCompileError> {
-    let BuiltPhaseIr { context, report, .. } = built;
+    let BuiltPhaseIr { context, report, accesses, production_sites, .. } = built;
     let compiler_inputs = controls.inputs();
     let selected = |option| {
         compiler_inputs.var_os(option).is_some_and(|selection| {
@@ -3280,7 +3321,30 @@ fn optimize_phase(
                 .var_os("MECH_REUSE_EQUALITY_PREFIX")
                 .is_some(),
         !compact_equality,
+        production_sites.is_some(),
     );
+    if let Some(sites) = production_sites {
+        for group in &equality.groups {
+            let source = word_loops.loop_anchors.iter().find(|anchor| anchor.header == group.header)
+                .map(|anchor| anchor.source)
+                .ok_or_else(|| backend("grouped comparison lost its original source loop"))?;
+            let parent = sites.production_parent(source)
+                .ok_or_else(|| backend("grouped comparison lost its source activation"))?;
+            let site = u32::try_from(group.source_site).map_err(backend)?;
+            for (lane, &instruction) in group.reads.iter().enumerate() {
+                let read = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+                    &context.func, site, Some(source), lane, instruction,
+                )?;
+                accesses.push(read.with_group_parent(parent).observe(context));
+            }
+            for &(header, latch) in &group.segments {
+                context.observe_pruning(latch);
+                word_loops.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                    source, header, latch, segment: true,
+                });
+            }
+        }
+    }
     // Named experimental condition: growth state is absent from this callee.
     let threaded = if no_growth.is_some()
         && compiler_inputs

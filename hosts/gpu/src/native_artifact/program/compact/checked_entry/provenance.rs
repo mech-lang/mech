@@ -209,6 +209,14 @@ impl LoopSites {
 
 
 
+    pub(in crate::native_artifact::program::compact) fn production_scope_at(&self, at: usize) -> Option<u32> {
+        self.composition.as_ref()?.cycles.iter().find_map(|(&scope, &(header, _, _))| (header == at).then_some(scope))
+    }
+
+    pub(in crate::native_artifact::program::compact) fn production_parent(&self, scope: u32) -> Option<Option<u32>> {
+        self.composition.as_ref()?.cycles.get(&scope).map(|&(_, _, parent)| parent)
+    }
+
     pub(in crate::native_artifact::program::compact) fn physical_scope(&self, scope: Option<u32>) -> Option<u32> {
         scope.and_then(|id| self.collapsed_scopes.get(&id).copied().unwrap_or(Some(id)))
     }

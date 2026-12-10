@@ -156,6 +156,7 @@ impl OwnerAccess<usize> {
         &self,
         context: &Context,
         initial_count: impl Fn(ir::Inst, ir::Value) -> Option<u64>,
+        nonnull_owner: impl Fn(ir::Inst, ir::Value) -> bool,
     ) -> Option<Vec<u32>> {
         let f = &context.func;
         let owner = context.observed_value(self.owner)?;
@@ -217,7 +218,9 @@ impl OwnerAccess<usize> {
                 let previous = if let Some(count) = initial_count(store, pointer) {
                     Operand::Constant(i64::try_from(count).ok()?)
                 } else {
-                    dominating_owner_guard(context, block, matches)?;
+                    if !nonnull_owner(store, pointer) {
+                        dominating_owner_guard(context, block, matches)?;
+                    }
                     let (_, count) = reaching_count(f, &context.cfg, store, pointer)?;
                     let count = f.dfg.try_resolve_aliases(count)?;
                     let value = Operand::selected(f, count).unwrap_or(Operand::CurrentWord(count));
@@ -274,7 +277,7 @@ mod tests {
             let binding = binding.observe(&mut context).unwrap();
             context.func.layout.remove_inst(load);
             context.flowgraph();
-            assert_eq!(binding.bind(&context, |_, _| None).is_some(), change == 0);
+            assert_eq!(binding.bind(&context, |_, _| None, |_, _| false).is_some(), change == 0);
         }
     }
 }

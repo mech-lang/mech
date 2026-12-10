@@ -161,11 +161,17 @@ fn following(f: &Function, cfg: &ControlFlowGraph, mut from: Inst) -> Option<Ins
     None
 }
 
+pub(in crate::native_artifact) struct Fusion {
+    pub original: [Inst; 2],
+    pub fused: Inst,
+}
+
 pub(in crate::native_artifact) fn fold_zero_stores(
     f: &mut Function,
     cfg: &ControlFlowGraph,
     dom: &DominatorTree,
     floors: &BTreeMap<Value, u64>,
+    mut record: impl FnMut(Fusion),
 ) -> usize {
     let floors: BTreeMap<_, _> = floors
         .iter()
@@ -233,6 +239,7 @@ pub(in crate::native_artifact) fn fold_zero_stores(
             .replace(second)
             .store(flags, zero, address, offset);
         cursor.func.layout.remove_inst(first);
+        record(Fusion { original: [first, second], fused: second });
     }
     pairs.len()
 }
@@ -241,7 +248,7 @@ pub(in crate::native_artifact) fn fold_zero_stores(
 pub(in crate::native_artifact) struct PairedStores(Vec<(Inst, Inst)>);
 
 impl PairedStores {
-    pub fn fold(self, f: &mut Function, cfg: &ControlFlowGraph) -> usize {
+    pub fn fold(self, f: &mut Function, cfg: &ControlFlowGraph, mut record: impl FnMut(Fusion)) -> usize {
         let mut packed = 0;
         for (first, second) in self.0 {
             if f.layout.inst_block(first).is_none() || following(f, cfg, first) != Some(second) {
@@ -288,6 +295,7 @@ impl PairedStores {
                 .replace(second)
                 .store(flags, word, address, offset);
             cursor.func.layout.remove_inst(first);
+            record(Fusion { original: [first, second], fused: second });
             packed += 1;
         }
         packed
@@ -299,6 +307,7 @@ pub(in crate::native_artifact) fn fold(
     cfg: &ControlFlowGraph,
     dom: &DominatorTree,
     floors: &BTreeMap<Value, u64>,
+    mut record: impl FnMut(Fusion),
 ) -> (usize, PairedStores) {
     let mut facts = Facts::new(f);
     let mut used = BTreeSet::new();
@@ -363,6 +372,10 @@ pub(in crate::native_artifact) fn fold(
         let pair = cursor.ins().uload32(flags, address, offset);
         cursor.func.dfg.replace(first).band_imm(pair, 0xffff);
         cursor.func.dfg.replace(second).ushr_imm(pair, 16);
+        let ValueDef::Result(fused, 0) = cursor.func.dfg.value_def(pair) else {
+            unreachable!("packed halfword load has one result");
+        };
+        record(Fusion { original: [first, second], fused });
     }
     (edits.len(), PairedStores(stores))
 }

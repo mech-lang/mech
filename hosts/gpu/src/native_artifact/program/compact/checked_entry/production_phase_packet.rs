@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact::program::compact) struct PhasePacket(BTreeMap<ir::Inst, Access>);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Lane {
     packet: usize,
     offset: u32,
@@ -60,7 +60,7 @@ impl PhasePacket {
         }
         Some(Self(accesses.into_iter().map(|(at, lane, value)| {
             context.observe_pruning(at);
-            let value = value.map(|word| context.observe_scoped_value(at, word));
+            let value = value.map(|word| context.observe_operand(at, 0, word));
             (at, Access { lane, value })
         }).collect()))
     }
@@ -80,10 +80,20 @@ impl PhasePacket {
             }
             if Lane::selected(f, at) != Some(access.lane) || f.layout.inst_block(at).is_none()
                 || access.value.is_some_and(|value| {
-                    let actual = f.dfg.try_resolve_aliases(f.dfg.inst_args(at)[0]);
-                    actual.is_none() || actual != context.observed_value(value)
+                    let actual = f.dfg.inst_args(at)[0];
+                    context.observed_value(value).is_none_or(|expected| {
+                        !super::super::production_reads::same_selected_word(f, &context.cfg, expected, actual)
+                    })
                 })
             {
+                if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                    let actual = Lane::selected(f, at);
+                    let word = access.value.and_then(|value| context.observed_value(value));
+                    eprintln!("compact-stage: phase packet {:?} at {at} expected value {word:?}, selected {actual:?} in {:?}: {}",
+                        access.lane, f.layout.inst_block(at), f.dfg.display_inst(at));
+                    let filename = format!("phase-packet-{}-{}.clif", access.lane.packet, access.lane.offset);
+                    let _ = std::fs::write(std::path::PathBuf::from(dir).join(filename), f.to_string());
+                }
                 return Err(invalid("selected numeric packet changed its current lane"));
             }
             let end = access.lane.offset.checked_add(8)
@@ -93,5 +103,39 @@ impl PhasePacket {
             selected.insert(at);
         }
         Ok((selected, footprint))
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cranelift_codegen::ir::{AbiParam, InstBuilder};
+    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn result_packet_requires_the_current_rematerialized_word() {
+        for stale in [false, true] {
+            let mut context = Context::new();
+            context.func.signature.params.extend([AbiParam::new(types::I64); 3]);
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+            let entry = b.create_block();
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let &[count, decrement, result] = b.block_params(entry) else { unreachable!() };
+            let expected = b.ins().isub(count, decrement);
+            let current = if stale { result } else { decrement };
+            let rematerialized = b.ins().isub(count, current);
+            let store = b.ins().store(MemFlags::new(), expected, result, 112);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+
+            let packet = PhasePacket::capture(&mut context).unwrap();
+            context.func.dfg.replace(store).store(MemFlags::new(), rematerialized, result, 112);
+            context.flowgraph();
+            assert_eq!(packet.bind(&context).is_ok(), !stale);
+        }
     }
 }

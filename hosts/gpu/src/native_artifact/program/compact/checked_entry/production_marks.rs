@@ -19,6 +19,8 @@ const RETIREMENT: u32 = 1 << 19;
 const CONTINUATION: u32 = 1 << 18;
 const PHASE_ACCESS: u32 = 1 << 17;
 const PRIVATE_REPLACEMENT: u32 = 1 << 16;
+const GROUPED_ACCESS: u32 = 0x0a00_0000;
+const DOT_CALL: u32 = 0x0b00_0000;
 
 pub(in crate::native_artifact::program::compact) fn owner_access(id: u32) -> Option<[SourceLoc; 2]> {
     (id < 1 << 19).then(|| {
@@ -78,6 +80,18 @@ pub(super) fn private_replacement(site: u32) -> Option<SourceLoc> {
     (site < PRIVATE_REPLACEMENT).then(|| SourceLoc::new(MASK | PRIVATE_REPLACEMENT | site))
 }
 
+pub(super) fn grouped_access(site: u32, lane: usize) -> Option<u32> {
+    (site < (1 << 16) && lane < 256).then(|| MASK | GROUPED_ACCESS | (site << 8) | lane as u32)
+}
+
+pub(in crate::native_artifact::program::compact) fn dot_call(site: u32) -> Option<u32> {
+    (site < 1 << 16).then_some(MASK | DOT_CALL | site)
+}
+
+pub(super) fn is_grouped_access(marker: u32) -> bool {
+    marker & !0x00ff_ffff == MASK | GROUPED_ACCESS
+}
+
 pub(super) fn phase_access(site: u32, write: bool) -> Option<u32> {
     (site < PHASE_ACCESS / 2).then(|| MASK | PHASE_ACCESS | (site << 1) | u32::from(write))
 }
@@ -92,6 +106,11 @@ pub(super) fn span_copy(site: u32) -> Option<SourceLoc> {
 
 pub(in crate::native_artifact::program::compact) fn span_writable(site: u32) -> Option<SourceLoc> {
     (site < SPAN_WRITABLE).then(|| SourceLoc::new(MASK | SPAN_WRITABLE | site))
+}
+
+pub(super) fn phase_access_site(marker: u32) -> Option<u32> {
+    (marker & !(PHASE_ACCESS - 1) == MASK | PHASE_ACCESS)
+        .then_some((marker & (PHASE_ACCESS - 1)) >> 1)
 }
 
 pub(in crate::native_artifact::program::compact) fn span_uniqueness(writable: SourceLoc) -> Option<SourceLoc> {

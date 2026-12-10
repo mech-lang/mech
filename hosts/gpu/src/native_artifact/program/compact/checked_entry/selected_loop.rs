@@ -13,6 +13,7 @@ pub(super) struct Cycle {
     pub header: Block,
     pub latch: Block,
     pub additional_latches: Vec<Block>,
+    pub segment: bool,
     pub parent: Option<u32>,
 }
 impl Cycle {
@@ -163,6 +164,7 @@ pub(super) fn selected_with_anchors(
         }
     }
     let mut outlined_latches = BTreeMap::<(u32, Block), Vec<Block>>::new();
+    let mut segments = BTreeSet::new();
     for anchor in outlines {
         let Some(latch) = f.layout.inst_block(anchor.latch)
             .filter(|&latch| all.contains(&latch) && f.layout.last_inst(latch) == Some(anchor.latch))
@@ -192,6 +194,9 @@ pub(super) fn selected_with_anchors(
             return Err(invalid("selected outlined loop lost its source header"));
         }
         let edges = outlined_latches.entry(key).or_default();
+        if anchor.segment {
+            segments.insert(key);
+        }
         if new_header {
             headers.entry(anchor.source).or_default().push(anchor.header);
             latches.entry(anchor.source).or_default().push(latch);
@@ -219,6 +224,7 @@ pub(super) fn selected_with_anchors(
     let mut pairs = BTreeMap::new();
     let mut cuts = BTreeSet::new();
     let mut scope_origins = BTreeMap::new();
+    let mut selected_segments = BTreeSet::new();
     let mut last_scope = *headers.last_key_value().expect("selected source loops").0;
     let mut used_headers = BTreeSet::new();
     for (&source, source_headers) in &headers {
@@ -250,6 +256,11 @@ pub(super) fn selected_with_anchors(
                 }
                 edges.push(extra);
             }
+            if segments.contains(&(source, anchor)) {
+                selected_segments.insert(id);
+            } else if edges.contains(&header) {
+                return Err(invalid("ordinary selected loop uses its header as a backedge"));
+            }
             cuts.extend(edges.iter().map(|&edge| (edge, header)));
             pairs.insert(id, (header, edges));
         }
@@ -265,6 +276,7 @@ pub(super) fn selected_with_anchors(
                 header,
                 latch: backedges.next().expect("validated primary backedge"),
                 additional_latches: backedges.collect(),
+                segment: selected_segments.contains(&id),
                 parent: regions.parents[&id],
             }
         })
@@ -327,9 +339,9 @@ mod tests {
             }
             function.set_srcloc(header_jump, SourceLoc::default());
             function.set_srcloc(latch_jump, SourceLoc::default());
-            let emitted = [LoopAnchor { source: 7, header: anchor, latch: latch_jump }];
+            let emitted = [LoopAnchor { source: 7, header: anchor, latch: latch_jump, segment: false }];
             assert_eq!(selected_with_anchors(&function, entry, &emitted, false).is_err(), replace_argument);
-            let wrong = [LoopAnchor { source: 7, header: anchor, latch: header_jump }];
+            let wrong = [LoopAnchor { source: 7, header: anchor, latch: header_jump, segment: false }];
             assert!(selected_with_anchors(&function, entry, &wrong, false).is_err());
         }
     }

@@ -151,7 +151,8 @@ fn check_first_bad_word(wide_tier: bool) {
             &mut c,
             &[certificate],
             false,
-            wide_tier
+            wide_tier,
+            false,
         )
         .wider,
         [7]
@@ -228,7 +229,8 @@ fn compact_wide_equal_keeps_scalar_backedge_after_entering_tiers() {
             &mut context,
             &[certificate],
             false,
-            true
+            true,
+            false,
         )
         .wider,
         [7]
@@ -271,7 +273,8 @@ fn compact_wide_equal_refuses_effects_other_steps_extra_state_or_unproved_geomet
                 &mut c,
                 &[certificate],
                 false,
-                true
+                true,
+                false,
             )
             .wider
             .is_empty(),
@@ -287,7 +290,8 @@ fn compact_wide_equal_refuses_effects_other_steps_extra_state_or_unproved_geomet
             &mut c,
             &[certificate],
             false,
-            true
+            true,
+            false,
         )
         .wider
         .is_empty()
@@ -399,6 +403,7 @@ fn equality_scan_strategies_preserve_word_mismatches_and_admitted_tails() {
             &[certificate],
             false,
             wide_tier,
+            false,
             Some(strategy),
         );
         if matches!(strategy, "word" | "word-reuse") {

@@ -4,7 +4,7 @@ use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::codegen::options::OptimizationOptions;
 use crate::native_artifact::program::prepare::readonly_numeric::{Operation, Proof};
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{Block, Endianness, InstBuilder, types};
+use cranelift_codegen::ir::{Block, Endianness, Inst, InstBuilder, ValueDef, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeIterationTerminator as Term,
@@ -357,7 +357,7 @@ pub(super) fn emit(
     flat: bool,
     staged_address: Option<cranelift_codegen::ir::Value>,
     next: Block,
-) -> bool {
+) -> (bool, Inst) {
     let view = shadow + proof.view(pack.array);
     let vector = if flat {
         b.ins().iconst(types::I8, 1)
@@ -407,12 +407,15 @@ pub(super) fn emit(
         b.ins().iadd(pointer, ordinal)
     };
     let value = load_word(b, options, address, pack.width);
+    let ValueDef::Result(read, 0) = b.func.dfg.value_def(value) else {
+        unreachable!("packed input load has one result");
+    };
     words.write(b, pack.output.get() as usize, value);
     b.ins().jump(next, &[]);
     if let Some(original) = original {
         b.switch_to_block(original);
     }
-    complete
+    (complete, read)
 }
 
 pub(in crate::native_artifact) fn load_word(

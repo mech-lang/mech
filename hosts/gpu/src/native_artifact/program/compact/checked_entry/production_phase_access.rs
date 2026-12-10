@@ -19,6 +19,10 @@ pub(in crate::native_artifact::program) struct PhaseAccessAnchor {
     scope: Option<u32>,
     width: u8,
     write: bool,
+    flags: MemFlags,
+    offset: i32,
+    group_parent: Option<Option<u32>>,
+    fused_stores: Option<[u32; 2]>,
 }
 
 pub(in crate::native_artifact::program) struct PhaseAccess {
@@ -40,6 +44,30 @@ impl PhaseAccessAnchor {
         division: Option<(ir::Inst, [ir::Value; 2])>,
     ) -> Result<Option<Self>, Error> {
         let write = value.is_some();
+        let Some((site, scope)) = Self::certified_source(sites, site, source_action, width, write)? else {
+            return Ok(None);
+        };
+        let marker = production_marks::phase_access(site, write)
+            .ok_or_else(|| invalid("numeric phase access exceeds its source marker range"))?;
+        Ok(Some(Self {
+            instruction,
+            marker,
+            address,
+            value,
+            division,
+            scope,
+            width,
+            write,
+            flags: MemFlags::new(),
+            offset: 0,
+            group_parent: None,
+            fused_stores: None,
+        }))
+    }
+
+    pub fn certified_source(
+        sites: &LoopSites, site: usize, source_action: &Action, width: u8, write: bool,
+    ) -> Result<Option<(u32, Option<u32>)>, Error> {
         let source = if write {
             sites.replacement(site)
         } else {
@@ -48,8 +76,6 @@ impl PhaseAccessAnchor {
         let Some(source) = source else {
             return Ok(None);
         };
-        let marker = production_marks::phase_access(source.site, write)
-            .ok_or_else(|| invalid("numeric phase access exceeds its source marker range"))?;
         let operation = if write {
             Primitive::MatrixIndexedReplace
         } else {
@@ -69,16 +95,7 @@ impl PhaseAccessAnchor {
                 "numeric phase access changed its certified source row, selector or width",
             ));
         }
-        Ok(Some(Self {
-            instruction,
-            marker,
-            address,
-            value,
-            division,
-            scope: source.scope,
-            width,
-            write,
-        }))
+        Ok(Some((source.site, source.scope)))
     }
 
     pub(in crate::native_artifact::program::compact) fn collection_read(
@@ -98,7 +115,7 @@ impl PhaseAccessAnchor {
         }
         let marker = production_marks::phase_access(site, false)
             .ok_or_else(|| invalid("collection read exceeds its marker range"))?;
-        Ok(Some(Self { instruction, marker, address, value: None, division: None, scope: Some(iteration), width, write: false }))
+        Ok(Some(Self { instruction, marker, address, value: None, division: None, scope: Some(iteration), width, write: false, flags: MemFlags::new(), offset: 0, group_parent: None, fused_stores: None }))
     }
 
     pub(in crate::native_artifact::program::compact) fn before_collection_compaction(
@@ -107,6 +124,37 @@ impl PhaseAccessAnchor {
         let address = Words::before_compaction(function, [self.address])
             .ok_or_else(|| invalid("collection read lost its selected address"))?;
         Ok(CompactedCollectionRead { anchor: self, address })
+    }
+
+    pub fn grouped(
+        f: &ir::Function, site: u32, scope: Option<u32>, lane: usize, instruction: ir::Inst,
+    ) -> Result<Self, Error> {
+        let marker = production_marks::grouped_access(site, lane)
+            .ok_or_else(|| invalid("grouped row effect exceeds its source identity range"))?;
+        let (address, value, width, flags, offset) = match f.dfg.insts[instruction] {
+            InstructionData::Load { opcode, arg, flags, offset } => {
+                let width = match opcode {
+                    Opcode::Uload8 => 1,
+                    Opcode::Uload16 => 2,
+                    Opcode::Uload32 => 4,
+                    Opcode::Load if matches!(f.dfg.ctrl_typevar(instruction), types::I64 | types::I64X2) =>
+                        f.dfg.ctrl_typevar(instruction).bytes() as u8,
+                    _ => return Err(invalid("grouped read changed its admitted width")),
+                };
+                (arg, None, width, flags, offset)
+            }
+            InstructionData::Store { opcode: Opcode::Store, args: [value, address], flags, offset }
+                if matches!(f.dfg.value_type(value), types::I8 | types::I32) =>
+                    (address, Some(value), f.dfg.value_type(value).bytes() as u8, flags, offset),
+            _ => return Err(invalid("grouped row effect changed its scalar access shape")),
+        };
+        Ok(Self { instruction, marker, address, value, division: None, scope,
+            width, write: value.is_some(), flags, offset: offset.into(), group_parent: None, fused_stores: None })
+    }
+
+    pub fn with_group_parent(mut self, parent: Option<u32>) -> Self {
+        self.group_parent = Some(parent);
+        self
     }
 
     pub fn observe(self, context: &mut Context) -> PhaseAccess {
@@ -151,6 +199,73 @@ impl CompactedCollectionRead {
 }
 
 impl PhaseAccess {
+    pub(in crate::native_artifact::program::compact) fn repair_scheduled_halfwords(
+        context: &mut Context, effects: &mut [Self], [load, store]: [ir::Inst; 2],
+    ) -> Result<(), Error> {
+        for effect in effects {
+            let at = effect.anchor.instruction;
+            let (address, value, flags, offset) = match context.func.dfg.insts[at] {
+                InstructionData::Load { opcode: Opcode::Uload16, arg, flags, offset }
+                    if at == load && !effect.anchor.write => (arg, None, flags, offset),
+                InstructionData::Store { opcode: Opcode::Store, args: [value, address], flags, offset }
+                    if at == store && effect.anchor.write && context.func.dfg.value_type(value) == types::I16 =>
+                        (address, Some(value), flags, offset),
+                _ if at != load && at != store => continue,
+                _ => return Err(invalid("scheduled halfword changed the source access shape")),
+            };
+            if effect.anchor.width != 2 {
+                return Err(invalid("scheduled halfword lost its two-byte source effect"));
+            }
+            *effect = PhaseAccessAnchor { address, value, flags, offset: offset.into(), ..effect.anchor }.observe(context);
+        }
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::compact) fn fuse_halfwords(
+        context: &mut Context,
+        effects: &mut Vec<Self>,
+        fusion: crate::native_artifact::program::codegen::cfg_cleanup::packed_halfword_reads::Fusion,
+    ) -> Result<(), Error> {
+        let [a, b] = fusion.original.map(|original| {
+            effects.iter().find(|effect| effect.anchor.instruction == original).map(|effect| effect.anchor)
+        });
+        let (first, second) = match (a, b) {
+            (None, None) => return Ok(()),
+            (Some(first), Some(second)) => (first, second),
+            _ => return Err(invalid("packed halfwords lack two source effects")),
+        };
+        if first.width != 2 || second.width != 2
+            || first.scope != second.scope || first.write != second.write
+        {
+            return Err(invalid("packed halfwords changed their original scope or width"));
+        }
+        let site = production_marks::phase_access_site(first.marker)
+            .ok_or_else(|| invalid("packed halfwords lost their source site"))?;
+        let mut anchor = PhaseAccessAnchor::grouped(
+            &context.func, site, first.scope, 128 + usize::from(first.write), fusion.fused,
+        )?;
+        if anchor.width != 4 || anchor.write != first.write {
+            return Err(invalid("packed halfword fusion changed its selected effect"));
+        }
+        if anchor.write {
+            anchor.fused_stores = Some([first.marker, second.marker]);
+        }
+        effects.retain(|effect| !fusion.original.contains(&effect.anchor.instruction));
+        effects.push(anchor.observe(context));
+        Ok(())
+    }
+
+    pub(super) fn fused_stores(&self) -> Option<[u32; 2]> {
+        self.anchor.fused_stores
+    }
+
+    pub(in crate::native_artifact::program::compact) fn is_byte_effect(
+        &self, scope: u32, instruction: ir::Inst, write: bool,
+    ) -> bool {
+        self.anchor.scope == Some(scope) && self.anchor.instruction == instruction
+            && self.anchor.width == 1 && self.anchor.write == write
+    }
+
     // The existing checked ordinal establishes a nonempty current matrix.
     // Its layout has length = rows * columns, so the retained division by
     // these exact rows is defined even on the general matrix-order branch.
@@ -177,6 +292,15 @@ impl PhaseAccess {
         Ok(Some(at))
     }
 
+    pub(super) fn selected_scope(&self, natural_scope: Option<u32>) -> Result<Option<u32>, Error> {
+        let Some(parent) = self.anchor.group_parent else { return Ok(self.anchor.scope) };
+        let scope = natural_scope.or(parent);
+        if scope != self.anchor.scope && scope != parent {
+            return Err(invalid("grouped read moved outside its certified activation"));
+        }
+        Ok(scope)
+    }
+
     pub(super) fn bind(
         &self,
         context: &Context,
@@ -186,7 +310,17 @@ impl PhaseAccess {
         if context.was_pruned_unreachable(at) {
             return Ok(None);
         }
-        let missing = || invalid("selected numeric phase changed its current row access");
+        let missing = || {
+            if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                eprintln!("compact-stage: phase effect {:#x} expects width {}, offset {}, flags {:?}, address {:?}, value {:?}; selected {:?}: {}, forwarded={}",
+                    self.anchor.marker, self.anchor.width, self.anchor.offset, self.anchor.flags,
+                    context.observed_value(self.address), self.value.and_then(|value| context.observed_value(value)),
+                    f.layout.inst_block(at), f.dfg.display_inst(at), context.was_load_forwarded(at));
+                let name = format!("phase-effect-{:08x}.clif", self.anchor.marker);
+                let _ = std::fs::write(std::path::PathBuf::from(dir).join(name), f.to_string());
+            }
+            invalid("selected numeric phase changed its current row access")
+        };
         if !self.anchor.write
             && context.was_load_forwarded(at)
             && matches!(f.dfg.inst_args(at), [address]
@@ -233,8 +367,8 @@ impl PhaseAccess {
         let args = f.dfg.inst_args(at);
         let address = args[usize::from(self.anchor.write)];
         if width != u32::from(self.anchor.width)
-            || flags != MemFlags::new()
-            || offset != 0.into()
+            || flags != self.anchor.flags
+            || i32::from(offset) != self.anchor.offset
             || f.dfg.value_type(address) != types::I64
             || context.observed_value(self.address) != f.dfg.try_resolve_aliases(address)
             || self.value.is_some_and(|value| {

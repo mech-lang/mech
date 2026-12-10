@@ -11,6 +11,9 @@ pub(super) fn verify<N: Copy + Ord>(
     graph: &BTreeMap<N, Vec<N>>,
     cycles: &BTreeMap<u32, (N, N)>,
 ) -> Result<Regions<N>, &'static str> {
+    if cycles.values().any(|(header, latch)| header == latch) {
+        return Err("certified latch is the original header");
+    }
     let cycles = cycles.iter().map(|(&id, &(header, latch))| (id, (header, vec![latch]))).collect();
     verify_latches(entry, graph, &cycles)
 }
@@ -64,7 +67,7 @@ pub(super) fn verify_latches<N: Copy + Ord>(
     for (&id, (header, latches)) in cycles {
         let header = *header;
         if latches.is_empty() || latches.iter().any(|&latch| {
-            header == latch || !graph.get(&latch).is_some_and(|edges| edges.contains(&header))
+            !graph.get(&latch).is_some_and(|edges| edges.contains(&header))
         }) {
             return Err("certified latch does not target its header");
         }

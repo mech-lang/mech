@@ -71,6 +71,7 @@ impl FunctionFacts {
         // The native inliner carries loop identities. Other selected effect
         // witnesses stay with their original body and caller packet.
         self.has_complete_inline_effects()
+            && self.production.dot_body_work.is_none()
             && self.memory.is_empty()
             && self.production.pruned_loops.is_empty()
             && self.cycles.iter().all(|cycle| cycle.additional_latches.is_empty())
@@ -140,6 +141,9 @@ struct ProductionOperands {
     matrix_word_work: Option<[MatrixWordWork; 3]>,
     phase_packet: Option<[u32; 2]>,
     phase_accesses: BTreeMap<u32, Option<u32>>,
+    fused_phase_stores: BTreeMap<u32, [u32; 2]>,
+    dot_calls: BTreeMap<u32, (u32, u64)>,
+    dot_body_work: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -211,12 +215,13 @@ impl MemoryFact {
         let value_type = f.dfg.ctrl_typevar(inst);
         let bytes = match opcode {
             Opcode::Load | Opcode::Store if value_type.is_int() => value_type.bytes(),
+            Opcode::Load if value_type == ir::types::I64X2 && super::production_marks::is_grouped_access(marker) => 16,
             Opcode::Uload8 | Opcode::Sload8 | Opcode::Istore8 => 1,
             Opcode::Uload16 | Opcode::Sload16 | Opcode::Istore16 => 2,
             Opcode::Uload32 | Opcode::Sload32 | Opcode::Istore32 => 4,
             _ => return None,
         };
-        if !matches!(bytes, 1 | 2 | 4 | 8) {
+        if !matches!(bytes, 1 | 2 | 4 | 8 | 16) {
             return None;
         }
         let args = f.dfg.inst_args(inst);
@@ -341,6 +346,25 @@ pub(in crate::native_artifact::program::compact) fn summarize_matrix_word(
     })
 }
 
+pub(in crate::native_artifact::program::compact) fn summarize_dot(
+    context: &Context, dot_body_work: u64,
+) -> Result<FunctionFacts, Error> {
+    let code = context.compiled_code().ok_or_else(|| invalid("missing selected dot product code"))?;
+    if !code.buffer.relocs().is_empty() {
+        return Err(invalid("selected dot product has an unexpected relocation"));
+    }
+    Ok(FunctionFacts {
+        cycles: Vec::new(),
+        loop_headers: BTreeMap::new(),
+        frame: compiled_stack_bytes(&code.buffer)?,
+        instructions: dot_body_work,
+        blocks: Vec::new(),
+        unmodeled_effect: None,
+        memory: BTreeMap::new(),
+        production: ProductionOperands { dot_body_work: Some(dot_body_work), ..ProductionOperands::default() },
+    })
+}
+
 pub(in crate::native_artifact) fn summarize(
     context: &Context,
     id: FuncId,
@@ -356,6 +380,7 @@ pub(in crate::native_artifact) struct LoopAnchor {
     pub source: u32,
     pub header: ir::Block,
     pub latch: ir::Inst,
+    pub segment: bool,
 }
 
 pub(in crate::native_artifact::program::compact) type ContinuationArguments =
@@ -396,6 +421,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
     pub frame_relays: Option<&'a FrameRelays>,
+    pub dot_calls: &'a [super::super::widening_reduction::DotCall<[usize; 5]>],
     pub phase_packet: Option<&'a PhasePacket>,
     pub phase_accesses: &'a [PhaseAccess],
 }
@@ -408,7 +434,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, phase_packet, phase_accesses,
+        outlines, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, dot_calls, phase_packet, phase_accesses,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -493,14 +519,25 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     if expected_spans.len() != span_bindings.len() {
         return Err(invalid("source lowering duplicated a production span"));
     }
+    let expected_dots = dot_calls.iter().map(|dot| (dot.instruction(), dot)).collect::<BTreeMap<_, _>>();
     let mut phase_markers = BTreeMap::new();
     let mut phase_divisions = BTreeSet::new();
     for effect in phase_accesses {
         phase_divisions.extend(effect.division(context)?);
-        if let Some((at, marker, scope)) = effect.bind(context)?
-            && (phase_markers.insert(at, marker).is_some() || production.phase_accesses.insert(marker, scope).is_some())
-        {
-            return Err(invalid("selected phase duplicated its current row access"));
+        if let Some((at, marker, _)) = effect.bind(context)? {
+            let natural = f.layout.inst_block(at).and_then(|block| scopes.get(&block)).copied()
+                .map(|scope| production.scope_origins.get(&scope).copied().unwrap_or(scope));
+            let scope = effect.selected_scope(natural)?;
+            if let Some(original) = effect.fused_stores()
+                && production.fused_phase_stores.insert(marker, original).is_some_and(|before| before != original)
+            {
+                return Err(invalid("selected halfword store changed its source effects"));
+            }
+            if phase_markers.insert(at, marker).is_some()
+                || production.phase_accesses.insert(marker, scope).is_some_and(|previous| previous != scope)
+            {
+                return Err(invalid("selected phase duplicated an inconsistent current row access"));
+            }
         }
     }
     let packet_accesses = phase_packet.map(|packet| packet.bind(context)).transpose()?;
@@ -578,10 +615,27 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     {
                         return Err(invalid("selected packed read has another matrix call"));
                     }
+                    if let Some(expected) = expected_dots.get(&inst) {
+                        let (scope, end) = expected.bind(context, callee)?;
+                        if production.dot_calls.insert(marker, (scope, end)).is_some() {
+                            return Err(invalid("selected dot product duplicated its source activation"));
+                        }
+                    }
                     let is_allocation = super::production_marks::is_allocation(marker);
                     let relay = frame_relays.allocations.get(&inst).filter(|_| is_allocation);
                     let release = frame_relays.releases.get(&inst)
                         .filter(|_| super::production_marks::is_frame_retirement(marker));
+                    if release.is_none() && frame_relays.releases.contains_key(&inst)
+                        && let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE")
+                    {
+                        let dir = std::path::PathBuf::from(dir);
+                        let file = dir.join(format!("unmarked-frame-releases-{}.clif", id.as_u32()));
+                        if !file.exists() {
+                            let _ = std::fs::write(file, f.to_string());
+                        }
+                        let block_site = scopes.get(&block).copied();
+                        eprintln!("compact-stage: frame release in {id}/{block} ({block_site:?}) at {marker:#x}: {}", f.dfg.display_inst(inst));
+                    }
                     let writable_relay = frame_relays.writables.get(&inst)
                         .filter(|_| expected_writables.contains_key(&marker));
                     let provider = relay.map(|relay| relay.provider)
@@ -932,6 +986,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             return Err(invalid("selected scalar store duplicated a source effect"));
         }
     }
+    let selected_owners = std::cell::OnceCell::new();
     for owner in owner_accesses {
         if owner.instructions().any(|at| moved_effects.is_some_and(|moved| moved.contains(&at))) {
             if owner.instructions().any(|at| f.layout.inst_block(at).is_some()) {
@@ -942,9 +997,17 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         let markers = owner.bind(context, |at, owner| declarations.and_then(|declarations| {
             owner_counts.get_or_init(|| super::super::owner_counts::SelectedCounts::new(declarations, context, &frame_relays.allocations))
                 .before(at, owner)
+        }), |at, owner| declarations.is_some_and(|declarations| {
+            selected_owners.get_or_init(|| {
+                super::super::backing_owners::SelectedOwners::new(declarations, context, &frame_relays.allocations)
+            }).at(at, owner)
         })).ok_or_else(|| {
                 if context.want_disasm {
                     eprintln!("compact-stage: phase ownership {}", owner.describe(context));
+                    if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                        let path = std::path::PathBuf::from(dir).join(format!("unmatched-owner-{}.clif", id.as_u32()));
+                        let _ = std::fs::write(path, f.to_string());
+                    }
                 }
                 invalid("selected phase changed its current owner inspection or retain")
             })?;
@@ -954,7 +1017,6 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             }
         }
     }
-    let selected_owners = std::cell::OnceCell::new();
     for retirement in retirements {
         if moved_effects.is_some_and(|moved| moved.contains(&retirement.call)) {
             if retirement.remains_in(f) {
@@ -988,6 +1050,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         {
             return Err(invalid("selected last-use retirement duplicated a source effect"));
         }
+    }
+    if production.dot_calls.len() != expected_dots.len() {
+        return Err(invalid("selected body omitted a certified dot product"));
     }
     for (&marker, span) in &expected_spans {
         let moved = moved_effects.is_some_and(|moved| moved.contains(&span.instruction()));
@@ -1534,6 +1599,8 @@ fn production_outlines(
             if (!roots.is_empty() && roots != BTreeSet::from([scope]))
                 || loops.get(&scope).is_none_or(|budget| budget.parent != caller)
             {
+                eprintln!("compact-stage: outline {header} selects {} with roots {roots:?} in {caller:?}, source scope {scope} parent {:?}",
+                    call.callee, loops.get(&scope).map(|budget| budget.parent));
                 return Err(invalid("retained outlined activation changes the certified source scope"));
             }
             let Some([(target, args)]) = facts.production.calls.get(&call.source).map(Vec::as_slice) else {
@@ -1608,7 +1675,9 @@ fn bind_source_mutation(
     } else if private.is_none() {
         let phase_write = super::production_marks::phase_access(site, true)
             .and_then(|marker| ledger.memory.get(&production::MemorySite { scope, marker }));
-        if phase_write.is_none_or(|effect| !effect.shape.opcode.can_store() || effect.shape.bytes != width) {
+        let fused = super::production_marks::phase_access(site, true)
+            .is_some_and(|marker| ledger.fused_phase_stores.get(&production::MemorySite { scope, marker }) == Some(&width));
+        if phase_write.is_none_or(|effect| !effect.shape.opcode.can_store() || effect.shape.bytes != width) && !fused {
             eprintln!("compact-stage: source mutation {site} has no selected writable route in scope {scope:?}");
             return Err(invalid("selected mutation lacks its current writable owner"));
         }

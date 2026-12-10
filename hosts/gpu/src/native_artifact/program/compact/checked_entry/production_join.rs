@@ -21,6 +21,7 @@ use std::collections::BTreeMap;
 pub(super) struct Ledger {
     pub effects: BTreeMap<Operation, Effect>,
     pub memory: BTreeMap<MemorySite, MemoryEffect>,
+    pub fused_phase_stores: BTreeMap<MemorySite, u8>,
     pub copies: super::production::CopyBindings,
     pub terminal_writes: super::production::TerminalWrites,
     pub forwarded_owner_loads: Vec<u32>,
@@ -129,6 +130,10 @@ fn count_operand(dag: &WorkDag, extent: Expr) -> Option<Operand> {
             op if op == Op::Add as u64 => { let (a, b) = args()?; Some(Operand::add(a, b)) }
             op if op == Op::Multiply as u64 => { let (a, b) = args()?; Some(Operand::product(a, b)) }
             op if op == Op::Minimum as u64 => { let (a, b) = args()?; Some(Operand::minimum(a, b)) }
+            op if op == Op::FloorDivide as u64 && right.is_power_of_two() => {
+                let value = derive(records, *records.get(usize::try_from(left).ok()?)?, remaining)?;
+                Some(Operand::shift_right(value, i64::from(right.trailing_zeros())))
+            }
             _ => None,
         }
     }
@@ -417,12 +422,15 @@ impl Ledger {
                 bytes: dag.constant(total),
             })
         } else {
-            let extent = row.extent.exact.filter(|&extent| extent == row.extent.upper)
-                .ok_or_else(|| invalid("selected collection has no exact initialized count"))?;
-            let capacity = count_operand(dag, extent)
-                .ok_or_else(|| invalid("selected collection lacks a checked dependent initialized count"))?;
+            // The counted zero-row lowerer uses the same current range
+            // count for allocation and publication. Selection also checks
+            // that exact count when a source extent uses internal scalars
+            // that cannot be expressed in terms of the public packet.
+            let capacity = row.extent.exact.and_then(|extent| count_operand(dag, extent))
+                .or_else(|| facts.production.allocation_counts.get(&marker).cloned())
+                .ok_or_else(|| invalid("selected zero row lacks its current initialized count"))?;
             let stride = dag.constant(u64::from(width));
-            let bytes = dag.binary(Op::Multiply, extent, stride)
+            let bytes = dag.binary(Op::Multiply, row.extent.upper, stride)
                 .ok_or_else(|| invalid("selected collection initialized size overflows"))?;
             (capacity, Initialization::PerVisit(bytes))
         };
@@ -750,6 +758,17 @@ impl Ledger {
             let Some(scope) = scope else { continue };
             let site = MemorySite { scope, marker: access.marker };
             let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
+            if let Some(sources) = facts.production.fused_phase_stores.get(&access.marker) {
+                if !access.shape.opcode.can_store() || access.shape.bytes != 4 {
+                    return Err(invalid("fused halfword write changed its selected geometry"));
+                }
+                for &marker in sources {
+                    let key = MemorySite { scope, marker };
+                    if self.fused_phase_stores.insert(key, 2).is_some_and(|width| width != 2) {
+                        return Err(invalid("fused halfword write has inconsistent source geometry"));
+                    }
+                }
+            }
             if let Some(existing) = self.memory.get(&site) {
                 if existing.shape != effect.shape || existing.max_per_visit != effect.max_per_visit {
                     return Err(invalid("outlined variants changed an indexed read effect"));

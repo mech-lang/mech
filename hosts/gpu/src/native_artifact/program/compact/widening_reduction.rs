@@ -3,6 +3,7 @@
 //! traversal remains the fallback.
 use super::{
     arrays::Arrays,
+    checked_entry::{invalid, production_marks, production_values::Words as ObservedWords, resources::{self, ResourceModule}},
     constants::Initial,
     flow::Flow,
     layout::{ARRAY_WORDS, Layout, LayoutKind},
@@ -15,7 +16,10 @@ use crate::native_artifact::program::prepare::{
 };
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{AbiParam, Block, Endianness, FuncRef, InstBuilder, MemFlags, types};
+use cranelift_codegen::{
+    Context,
+    ir::{self, AbiParam, Block, Endianness, FuncRef, Inst, InstBuilder, InstructionData, MemFlags, Opcode, ValueDef, types},
+};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
@@ -374,7 +378,10 @@ impl Reduction {
         observer: Option<FuncRef>,
         exit: Block,
         error: Block,
-    ) {
+        retirement_source: Option<(u32, Option<u32>)>,
+        production_scope: Option<u32>,
+        retirements: &mut Vec<super::checked_entry::production_retirement::Retirement<cranelift_codegen::ir::Value>>,
+    ) -> Result<Option<DotCall<[ir::Value; 5]>>, NativeCompileError> {
         let cursor = words.read(b, self.cursor);
         let cost = words.read(b, self.cost);
         let fallback = b.create_block();
@@ -402,7 +409,7 @@ impl Reduction {
             let valid = b.ins().band(length, flat);
             admitted = b.ins().band(admitted, valid);
         }
-        b.ins().brif(admitted, fast, &[], fallback, &[]);
+        let guard = b.ins().brif(admitted, fast, &[], fallback, &[]);
         b.switch_to_block(fast);
         if let Some(observer) = observer {
             let header = b.ins().iconst(types::I64, self.header as i64);
@@ -410,17 +417,27 @@ impl Reduction {
             b.ins().call(observer, &[arrays.heap, header, route]);
         }
         let [left, right] = self.arrays.map(|base| words.read(b, base));
-        let function = module.declare_func_in_func(function, b.func);
-        let call = b.ins().call(function, &[left, right, cursor, end]);
+        let target = module.declare_func_in_func(function, b.func);
+        let call = b.ins().call(target, &[left, right, cursor, end]);
+        let binding = if let Some(scope) = production_scope {
+            let site = u32::try_from(self.header).map_err(backend)?;
+            let marker = production_marks::dot_call(site)
+                .ok_or_else(|| invalid("dot product source identity is out of range"))?;
+            b.func.set_srcloc(call, ir::SourceLoc::new(marker));
+            Some(DotCall {
+                marker, scope, call, guard, fast, function, end: self.end,
+                words: [left, right, cursor, end, admitted],
+            })
+        } else {
+            None
+        };
         let sum = b.inst_results(call)[0];
         let result = b.ins().iadd(cost, sum);
         words.write(b, self.result, result);
-        arrays.retire(
-            b,
-            words,
-            &owners.retire_bypass(self.header, self.exit, &[]),
-            error,
-        );
+        arrays.retire_checked(
+            b, words, &owners.retire_bypass(self.header, self.exit, &[]),
+            error, retirement_source, retirements,
+        )?;
         b.ins().jump(exit, &[]);
         b.switch_to_block(fallback);
         if let Some(observer) = observer {
@@ -428,6 +445,7 @@ impl Reduction {
             let route = b.ins().iconst(types::I64, 0);
             b.ins().call(observer, &[arrays.heap, header, route]);
         }
+        Ok(binding)
     }
 }
 
@@ -448,7 +466,7 @@ fn signature<M: Module>(module: &M) -> cranelift_codegen::ir::Signature {
     signature
 }
 
-pub(super) fn define<M: Module>(
+pub(super) fn define<M: ResourceModule>(
     module: &mut M,
     function: FuncId,
 ) -> Result<(), NativeCompileError> {
@@ -540,7 +558,215 @@ pub(super) fn define<M: Module>(
     b.seal_all_blocks();
     b.finalize();
     context.verify(module.isa()).map_err(backend)?;
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)
+    module.define_function(function, &mut context).map_err(backend)?;
+    if module.tracks_production_scopes() {
+        let summary = dot_work(&context.func).ok_or_else(|| {
+            if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                let _ = std::fs::write(std::path::PathBuf::from(dir).join("selected-dot-product.clif"), context.func.to_string());
+            }
+            invalid("selected dot product changed its issued reads or bounded recurrence")
+        }).and_then(|work| resources::summarize_dot(&context, work));
+        module.published_summary(function, summary);
+    }
+    Ok(())
+}
+
+
+pub(in crate::native_artifact::program::compact) struct DotCall<W> {
+    marker: u32,
+    scope: u32,
+    call: Inst,
+    guard: Inst,
+    fast: Block,
+    function: FuncId,
+    end: u64,
+    words: W,
+}
+
+impl<W> DotCall<W> {
+    fn with_words<T>(self, words: T) -> DotCall<T> {
+        DotCall {
+            marker: self.marker, scope: self.scope, call: self.call, guard: self.guard, fast: self.fast,
+            function: self.function, end: self.end, words,
+        }
+    }
+}
+
+impl DotCall<[ir::Value; 5]> {
+    pub fn before_compaction(self, f: &ir::Function) -> Result<DotCall<ObservedWords<5>>, NativeCompileError> {
+        let words = ObservedWords::before_compaction(f, self.words)
+            .ok_or_else(|| invalid("dot product lost its current views and guard"))?;
+        Ok(self.with_words(words))
+    }
+}
+
+impl DotCall<ObservedWords<5>> {
+    pub fn observe(self, context: &mut Context) -> Result<DotCall<[usize; 5]>, NativeCompileError> {
+        let [left, right, start, end, safe] = self.words.after_compaction(&context.func)
+            .ok_or_else(|| invalid("dot product lost its compacted inputs"))?;
+        let words = [context.observe_operand(self.call, 0, left), context.observe_operand(self.call, 1, right),
+            context.observe_operand(self.call, 2, start), context.observe_operand(self.call, 3, end),
+            context.observe_operand(self.guard, 0, safe)];
+        Ok(DotCall {
+            marker: self.marker, scope: self.scope, call: self.call, guard: self.guard, fast: self.fast,
+            function: self.function, end: self.end, words,
+        })
+    }
+}
+
+impl DotCall<[usize; 5]> {
+    pub fn instruction(&self) -> Inst { self.call }
+
+    pub fn bind(&self, context: &Context, target: FuncId) -> Result<(u32, u64), NativeCompileError> {
+        let f = &context.func;
+        let error = || invalid("selected dot product changed its current views, cursor, endpoint or guard");
+        let same = |value, binding| f.dfg.try_resolve_aliases(value).is_some_and(|value| Some(value) == context.observed_value(binding));
+        let InstructionData::Brif { arg, blocks, .. } = f.dfg.insts[self.guard] else {
+            return Err(error());
+        };
+        if target != self.function || f.srcloc(self.call).bits() != self.marker
+            || f.layout.inst_block(self.guard).is_none()
+            || blocks[0].block(&f.dfg.value_lists) != self.fast
+            || blocks[1].block(&f.dfg.value_lists) == self.fast
+            || !context.cfg.pred_iter(self.fast).map(|edge| edge.inst).eq([self.guard])
+            || !context.domtree.dominates(self.fast, self.call, &f.layout)
+            || !same(arg, self.words[4])
+        {
+            return Err(error());
+        }
+        let [left, right, start, end] = *f.dfg.inst_args(self.call) else { return Err(error()) };
+        if ![left, right, start, end].into_iter().zip(self.words).all(|(value, binding)| same(value, binding))
+            || crate::native_artifact::program::codegen::cfg_cleanup::exact_integer(f, end) != Some(self.end)
+        {
+            return Err(error());
+        }
+        Ok((self.scope, self.end))
+    }
+}
+
+
+// The caller admits at least four elements and both current views through
+// end. Check the selected address geometry and both advancing loops before
+// charging a bound for the actual generated body.
+fn dot_work(f: &ir::Function) -> Option<u64> {
+    let blocks = f.layout.blocks().collect::<Vec<_>>();
+    let &[entry, vector, reduce, tail, single, done] = blocks.as_slice() else { return None };
+    let &[left, right, start, end] = f.dfg.block_params(entry) else { return None };
+    let &[at, _] = f.dfg.block_params(vector) else { return None };
+    let &[last, result] = f.dfg.block_params(tail) else { return None };
+    let same = |a, b| f.dfg.try_resolve_aliases(a).is_some_and(|a| f.dfg.try_resolve_aliases(b) == Some(a));
+    let seed = jump(f, entry, vector)?;
+    if !same(argument(f, seed, 0)?, start) {
+        return None;
+    }
+    let (condition, repeat) = split(f, vector, vector, reduce)?;
+    let [next, limit] = unsigned_less(f, condition)?;
+    if !same(argument(f, repeat, 0)?, next) || !constant_operation(f, next, Opcode::Iadd, Opcode::IaddImm, at, 4) {
+        return None;
+    }
+    let [a, b] = binary(f, limit, Opcode::Iadd)?;
+    let aligned = if same(a, start) { b } else if same(b, start) { a } else { return None };
+    let [a, b] = binary(f, aligned, Opcode::Band)?;
+    let remaining = if integer(f, a) == Some(u64::MAX - 3) { b }
+        else if integer(f, b) == Some(u64::MAX - 3) { a } else { return None };
+    let [last_end, first] = binary(f, remaining, Opcode::Isub)?;
+    if !same(last_end, end) || !same(first, start)
+        || !same(argument(f, jump(f, reduce, tail)?, 0)?, next)
+    {
+        return None;
+    }
+    let (condition, _) = split(f, tail, single, done)?;
+    let [position, bound] = unsigned_less(f, condition)?;
+    let scalar_next = argument(f, jump(f, single, tail)?, 0)?;
+    if !same(position, last) || !same(bound, end)
+        || !constant_operation(f, scalar_next, Opcode::Iadd, Opcode::IaddImm, last, 1)
+        || !matches!(f.dfg.insts[f.layout.last_inst(done)?].opcode(), Opcode::Return)
+        || !matches!(f.dfg.inst_args(f.layout.last_inst(done)?), [value] if same(*value, result))
+    {
+        return None;
+    }
+
+    let mut reads = std::collections::BTreeSet::new();
+    let mut instructions = 0_u64;
+    for block in blocks {
+        for inst in f.layout.block_insts(block) {
+            let opcode = f.dfg.insts[inst].opcode();
+            if opcode.can_load() {
+                let InstructionData::Load { opcode, arg, flags, offset } = f.dfg.insts[inst] else { return None };
+                if flags != MemFlags::new() || offset != 0.into() {
+                    return None;
+                }
+                let (base, index, scaled) = match (block, opcode, f.dfg.ctrl_typevar(inst)) {
+                    (block, Opcode::Load, types::I32X4) if block == vector => (left, at, true),
+                    (block, Opcode::Load, types::I32) if block == vector => (right, at, false),
+                    (block, Opcode::Uload32, types::I64) if block == single => (left, last, true),
+                    (block, Opcode::Uload8, types::I64) if block == single => (right, last, false),
+                    _ => return None,
+                };
+                let [a, b] = binary(f, arg, Opcode::Iadd)?;
+                let offset = if same(a, base) { b } else if same(b, base) { a } else { return None };
+                let exact = if scaled {
+                    constant_operation(f, offset, Opcode::Ishl, Opcode::IshlImm, index, 2)
+                } else {
+                    same(offset, index)
+                };
+                if !exact || !reads.insert((block, scaled)) {
+                    return None;
+                }
+            } else if opcode.is_call() || opcode.can_store() || opcode.can_trap() {
+                return None;
+            }
+            instructions = instructions.checked_add(1)?;
+        }
+    }
+    (reads.len() == 4).then_some(instructions)
+}
+
+fn definition(f: &ir::Function, value: ir::Value) -> Option<InstructionData> {
+    let ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.try_resolve_aliases(value)?) else { return None };
+    Some(f.dfg.insts[inst])
+}
+
+fn integer(f: &ir::Function, value: ir::Value) -> Option<u64> {
+    crate::native_artifact::program::codegen::cfg_cleanup::exact_integer(f, value)
+}
+
+fn binary(f: &ir::Function, value: ir::Value, expected: Opcode) -> Option<[ir::Value; 2]> {
+    let InstructionData::Binary { opcode, args } = definition(f, value)? else { return None };
+    (opcode == expected).then_some(args)
+}
+
+fn constant_operation(
+    f: &ir::Function, value: ir::Value, binary: Opcode, immediate: Opcode, input: ir::Value, amount: u64,
+) -> bool {
+    let same = |arg| f.dfg.try_resolve_aliases(arg) == f.dfg.try_resolve_aliases(input);
+    match definition(f, value) {
+        Some(InstructionData::BinaryImm64 { opcode, arg, imm }) =>
+            opcode == immediate && same(arg) && imm.bits() as u64 == amount,
+        Some(InstructionData::Binary { opcode, args: [a, b] }) => opcode == binary
+            && (same(a) && integer(f, b) == Some(amount)
+                || binary == Opcode::Iadd && same(b) && integer(f, a) == Some(amount)),
+        _ => false,
+    }
+}
+
+fn unsigned_less(f: &ir::Function, condition: ir::Value) -> Option<[ir::Value; 2]> {
+    match definition(f, condition)? {
+        InstructionData::IntCompare { opcode: Opcode::Icmp, cond: IntCC::UnsignedLessThan, args } => Some(args),
+        _ => None,
+    }
+}
+
+fn jump(f: &ir::Function, from: Block, to: Block) -> Option<ir::BlockCall> {
+    let InstructionData::Jump { destination, .. } = f.dfg.insts[f.layout.last_inst(from)?] else { return None };
+    (destination.block(&f.dfg.value_lists) == to).then_some(destination)
+}
+
+fn split(f: &ir::Function, from: Block, yes: Block, no: Block) -> Option<(ir::Value, ir::BlockCall)> {
+    let InstructionData::Brif { arg, blocks, .. } = f.dfg.insts[f.layout.last_inst(from)?] else { return None };
+    (blocks.map(|b| b.block(&f.dfg.value_lists)) == [yes, no]).then_some((arg, blocks[0]))
+}
+
+fn argument(f: &ir::Function, edge: ir::BlockCall, lane: usize) -> Option<ir::Value> {
+    edge.args(&f.dfg.value_lists).nth(lane)?.as_value()
 }

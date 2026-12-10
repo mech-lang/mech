@@ -451,7 +451,7 @@ pub(in crate::native_artifact::program) fn emit(
                     report.hoisted_pack_addresses.push(address.report());
                     address.emit(b, &words)
                 });
-            let complete = super::numeric_read_packs::emit(
+            let (complete, load) = super::numeric_read_packs::emit(
                 b,
                 controls.options(),
                 &words,
@@ -462,6 +462,27 @@ pub(in crate::native_artifact::program) fn emit(
                 address,
                 target(pack.next),
             );
+            if let Some(sites) = production {
+                let mut scope = None;
+                let mut members = 0;
+                for member in pack.sites().filter(|&site| matches!(proof.action(site), Some(Operation::Read { .. }))) {
+                    let (_, current) = PhaseAccessAnchor::certified_source(
+                        sites, member, code.blocks()[member].action(), 1, false,
+                    )?.ok_or_else(|| backend(format!("packed numeric read {member} lacks a certified source byte")))?;
+                    if scope.is_some_and(|previous| previous != current) {
+                        return Err(backend("packed numeric reads cross certified source scopes"));
+                    }
+                    scope = Some(current);
+                    members += 1;
+                }
+                if members != usize::from(pack.width) {
+                    return Err(backend("packed numeric effect changed its source byte count"));
+                }
+                let site = u32::try_from(pack.first).map_err(backend)?;
+                report.production_accesses.push(PhaseAccessAnchor::grouped(
+                    b.func, site, scope.flatten(), 0, load,
+                )?);
+            }
             if pack.source_window {
                 report.source_guarded_read_packs.push(pack.first);
             }
@@ -923,7 +944,7 @@ pub(in crate::native_artifact::program) fn emit(
             if let Some(&(source, header)) = source_latches.get(&site) {
                 let latch = b.current_block().and_then(|block| b.func.layout.last_inst(block))
                     .ok_or_else(|| backend("outlined source latch has no selected control edge"))?;
-                report.loop_anchors.push(LoopAnchor { source, header: target(header), latch });
+                report.loop_anchors.push(LoopAnchor { source, header: target(header), latch, segment: false });
             }
         }
         b.switch_to_block(fail);

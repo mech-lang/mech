@@ -1012,7 +1012,7 @@ pub(in crate::native_artifact) fn emit_entry(
                     report.hoisted_pack_addresses.push(address.report());
                     address.emit(b, &words)
                 });
-            let complete = super::numeric_read_packs::emit(
+            let (complete, _) = super::numeric_read_packs::emit(
                 b,
                 controls.options(),
                 &words,
