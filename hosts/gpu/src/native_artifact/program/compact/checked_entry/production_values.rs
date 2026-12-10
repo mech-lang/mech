@@ -71,7 +71,12 @@ impl Publication {
         let expected = context.observed_value(observed);
         let actual = context.func.dfg.inst_args(store).first()
             .and_then(|&value| context.func.dfg.try_resolve_aliases(value));
-        let matches = store == expected_store && expected.is_some() && actual == expected;
+        // The compact output type is a one-row view. Selection may
+        // rematerialize its static row count independently of the original SSA word.
+        let row_count = lane == 3 && actual.is_some_and(|value| {
+            super::production_operands::Operand::selected(&context.func, value) == Some(super::production_operands::Operand::Constant(1))
+        });
+        let matches = store == expected_store && (row_count || expected.is_some() && actual == expected);
         if !matches {
             eprintln!("compact-stage: selected publication lane {lane}: {store} {actual:?}, expected {expected_store} {expected:?}");
         }
