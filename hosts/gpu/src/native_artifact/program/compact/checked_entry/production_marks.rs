@@ -42,7 +42,7 @@ pub(super) fn terminal_packet_lane(marker: u32) -> Option<i32> {
     (marker & !127 == (MASK | TERMINAL_ROUTE) && lane < 12).then_some(lane as i32)
 }
 
-pub(super) fn allocation(site: u32) -> Option<SourceLoc> {
+pub(in crate::native_artifact::program::compact) fn allocation(site: u32) -> Option<SourceLoc> {
     (site < ALLOCATION_SITE).then(|| SourceLoc::new(MASK | ALLOCATION_SITE | site))
 }
 

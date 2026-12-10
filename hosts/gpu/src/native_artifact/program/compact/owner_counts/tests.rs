@@ -102,6 +102,8 @@ enum Shape {
 type Entry = unsafe extern "C" fn(*mut Arena, u64, u64, u64, u64) -> u64;
 
 fn compile(shape: Shape, optimize: bool) -> (JITModule, Entry, usize) {
+    use super::super::checked_entry::production_marks::{AllocationOwner, allocation as marker};
+
     let mut builder = JITBuilder::with_flags(
         &[
             ("opt_level", "speed"),
@@ -187,6 +189,11 @@ fn compile(shape: Shape, optimize: bool) -> (JITModule, Entry, usize) {
         b.ins()
             .call(allocation, &[heap, capacity, stride, one, one])
     };
+    let mark = (shape == Shape::Retained).then(|| marker(7).unwrap());
+    if let Some(mark) = mark {
+        b.func.set_srcloc(call, mark);
+    }
+    let mut adoption = None;
     let [data, owner] = b.inst_results(call)[..] else {
         unreachable!()
     };
@@ -217,10 +224,18 @@ fn compile(shape: Shape, optimize: bool) -> (JITModule, Entry, usize) {
 
     match shape {
         Shape::Retained => {
-            for _ in 0..2 {
+            for visit in 0..2 {
                 let count = b.ins().load(types::I64, MemFlags::new(), owner, 0);
                 let next = b.ins().iadd_imm(count, 1);
-                b.ins().store(MemFlags::new(), next, owner, 0);
+                let store = b.ins().store(MemFlags::new(), next, owner, 0);
+                if visit == 1 && let Some(mark) = mark {
+                    let ValueDef::Result(load, 0) = b.func.dfg.value_def(count) else {
+                        unreachable!("reference count load must have a result");
+                    };
+                    b.func.set_srcloc(load, AllocationOwner::Refcount.location(mark).unwrap());
+                    b.func.set_srcloc(store, AllocationOwner::Adopt.location(mark).unwrap());
+                    adoption = Some(store);
+                }
             }
         }
         Shape::AliasingStore | Shape::NarrowStore => {
@@ -300,8 +315,9 @@ fn compile(shape: Shape, optimize: bool) -> (JITModule, Entry, usize) {
     b.seal_all_blocks();
     b.finalize();
     context.verify(module.isa()).unwrap();
+    let mut adoptions = BTreeMap::new();
     let folded = if optimize {
-        fold(&module, &mut context, None).1
+        fold(&module, &mut context, Some(&mut adoptions)).1
     } else {
         0
     };
@@ -314,6 +330,14 @@ fn compile(shape: Shape, optimize: bool) -> (JITModule, Entry, usize) {
         )
         .unwrap();
     module.define_function(id, &mut context).unwrap();
+    if optimize && let Some(store) = adoption {
+        let proof = &adoptions[&store];
+        assert_eq!(proof.before(module.declarations(), &context, store), Some(1));
+        let owner = context.func.dfg.inst_args(store)[1];
+        context.func.dfg.inst_args_mut(store)[1] = selector;
+        assert_eq!(proof.before(module.declarations(), &context, store), None);
+        context.func.dfg.inst_args_mut(store)[1] = owner;
+    }
     module.finalize_definitions().unwrap();
     // SAFETY: the finalized signature is exactly Entry and the module stays live.
     let entry =
