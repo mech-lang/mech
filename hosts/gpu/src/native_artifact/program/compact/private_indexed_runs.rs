@@ -5,6 +5,7 @@ mod ordered_float_fold;
 mod ordered_selection;
 mod row_recurrence;
 mod scatter;
+mod segmented_prefix;
 
 use super::{
     constants::Initial,
@@ -55,6 +56,13 @@ enum Word {
     GroupIndex(u64),
     Offset(u64),
     Added(u64),
+    PrefixPrevious,
+    PrefixSum,
+    PrefixRemainder(u64),
+    PrefixReset {
+        width: u64,
+        reset_when_true: bool,
+    },
     Through {
         last: u64,
         active_when_true: bool,
@@ -146,6 +154,7 @@ enum Direction {
 enum Pattern {
     Mirrored { first: usize, width: usize },
     GroupedAdd,
+    SegmentedPrefix,
     Scatter { counts: usize },
     Row { row: usize, directions: usize },
     Selection { signed: bool },
@@ -216,6 +225,9 @@ impl Trace<'_> {
         }
         if matches!(self.pattern, Pattern::GroupedAdd) {
             return grouped_add::primitive(op, operands);
+        }
+        if matches!(self.pattern, Pattern::SegmentedPrefix) {
+            return segmented_prefix::primitive(op, operands);
         }
         use Word::*;
         Some(match (op, operands) {
@@ -347,6 +359,16 @@ impl Trace<'_> {
                     {
                         (source, Word::Offset(group))
                     }
+                    (Pattern::SegmentedPrefix, Word::Cursor | Word::Ordinal)
+                        if self.take_split && self.group.is_some() && self.copy.is_none() =>
+                    {
+                        let cell = if index == Word::Cursor {
+                            Word::Cell
+                        } else {
+                            Word::PrefixPrevious
+                        };
+                        (destination, cell)
+                    }
                     _ => return None,
                 };
                 if view != carrier_array(base)
@@ -405,6 +427,7 @@ impl Trace<'_> {
                 let expected = match self.pattern {
                     Pattern::Mirrored { .. } => Word::Cell,
                     Pattern::GroupedAdd => Word::Added(self.group?),
+                    Pattern::SegmentedPrefix => Word::PrefixSum,
                     Pattern::Selection { .. } => self.selection.as_mut()?.selected(cell)?,
                     Pattern::Scatter { .. } => unreachable!("scatter handles both replacements"),
                     Pattern::Row { .. } => unreachable!("row handles both replacements"),
@@ -456,6 +479,15 @@ impl Trace<'_> {
         Some(self.take_split)
     }
 
+    fn prefix_reset(&mut self, site: usize, width: u64) -> Option<bool> {
+        if let Some(previous) = self.group {
+            return (previous == width).then_some(!self.take_split);
+        }
+        let update = self.split(site)?;
+        self.group = Some(width);
+        Some(!update)
+    }
+
     fn successor(&mut self, site: usize, terminator: Term) -> Option<usize> {
         Some(match terminator {
             Term::TailHeader { body, .. } | Term::Scalar(Branch::Jump(body)) => body,
@@ -497,6 +529,10 @@ impl Trace<'_> {
                         self.fold.as_mut()?.branch(expression, self.take_split)?
                     }
                     Word::BeforeMiddle | Word::NegativeCell => self.split(site)?,
+                    Word::PrefixReset {
+                        width,
+                        reset_when_true,
+                    } => self.prefix_reset(site, width)? == reset_when_true,
                     _ => return None,
                 };
                 if take { yes } else { no }
@@ -510,6 +546,26 @@ impl Trace<'_> {
                 let (left, right) = (self.word(left)?, self.word(right)?);
                 let equal = match (left, right) {
                     (Word::Bits(left), Word::Bits(right)) => left == right,
+                    (Word::PrefixRemainder(width), Word::Bits(0))
+                    | (Word::Bits(0), Word::PrefixRemainder(width)) => {
+                        self.prefix_reset(site, width)?
+                    }
+                    (
+                        Word::PrefixReset {
+                            width,
+                            reset_when_true,
+                        },
+                        Word::Bits(bits),
+                    )
+                    | (
+                        Word::Bits(bits),
+                        Word::PrefixReset {
+                            width,
+                            reset_when_true,
+                        },
+                    ) if bits <= 1 => {
+                        (self.prefix_reset(site, width)? == reset_when_true) == (bits == 1)
+                    }
                     (Word::FoldExpression(expression), Word::Bits(bits))
                     | (Word::Bits(bits), Word::FoldExpression(expression))
                         if bits <= 1 =>
@@ -588,9 +644,10 @@ struct Path {
     sites: Vec<usize>,
     cursor_entry: usize,
     guard: usize,
-    read: usize,
+    read: Option<usize>,
     copy: Option<usize>,
     grouping: Option<grouped_add::Grouping>,
+    segments: Option<segmented_prefix::Segments>,
     scatter: Option<scatter::Proof>,
     row: Option<row_recurrence::Facts>,
     selection: Option<ordered_selection::Facts>,
@@ -693,13 +750,27 @@ impl Analysis<'_> {
             site = trace.successor(site, self.plan.blocks()[site].terminator())?;
         }
         let guard = trace.guard?;
-        let read = trace.read?;
+        let read = trace.read;
         let copy = trace.copy;
-        if state.buffers.is_some() {
-            copy?;
+        let seed_only = matches!(state.pattern, Pattern::SegmentedPrefix) && !take_split;
+        if seed_only {
+            if read.is_some() || copy.is_some() {
+                return None;
+            }
+        } else {
+            read?;
+            if state.buffers.is_some() {
+                copy?;
+            }
         }
         let grouping = match state.pattern {
             Pattern::GroupedAdd => Some(grouped_add::Grouping::new(trace.last?, trace.group?)?),
+            _ => None,
+        };
+        let segments = match state.pattern {
+            Pattern::SegmentedPrefix => {
+                Some(segmented_prefix::Segments::new(trace.last?, trace.group?)?)
+            }
             _ => None,
         };
         let scatter = match &trace.scatter {
@@ -738,6 +809,7 @@ impl Analysis<'_> {
             read,
             copy,
             grouping,
+            segments,
             scatter,
             row,
             selection,
@@ -765,6 +837,11 @@ impl Analysis<'_> {
                 width: base + width,
             },
             Pattern::GroupedAdd => Work::GroupedAdd(forward.grouping?),
+            Pattern::SegmentedPrefix => {
+                let segments = forward.segments?;
+                (alternate.as_ref()?.segments? == segments).then_some(())?;
+                Work::SegmentedPrefix(segments)
+            }
             Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
             Pattern::Row { .. } | Pattern::Selection { .. } | Pattern::FloatFold => return None,
         };
@@ -815,16 +892,12 @@ impl Analysis<'_> {
             }
             _ => {}
         }
+        let segmented = matches!(work, Work::SegmentedPrefix(_));
         let forward_guard = primary.sites.iter().position(|&site| site == guard)?;
         for alternate in paths.iter().skip(1) {
             let alternate_guard = alternate.sites.iter().position(|&site| site == guard)?;
-            if (entry, guard, primary.read, copy)
-                != (
-                    alternate.cursor_entry,
-                    alternate.guard,
-                    alternate.read,
-                    alternate.copy,
-                )
+            if (entry, guard) != (alternate.cursor_entry, alternate.guard)
+                || (!segmented && (primary.read, copy) != (alternate.read, alternate.copy))
                 || primary.sites[..forward_guard] != alternate.sites[..alternate_guard]
             {
                 return None;
@@ -880,10 +953,17 @@ impl Analysis<'_> {
             active.insert(slot, slot);
         }
         for path in paths {
+            // At a segment seed the source advances the cursor without
+            // claiming or replacing the array.
+            let writes = if segmented && path.copy.is_none() {
+                &[]
+            } else {
+                replacements.as_slice()
+            };
             self.prove_owners(
                 path,
                 buffers.map(|buffers| buffers.source + ARRAY_OWNER),
-                &replacements,
+                writes,
                 &carried_owners,
                 &active,
             )?;
@@ -1069,11 +1149,12 @@ impl Analysis<'_> {
             })
             .collect::<Vec<_>>();
         for source in grouped_arrays.iter().copied() {
-            for destination in grouped_arrays
-                .iter()
-                .copied()
-                .filter(|&lane| lane != source)
-            {
+            for destination in grouped_arrays.iter().copied() {
+                let pattern = if source == destination {
+                    Pattern::SegmentedPrefix
+                } else {
+                    Pattern::GroupedAdd
+                };
                 for cursor in fields
                     .iter()
                     .filter_map(|field| (field.ty.kind == INDEX).then_some(offset + field.offset))
@@ -1087,7 +1168,7 @@ impl Analysis<'_> {
                             destination,
                         }),
                         cursor,
-                        pattern: Pattern::GroupedAdd,
+                        pattern,
                     };
                     if let Some(run) = self.prove(tail, state, ty) {
                         return Some(run);
@@ -1197,6 +1278,7 @@ pub(super) struct Run {
 enum Work {
     Mirrored { first: usize, width: usize },
     GroupedAdd(grouped_add::Grouping),
+    SegmentedPrefix(segmented_prefix::Segments),
     Scatter(scatter::Proof),
     Row(row_recurrence::Kernel),
     Selection(ordered_selection::Kernel),
@@ -1218,6 +1300,13 @@ impl Run {
                 serde_json::json!({
                     "entry":self.entry,"guard":self.guard,"update":self.copy,"tag":tag,
                     "last":group.last,"group_width":group.width
+                }),
+            ),
+            Work::SegmentedPrefix(segments) => (
+                "segmented_prefix_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"update":self.copy,"tag":tag,
+                    "last":segments.last,"segment_width":segments.width
                 }),
             ),
             Work::Scatter(scatter) => (
@@ -1257,6 +1346,7 @@ impl Run {
         match &self.work {
             &Work::Mirrored { first, width } => self.emit_copy(b, words, first, width),
             Work::GroupedAdd(group) => group.emit(self, b, words),
+            Work::SegmentedPrefix(segments) => segments.emit(self, b, words),
             Work::Scatter(scatter) => scatter.emit(self, b, words),
             Work::Row(row) => row.emit(self, b, words),
             Work::Selection(selection) => selection.emit(self, b, words),
