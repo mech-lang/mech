@@ -3,7 +3,7 @@
 //! enter an arm: only explicitly nontrapping integer instructions move.
 use cranelift_codegen::cursor::{Cursor, FuncCursor};
 use cranelift_codegen::ir::{
-    Block, BlockArg, Function, Inst, InstBuilder, InstructionData, Opcode as O, Value,
+    Block, BlockArg, Function, Inst, InstBuilder, InstructionData, Opcode as O, Value, ValueDef,
 };
 
 const MAX_BLOCKS: usize = 8;
@@ -14,6 +14,59 @@ struct Arm {
     blocks: Vec<Block>,
     join: Block,
     arguments: Vec<Value>,
+    instructions: usize,
+    flag_literals: Vec<Value>,
+}
+
+impl Arm {
+    fn moved_instructions(&self, other: &Self, forwarded: Option<(Value, Value)>) -> usize {
+        let kept_literals = self
+            .flag_literals
+            .iter()
+            .filter(|&&value| {
+                forwarded.is_none_or(|(own, _)| own != value)
+                    || self
+                        .arguments
+                        .iter()
+                        .zip(&other.arguments)
+                        .any(|(&own, &peer)| own == value && forwarded != Some((own, peer)))
+            })
+            .count();
+        self.instructions + kept_literals
+    }
+}
+
+fn flag_literal(function: &Function, value: Value) -> Option<bool> {
+    let ValueDef::Result(inst, _) = function.dfg.value_def(function.dfg.resolve_aliases(value))
+    else {
+        return None;
+    };
+    match function.dfg.insts[inst] {
+        InstructionData::UnaryImm {
+            opcode: O::Iconst,
+            imm,
+        } => match imm.bits() {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn normalized_flag(function: &Function, value: Value) -> bool {
+    let ValueDef::Result(inst, _) = function.dfg.value_def(function.dfg.resolve_aliases(value))
+    else {
+        return false;
+    };
+    match function.dfg.insts[inst] {
+        InstructionData::BinaryImm64 {
+            opcode: O::BandImm,
+            imm,
+            ..
+        } => imm.bits() == 1,
+        ref data => matches!(data.opcode(), O::Icmp | O::IcmpImm | O::Fcmp),
+    }
 }
 
 fn pure(function: &Function, inst: Inst) -> bool {
@@ -63,6 +116,7 @@ fn arm(
     let mut blocks = Vec::new();
     let mut current = start;
     let mut instructions = 0;
+    let mut flag_literals = Vec::new();
     for _ in 0..MAX_BLOCKS {
         // An arm must be reachable only from this branch and its own chain.
         // Never speculate a shared continuation, loop header or block phi.
@@ -82,8 +136,15 @@ fn arm(
                 if !pure(function, inst) {
                     return None;
                 }
-                instructions += 1;
-                if instructions > maximum_instructions {
+                let value = function.dfg.first_result(inst);
+                if flag_literal(function, value).is_some() {
+                    flag_literals.push(value);
+                } else {
+                    instructions += 1;
+                }
+                if instructions > maximum_instructions
+                    || instructions + flag_literals.len() > MAX_INSTRUCTIONS
+                {
                     return None;
                 }
             }
@@ -99,6 +160,8 @@ fn arm(
                 blocks,
                 join,
                 arguments,
+                instructions,
+                flag_literals,
             });
         }
         if destination.len(&function.dfg.value_lists) != 0 {
@@ -189,8 +252,21 @@ pub(in crate::native_artifact) fn optimize_with_limits(
                     distinct.push((a, b));
                 }
             }
+            let forwarded = normalized_flag(function, arg)
+                .then(|| {
+                    distinct.iter().copied().find(|&(a, b)| {
+                        function.dfg.value_type(a) == function.dfg.value_type(arg)
+                            && function.dfg.value_type(b) == function.dfg.value_type(arg)
+                            && flag_literal(function, a) == Some(true)
+                            && flag_literal(function, b) == Some(false)
+                    })
+                })
+                .flatten();
             if distinct.is_empty()
-                || distinct.len() > maximum_selects
+                || distinct.len() - usize::from(forwarded.is_some()) > maximum_selects
+                || yes.moved_instructions(&no, forwarded) > maximum_instructions
+                || no.moved_instructions(&yes, forwarded.map(|(a, b)| (b, a)))
+                    > maximum_instructions
                 || distinct.iter().any(|&(a, b)| {
                     let ty = function.dfg.value_type(a);
                     ty != function.dfg.value_type(b) || !ty.is_int() || ty.bits() > 64
@@ -215,7 +291,13 @@ pub(in crate::native_artifact) fn optimize_with_limits(
             {
                 let mut cursor = FuncCursor::new(function).at_inst(branch);
                 for &(a, b) in &distinct {
-                    let selected = cursor.ins().select(arg, a, b);
+                    // A true/false join can reuse the condition itself when it
+                    // already has the canonical zero-or-one representation.
+                    let selected = if Some((a, b)) == forwarded {
+                        arg
+                    } else {
+                        cursor.ins().select(arg, a, b)
+                    };
                     selections.push(((a, b), selected));
                 }
             }
@@ -253,6 +335,72 @@ mod tests {
     use cranelift_codegen::ir::{AbiParam, MemFlags, types};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
     use cranelift_module::{Linkage, Module, default_libcall_names};
+
+    #[test]
+    fn scalar_select_reuses_a_normalized_flag_beside_a_selected_value() {
+        for normalized in [true, false] {
+            let mut function = Function::new();
+            function.signature.params = vec![
+                AbiParam::new(types::I8),
+                AbiParam::new(types::I64),
+                AbiParam::new(types::I64),
+            ];
+            function.signature.returns = vec![AbiParam::new(types::I8), AbiParam::new(types::I64)];
+            let (entry, condition) = {
+                let mut fc = FunctionBuilderContext::new();
+                let mut b = FunctionBuilder::new(&mut function, &mut fc);
+                let entry = b.create_block();
+                let yes = b.create_block();
+                let no = b.create_block();
+                let join = b.create_block();
+                b.append_block_params_for_function_params(entry);
+                b.append_block_param(join, types::I8);
+                b.append_block_param(join, types::I64);
+                b.switch_to_block(entry);
+                let [truth, left, right] = <[Value; 3]>::try_from(b.block_params(entry)).unwrap();
+                let condition = if normalized {
+                    b.ins().band_imm(truth, 1)
+                } else {
+                    truth
+                };
+                b.ins().brif(condition, yes, &[], no, &[]);
+                b.switch_to_block(yes);
+                let one = b.ins().iconst(types::I8, 1);
+                b.ins().jump(join, &[one.into(), left.into()]);
+                b.switch_to_block(no);
+                let zero = b.ins().iconst(types::I8, 0);
+                b.ins().jump(join, &[zero.into(), right.into()]);
+                b.switch_to_block(join);
+                let results = b.block_params(join).to_vec();
+                b.ins().return_(&results);
+                b.seal_all_blocks();
+                b.finalize();
+                (entry, condition)
+            };
+            assert_eq!(
+                optimize_with_limits(&mut function, 0, 1),
+                usize::from(normalized)
+            );
+            if normalized {
+                let branch = function.layout.last_inst(entry).unwrap();
+                let InstructionData::Jump { destination, .. } = function.dfg.insts[branch] else {
+                    panic!("the canonical flag and selected value should reach the common join");
+                };
+                let args = destination
+                    .args(&function.dfg.value_lists)
+                    .collect::<Vec<_>>();
+                assert_eq!(args[0], BlockArg::Value(condition));
+                assert_eq!(
+                    function
+                        .layout
+                        .block_insts(entry)
+                        .filter(|&inst| function.dfg.insts[inst].opcode() == O::Select)
+                        .count(),
+                    1
+                );
+            }
+        }
+    }
 
     #[test]
     fn scalar_select_empty_chains_keep_full_width_values_and_nonzero_truth() {
