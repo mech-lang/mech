@@ -33,6 +33,16 @@ impl Certificate {
             dag = WorkDag::default();
             Self::Stored(stored::derive(shape, &mut dag, planning).ok()?)
         };
+        if let Self::Literal(proof) = &writer {
+            let collapsed = proof.writer.scopes.iter().find(|scope| scope.source == proof.empty_tokens.iteration)?;
+            if dag.constant_value(collapsed.active) != Some(0) {
+                return None;
+            }
+            if proof.writer.scopes.iter().any(|scope| matches!(scope.domain,
+                super::writer_resources::VisitDomain::PerAncestorActivation(ancestor) if ancestor == collapsed.source)) {
+                return None;
+            }
+        }
         Some(ProductionEntry {
             dag,
             source: Source::Writer(Arc::new(writer)),
@@ -53,6 +63,27 @@ impl Certificate {
         }
     }
 
+    fn collapsed_scope(&self) -> Option<WriterScope> {
+        let Self::Literal(proof) = self else { return None };
+        self.scopes().iter().find(|scope| scope.source == proof.empty_tokens.iteration).copied()
+    }
+
+    fn physical_scope(&self, scope: Option<u32>) -> Option<u32> {
+        match self.collapsed_scope() {
+            Some(collapsed) if scope == Some(collapsed.source) => collapsed.parent,
+            _ => scope,
+        }
+    }
+
+    fn physical_scopes(&self) -> impl Iterator<Item = WriterScope> + '_ {
+        let collapsed = self.collapsed_scope().map(|scope| scope.source);
+        self.scopes().iter().copied().filter(move |scope| Some(scope.source) != collapsed)
+            .map(|mut scope| {
+                scope.parent = self.physical_scope(scope.parent);
+                scope
+            })
+    }
+
     pub fn owns_backing(&self) -> bool {
         !self.backing().is_empty()
     }
@@ -65,7 +96,7 @@ impl Certificate {
     }
 
     pub fn scope_at(&self, header: u32) -> Option<u32> {
-        self.scopes().iter().find(|scope| scope.header == header).map(|scope| scope.source)
+        self.physical_scopes().find(|scope| scope.header == header).map(|scope| scope.source)
     }
 
     pub fn empty_allocation(&self) -> Option<RowFact> {
@@ -82,10 +113,6 @@ impl Certificate {
         }
     }
 
-    pub fn scalar_owner_sites(&self) -> impl Iterator<Item = (u32, Option<u32>)> + '_ {
-        self.direct_writables().map(|(site, scope, _, _)| (site, scope))
-    }
-
     pub fn direct_writables(
         &self,
     ) -> impl Iterator<Item = (u32, Option<u32>, u8, Expr)> + '_ {
@@ -95,7 +122,7 @@ impl Certificate {
             {
                 return None;
             }
-            Some((effect.site, effect.scope, u8::try_from(effect.current.kind.element_bytes()?).ok()?,
+            Some((effect.site, self.physical_scope(effect.scope), u8::try_from(effect.current.kind.element_bytes()?).ok()?,
                 effect.copy_bytes?))
         });
         let managed = self.actions().iter().filter_map(|(&site, action)| {
@@ -106,7 +133,7 @@ impl Certificate {
                 ActionProof::Reserve { row, copy_bytes, .. } => (row, copy_bytes),
                 _ => return None,
             };
-            let scope = self.backing().get(&site)?.scope;
+            let scope = self.physical_scope(self.backing().get(&site)?.scope);
             Some((site, scope, u8::try_from(row.kind.element_bytes()?).ok()?, *copy))
         });
         writer.chain(managed)
@@ -117,7 +144,7 @@ impl Certificate {
             let EffectKind::AppendSpan { source, start, count } = effect.kind else { return None };
             Some(SourceSpan {
                 site: effect.site,
-                scope: effect.scope,
+                scope: self.physical_scope(effect.scope),
                 previous: effect.current.row,
                 payload: source.row.row,
                 start,
@@ -135,7 +162,7 @@ impl Certificate {
             let ActionProof::Collection { cursor, stage: Stage::Finish, finished, .. } = action else {
                 return None;
             };
-            let scope = self.scopes().iter().find(|scope| scope.source == *cursor)?;
+            let scope = self.physical_scopes().find(|scope| scope.source == *cursor)?;
             Some((scope.source, scope.header, scope.parent, *finished))
         })
     }
@@ -181,10 +208,7 @@ impl Certificate {
                 return Err(invalid("prepared writer changed the exact certified effect operands"));
             }
         }
-        let cycles = self
-            .scopes()
-            .iter()
-            .map(|scope| {
+        let cycles = self.physical_scopes().map(|scope| {
                 (
                     scope.source,
                     (scope.header as usize, scope.latch as usize, scope.parent),
@@ -194,6 +218,18 @@ impl Certificate {
         let allocations = self.empty_allocation().map(|row| row.row.at).into_iter()
             .chain(self.materialized_collections().map(|(_, header, _, _)| header)).collect();
         let mut sites = LoopSites::production(cycles, plan.blocks().len(), allocations)?;
+        if let Some(collapsed) = self.collapsed_scope() {
+            sites.collapsed_scopes.insert(collapsed.source, collapsed.parent);
+        }
+        if let Self::Literal(proof) = self {
+            let facts = plan.facts();
+            for &site in &proof.empty_tokens.inactive_edges {
+                let (no, yes) = facts.boolean_branch_edges(site, proof.empty_tokens.guard)
+                    .filter(|(no, yes)| no != yes)
+                    .ok_or_else(|| invalid("literal traversal changed its certified token branch"))?;
+                sites.inactive_branches.insert(site, (no, yes));
+            }
+        }
         use crate::native_artifact::program::codegen::numeric_words::has_linear_order;
         let action_reads = self.actions().iter().filter_map(|(&site, action)| {
             let (row, result, selector) = match action {
@@ -220,7 +256,7 @@ impl Certificate {
                 .ok_or_else(|| invalid("writer read lacks a scalar element width"))?;
             let read = SourceRead {
                 site,
-                scope: plan.blocks()[site as usize].iteration(),
+                scope: self.physical_scope(plan.blocks()[site as usize].iteration()),
                 row: row.row,
                 selector: RowVersion { value: selector, at: site },
                 output,
@@ -253,7 +289,7 @@ impl Certificate {
             let schema = plan.values()[row.row.value.get() as usize].definition().body();
             sites.replacements.insert(site, SourceRead {
                 site,
-                scope: plan.blocks()[site as usize].iteration(),
+                scope: self.physical_scope(plan.blocks()[site as usize].iteration()),
                 row: row.row,
                 selector: RowVersion { value: selector, at: site },
                 output: result.row.value,
@@ -274,7 +310,7 @@ impl Certificate {
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {
-        self.scopes().iter().map(|&scope| {
+        self.physical_scopes().map(|scope| {
             let budget = scope.budget(dag)
                 .ok_or_else(|| invalid("stored/literal scope lost its active and terminal bound"))?;
             Ok((scope.source, budget))

@@ -10,7 +10,7 @@ use super::{
 };
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::compact::recipes::Recipe;
-use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+use crate::native_artifact::program::compact_invocation::production_work::{Expr, WorkDag};
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -52,6 +52,14 @@ impl ScanCertificate {
         self.inventory.spans()
     }
 
+    pub fn direct_writables(&self) -> impl Iterator<Item = (u32, Option<u32>, u8, Expr, bool)> + '_ {
+        self.inventory.direct_writables()
+    }
+
+    pub fn empty_allocations(&self) -> impl Iterator<Item = (Option<u32>, RowFact)> + '_ {
+        self.inventory.empty_allocations()
+    }
+
     pub fn sites(
         &self,
         actions: &[Recipe],
@@ -63,8 +71,15 @@ impl ScanCertificate {
         let cycles = self.inventory.loops.iter().map(|scope| {
             (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
         }).collect();
-        let allocations = self.materialized_collections().map(|(_, header, _, _, _)| header).collect();
+        let allocations = self.materialized_collections().map(|(_, header, _, _, _)| header)
+            .chain(self.empty_allocations().map(|(_, row)| row.row.at)).collect();
         let mut sites = LoopSites::production(cycles, plan.blocks().len(), allocations)?;
+        for (site, _, _, _, scalar) in self.direct_writables() {
+            sites.direct_writables.insert(site);
+            if scalar {
+                sites.scalar_appends.insert(site);
+            }
+        }
         sites.retirements.extend(self.inventory.ownership.buffer_calls.iter().map(|call| call.site));
         sites.retirements.extend(self.inventory.ownership.frames.retirements.iter().map(|retirement| retirement.site));
         for read in self.inventory.indexed_reads(plan) {

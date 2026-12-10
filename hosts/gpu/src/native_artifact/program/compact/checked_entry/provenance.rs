@@ -43,6 +43,8 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) direct_writables: BTreeSet<u32>,
     pub(super) reads: BTreeMap<u32, super::production_reads::SourceRead>,
     pub(super) replacements: BTreeMap<u32, super::production_reads::SourceRead>,
+    pub(super) inactive_branches: BTreeMap<u32, (u32, u32)>,
+    pub(super) collapsed_scopes: BTreeMap<u32, Option<u32>>,
 }
 #[derive(Clone, Debug, serde::Serialize)]
 pub(super) struct FixedCycle {
@@ -110,6 +112,8 @@ impl LoopSites {
             direct_writables: BTreeSet::new(),
             reads: BTreeMap::new(),
             replacements: BTreeMap::new(),
+            inactive_branches: BTreeMap::new(),
+            collapsed_scopes: BTreeMap::new(),
         })
     }
     pub(super) fn composition(
@@ -202,6 +206,14 @@ impl LoopSites {
     }
 
 
+
+    pub(in crate::native_artifact::program::compact) fn physical_scope(&self, scope: Option<u32>) -> Option<u32> {
+        scope.and_then(|id| self.collapsed_scopes.get(&id).copied().unwrap_or(Some(id)))
+    }
+
+    pub(in crate::native_artifact::program::compact) fn inactive_branch(&self, site: usize) -> Option<(u32, u32)> {
+        self.inactive_branches.get(&u32::try_from(site).ok()?).copied()
+    }
 
     pub(in crate::native_artifact::program::compact) fn direct_writable(&self, site: usize) -> Option<u32> {
         let site = u32::try_from(site).ok()?;

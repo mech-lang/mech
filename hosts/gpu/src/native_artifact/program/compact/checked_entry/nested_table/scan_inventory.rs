@@ -282,6 +282,31 @@ impl Inventory {
         })
     }
 
+    pub fn direct_writables(&self) -> impl Iterator<Item = (u32, Option<u32>, u8, Expr, bool)> + '_ {
+        self.effects.iter().filter_map(|effect| {
+            let Some(Effect::Buffer(proof)) = &effect.bound else { return None };
+            let ActionRef::Library { operation, .. } = &effect.action else { return None };
+            let width = u8::try_from(proof.before?.kind.element_bytes()?).ok()?;
+            let scalar = match (proof.change, operation) {
+                (Change::Reserve { .. }, Primitive::SequenceReserve) => false,
+                (Change::Append { .. }, Primitive::SequenceAppend | Primitive::SequenceAppendLeBytes)
+                    if width == 1 => true,
+                _ => return None,
+            };
+            Some((effect.site, effect.parent, width, proof.copied, scalar))
+        })
+    }
+
+    pub fn empty_allocations(&self) -> impl Iterator<Item = (Option<u32>, RowFact)> + '_ {
+        self.effects.iter().filter_map(|effect| {
+            let Some(Effect::Buffer(proof)) = &effect.bound else { return None };
+            if !matches!(proof.change, Change::Capacity { .. }) || proof.before.is_some() {
+                return None;
+            }
+            Some((effect.parent, proof.after))
+        })
+    }
+
     pub fn materialized_collections(
         &self,
     ) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact, Option<&PhaseInitialization>)> {

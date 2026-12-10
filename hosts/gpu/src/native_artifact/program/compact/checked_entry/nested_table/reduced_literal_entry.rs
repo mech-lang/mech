@@ -810,13 +810,13 @@ pub(super) fn cover_initializer(
     cover_counted_initializer(shape, dag, scopes, actions, init, kind, budget)
 }
 
-struct InitializerBudget {
-    extent: RowExtent,
-    visits: Expr,
-    copy_bytes: Expr,
+pub(super) struct InitializerBudget {
+    pub(super) extent: RowExtent,
+    pub(super) visits: Expr,
+    pub(super) copy_bytes: Expr,
 }
 
-fn cover_counted_initializer(
+pub(super) fn cover_counted_initializer(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     scopes: &mut Vec<WriterScope>,
