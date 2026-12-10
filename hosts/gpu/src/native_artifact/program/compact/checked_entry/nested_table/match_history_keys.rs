@@ -70,13 +70,23 @@ pub(super) fn derive(
     let [minimum_width, _, large_width] = widths;
     let hash = slot(shape, selector, read).ok_or(missing)?;
     let shift = 32_u32.checked_sub(large_width).ok_or(missing)?;
+    let transport = Transport::new(shape);
+    let width = Width {
+        shape,
+        blocks,
+        transport,
+        policy: source_width,
+        large: large_width,
+        shift,
+        large_from,
+    };
     let bucket = 1_u64 << 32_u32.checked_sub(minimum_width).ok_or(missing)?;
     // Subtracting a larger packed position borrows one from the key. For a
     // small positive distance that would make the keys adjacent modulo 2^32.
     // Adjacent keys separate by either factor or its complement and cannot
     // occur in the same bucket. A zero seed has no position to borrow from.
-    if shape.u64(hash.shift) != Some(shift.into())
-        || hash.key != expected_key
+    width.check(hash.shift, read).ok_or(missing)?;
+    if hash.key != expected_key
         || hash.factor < bucket
         || WORD_SPACE
             .checked_sub(hash.factor)
@@ -89,7 +99,6 @@ pub(super) fn derive(
     if lineage.row.kind != CompactPortKind::U64Row {
         return Err(missing);
     }
-    let transport = Transport::new(shape);
     let writes = lineage
         .replacements
         .iter()
@@ -104,44 +113,7 @@ pub(super) fn derive(
                 return Err(bad);
             }
 
-            let (width, long_guard) = if shape.u64(hash_write.shift) == Some(shift.into()) {
-                (
-                    None,
-                    Some(long_write(shape, blocks, site, large_from).ok_or(bad)?),
-                )
-            } else {
-                let [total, used] =
-                    binary(shape, hash_write.shift, Op::U64WrappingSub, site).ok_or(bad)?;
-                if shape.u64(total) != Some(32) {
-                    return Err(bad);
-                }
-                let sources = transport
-                    .sources_until(
-                        Place::value(used, site),
-                        |place| place.fields.is_empty() && place.value == source_width.value,
-                        |_| Some(()),
-                    )
-                    .ok_or(bad)?;
-                let mut guarded = None;
-                for value in sources {
-                    if !value.fields.is_empty() {
-                        return Err(bad);
-                    }
-                    if value.value == source_width.value
-                        && transport.available(source_width.at, value.at)
-                    {
-                        continue;
-                    }
-                    if shape.u64(value.value) != Some(large_width.into()) {
-                        return Err(bad);
-                    }
-                    guarded = Some(long_write(shape, blocks, site, large_from).ok_or(bad)?);
-                }
-                (
-                    Some(super::version(used, shape.site(used).unwrap_or(site))),
-                    guarded,
-                )
-            };
+            let (width, long_guard) = width.check(hash_write.shift, site).ok_or(bad)?;
             Ok(Write {
                 site,
                 payload_key,
@@ -160,6 +132,54 @@ pub(super) fn derive(
         long_guard,
         writes,
     })
+}
+
+struct Width<'a, 'p> {
+    shape: &'a Shape<'a, 'p>,
+    blocks: &'a Geometry,
+    transport: Transport<'a, 'p>,
+    policy: RowVersion,
+    large: u32,
+    shift: u32,
+    large_from: u64,
+}
+
+impl Width<'_, '_> {
+    fn check(&self, shift: Value, site: Site) -> Option<(Option<RowVersion>, Option<Site>)> {
+        let shape = self.shape;
+        let long = || long_write(shape, self.blocks, site, self.large_from);
+        if shape.u64(shift) == Some(self.shift.into()) {
+            return Some((None, Some(long()?)));
+        }
+        let [total, used] = binary(shape, shift, Op::U64WrappingSub, site)?;
+        if shape.u64(total) != Some(32) {
+            return None;
+        }
+        let sources = self.transport.sources_until(
+            Place::value(used, site),
+            |place| place.fields.is_empty() && place.value == self.policy.value,
+            |_| Some(()),
+        )?;
+        let mut guarded = None;
+        for value in sources {
+            if !value.fields.is_empty() {
+                return None;
+            }
+            if value.value == self.policy.value
+                && self.transport.available(self.policy.at, value.at)
+            {
+                continue;
+            }
+            if shape.u64(value.value) != Some(self.large.into()) {
+                return None;
+            }
+            guarded = Some(long()?);
+        }
+        Some((
+            Some(super::version(used, shape.site(used).unwrap_or(site))),
+            guarded,
+        ))
+    }
 }
 
 pub(super) fn key(shape: &Shape<'_, '_>, mut value: Value, mut at: Site) -> Option<Value> {

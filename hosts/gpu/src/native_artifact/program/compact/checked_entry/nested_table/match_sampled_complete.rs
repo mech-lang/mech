@@ -31,7 +31,7 @@ pub(in super::super) struct Certificate {
     parser: u32,
     token: Token,
     history: History,
-    returned: RowVersion,
+    pub(super) returned: RowVersion,
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) actions: BTreeMap<Site, ActionProof>,
     pub(in super::super) backing: BTreeMap<Site, Backing>,
@@ -55,7 +55,7 @@ struct Token {
 }
 
 #[derive(Serialize)]
-struct Recipe {
+pub(super) struct Recipe {
     table: Value,
     measured: RowVersion,
     read: RowVersion,
@@ -95,15 +95,8 @@ pub(in super::super) fn derive(
     let token = token_append(shape, dag, blocks, bounds, sampled, &mut actions)?;
     let rows = HistoryRows::derive(dag, bounds.input, bounds.history.row.row)
         .ok_or((bounds.history.row.row.row.at, HISTORY))?;
-    let resolve = Resolver::new(shape);
-    let flow = Flow {
-        shape,
-        resolve,
-        bounds,
-        sampled,
-        rows,
-    };
-    let history = flow.history(&token, &mut actions)?;
+    let flow = Flow::new(shape, parser, at, &bounds.history, rows);
+    let history = flow.history(bounds, sampled, &token, &mut actions)?;
     let remaining = dag
         .with_constant(
             WorkOp::SaturatingSubtract,
@@ -215,35 +208,11 @@ fn token_append(
         return Err(bad);
     }
     let count = budget.per_block_tokens;
-    let before = dag
-        .with_constant(WorkOp::SaturatingSubtract, count, 1)
-        .ok_or(bad)?;
-    let element_width = dag.constant(8);
-    let copy_bytes = dag
-        .binary(WorkOp::Multiply, before, element_width)
-        .ok_or(bad)?;
-    let extent = |upper, minimum| RowExtent {
-        exact: None,
-        minimum,
-        upper,
-        reservation: None,
-    };
     // The earlier sampled proof carries end as the next previous-end only
     // after this append. Backward extension is capped by the gap to that
     // end, so each append consumes at least four previously uncovered bytes.
-    let row = row_fact(row, at, CompactPortKind::U64Row, extent(before, 0));
-    let result = row_fact(result, at, CompactPortKind::U64Row, extent(count, 1));
-    let element = version(word, at);
-    record(
-        actions,
-        at,
-        ActionProof::AppendElement {
-            row,
-            result,
-            element,
-            copy_bytes,
-        },
-    )?;
+    let (row, result, element) =
+        bounded_append(dag, at, count, [row, result, word], actions)?;
     let recipe = recipe_row(shape, dag, bounds.parser, packing, actions)?;
     Ok(Token {
         initial: blocks.reset.seed,
@@ -262,7 +231,44 @@ fn token_append(
     })
 }
 
-fn recipe_row(
+pub(super) fn bounded_append(
+    dag: &mut WorkDag,
+    at: Site,
+    count: Expr,
+    [row, result, word]: [Value; 3],
+    actions: &mut BTreeMap<Site, ActionProof>,
+) -> Result<(RowFact, RowFact, RowVersion), Missing> {
+    let bad = (at, TOKEN);
+    let before = dag
+        .with_constant(WorkOp::SaturatingSubtract, count, 1)
+        .ok_or(bad)?;
+    let element_width = dag.constant(8);
+    let copy_bytes = dag
+        .binary(WorkOp::Multiply, before, element_width)
+        .ok_or(bad)?;
+    let extent = |upper, minimum| RowExtent {
+        exact: None,
+        minimum,
+        upper,
+        reservation: None,
+    };
+    let row = row_fact(row, at, CompactPortKind::U64Row, extent(before, 0));
+    let result = row_fact(result, at, CompactPortKind::U64Row, extent(count, 1));
+    let element = version(word, at);
+    record(
+        actions,
+        at,
+        ActionProof::AppendElement {
+            row,
+            result,
+            element,
+            copy_bytes,
+        },
+    )?;
+    Ok((row, result, element))
+}
+
+pub(super) fn recipe_row(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     parser: u32,
@@ -316,37 +322,48 @@ fn recipe_row(
 }
 
 #[derive(Clone, Copy)]
-struct Pair {
-    guard: Site,
-    taken: PlaceAt,
-    inactive: PlaceAt,
+pub(super) struct Pair {
+    pub(super) guard: Site,
+    pub(super) taken: PlaceAt,
+    pub(super) inactive: PlaceAt,
 }
 
 #[derive(Clone, Copy)]
-struct PlaceAt {
-    value: Value,
-    at: Site,
+pub(super) struct PlaceAt {
+    pub(super) value: Value,
+    pub(super) at: Site,
 }
 
-fn used(value: Value, at: Site) -> PlaceAt {
+pub(super) fn used(value: Value, at: Site) -> PlaceAt {
     PlaceAt { value, at }
 }
 
-struct Flow<'a, 'p> {
+pub(super) struct Flow<'a, 'p> {
     shape: &'a Shape<'a, 'p>,
-    resolve: Resolver<'a, 'p>,
-    bounds: &'a match_sampled_bounds::Certificate,
-    sampled: &'p Tail,
+    pub(super) resolve: Resolver<'a, 'p>,
+    parser: u32,
+    token_write: Site,
+    keys: &'a match_history_keys::Certificate,
     rows: HistoryRows,
 }
 
 impl<'a, 'p> Flow<'a, 'p> {
-    fn choice(&self, place: PlaceAt, wanted: impl Fn(Site, Value) -> bool) -> Option<Pair> {
+    pub(super) fn new(
+        shape: &'a Shape<'a, 'p>,
+        parser: u32,
+        token_write: Site,
+        keys: &'a match_history_keys::Certificate,
+        rows: HistoryRows,
+    ) -> Self {
+        Self { shape, resolve: Resolver::new(shape), parser, token_write, keys, rows }
+    }
+
+    pub(super) fn choice(&self, place: PlaceAt, wanted: impl Fn(Site, Value) -> bool) -> Option<Pair> {
         let location = self.resolve.resolve(Place::value(place.value, place.at));
         if !location.fields.is_empty() {
             return None;
         }
-        branches(self.shape, self.bounds.parser).find_map(|(at, test)| {
+        branches(self.shape, self.parser).find_map(|(at, test)| {
             if !wanted(at, test) {
                 return None;
             }
@@ -361,7 +378,7 @@ impl<'a, 'p> Flow<'a, 'p> {
         })
     }
 
-    fn frame(&self, from: PlaceAt) -> Option<&'p [Value]> {
+    pub(super) fn frame(&self, from: PlaceAt) -> Option<&'p [Value]> {
         let found = self.resolve.resolve(Place::value(from.value, from.at));
         found
             .fields
@@ -372,25 +389,26 @@ impl<'a, 'p> Flow<'a, 'p> {
 
     fn history(
         &self,
+        bounds: &match_sampled_bounds::Certificate,
+        sampled: &Tail,
         token: &Token,
         actions: &mut BTreeMap<Site, ActionProof>,
     ) -> Result<History, Missing> {
         let shape = self.shape;
-        let bounds = self.bounds;
         let parser = bounds.parser;
-        let latch = self.sampled.latch();
+        let latch = sampled.latch();
         let bad = (latch, HISTORY);
         let source = bounds.history.row.row.row;
         let hash = bounds.history.selector;
-        let next = shape.pack(self.sampled.next(), latch).ok_or(bad)?;
+        let next = shape.pack(sampled.next(), latch).ok_or(bad)?;
         let (frame, 0) = project(shape, next[1]).ok_or(bad)? else {
             return Err(bad);
         };
         if project(shape, next[2]) != Some((frame, 1))
             || ![0, 5, 6, 7, 9]
                 .into_iter()
-                .all(|lane| shape.invariant_lane(self.sampled, lane))
-            || shape.packed_source(self.sampled.returned(), self.sampled.finish()) != frame
+                .all(|lane| shape.invariant_lane(sampled, lane))
+            || shape.packed_source(sampled.returned(), sampled.finish()) != frame
         {
             return Err(bad);
         }
@@ -437,7 +455,7 @@ impl<'a, 'p> Flow<'a, 'p> {
             || plus_one_base(shape, put.selector, initial_at) != Some(read_slot)
             || !shape.true_edge_precedes(selected.guard, initial_at)
             || !shape.definition_precedes(initial_at, accepted.guard)
-            || !shape.same_row(self.sampled.carrier(), 0, input, initial_at)
+            || !shape.same_row(sampled.carrier(), 0, input, initial_at)
         {
             return Err((initial_at, HISTORY));
         }
@@ -468,7 +486,9 @@ impl<'a, 'p> Flow<'a, 'p> {
 
         let (fast, interval) = branches(shape, parser)
             .find_map(|(at, test)| {
-                let interval = fast_interval(shape, test, at, end, *input_length)?;
+                let interval = fast_interval(shape, test, at, end, *input_length, |pair| {
+                    shape.u64(pair) == Some(2)
+                })?;
                 let branch = self.choice(long.taken, |_, other| other == test)?;
                 (branch.guard == at).then_some((branch, interval))
             })
@@ -541,18 +561,18 @@ impl<'a, 'p> Flow<'a, 'p> {
         })
     }
 
-    fn write(
+    pub(super) fn write(
         &self,
         value: Value,
         actions: &mut BTreeMap<Site, ActionProof>,
     ) -> Result<Write, Missing> {
         let shape = self.shape;
-        let at = shape.site(value).ok_or((self.bounds.token_write, ROW))?;
+        let at = shape.site(value).ok_or((self.token_write, ROW))?;
         let bad = (at, ROW);
         let ([old, payload, selector], result) =
             operation(shape, at, Primitive::MatrixIndexedReplace).ok_or(bad)?;
         let (_, position) = match_history_keys::packed(shape, payload, at).ok_or(bad)?;
-        if result != value || !self.bounds.history.recognizes(at, selector) {
+        if result != value || !self.keys.recognizes(at, selector) {
             return Err(bad);
         }
         self.rows
@@ -564,7 +584,7 @@ impl<'a, 'p> Flow<'a, 'p> {
         })
     }
 
-    fn fast_keys(
+    pub(super) fn fast_keys(
         &self,
         branch: Pair,
         [initial, from, count]: [Value; 3],
@@ -617,23 +637,24 @@ impl<'a, 'p> Flow<'a, 'p> {
     }
 }
 
-struct Write {
-    old: Value,
-    position: Value,
-    selector: Value,
+pub(super) struct Write {
+    pub(super) old: Value,
+    pub(super) position: Value,
+    pub(super) selector: Value,
 }
 
-struct FastKeys {
-    writes: [Site; 2],
-    inactive: Vec<Site>,
+pub(super) struct FastKeys {
+    pub(super) writes: [Site; 2],
+    pub(super) inactive: Vec<Site>,
 }
 
-fn fast_interval(
+pub(super) fn fast_interval(
     shape: &Shape<'_, '_>,
     test: Value,
     at: Site,
     end: Value,
     length: Value,
+    exactly_two: impl FnOnce(Value) -> bool,
 ) -> Option<(Value, Value)> {
     let [position_and_count, readable] = binary(shape, test, Op::BoolAnd, at)?;
     let [before, measured] = binary(shape, position_and_count, Op::BoolAnd, at)?;
@@ -643,7 +664,7 @@ fn fast_interval(
     let [origin, pair] = binary(shape, from, Op::U64Sub, at)?;
     (limit == end
         && origin == end
-        && shape.u64(pair) == Some(2)
+        && exactly_two(pair)
         && shape.u64(four) == Some(4)
         && shape.u64(eight) == Some(8)
         && binary(shape, count, Op::U64WrappingSub, at) == Some([end, from])
@@ -651,7 +672,7 @@ fn fast_interval(
     .then_some((from, count))
 }
 
-fn plus_one_base(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<Value> {
+pub(super) fn plus_one_base(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<Value> {
     let [origin, one] = binary(shape, value, Op::U64WrappingAdd, at)
         .or_else(|| binary(shape, value, Op::U64Add, at))?;
     (shape.u64(one) == Some(1)).then_some(origin)

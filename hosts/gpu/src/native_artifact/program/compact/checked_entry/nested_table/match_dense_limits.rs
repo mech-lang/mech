@@ -14,12 +14,27 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 
 #[derive(Serialize)]
-pub(in super::super::super) struct ProbeLimit {
+pub(in super::super::super::super) struct ProbeLimit {
     cap: Value,
-    available: Value,
-    word_walk: u32,
-    remainder_after_word: u32,
-    byte_walk: u32,
+    pub(in super::super::super::super) available: Value,
+    pub(in super::super::super::super) word_walk: u32,
+    pub(in super::super::super::super) remainder_after_word: u32,
+    pub(in super::super::super::super) byte_walk: u32,
+    #[serde(skip)]
+    pub(in super::super::super::super) ready: Site,
+    #[serde(skip)]
+    pub(in super::super::super::super) in_window: Site,
+    #[serde(skip)]
+    pub(in super::super::super::super) comparison: Comparison,
+}
+
+pub(in super::super::super::super) struct Comparison {
+    difference: Value,
+    pub(in super::super::super::super) at: Site,
+    pub(in super::super::super::super) current: Value,
+    pub(in super::super::super::super) previous: Value,
+    pub(in super::super::super::super) wide: Value,
+    pub(in super::super::super::super) full: Value,
 }
 
 pub(super) fn prove(
@@ -147,25 +162,25 @@ pub(super) fn prove(
             .into_iter()
             .all(|at| edge(shape, window.parser, test, true, at))
     };
-    branches(shape, window.parser).find_map(|(site, test)| {
+    let ready = branches(shape, window.parser).find_map(|(site, test)| {
         let [lower, better] = binary(shape, test, Op::BoolAnd, site)?;
         let [bound, minimum] = binary(shape, lower, Op::U64Ge, site)?;
         let [same, old] = binary(shape, better, Op::U64Gt, site)?;
         (bound == cap && same == cap && shape.u64(minimum) == Some(4) && floor(old) && gated(test))
-            .then_some(())
+            .then_some(site)
     })?;
-    branches(shape, window.parser).find_map(|(site, test)| {
+    let in_window = branches(shape, window.parser).find_map(|(site, test)| {
         let [reduced, limit] = binary(shape, test, Op::U64Lt, site)?;
         let [actual, one] = binary(shape, reduced, Op::U64WrappingSub, site)?;
         (actual == distance
             && shape.u64(limit) == Some(32768)
             && shape.u64(one) == Some(1)
             && gated(test))
-        .then_some(())
+        .then_some(site)
     })?;
-    let actual_diff = mismatch_bound(shape, resolve, window.parser, mismatch, width, w, enough)?;
-    if !edge(shape, window.parser, actual_diff, false, word_init)
-        || !edge(shape, window.parser, actual_diff, false, byte_init)
+    let comparison = mismatch_bound(shape, resolve, window.parser, mismatch, width, w, enough)?;
+    if !edge(shape, window.parser, comparison.difference, false, word_init)
+        || !edge(shape, window.parser, comparison.difference, false, byte_init)
     {
         return None;
     }
@@ -181,6 +196,9 @@ pub(super) fn prove(
         word_walk,
         remainder_after_word,
         byte_walk,
+        ready,
+        in_window,
+        comparison,
     })
 }
 
@@ -235,7 +253,7 @@ fn mismatch_bound(
     width: Value,
     wide: Value,
     full: Value,
-) -> Option<Value> {
+) -> Option<Comparison> {
     let [zeros, three] = binary(shape, mismatch.value, Op::U64ShrWrap, mismatch.at)?;
     let &[delta] = scalar(shape, zeros, Op::U64Ctz, mismatch.at)? else {
         return None;
@@ -260,13 +278,21 @@ fn mismatch_bound(
     if same != normal {
         return None;
     }
-    let [left, right] = binary(shape, normal, Op::U64BitXor, guard)?;
-    let (_, [_, left]) = shape.values_selected_by(left, wide, shape.site(normal)?)?;
-    let (_, [_, right]) = shape.values_selected_by(right, full, shape.site(normal)?)?;
+    let [current, previous] = binary(shape, normal, Op::U64BitXor, guard)?;
+    let at = shape.site(normal)?;
+    let (_, [_, left]) = shape.values_selected_by(current, wide, at)?;
+    let (_, [_, right]) = shape.values_selected_by(previous, full, at)?;
     if !zero_extended(shape, resolve, left) || !zero_extended(shape, resolve, right) {
         return None;
     }
-    Some(difference)
+    Some(Comparison {
+        difference,
+        at,
+        current,
+        previous,
+        wide,
+        full,
+    })
 }
 
 fn zero_extended(

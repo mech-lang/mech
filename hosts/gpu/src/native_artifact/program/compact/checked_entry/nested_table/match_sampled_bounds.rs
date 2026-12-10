@@ -249,7 +249,7 @@ pub(in super::super) fn derive(
 #[derive(Serialize)]
 pub(in super::super) struct InactiveDeferred {
     pub(in super::super) parser: u32,
-    initialize: Site,
+    pub(super) initialize: Site,
     input_guard: Site,
     pub(in super::super) probe: Site,
     short_maximum: u64,
@@ -337,10 +337,10 @@ fn first_pair(shape: &Shape<'_, '_>, id: u32, into: Site) -> Option<(Site, [Valu
     })
 }
 
-struct Reads<'a, 'p, 'o> {
-    shape: &'a Shape<'a, 'p>,
-    input: RowFact,
-    actions: &'o mut BTreeMap<Site, ActionProof>,
+pub(super) struct Reads<'a, 'p, 'o> {
+    pub(super) shape: &'a Shape<'a, 'p>,
+    pub(super) input: RowFact,
+    pub(super) actions: &'o mut BTreeMap<Site, ActionProof>,
 }
 
 impl Reads<'_, '_, '_> {
@@ -352,6 +352,45 @@ impl Reads<'_, '_, '_> {
         base: Value,
         guard: Site,
     ) -> Result<(), Missing> {
+        self.prefix(word, at, input, base, guard, 8)
+    }
+
+    pub(super) fn prefix(
+        &mut self,
+        word: Value,
+        at: Site,
+        input: Value,
+        base: Value,
+        guard: Site,
+        width: u8,
+    ) -> Result<(), Missing> {
+        self.prefix_on(word, at, input, base, (guard, true), width)
+    }
+
+    pub(super) fn prefix_on(
+        &mut self,
+        mut word: Value,
+        at: Site,
+        input: Value,
+        base: Value,
+        edge: (Site, bool),
+        width: u8,
+    ) -> Result<(), Missing> {
+        let bad = (at, READ);
+        let mask = match width {
+            8 => u8::MAX,
+            4 => {
+                let &[small] = scalar(self.shape, word, Op::U32ToU64, at).ok_or(bad)? else {
+                    return Err(bad);
+                };
+                let &[packed] = scalar(self.shape, small, Op::U64ToU32, at).ok_or(bad)? else {
+                    return Err(bad);
+                };
+                word = packed;
+                0b1111
+            }
+            _ => return Err(bad),
+        };
         let mut loaded = 0_u8;
         let mut pending = vec![(word, 0_u64)];
         while let Some((value, lane)) = pending.pop() {
@@ -372,11 +411,11 @@ impl Reads<'_, '_, '_> {
                 if loaded & flag != 0 {
                     return Err(bad);
                 }
-                self.byte(value, at, input, base, lane + 1, guard)?;
+                self.byte_on(value, at, input, base, lane + 1, edge)?;
                 loaded |= flag;
             }
         }
-        (loaded == u8::MAX).then_some(()).ok_or((at, READ))
+        (loaded == mask).then_some(()).ok_or(bad)
     }
 
     fn byte(
@@ -388,6 +427,18 @@ impl Reads<'_, '_, '_> {
         one: u64,
         guard: Site,
     ) -> Result<(), Missing> {
+        self.byte_on(wide, at, input, base, one, (guard, true))
+    }
+
+    fn byte_on(
+        &mut self,
+        wide: Value,
+        at: Site,
+        input: Value,
+        base: Value,
+        one: u64,
+        (guard, taken): (Site, bool),
+    ) -> Result<(), Missing> {
         let bad = (self.shape.site(wide).unwrap_or(at), READ);
         let &[byte] = scalar(self.shape, wide, Op::U8ToU64, at).ok_or(bad)? else {
             return Err(bad);
@@ -395,7 +446,7 @@ impl Reads<'_, '_, '_> {
         let (site, [row, selector]) =
             operands_for(self.shape, byte, Primitive::MatrixScalarAccess, at).ok_or(bad)?;
         if row != input
-            || !self.shape.true_edge_precedes(guard, site)
+            || !self.shape.branch_edge_precedes(guard, taken, site)
             || offset(self.shape, selector, base, site) != Some(one)
         {
             return Err((site, READ));
@@ -410,7 +461,7 @@ impl Reads<'_, '_, '_> {
                 word: base,
                 one_based_offset: one,
                 guard,
-                guard_taken: true,
+                guard_taken: taken,
             },
         )
     }
@@ -431,12 +482,12 @@ impl Reads<'_, '_, '_> {
     }
 }
 
-struct Transported {
-    seed: Value,
-    carried: Value,
+pub(super) struct Transported {
+    pub(super) seed: Value,
+    pub(super) carried: Value,
 }
 
-fn extension_words(
+pub(super) fn extension_words(
     shape: &Shape<'_, '_>,
     id: u32,
     tail: &super::Tail,
@@ -487,7 +538,7 @@ fn extension_words(
     })
 }
 
-fn extension_bytes(
+pub(super) fn extension_bytes(
     shape: &Shape<'_, '_>,
     id: u32,
     tail: &super::Tail,

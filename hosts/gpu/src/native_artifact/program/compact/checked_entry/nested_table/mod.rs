@@ -688,7 +688,7 @@ impl Planning {
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
             use reduced_literal_entry::{
-                match_block_screening, match_entry_samples, match_history_seed, match_refill, match_sampled_bounds, match_sampled_complete, screening_anchors,
+                match_block_screening, match_dense_continuation, match_entry_samples, match_history_seed, match_refill, match_sampled_bounds, match_sampled_complete, screening_anchors,
                 screening_repeat, screening_samples, screening_store,
             };
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
@@ -713,6 +713,7 @@ impl Planning {
             let mut match_refills = BTreeMap::new();
             let mut sampled_bounds = BTreeMap::new();
             let mut sampled_complete = BTreeMap::new();
+            let mut dense_continuations = BTreeMap::new();
             let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;
                 let seed = match_history_seed::derive(&shape, &mut dag, geometry);
@@ -730,7 +731,11 @@ impl Planning {
                     if let Ok(refill) = &refill {
                         let sampled = match_sampled_bounds::derive(&shape, &mut dag, geometry, history, refill);
                         if let Ok(sampled) = &sampled {
-                            sampled_complete.insert(id, match_sampled_complete::derive(&shape, &mut dag, geometry, sampled));
+                            let complete = match_sampled_complete::derive(&shape, &mut dag, geometry, sampled);
+                            if let Ok(complete) = &complete {
+                                dense_continuations.insert(id, match_dense_continuation::derive(&shape, &mut dag, geometry, history, sampled, complete));
+                            }
+                            sampled_complete.insert(id, complete);
                         }
                         sampled_bounds.insert(id, sampled);
                     }
@@ -784,7 +789,7 @@ impl Planning {
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_entry": match_entry, "match_output": match_outputs, "publications": publications,
                 "match_refills": match_refills, "sampled_bounds": sampled_bounds,
-                "sampled_complete": sampled_complete,
+                "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
                 "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
                 "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",

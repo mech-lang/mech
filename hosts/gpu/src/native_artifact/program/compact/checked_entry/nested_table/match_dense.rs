@@ -6,7 +6,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "match_dense_limits.rs"]
-mod limits;
+pub(in super::super::super) mod limits;
 
 #[derive(Serialize)]
 pub(in super::super::super) struct DenseWindow {
@@ -40,9 +40,9 @@ impl DenseWindow {
 pub(in super::super::super) struct ProducerArm {
     pub(in super::super::super) probe_length: RowVersion,
     guard: Site,
-    floor: Value,
-    distance: Value,
-    limit: Option<limits::ProbeLimit>,
+    pub(in super::super::super) floor: Value,
+    pub(in super::super::super) distance: Value,
+    pub(in super::super::super) limit: Option<limits::ProbeLimit>,
 }
 
 pub(in super::super) fn derive(
