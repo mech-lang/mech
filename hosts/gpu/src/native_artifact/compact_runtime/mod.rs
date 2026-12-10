@@ -74,6 +74,7 @@ mod bounded;
 #[cfg(all(test, feature = "canonical-native-program-runtime"))]
 mod bounded_tests;
 mod fixed_transform;
+#[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use fixed_transform::CHECKED_FIXED_REPLAY_WORK;
 mod gap_kernel;
 #[cfg(feature = "canonical-native-program-runtime")]
