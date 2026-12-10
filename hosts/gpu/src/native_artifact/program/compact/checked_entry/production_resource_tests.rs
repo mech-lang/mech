@@ -636,6 +636,29 @@ fn outlined_loop_requires_one_matching_lexical_activation() {
 }
 
 #[test]
+fn outlined_call_requires_its_exact_private_packet_ranges() {
+    use super::super::OutlinePackets;
+    let input = ir::StackSlot::from_u32(0);
+    let output = ir::StackSlot::from_u32(1);
+    let packets = OutlinePackets { input, output, input_bytes: 32, output_bytes: 40 };
+    let slots = BTreeMap::from([(input, (48, 3)), (output, (48, 3))]);
+    let args = [Operand::Parameter(0), Operand::LocalAddress(input, 0), Operand::LocalAddress(output, 0)].map(Some);
+    assert!(packets.matches(&args, &slots));
+    for (lane, wrong) in [Operand::Parameter(1), Operand::LocalAddress(output, 0), Operand::LocalAddress(output, 8)]
+        .into_iter().enumerate()
+    {
+        let mut actual = args.clone();
+        actual[lane] = Some(wrong);
+        assert!(!packets.matches(&actual, &slots));
+    }
+    for bad in [(32, 3), (48, 2)] {
+        let mut slots = slots.clone();
+        slots.insert(output, bad);
+        assert!(!packets.matches(&args, &slots));
+    }
+}
+
+#[test]
 fn mutually_exclusive_root_scopes_select_the_larger_whole_call_budget() {
     let mut test = Workload::new();
     let budget = test.dag.row_length(0, CompactPortKind::U8).unwrap();

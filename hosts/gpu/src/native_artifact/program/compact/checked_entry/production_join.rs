@@ -2,7 +2,7 @@
 
 use super::super::{
     production_entry::{Join, RowFact},
-    production_marks::{self, Role},
+    production_marks::{self, AllocationOwner, Role},
     production_operands::{CopySpan, Operand},
     production_terminal::{Marks, SelectedTerminal},
 };
@@ -128,9 +128,12 @@ impl Ledger {
         if !facts.production.calls.contains_key(&marker) {
             return Ok(false);
         }
-        let count = row.extent.exact.and_then(|extent| dag.constant_value(extent))
-            .filter(|&count| count == row.extent.minimum)
-            .ok_or_else(|| invalid("selected collection lacks an exact initialized count"))?;
+        let Some(count) = row.extent.exact.and_then(|extent| dag.constant_value(extent))
+            .filter(|&count| count == row.extent.minimum) else {
+            eprintln!("compact-stage: selected collection at {site} uses dependent count {:?} and helper operands {:?}",
+                row.extent.exact, facts.production.calls.get(&marker));
+            return Err(invalid("selected collection lacks a checked dependent initialized count"));
+        };
         let width = row.kind.element_bytes().and_then(|width| u8::try_from(width).ok())
             .filter(|width| matches!(width, 1 | 2 | 4 | 8))
             .ok_or_else(|| invalid("selected collection has unsupported element width"))?;
@@ -236,11 +239,52 @@ impl Ledger {
         if self.effects.insert(operation, effect).is_some() {
             return Err(invalid("duplicate selected production allocation"));
         }
-        Ok(())
+        self.adopt_allocation(facts, helper, operation)
+    }
+
+    fn adopt_allocation(&mut self, facts: &FunctionFacts, helper: Helper, allocation: Operation) -> Result<(), Error> {
+        let location = cranelift_codegen::ir::SourceLoc::new(allocation.marker);
+        let mark = |role: AllocationOwner| role.location(location).map(|location| location.bits())
+            .ok_or_else(|| invalid("allocated owner has no source identity"));
+        let refs = mark(AllocationOwner::Refcount)?;
+        let adopted = mark(AllocationOwner::Adopt)?;
+        let read = |marker| facts.memory.values().flatten().find(|access| access.marker == marker);
+        let (Some(read), Some(write)) = (read(refs), read(adopted)) else {
+            return Err(invalid("selected allocation lacks its owner adoption pair"));
+        };
+        if ![refs, adopted].into_iter().all(|marker| facts.production.guarded_allocation_refs.contains(&marker)) {
+            return Err(invalid("selected allocation owner adoption is not guarded"));
+        }
+        let owner = match helper {
+            Helper::AllocateBacking => Operand::Result(allocation.marker, 1),
+            Helper::Allocate => {
+                let packet = mark(AllocationOwner::Packet)?;
+                if !facts.production.allocation_owner_packets.contains(&packet) {
+                    return Err(invalid("selected allocation did not produce the adopted owner packet lane"));
+                }
+                Operand::Read(packet)
+            }
+            _ => return Err(invalid("owner adoption requires an allocation helper")),
+        };
+        self.memory_in(allocation.scope, read, owner.clone(), 0, MemFlags::new(), None)?;
+        let updated = Operand::add(Operand::Read(refs), Operand::Constant(1));
+        self.memory_in(allocation.scope, write, owner, 0, MemFlags::new(), Some(updated))
     }
 
     fn memory(
         &mut self,
+        access: &MemoryFact,
+        address: Operand,
+        offset: i32,
+        flags: MemFlags,
+        value: Option<Operand>,
+    ) -> Result<(), Error> {
+        self.memory_in(None, access, address, offset, flags, value)
+    }
+
+    fn memory_in(
+        &mut self,
+        scope: Option<u32>,
         access: &MemoryFact,
         address: Operand,
         offset: i32,
@@ -269,7 +313,7 @@ impl Ledger {
             ));
         }
         let site = MemorySite {
-            scope: None,
+            scope,
             marker: access.marker,
         };
         let effect = MemoryEffect {

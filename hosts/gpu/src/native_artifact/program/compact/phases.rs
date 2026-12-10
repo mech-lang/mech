@@ -454,9 +454,21 @@ impl Phase {
         source_blocks: &[Option<Block>],
         error: Block,
         root_entry: bool,
+        checked_outline: bool,
         seeded: Option<&seeded_histograms::Route>,
         mut vector_guards: Option<&mut Vec<vector_guard_facts::Guard>>,
     ) -> Result<(), NativeCompileError> {
+        let next_call = std::cell::Cell::new(0);
+        let mark_call = |b: &mut FunctionBuilder<'_>, call| {
+            if checked_outline {
+                let ordinal = next_call.get();
+                let marker = super::checked_entry::production_marks::outline_call(self.header, ordinal)
+                    .ok_or_else(|| super::checked_entry::invalid("outlined production call identity is too large"))?;
+                b.func.set_srcloc(call, marker);
+                next_call.set(ordinal + 1);
+            }
+            Ok::<_, NativeCompileError>(())
+        };
         let observe = observer(module, b, self.observe)?;
         let fallback = b.create_block();
         if self.refuse_general_vector
@@ -665,7 +677,9 @@ impl Phase {
                 b.ins()
                     .call(replay, &[storage.heap, input, out, address, scalars])
             } else {
-                b.ins().call(function, &[storage.heap, input, out])
+                let call = b.ins().call(function, &[storage.heap, input, out]);
+                mark_call(b, call)?;
+                call
             };
             let result = b.inst_results(call);
             Ok::<_, NativeCompileError>((result[0], result[1]))
@@ -673,6 +687,7 @@ impl Phase {
         let (status, at) = if let Some((_, composed)) = dense {
             let function = module.declare_func_in_func(composed.function, b.func);
             let call = b.ins().call(function, &[storage.heap, input, out]);
+            mark_call(b, call)?;
             let result = b.inst_results(call);
             (result[0], result[1])
         } else if let Some(no_growth) = &self.no_growth {
@@ -726,6 +741,7 @@ impl Phase {
                 b.switch_to_block(block);
                 let function = module.declare_func_in_func(function, b.func);
                 let call = b.ins().call(function, &[storage.heap, input, out]);
+                mark_call(b, call)?;
                 let result = b.inst_results(call);
                 let args = [result[0].into(), result[1].into()];
                 b.ins().jump(returned, &args);
@@ -783,6 +799,7 @@ impl Phase {
                         seed_len,
                     ],
                 );
+                mark_call(b, call)?;
                 let result = b.inst_results(call);
                 (result[0], result[1])
             } else {

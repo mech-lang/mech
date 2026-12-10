@@ -1,0 +1,165 @@
+//! Check the selected edges from allocation to the loaded and retained owner.
+
+use super::Operand;
+use crate::native_artifact::program::compact::layout::ARRAY_OWNER;
+use cranelift_codegen::{
+    flowgraph::ControlFlowGraph,
+    ir::{self, InstructionData, Opcode, ValueDef, condcodes::IntCC, types},
+};
+use std::collections::BTreeSet;
+
+fn predecessor(cfg: &ControlFlowGraph, block: ir::Block) -> Option<(ir::Block, ir::Inst)> {
+    let mut edges = cfg.pred_iter(block);
+    let edge = edges.next()?;
+    edges.next().is_none().then_some((edge.block, edge.inst))
+}
+
+/// A branch where reaching `target` requires the tested value to be zero or nonzero.
+fn test(f: &ir::Function, inst: ir::Inst, target: ir::Block) -> Option<(ir::Value, bool)> {
+    let InstructionData::Brif { arg, blocks, .. } = f.dfg.insts[inst] else { return None };
+    let [yes, no] = blocks.map(|block| block.block(&f.dfg.value_lists));
+    let taken = match (yes == target, no == target) {
+        (true, false) => true,
+        (false, true) => false,
+        _ => return None,
+    };
+    let arg = f.dfg.resolve_aliases(arg);
+    if let ValueDef::Result(value, 0) = f.dfg.value_def(arg)
+        && let InstructionData::IntCompareImm { cond, arg, imm, .. } = f.dfg.insts[value]
+        && imm.bits() == 0
+    {
+        let nonzero = match cond {
+            IntCC::Equal => !taken,
+            IntCC::NotEqual => taken,
+            _ => return None,
+        };
+        return Some((f.dfg.resolve_aliases(arg), nonzero));
+    }
+    Some((arg, taken))
+}
+
+pub(super) fn packet_word(f: &ir::Function, cfg: &ControlFlowGraph, load: ir::Inst, allocation: u32) -> bool {
+    let slot = match f.dfg.insts[load] {
+        InstructionData::StackLoad { opcode: Opcode::StackLoad, stack_slot, offset }
+            if i32::from(offset) == (ARRAY_OWNER * 8) as i32 => stack_slot,
+        InstructionData::Load { opcode: Opcode::Load, offset, .. } => {
+            let Some(Operand::LocalAddress(slot, base)) = Operand::selected(f, f.dfg.inst_args(load)[0]) else {
+                return false;
+            };
+            if base.checked_add(offset.into()) != Some((ARRAY_OWNER * 8) as i32) { return false; }
+            slot
+        }
+        _ => return false,
+    };
+    if f.dfg.ctrl_typevar(load) != types::I64 { return false; }
+    let Some(mut block) = f.layout.inst_block(load) else { return false };
+    let mut before = load;
+    let mut success = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    while visited.insert(block) {
+        while let Some(inst) = f.layout.prev_inst(before) {
+            before = inst;
+            let opcode = f.dfg.insts[inst].opcode();
+            if opcode == Opcode::Call && f.srcloc(inst).bits() == allocation {
+                let args = f.dfg.inst_args(inst);
+                let results = f.dfg.inst_results(inst);
+                return args.len() == 6 && results.len() == 1
+                    && success.contains(&f.dfg.resolve_aliases(results[0]))
+                    && Operand::selected(f, args[5]) == Some(Operand::LocalAddress(slot, 0));
+            }
+            // No path from another producer or intervening write can supply
+            // the packet, even when the operation uses the same stack slot.
+            if opcode.is_call() || opcode.can_store() { return false; }
+        }
+        let Some((previous, edge)) = predecessor(cfg, block) else { return false };
+        if let Some((condition, false)) = test(f, edge, block) { success.insert(condition); }
+        block = previous;
+        before = edge;
+    }
+    false
+}
+
+pub(super) fn guarded(f: &ir::Function, cfg: &ControlFlowGraph, access: ir::Inst) -> bool {
+    let store = f.dfg.insts[access].opcode().can_store();
+    let Some(owner) = Operand::selected(f, f.dfg.inst_args(access)[usize::from(store)]) else { return false };
+    let Some(mut block) = f.layout.inst_block(access) else { return false };
+    let mut visited = BTreeSet::new();
+    while visited.insert(block) {
+        // A call could retire or change this owner between test and access.
+        if f.layout.block_insts(block).take_while(|&inst| inst != access)
+            .any(|inst| f.dfg.insts[inst].opcode().is_call())
+        {
+            return false;
+        }
+        let Some((previous, edge)) = predecessor(cfg, block) else { return false };
+        if let Some((condition, true)) = test(f, edge, block)
+            && Operand::selected(f, condition).as_ref() == Some(&owner)
+        {
+            return true;
+        }
+        block = previous;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cranelift_codegen::ir::{AbiParam, ExtFuncData, ExternalName, InstBuilder, MemFlags, Signature, StackSlotData, StackSlotKind};
+    use cranelift_codegen::isa::CallConv;
+    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn allocation_requires_its_success_edge_current_packet_and_owner_guard() {
+        let marker = ir::SourceLoc::new(17);
+        for mutation in 0..6 {
+            let mut function = ir::Function::new();
+            function.signature.params.push(AbiParam::new(types::I64));
+            let mut builder = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut function, &mut builder);
+            let entry = b.create_block();
+            let received = b.create_block();
+            let adopt = b.create_block();
+            let done = b.create_block();
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let heap = b.block_params(entry)[0];
+            let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 48, 3));
+            let other = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, 48, 3));
+            let mut signature = Signature::new(CallConv::SystemV);
+            signature.params.extend([AbiParam::new(types::I64); 6]);
+            signature.returns.push(AbiParam::new(types::I64));
+            let signature = b.import_signature(signature);
+            let callee = b.import_function(ExtFuncData {
+                name: ExternalName::testcase("allocate"), signature, colocated: false, patchable: false,
+            });
+            let pointer = b.ins().stack_addr(types::I64, slot, 0);
+            let one = b.ins().iconst(types::I64, 1);
+            let call = b.ins().call(callee, &[heap, one, one, one, one, pointer]);
+            b.func.set_srcloc(call, marker);
+            let status = b.inst_results(call)[0];
+            if mutation == 1 {
+                b.ins().brif(status, received, &[], done, &[]);
+            } else {
+                b.ins().brif(status, done, &[], received, &[]);
+            }
+            b.switch_to_block(received);
+            if mutation == 2 { b.ins().stack_store(one, slot, 40); }
+            let owner = b.ins().stack_load(types::I64, if mutation == 3 { other } else { slot }, if mutation == 4 { 32 } else { 40 });
+            let ValueDef::Result(load, 0) = b.func.dfg.value_def(owner) else { unreachable!() };
+            let guard = if mutation == 5 { heap } else { owner };
+            b.ins().brif(guard, adopt, &[], done, &[]);
+            b.switch_to_block(adopt);
+            let references = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+            let ValueDef::Result(refs, 0) = b.func.dfg.value_def(references) else { unreachable!() };
+            b.ins().jump(done, &[]);
+            b.switch_to_block(done);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            let cfg = ControlFlowGraph::with_function(&function);
+            assert_eq!(packet_word(&function, &cfg, load, marker.bits()), matches!(mutation, 0 | 5));
+            assert_eq!(guarded(&function, &cfg, refs), mutation != 5);
+        }
+    }
+}

@@ -982,6 +982,7 @@ fn define_entry<M: ResourceModule>(
         let capacity_growth;
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
+        let mut outline_packets = BTreeMap::new();
         let mut omitted_copy_owners = Vec::new();
         let mut countdown_values = vec![(None, None); countdowns.len()];
         {
@@ -1719,7 +1720,12 @@ fn define_entry<M: ResourceModule>(
                                         b.ins().call(observer, &[arrays.heap, at, moved]);
                                     }
                                 } else {
-                                    arrays.retain_marked(b, owner, fresh_join.then_some(ProductionRole::Adopt));
+                                    let allocation = shared.bounded.as_ref().and_then(|proof| proof.allocation(site));
+                                    if let Some(allocation) = allocation {
+                                        arrays.retain_allocation(b, owner, allocation);
+                                    } else {
+                                        arrays.retain_marked(b, owner, fresh_join.then_some(ProductionRole::Adopt));
+                                    }
                                 }
                             }
                         }
@@ -1841,6 +1847,17 @@ fn define_entry<M: ResourceModule>(
                     }
                 }
                 if let Some(phase) = phases.iter().find(|phase| phase.header == site) {
+                    let packets = phase_packets.as_ref().ok_or_else(|| {
+                        backend("compact numeric phase lacks shared call storage")
+                    })?;
+                    if production_entry && !is_helper {
+                        let (input, output) = phase.packet_words();
+                        if let Some(packet) = packets.local_packets(input, output) {
+                            let header = u32::try_from(phase.header)
+                                .map_err(|_| super::checked_entry::invalid("production phase header exceeds source range"))?;
+                            outline_packets.insert(header, packet);
+                        }
+                    }
                     phase.emit(
                         module,
                         &mut b,
@@ -1848,15 +1865,14 @@ fn define_entry<M: ResourceModule>(
                         arrays.as_ref().ok_or_else(|| {
                             backend("compact numeric phase needs concrete storage")
                         })?,
-                        phase_packets.as_ref().ok_or_else(|| {
-                            backend("compact numeric phase lacks shared call storage")
-                        })?,
+                        packets,
                         &owner_flow,
                         &layout,
                         blocks[phase.exit].unwrap(),
                         &blocks,
                         error,
                         worker.is_none(),
+                        production_entry,
                         seeded.get(&site),
                         vector_guards.as_mut(),
                     )?;
@@ -2987,6 +3003,7 @@ fn define_entry<M: ResourceModule>(
                 input_words,
                 output_words,
                 terminal,
+                outline_packets,
             });
         }
         Ok({

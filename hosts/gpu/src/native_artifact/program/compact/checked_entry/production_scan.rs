@@ -3,7 +3,7 @@
 use super::{
     invalid,
     nested_table::{ScanInventory, ScanVisits},
-    production_entry::{ProductionEntry, RowVersion, Source, verify_buffer_recipe},
+    production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
     provenance::LoopSites,
     resources::production::{Loop, Visits},
 };
@@ -36,6 +36,14 @@ impl ScanCertificate {
         self.inventory.publication()
     }
 
+    pub fn scope_at(&self, header: u32) -> Option<u32> {
+        self.inventory.loops.iter().find(|scope| scope.header == header).map(|scope| scope.id)
+    }
+
+    pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
+        self.inventory.materialized_collections()
+    }
+
     pub fn sites(
         &self,
         actions: &[Recipe],
@@ -47,7 +55,8 @@ impl ScanCertificate {
         let cycles = self.inventory.loops.iter().map(|scope| {
             (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
         }).collect();
-        LoopSites::production(cycles, blocks, Default::default())
+        let allocations = self.materialized_collections().map(|(_, header, _, _)| header).collect();
+        LoopSites::production(cycles, blocks, allocations)
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {

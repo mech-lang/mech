@@ -105,6 +105,9 @@ impl Operand {
             } => Self::Constant(imm.bits()),
             InstructionData::Load { offset, .. } => {
                 let address = scalar(function.dfg.inst_args(inst)[0]);
+                if super::production_marks::AllocationOwner::allocation_for_packet(mark).is_some() {
+                    return Some(Self::Read(mark));
+                }
                 if let Some(lane) = super::production_marks::terminal_packet_lane(mark) {
                     let offset = match address? {
                         Self::Parameter(1) => i32::from(offset),
@@ -137,7 +140,13 @@ impl Operand {
                 opcode: Opcode::StackLoad,
                 stack_slot,
                 offset,
-            } => Self::LocalWord(stack_slot, offset.into()),
+            } => {
+                if super::production_marks::AllocationOwner::allocation_for_packet(mark).is_some() {
+                    Self::Read(mark)
+                } else {
+                    Self::LocalWord(stack_slot, offset.into())
+                }
+            }
             InstructionData::Binary {
                 opcode: Opcode::Iadd | Opcode::UaddOverflow,
                 args,

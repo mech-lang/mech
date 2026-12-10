@@ -8,6 +8,7 @@ use super::{
 use crate::native_artifact::{NativeCompileError as Error, compiler::compiled_stack_bytes};
 use cranelift_codegen::{
     Context,
+    flowgraph::ControlFlowGraph,
     ir::{self, Block, InstructionData, Opcode},
     isa::CallConv,
 };
@@ -57,6 +58,8 @@ struct ProductionOperands {
     calls: BTreeMap<u32, Vec<(FuncId, Vec<Option<Operand>>)>>,
     stack_writes: Vec<(ir::StackSlot, i32, ir::Type, Option<Operand>)>,
     stack_slots: BTreeMap<ir::StackSlot, (u32, u8)>,
+    allocation_owner_packets: BTreeSet<u32>,
+    guarded_allocation_refs: BTreeSet<u32>,
 }
 
 impl ProductionOperands {
@@ -87,6 +90,9 @@ impl ProductionOperands {
         Ok(true)
     }
 }
+
+#[path = "production_owner_operands.rs"]
+mod production_owner_operands;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact::program::compact) struct MemoryShape {
@@ -249,6 +255,7 @@ pub(in crate::native_artifact) fn summarize_with_loops(
     let mut unmodeled_effect = None;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
     let mut production = ProductionOperands::default();
+    let owner_cfg = std::cell::OnceCell::new();
     let traced = order.iter().any(|&block| {
         f.layout.block_insts(block).any(|inst| {
             f.srcloc(inst).bits() & !super::provenance::SITE_MASK == MEMORY_MARK
@@ -293,16 +300,32 @@ pub(in crate::native_artifact) fn summarize_with_loops(
                     return Err(invalid("indirect or exceptional generated call"));
                 }
                 _ => {
+                    let marker = f.srcloc(inst).bits();
+                    if let Some(allocation) = super::production_marks::AllocationOwner::allocation_for_packet(marker) {
+                        let cfg = owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f));
+                        if !production_owner_operands::packet_word(f, cfg, inst, allocation.bits())
+                            || !production.allocation_owner_packets.insert(marker)
+                        {
+                            return Err(invalid("selected owner packet load has no unique successful allocation"));
+                        }
+                    }
                     if traced && production.stack_access(f, inst)? {
                         continue;
                     }
                     let opcode = data.opcode();
                     let memory_access = opcode.can_load() || opcode.can_store();
                     if data.stack_slot().is_none() && memory_access {
-                        let marker = f.srcloc(inst).bits();
                         let fact = (marker & !super::provenance::SITE_MASK == MEMORY_MARK)
                             .then(|| MemoryFact::selected(f, inst, marker)).flatten();
                         if let Some(fact) = fact {
+                            if super::production_marks::AllocationOwner::is_refcount(marker) {
+                                let cfg = owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f));
+                                if !production_owner_operands::guarded(f, cfg, inst)
+                                    || !production.guarded_allocation_refs.insert(marker)
+                                {
+                                    return Err(invalid("selected allocation reference access has no unique non-null guard"));
+                                }
+                            }
                             memory.entry(blocks.len()).or_default().push(fact);
                         } else {
                             unmodeled_effect.get_or_insert((marker, opcode));
@@ -762,6 +785,69 @@ pub(in crate::native_artifact::program::compact) mod production;
 #[path = "production_join.rs"]
 mod production_join;
 
+/// Invocation-local packet ranges reserved by the ordinary phase lowerer.
+pub(in crate::native_artifact::program::compact) struct OutlinePackets {
+    pub input: ir::StackSlot,
+    pub output: ir::StackSlot,
+    pub input_bytes: u32,
+    pub output_bytes: u32,
+}
+
+impl OutlinePackets {
+    fn matches(&self, args: &[Option<Operand>], slots: &BTreeMap<ir::StackSlot, (u32, u8)>) -> bool {
+        let fits = |slot, required| {
+            slots.get(&slot).is_some_and(|&(bytes, aligned)| bytes >= required && aligned >= 3)
+        };
+        let [Some(Operand::Parameter(0)), Some(Operand::LocalAddress(input, 0)),
+            Some(Operand::LocalAddress(output, 0))] = args else { return false };
+        *input == self.input && *output == self.output && input != output
+            && fits(*input, self.input_bytes) && fits(*output, self.output_bytes)
+    }
+}
+
+fn production_outlines(
+    facts: &FunctionFacts,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    source: &super::production_entry::ProductionEntry,
+    loops: &BTreeMap<u32, production::Loop>,
+    packets: &BTreeMap<u32, OutlinePackets>,
+) -> Result<BTreeMap<production::ActivationEdge, BTreeSet<u32>>, Error> {
+    use production::ActivationEdge;
+    use super::production_marks::outline_header;
+    let mut edges = BTreeMap::new();
+    for block in &facts.blocks {
+        for call in &block.calls {
+            let Some(header) = outline_header(call.source) else { continue };
+            let Some(Ok(body)) = definitions.get(&call.callee) else { continue };
+            if body.cycles.is_empty() {
+                continue;
+            }
+            let scope = source.scope_at(header)
+                .ok_or_else(|| invalid("outlined call has no certified source scope"))?;
+            let roots: BTreeSet<_> = body.cycles.iter().filter(|cycle| cycle.parent.is_none())
+                .map(|cycle| cycle.id).collect();
+            if roots != BTreeSet::from([scope])
+                || loops.get(&scope).is_none_or(|budget| budget.parent != block.scope)
+            {
+                return Err(invalid("retained outlined activation changes the certified source scope"));
+            }
+            let Some([(target, args)]) = facts.production.calls.get(&call.source).map(Vec::as_slice) else {
+                return Err(invalid("outlined activation lacks a unique selected call"));
+            };
+            if *target != call.callee || packets.get(&header)
+                .is_none_or(|packet| !packet.matches(args, &facts.production.stack_slots))
+            {
+                return Err(invalid("outlined activation changed its native context or packet addresses"));
+            }
+            let edge = ActivationEdge { caller: block.scope, marker: call.source };
+            if edges.insert(edge, roots).is_some() {
+                return Err(invalid("selected outlined activation was duplicated"));
+            }
+        }
+    }
+    Ok(edges)
+}
+
 pub(in crate::native_artifact::program::compact) fn compose_production(
     adapter: FuncId,
     root: &super::Root,
@@ -775,9 +861,9 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
 ) -> Result<production::SelectedWork, Error> {
     let zero = source.dag.constant(0);
     use super::production_entry::Source;
-    let (loops, ledger) = match &source.source {
+    let (loops, outlines, ledger) = match &source.source {
         Source::Join(join, _) => (
-            BTreeMap::new(), production_join::bind(adapter, root.function, definitions, declarations, join, capacity_aware, zero)?,
+            BTreeMap::new(), BTreeMap::new(), production_join::bind(adapter, root.function, definitions, declarations, join, capacity_aware, zero)?,
         ),
         looped => {
             let mut ledger = production_join::Ledger::default();
@@ -803,8 +889,8 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             if let Some(report) = observation.as_deref_mut() {
                 report["production_publication_packet"] = serde_json::json!(source.publication());
             }
-            let loops = match looped {
-                Source::Scan(scan) => scan.budgets(&mut source.dag),
+            let (mut loops, collections) = match looped {
+                Source::Scan(scan) => (scan.budgets(&mut source.dag)?, scan.materialized_collections().collect::<Vec<_>>()),
                 Source::Writer(writer) => {
                     if let Some(row) = writer.empty_allocation() {
                         ledger.empty_allocation(facts, declarations, row, &source.dag, zero)?;
@@ -812,26 +898,29 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                             report["production_selected_allocation"] = serde_json::json!(row);
                         }
                     }
-                    let mut loops = writer.budgets(&mut source.dag)?;
-                    let mut materialized = Vec::new();
-                    for (scope, header, parent, row) in writer.materialized_collections() {
-                        if ledger.zero_collection(facts, declarations, header, parent, row, &mut source.dag)? {
-                            loops.remove(&scope).ok_or_else(|| invalid("selected collection lost its source loop"))?;
-                            materialized.push(serde_json::json!({"scope": scope, "header": header, "row": row}));
-                        }
-                    }
-                    if let Some(report) = observation.as_deref_mut() {
-                        report["production_materialized_collections"] = serde_json::json!(materialized);
-                    }
-                    Ok(loops)
+                    (writer.budgets(&mut source.dag)?, writer.materialized_collections().collect())
                 }
                 Source::Join(..) => unreachable!(),
-            }?;
-            (loops, ledger)
+            };
+            let mut materialized = Vec::new();
+            for (scope, header, parent, row) in collections {
+                if ledger.zero_collection(facts, declarations, header, parent, row, &mut source.dag)? {
+                    loops.remove(&scope).ok_or_else(|| invalid("selected collection lost its source loop"))?;
+                    materialized.push(serde_json::json!({"scope": scope, "header": header, "row": row}));
+                }
+            }
+            if let Some(report) = observation.as_deref_mut() {
+                report["production_materialized_collections"] = serde_json::json!(materialized);
+            }
+            let outlines = production_outlines(facts, definitions, source, &loops, &root.outline_packets)?;
+            if let Some(report) = observation.as_deref_mut() {
+                report["production_outline_calls"] = serde_json::json!(outlines.len());
+            }
+            (loops, outlines, ledger)
         }
     };
     let selected = production::compose(
-        adapter, definitions, declarations, &loops, &BTreeMap::new(), &ledger.effects,
+        adapter, definitions, declarations, &loops, &outlines, &ledger.effects,
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
     if !matches!(source.source, Source::Join(..)) {

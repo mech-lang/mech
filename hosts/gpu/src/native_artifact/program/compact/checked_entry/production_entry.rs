@@ -233,6 +233,14 @@ impl ProductionEntry {
         }
     }
 
+    pub(super) fn scope_at(&self, header: u32) -> Option<u32> {
+        match &self.source {
+            Source::Scan(scan) => scan.scope_at(header),
+            Source::Writer(writer) => writer.scope_at(header),
+            Source::Join(..) => None,
+        }
+    }
+
     pub fn output(&self) -> CompactPort {
         CompactPort {
             kind: Kind::U8,

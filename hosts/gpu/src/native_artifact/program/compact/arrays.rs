@@ -290,18 +290,29 @@ impl Arrays {
         self.retain_marked(b, owner, None);
     }
     pub(super) fn retain_marked(&self, b: &mut FunctionBuilder<'_>, owner: Value, role: Option<ProductionRole>) {
+        self.retain_with_locations(b, owner, role.map(|role| [role.location(0), role.location(1)]));
+    }
+
+    pub(super) fn retain_allocation(&self, b: &mut FunctionBuilder<'_>, owner: Value, allocation: cranelift_codegen::ir::SourceLoc) {
+        use super::checked_entry::production_marks::AllocationOwner;
+        let load = AllocationOwner::Refcount.location(allocation);
+        let store = AllocationOwner::Adopt.location(allocation);
+        self.retain_with_locations(b, owner, load.zip(store).map(|(load, store)| [load, store]));
+    }
+
+    fn retain_with_locations(&self, b: &mut FunctionBuilder<'_>, owner: Value, locations: Option<[cranelift_codegen::ir::SourceLoc; 2]>) {
         let yes = b.create_block();
         let done = b.create_block();
         b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
-        if let Some(role) = role {
-            mark_definition(b, refs, role, 0);
+        if let Some([load, _]) = locations {
+            mark_value(b, refs, load);
         }
         let refs = b.ins().iadd_imm(refs, 1);
         let store = b.ins().store(MemFlags::new(), refs, owner, 0);
-        if let Some(role) = role {
-            b.func.set_srcloc(store, role.location(1));
+        if let Some([_, location]) = locations {
+            b.func.set_srcloc(store, location);
         }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
@@ -473,7 +484,11 @@ impl Arrays {
             let one = b.ins().iconst(types::I64, 1);
             [zero, one, zero]
         });
-        Ok(self.result(b, geometry, self.forward_view_geometry.then_some(capacity)))
+        let result = self.result(b, geometry, self.forward_view_geometry.then_some(capacity));
+        if let Some(location) = mark.and_then(|allocation| super::checked_entry::production_marks::AllocationOwner::Packet.location(allocation)) {
+            mark_value(b, result[5], location);
+        }
+        Ok(result)
     }
 
     /// The source is dead on the collection's successful continuation, and
@@ -1153,8 +1168,12 @@ impl Arrays {
 }
 
 fn mark_definition(b: &mut FunctionBuilder<'_>, value: Value, role: ProductionRole, ordinal: usize) {
+    mark_value(b, value, role.location(ordinal));
+}
+
+fn mark_value(b: &mut FunctionBuilder<'_>, value: Value, location: cranelift_codegen::ir::SourceLoc) {
     let ValueDef::Result(inst, _) = b.func.dfg.value_def(value) else {
         unreachable!("compact memory result definition")
     };
-    b.func.set_srcloc(inst, role.location(ordinal));
+    b.func.set_srcloc(inst, location);
 }

@@ -140,8 +140,24 @@ impl Collections {
         view: &[Value],
         error: Block,
     ) {
+        self.replace_with_allocation(b, arrays, id, view, error, None);
+    }
+
+    fn replace_with_allocation(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        arrays: &Arrays,
+        id: u32,
+        view: &[Value],
+        error: Block,
+        allocation: Option<cranelift_codegen::ir::SourceLoc>,
+    ) {
         let previous = self.view(b, id)[5];
-        arrays.retain(b, view[5]);
+        if let Some(allocation) = allocation {
+            arrays.retain_allocation(b, view[5], allocation);
+        } else {
+            arrays.retain(b, view[5]);
+        }
         self.set(b, id, view);
         arrays.release(b, previous, error);
     }
@@ -480,7 +496,7 @@ impl Collections {
             }
             view[1] = count;
             view[4] = count;
-            self.replace(b, arrays, proof.collection(), &view, error);
+            self.replace_with_allocation(b, arrays, proof.collection(), &view, error, selected);
             b.def_var(cursor.index, actual);
             b.ins().jump(exit, &[]);
             return Ok(selected.is_some());

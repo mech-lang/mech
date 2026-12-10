@@ -61,6 +61,10 @@ impl Certificate {
         }
     }
 
+    pub fn scope_at(&self, header: u32) -> Option<u32> {
+        self.scopes().iter().find(|scope| scope.header == header).map(|scope| scope.source)
+    }
+
     pub fn empty_allocation(&self) -> Option<RowFact> {
         match self {
             Self::Literal(proof) => Some(proof.empty_tokens.initial),

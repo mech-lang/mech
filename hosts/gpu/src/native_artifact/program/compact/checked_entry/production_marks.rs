@@ -5,6 +5,22 @@ use cranelift_codegen::ir::SourceLoc;
 pub(super) const MASK: u32 = 0xc000_0000;
 const ALLOCATION_SITE: u32 = 1 << 28;
 const TERMINAL_ROUTE: u32 = 1 << 27;
+const OUTLINE_CALL: u32 = 1 << 26;
+const ALLOCATION_OWNER: u32 = 1 << 25;
+
+pub(in crate::native_artifact::program::compact) fn outline_call(
+    header: usize,
+    ordinal: u32,
+) -> Option<SourceLoc> {
+    let header = u32::try_from(header).ok()?;
+    (header < OUTLINE_CALL / 8 && ordinal < 8)
+        .then(|| SourceLoc::new(MASK | OUTLINE_CALL | (header << 3) | ordinal))
+}
+
+pub(super) fn outline_header(marker: u32) -> Option<u32> {
+    (marker & !(OUTLINE_CALL - 1) == (MASK | OUTLINE_CALL))
+        .then_some((marker & (OUTLINE_CALL - 1)) >> 3)
+}
 
 pub(super) fn terminal(route: usize, lane: usize) -> SourceLoc {
     assert!(route < 8 && lane < 16, "terminal route exceeds its packet provenance");
@@ -18,6 +34,32 @@ pub(super) fn terminal_packet_lane(marker: u32) -> Option<i32> {
 
 pub(super) fn allocation(site: u32) -> Option<SourceLoc> {
     (site < ALLOCATION_SITE).then(|| SourceLoc::new(MASK | ALLOCATION_SITE | site))
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program::compact) enum AllocationOwner {
+    Packet,
+    Refcount,
+    Adopt,
+}
+
+impl AllocationOwner {
+    pub fn location(self, allocation: SourceLoc) -> Option<SourceLoc> {
+        let bits = allocation.bits();
+        let site = bits & (ALLOCATION_SITE - 1);
+        (bits & !(ALLOCATION_SITE - 1) == MASK | ALLOCATION_SITE && site < ALLOCATION_OWNER / 4)
+            .then(|| SourceLoc::new(MASK | ALLOCATION_OWNER | (site << 2) | self as u32))
+    }
+
+    pub(super) fn allocation_for_packet(marker: u32) -> Option<SourceLoc> {
+        (marker & !(ALLOCATION_OWNER - 1) == MASK | ALLOCATION_OWNER && marker & 3 == Self::Packet as u32)
+            .then(|| allocation((marker & (ALLOCATION_OWNER - 1)) >> 2)).flatten()
+    }
+
+    pub(super) fn is_refcount(marker: u32) -> bool {
+        marker & !(ALLOCATION_OWNER - 1) == MASK | ALLOCATION_OWNER
+            && matches!(marker & 3, 1 | 2)
+    }
 }
 
 #[derive(Clone, Copy)]
