@@ -767,6 +767,7 @@ impl Planning {
             let mut sampled_complete = BTreeMap::new();
             let mut dense_continuations = BTreeMap::new();
             let mut dense_interiors = BTreeMap::new();
+            let mut dense_clipped = BTreeMap::new();
             let mut wide_resources = BTreeMap::new();
             let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;
@@ -784,8 +785,13 @@ impl Planning {
                     let refill = match_refill::derive(&shape, &mut dag, geometry, history);
                     if let Ok(refill) = &refill {
                         let interior = match_dense_interior::derive(&shape, &mut dag, geometry, history, refill);
-                        dense_interiors.insert(id, interior);
                         let wide = match_wide_resources::derive(&shape, &mut dag, geometry, history, refill);
+                        if let (Ok(wide), Ok(interior)) = (&wide, &interior) {
+                            dense_clipped.insert(id, match_dense_interior::derive_clipped(
+                                &shape, &mut dag, geometry, history, wide, interior,
+                            ));
+                        }
+                        dense_interiors.insert(id, interior);
                         let selected_seek = wide.as_ref().ok().and_then(|proof| {
                             let budget = &proof.seek_budget;
                             let mut scope = *proof.scopes.iter().find(|scope| scope.source == budget.scope)?;
@@ -857,6 +863,7 @@ impl Planning {
                 "match_refills": match_refills, "sampled_bounds": sampled_bounds,
                 "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
                 "wide_resources": wide_resources, "dense_interiors": dense_interiors,
+                "dense_clipped": dense_clipped,
                 "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
                 "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",
