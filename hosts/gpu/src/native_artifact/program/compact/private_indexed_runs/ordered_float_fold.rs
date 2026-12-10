@@ -1,0 +1,600 @@
+//! Close a readonly floating fold over admitted indexed inputs.
+use super::{
+    ARRAY_WORDS, Analysis, INDEX, Layout, LayoutKind, Op, Path, Pattern, Run, SourceValue, State,
+    Tail, Type, Word, Words, Work, cell_pointer, span, upper_bound,
+};
+use crate::native_artifact::{
+    compiler::primitive, program::prepare::numeric_maps::immutable_before,
+};
+use cranelift_codegen::ir::{
+    Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
+use cranelift_frontend::FunctionBuilder;
+use std::collections::BTreeMap;
+
+pub(super) const FLOAT: LayoutKind = LayoutKind::Scalar {
+    bytes: 8,
+    signed: false,
+    float: true,
+};
+const MAX_ACCUMULATORS: usize = 4;
+const MAX_READS: usize = 8;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Limit {
+    Constant(u64),
+    Carried(usize),
+    External(SourceValue),
+}
+
+impl Limit {
+    fn from_word(word: Word) -> Option<Self> {
+        Some(match word {
+            Word::Bits(bits) => Self::Constant(bits),
+            Word::Carrier(lane) => Self::Carried(lane),
+            Word::FoldExternal(value) => Self::External(value),
+            _ => return None,
+        })
+    }
+
+    fn emit(self, b: &mut FunctionBuilder<'_>, words: &Words, kernel: &Kernel) -> Value {
+        match self {
+            Self::Constant(bits) => b.ins().iconst(types::I64, bits as i64),
+            Self::Carried(lane) => words.read(b, kernel.base + lane),
+            Self::External(source) => words.read(b, kernel.captures[&source.get()]),
+        }
+    }
+
+    fn external(self) -> Option<SourceValue> {
+        match self {
+            Self::External(source) => Some(source),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Read {
+    source: SourceValue,
+    fixed: Option<Limit>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Expression {
+    op: Op,
+    inputs: Vec<Word>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Branch {
+    expression: usize,
+    prefix: usize,
+}
+
+fn comparison(op: Op) -> bool {
+    matches!(
+        op,
+        Op::F64Eq | Op::F64Ne | Op::F64Lt | Op::F64Le | Op::F64Gt | Op::F64Ge
+    )
+}
+
+fn boolean(op: Op) -> bool {
+    comparison(op) || matches!(op, Op::BoolAnd | Op::BoolOr | Op::BoolNot)
+}
+
+fn float_word(word: Word) -> bool {
+    matches!(
+        word,
+        Word::Bits(_)
+            | Word::Carrier(_)
+            | Word::FoldExternal(_)
+            | Word::FoldCell(_)
+            | Word::FoldExpression(_)
+    )
+}
+
+#[derive(Default)]
+pub(super) struct Visit {
+    limit: Option<Limit>,
+    reads: Vec<Read>,
+    ops: Vec<Expression>,
+    branch: Option<Branch>,
+    accumulators: Vec<usize>,
+    outputs: Vec<Word>,
+}
+
+impl Visit {
+    pub(super) fn external(&self, layout: &Layout, value: SourceValue) -> Option<Vec<Word>> {
+        let kind = &layout.ty(value.get()).kind;
+        if *kind == INDEX || *kind == FLOAT {
+            return Some(vec![Word::FoldExternal(value)]);
+        }
+        let LayoutKind::Array { element } = kind else {
+            return None;
+        };
+        (element.kind == FLOAT).then(|| {
+            (0..ARRAY_WORDS)
+                .map(|lane| Word::FoldArray(value, lane))
+                .collect()
+        })
+    }
+
+    pub(super) fn primitive(&mut self, op: Op, inputs: &[Word]) -> Option<Word> {
+        use Word::*;
+        if let Some((last, active_when_true)) = upper_bound(op, inputs, Cursor) {
+            return Some(FoldThrough {
+                limit: Limit::Constant(last.checked_add(1)?),
+                active_when_true,
+            });
+        }
+        Some(match (op, inputs) {
+            (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) => Next,
+            (Op::U64Lt | Op::U64Ge, [Cursor, other]) | (Op::U64Gt | Op::U64Le, [other, Cursor]) => {
+                FoldThrough {
+                    limit: Limit::from_word(*other)?,
+                    active_when_true: matches!(op, Op::U64Lt | Op::U64Gt),
+                }
+            }
+            _ if boolean(op)
+                || matches!(
+                    op,
+                    Op::F64Add | Op::F64Sub | Op::F64Mul | Op::F64Div | Op::F64Neg | Op::F64Sqrt
+                ) =>
+            {
+                let arity = if matches!(op, Op::F64Neg | Op::F64Sqrt | Op::BoolNot) {
+                    1
+                } else {
+                    2
+                };
+                if inputs.len() != arity || !inputs.iter().copied().all(float_word) {
+                    return None;
+                }
+                let expression = self.ops.len();
+                self.ops.push(Expression {
+                    op,
+                    inputs: inputs.to_vec(),
+                });
+                FoldExpression(expression)
+            }
+            _ => return None,
+        })
+    }
+
+    pub(super) fn set_limit(&mut self, limit: Limit) -> Option<()> {
+        self.limit.replace(limit).is_none().then_some(())
+    }
+
+    pub(super) fn branch(&mut self, expression: usize, choice: bool) -> Option<bool> {
+        if self.limit.is_none() || !boolean(self.ops.get(expression)?.op) {
+            return None;
+        }
+        match self.branch {
+            Some(branch) if branch.expression != expression => return None,
+            Some(_) => {}
+            None => {
+                self.branch = Some(Branch {
+                    expression,
+                    prefix: self.ops.len(),
+                })
+            }
+        }
+        Some(choice)
+    }
+
+    pub(super) fn read(&mut self, view: &[Word], index: Word) -> Option<Word> {
+        let Word::FoldArray(source, 0) = *view.first()? else {
+            return None;
+        };
+        if view != std::array::from_fn::<_, ARRAY_WORDS, _>(|lane| Word::FoldArray(source, lane)) {
+            return None;
+        }
+        let fixed = if index == Word::Cursor {
+            None
+        } else {
+            Some(Limit::from_word(index)?)
+        };
+        let read = Read { source, fixed };
+        if !self.reads.contains(&read) {
+            if self.reads.len() == MAX_READS {
+                return None;
+            }
+            self.reads.push(read);
+        }
+        Some(Word::FoldCell(read))
+    }
+
+    pub(super) fn finish(
+        &mut self,
+        lanes: Vec<usize>,
+        basis: &[Word],
+        reached: &[Word],
+    ) -> Option<()> {
+        if !self.reads.iter().any(|read| read.fixed.is_none())
+            || reached.len() != basis.len()
+            || reached
+                .iter()
+                .zip(basis)
+                .enumerate()
+                .any(|(lane, (a, b))| a != b && !lanes.contains(&lane))
+        {
+            return None;
+        }
+        let outputs = lanes.iter().map(|&lane| reached[lane]).collect::<Vec<_>>();
+        outputs.iter().copied().all(float_word).then_some(())?;
+        self.outputs = outputs;
+        self.accumulators = lanes;
+        Some(())
+    }
+}
+
+pub(super) fn accumulator_lanes(ty: &Type, state: State) -> Option<Vec<usize>> {
+    let ty = match (&ty.kind, state.tag) {
+        (LayoutKind::Tagged(variants), Some(tag)) => variants.get(tag as usize)?.ty.as_deref()?,
+        (LayoutKind::Product(_), None) => ty,
+        _ => return None,
+    };
+    Some(
+        ty.fields()
+            .ok()?
+            .iter()
+            .filter(|field| field.ty.kind == FLOAT)
+            .map(|field| state.payload + field.offset)
+            .collect(),
+    )
+}
+
+pub(super) fn derive(
+    analysis: &Analysis<'_>,
+    tail: &Tail,
+    tag: Option<u64>,
+    offset: usize,
+    ty: &Type,
+) -> Option<Run> {
+    let fields = ty.fields().ok()?;
+    let carrier = analysis.layout.ty(tail.carrier().get());
+    let float_count = fields.iter().filter(|field| field.ty.kind == FLOAT).count();
+    if !carrier.owners.is_empty() || !(1..=MAX_ACCUMULATORS).contains(&float_count) {
+        return None;
+    }
+    for cursor in fields
+        .iter()
+        .filter(|field| field.ty.kind == INDEX)
+        .map(|f| offset + f.offset)
+    {
+        let state = State {
+            tag,
+            payload: offset,
+            payload_words: ty.words,
+            buffers: None,
+            cursor,
+            pattern: Pattern::FloatFold,
+        };
+        if let Some(run) = prove(analysis, tail, state, ty) {
+            return Some(run);
+        }
+    }
+    None
+}
+
+fn prove(analysis: &Analysis<'_>, tail: &Tail, state: State, ty: &Type) -> Option<Run> {
+    let no = analysis.trace(tail, state, false, None)?;
+    let first = no.fold.as_ref()?;
+    let yes = if first.branch.is_some() {
+        Some(analysis.trace(tail, state, true, None)?)
+    } else {
+        None
+    };
+    let paths = std::iter::once(&no).chain(yes.as_ref()).collect::<Vec<_>>();
+    let kernel = Kernel::prove(analysis, tail, &paths)?;
+    analysis.finish(tail, state, ty, &paths, Work::FloatFold(kernel))
+}
+
+struct Arm {
+    ops: Vec<Expression>,
+    outputs: Vec<Word>,
+}
+
+pub(super) struct Kernel {
+    base: usize,
+    limit: Limit,
+    accumulators: Vec<usize>,
+    streams: BTreeMap<u32, usize>,
+    captures: BTreeMap<u32, usize>,
+    reads: Vec<Read>,
+    branch: Option<Branch>,
+    prefix: Vec<Expression>,
+    arms: Vec<Arm>,
+}
+
+impl Kernel {
+    fn prove(analysis: &Analysis<'_>, tail: &Tail, paths: &[&Path]) -> Option<Self> {
+        let primary = paths.first()?;
+        let first = primary.fold.as_ref()?;
+        let limit = first.limit?;
+        let prefix = first.branch.map_or(0, |branch| branch.prefix);
+        let mut reads = Vec::new();
+        let mut captures = Vec::new();
+        let mut arms = Vec::new();
+        for path in paths {
+            let fold = path.fold.as_ref()?;
+            if fold.limit != Some(limit)
+                || fold.branch != first.branch
+                || fold.ops.get(..prefix)? != &first.ops[..prefix]
+                || fold.accumulators != first.accumulators
+            {
+                return None;
+            }
+            for &read in &fold.reads {
+                if !reads.contains(&read) {
+                    reads.push(read);
+                }
+            }
+            let operands = fold
+                .ops
+                .iter()
+                .flat_map(|expression| &expression.inputs)
+                .chain(&fold.outputs);
+            for &word in operands {
+                match word {
+                    Word::FoldExternal(source) => captures.push(source),
+                    Word::Carrier(lane) if !fold.accumulators.contains(&lane) => return None,
+                    _ => {}
+                }
+            }
+            arms.push(Arm {
+                ops: fold.ops[prefix..].to_vec(),
+                outputs: fold.outputs.clone(),
+            });
+        }
+        if reads.len() > MAX_READS {
+            return None;
+        }
+        captures.extend(limit.external());
+        captures.extend(reads.iter().filter_map(|read| read.fixed?.external()));
+        let arrays = reads.iter().map(|read| read.source).collect::<Vec<_>>();
+        let facts = analysis.plan.facts();
+        let iteration = analysis.plan.blocks()[tail.header() as usize].iteration();
+        for &value in captures.iter().chain(&arrays) {
+            if !immutable_before(&facts, value, primary.cursor_entry as u32, iteration).ok()?
+                || paths
+                    .iter()
+                    .flat_map(|path| &path.sites)
+                    .any(|&site| analysis.flow.defs[site].contains(&value.get()))
+            {
+                return None;
+            }
+        }
+        let slots = |values: Vec<SourceValue>| {
+            values
+                .into_iter()
+                .map(|value| (value.get(), analysis.layout.slot(value.get())))
+                .collect()
+        };
+        Some(Self {
+            base: analysis.layout.slot(tail.carrier().get()),
+            limit,
+            accumulators: first.accumulators.clone(),
+            streams: slots(arrays),
+            captures: slots(captures),
+            reads,
+            branch: first.branch,
+            prefix: first.ops[..prefix].to_vec(),
+            arms,
+        })
+    }
+
+    pub(super) fn array_slots(&self) -> impl Iterator<Item = usize> + '_ {
+        self.streams.values().copied()
+    }
+
+    pub(super) fn accumulators(&self) -> usize {
+        self.accumulators.len()
+    }
+
+    pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
+        let cursor = words.read(b, run.cursor);
+        let end = self.limit.emit(b, words, self);
+        let last = b.ins().iadd_imm(end, -1);
+        let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, cursor, end);
+        let starts_at_one = b.ins().icmp_imm(IntCC::NotEqual, cursor, 0);
+        let mut valid = b.ins().band(nonempty, starts_at_one);
+        let zero = b.ins().iconst(types::I64, 0);
+        let mut source_ptrs = BTreeMap::new();
+        let fixed: Vec<_> = self
+            .reads
+            .iter()
+            .map(|read| read.fixed.map(|index| index.emit(b, words, self)))
+            .collect();
+        for (&source, &slot) in &self.streams {
+            let mut needed = zero;
+            for (&read, &index) in self
+                .reads
+                .iter()
+                .zip(&fixed)
+                .filter(|(read, _)| read.source.get() == source)
+            {
+                if read.fixed.is_some() {
+                    let index = index.expect("fixed read");
+                    let one_based = b.ins().icmp_imm(IntCC::NotEqual, index, 0);
+                    valid = b.ins().band(valid, one_based);
+                    needed = b.ins().umax(needed, index);
+                } else {
+                    needed = b.ins().umax(needed, last);
+                }
+            }
+            let bounded = b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual,
+                needed,
+                (isize::MAX / 8) as i64,
+            );
+            let bytes = b.ins().ishl_imm(needed, 3);
+            let view = span(b, words, slot, zero, bytes, needed);
+            let admitted = b.ins().band(bounded, view.valid);
+            valid = b.ins().band(valid, admitted);
+            source_ptrs.insert(source, view.data);
+        }
+        if let Some((slot, tag)) = run.tag {
+            let actual = words.read(b, slot);
+            let matches = b.ins().icmp_imm(IntCC::Equal, actual, tag as i64);
+            valid = b.ins().band(valid, matches);
+        }
+        let load_fixed = b.create_block();
+        let ordinary = b.create_block();
+        b.ins().brif(valid, load_fixed, &[], ordinary, &[]);
+        b.switch_to_block(load_fixed);
+        b.seal_block(load_fixed);
+
+        let flags = MemFlags::new();
+        let stable = self
+            .reads
+            .iter()
+            .zip(fixed)
+            .map(|(read, index)| {
+                index.map(|index| {
+                    let ptr = cell_pointer(b, source_ptrs[&read.source.get()], index);
+                    b.ins().load(types::I64, flags, ptr, 0)
+                })
+            })
+            .collect::<Vec<_>>();
+        let external = self
+            .captures
+            .iter()
+            .map(|(&id, &slot)| (id, words.read(b, slot)))
+            .collect();
+        let body = b.create_block();
+        let latch = b.create_block();
+        let done = b.create_block();
+        b.append_block_param(body, types::I64);
+        for _ in &self.accumulators {
+            b.append_block_param(body, types::F64);
+            b.append_block_param(latch, types::F64);
+        }
+        let mut initial = vec![cursor.into()];
+        for &lane in &self.accumulators {
+            let raw = words.read(b, self.base + lane);
+            initial.push(b.ins().bitcast(types::F64, flags, raw).into());
+        }
+        b.ins().jump(body, &initial);
+        b.switch_to_block(body);
+        let args = b.block_params(body).to_vec();
+        let cursor = args[0];
+        let cells = self
+            .reads
+            .iter()
+            .zip(stable)
+            .map(|(read, value)| {
+                value.unwrap_or_else(|| {
+                    let ptr = cell_pointer(b, source_ptrs[&read.source.get()], cursor);
+                    b.ins().load(types::I64, flags, ptr, 0)
+                })
+            })
+            .collect::<Vec<_>>();
+        let carry = self
+            .accumulators
+            .iter()
+            .zip(&args[1..])
+            .map(|(&lane, &value)| (lane, b.ins().bitcast(types::I64, flags, value)))
+            .collect();
+        let operands = Operands {
+            cells: &cells,
+            reads: &self.reads,
+            carry,
+            external,
+        };
+        let mut prefix = Vec::new();
+        operands.emit(b, &self.prefix, &mut prefix, ordinary);
+        let next = b.ins().iadd_imm(cursor, 1);
+        if let Some(branch) = self.branch {
+            let no = b.create_block();
+            let yes = b.create_block();
+            b.ins().brif(prefix[branch.expression], yes, &[], no, &[]);
+            for (block, arm) in [no, yes].into_iter().zip(&self.arms) {
+                b.switch_to_block(block);
+                b.seal_block(block);
+                operands.emit_arm(b, arm, prefix.clone(), ordinary, latch);
+            }
+        } else {
+            operands.emit_arm(b, &self.arms[0], prefix, ordinary, latch);
+        }
+        b.switch_to_block(latch);
+        b.seal_block(latch);
+        let carried = b.block_params(latch).to_vec();
+        let mut advance = vec![next.into()];
+        advance.extend(carried.iter().copied().map(BlockArg::Value));
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
+        b.ins().brif(more, body, &advance, done, &[]);
+        b.seal_block(body);
+        b.switch_to_block(done);
+        b.seal_block(done);
+        for (&lane, value) in self.accumulators.iter().zip(carried) {
+            let raw = b.ins().bitcast(types::I64, flags, value);
+            words.write(b, self.base + lane, raw);
+        }
+        words.write(b, run.cursor, end);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        b.seal_block(ordinary);
+    }
+}
+
+struct Operands<'a> {
+    cells: &'a [Value],
+    reads: &'a [Read],
+    carry: BTreeMap<usize, Value>,
+    external: BTreeMap<u32, Value>,
+}
+impl Operands<'_> {
+    fn get(&self, b: &mut FunctionBuilder<'_>, word: Word, values: &[Value]) -> Value {
+        match word {
+            Word::Bits(bits) => b.ins().iconst(types::I64, bits as i64),
+            Word::Carrier(lane) => self.carry[&lane],
+            Word::FoldExternal(input) => self.external[&input.get()],
+            Word::FoldExpression(expression) => values[expression],
+            Word::FoldCell(read) => {
+                self.cells[self
+                    .reads
+                    .iter()
+                    .position(|item| *item == read)
+                    .expect("proved read")]
+            }
+            _ => unreachable!("proved floating fold operand"),
+        }
+    }
+
+    fn emit(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        ops: &[Expression],
+        values: &mut Vec<Value>,
+        ordinary: Block,
+    ) {
+        for operation in ops {
+            let input = operation
+                .inputs
+                .iter()
+                .map(|&word| self.get(b, word, values))
+                .collect::<Vec<_>>();
+            values.push(primitive(b, operation.op, &input, ordinary));
+        }
+    }
+
+    fn emit_arm(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        arm: &Arm,
+        mut values: Vec<Value>,
+        ordinary: Block,
+        latch: Block,
+    ) {
+        self.emit(b, &arm.ops, &mut values, ordinary);
+        let args = arm
+            .outputs
+            .iter()
+            .map(|&word| {
+                let raw = self.get(b, word, &values);
+                b.ins().bitcast(types::F64, MemFlags::new(), raw).into()
+            })
+            .collect::<Vec<_>>();
+        b.ins().jump(latch, &args);
+    }
+}

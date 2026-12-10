@@ -1,5 +1,5 @@
 //! Add each constant-width group of offsets to an initialized private array.
-use super::{Op, Run, Word, Words, ascending, guard_sole_owner, span};
+use super::{Buffers, Op, Run, Word, Words, ascending, guard_sole_owner, span};
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
@@ -42,11 +42,15 @@ impl Grouping {
         let zero = b.ins().iconst(types::I64, 0);
         let last = b.ins().iconst(types::I64, self.last as i64);
         let bytes = b.ins().iconst(types::I64, (self.last * 8) as i64);
-        let destination = span(b, words, run.destination, zero, bytes, last);
+        let Buffers {
+            source,
+            destination,
+        } = run.buffers.expect("proved addition buffers");
+        let destination = span(b, words, destination, zero, bytes, last);
         let groups = self.last.div_ceil(self.width);
         let last_group = b.ins().iconst(types::I64, groups as i64);
         let offset_bytes = b.ins().iconst(types::I64, (groups * 8) as i64);
-        let source = span(b, words, run.source, zero, offset_bytes, last_group);
+        let source = span(b, words, source, zero, offset_bytes, last_group);
         let before = b.ins().icmp(
             IntCC::UnsignedLessThanOrEqual,
             source.limit,
