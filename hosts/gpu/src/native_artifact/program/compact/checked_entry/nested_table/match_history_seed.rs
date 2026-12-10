@@ -25,6 +25,14 @@ pub(in super::super) struct Certificate {
 }
 
 impl Certificate {
+    pub(super) fn hash_policy(&self) -> (RowVersion, [u32; 3], u64) {
+        (
+            self.hash_width,
+            self.policy.widths,
+            self.policy.thresholds[1],
+        )
+    }
+
     pub(super) fn maximum_slots(&self) -> u64 {
         self.policy.slots[2]
     }

@@ -1,0 +1,251 @@
+//! Relate each live packed history entry to the hash slot that contains it.
+
+use super::super::{
+    huffman_tree::scalar,
+    latest_write::Place,
+    match_blocks::Geometry,
+    scanned_cursor::induction::resources::{scan_rows, scan_values::Transport},
+};
+use super::{
+    CompactPortKind, Missing, Op, Primitive, RowVersion, Shape, Site, Value, WorkDag, binary,
+    header_runs::branches, match_history_seed, operation, tail,
+};
+use serde::Serialize;
+
+const BAD: &str = "match history must retain the packed key in its own live hash bucket";
+const LOW_WORD: u64 = u32::MAX as u64;
+const WORD_SPACE: u64 = LOW_WORD + 1;
+
+#[derive(Serialize)]
+pub(super) struct Certificate {
+    pub(super) row: scan_rows::Proof,
+    key: Value,
+    pub(super) selector: Value,
+    width: u32,
+    factor: u64,
+    pub(super) long_guard: Site,
+    writes: Vec<Write>,
+}
+
+#[derive(Serialize)]
+struct Write {
+    site: Site,
+    payload_key: Value,
+    selector: Value,
+    width: Option<RowVersion>,
+    long_guard: Option<Site>,
+}
+
+pub(super) fn derive(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    seed: &match_history_seed::Certificate,
+    parser: u32,
+    read: Site,
+    expected_key: Value,
+) -> Result<Certificate, Missing> {
+    let missing = (read, BAD);
+    let ([row, selector], _) =
+        operation(shape, read, Primitive::MatrixScalarAccess).ok_or(missing)?;
+    let owner = tail(shape, blocks.iteration).ok_or(missing)?;
+    let parser_tail = tail(shape, parser).ok_or(missing)?;
+    let (source_width, widths, large_from) = seed.hash_policy();
+    if parser_tail.parent() != Some(blocks.iteration)
+        || !shape.same_row(parser_tail.carrier(), 1, row, read)
+        || !shape.invariant_lane(owner, 10)
+    {
+        return Err(missing);
+    }
+    let long_guard =
+        long_branch(shape, blocks, parser_tail.initialize(), large_from).ok_or(missing)?;
+    let [minimum_width, _, large_width] = widths;
+    let hash = slot(shape, selector, read).ok_or(missing)?;
+    let shift = 32_u32.checked_sub(large_width).ok_or(missing)?;
+    let bucket = 1_u64 << 32_u32.checked_sub(minimum_width).ok_or(missing)?;
+    // Subtracting a larger packed position borrows one from the key. For a
+    // small positive distance that would make the keys adjacent modulo 2^32.
+    // Adjacent keys separate by either factor or its complement and cannot
+    // occur in the same bucket. A zero seed has no position to borrow from.
+    if shape.u64(hash.shift) != Some(shift.into())
+        || hash.key != expected_key
+        || hash.factor < bucket
+        || WORD_SPACE
+            .checked_sub(hash.factor)
+            .is_none_or(|gap| gap < bucket)
+    {
+        return Err(missing);
+    }
+    let lineage =
+        scan_rows::from_seed(dag, shape, super::version(row, read), seed.history).ok_or(missing)?;
+    if lineage.row.kind != CompactPortKind::U64Row {
+        return Err(missing);
+    }
+    let transport = Transport::new(shape);
+    let writes = lineage
+        .replacements
+        .iter()
+        .map(|step| {
+            let site = step.at;
+            let bad = (site, BAD);
+            let ([_, payload, selector], _) =
+                operation(shape, site, Primitive::MatrixIndexedReplace).ok_or(bad)?;
+            let hash_write = slot(shape, selector, site).ok_or(bad)?;
+            let (payload_key, _) = packed(shape, payload, site).ok_or(bad)?;
+            if hash_write.factor != hash.factor || payload_key != hash_write.key {
+                return Err(bad);
+            }
+
+            let (width, long_guard) = if shape.u64(hash_write.shift) == Some(shift.into()) {
+                (
+                    None,
+                    Some(long_write(shape, blocks, site, large_from).ok_or(bad)?),
+                )
+            } else {
+                let [total, used] =
+                    binary(shape, hash_write.shift, Op::U64WrappingSub, site).ok_or(bad)?;
+                if shape.u64(total) != Some(32) {
+                    return Err(bad);
+                }
+                let sources = transport
+                    .sources_until(
+                        Place::value(used, site),
+                        |place| place.fields.is_empty() && place.value == source_width.value,
+                        |_| Some(()),
+                    )
+                    .ok_or(bad)?;
+                let mut guarded = None;
+                for value in sources {
+                    if !value.fields.is_empty() {
+                        return Err(bad);
+                    }
+                    if value.value == source_width.value
+                        && transport.available(source_width.at, value.at)
+                    {
+                        continue;
+                    }
+                    if shape.u64(value.value) != Some(large_width.into()) {
+                        return Err(bad);
+                    }
+                    guarded = Some(long_write(shape, blocks, site, large_from).ok_or(bad)?);
+                }
+                (
+                    Some(super::version(used, shape.site(used).unwrap_or(site))),
+                    guarded,
+                )
+            };
+            Ok(Write {
+                site,
+                payload_key,
+                selector,
+                width,
+                long_guard,
+            })
+        })
+        .collect::<Result<_, Missing>>()?;
+    Ok(Certificate {
+        row: lineage,
+        key: expected_key,
+        selector,
+        width: large_width,
+        factor: hash.factor,
+        long_guard,
+        writes,
+    })
+}
+
+pub(super) fn key(shape: &Shape<'_, '_>, mut value: Value, mut at: Site) -> Option<Value> {
+    loop {
+        value = shape.packed_source(value, at);
+        if let Some(&[source]) = scalar(shape, value, Op::U32ToU64, at)
+            .or_else(|| scalar(shape, value, Op::U64ToU32, at))
+        {
+            at = shape.site(value)?;
+            value = source;
+        } else if let Some([source, mask]) = binary(shape, value, Op::U64BitAnd, at)
+            && shape.u64(mask) == Some(LOW_WORD)
+        {
+            at = shape.site(value)?;
+            value = source;
+        } else {
+            return Some(value);
+        }
+    }
+}
+
+pub(super) fn packed(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<(Value, Value)> {
+    let [upper, lower] = binary(shape, value, Op::U64BitOr, at)?;
+    let [word, shift] = binary(shape, upper, Op::U64ShlWrap, at)?;
+    let [position, mask] = binary(shape, lower, Op::U64BitAnd, at)?;
+    (shape.u64(shift) == Some(32) && shape.u64(mask) == Some(LOW_WORD))
+        .then_some((key(shape, word, at)?, position))
+}
+
+struct Slot {
+    key: Value,
+    factor: u64,
+    shift: Value,
+}
+
+fn slot(shape: &Shape<'_, '_>, selector: Value, at: Site) -> Option<Slot> {
+    let [hash, one] = binary(shape, selector, Op::U64WrappingAdd, at)
+        .or_else(|| binary(shape, selector, Op::U64Add, at))?;
+    let [mixed, shift] = binary(shape, hash, Op::U64ShrWrap, at)?;
+    let [product, mask] = binary(shape, mixed, Op::U64BitAnd, at)?;
+    let [input, factor] = binary(shape, product, Op::U64WrappingMul, at)?;
+    // The multiplication consumes a zero-extended 32-bit key.
+    scalar(shape, input, Op::U32ToU64, at)?;
+    (shape.u64(one) == Some(1) && shape.u64(mask) == Some(LOW_WORD)).then_some(Slot {
+        key: key(shape, input, at)?,
+        factor: shape.u64(factor)?,
+        shift,
+    })
+}
+
+fn long_write(shape: &Shape<'_, '_>, blocks: &Geometry, site: Site, lower: u64) -> Option<Site> {
+    let mut id = shape.scope(site)?;
+    let mut current = site;
+    while id != blocks.iteration {
+        let outer = tail(shape, id)?;
+        id = outer.parent()?;
+        current = outer.initialize();
+    }
+    long_branch(shape, blocks, current, lower)
+}
+
+fn long_branch(shape: &Shape<'_, '_>, blocks: &Geometry, site: Site, lower: u64) -> Option<Site> {
+    branches(shape, blocks.iteration).find_map(|(at, condition)| {
+        if !shape.true_edge_precedes(at, site) {
+            return None;
+        }
+        let test = |value| {
+            if let Some([length, limit]) = binary(shape, value, Op::U64Gt, at) {
+                length == blocks.length
+                    && shape
+                        .u64(limit)
+                        .is_some_and(|n| n.saturating_add(1) >= lower)
+            } else if let Some([length, limit]) = binary(shape, value, Op::U64Ge, at) {
+                length == blocks.length && shape.u64(limit).is_some_and(|n| n >= lower)
+            } else {
+                false
+            }
+        };
+        requires(shape, condition, at, &test, 0).then_some(at)
+    })
+}
+
+fn requires(
+    shape: &Shape<'_, '_>,
+    predicate: Value,
+    at: Site,
+    test: &impl Fn(Value) -> bool,
+    depth: u8,
+) -> bool {
+    test(predicate)
+        || (depth < 8
+            && binary(shape, predicate, Op::BoolAnd, at).is_some_and(|parts| {
+                parts
+                    .into_iter()
+                    .any(|part| requires(shape, part, at, test, depth + 1))
+            }))
+}

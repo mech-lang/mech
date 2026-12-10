@@ -24,6 +24,10 @@ pub(super) mod match_block_screening;
 pub(super) mod match_entry_samples;
 #[path = "match_history_seed.rs"]
 pub(super) mod match_history_seed;
+#[path = "match_history_keys.rs"]
+mod match_history_keys;
+#[path = "match_sampled_bounds.rs"]
+pub(super) mod match_sampled_bounds;
 #[path = "match_refill.rs"]
 pub(super) mod match_refill;
 #[path = "screening_anchors.rs"]

@@ -8,7 +8,10 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
-pub(super) struct Transport<'a, 'p> {
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) struct Transport<
+    'a,
+    'p,
+> {
     pub shape: &'a Shape<'a, 'p>,
     resolver: Resolver<'a, 'p>,
     carriers: BTreeMap<u32, (u32, &'p Tail)>,

@@ -28,7 +28,7 @@ pub(in super::super) struct Certificate {
     incoming: scan_rows::Proof,
     selected: Arm,
     dense: Arm,
-    joined: RowFact,
+    pub(super) joined: RowFact,
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) actions: BTreeMap<Site, ActionProof>,
     pub(in super::super) backing: BTreeMap<Site, Backing>,

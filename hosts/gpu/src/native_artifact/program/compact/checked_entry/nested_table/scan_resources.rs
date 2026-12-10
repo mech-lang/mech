@@ -30,7 +30,7 @@ mod scan_header_items;
 mod scan_stored_block;
 
 #[path = "scan_values.rs"]
-mod scan_values;
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) mod scan_values;
 #[path = "scan_selectors.rs"]
 pub(in crate::native_artifact::program::compact::checked_entry) mod scan_selectors;
 #[path = "scan_rows.rs"]
