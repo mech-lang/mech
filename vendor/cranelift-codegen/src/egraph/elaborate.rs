@@ -12,6 +12,7 @@ use crate::loop_analysis::{Loop, LoopAnalysis};
 use crate::scoped_hash_map::ScopedHashMap;
 use crate::trace;
 use crate::{FxHashMap, FxHashSet};
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use cranelift_control::ControlPlane;
 use cranelift_entity::{EntitySet, SecondaryMap, packed_option::ReservedValue};
@@ -394,7 +395,9 @@ impl<'a> Elaborator<'a> {
     /// instructions before the given inst `before`. Should only be
     /// given values corresponding to results of instructions or
     /// blockparams.
-    fn elaborate_eclass_use(&mut self, value: Value, before: Inst) -> ElaboratedValue {
+    fn elaborate_eclass_use(
+        &mut self, value: Value, before: Inst, load_origins: &mut BTreeMap<Inst, Inst>,
+    ) -> ElaboratedValue {
         debug_assert_ne!(value, Value::reserved_value());
 
         // Kick off the process by requesting this result
@@ -404,7 +407,7 @@ impl<'a> Elaborator<'a> {
 
         // Now run the explicit-stack recursion until we reach
         // the root.
-        self.process_elab_stack();
+        self.process_elab_stack(load_origins);
         debug_assert_eq!(self.elab_result_stack.len(), 1);
         self.elab_result_stack.pop().unwrap()
     }
@@ -420,6 +423,7 @@ impl<'a> Elaborator<'a> {
         before: Inst,
         arg: &mut ElaboratedValue,
         stats: &mut Stats,
+        load_origins: &mut BTreeMap<Inst, Inst>,
     ) -> bool {
         // TODO (#7313): we may want to consider recursive
         // rematerialization as well. We could process the arguments of
@@ -434,6 +438,7 @@ impl<'a> Elaborator<'a> {
                     let inst = func.dfg.value_def(arg.value).inst().unwrap();
                     debug_assert_eq!(func.dfg.inst_results(inst).len(), 1);
                     let new_inst = func.dfg.clone_inst(inst);
+                    Self::observe_load_copy(load_origins, inst, new_inst);
                     func.layout.insert_inst(new_inst, before);
                     let new_result = func.dfg.inst_results(new_inst)[0];
                     *v.insert(new_result)
@@ -448,7 +453,13 @@ impl<'a> Elaborator<'a> {
         }
     }
 
-    fn process_elab_stack(&mut self) {
+    fn observe_load_copy(load_origins: &mut BTreeMap<Inst, Inst>, inst: Inst, copy: Inst) {
+        if let Some(&original) = load_origins.get(&inst) {
+            load_origins.insert(copy, original);
+        }
+    }
+
+    fn process_elab_stack(&mut self, load_origins: &mut BTreeMap<Inst, Inst>) {
         while let Some(entry) = self.elab_stack.pop() {
             match entry {
                 ElabStackEntry::Start { value, before } => {
@@ -642,6 +653,7 @@ impl<'a> Elaborator<'a> {
                             before,
                             arg_value,
                             &mut self.stats,
+                            load_origins,
                         ) {
                             remat_arg = true;
                         }
@@ -662,6 +674,7 @@ impl<'a> Elaborator<'a> {
                     let inst = if self.func.layout.inst_block(inst).is_some() || remat_arg {
                         // Clone the inst!
                         let new_inst = self.func.dfg.clone_inst(inst);
+                        Self::observe_load_copy(load_origins, inst, new_inst);
                         trace!(
                             " -> inst {} already has a location; cloned to {}",
                             inst, new_inst
@@ -787,7 +800,7 @@ impl<'a> Elaborator<'a> {
                 // Elaborate the arg, placing any newly-inserted insts
                 // before `before`. Get the updated value, which may
                 // be different than the original.
-                let mut new_arg = self.elaborate_eclass_use(*arg, before);
+                let mut new_arg = self.elaborate_eclass_use(*arg, before, observers.load_origins);
                 Self::maybe_remat_arg(
                     &self.remat_values,
                     &mut self.func,
@@ -796,6 +809,7 @@ impl<'a> Elaborator<'a> {
                     inst,
                     &mut new_arg,
                     &mut self.stats,
+                    observers.load_origins,
                 );
                 trace!("   -> rewrote arg to {:?}", new_arg);
                 if let Some(uses) = observed {

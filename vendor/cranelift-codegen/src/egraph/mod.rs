@@ -73,6 +73,7 @@ pub(crate) struct OperandObservers<'a> {
     pub(crate) uses: &'a ObservedUses,
     pub(crate) values: &'a mut [Value],
     pub(crate) forwarded_loads: &'a mut BTreeMap<Inst, bool>,
+    pub(crate) load_origins: &'a mut BTreeMap<Inst, Inst>,
 }
 
 impl OperandObservers<'_> {

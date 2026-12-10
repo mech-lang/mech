@@ -14,7 +14,7 @@ use crate::dominator_tree::DominatorTree;
 use crate::egraph::{EgraphPass, ObservedUses, OperandObservers};
 use crate::flowgraph::ControlFlowGraph;
 use crate::inline::{Inline, do_inlining};
-use crate::ir::{Function, Inst, Value};
+use crate::ir::{Function, Inst, InstructionData, Value};
 use crate::isa::TargetIsa;
 use crate::legalizer::simple_legalize;
 use crate::loop_analysis::LoopAnalysis;
@@ -66,6 +66,8 @@ pub struct Context {
     observed_pruning: BTreeMap<Inst, bool>,
     observed_forwarding: BTreeMap<Inst, bool>,
     observed_scopes: BTreeMap<Inst, Vec<usize>>,
+    observed_load_origins: BTreeMap<Inst, Inst>,
+    observed_load_addresses: BTreeMap<Inst, Value>,
 }
 
 impl Context {
@@ -94,6 +96,8 @@ impl Context {
             observed_pruning: BTreeMap::new(),
             observed_forwarding: BTreeMap::new(),
             observed_scopes: BTreeMap::new(),
+            observed_load_origins: BTreeMap::new(),
+            observed_load_addresses: BTreeMap::new(),
         }
     }
 
@@ -110,6 +114,8 @@ impl Context {
         self.observed_pruning.clear();
         self.observed_forwarding.clear();
         self.observed_scopes.clear();
+        self.observed_load_origins.clear();
+        self.observed_load_addresses.clear();
     }
 
     /// Returns the compilation result for this function, available after any `compile` function
@@ -202,6 +208,24 @@ impl Context {
         self.observed_forwarding.get(&inst) == Some(&true) && self.func.layout.inst_block(inst).is_none()
     }
 
+    /// Follow this load when the egraph materializes or duplicates it.
+    /// Observing a load does not keep it live or change its placement.
+    pub fn observe_movable_load(&mut self, inst: Inst) {
+        if let InstructionData::Load { arg, .. } = self.func.dfg.insts[inst] {
+            self.observed_load_origins.insert(inst, inst);
+            self.observed_load_addresses.insert(inst, arg);
+        }
+    }
+
+    /// Return the retained instances of an observed load and the exact
+    /// address each instance used after the egraph's operand rewrites.
+    pub fn observed_load_instances(&self, source: Inst) -> impl Iterator<Item = (Inst, Value)> + '_ {
+        self.observed_load_origins.iter().filter_map(move |(&inst, &origin)| {
+            (source == origin && self.func.layout.inst_block(inst).is_some())
+                .then(|| (inst, *self.observed_load_addresses.get(&inst).expect("observed selected load")))
+        })
+    }
+
     fn record_unreachable(&mut self) {
         for (&inst, pruned) in &mut self.observed_pruning {
             if let Some(block) = self.func.layout.inst_block(inst) {
@@ -223,6 +247,8 @@ impl Context {
         context.observed_pruning.clone_from(&self.observed_pruning);
         context.observed_forwarding.clone_from(&self.observed_forwarding);
         context.observed_scopes.clone_from(&self.observed_scopes);
+        context.observed_load_origins.clone_from(&self.observed_load_origins);
+        context.observed_load_addresses.clone_from(&self.observed_load_addresses);
         context
     }
 
@@ -234,6 +260,8 @@ impl Context {
         context.observed_pruning = self.observed_pruning;
         context.observed_forwarding = self.observed_forwarding;
         context.observed_scopes = self.observed_scopes;
+        context.observed_load_origins = self.observed_load_origins;
+        context.observed_load_addresses = self.observed_load_addresses;
         context
     }
 
@@ -627,8 +655,14 @@ impl Context {
             uses: &self.observed_uses,
             values: &mut self.observed_values,
             forwarded_loads: &mut self.observed_forwarding,
+            load_origins: &mut self.observed_load_origins,
         });
         log::debug!("egraph stats: {:?}", pass.stats);
+        for &inst in self.observed_load_origins.keys() {
+            if let InstructionData::Load { arg, .. } = self.func.dfg.insts[inst] {
+                self.observed_load_addresses.insert(inst, arg);
+            }
+        }
         trace!("After egraph optimization:\n{}", self.func.display());
 
         self.verify_if(fisa)
