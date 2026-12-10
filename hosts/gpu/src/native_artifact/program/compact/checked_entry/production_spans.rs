@@ -14,7 +14,7 @@ use crate::native_artifact::{
 };
 use cranelift_codegen::{
     Context,
-    ir::{self, InstructionData, Opcode, types},
+    ir::{self, InstructionData, types},
 };
 use mech_engine::native_artifact::{NativeCollectionPrimitive, NativeMatchValue};
 use std::collections::BTreeMap;
