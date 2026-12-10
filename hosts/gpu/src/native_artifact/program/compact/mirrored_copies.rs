@@ -1,0 +1,900 @@
+//! Close a private indexed copy over a forward run followed by a reversed run.
+//! The ordinary state resumes at the same entry with only its cursor advanced.
+use super::{
+    constants::Initial,
+    flow::Flow,
+    layout::{ARRAY_OWNER, ARRAY_WORDS, Layout, LayoutKind, Type},
+    owner_flow::{OwnerFlow, ProjectedOwners},
+    private_chains::guard_sole_owner,
+    recipes::Recipe,
+};
+use crate::native_artifact::codegen::common::ssa_words::Words;
+use cranelift_codegen::ir::{ConstantData, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_frontend::FunctionBuilder;
+use mech_engine::native_artifact::{
+    NativeAggregateWord as Lane, NativeCollectionPrimitive as Primitive, NativeControlLoop as Loop,
+    NativeIterationAction as Action, NativeIterationTerminator as Term,
+    NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeMatchValue as SourceValue,
+    NativeProgramArtifactPlan as Plan, NativeScalarAggregateAction as Aggregate,
+    NativeScalarOp as Op, NativeTailLoop as Tail,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+const MAX_VISITS: usize = 64;
+const INDEX: LayoutKind = LayoutKind::Scalar {
+    bytes: 8,
+    signed: false,
+    float: false,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Word {
+    Bits(u64),
+    Carrier(usize),
+    First,
+    Width,
+    Cursor,
+    DoubleWidth,
+    Middle,
+    End,
+    Last,
+    BeforeMiddle,
+    Active,
+    ReflectedOffset,
+    ReflectedIndex,
+    Next,
+    Cell,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Direction {
+    Forward,
+    Reflected,
+}
+
+struct Trace<'a> {
+    layout: &'a Layout,
+    initial: &'a BTreeMap<usize, Initial>,
+    direction: Direction,
+    values: BTreeMap<u32, Vec<Word>>,
+    guard: Option<usize>,
+    split: Option<usize>,
+    read: Option<usize>,
+    copy: Option<usize>,
+    source: usize,
+    destination: usize,
+}
+
+fn carrier_array(base: usize) -> [Word; ARRAY_WORDS] {
+    std::array::from_fn(|lane| Word::Carrier(base + lane))
+}
+
+impl Trace<'_> {
+    fn words(&self, value: SourceValue) -> Option<Vec<Word>> {
+        if let Some(words) = self.values.get(&value.get()) {
+            return Some(words.clone());
+        }
+        let Initial::Bits(bits) = self.initial.get(&self.layout.slot(value.get()))? else {
+            return None;
+        };
+        (self.layout.ty(value.get()).words == 1).then(|| vec![Word::Bits(*bits)])
+    }
+
+    fn word(&self, value: SourceValue) -> Option<Word> {
+        let [word] = self.words(value)?[..] else {
+            return None;
+        };
+        Some(word)
+    }
+
+    fn primitive(op: Op, operands: &[Word]) -> Option<Word> {
+        use Word::*;
+        Some(match (op, operands) {
+            (Op::U64Mul, [Width, Bits(2)] | [Bits(2), Width]) => DoubleWidth,
+            (Op::U64Add, [First, Width] | [Width, First]) => Middle,
+            (Op::U64Add, [First, DoubleWidth] | [DoubleWidth, First]) => End,
+            (Op::U64Sub, [End, Bits(1)]) => Last,
+            (Op::U64Lt, [Cursor, End]) | (Op::U64Gt, [End, Cursor]) => Active,
+            (Op::U64Lt, [Cursor, Middle]) | (Op::U64Gt, [Middle, Cursor]) => BeforeMiddle,
+            (Op::U64Sub, [Cursor, Middle]) => ReflectedOffset,
+            (Op::U64Sub, [Last, ReflectedOffset]) => ReflectedIndex,
+            (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) => Next,
+            _ => return None,
+        })
+    }
+
+    fn project(&self, source: SourceValue, guards: &[(usize, u32)]) -> Option<Vec<Word>> {
+        let words = self.words(source)?;
+        guards
+            .iter()
+            .all(|&(lane, tag)| words.get(lane) == Some(&Word::Bits(u64::from(tag))))
+            .then_some(words)
+    }
+
+    fn step(&mut self, site: usize, recipe: &Recipe, action: &Action) -> Option<()> {
+        let (output, result) = match recipe {
+            Recipe::Aggregate(Aggregate::Copy { source, output }) => {
+                (*output, self.words(*source)?)
+            }
+            Recipe::Aggregate(Aggregate::Project {
+                source,
+                offset,
+                guards,
+                output,
+            }) => {
+                let words = self.project(*source, guards)?;
+                let width = self.layout.ty(output.get()).words;
+                (
+                    *output,
+                    words.get(*offset..offset.checked_add(width)?)?.to_vec(),
+                )
+            }
+            Recipe::Aggregate(Aggregate::Observe {
+                source,
+                offset,
+                ordinal: Some(tag),
+                guards,
+                output,
+            }) => {
+                let Word::Bits(actual) = *self.project(*source, guards)?.get(*offset)? else {
+                    return None;
+                };
+                (
+                    *output,
+                    vec![Word::Bits(u64::from(actual == u64::from(*tag)))],
+                )
+            }
+            Recipe::Aggregate(Aggregate::Pack { output, words }) => {
+                let result = words
+                    .iter()
+                    .map(|word| match *word {
+                        Lane::Constant(bits) => Some(Word::Bits(bits)),
+                        Lane::Scalar(value) => self.word(value),
+                        Lane::Field(value, lane) => self.words(value)?.get(lane).copied(),
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                (*output, result)
+            }
+            Recipe::Read {
+                source,
+                index,
+                column: None,
+                output,
+            } => {
+                let index = self.word(*index)?;
+                let expected = match self.direction {
+                    Direction::Forward => Word::Cursor,
+                    Direction::Reflected => Word::ReflectedIndex,
+                };
+                if self.guard.is_none()
+                    || self.split.is_none()
+                    || self.read.replace(site).is_some()
+                    || index != expected
+                    || self.words(*source)? != carrier_array(self.source)
+                {
+                    return None;
+                }
+                (*output, vec![Word::Cell])
+            }
+            Recipe::Buffer {
+                operation: Primitive::MatrixIndexedReplace,
+                operands,
+                output,
+            } => {
+                let &[source, cell, cursor] = operands.as_ref() else {
+                    return None;
+                };
+                let view = self.words(source)?;
+                if self.copy.replace(site).is_some()
+                    || view != carrier_array(self.destination)
+                    || self.word(cell)? != Word::Cell
+                    || self.word(cursor)? != Word::Cursor
+                    || self.layout.ty(source.get()) != self.layout.ty(output.get())
+                {
+                    return None;
+                }
+                (*output, view)
+            }
+            Recipe::None => match action {
+                Action::Scalar(Scalar::None) => return Some(()),
+                Action::Scalar(Scalar::Primitive {
+                    op,
+                    operands,
+                    output,
+                }) => {
+                    let operands = operands
+                        .iter()
+                        .map(|value| self.word(*value))
+                        .collect::<Option<Vec<_>>>()?;
+                    // The subtraction's source proof includes its reached
+                    // branch. Do not elide a potentially failing eager offset.
+                    if *op == Op::U64Sub
+                        && matches!(operands.as_slice(), [Word::Cursor, Word::Middle])
+                        && (self.split.is_none() || self.direction != Direction::Reflected)
+                    {
+                        return None;
+                    }
+                    (*output, vec![Self::primitive(*op, &operands)?])
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        (self.layout.ty(output.get()).words == result.len()).then_some(())?;
+        self.values.insert(output.get(), result);
+        Some(())
+    }
+
+    fn split(&mut self, site: usize) -> Option<bool> {
+        if self.split.replace(site).is_some() || self.guard.is_none() {
+            return None;
+        }
+        Some(self.direction == Direction::Forward)
+    }
+
+    fn successor(&mut self, site: usize, terminator: Term) -> Option<usize> {
+        Some(match terminator {
+            Term::TailHeader { body, .. } | Term::Scalar(Branch::Jump(body)) => body,
+            Term::Scalar(Branch::Branch { condition, yes, no }) => {
+                let take = match self.word(condition)? {
+                    Word::Bits(0) => false,
+                    Word::Bits(1) => true,
+                    Word::Active if self.guard.replace(site).is_none() => true,
+                    Word::BeforeMiddle => self.split(site)?,
+                    _ => return None,
+                };
+                if take { yes } else { no }
+            }
+            Term::Scalar(Branch::LiteralBranch {
+                left,
+                right,
+                yes,
+                no,
+            }) => {
+                let (left, right) = (self.word(left)?, self.word(right)?);
+                let equal = match (left, right) {
+                    (Word::Bits(left), Word::Bits(right)) => left == right,
+                    (Word::BeforeMiddle, Word::Bits(bits))
+                    | (Word::Bits(bits), Word::BeforeMiddle)
+                        if bits <= 1 =>
+                    {
+                        // An exhaustive Bool match may inspect the same
+                        // predicate again in the false arm.
+                        let take = if self.split.is_some() {
+                            self.direction == Direction::Forward
+                        } else {
+                            self.split(site)?
+                        };
+                        take == (bits == 1)
+                    }
+                    _ => return None,
+                };
+                if equal { yes } else { no }
+            }
+            _ => return None,
+        } as usize)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct State {
+    tag: Option<u64>,
+    payload: usize,
+    payload_words: usize,
+    source: usize,
+    destination: usize,
+    first: usize,
+    width: usize,
+    cursor: usize,
+}
+
+impl State {
+    fn basis(self, words: usize) -> Vec<Word> {
+        let mut current = vec![Word::Bits(0); words];
+        for lane in self.payload..self.payload + self.payload_words {
+            current[lane] = Word::Carrier(lane);
+        }
+        if let Some(tag) = self.tag {
+            current[0] = Word::Bits(tag);
+        }
+        current[self.first] = Word::First;
+        current[self.width] = Word::Width;
+        current[self.cursor] = Word::Cursor;
+        current
+    }
+}
+
+pub(super) struct Analysis<'a> {
+    pub plan: &'a Plan,
+    pub layout: &'a Layout,
+    pub flow: &'a Flow,
+    pub recipes: &'a [Recipe],
+    pub initial: &'a BTreeMap<usize, Initial>,
+    pub owners: &'a OwnerFlow,
+    pub projected: &'a ProjectedOwners,
+    pub transfers: &'a [Vec<(usize, usize)>],
+    pub consuming: &'a [bool],
+    pub buffer_results: &'a [Option<(usize, usize, bool)>],
+    pub prechange: &'a [Vec<usize>],
+}
+
+struct Path {
+    sites: Vec<usize>,
+    cursor_entry: usize,
+    guard: usize,
+    read: usize,
+    copy: usize,
+}
+
+impl Analysis<'_> {
+    fn trace(&self, tail: &Tail, state: State, direction: Direction) -> Option<Path> {
+        let header = tail.header() as usize;
+        let latch = tail.latch() as usize;
+        let carrier = tail.carrier().get();
+        let mut next = state.basis(self.layout.ty(carrier).words);
+        let mut trace = Trace {
+            layout: self.layout,
+            initial: self.initial,
+            direction,
+            values: BTreeMap::from([(carrier, next.clone())]),
+            guard: None,
+            split: None,
+            read: None,
+            copy: None,
+            source: state.source,
+            destination: state.destination,
+        };
+        let mut sites = Vec::new();
+        let mut cursor_entry = None;
+        let mut site = header;
+        while site != latch {
+            if sites.len() == MAX_VISITS
+                || sites.contains(&site)
+                || !self.flow.reachable[site]
+                || self.flow.skip_action[site]
+                || self.flow.complete[site]
+                || self.flow.defs[site].contains(&carrier)
+            {
+                return None;
+            }
+            sites.push(site);
+            let action = self.plan.blocks()[site].action();
+            let recipe = &self.recipes[site];
+            if cursor_entry.is_none() {
+                match recipe {
+                    Recipe::Aggregate(Aggregate::Project { source, .. })
+                        if *source == tail.carrier() =>
+                    {
+                        cursor_entry = Some(sites.len() - 1)
+                    }
+                    Recipe::Aggregate(Aggregate::Observe {
+                        source, offset: 0, ..
+                    }) if *source == tail.carrier() && state.tag.is_some() => {}
+                    Recipe::None if matches!(action, Action::Scalar(Scalar::None)) => {}
+                    _ => return None,
+                }
+            }
+            trace.step(site, recipe, action)?;
+            site = trace.successor(site, self.plan.blocks()[site].terminator())?;
+        }
+        let guard = trace.guard?;
+        let read = trace.read?;
+        let copy = trace.copy?;
+        let entry = cursor_entry?;
+        next[state.cursor] = Word::Next;
+        if trace.words(tail.next())? != next || sites[..entry].contains(&guard) {
+            return None;
+        }
+        sites.push(latch);
+        sites.rotate_left(entry);
+        Some(Path {
+            cursor_entry: sites[0],
+            sites,
+            guard,
+            read,
+            copy,
+        })
+    }
+
+    fn prove(&self, tail: &Tail, state: State) -> Option<Run> {
+        let forward = self.trace(tail, state, Direction::Forward)?;
+        let reflected = self.trace(tail, state, Direction::Reflected)?;
+        if (
+            forward.cursor_entry,
+            forward.guard,
+            forward.read,
+            forward.copy,
+        ) != (
+            reflected.cursor_entry,
+            reflected.guard,
+            reflected.read,
+            reflected.copy,
+        ) {
+            return None;
+        }
+        let entry = forward.cursor_entry;
+        let guard = forward.guard;
+        let copy = forward.copy;
+        let carrier = tail.carrier().get();
+        let base = self.layout.slot(carrier);
+        let owners = [
+            base + state.source + ARRAY_OWNER,
+            base + state.destination + ARRAY_OWNER,
+        ];
+        let forward_guard = forward.sites.iter().position(|&site| site == guard)?;
+        let reflected_guard = reflected.sites.iter().position(|&site| site == guard)?;
+        if forward.sites[..forward_guard] != reflected.sites[..reflected_guard] {
+            return None;
+        }
+        let seen = forward
+            .sites
+            .iter()
+            .chain(&reflected.sites)
+            .copied()
+            .collect::<BTreeSet<_>>();
+        let replayed = forward.sites[..=forward_guard]
+            .iter()
+            .copied()
+            .collect::<BTreeSet<_>>();
+        let skipped = seen
+            .iter()
+            .filter(|site| !replayed.contains(site))
+            .flat_map(|&site| self.flow.defs[site].iter().copied())
+            .filter(|&value| value != carrier)
+            .collect::<BTreeSet<_>>();
+        // The normal exit can observe the renewed carrier and values
+        // recomputed on the way to its guard. Active-arm locals cannot escape.
+        if self
+            .flow
+            .outputs
+            .iter()
+            .any(|value| skipped.contains(value))
+            || self.flow.uses.iter().enumerate().any(|(site, values)| {
+                !seen.contains(&site) && values.iter().any(|value| skipped.contains(value))
+            })
+        {
+            return None;
+        }
+        let active_owners = self
+            .layout
+            .ty(carrier)
+            .owners
+            .iter()
+            .map(|lane| base + lane)
+            .collect::<BTreeSet<_>>();
+        self.prove_owners(&forward, copy, owners, &active_owners)?;
+        self.prove_owners(&reflected, copy, owners, &active_owners)?;
+        Some(Run {
+            entry,
+            guard,
+            copy,
+            base,
+            state,
+        })
+    }
+
+    fn prove_owners(
+        &self,
+        path: &Path,
+        copy: usize,
+        [source, destination]: [usize; 2],
+        carrier: &BTreeSet<usize>,
+    ) -> Option<()> {
+        let (old, new, true) = self.buffer_results[copy]? else {
+            return None;
+        };
+        if !self.consuming[copy] || !self.prechange[copy].is_empty() {
+            return None;
+        }
+        let entry = path.cursor_entry;
+        let local_owners = |site: usize| {
+            self.flow.defs[site].iter().flat_map(|&value| {
+                self.layout
+                    .ty(value)
+                    .owners
+                    .iter()
+                    .map(move |lane| self.layout.slot(value) + lane)
+            })
+        };
+        let mut known = carrier.clone();
+        known.extend(path.sites.iter().flat_map(|&site| local_owners(site)));
+        if ![source, destination]
+            .iter()
+            .all(|&slot| self.owners.live_at_entry(entry, slot))
+            || known
+                .difference(carrier)
+                .any(|&slot| self.owners.live_at_entry(entry, slot))
+        {
+            return None;
+        }
+        // Track the actual retained owner slots along each emitted source edge.
+        // An outside reference cannot authorize reuse or be retired by a bypass.
+        let initial = BTreeMap::from([(source, source), (destination, destination)]);
+        let mut held = initial.clone();
+        let edges = path
+            .sites
+            .iter()
+            .copied()
+            .zip(path.sites.iter().copied().cycle().skip(1));
+        for (site, next) in edges {
+            let mut acquired = Vec::new();
+            for slot in local_owners(site) {
+                let token = if site == copy {
+                    if slot != new
+                        || held.get(&old) != Some(&destination)
+                        || held.values().filter(|&&owner| owner == destination).count() != 1
+                    {
+                        return None;
+                    }
+                    held.remove(&old)
+                } else if let Some((_, from)) =
+                    self.owners.copy_lanes(site).find(|&(to, _)| to == slot)
+                {
+                    if !known.contains(&from) {
+                        return None;
+                    }
+                    if self.projected.deferred.get(&site) == Some(&slot)
+                        || self.owners.unused_copy_owner(site, slot)
+                    {
+                        None
+                    } else {
+                        held.get(&from).copied()
+                    }
+                } else {
+                    // Inactive tagged lanes are packed as literal zero.
+                    let Recipe::Aggregate(Aggregate::Pack { output, words }) = &self.recipes[site]
+                    else {
+                        return None;
+                    };
+                    let lane = slot.checked_sub(self.layout.slot(output.get()))?;
+                    if !matches!(words.get(lane), Some(Lane::Constant(0))) {
+                        return None;
+                    }
+                    None
+                };
+                acquired.push((slot, token));
+            }
+            for (slot, token) in acquired {
+                if held.remove(&slot).is_some() && !self.owners.live_at_entry(site, slot) {
+                    return None;
+                }
+                if let Some(token) = token {
+                    held.insert(slot, token);
+                }
+            }
+            for &(_, from) in &self.transfers[site] {
+                held.remove(&from);
+            }
+            retire(&mut held, &known, self.owners.retire_after(site))?;
+            if let Some(acquisitions) = self.projected.acquisitions.get(&(site, next)) {
+                for &(to, from) in acquisitions {
+                    if !known.contains(&from) || !known.contains(&to) || held.contains_key(&to) {
+                        return None;
+                    }
+                    if let Some(owner) = held.get(&from).copied() {
+                        held.insert(to, owner);
+                    }
+                }
+            }
+            retire(&mut held, &known, self.owners.retire_on_edge(site, next))?;
+            if ![source, destination]
+                .iter()
+                .all(|owner| held.values().any(|held| held == owner))
+            {
+                return None;
+            }
+        }
+        (held == initial).then_some(())
+    }
+
+    pub(super) fn derive(&self) -> BTreeMap<usize, Run> {
+        let mut runs = BTreeMap::new();
+        for (iteration, control) in self.plan.iterations().iter().enumerate() {
+            let Loop::Tail(tail) = control else {
+                continue;
+            };
+            let latch = tail.latch() as usize;
+            let block = &self.plan.blocks()[latch];
+            if self.flow.skip_action[latch]
+                || self.flow.complete[latch]
+                || !matches!(block.action(), Action::Latch { iteration: at } if *at as usize == iteration)
+                || block.terminator() != Term::Scalar(Branch::Jump(tail.header()))
+            {
+                continue;
+            }
+            let ty = self.layout.ty(tail.carrier().get());
+            match &ty.kind {
+                LayoutKind::Tagged(variants) => {
+                    for (tag, variant) in variants.iter().enumerate() {
+                        if let Some(ty) = &variant.ty {
+                            if let Some(run) =
+                                self.payload(tail, Some(tag as u64), variant.offset, ty)
+                            {
+                                runs.insert(run.entry, run);
+                            }
+                        }
+                    }
+                }
+                LayoutKind::Product(_) => {
+                    if let Some(run) = self.payload(tail, None, 0, ty) {
+                        runs.insert(run.entry, run);
+                    }
+                }
+                _ => {}
+            }
+        }
+        runs
+    }
+
+    fn payload(&self, tail: &Tail, tag: Option<u64>, offset: usize, ty: &Type) -> Option<Run> {
+        let fields = ty.fields().ok()?;
+        if fields.len() != 5 {
+            return None;
+        }
+        let mut arrays = Vec::new();
+        let mut scalars = Vec::new();
+        for field in fields {
+            if field.ty.kind == INDEX {
+                scalars.push(offset + field.offset);
+            } else if let LayoutKind::Array { element } = &field.ty.kind {
+                if !matches!(
+                    element.kind,
+                    LayoutKind::Scalar {
+                        bytes: 8,
+                        float: false,
+                        ..
+                    }
+                ) {
+                    return None;
+                }
+                arrays.push((offset + field.offset, element));
+            } else {
+                return None;
+            }
+        }
+        let &[(a, a_element), (b, b_element)] = arrays.as_slice() else {
+            return None;
+        };
+        let &[a_index, b_index, c_index] = scalars.as_slice() else {
+            return None;
+        };
+        if a_element != b_element {
+            return None;
+        }
+        // The read, replacement and backedge identify the fields by use.
+        for (source, destination) in [(a, b), (b, a)] {
+            for (first, width, cursor) in [
+                (a_index, b_index, c_index),
+                (a_index, c_index, b_index),
+                (b_index, a_index, c_index),
+                (b_index, c_index, a_index),
+                (c_index, a_index, b_index),
+                (c_index, b_index, a_index),
+            ] {
+                let state = State {
+                    tag,
+                    payload: offset,
+                    payload_words: ty.words,
+                    source,
+                    destination,
+                    first,
+                    width,
+                    cursor,
+                };
+                if let Some(run) = self.prove(tail, state) {
+                    return Some(run);
+                }
+            }
+        }
+        None
+    }
+}
+
+fn retire(
+    held: &mut BTreeMap<usize, usize>,
+    known: &BTreeSet<usize>,
+    slots: Vec<usize>,
+) -> Option<()> {
+    for slot in slots {
+        if !known.contains(&slot) {
+            return None;
+        }
+        held.remove(&slot);
+    }
+    Some(())
+}
+
+pub(super) struct Run {
+    entry: usize,
+    guard: usize,
+    copy: usize,
+    base: usize,
+    state: State,
+}
+
+impl Run {
+    pub(super) fn summary(&self) -> serde_json::Value {
+        serde_json::json!({"entry":self.entry,"guard":self.guard,"copy":self.copy,"tag":self.state.tag})
+    }
+
+    pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, words: &Words) {
+        let state = self.state;
+        let [first, width, cursor] =
+            [state.first, state.width, state.cursor].map(|lane| words.read(b, self.base + lane));
+        let (double, multiply_overflow) = b.ins().uadd_overflow(width, width);
+        let (end, end_overflow) = b.ins().uadd_overflow(first, double);
+        let overflow = b.ins().bor(multiply_overflow, end_overflow);
+        let mut valid = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+        let last = b.ins().iadd_imm(end, -1);
+        let checks = [
+            b.ins().icmp_imm(IntCC::NotEqual, first, 0),
+            b.ins()
+                .icmp(IntCC::UnsignedGreaterThanOrEqual, cursor, first),
+            b.ins().icmp(IntCC::UnsignedLessThan, cursor, end),
+            b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual,
+                last,
+                (isize::MAX / 8) as i64,
+            ),
+        ];
+        for check in checks {
+            valid = b.ins().band(valid, check);
+        }
+        if let Some(tag) = state.tag {
+            let current = words.read(b, self.base);
+            let matches = b.ins().icmp_imm(IntCC::Equal, current, tag as i64);
+            valid = b.ins().band(valid, matches);
+        }
+        let lower = b.ins().iadd_imm(first, -1);
+        let lower = b.ins().ishl_imm(lower, 3);
+        let limit = b.ins().ishl_imm(last, 3);
+        let src = span(b, words, self.base + state.source, lower, limit, last);
+        let dst = span(b, words, self.base + state.destination, lower, limit, last);
+        let before = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, src.limit, dst.lower);
+        let after = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, dst.limit, src.lower);
+        let disjoint = b.ins().bor(before, after);
+        let different_owner = b.ins().icmp(IntCC::NotEqual, src.owner, dst.owner);
+        for check in [src.valid, dst.valid, disjoint, different_owner] {
+            valid = b.ins().band(valid, check);
+        }
+
+        let inspect = b.create_block();
+        let resume = b.create_block();
+        b.ins().brif(valid, inspect, &[], resume, &[]);
+        b.switch_to_block(inspect);
+        guard_sole_owner(b, dst.owner, resume);
+        // Both spans have been proved before the first store. The reached
+        // copies cannot fail, acquire backing, or change either descriptor.
+        let middle = b.ins().iadd(first, width);
+        let split = b.ins().umax(middle, cursor);
+        let forward_count = b.ins().isub(split, cursor);
+        let reflected_count = b.ins().isub(end, split);
+        let reflected_offset = b.ins().isub(split, middle);
+        let reflected_index = b.ins().isub(last, reflected_offset);
+        let data = cell_pointer(b, src.data, cursor);
+        let output = cell_pointer(b, dst.data, cursor);
+        emit_span(b, data, output, forward_count, Direction::Forward);
+        let data = cell_pointer(b, src.data, reflected_index);
+        let output = cell_pointer(b, dst.data, split);
+        emit_span(b, data, output, reflected_count, Direction::Reflected);
+        words.write(b, self.base + state.cursor, end);
+        b.ins().jump(resume, &[]);
+        b.switch_to_block(resume);
+    }
+}
+
+struct Span {
+    data: Value,
+    owner: Value,
+    lower: Value,
+    limit: Value,
+    valid: Value,
+}
+
+fn span(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    base: usize,
+    low_bytes: Value,
+    span_bytes: Value,
+    last: Value,
+) -> Span {
+    let [data, length, capacity, rows, columns, owner] =
+        std::array::from_fn(|lane| words.read(b, base + lane));
+    let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
+    let column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+    let mut valid = b.ins().bor(row, column);
+    let lower = b.ins().iadd(data, low_bytes);
+    let (limit, overflow) = b.ins().uadd_overflow(data, span_bytes);
+    let checks = [
+        b.ins().icmp_imm(IntCC::NotEqual, data, 0),
+        b.ins().icmp_imm(IntCC::Equal, overflow, 0),
+        b.ins().icmp(IntCC::UnsignedLessThanOrEqual, last, length),
+        b.ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, length, capacity),
+    ];
+    for check in checks {
+        valid = b.ins().band(valid, check);
+    }
+    Span {
+        data,
+        owner,
+        lower,
+        limit,
+        valid,
+    }
+}
+
+fn cell_pointer(b: &mut FunctionBuilder<'_>, data: Value, index: Value) -> Value {
+    let ordinal = b.ins().iadd_imm(index, -1);
+    let byte = b.ins().ishl_imm(ordinal, 3);
+    b.ins().iadd(data, byte)
+}
+
+fn emit_span(
+    b: &mut FunctionBuilder<'_>,
+    source: Value,
+    destination: Value,
+    count: Value,
+    direction: Direction,
+) {
+    let pairs = b.create_block();
+    let tail = b.create_block();
+    for block in [pairs, tail] {
+        for _ in 0..3 {
+            b.append_block_param(block, types::I64);
+        }
+    }
+    let two_or_more = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, count, 2);
+    let args = [source.into(), destination.into(), count.into()];
+    b.ins().brif(two_or_more, pairs, &args, tail, &args);
+
+    b.switch_to_block(pairs);
+    let [source, destination, left] = b.block_params(pairs).try_into().expect("copy pair lanes");
+    let flags = MemFlags::new();
+    let (data, source_step) = match direction {
+        Direction::Forward => (b.ins().load(types::I8X16, flags, source, 0), 16),
+        Direction::Reflected => {
+            let data = b.ins().load(types::I8X16, flags, source, -8);
+            // The two inputs are identical. Address the wrapped bytes in the
+            // second input so AArch64 selects a contiguous extraction.
+            let bytes: [u8; 16] = std::array::from_fn(|lane| (lane + 8) as u8);
+            let mask = b
+                .func
+                .dfg
+                .immediates
+                .push(ConstantData::from(bytes.as_slice()));
+            (b.ins().shuffle(data, data, mask), -16)
+        }
+    };
+    b.ins().store(flags, data, destination, 0);
+    let source = b.ins().iadd_imm(source, source_step);
+    let destination = b.ins().iadd_imm(destination, 16);
+    let remaining = b.ins().iadd_imm(left, -2);
+    let more = b
+        .ins()
+        .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, remaining, 2);
+    let args = [source.into(), destination.into(), remaining.into()];
+    b.ins().brif(more, pairs, &args, tail, &args);
+    b.seal_block(pairs);
+
+    b.switch_to_block(tail);
+    b.seal_block(tail);
+    let [source, destination, left] = b.block_params(tail).try_into().expect("copy tail lanes");
+    let last = b.create_block();
+    let done = b.create_block();
+    b.ins().brif(left, last, &[], done, &[]);
+    b.switch_to_block(last);
+    b.seal_block(last);
+    let data = b.ins().load(types::I64, flags, source, 0);
+    b.ins().store(flags, data, destination, 0);
+    b.ins().jump(done, &[]);
+    b.switch_to_block(done);
+    b.seal_block(done);
+}
