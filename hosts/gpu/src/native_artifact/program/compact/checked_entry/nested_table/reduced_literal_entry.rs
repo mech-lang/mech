@@ -22,14 +22,16 @@ use std::collections::BTreeMap;
 pub(super) mod match_block_screening;
 #[path = "match_entry_samples.rs"]
 pub(super) mod match_entry_samples;
-#[path = "match_history_seed.rs"]
-pub(super) mod match_history_seed;
 #[path = "match_history_keys.rs"]
 mod match_history_keys;
-#[path = "match_sampled_bounds.rs"]
-pub(super) mod match_sampled_bounds;
+#[path = "match_history_seed.rs"]
+pub(super) mod match_history_seed;
 #[path = "match_refill.rs"]
 pub(super) mod match_refill;
+#[path = "match_sampled_bounds.rs"]
+pub(super) mod match_sampled_bounds;
+#[path = "match_sampled_complete.rs"]
+pub(super) mod match_sampled_complete;
 #[path = "screening_anchors.rs"]
 pub(super) mod screening_anchors;
 #[path = "screening_repeat.rs"]
@@ -86,7 +88,7 @@ pub(super) struct Backing {
     pub(super) retirement_candidates: Vec<Value>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(super) enum ActionProof {
     Scalar,
     ScalarFrame,
@@ -135,6 +137,12 @@ pub(super) enum ActionProof {
         result: RowFact,
         selector: Value,
         maximum_selector: Expr,
+        copy_bytes: Expr,
+    },
+    AppendElement {
+        row: RowFact,
+        result: RowFact,
+        element: RowVersion,
         copy_bytes: Expr,
     },
     Reserve {
@@ -512,7 +520,8 @@ fn backing_requests(
         ActionProof::Allocate { result } => Some((site, None, result.row, None)),
         ActionProof::Reserve { row, result, .. }
         | ActionProof::Replace { row, result, .. }
-        | ActionProof::ReplaceWithinExtent { row, result, .. } => {
+        | ActionProof::ReplaceWithinExtent { row, result, .. }
+        | ActionProof::AppendElement { row, result, .. } => {
             Some((site, Some(row.row), result.row, None))
         }
         _ => None,

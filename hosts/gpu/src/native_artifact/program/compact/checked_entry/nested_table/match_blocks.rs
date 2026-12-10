@@ -21,7 +21,7 @@ mod consumers;
 #[path = "match_output.rs"]
 pub(super) mod output;
 #[path = "match_packing.rs"]
-mod packing;
+pub(super) mod packing;
 #[path = "match_tokens.rs"]
 mod tokens;
 

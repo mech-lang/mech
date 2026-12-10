@@ -35,6 +35,7 @@ pub(in super::super) struct BackwardExtension {
     pub(in super::super) appended_tokens: RowVersion,
     pub(in super::super) previous_end: Value,
     pub(in super::super) start: Value,
+    pub(in super::super) end: RowVersion,
     pub(in super::super) raw_length: Value,
     pub(in super::super) length: Value,
     pub(in super::super) distance: Value,
@@ -233,7 +234,7 @@ fn prove(
     }
     let mut pending = vec![Place::value(result, shape.site(next_cursor).ok_or(bad)?)];
     let mut visited = BTreeSet::new();
-    let mut found_append = false;
+    let mut accepted_end: Option<RowVersion> = None;
     let mut limit = None;
     let mut idle_sites = Vec::new();
     while let Some(place) = pending.pop() {
@@ -265,7 +266,16 @@ fn prove(
             {
                 return Err(bad);
             }
-            found_append = true;
+            let end = RowVersion {
+                value: next,
+                at: shape.site(next).ok_or(bad)?,
+            };
+            if accepted_end
+                .replace(end)
+                .is_some_and(|previous| previous != end)
+            {
+                return Err(bad);
+            }
         } else if token_row != old || covered != prior_covered {
             return Err(bad);
         } else if next != cursor {
@@ -295,8 +305,8 @@ fn prove(
     let [upper, reduced] =
         binary(shape, *seed.get(limit_lane).ok_or(bad)?, Op::U64Sub, init).ok_or(bad)?;
     let (span, max) = minimum(shape, reduced, init).ok_or(bad)?;
-    if !found_append
-        || !shape.invariant_lane(tail, limit_lane as u32)
+    let end = accepted_end.ok_or(bad)?;
+    if !shape.invariant_lane(tail, limit_lane as u32)
         || upper != blocks.end
         || binary(shape, span, Op::U64Sub, init) != Some([blocks.end, blocks.begin])
         || shape.u64(max) != Some(MAXIMUM_MATCH)
@@ -342,6 +352,7 @@ fn prove(
         },
         previous_end,
         start: position,
+        end,
         raw_length,
         length: normalized.value,
         distance: distance.value,

@@ -125,18 +125,9 @@ pub(in super::super) fn derive(
         return Err(missing);
     }
 
-    let history_extent = incoming.row.extent;
-    let slots = history_extent.exact.ok_or(missing)?;
-    let element = dag.constant(8);
-    let copy_bytes = dag
-        .binary(WorkOp::Multiply, slots, element)
-        .ok_or(missing)?;
     let premises = Refilling {
-        input: geometry.input,
         interval,
-        history: incoming.row,
-        slots,
-        copy_bytes,
+        rows: HistoryRows::derive(dag, geometry.input, incoming.row).ok_or(missing)?,
     };
     let mut actions = BTreeMap::new();
     let mut scopes = Vec::new();
@@ -173,7 +164,7 @@ pub(in super::super) fn derive(
         incoming,
         selected,
         dense,
-        joined: row_fact(output, join_at, CompactPortKind::U64Row, history_extent),
+        joined: premises.rows.row(output, join_at),
         scopes,
         actions,
         backing,
@@ -350,26 +341,65 @@ fn join(
 
 #[derive(Clone, Copy)]
 struct Refilling {
-    input: RowFact,
     interval: Interval,
+    rows: HistoryRows,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct HistoryRows {
+    input: RowFact,
     history: RowFact,
     slots: Expr,
     copy_bytes: Expr,
 }
 
-impl Refilling {
-    fn row(self, value: Value, at: Site) -> RowFact {
+impl HistoryRows {
+    pub(super) fn derive(dag: &mut WorkDag, input: RowFact, history: RowFact) -> Option<Self> {
+        if input.kind != CompactPortKind::U8 || history.kind != CompactPortKind::U64Row {
+            return None;
+        }
+        let slots = history.extent.exact?;
+        let element = dag.constant(8);
+        let copy_bytes = dag.binary(WorkOp::Multiply, slots, element)?;
+        Some(Self {
+            input,
+            history,
+            slots,
+            copy_bytes,
+        })
+    }
+
+    pub(super) fn row(self, value: Value, at: Site) -> RowFact {
         row_fact(value, at, CompactPortKind::U64Row, self.history.extent)
+    }
+
+    pub(super) fn record_replace(
+        self,
+        site: Site,
+        [row, result, selector]: [Value; 3],
+        actions: &mut BTreeMap<Site, ActionProof>,
+    ) -> Result<(), Missing> {
+        record(
+            actions,
+            site,
+            ActionProof::ReplaceWithinExtent {
+                row: self.row(row, site),
+                result: self.row(result, site),
+                selector,
+                maximum_selector: self.slots,
+                copy_bytes: self.copy_bytes,
+            },
+        )
     }
 }
 
 #[derive(Clone, Copy)]
-struct Window {
-    row: Value,
-    base: Value,
-    slots: u64,
-    guard: Site,
-    taken: bool,
+pub(super) struct Window {
+    pub(super) row: Value,
+    pub(super) base: Value,
+    pub(super) slots: u64,
+    pub(super) guard: Site,
+    pub(super) taken: bool,
 }
 
 fn prove_arm(
@@ -427,7 +457,7 @@ fn prove_arm(
             shape.boolean_selection(next[0], latch).ok_or(bag)?;
         let [marked, zero] = binary(shape, selected, Op::U64Ne, guard).ok_or(bag)?;
         let site = one_operation(shape, id, Primitive::MatrixIndexedReplace).ok_or(bag)?;
-        let effect = replace(shape, site, width, source, actions)?;
+        let effect = replace(shape, site, width, source.rows, actions)?;
         if marked != lane.lanes
             || shape.u64(zero) != Some(0)
             || unchanged != row
@@ -459,7 +489,7 @@ fn prove_arm(
                 guard,
                 taken: true,
             },
-            source,
+            source.rows,
             actions,
         )?;
         (
@@ -489,7 +519,7 @@ fn prove_arm(
             guard,
             [row, active, position, width],
             used,
-            source,
+            source.rows,
             actions,
         )?;
         (
@@ -503,7 +533,7 @@ fn prove_arm(
             1,
         )
     };
-    read_window(shape, id, word_guard, source, actions)?;
+    read_window(shape, id, word_guard, source.rows, actions)?;
 
     // The terminal uses a three-byte reserve. The group may leave one partial
     // group plus any difference between the two reserves.
@@ -522,7 +552,7 @@ fn prove_arm(
         .binary(WorkOp::Multiply, group_count, per_group)
         .ok_or(bag)?;
     scopes.push(scope(dag, active, id, outer));
-    let tail_returned = finish_keys(shape, child, tail, source, actions)?;
+    let tail_returned = finish_keys(shape, child, tail, source.rows, actions)?;
     let tail_limit = dag.constant(tail_steps);
     let tail_active = dag
         .binary(WorkOp::Minimum, source.interval.maximum_bytes, tail_limit)
@@ -537,7 +567,7 @@ fn prove_arm(
         grouped_end: seed.end,
         activation: outer.initialize(),
         terminal_activation: child_at,
-        returned: source.row(outer.result(), outer.exit()),
+        returned: source.rows.row(outer.result(), outer.exit()),
         tail_returned,
         maximum_tail_steps: tail_steps,
     })
@@ -563,7 +593,7 @@ fn replace(
     shape: &Shape<'_, '_>,
     site: Site,
     hash_width: Value,
-    proof: Refilling,
+    proof: HistoryRows,
     actions: &mut BTreeMap<Site, ActionProof>,
 ) -> Result<Replacement, Missing> {
     let bad = (site, ROW);
@@ -591,17 +621,7 @@ fn replace(
     {
         return Err(bad);
     }
-    record(
-        actions,
-        site,
-        ActionProof::ReplaceWithinExtent {
-            row: proof.row(row, site),
-            result: proof.row(new, site),
-            selector,
-            maximum_selector: proof.slots,
-            copy_bytes: proof.copy_bytes,
-        },
-    )?;
+    proof.record_replace(site, [row, new, selector], actions)?;
     Ok(Replacement {
         old: row,
         new,
@@ -614,7 +634,7 @@ fn dense_writes(
     outside: Site,
     [old, new, position, width]: [Value; 4],
     at: Site,
-    proof: Refilling,
+    proof: HistoryRows,
     actions: &mut BTreeMap<Site, ActionProof>,
 ) -> Result<(), Missing> {
     let mut current = new;
@@ -649,11 +669,11 @@ fn dense_writes(
     (current == old).then_some(()).ok_or((at, ROW))
 }
 
-fn finish_keys(
+pub(super) fn finish_keys(
     shape: &Shape<'_, '_>,
     id: u32,
     tail: &Tail,
-    source: Refilling,
+    source: HistoryRows,
     actions: &mut BTreeMap<Site, ActionProof>,
 ) -> Result<RowFact, Missing> {
     let at = tail.header();
@@ -713,11 +733,11 @@ fn finish_keys(
     Ok(source.row(tail.result(), tail.exit()))
 }
 
-fn read_window(
+pub(super) fn read_window(
     shape: &Shape<'_, '_>,
     id: u32,
     window: Window,
-    source: Refilling,
+    source: HistoryRows,
     actions: &mut BTreeMap<Site, ActionProof>,
 ) -> Result<(), Missing> {
     let mut found = 0_u64;

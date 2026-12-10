@@ -21,10 +21,18 @@ pub(super) struct Certificate {
     pub(super) row: scan_rows::Proof,
     key: Value,
     pub(super) selector: Value,
-    width: u32,
+    pub(super) width: u32,
     factor: u64,
     pub(super) long_guard: Site,
     writes: Vec<Write>,
+}
+
+impl Certificate {
+    pub(super) fn recognizes(&self, site: Site, selector: Value) -> bool {
+        self.writes
+            .iter()
+            .any(|write| (write.site, write.selector) == (site, selector))
+    }
 }
 
 #[derive(Serialize)]

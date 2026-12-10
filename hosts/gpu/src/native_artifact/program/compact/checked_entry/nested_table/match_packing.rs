@@ -12,7 +12,7 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub(in super::super) struct Fields {
-    pub(super) site: Site,
+    pub(in super::super) site: Site,
     pub(in super::super) recipe_row: RowVersion,
     pub(in super::super) recipe_table: Value,
     pub(in super::super) recipe_initialized: u64,
