@@ -366,6 +366,7 @@ pub(in crate::native_artifact) fn optimize_with_ranges(
                     lower: &BTreeMap<Value, Vec<(Block, u64)>>| {
         intervals::Query {
             function,
+            cfg: &context.cfg,
             domtree: &context.domtree,
             known: &known_ranges,
             upper,
