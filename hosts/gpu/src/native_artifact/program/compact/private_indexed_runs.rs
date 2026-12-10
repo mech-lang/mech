@@ -1,5 +1,7 @@
-//! Close a private indexed copy over a forward run followed by a reversed run.
+//! Close indexed updates over a private carrier with invariant owner slots.
 //! The ordinary state resumes at the same entry with only its cursor advanced.
+mod grouped_add;
+
 use super::{
     constants::Initial,
     flow::Flow,
@@ -44,12 +46,24 @@ enum Word {
     ReflectedIndex,
     Next,
     Cell,
+    Ordinal,
+    GroupNumber(u64),
+    GroupIndex(u64),
+    Offset(u64),
+    Added(u64),
+    Through { last: u64, active_when_true: bool },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Direction {
     Forward,
     Reflected,
+}
+
+#[derive(Clone, Copy)]
+enum Pattern {
+    Mirrored { first: usize, width: usize },
+    GroupedAdd,
 }
 
 struct Trace<'a> {
@@ -63,6 +77,9 @@ struct Trace<'a> {
     copy: Option<usize>,
     source: usize,
     destination: usize,
+    pattern: Pattern,
+    last: Option<u64>,
+    group: Option<u64>,
 }
 
 fn carrier_array(base: usize) -> [Word; ARRAY_WORDS] {
@@ -87,7 +104,10 @@ impl Trace<'_> {
         Some(word)
     }
 
-    fn primitive(op: Op, operands: &[Word]) -> Option<Word> {
+    fn primitive(&self, op: Op, operands: &[Word]) -> Option<Word> {
+        if matches!(self.pattern, Pattern::GroupedAdd) {
+            return grouped_add::primitive(op, operands);
+        }
         use Word::*;
         Some(match (op, operands) {
             (Op::U64Mul, [Width, Bits(2)] | [Bits(2), Width]) => DoubleWidth,
@@ -162,19 +182,32 @@ impl Trace<'_> {
                 output,
             } => {
                 let index = self.word(*index)?;
-                let expected = match self.direction {
-                    Direction::Forward => Word::Cursor,
-                    Direction::Reflected => Word::ReflectedIndex,
+                let (base, result) = match (self.pattern, index) {
+                    (Pattern::Mirrored { .. }, Word::Cursor)
+                        if self.direction == Direction::Forward && self.split.is_some() =>
+                    {
+                        (self.source, Word::Cell)
+                    }
+                    (Pattern::Mirrored { .. }, Word::ReflectedIndex)
+                        if self.direction == Direction::Reflected && self.split.is_some() =>
+                    {
+                        (self.source, Word::Cell)
+                    }
+                    (Pattern::GroupedAdd, Word::Cursor) => (self.destination, Word::Cell),
+                    (Pattern::GroupedAdd, Word::GroupIndex(group))
+                        if self.group.replace(group).is_none() =>
+                    {
+                        (self.source, Word::Offset(group))
+                    }
+                    _ => return None,
                 };
                 if self.guard.is_none()
-                    || self.split.is_none()
-                    || self.read.replace(site).is_some()
-                    || index != expected
-                    || self.words(*source)? != carrier_array(self.source)
+                    || self.words(*source)? != carrier_array(base)
+                    || (result == Word::Cell && self.read.replace(site).is_some())
                 {
                     return None;
                 }
-                (*output, vec![Word::Cell])
+                (*output, vec![result])
             }
             Recipe::Buffer {
                 operation: Primitive::MatrixIndexedReplace,
@@ -185,9 +218,13 @@ impl Trace<'_> {
                     return None;
                 };
                 let view = self.words(source)?;
+                let expected = match self.pattern {
+                    Pattern::Mirrored { .. } => Word::Cell,
+                    Pattern::GroupedAdd => Word::Added(self.group?),
+                };
                 if self.copy.replace(site).is_some()
                     || view != carrier_array(self.destination)
-                    || self.word(cell)? != Word::Cell
+                    || self.word(cell)? != expected
                     || self.word(cursor)? != Word::Cursor
                     || self.layout.ty(source.get()) != self.layout.ty(output.get())
                 {
@@ -214,7 +251,7 @@ impl Trace<'_> {
                     {
                         return None;
                     }
-                    (*output, vec![Self::primitive(*op, &operands)?])
+                    (*output, vec![self.primitive(*op, &operands)?])
                 }
                 _ => return None,
             },
@@ -240,6 +277,13 @@ impl Trace<'_> {
                     Word::Bits(0) => false,
                     Word::Bits(1) => true,
                     Word::Active if self.guard.replace(site).is_none() => true,
+                    Word::Through {
+                        last,
+                        active_when_true,
+                    } if self.guard.replace(site).is_none() => {
+                        self.last = Some(last);
+                        active_when_true
+                    }
                     Word::BeforeMiddle => self.split(site)?,
                     _ => return None,
                 };
@@ -283,9 +327,8 @@ struct State {
     payload_words: usize,
     source: usize,
     destination: usize,
-    first: usize,
-    width: usize,
     cursor: usize,
+    pattern: Pattern,
 }
 
 impl State {
@@ -297,8 +340,10 @@ impl State {
         if let Some(tag) = self.tag {
             current[0] = Word::Bits(tag);
         }
-        current[self.first] = Word::First;
-        current[self.width] = Word::Width;
+        if let Pattern::Mirrored { first, width } = self.pattern {
+            current[first] = Word::First;
+            current[width] = Word::Width;
+        }
         current[self.cursor] = Word::Cursor;
         current
     }
@@ -324,6 +369,7 @@ struct Path {
     guard: usize,
     read: usize,
     copy: usize,
+    grouping: Option<grouped_add::Grouping>,
 }
 
 impl Analysis<'_> {
@@ -343,6 +389,9 @@ impl Analysis<'_> {
             copy: None,
             source: state.source,
             destination: state.destination,
+            pattern: state.pattern,
+            last: None,
+            group: None,
         };
         let mut sites = Vec::new();
         let mut cursor_entry = None;
@@ -380,6 +429,10 @@ impl Analysis<'_> {
         let guard = trace.guard?;
         let read = trace.read?;
         let copy = trace.copy?;
+        let grouping = match state.pattern {
+            Pattern::Mirrored { .. } => None,
+            Pattern::GroupedAdd => Some(grouped_add::Grouping::new(trace.last?, trace.group?)?),
+        };
         let entry = cursor_entry?;
         next[state.cursor] = Word::Next;
         if trace.words(tail.next())? != next || sites[..entry].contains(&guard) {
@@ -393,25 +446,16 @@ impl Analysis<'_> {
             guard,
             read,
             copy,
+            grouping,
         })
     }
 
-    fn prove(&self, tail: &Tail, state: State) -> Option<Run> {
+    fn prove(&self, tail: &Tail, state: State, ty: &Type) -> Option<Run> {
         let forward = self.trace(tail, state, Direction::Forward)?;
-        let reflected = self.trace(tail, state, Direction::Reflected)?;
-        if (
-            forward.cursor_entry,
-            forward.guard,
-            forward.read,
-            forward.copy,
-        ) != (
-            reflected.cursor_entry,
-            reflected.guard,
-            reflected.read,
-            reflected.copy,
-        ) {
-            return None;
-        }
+        let reflected = match state.pattern {
+            Pattern::Mirrored { .. } => Some(self.trace(tail, state, Direction::Reflected)?),
+            Pattern::GroupedAdd => None,
+        };
         let entry = forward.cursor_entry;
         let guard = forward.guard;
         let copy = forward.copy;
@@ -422,14 +466,24 @@ impl Analysis<'_> {
             base + state.destination + ARRAY_OWNER,
         ];
         let forward_guard = forward.sites.iter().position(|&site| site == guard)?;
-        let reflected_guard = reflected.sites.iter().position(|&site| site == guard)?;
-        if forward.sites[..forward_guard] != reflected.sites[..reflected_guard] {
-            return None;
+        if let Some(reflected) = &reflected {
+            let reflected_guard = reflected.sites.iter().position(|&site| site == guard)?;
+            if (entry, guard, forward.read, copy)
+                != (
+                    reflected.cursor_entry,
+                    reflected.guard,
+                    reflected.read,
+                    reflected.copy,
+                )
+                || forward.sites[..forward_guard] != reflected.sites[..reflected_guard]
+            {
+                return None;
+            }
         }
-        let seen = forward
-            .sites
-            .iter()
-            .chain(&reflected.sites)
+        let paths = std::iter::once(&forward).chain(reflected.as_ref());
+        let seen = paths
+            .clone()
+            .flat_map(|path| &path.sites)
             .copied()
             .collect::<BTreeSet<_>>();
         let replayed = forward.sites[..=forward_guard]
@@ -455,21 +509,41 @@ impl Analysis<'_> {
         {
             return None;
         }
-        let active_owners = self
+        let carried_owners = self
             .layout
             .ty(carrier)
             .owners
             .iter()
             .map(|lane| base + lane)
             .collect::<BTreeSet<_>>();
-        self.prove_owners(&forward, copy, owners, &active_owners)?;
-        self.prove_owners(&reflected, copy, owners, &active_owners)?;
+        let active = ty
+            .owners
+            .iter()
+            .map(|lane| base + state.payload + lane)
+            .filter(|&slot| {
+                carried_owners.contains(&slot) && self.owners.live_at_entry(entry, slot)
+            })
+            .map(|slot| (slot, slot))
+            .collect::<BTreeMap<_, _>>();
+        for path in paths {
+            self.prove_owners(path, copy, owners, &carried_owners, &active)?;
+        }
+        let work = match state.pattern {
+            Pattern::Mirrored { first, width } => Work::Mirrored {
+                first: base + first,
+                width: base + width,
+            },
+            Pattern::GroupedAdd => Work::GroupedAdd(forward.grouping?),
+        };
         Some(Run {
             entry,
             guard,
             copy,
-            base,
-            state,
+            tag: state.tag.map(|tag| (base, tag)),
+            source: base + state.source,
+            destination: base + state.destination,
+            cursor: base + state.cursor,
+            work,
         })
     }
 
@@ -479,6 +553,7 @@ impl Analysis<'_> {
         copy: usize,
         [source, destination]: [usize; 2],
         carrier: &BTreeSet<usize>,
+        initial: &BTreeMap<usize, usize>,
     ) -> Option<()> {
         let (old, new, true) = self.buffer_results[copy]? else {
             return None;
@@ -498,9 +573,8 @@ impl Analysis<'_> {
         };
         let mut known = carrier.clone();
         known.extend(path.sites.iter().flat_map(|&site| local_owners(site)));
-        if ![source, destination]
-            .iter()
-            .all(|&slot| self.owners.live_at_entry(entry, slot))
+        if !initial.contains_key(&source)
+            || !initial.contains_key(&destination)
             || known
                 .difference(carrier)
                 .any(|&slot| self.owners.live_at_entry(entry, slot))
@@ -509,7 +583,6 @@ impl Analysis<'_> {
         }
         // Track the actual retained owner slots along each emitted source edge.
         // An outside reference cannot authorize reuse or be retired by a bypass.
-        let initial = BTreeMap::from([(source, source), (destination, destination)]);
         let mut held = initial.clone();
         let edges = path
             .sites
@@ -577,14 +650,14 @@ impl Analysis<'_> {
                 }
             }
             retire(&mut held, &known, self.owners.retire_on_edge(site, next))?;
-            if ![source, destination]
-                .iter()
+            if !initial
+                .keys()
                 .all(|owner| held.values().any(|held| held == owner))
             {
                 return None;
             }
         }
-        (held == initial).then_some(())
+        (&held == initial).then_some(())
     }
 
     pub(super) fn derive(&self) -> BTreeMap<usize, Run> {
@@ -628,6 +701,40 @@ impl Analysis<'_> {
 
     fn payload(&self, tail: &Tail, tag: Option<u64>, offset: usize, ty: &Type) -> Option<Run> {
         let fields = ty.fields().ok()?;
+        let grouped_arrays = fields
+            .iter()
+            .filter_map(|field| match &field.ty.kind {
+                LayoutKind::Array { element } if element.kind == INDEX => {
+                    Some(offset + field.offset)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for source in grouped_arrays.iter().copied() {
+            for destination in grouped_arrays
+                .iter()
+                .copied()
+                .filter(|&lane| lane != source)
+            {
+                for cursor in fields
+                    .iter()
+                    .filter_map(|field| (field.ty.kind == INDEX).then_some(offset + field.offset))
+                {
+                    let state = State {
+                        tag,
+                        payload: offset,
+                        payload_words: ty.words,
+                        source,
+                        destination,
+                        cursor,
+                        pattern: Pattern::GroupedAdd,
+                    };
+                    if let Some(run) = self.prove(tail, state, ty) {
+                        return Some(run);
+                    }
+                }
+            }
+        }
         if fields.len() != 5 {
             return None;
         }
@@ -677,11 +784,10 @@ impl Analysis<'_> {
                     payload_words: ty.words,
                     source,
                     destination,
-                    first,
-                    width,
                     cursor,
+                    pattern: Pattern::Mirrored { first, width },
                 };
-                if let Some(run) = self.prove(tail, state) {
+                if let Some(run) = self.prove(tail, state, ty) {
                     return Some(run);
                 }
             }
@@ -708,19 +814,47 @@ pub(super) struct Run {
     entry: usize,
     guard: usize,
     copy: usize,
-    base: usize,
-    state: State,
+    tag: Option<(usize, u64)>,
+    source: usize,
+    destination: usize,
+    cursor: usize,
+    work: Work,
+}
+
+enum Work {
+    Mirrored { first: usize, width: usize },
+    GroupedAdd(grouped_add::Grouping),
 }
 
 impl Run {
-    pub(super) fn summary(&self) -> serde_json::Value {
-        serde_json::json!({"entry":self.entry,"guard":self.guard,"copy":self.copy,"tag":self.state.tag})
+    pub(super) fn summary(&self) -> (&'static str, serde_json::Value) {
+        let tag = self.tag.map(|(_, tag)| tag);
+        match &self.work {
+            Work::Mirrored { .. } => (
+                "mirrored_copy_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"copy":self.copy,"tag":tag
+                }),
+            ),
+            Work::GroupedAdd(group) => (
+                "grouped_add_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"update":self.copy,"tag":tag,
+                    "last":group.last,"group_width":group.width
+                }),
+            ),
+        }
     }
 
     pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, words: &Words) {
-        let state = self.state;
-        let [first, width, cursor] =
-            [state.first, state.width, state.cursor].map(|lane| words.read(b, self.base + lane));
+        match &self.work {
+            &Work::Mirrored { first, width } => self.emit_copy(b, words, first, width),
+            Work::GroupedAdd(group) => group.emit(self, b, words),
+        }
+    }
+
+    fn emit_copy(&self, b: &mut FunctionBuilder<'_>, words: &Words, first: usize, width: usize) {
+        let [first, width, cursor] = [first, width, self.cursor].map(|lane| words.read(b, lane));
         let (double, multiply_overflow) = b.ins().uadd_overflow(width, width);
         let (end, end_overflow) = b.ins().uadd_overflow(first, double);
         let overflow = b.ins().bor(multiply_overflow, end_overflow);
@@ -740,16 +874,16 @@ impl Run {
         for check in checks {
             valid = b.ins().band(valid, check);
         }
-        if let Some(tag) = state.tag {
-            let current = words.read(b, self.base);
+        if let Some((slot, tag)) = self.tag {
+            let current = words.read(b, slot);
             let matches = b.ins().icmp_imm(IntCC::Equal, current, tag as i64);
             valid = b.ins().band(valid, matches);
         }
         let lower = b.ins().iadd_imm(first, -1);
         let lower = b.ins().ishl_imm(lower, 3);
         let limit = b.ins().ishl_imm(last, 3);
-        let src = span(b, words, self.base + state.source, lower, limit, last);
-        let dst = span(b, words, self.base + state.destination, lower, limit, last);
+        let src = span(b, words, self.source, lower, limit, last);
+        let dst = span(b, words, self.destination, lower, limit, last);
         let before = b
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, src.limit, dst.lower);
@@ -781,7 +915,7 @@ impl Run {
         let data = cell_pointer(b, src.data, reflected_index);
         let output = cell_pointer(b, dst.data, split);
         emit_span(b, data, output, reflected_count, Direction::Reflected);
-        words.write(b, self.base + state.cursor, end);
+        words.write(b, self.cursor, end);
         b.ins().jump(resume, &[]);
         b.switch_to_block(resume);
     }
