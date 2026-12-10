@@ -1,6 +1,6 @@
 //! Collect the Level 6 writer's typed scope budgets without flattening phase visits.
 use super::{
-    Planning, Shape, match_blocks::Geometry, member_scopes,
+    Decision, Planning, Shape, match_blocks::Geometry, member_scopes,
     writer_resources::{VisitDomain, WriterScope},
 };
 use super::super::resources::production::{Loop, Visits};
@@ -71,6 +71,52 @@ impl Coverage {
             let parent = source.as_ref().parent();
             let visits = phase_visits(dag, shape, planning, parent, &member);
             self.record(id, visits.map(|visits| Loop { parent, visits }));
+        }
+    }
+
+    pub(super) fn include_writer_members(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        dag: &mut WorkDag,
+        planning: &Planning,
+    ) {
+        let mut local = |id, maximum| {
+            if self.scopes.contains_key(&id) {
+                return;
+            }
+            let limit = shape.plan().iterations().get(id as usize).map(|iteration| Loop {
+                parent: iteration.as_ref().parent(),
+                visits: Visits::PerActivation(dag.constant(maximum)),
+            });
+            self.record(id, limit);
+        };
+
+        for (&id, decision) in &planning.decisions {
+            if let Decision::Certified(proof) = decision {
+                local(id, proof.work.total_visits);
+                if let Some(visits) = proof.initializer.visits.checked_add(1) {
+                    local(proof.initializer.cursor, visits);
+                }
+            }
+        }
+        for (&id, proof) in &planning.reductions {
+            if let Ok(proof) = proof {
+                local(id, proof.visits());
+            }
+        }
+        for (&id, proof) in &planning.tallies {
+            if let Ok(proof) = proof {
+                local(id, proof.visits);
+                if let Some(visits) = proof.initializer.visits.checked_add(1) {
+                    local(proof.initializer.cursor, visits);
+                }
+            }
+        }
+        for (&id, proof) in &planning.header_length_writers {
+            local(id, proof.maximum_visits);
+        }
+        for (&id, proof) in &planning.header_item_writers {
+            local(id, proof.maximum_visits);
         }
     }
 

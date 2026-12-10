@@ -21,7 +21,7 @@ pub(in super::super::super) struct Proof {
     codewords: Value,
     explicit_widths: Value,
     explicit_width_bounds: [u64; 2],
-    maximum_visits: u64,
+    pub(in super::super::super) maximum_visits: u64,
     pub(in super::super::super) maximum_active_visits: u64,
     pub(in super::super::super) width_reads: [Site; 2],
     maximum_width_reads: u64,

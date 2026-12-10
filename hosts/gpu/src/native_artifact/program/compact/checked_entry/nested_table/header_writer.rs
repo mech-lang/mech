@@ -21,7 +21,7 @@ pub(in super::super) struct Proof {
     producer: u32,
     alphabet: u32,
     pub(in super::super) maximum_items: u64,
-    maximum_visits: u64,
+    pub(in super::super) maximum_visits: u64,
     item_row: Value,
     item_count: Value,
     codeword_row: Value,

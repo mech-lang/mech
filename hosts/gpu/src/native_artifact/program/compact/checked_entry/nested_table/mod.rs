@@ -953,6 +953,7 @@ impl Planning {
                     .chain(parser_pricing.values().filter_map(|result| result.as_ref().ok())
                         .flat_map(|proof| proof.scopes));
                 scope_coverage.include(&shape, &mut dag, writer_scopes);
+                scope_coverage.include_writer_members(&shape, &mut dag, self);
                 report["writer_scope_coverage"] = json!({
                     "budgets": scope_coverage,
                     "uncovered": scope_coverage.uncovered(&shape),
