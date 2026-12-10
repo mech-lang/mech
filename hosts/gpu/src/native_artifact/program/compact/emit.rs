@@ -1628,6 +1628,31 @@ fn define_entry<M: Module>(
             for proof in &first_rectangles {
                 remaining[proof.exit] += 1;
             }
+            // Relocating a retain also changes the ownership at intermediate
+            // source sites. Restrict it to roots settled by this ordinary CFG.
+            let has_specialized_regions = !emitted_phases.is_empty() || !projections.is_empty()
+                || !fused_sums.is_empty() || !fused_scaling.is_empty()
+                || !fused_outer_updates.is_empty() || !connected_updates.is_empty()
+                || !fused_columns.is_empty() || !selected_grams.is_empty()
+                || !gram_divisions.is_empty() || !triangular_products.is_empty()
+                || !packs.is_empty() || !reductions.is_empty() || !chains.is_empty()
+                || !overwrite_reuse.is_empty() || !first_rectangles.is_empty();
+            let projected_owners = if outline_allowed && memory && !partitioned
+                && workers.is_empty() && !has_specialized_regions && !forward_empty_source
+                && read_borrows.iter().all(Vec::is_empty)
+            {
+                let routed = tail_resumes.iter().flatten().flatten()
+                    .flat_map(|resume| resume.steps.iter().map(|step| step.site))
+                    .collect::<BTreeSet<_>>();
+                owner_flow.defer_projected_owners(
+                    plan, layout, &flow, actions, &transfers, &remaining, &routed,
+                )
+            } else {
+                Default::default()
+            };
+            if !projected_owners.deferred.is_empty() {
+                eprintln!("compact array projections deferred to live edges: {:?}", projected_owners.deferred);
+            }
             first_rectangle_sites = first_rectangles.iter().map(|proof| proof.header).collect::<Vec<_>>();
             let mut last_layout = None;
             b.ins().jump(blocks[cfg_entry].unwrap(), &[]);
@@ -1958,6 +1983,10 @@ fn define_entry<M: Module>(
                             if read_borrows[site].contains(&slot) {
                                 // Keep the aggregate words and its guards. The
                                 // exact source home owns this checked-read span.
+                                words.write(b, slot, zero);
+                                continue;
+                            }
+                            if projected_owners.deferred.get(&site) == Some(&slot) {
                                 words.write(b, slot, zero);
                                 continue;
                             }
@@ -2406,7 +2435,9 @@ fn define_entry<M: Module>(
                         arrays.retire(&mut b, &words, &owner_flow.retire_after(site), error);
                         if tail_resume(site).is_none() {
                             for &next in &flow.successors[site] {
-                                if !owner_flow.retire_on_edge(site, next).is_empty() {
+                                if !owner_flow.retire_on_edge(site, next).is_empty()
+                                    || projected_owners.acquisitions.contains_key(&(site, next))
+                                {
                                     edges.entry(next).or_insert_with(|| b.create_block());
                                 }
                             }
@@ -2590,6 +2621,13 @@ fn define_entry<M: Module>(
                     if let Some(arrays) = &arrays {
                         for (next, edge) in edges {
                             b.switch_to_block(edge);
+                            if let Some(acquisitions) = projected_owners.acquisitions.get(&(site, next)) {
+                                for &(destination, source) in acquisitions {
+                                    let owner = words.read(&mut b, source);
+                                    arrays.retain(&mut b, owner);
+                                    words.write(&mut b, destination, owner);
+                                }
+                            }
                             arrays.retire(
                                 &mut b,
                                 &words,
