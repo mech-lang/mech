@@ -857,7 +857,7 @@ impl Collections {
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
                 let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|_| {
-                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, float: true, .. })
+                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, .. })
                 });
                 let Some(iteration) = dense_scalar else {
                     let next = arrays.append_collection(b, &view, &values, element, None, error)?;
@@ -886,8 +886,14 @@ impl Collections {
                 b.ins().jump(done, &[]);
 
                 b.switch_to_block(grow);
-                let count = b.use_var(self.cursor(iteration)?.count);
-                let next = arrays.append_collection(b, &view, &values, element, Some(count), error)?;
+                // Keep integer growth on its original allocation schedule.
+                // The private in-capacity store needs no capacity hint.
+                let count = if matches!(element.kind, LayoutKind::Scalar { float: true, .. }) {
+                    Some(b.use_var(self.cursor(iteration)?.count))
+                } else {
+                    None
+                };
+                let next = arrays.append_collection(b, &view, &values, element, count, error)?;
                 self.replace(b, arrays, *collection, &next, error);
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
