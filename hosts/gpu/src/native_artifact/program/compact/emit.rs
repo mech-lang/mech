@@ -1,7 +1,7 @@
 //! Native typed CFG using the shared scalar, aggregate and branch emitters.
 use super::checked_entry::{CheckedDefinition, Root, resources::ResourceModule};
 use super::checked_entry::production_marks::{Role as ProductionRole, RowJoinMarks};
-use super::checked_entry::production_reads::{ReadAnchor, ReadControl, ReadOperands};
+use super::checked_entry::production_reads::{ReadAnchor, ReadControl, ReadOperands, SourcePack};
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::{self, Arrays},
@@ -986,6 +986,7 @@ fn define_entry<M: ResourceModule>(
         let mut outline_packets = BTreeMap::new();
         let mut checked_spans = Vec::new();
         let mut checked_reads = Vec::new();
+        let mut packed_reads = Vec::new();
         let mut publication_values = None;
         let mut omitted_copy_owners = Vec::new();
         let mut countdown_values = vec![(None, None); countdowns.len()];
@@ -1940,7 +1941,11 @@ fn define_entry<M: ResourceModule>(
                     }
                 }
                 if let Some(pack) = packs.iter().find(|pack| pack.first == site) {
-                    word_packs::emit(
+                    let certified = shared.bounded.as_ref()
+                        .map(|reads| SourcePack::from_pack(pack, |site| reads.read(site)))
+                        .transpose()?
+                        .flatten();
+                    let packed = word_packs::emit(
                         module,
                         &mut b,
                         &words,
@@ -1950,12 +1955,14 @@ fn define_entry<M: ResourceModule>(
                         observe,
                         shared.matrix_word.filter(|_| worker.is_none() && memory),
                         pack,
+                        certified,
                         plan.values()[pack.source.get() as usize]
                             .definition()
                             .body(),
                         blocks[pack.next as usize].unwrap(),
                         error,
                     )?;
+                    packed_reads.extend(packed);
                     remaining[pack.next as usize] -= 1;
                     if remaining[pack.next as usize] == 0 {
                         b.seal_block(blocks[pack.next as usize].unwrap());
@@ -2415,7 +2422,29 @@ fn define_entry<M: ResourceModule>(
             "compact-stage: compact values before={}",
             context.func.dfg.num_values()
         );
-        let checked_reads = checked_reads.into_iter().map(|read| read.before_compaction(&context.func))
+        // A source read can disappear only under its explicit, still-live
+        // packed replacement. Keep the scalar annotations for every other route.
+        let mut fused_reads = BTreeSet::new();
+        if !packed_reads.is_empty() {
+            let control = ReadControl::new(&context.func);
+            for pack in &packed_reads {
+                for member in &pack.source.members {
+                    let mut donor = checked_reads.iter().filter(|read| {
+                        read.is_replaced_by(&context.func, &control, *member)
+                    });
+                    let read = donor.next().ok_or_else(|| {
+                        super::checked_entry::invalid("packed read lost an eliminated scalar member")
+                    })?;
+                    if donor.next().is_some() || !fused_reads.insert(read.inst()) {
+                        return Err(super::checked_entry::invalid("packed read scalar member is ambiguous"));
+                    }
+                }
+            }
+        }
+        let packed_reads = packed_reads.into_iter().map(|pack| pack.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_reads = checked_reads.into_iter().filter(|read| !fused_reads.contains(&read.inst()))
+            .map(|read| read.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
@@ -2433,12 +2462,15 @@ fn define_entry<M: ResourceModule>(
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
-        let checked_reads = if checked_reads.is_empty() {
-            Vec::new()
+        let (checked_reads, packed_reads) = if checked_reads.is_empty() && packed_reads.is_empty() {
+            (Vec::new(), Vec::new())
         } else {
             let control = ReadControl::new(&context.func);
-            checked_reads.into_iter().map(|read| read.observe(&mut context, &control))
-                .collect::<Result<Vec<_>, _>>()?
+            let scalar = checked_reads.into_iter().map(|read| read.observe(&mut context, &control))
+                .collect::<Result<Vec<_>, _>>()?;
+            let packed = packed_reads.into_iter().map(|read| read.observe(&mut context, &control))
+                .collect::<Result<Vec<_>, _>>()?;
+            (scalar, packed)
         };
         let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
@@ -3055,6 +3087,7 @@ fn define_entry<M: ResourceModule>(
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_spans(checked_spans)
             .with_reads(checked_reads)
+            .with_packed_reads(packed_reads)
             .with_publication(publication)
             .with_folded_adoptions(folded_adoptions)
             .define_with_countdowns(module, selected_countdowns)?;

@@ -540,10 +540,10 @@ impl Ledger {
 
     pub(super) fn indexed_reads(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
         for access in facts.memory.values().flatten() {
-            let Some(source) = facts.production.indexed_reads.get(&access.marker) else {
-                continue;
-            };
-            let site = MemorySite { scope: source.scope, marker: access.marker };
+            let scope = facts.production.indexed_reads.get(&access.marker).map(|read| read.scope)
+                .or_else(|| facts.production.packed_reads.get(&access.marker).map(|read| read.scope));
+            let Some(scope) = scope else { continue };
+            let site = MemorySite { scope, marker: access.marker };
             let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
             if let Some(existing) = self.memory.get(&site) {
                 if existing.shape != effect.shape || existing.max_per_visit != effect.max_per_visit {

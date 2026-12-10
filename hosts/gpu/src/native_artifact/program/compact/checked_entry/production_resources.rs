@@ -299,6 +299,7 @@ struct Graph<'a> {
     selected_cycles: BTreeMap<u32, Option<(Option<u32>, BTreeSet<u32>)>>,
     selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
+    used_matrix_words: BTreeSet<FuncId>,
 }
 
 impl Graph<'_> {
@@ -446,6 +447,42 @@ impl Graph<'_> {
         Ok(())
     }
 
+    fn matrix_word(
+        &mut self,
+        call: super::Call,
+        scope: Option<u32>,
+        marker: u32,
+        read: &super::PackedReadFact,
+    ) -> Result<Activation, Error> {
+        let site = MemorySite { scope, marker };
+        if read.scope != scope || call.source != marker || read.matrix != Some(call.callee)
+            || !self.memory.contains_key(&site)
+        {
+            return Err(invalid("selected matrix word has no matching packed read window"));
+        }
+        let helper = self.definitions.get(&call.callee)
+            .ok_or_else(|| invalid("selected matrix word lacks its helper definition"))?
+            .as_ref().map_err(Clone::clone)?;
+        let [two, four, eight] = helper.production.matrix_word_work
+            .ok_or_else(|| invalid("selected matrix word lacks its pair loop certificate"))?;
+        let work = match read.width {
+            2 => two,
+            4 => four,
+            8 => eight,
+            _ => return Err(invalid("selected matrix word has invalid source width")),
+        };
+        if work.maximum_pair_visits != u64::from(read.width / 2) {
+            return Err(invalid("selected matrix word width disagrees with its pair visits"));
+        }
+        self.used_matrix_words.insert(call.callee);
+        let effect = SelectedEffect::Memory(site);
+        self.selected_effects.insert(effect);
+        let mut path = Path::empty(self.dag);
+        path.work.fixed = work.instruction_bound;
+        path.effects.insert(effect, 1);
+        Ok(Activation { path, stack: helper.frame })
+    }
+
     fn visit(
         &mut self,
         id: FuncId,
@@ -468,6 +505,9 @@ impl Graph<'_> {
                 eprintln!("compact-stage: selected production function {name:?} ({id}) refused: {error:?}");
                 error.clone()
             })?;
+        if f.production.matrix_word_work.is_some() {
+            return Err(invalid("selected matrix word was called without its checked packed read"));
+        }
         if let Some((site, opcode)) = f.unmodeled_effect {
             let name = self.declarations.get(&id).and_then(|decl| decl.name.as_deref());
             eprintln!("compact-stage: selected production function {name:?} ({id}) retains unmatched {opcode} at {site:#x}");
@@ -556,7 +596,11 @@ impl Graph<'_> {
                 if decl.linkage == Linkage::Import {
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {
-                    let child = self.visit(call.callee, scope, marker)?;
+                    let child = if let Some(read) = f.production.packed_reads.get(&call.source) {
+                        self.matrix_word(call, scope, marker, read)?
+                    } else {
+                        self.visit(call.callee, scope, marker)?
+                    };
                     stack = stack.max(child.stack);
                     path.sum(&child.path, self.dag)?;
                 }
@@ -671,6 +715,7 @@ pub(super) fn compose(
         selected_cycles: BTreeMap::new(),
         selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
+        used_matrix_words: BTreeSet::new(),
     };
     let result = graph.visit(root, None, u32::MAX)?;
     graph.check_effects(&result.path)?;
@@ -694,7 +739,8 @@ pub(super) fn compose(
         return Err(invalid("selected production facts omit source effects"));
     }
     let mut code = 0;
-    let bodies: BTreeSet<_> = graph.completed.keys().map(|&(id, _, _)| id).collect();
+    let bodies: BTreeSet<_> = graph.completed.keys().map(|&(id, _, _)| id)
+        .chain(graph.used_matrix_words.iter().copied()).collect();
     for id in bodies {
         code = add(
             code,

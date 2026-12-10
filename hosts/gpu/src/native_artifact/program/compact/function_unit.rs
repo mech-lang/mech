@@ -1,5 +1,5 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_reads::ObservedRead, production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
+use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
 use super::owner_counts::FoldedAdoption;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
@@ -12,6 +12,7 @@ pub(super) struct ReadyFunction {
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
     reads: Vec<ObservedRead>,
+    packed_reads: Vec<ObservedPackRead>,
     publication: Option<Publication>,
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
     // Field drop order releases the context before disconnecting the witness.
@@ -40,6 +41,7 @@ impl ReadyFunction {
             loops: Vec::new(),
             spans: Vec::new(),
             reads: Vec::new(),
+            packed_reads: Vec::new(),
             publication: None,
             folded_adoptions: BTreeMap::new(),
             #[cfg(test)]
@@ -66,11 +68,17 @@ impl ReadyFunction {
         self
     }
 
+    pub(super) fn with_packed_reads(mut self, reads: Vec<ObservedPackRead>) -> Self {
+        self.packed_reads = reads;
+        self
+    }
+
     fn bindings(&self) -> SelectedBindings<'_> {
         SelectedBindings {
             outlines: &self.loops,
             spans: &self.spans,
             reads: &self.reads,
+            packed_reads: &self.packed_reads,
             publication: self.publication.as_ref(),
             folded_adoptions: Some(&self.folded_adoptions),
         }
@@ -152,7 +160,7 @@ impl ReadyFunction {
             countdown.verify(&self.context.func)?;
         }
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.reads.is_empty()
-            || self.publication.is_some() || !self.folded_adoptions.is_empty()) && module.checked_resources()
+            || !self.packed_reads.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

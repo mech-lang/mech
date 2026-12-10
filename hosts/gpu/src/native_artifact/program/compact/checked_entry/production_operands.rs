@@ -197,6 +197,11 @@ impl Operand {
                 imm,
             } => Self::add(scalar(arg)?, Self::Constant(imm.bits())),
             InstructionData::BinaryImm64 {
+                opcode: Opcode::IrsubImm,
+                arg,
+                imm,
+            } => Self::difference(Self::Constant(imm.bits()), scalar(arg)?),
+            InstructionData::BinaryImm64 {
                 opcode: Opcode::ImulImm,
                 arg,
                 imm,

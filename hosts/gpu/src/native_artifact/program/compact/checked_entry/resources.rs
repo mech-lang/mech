@@ -1,5 +1,7 @@
 use super::super::inlining::module_callee;
-use super::production_reads::{ObservedRead, ReadControl, SourceRead};
+use super::production_reads::{
+    MatrixWordWork, ObservedPackRead, ObservedRead, ReadControl, SourceRead, verify_matrix_word,
+};
 use super::{
     invalid,
     production_operands::Operand,
@@ -71,6 +73,17 @@ struct ProductionOperands {
     public_values_verified: bool,
     public_retirement: Option<RetirementLoad>,
     indexed_reads: BTreeMap<u32, SourceRead>,
+    packed_reads: BTreeMap<u32, PackedReadFact>,
+    matrix_word_work: Option<[MatrixWordWork; 3]>,
+}
+
+#[derive(Clone)]
+struct PackedReadFact {
+    scope: Option<u32>,
+    width: u8,
+    matrix: Option<FuncId>,
+    members: Vec<u32>,
+    continuation: u32,
 }
 
 impl ProductionOperands {
@@ -218,6 +231,34 @@ fn literal(f: &ir::Function, v: ir::Value) -> Option<i64> {
         _ => None,
     }
 }
+pub(in crate::native_artifact::program::compact) fn summarize_matrix_word(
+    context: &Context,
+) -> Result<FunctionFacts, Error> {
+    let code = context.compiled_code()
+        .ok_or_else(|| invalid("missing selected matrix word code"))?;
+    if !code.buffer.relocs().is_empty() {
+        return Err(invalid("selected matrix word unexpectedly needs a relocation"));
+    }
+    let [Some(two), Some(four), Some(eight)] =
+        [2, 4, 8].map(|width| verify_matrix_word(&context.func, width))
+    else {
+        return Err(invalid("selected matrix word changed its byte addresses or pair visits"));
+    };
+    Ok(FunctionFacts {
+        cycles: Vec::new(),
+        loop_headers: BTreeMap::new(),
+        frame: compiled_stack_bytes(&code.buffer)?,
+        instructions: eight.instruction_bound,
+        blocks: Vec::new(),
+        unmodeled_effect: None,
+        memory: BTreeMap::new(),
+        production: ProductionOperands {
+            matrix_word_work: Some([two, four, eight]),
+            ..ProductionOperands::default()
+        },
+    })
+}
+
 pub(in crate::native_artifact) fn summarize(
     context: &Context,
     id: FuncId,
@@ -240,6 +281,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
     pub spans: &'a [ObservedSpan],
     pub reads: &'a [ObservedRead],
+    pub packed_reads: &'a [ObservedPackRead],
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
 }
@@ -251,7 +293,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     bindings: SelectedBindings<'_>,
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
-    let SelectedBindings { outlines, spans: span_bindings, reads, publication, folded_adoptions } = bindings;
+    let SelectedBindings {
+        outlines, spans: span_bindings, reads, packed_reads, publication, folded_adoptions,
+    } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
         return Err(invalid("dynamic generated stack"));
@@ -284,6 +328,20 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let expected_reads: BTreeMap<_, _> = reads.iter().map(|read| (read.marker(), read)).collect();
     if expected_reads.len() != reads.len() {
         return Err(invalid("source lowering duplicated an indexed read"));
+    }
+    let mut expected_packs = BTreeMap::new();
+    let mut matched_pack_loads = BTreeSet::new();
+    let mut matched_pack_calls = BTreeSet::new();
+    for read in packed_reads {
+        let marker = super::production_marks::packed_read(read.source.first)
+            .ok_or_else(|| invalid("packed read source marker exceeds its range"))?.bits();
+        let control = read_control.get_or_init(|| ReadControl::new(f));
+        if read.bind(context, control).is_none() {
+            return Err(invalid("selected word pack changed its initialized window or alternatives"));
+        }
+        if expected_reads.contains_key(&marker) || expected_packs.insert(marker, read).is_some() {
+            return Err(invalid("selected word pack duplicated a source marker"));
+        }
     }
     let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
     let expected_writables = span_bindings.iter()
@@ -319,6 +377,14 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     let callee = module_callee(f, *func_ref)
                         .ok_or_else(|| invalid("unknown generated callable"))?;
                     let args = f.dfg.inst_args(inst);
+                    let marker = f.srcloc(inst).bits();
+                    if let Some(read) = expected_packs.get(&marker)
+                        && (read.access.matrix.is_none_or(|arm| {
+                            arm.call != inst || arm.target != callee.as_u32()
+                        }) || !matched_pack_calls.insert(marker))
+                    {
+                        return Err(invalid("selected packed read has another matrix call"));
+                    }
                     let constant = |i: usize| args.get(i).and_then(|v| literal(f, *v));
                     calls.push(Call::from_literals(callee, f.srcloc(inst).bits(), constant));
                     let marker = f.srcloc(inst).bits();
@@ -372,6 +438,18 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         let fact = (marker & !super::provenance::SITE_MASK == MEMORY_MARK)
                             .then(|| MemoryFact::selected(f, inst, marker)).flatten();
                         if let Some(fact) = fact {
+                            if let Some(read) = expected_packs.get(&marker) {
+                                if read.access.load != inst || !matched_pack_loads.insert(marker) {
+                                    return Err(invalid("selected packed read has another wide load"));
+                                }
+                                production.packed_reads.insert(marker, PackedReadFact {
+                                    scope: read.source.scope,
+                                    width: read.access.width,
+                                    matrix: read.access.matrix.map(|arm| FuncId::from_u32(arm.target)),
+                                    members: read.source.members.iter().map(|member| member.site).collect(),
+                                    continuation: read.source.next,
+                                });
+                            }
                             if let Some(read) = expected_reads.get(&marker) {
                                 let control = read_control.get_or_init(|| ReadControl::new(f));
                                 let read = read.bind(context, control, inst)
@@ -452,6 +530,13 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             calls,
             successors,
         });
+    }
+    if !matched_pack_loads.iter().eq(expected_packs.keys())
+        || !matched_pack_calls.iter().copied().eq(
+            expected_packs.iter().filter_map(|(&marker, read)| read.access.matrix.map(|_| marker)),
+        )
+    {
+        return Err(invalid("selected body lost a packed read alternative"));
     }
     if !production.indexed_reads.keys().eq(expected_reads.keys()) {
         return Err(invalid("selected body lost a certified indexed read"));
@@ -1017,6 +1102,16 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 }
             }
             if let Some(report) = observation.as_deref_mut() {
+                report["production_selected_packed_reads"] = serde_json::json!(
+                    definitions.values().filter_map(|result| result.as_ref().ok())
+                        .flat_map(|facts| &facts.production.packed_reads)
+                        .map(|(marker, read)| serde_json::json!({
+                            "marker": marker, "scope": read.scope, "width": read.width,
+                            "members": read.members, "continuation": read.continuation,
+                            "matrix": read.matrix.map(|id| id.as_u32()),
+                        }))
+                        .collect::<Vec<_>>()
+                );
                 report["production_publication_packet"] = serde_json::json!(source.publication());
             }
             let (mut loops, collections) = match looped {

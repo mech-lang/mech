@@ -16,6 +16,18 @@ use cranelift_codegen::{
 use mech_engine::native_artifact::NativeMatchValue;
 use std::collections::BTreeMap;
 
+#[path = "production_packed_reads.rs"]
+mod packed;
+pub(in crate::native_artifact::program::compact) use packed::{
+    MatrixAlternative, ObservedPackRead, PackAccess, PackOperands, PackReadAnchor, SourcePack,
+};
+
+#[path = "matrix_word_proof.rs"]
+mod matrix_word;
+pub(in crate::native_artifact::program::compact) use matrix_word::{
+    MatrixWordWork, verify_matrix_word,
+};
+
 #[derive(Clone, Copy, Debug)]
 pub(in crate::native_artifact::program::compact) struct SourceRead {
     pub site: u32,
@@ -119,10 +131,34 @@ impl ReadAnchor {
         }
     }
 
+    pub fn inst(&self) -> ir::Inst {
+        self.access.load
+    }
+
+    pub fn is_replaced_by(
+        &self,
+        f: &ir::Function,
+        control: &ReadControl,
+        replacement: SourceRead,
+    ) -> bool {
+        let source = self.access.source;
+        source.site == replacement.site
+            && source.scope == replacement.scope
+            && source.row == replacement.row
+            && source.selector == replacement.selector
+            && source.output == replacement.output
+            && source.width == replacement.width
+            && f.layout.inst_block(self.access.load)
+                .is_none_or(|block| !control.dom.is_reachable(block))
+    }
+
     pub fn before_compaction(
         self,
         function: &ir::Function,
     ) -> Result<CompactedRead, NativeCompileError> {
+        if function.layout.inst_block(self.access.load).is_none() {
+            return Err(invalid("removed indexed read lacks a selected replacement witness"));
+        }
         let operands = Words::before_compaction(function, self.operands.words())
             .ok_or_else(|| invalid("read has an unsupported current word definition"))?;
         Ok(CompactedRead {
