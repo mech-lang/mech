@@ -1,5 +1,5 @@
-//! A stable scatter consumes an input stream and advances the selected counter.
-//! The output and counter stores share the checked position from before either write.
+//! Histograms and stable scatters advance the counter selected by each input.
+//! A scatter also stores the item at the position observed before either write.
 use super::{
     Analysis, Buffers, INDEX, LayoutKind, Op, Pattern, Run, State, Tail, Type, Word, Words,
     ascending, carrier_array, guard_sole_owner, span,
@@ -198,20 +198,21 @@ impl Visit {
         wrote_output: bool,
     ) -> Option<bool> {
         let bucket = self.index?;
-        if !wrote_output
-            && view == carrier_array(destination)
-            && index == Word::CountNext(bucket)
-            && value == Word::Cell
-        {
-            return Some(true);
+        // In a histogram the counter is the only destination. A scatter
+        // must write the item before advancing exactly that counter.
+        let count_only = destination == self.counts;
+        if !count_only && !wrote_output {
+            return (view == carrier_array(destination)
+                && index == Word::CountNext(bucket)
+                && value == Word::Cell)
+                .then_some(true);
         }
-        if wrote_output
-            && view == carrier_array(self.counts)
+        if view == carrier_array(self.counts)
             && index == Word::Bucket(bucket)
             && value == Word::CountNext(bucket)
             && self.count_write.replace(site).is_none()
         {
-            return Some(false);
+            return Some(count_only);
         }
         None
     }
@@ -293,18 +294,28 @@ impl Proof {
         let count = b.ins().iconst(types::I64, buckets as i64);
         let bytes = b.ins().iconst(types::I64, (buckets * 8) as i64);
         let counters = span(b, words, self.counts, zero, bytes, count);
-        let length = words.read(b, destination + 1);
-        let addressable = b.ins().icmp_imm(
-            IntCC::UnsignedLessThanOrEqual,
-            length,
-            (isize::MAX / 8) as i64,
-        );
-        let bytes = b.ins().ishl_imm(length, 3);
-        let dst = span(b, words, destination, zero, bytes, length);
-        for check in [src.valid, counters.valid, dst.valid, addressable] {
+        let output = (destination != self.counts).then(|| {
+            let length = words.read(b, destination + 1);
+            let addressable = b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual,
+                length,
+                (isize::MAX / 8) as i64,
+            );
+            let bytes = b.ins().ishl_imm(length, 3);
+            let dst = span(b, words, destination, zero, bytes, length);
+            (dst, length, addressable)
+        });
+        for check in [src.valid, counters.valid] {
             valid = b.ins().band(valid, check);
         }
-        for (left, right) in [(&src, &dst), (&src, &counters), (&dst, &counters)] {
+        let pairs = if let Some((dst, _, addressable)) = &output {
+            valid = b.ins().band(valid, dst.valid);
+            valid = b.ins().band(valid, *addressable);
+            vec![(&src, dst), (&src, &counters), (dst, &counters)]
+        } else {
+            vec![(&src, &counters)]
+        };
+        for (left, right) in pairs {
             let different = b.ins().icmp(IntCC::NotEqual, left.owner, right.owner);
             let before = b
                 .ins()
@@ -321,7 +332,9 @@ impl Proof {
         b.ins().brif(valid, inspect, &[], ordinary, &[]);
         b.switch_to_block(inspect);
         b.seal_block(inspect);
-        guard_sole_owner(b, dst.owner, ordinary);
+        if let Some((dst, _, _)) = &output {
+            guard_sole_owner(b, dst.owner, ordinary);
+        }
         guard_sole_owner(b, counters.owner, ordinary);
 
         let shift = match self.index.digit.shift {
@@ -373,17 +386,25 @@ impl Proof {
         let bytes = b.ins().ishl_imm(slot, 3);
         let counter = b.ins().iadd(counters.data, bytes);
         let position = b.ins().load(types::I64, flags, counter, 0);
-        // This bound implies that the following one-based position is
-        // representable. Replay declines before either update.
-        let fits = b.ins().icmp(IntCC::UnsignedLessThan, position, length);
+        // An in-bounds scatter position also proves the increment fits.
+        // A standalone counter needs its own checked increment.
+        let fits = if let Some((_, length, _)) = &output {
+            b.ins().icmp(IntCC::UnsignedLessThan, position, *length)
+        } else {
+            b.ins().icmp_imm(IntCC::NotEqual, position, -1)
+        };
         let put = b.create_block();
         b.ins().brif(fits, put, &[], resume, &[ordinal.into()]);
         b.switch_to_block(put);
         b.seal_block(put);
-        let bytes = b.ins().ishl_imm(position, 3);
-        let target = b.ins().iadd(dst.data, bytes);
+        let target = output.as_ref().map(|(dst, _, _)| {
+            let bytes = b.ins().ishl_imm(position, 3);
+            b.ins().iadd(dst.data, bytes)
+        });
         let next_count = b.ins().iadd_imm(position, 1);
-        b.ins().store(flags, item, target, 0);
+        if let Some(target) = target {
+            b.ins().store(flags, item, target, 0);
+        }
         b.ins().store(flags, next_count, counter, 0);
         let next = b.ins().iadd_imm(ordinal, 1);
         let more = b
@@ -432,13 +453,20 @@ pub(super) fn derive(
         .collect::<Vec<_>>();
     for &(source, item) in &arrays {
         for &(destination, result) in &arrays {
-            if source == destination || item != result {
+            if source == destination {
                 continue;
             }
             for &(counts, element) in &arrays {
-                if counts == source || counts == destination || element.kind != INDEX {
+                if counts == source || element.kind != INDEX {
                     continue;
                 }
+                let pattern = if counts == destination {
+                    Pattern::Histogram
+                } else if item == result {
+                    Pattern::Scatter { counts }
+                } else {
+                    continue;
+                };
                 for cursor in fields
                     .iter()
                     .filter_map(|field| (field.ty.kind == INDEX).then_some(offset + field.offset))
@@ -452,7 +480,7 @@ pub(super) fn derive(
                             destination,
                         }),
                         cursor,
-                        pattern: Pattern::Scatter { counts },
+                        pattern,
                     };
                     if let Some(run) = analysis.prove(tail, state, ty) {
                         return Some(run);
