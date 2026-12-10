@@ -1982,7 +1982,7 @@ fn share_families<M: Module>(
         // The short body retains the call to the original checked continuation.
         // Its inlined hot path returns through the same continuation arguments.
         if context
-            .inline(super::inlining::OnceCalled(&bodies))
+            .inline(super::inlining::OnceCalled { bodies: &bodies, production: None })
             .map_err(backend)?
         {
             context.verify(module.isa()).map_err(backend)?;

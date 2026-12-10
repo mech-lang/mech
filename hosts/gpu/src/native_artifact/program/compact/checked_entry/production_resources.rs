@@ -307,7 +307,7 @@ struct Graph<'a> {
     active: BTreeSet<FuncId>,
     completed: BTreeMap<(FuncId, Option<u32>, u32), Activation>,
     cyclic: Option<FuncId>,
-    selected_cycles: BTreeMap<u32, Option<(Option<u32>, BTreeSet<u32>)>>,
+    selected_cycles: BTreeSet<u32>,
     selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
     used_matrix_words: BTreeSet<FuncId>,
@@ -545,7 +545,7 @@ impl Graph<'_> {
             let edge = ActivationEdge { caller: scope, marker: inherited };
             if let Some(roots) = self.outlines.get(&edge) {
                 let actual: BTreeSet<_> = f.cycles.iter().filter(|cycle| cycle.parent.is_none())
-                    .map(|cycle| cycle.id).collect();
+                    .map(|cycle| f.source_scope(cycle.id)).collect();
                 if &actual != roots || !self.selected_activations.insert(edge) {
                     return Err(invalid("selected outlined loops differ from the source activation"));
                 }
@@ -556,28 +556,22 @@ impl Graph<'_> {
                 }
                 self.cyclic = Some(id);
             }
-            let implementation = outline.map(|edge| (edge.caller, self.outlines[&edge].clone()));
             let mut physical_cycles = BTreeSet::new();
             for cycle in &f.cycles {
-                let parent = cycle.parent.or(scope);
+                let source = f.source_scope(cycle.id);
+                let parent = cycle.parent.map(|parent| f.source_scope(parent)).or(scope);
                 if !physical_cycles.insert(cycle.id)
-                    || self.loops.get(&cycle.id).is_none_or(|source| source.parent != parent)
+                    || self.loops.get(&source).is_none_or(|scope| scope.parent != parent)
                 {
                     return Err(invalid("selected production loops differ from source scope"));
                 }
-                if let Some(other) = self.selected_cycles.get(&cycle.id) {
-                    if implementation.is_none() || other != &implementation {
-                        return Err(invalid("selected variants reuse a source loop across different activations"));
-                    }
-                } else {
-                    self.selected_cycles.insert(cycle.id, implementation.clone());
-                }
+                self.selected_cycles.insert(source);
             }
         }
         let mut stack = 0;
         let mut costs = Vec::with_capacity(f.blocks.len());
         for (position, block) in f.blocks.iter().enumerate() {
-            let scope = block.scope.or(scope);
+            let scope = block.scope.map(|physical| f.source_scope(physical)).or(scope);
             let mut path = Path::empty(self.dag);
             path.work.fixed = block.instructions;
             if let Some(accesses) = f.memory.get(&position) {
@@ -649,15 +643,16 @@ impl Graph<'_> {
             self.check_effects(&cost)?;
             cost.effects.clear();
             cost.activations.clear();
-            let source = &self.loops[&cycle.id];
-            let pending_here = cost.ancestor_work.range((cycle.id, 0)..=(cycle.id, u32::MAX)).next().is_some();
+            let scope_id = f.source_scope(cycle.id);
+            let source = &self.loops[&scope_id];
+            let pending_here = cost.ancestor_work.range((scope_id, 0)..=(scope_id, u32::MAX)).next().is_some();
             if pending_here && !matches!(source.visits, Visits::PerActivation(_)) {
                 return Err(invalid("selected phase parent lacks a local activation budget"));
             }
             match source.visits {
                 Visits::PerActivation(visits) => {
                     cost.work = cost.work.scale(visits, self.dag)?;
-                    cost.charge_ancestor(cycle.id, self.dag)?;
+                    cost.charge_ancestor(scope_id, self.dag)?;
                 }
                 Visits::WholeCall(visits) if source.parent.is_none() => {
                     // Neither a real source parent nor a selected caller can
@@ -667,7 +662,7 @@ impl Graph<'_> {
                 }
                 Visits::WholeCall(visits) => {
                     let charged = cost.work.scale(visits, self.dag)?;
-                    if cost.whole_call.insert(cycle.id, charged).is_some() {
+                    if cost.whole_call.insert(scope_id, charged).is_some() {
                         return Err(invalid("production scope duplicates its whole-call budget"));
                     }
                     cost.work = Work::fixed(0, self.dag);
@@ -678,21 +673,22 @@ impl Graph<'_> {
                         return Err(invalid("selected phase charge lacks its source ancestor"));
                     }
                     let charge = cost.work.scale(visits, self.dag)?;
-                    if cost.ancestor_work.insert((scope, cycle.id), charge).is_some() {
+                    if cost.ancestor_work.insert((scope, scope_id), charge).is_some() {
                         return Err(invalid("selected phase charge duplicates a source scope"));
                     }
                     cost.work = Work::fixed(0, self.dag);
                 }
             }
+            // Mutually exclusive physical occurrences share one source
+            // budget. A path entering two is a repeated activation.
+            cost.activations.insert(scope_id, 1);
             children.insert(position, (cycle.parent, cost));
         }
         let mut path = self.scope_path(f, &costs, &children, None, &mut paths)?;
         if let Some(edge) = outline {
             self.check_effects(&path)?;
-            for &root in &self.outlines[&edge] {
-                if path.activations.insert(root, 1).is_some() {
-                    return Err(invalid("outlined production scope recursively activates its own source loop"));
-                }
+            if self.outlines[&edge].iter().any(|scope| path.activations.get(scope) != Some(&1)) {
+                return Err(invalid("outlined production scope lost its selected entry"));
             }
         } else if !f.cycles.is_empty() {
             path.cyclic_invocations = 1;
@@ -737,7 +733,7 @@ pub(super) fn compose(
         active: BTreeSet::new(),
         completed: BTreeMap::new(),
         cyclic: None,
-        selected_cycles: BTreeMap::new(),
+        selected_cycles: BTreeSet::new(),
         selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
         used_matrix_words: BTreeSet::new(),
@@ -748,7 +744,7 @@ pub(super) fn compose(
         return Err(invalid("selected phase work did not reach its source activation"));
     }
     if result.path.cyclic_invocations != u64::from(graph.cyclic.is_some())
-        || !graph.selected_cycles.keys().eq(loops.keys())
+        || !graph.selected_cycles.iter().eq(loops.keys())
         || !graph.selected_activations.iter().copied().eq(outlines.keys().copied())
     {
         return Err(invalid(

@@ -4,10 +4,10 @@ use crate::native_artifact::program::prepare::collection_progress::CollectionPro
 use cranelift_codegen::ir::SourceLoc;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const SITE_MASK: u32 = 0x1fff_ffff;
+pub(in crate::native_artifact::program::compact) const SITE_MASK: u32 = 0x1fff_ffff;
 pub(super) const SPAN: u32 = 0x2000_0000;
-pub(super) const HEADER: u32 = 0x4000_0000;
-pub(super) const LATCH: u32 = 0x6000_0000;
+pub(in crate::native_artifact::program::compact) const HEADER: u32 = 0x4000_0000;
+pub(in crate::native_artifact::program::compact) const LATCH: u32 = 0x6000_0000;
 pub(super) const PREFIX: u32 = 0x8000_0000;
 pub(super) const SEED: u32 = 0xa000_0000;
 

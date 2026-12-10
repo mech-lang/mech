@@ -354,6 +354,35 @@ fn materialized_collection_charges_actual_phase_sizes_once() {
 }
 
 #[test]
+fn one_source_loop_can_select_either_physical_body_once() {
+    let mut test = Workload::new();
+    let entry = test.entry;
+    let blocks = vec![
+        block(3, None, &[]),
+        block(5, Some(1), &[0]),
+        block(9, Some(2), &[0]),
+        block(2, None, &[1, 2]),
+    ];
+    let cycles = [1, 2].map(|id| Cycle {
+        id, parent: None, header: ir::Block::from_u32(id * 2),
+        latch: ir::Block::from_u32(id * 2 + 1),
+    }).to_vec();
+    let mut selected = function(64, blocks, cycles);
+    selected.production.scope_origins.insert(2, 1);
+    test.definitions.insert(entry, Ok(selected));
+    test.effects.clear();
+    let visits = test.dag.constant(3);
+    test.loops = BTreeMap::from([(1, Loop { parent: None, visits: Visits::PerActivation(visits) })]);
+
+    let alternate = test.compose().unwrap();
+    assert_eq!(alternate.fixed, 12 + 2 + 3 + 9 * 3);
+    assert_eq!(test.dynamic(alternate, 17), 0);
+
+    test.function_mut(entry).blocks[2].successors = vec![1];
+    assert!(test.compose().is_err(), "two bodies may not execute in one source activation");
+}
+
+#[test]
 fn rejects_incomplete_loop_and_operation_certificates() {
     for case in 0..10 {
         let mut test = Workload::new();

@@ -278,10 +278,17 @@ impl PreparedObject {
         }
         let mut candidate = context.clone_for_recompile();
         if !candidate
-            .inline(super::inlining::OnceCalled(&selected))
+            .inline(super::inlining::OnceCalled {
+                bodies: &selected,
+                production: self.summaries.as_ref().filter(|_| self.production_scopes),
+            })
             .map_err(|error| ModuleError::Backend(error.into()))?
         {
             return Ok(());
+        }
+        if self.production_scopes {
+            super::inlining::restore_production_loops(&mut candidate.func)
+                .map_err(|error| ModuleError::Backend(error.into()))?;
         }
         candidate
             .verify(self.isa())
@@ -422,10 +429,17 @@ impl PreparedObject {
             candidate.set_disasm(true);
         }
         if !candidate
-            .inline(super::inlining::OnceCalled(&selected))
+            .inline(super::inlining::OnceCalled {
+                bodies: &selected,
+                production: self.summaries.as_ref().filter(|_| self.production_scopes),
+            })
             .map_err(|error| ModuleError::Backend(error.into()))?
         {
             return Ok(false);
+        }
+        if self.production_scopes {
+            super::inlining::restore_production_loops(&mut candidate.func)
+                .map_err(|error| ModuleError::Backend(error.into()))?;
         }
         candidate
             .verify(isa)

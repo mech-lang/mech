@@ -80,13 +80,14 @@ impl ReadyFunction {
         self
     }
 
-    fn bindings(&self) -> SelectedBindings<'_> {
+    fn bindings(&self, loop_variants: bool) -> SelectedBindings<'_> {
         SelectedBindings {
             outlines: &self.loops,
             spans: &self.spans,
             reads: &self.reads,
             packed_reads: &self.packed_reads,
             allocation_counts: Some(&self.allocation_counts),
+            loop_variants,
             publication: self.publication.as_ref(),
             folded_adoptions: Some(&self.folded_adoptions),
         }
@@ -128,7 +129,7 @@ impl ReadyFunction {
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
             .collect::<Vec<_>>();
         let summary = checked.then(|| {
-            resources::summarize_with_bindings(&self.context, self.function, &relocs, self.bindings(), None)
+            resources::summarize_with_bindings(&self.context, self.function, &relocs, self.bindings(false), None)
         });
         let signature = &mut self.context.func.signature;
         let call_conv = signature.call_conv;
@@ -177,7 +178,7 @@ impl ReadyFunction {
                 .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
                 .collect::<Vec<_>>();
             let summary = resources::summarize_with_bindings(
-                &self.context, self.function, &relocs, self.bindings(), Some(module.declarations()),
+                &self.context, self.function, &relocs, self.bindings(module.tracks_production_scopes()), Some(module.declarations()),
             );
             module.published_summary(self.function, summary);
         }

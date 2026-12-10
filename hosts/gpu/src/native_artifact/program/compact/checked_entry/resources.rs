@@ -49,6 +49,18 @@ pub(in crate::native_artifact) struct FunctionFacts {
     memory: BTreeMap<usize, Vec<MemoryFact>>,
     production: ProductionOperands,
 }
+impl FunctionFacts {
+    pub(in crate::native_artifact::program::compact) fn inlining_loops(
+        &self,
+    ) -> impl Iterator<Item = (u32, Block, Block)> + '_ {
+        self.cycles.iter().map(|cycle| (self.source_scope(cycle.id), cycle.header, cycle.latch))
+    }
+
+    fn source_scope(&self, scope: u32) -> u32 {
+        self.production.scope_origins.get(&scope).copied().unwrap_or(scope)
+    }
+}
+
 #[derive(Clone)]
 struct BlockFacts {
     instructions: u64,
@@ -75,6 +87,7 @@ struct ProductionOperands {
     indexed_reads: BTreeMap<u32, SourceRead>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
     allocation_counts: BTreeMap<u32, Operand>,
+    scope_origins: BTreeMap<u32, u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
 }
 
@@ -284,6 +297,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub reads: &'a [ObservedRead],
     pub packed_reads: &'a [ObservedPackRead],
     pub allocation_counts: Option<&'a BTreeMap<ir::Inst, usize>>,
+    pub loop_variants: bool,
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
 }
@@ -296,7 +310,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, reads, packed_reads, allocation_counts, publication, folded_adoptions,
+        outlines, spans: span_bindings, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -310,7 +324,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         .layout
         .entry_block()
         .ok_or_else(|| invalid("missing generated entry"))?;
-    let selected_loop::Selected { order, cycles, scopes } = selected_loop::selected_with_anchors(f, entry, outlines)?;
+    let selected_loop::Selected { order, cycles, scopes, scope_origins } =
+        selected_loop::selected_with_anchors(f, entry, outlines, loop_variants)?;
     let positions: BTreeMap<_, _> = order
         .iter()
         .copied()
@@ -322,7 +337,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let mut instructions = 0u64;
     let mut unmodeled_effect = None;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
-    let mut production = ProductionOperands::default();
+    let mut production = ProductionOperands { scope_origins, ..ProductionOperands::default() };
     let mut published = [false; 6];
     let owner_cfg = std::cell::OnceCell::new();
     let owner_counts = std::cell::OnceCell::new();
@@ -1058,9 +1073,10 @@ fn production_outlines(
             let scope = source.scope_at(header)
                 .ok_or_else(|| invalid("outlined call has no certified source scope"))?;
             let roots: BTreeSet<_> = body.cycles.iter().filter(|cycle| cycle.parent.is_none())
-                .map(|cycle| cycle.id).collect();
+                .map(|cycle| body.source_scope(cycle.id)).collect();
+            let caller = block.scope.map(|id| facts.source_scope(id));
             if roots != BTreeSet::from([scope])
-                || loops.get(&scope).is_none_or(|budget| budget.parent != block.scope)
+                || loops.get(&scope).is_none_or(|budget| budget.parent != caller)
             {
                 return Err(invalid("retained outlined activation changes the certified source scope"));
             }
@@ -1072,7 +1088,7 @@ fn production_outlines(
             {
                 return Err(invalid("outlined activation changed its native context or packet addresses"));
             }
-            let edge = ActivationEdge { caller: block.scope, marker: call.source };
+            let edge = ActivationEdge { caller, marker: call.source };
             if edges.insert(edge, roots).is_some() {
                 return Err(invalid("selected outlined activation was duplicated"));
             }

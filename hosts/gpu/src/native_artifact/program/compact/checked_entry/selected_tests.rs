@@ -251,7 +251,10 @@ fn retained_cyclic_helper_counts_physical_calls_to_a_shared_copy_body() {
     let chosen = BTreeMap::from([(cyclic, &original[&cyclic])]);
     assert!(
         transformed
-            .inline(crate::native_artifact::program::compact::inlining::OnceCalled(&chosen))
+            .inline(crate::native_artifact::program::compact::inlining::OnceCalled {
+                bodies: &chosen,
+                production: None,
+            })
             .unwrap()
     );
     let copied = module.declare_anonymous_function(&sig).unwrap();

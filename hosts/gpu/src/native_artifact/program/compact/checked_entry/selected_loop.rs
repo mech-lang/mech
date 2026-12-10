@@ -23,6 +23,7 @@ pub(super) struct Selected {
     pub order: Vec<Block>,
     pub cycles: Vec<Cycle>,
     pub scopes: BTreeMap<Block, u32>,
+    pub scope_origins: BTreeMap<u32, u32>,
 }
 fn order(f: &Function, entry: Block, cut: &BTreeSet<(Block, Block)>) -> Option<Vec<Block>> {
     let mut path = BTreeSet::new();
@@ -100,13 +101,14 @@ pub(super) fn selected(
     f: &Function,
     entry: Block,
 ) -> Result<Selected, NativeCompileError> {
-    selected_with_anchors(f, entry, &[])
+    selected_with_anchors(f, entry, &[], false)
 }
 
 pub(super) fn selected_with_anchors(
     f: &Function,
     entry: Block,
     outlines: &[LoopAnchor],
+    allow_variants: bool,
 ) -> Result<Selected, NativeCompileError> {
     if let Some(blocks) = order(f, entry, &BTreeSet::new()) {
         if !outlines.is_empty() || blocks.iter().any(|&block| {
@@ -118,10 +120,15 @@ pub(super) fn selected_with_anchors(
                 "unexpected loop marker in an acyclic generated function",
             ));
         }
-        return Ok(Selected { order: blocks, cycles: Vec::new(), scopes: BTreeMap::new() });
+        return Ok(Selected {
+            order: blocks,
+            cycles: Vec::new(),
+            scopes: BTreeMap::new(),
+            scope_origins: BTreeMap::new(),
+        });
     }
-    let mut headers = BTreeMap::new();
-    let mut latches = BTreeMap::new();
+    let mut headers = BTreeMap::<u32, Vec<Block>>::new();
+    let mut latches = BTreeMap::<u32, Vec<Block>>::new();
     let mut graph = BTreeMap::new();
     let mut all = BTreeSet::new();
     let mut todo = vec![entry];
@@ -150,9 +157,11 @@ pub(super) fn selected_with_anchors(
                 }
                 _ => continue,
             };
-            if slot.insert(bits & SITE_MASK, b).is_some() {
+            let variants = slot.entry(bits & SITE_MASK).or_default();
+            if (!allow_variants && !variants.is_empty()) || variants.contains(&b) {
                 return Err(invalid("duplicated generated loop marker"));
             }
+            variants.push(b);
         }
     }
     for anchor in outlines {
@@ -163,13 +172,17 @@ pub(super) fn selected_with_anchors(
             return Err(invalid("selected outlined loop lost its marked backedge"));
         };
         if !all.contains(&anchor.header)
-            || headers.insert(anchor.source, anchor.header).is_some()
-            || latches.insert(anchor.source, latch).is_some()
+            || headers.contains_key(&anchor.source) || latches.contains_key(&anchor.source)
         {
             return Err(invalid("selected outlined loop lost its source header"));
         }
+        headers.insert(anchor.source, vec![anchor.header]);
+        latches.insert(anchor.source, vec![latch]);
     }
-    if headers.is_empty() || !headers.keys().eq(latches.keys()) {
+    if headers.is_empty()
+        || !headers.keys().eq(latches.keys())
+        || headers.iter().any(|(id, variants)| variants.len() != latches[id].len())
+    {
         let missing_headers = latches.keys().filter(|id| !headers.contains_key(id));
         let missing_latches = headers.keys().filter(|id| !latches.contains_key(id));
         eprintln!(
@@ -183,25 +196,34 @@ pub(super) fn selected_with_anchors(
     }
     let mut pairs = BTreeMap::new();
     let mut cuts = BTreeSet::new();
-    for (&id, &anchor) in &headers {
-        let latch = latches[&id];
-        let Some(header) = retained_header(f, anchor, latch) else {
-            eprintln!("compact-stage: selected loop {id} header {anchor} latch {latch} targets {:?}", graph[&latch]);
-            for block in std::iter::once(anchor).chain(graph[&latch].iter().copied()) {
-                let operations: Vec<_> = f.layout.block_insts(block)
-                    .map(|inst| f.dfg.insts[inst].opcode())
-                    .collect();
-                eprintln!("compact-stage: selected {block} operations {operations:?} targets {:?}", graph[&block]);
+    let mut scope_origins = BTreeMap::new();
+    let mut last_scope = *headers.last_key_value().expect("selected source loops").0;
+    let mut used_headers = BTreeSet::new();
+    for (&source, source_headers) in &headers {
+        let mut unused: BTreeSet<_> = source_headers.iter().copied().collect();
+        for (variant, &latch) in latches[&source].iter().enumerate() {
+            let mut targets = unused.iter().filter_map(|&anchor| {
+                retained_header(f, anchor, latch).map(|header| (anchor, header))
+            });
+            let Some((anchor, header)) = targets.next() else {
+                eprintln!("compact-stage: selected loop {source} latch {latch} targets {:?}", graph[&latch]);
+                return Err(invalid("generated backedge does not target its certified header"));
+            };
+            if targets.next().is_some() || !used_headers.insert(header) {
+                return Err(invalid("generated loops share the selected header"));
             }
-            return Err(invalid(
-                "generated backedge does not target its certified header",
-            ));
-        };
-        if headers.iter().any(|(&other, &marked)| other != id && marked == header) {
-            return Err(invalid("generated loops share the selected header"));
+            unused.remove(&anchor);
+            let id = if variant == 0 {
+                source
+            } else {
+                last_scope = last_scope.checked_add(1)
+                    .ok_or_else(|| invalid("selected loop variants exceed their identities"))?;
+                scope_origins.insert(last_scope, source);
+                last_scope
+            };
+            pairs.insert(id, (header, latch));
+            cuts.insert((latch, header));
         }
-        pairs.insert(id, (header, latch));
-        cuts.insert((latch, header));
     }
     let regions = loop_regions::verify(entry, &graph, &pairs).map_err(invalid)?;
     let cycles = pairs
@@ -223,7 +245,7 @@ pub(super) fn selected_with_anchors(
     for (&id, region) in by_depth {
         scopes.extend(region.iter().map(|&block| (block, id)));
     }
-    Ok(Selected { order: blocks, cycles, scopes })
+    Ok(Selected { order: blocks, cycles, scopes, scope_origins })
 }
 
 #[cfg(test)]
@@ -275,9 +297,9 @@ mod tests {
             function.set_srcloc(header_jump, SourceLoc::default());
             function.set_srcloc(latch_jump, SourceLoc::default());
             let emitted = [LoopAnchor { source: 7, header: anchor, latch: latch_jump }];
-            assert_eq!(selected_with_anchors(&function, entry, &emitted).is_err(), replace_argument);
+            assert_eq!(selected_with_anchors(&function, entry, &emitted, false).is_err(), replace_argument);
             let wrong = [LoopAnchor { source: 7, header: anchor, latch: header_jump }];
-            assert!(selected_with_anchors(&function, entry, &wrong).is_err());
+            assert!(selected_with_anchors(&function, entry, &wrong, false).is_err());
         }
     }
 }
