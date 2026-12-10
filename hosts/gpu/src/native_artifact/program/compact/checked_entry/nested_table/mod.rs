@@ -161,10 +161,383 @@ impl Planning {
         facts: &Facts<'_>,
         frames: &super::BufferFrames,
     ) -> Option<super::production_entry::ProductionEntry> {
-        self.production_scan(facts, frames).or_else(|| {
-            let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
-            ReducedWriter::admit(&Shape::new(facts, Some(frames)), self)
-        })
+        self.production_scan(facts, frames)
+            .or_else(|| {
+                let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
+                ReducedWriter::admit(&Shape::new(facts, Some(frames)), self)
+            })
+            .or_else(|| self.writer_resources(facts, frames, None))
+    }
+
+    fn writer_resources(
+        &self,
+        facts: &Facts<'_>,
+        frames: &super::BufferFrames,
+        mut report: Option<&mut serde_json::Value>,
+    ) -> Option<super::production_entry::ProductionEntry> {
+        use serde_json::json;
+        if self.literal_prefixes.is_empty() {
+            return None;
+        }
+        use super::super::super::compact_invocation::production_work::WorkDag;
+        use reduced_literal_entry::{
+            match_block_screening, match_dense_continuation, match_dense_interior, match_entry_samples, match_histogram, match_history_seed, match_parser_dispatch, match_parser_pricing, match_refill, match_sampled_bounds, match_sampled_complete, match_stored_resources, match_wide_resources, screening_anchors,
+            screening_repeat, screening_samples, screening_store,
+        };
+        use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
+
+        let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
+        let mut dag = WorkDag::default();
+        let literals: BTreeMap<_, _> = self.literal_prefixes.iter().map(|(&id, prefix)| {
+            (id, writer_resources::derive_literal(
+                &shape, &mut dag, id, prefix, &self.stored_writers, &self.literal_quads,
+                &self.literal_terminals, &self.header_length_writers, &self.header_item_writers,
+            ))
+        }).collect();
+        let standalone: Vec<Result<StandaloneStored, Missing>> = literals.values()
+            .filter_map(|entry| match &entry.as_ref().ok()?.publication {
+                LiteralPublication::SharedFlush { other_returns, .. } => Some(other_returns),
+                LiteralPublication::Returned { .. } => None,
+            })
+            .flatten()
+            .map(|source| derive_standalone(&shape, &mut dag, source))
+            .collect();
+        let matches = match_blocks::derive(&shape, &mut dag);
+        let mut match_refills = BTreeMap::new();
+        let mut sampled_bounds = BTreeMap::new();
+        let mut sampled_complete = BTreeMap::new();
+        let mut dense_continuations = BTreeMap::new();
+        let mut dense_interiors = BTreeMap::new();
+        let mut dense_clipped = BTreeMap::new();
+        let mut parser_dispatch = BTreeMap::new();
+        let mut parser_pricing = BTreeMap::new();
+        let mut wide_resources = BTreeMap::new();
+        let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+            let geometry = geometry.as_ref().ok()?;
+            let seed = match_history_seed::derive(&shape, &mut dag, geometry);
+            let samples = std::iter::once(None)
+                .chain(geometry.searches.iter().map(|search| Some(search.iteration)))
+                .map(|boundary| (boundary, match_entry_samples::derive(
+                    &shape, &mut dag, self, geometry, boundary,
+                )))
+                .collect::<Vec<_>>();
+            let repeated_screening = seed.as_ref().ok().map(|history| {
+                match_block_screening::derive(&shape, &mut dag, self, geometry, history)
+            });
+            if let Ok(history) = &seed {
+                let refill = match_refill::derive(&shape, &mut dag, geometry, history);
+                if let Ok(refill) = &refill {
+                    let interior = match_dense_interior::derive(&shape, &mut dag, geometry, history, refill);
+                    let wide = match_wide_resources::derive(&shape, &mut dag, geometry, history, refill);
+                    if let (Ok(wide), Ok(interior)) = (&wide, &interior) {
+                        dense_clipped.insert(id, match_dense_interior::derive_clipped(
+                            &shape, &mut dag, geometry, history, wide, interior,
+                        ));
+                    }
+                    dense_interiors.insert(id, interior);
+                    let selected_seek = wide.as_ref().ok().and_then(|proof| {
+                        let budget = &proof.seek_budget;
+                        let mut scope = *proof.scopes.iter().find(|scope| scope.source == budget.scope)?;
+                        scope.active = budget.visits;
+                        scope.terminal = dag.constant(0);
+                        scope.domain = writer_resources::VisitDomain::PerAncestorActivation(budget.ancestor);
+                        Some(scope)
+                    });
+                    wide_resources.insert(id, (wide, selected_seek));
+                    let sampled = match_sampled_bounds::derive(&shape, &mut dag, geometry, history, refill);
+                    if let Ok(sampled) = &sampled {
+                        let complete = match_sampled_complete::derive(&shape, &mut dag, geometry, sampled);
+                        if let Ok(complete) = &complete {
+                            let continuation = match_dense_continuation::derive(
+                                &shape, &mut dag, geometry, history, sampled, complete,
+                            );
+                            if let (Ok(sampled), Some(Ok(clipped))) = (&continuation, dense_clipped.get(&id)) {
+                                let dispatch = match_parser_dispatch::derive(
+                                    &shape, &mut dag, geometry, refill, sampled, clipped,
+                                );
+                                if let Ok(proof) = &dispatch {
+                                    parser_pricing.insert(id, match_parser_pricing::derive(
+                                        &shape, &mut dag, geometry, proof,
+                                    ));
+                                }
+                                parser_dispatch.insert(id, dispatch);
+                            }
+                            dense_continuations.insert(id, continuation);
+                        }
+                        sampled_complete.insert(id, complete);
+                    }
+                    sampled_bounds.insert(id, sampled);
+                }
+                match_refills.insert(id, refill);
+            }
+            Some((id, (seed, samples, repeated_screening)))
+        }).collect();
+        let match_outputs: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+            let geometry = geometry.as_ref().ok()?;
+            Some((id, match_blocks::output::derive(&shape, &mut dag, geometry, &self.header_length_writers)))
+        }).collect();
+        let match_writers: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+            let geometry = geometry.as_ref().ok()?;
+            let output = match_outputs.get(&id)?.as_ref().ok()?;
+            Some((id, writer_resources::matched::derive(
+                &shape, &mut dag, geometry, output, self,
+            )))
+        }).collect();
+        let match_stored: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+            let geometry = geometry.as_ref().ok()?;
+            let output = match_outputs.get(&id)?.as_ref().ok()?;
+            Some((id, match_stored_resources::derive(&shape, &mut dag, geometry, output)))
+        }).collect();
+        let match_histograms: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+            let geometry = geometry.as_ref().ok()?;
+            Some((id, (
+                match_histogram::derive(&shape, &mut dag, geometry),
+                match_histogram::derive_parsed_seed(&shape, &mut dag, geometry),
+            )))
+        }).collect();
+        let mut publications = BTreeMap::new();
+        for (&id, literal) in &literals {
+            let Ok(literal) = literal else { continue };
+            for output in match_outputs.values().filter_map(|result| result.as_ref().ok()) {
+                for stored in standalone.iter().filter_map(|result| result.as_ref().ok()) {
+                    let joined = writer_resources::join_publication(&shape, &mut dag, literal, output, stored);
+                    if joined.is_ok() || !publications.contains_key(&id) {
+                        publications.insert(id, joined);
+                    }
+                }
+            }
+        }
+        let scopes = 0..facts.plan().iterations().len() as u32;
+        let screening: BTreeMap<_, _> = scopes.clone()
+            .filter_map(|id| {
+                Some((id, screening_samples::derive(&shape, &mut dag, self, id).ok()?))
+            })
+            .collect();
+        let short_samples: BTreeMap<_, _> = scopes.clone().filter_map(|id| {
+            let proof = screening.values().find_map(|long| {
+                screening_samples::derive_short(&shape, &mut dag, self, long, id).ok()
+            })?;
+            Some((id, proof))
+        }).collect();
+        let anchors: BTreeMap<_, _> = scopes.filter_map(|id| {
+            Some((id, screening_anchors::derive(&shape, &mut dag, id).ok()?))
+        }).collect();
+        let stored_controllers: BTreeMap<_, _> = publications.iter().filter_map(|(&id, joined)| {
+            let joined = joined.as_ref().ok()?;
+            let stored = standalone.iter().filter_map(|arm| arm.as_ref().ok())
+                .find(|arm| arm.returned == joined.stored)?;
+            let selection = screening_store::derive(&shape, &mut dag, stored, joined);
+            let prelude = selection.as_ref().ok().map(|proof| screening_store::derive_prelude(&shape, proof));
+            Some((id, (selection, prelude)))
+        }).collect();
+        let sparse_controllers: BTreeMap<_, _> = self.repeat_scans.keys().map(|&id| {
+            (id, screening_repeat::derive(&shape, &mut dag, self, id))
+        }).collect();
+        let mut scope_coverage = level6_scopes::Coverage::default();
+        let mut complete = None;
+        if !matches.is_empty() {
+            scope_coverage.include_phases(&shape, &mut dag, self);
+            for geometry in matches.values().filter_map(|result| result.as_ref().ok()) {
+                scope_coverage.include_match(&shape, &mut dag, geometry);
+                scope_coverage.include_match_writers(&shape, &mut dag, geometry);
+            }
+            let literal_scopes = literals.values().filter_map(|result| result.as_ref().ok())
+                .flat_map(|proof| proof.scopes.iter().copied());
+            let stored_scopes = standalone.iter().filter_map(|result| result.as_ref().ok()).map(|proof| proof.scope);
+            scope_coverage.include(&shape, &mut dag, literal_scopes.chain(stored_scopes));
+            for (&id, literal) in &literals {
+                if literal.is_ok()
+                    && let Some(prefix) = self.literal_prefixes.get(&id)
+                {
+                    scope_coverage.include_inactive_literal(&shape, id, prefix);
+                    if let Some(terminal) = self.literal_terminals.get(&prefix.token_terminal)
+                        && let Some(quad) = self.literal_quads.get(&terminal.literal_quad)
+                        && let (Some(Loop::Tail(outer)), Some(Loop::Tail(token))) = (
+                            shape.plan().iterations().get(id as usize),
+                            shape.plan().iterations().get(prefix.token_terminal as usize),
+                        )
+                        && let Ok(empty) = reduced_literal_entry::empty_tokens(
+                            &shape, &mut dag, outer, token, prefix.token_terminal, quad.terminal_guard,
+                        )
+                    {
+                        scope_coverage.include_empty_tokens(&empty);
+                    }
+                }
+            }
+
+            let screening_scopes = screening.values().flat_map(|proof| proof.scopes.iter().copied())
+                .chain(short_samples.values().flat_map(|proof| proof.scopes.iter().copied()))
+                .chain(anchors.values().flat_map(|proof| proof.scopes.iter().copied()))
+                .chain(sparse_controllers.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied()))
+                .chain(stored_controllers.values().filter_map(|(result, _)| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes));
+            scope_coverage.include(&shape, &mut dag, screening_scopes);
+
+            for (seed, boundaries, repeated) in match_entry.values() {
+                if let Ok(seed) = seed {
+                    scope_coverage.include(&shape, &mut dag, seed.scopes.iter().copied());
+                }
+                for (_, proof) in boundaries {
+                    if let Ok(proof) = proof {
+                        scope_coverage.include(&shape, &mut dag, proof.scopes.iter().copied());
+                    }
+                }
+                if let Some(Ok(repeated)) = repeated {
+                    let scopes = repeated.samples.scopes.iter()
+                        .chain(repeated.anchors.iter().flat_map(|proof| &proof.scopes))
+                        .chain(&repeated.sparse_repeats.scopes);
+                    scope_coverage.include(&shape, &mut dag, scopes.copied());
+                }
+            }
+            let parser_scopes = match_refills.values().filter_map(|result| result.as_ref().ok())
+                .flat_map(|proof| proof.scopes.iter().copied())
+                .chain(sampled_bounds.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied()))
+                .chain(sampled_complete.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied()))
+                .chain(dense_continuations.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied()))
+                .chain(dense_interiors.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied()))
+                .chain(dense_clipped.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied()));
+            scope_coverage.include(&shape, &mut dag, parser_scopes);
+            for (wide, seek) in wide_resources.values() {
+                if let Ok(wide) = wide {
+                    scope_coverage.include(&shape, &mut dag, wide.scopes.iter().map(|&scope| {
+                        seek.filter(|seek| seek.source == scope.source).unwrap_or(scope)
+                    }));
+                }
+            }
+            let histograms = match_histograms.values().flat_map(|(sampled, parsed)| {
+                sampled.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied())
+                    .chain(parsed.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied()))
+            });
+            scope_coverage.include(&shape, &mut dag, histograms);
+            let mut parsed_selectors = BTreeMap::new();
+            for (&id, (_, seed)) in &match_histograms {
+                if let Some(geometry) = matches.get(&id).and_then(|result| result.as_ref().ok())
+                    && let Ok(seed) = seed
+                    && let Some(parsed) = match_histogram::parsed_visits(&shape, &mut dag, geometry, seed)
+                {
+                    scope_coverage.include(&shape, &mut dag, parsed.scopes);
+                    parsed_selectors.extend(parsed.selectors);
+                }
+            }
+            let writer_scopes = match_stored.values().filter_map(|result| result.as_ref().ok())
+                .flat_map(|proof| proof.scopes.iter().copied())
+                .chain(parser_pricing.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes));
+            scope_coverage.include(&shape, &mut dag, writer_scopes);
+            scope_coverage.include_writer_members(&shape, &mut dag, self);
+            let mut actions = level6_actions::Coverage::default();
+            actions.token_selectors(parsed_selectors);
+            for matched in matches.values().filter_map(|result| result.as_ref().ok()) {
+                actions.matched_codes(matched);
+            }
+            for proof in self.header_runs.values().filter_map(|result| result.as_ref().ok()) {
+                if let Some((span, result)) = proof.assembled_span(&shape, &self.phases, &mut dag) {
+                    actions.assembled_codes(span, result);
+                }
+            }
+            for (seed, boundaries, repeated) in match_entry.values() {
+                if let Ok(seed) = seed {
+                    actions.include(&seed.actions);
+                }
+                for (_, proof) in boundaries {
+                    if let Ok(proof) = proof {
+                        actions.include(&proof.actions);
+                    }
+                }
+                if let Some(Ok(proof)) = repeated {
+                    actions.include(&proof.samples.actions);
+                    for anchor in &proof.anchors {
+                        actions.include(&anchor.actions);
+                    }
+                    actions.include(&proof.sparse_repeats.actions);
+                }
+            }
+            actions.include_many(match_refills.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(sampled_bounds.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(sampled_complete.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(dense_continuations.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(dense_interiors.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(dense_clipped.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(parser_dispatch.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(parser_pricing.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(wide_resources.values().filter_map(|(proof, _)| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(screening.values().map(|proof| &proof.actions));
+            actions.include_many(short_samples.values().map(|proof| &proof.actions));
+            actions.include_many(anchors.values().map(|proof| &proof.actions));
+            actions.include_many(sparse_controllers.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
+            for (proof, prelude) in stored_controllers.values() {
+                if let Ok(proof) = proof {
+                    actions.include(&proof.actions);
+                }
+                if let Some(Ok(prelude)) = prelude {
+                    actions.include(&prelude.actions);
+                }
+            }
+            for (sampled, parsed) in match_histograms.values() {
+                actions.include_many(sampled.as_ref().ok().map(|proof| &proof.actions));
+                actions.include_many(parsed.as_ref().ok().map(|proof| &proof.actions));
+            }
+            for effects in match_writers.values().filter_map(|proof| proof.as_ref().ok()) {
+                actions.writer(effects);
+            }
+            for matched in match_stored.values().filter_map(|proof| proof.as_ref().ok()) {
+                actions.include(&matched.actions);
+                actions.writer(&matched.effects);
+            }
+            for literal in literals.values().filter_map(|proof| proof.as_ref().ok()) {
+                actions.writer(&literal.effects);
+            }
+            for stored in standalone.iter().filter_map(|proof| proof.as_ref().ok()) {
+                actions.writer(&stored.effects);
+            }
+            for publication in publications.values().filter_map(|proof| proof.as_ref().ok()) {
+                actions.publication(publication);
+            }
+            let assessment = actions.assess(
+                &shape, &scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
+            );
+            if let Some(report) = &mut report {
+                report["writer_action_coverage"] = assessment.report();
+                report["writer_scope_coverage"] = json!({
+                    "budgets": scope_coverage,
+                    "uncovered": scope_coverage.uncovered(&shape),
+                });
+            }
+            let mut joined = publications.values().filter_map(|result| result.as_ref().ok());
+            if let (Some(publication), None) = (joined.next(), joined.next()) {
+                match production_writer::Full::derive(&shape, &mut dag, &scope_coverage, assessment, *publication) {
+                    Ok(writer) => complete = Some(writer),
+                    Err((site, reason)) => {
+                        if let Some(report) = &mut report {
+                            report["writer_source_refusal"] = json!({ "site": site, "reason": reason });
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(report) = report {
+            report["writer_resources"] = json!({
+                "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
+                "match_entry": match_entry, "match_output": match_outputs,
+                "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,
+                "publications": publications,
+                "match_refills": match_refills, "sampled_bounds": sampled_bounds,
+                "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
+                "wide_resources": wide_resources, "dense_interiors": dense_interiors,
+                "dense_clipped": dense_clipped, "parser_dispatch": parser_dispatch,
+                "parser_pricing": parser_pricing,
+                "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
+                "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
+                "expressions": dag.records(), "selected_code": "pending",
+            });
+        }
+        complete.map(|writer| ReducedWriter::complete(writer, dag))
     }
 
     fn production_scan(
@@ -754,349 +1127,7 @@ impl Planning {
                 .collect();
             report["production_resources"] = json!(resource_inventory);
         }
-        if !self.literal_prefixes.is_empty() {
-            use super::super::super::compact_invocation::production_work::WorkDag;
-            use reduced_literal_entry::{
-                match_block_screening, match_dense_continuation, match_dense_interior, match_entry_samples, match_histogram, match_history_seed, match_parser_dispatch, match_parser_pricing, match_refill, match_sampled_bounds, match_sampled_complete, match_stored_resources, match_wide_resources, screening_anchors,
-                screening_repeat, screening_samples, screening_store,
-            };
-            use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
-
-            let shape = Shape::new(facts, super::buffer_frames(facts, frames).as_ref().ok());
-            let mut dag = WorkDag::default();
-            let literals: BTreeMap<_, _> = self.literal_prefixes.iter().map(|(&id, prefix)| {
-                (id, writer_resources::derive_literal(
-                    &shape, &mut dag, id, prefix, &self.stored_writers, &self.literal_quads,
-                    &self.literal_terminals, &self.header_length_writers, &self.header_item_writers,
-                ))
-            }).collect();
-            let standalone: Vec<Result<StandaloneStored, Missing>> = literals.values()
-                .filter_map(|entry| match &entry.as_ref().ok()?.publication {
-                    LiteralPublication::SharedFlush { other_returns, .. } => Some(other_returns),
-                    LiteralPublication::Returned { .. } => None,
-                })
-                .flatten()
-                .map(|source| derive_standalone(&shape, &mut dag, source))
-                .collect();
-            let matches = match_blocks::derive(&shape, &mut dag);
-            let mut match_refills = BTreeMap::new();
-            let mut sampled_bounds = BTreeMap::new();
-            let mut sampled_complete = BTreeMap::new();
-            let mut dense_continuations = BTreeMap::new();
-            let mut dense_interiors = BTreeMap::new();
-            let mut dense_clipped = BTreeMap::new();
-            let mut parser_dispatch = BTreeMap::new();
-            let mut parser_pricing = BTreeMap::new();
-            let mut wide_resources = BTreeMap::new();
-            let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
-                let geometry = geometry.as_ref().ok()?;
-                let seed = match_history_seed::derive(&shape, &mut dag, geometry);
-                let samples = std::iter::once(None)
-                    .chain(geometry.searches.iter().map(|search| Some(search.iteration)))
-                    .map(|boundary| (boundary, match_entry_samples::derive(
-                        &shape, &mut dag, self, geometry, boundary,
-                    )))
-                    .collect::<Vec<_>>();
-                let repeated_screening = seed.as_ref().ok().map(|history| {
-                    match_block_screening::derive(&shape, &mut dag, self, geometry, history)
-                });
-                if let Ok(history) = &seed {
-                    let refill = match_refill::derive(&shape, &mut dag, geometry, history);
-                    if let Ok(refill) = &refill {
-                        let interior = match_dense_interior::derive(&shape, &mut dag, geometry, history, refill);
-                        let wide = match_wide_resources::derive(&shape, &mut dag, geometry, history, refill);
-                        if let (Ok(wide), Ok(interior)) = (&wide, &interior) {
-                            dense_clipped.insert(id, match_dense_interior::derive_clipped(
-                                &shape, &mut dag, geometry, history, wide, interior,
-                            ));
-                        }
-                        dense_interiors.insert(id, interior);
-                        let selected_seek = wide.as_ref().ok().and_then(|proof| {
-                            let budget = &proof.seek_budget;
-                            let mut scope = *proof.scopes.iter().find(|scope| scope.source == budget.scope)?;
-                            scope.active = budget.visits;
-                            scope.terminal = dag.constant(0);
-                            scope.domain = writer_resources::VisitDomain::PerAncestorActivation(budget.ancestor);
-                            Some(scope)
-                        });
-                        wide_resources.insert(id, (wide, selected_seek));
-                        let sampled = match_sampled_bounds::derive(&shape, &mut dag, geometry, history, refill);
-                        if let Ok(sampled) = &sampled {
-                            let complete = match_sampled_complete::derive(&shape, &mut dag, geometry, sampled);
-                            if let Ok(complete) = &complete {
-                                let continuation = match_dense_continuation::derive(
-                                    &shape, &mut dag, geometry, history, sampled, complete,
-                                );
-                                if let (Ok(sampled), Some(Ok(clipped))) = (&continuation, dense_clipped.get(&id)) {
-                                    let dispatch = match_parser_dispatch::derive(
-                                        &shape, &mut dag, geometry, refill, sampled, clipped,
-                                    );
-                                    if let Ok(proof) = &dispatch {
-                                        parser_pricing.insert(id, match_parser_pricing::derive(
-                                            &shape, &mut dag, geometry, proof,
-                                        ));
-                                    }
-                                    parser_dispatch.insert(id, dispatch);
-                                }
-                                dense_continuations.insert(id, continuation);
-                            }
-                            sampled_complete.insert(id, complete);
-                        }
-                        sampled_bounds.insert(id, sampled);
-                    }
-                    match_refills.insert(id, refill);
-                }
-                Some((id, (seed, samples, repeated_screening)))
-            }).collect();
-            let match_outputs: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
-                let geometry = geometry.as_ref().ok()?;
-                Some((id, match_blocks::output::derive(&shape, &mut dag, geometry, &self.header_length_writers)))
-            }).collect();
-            let match_writers: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
-                let geometry = geometry.as_ref().ok()?;
-                let output = match_outputs.get(&id)?.as_ref().ok()?;
-                Some((id, writer_resources::matched::derive(
-                    &shape, &mut dag, geometry, output, self,
-                )))
-            }).collect();
-            let match_stored: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
-                let geometry = geometry.as_ref().ok()?;
-                let output = match_outputs.get(&id)?.as_ref().ok()?;
-                Some((id, match_stored_resources::derive(&shape, &mut dag, geometry, output)))
-            }).collect();
-            let match_histograms: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
-                let geometry = geometry.as_ref().ok()?;
-                Some((id, (
-                    match_histogram::derive(&shape, &mut dag, geometry),
-                    match_histogram::derive_parsed_seed(&shape, &mut dag, geometry),
-                )))
-            }).collect();
-            let mut publications = BTreeMap::new();
-            for (&id, literal) in &literals {
-                let Ok(literal) = literal else { continue };
-                for output in match_outputs.values().filter_map(|result| result.as_ref().ok()) {
-                    for stored in standalone.iter().filter_map(|result| result.as_ref().ok()) {
-                        let joined = writer_resources::join_publication(&shape, &mut dag, literal, output, stored);
-                        if joined.is_ok() || !publications.contains_key(&id) {
-                            publications.insert(id, joined);
-                        }
-                    }
-                }
-            }
-            let scopes = 0..facts.plan().iterations().len() as u32;
-            let screening: BTreeMap<_, _> = scopes.clone()
-                .filter_map(|id| {
-                    Some((id, screening_samples::derive(&shape, &mut dag, self, id).ok()?))
-                })
-                .collect();
-            let short_samples: BTreeMap<_, _> = scopes.clone().filter_map(|id| {
-                let proof = screening.values().find_map(|long| {
-                    screening_samples::derive_short(&shape, &mut dag, self, long, id).ok()
-                })?;
-                Some((id, proof))
-            }).collect();
-            let anchors: BTreeMap<_, _> = scopes.filter_map(|id| {
-                Some((id, screening_anchors::derive(&shape, &mut dag, id).ok()?))
-            }).collect();
-            let stored_controllers: BTreeMap<_, _> = publications.iter().filter_map(|(&id, joined)| {
-                let joined = joined.as_ref().ok()?;
-                let stored = standalone.iter().filter_map(|arm| arm.as_ref().ok())
-                    .find(|arm| arm.returned == joined.stored)?;
-                let selection = screening_store::derive(&shape, &mut dag, stored, joined);
-                let prelude = selection.as_ref().ok().map(|proof| screening_store::derive_prelude(&shape, proof));
-                Some((id, (selection, prelude)))
-            }).collect();
-            let sparse_controllers: BTreeMap<_, _> = self.repeat_scans.keys().map(|&id| {
-                (id, screening_repeat::derive(&shape, &mut dag, self, id))
-            }).collect();
-            let mut scope_coverage = level6_scopes::Coverage::default();
-            if !matches.is_empty() {
-                scope_coverage.include_phases(&shape, &mut dag, self);
-                for geometry in matches.values().filter_map(|result| result.as_ref().ok()) {
-                    scope_coverage.include_match(&shape, &mut dag, geometry);
-                    scope_coverage.include_match_writers(&shape, &mut dag, geometry);
-                }
-                let literal_scopes = literals.values().filter_map(|result| result.as_ref().ok())
-                    .flat_map(|proof| proof.scopes.iter().copied());
-                let stored_scopes = standalone.iter().filter_map(|result| result.as_ref().ok()).map(|proof| proof.scope);
-                scope_coverage.include(&shape, &mut dag, literal_scopes.chain(stored_scopes));
-                for (&id, literal) in &literals {
-                    if literal.is_ok()
-                        && let Some(prefix) = self.literal_prefixes.get(&id)
-                    {
-                        scope_coverage.include_inactive_literal(&shape, id, prefix);
-                        if let Some(terminal) = self.literal_terminals.get(&prefix.token_terminal)
-                            && let Some(quad) = self.literal_quads.get(&terminal.literal_quad)
-                            && let (Some(Loop::Tail(outer)), Some(Loop::Tail(token))) = (
-                                shape.plan().iterations().get(id as usize),
-                                shape.plan().iterations().get(prefix.token_terminal as usize),
-                            )
-                            && let Ok(empty) = reduced_literal_entry::empty_tokens(
-                                &shape, &mut dag, outer, token, prefix.token_terminal, quad.terminal_guard,
-                            )
-                        {
-                            scope_coverage.include_empty_tokens(&empty);
-                        }
-                    }
-                }
-
-                let screening_scopes = screening.values().flat_map(|proof| proof.scopes.iter().copied())
-                    .chain(short_samples.values().flat_map(|proof| proof.scopes.iter().copied()))
-                    .chain(anchors.values().flat_map(|proof| proof.scopes.iter().copied()))
-                    .chain(sparse_controllers.values().filter_map(|result| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes.iter().copied()))
-                    .chain(stored_controllers.values().filter_map(|(result, _)| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes));
-                scope_coverage.include(&shape, &mut dag, screening_scopes);
-
-                for (seed, boundaries, repeated) in match_entry.values() {
-                    if let Ok(seed) = seed {
-                        scope_coverage.include(&shape, &mut dag, seed.scopes.iter().copied());
-                    }
-                    for (_, proof) in boundaries {
-                        if let Ok(proof) = proof {
-                            scope_coverage.include(&shape, &mut dag, proof.scopes.iter().copied());
-                        }
-                    }
-                    if let Some(Ok(repeated)) = repeated {
-                        let scopes = repeated.samples.scopes.iter()
-                            .chain(repeated.anchors.iter().flat_map(|proof| &proof.scopes))
-                            .chain(&repeated.sparse_repeats.scopes);
-                        scope_coverage.include(&shape, &mut dag, scopes.copied());
-                    }
-                }
-                let parser_scopes = match_refills.values().filter_map(|result| result.as_ref().ok())
-                    .flat_map(|proof| proof.scopes.iter().copied())
-                    .chain(sampled_bounds.values().filter_map(|result| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes.iter().copied()))
-                    .chain(sampled_complete.values().filter_map(|result| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes.iter().copied()))
-                    .chain(dense_continuations.values().filter_map(|result| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes.iter().copied()))
-                    .chain(dense_interiors.values().filter_map(|result| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes.iter().copied()))
-                    .chain(dense_clipped.values().filter_map(|result| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes.iter().copied()));
-                scope_coverage.include(&shape, &mut dag, parser_scopes);
-                for (wide, seek) in wide_resources.values() {
-                    if let Ok(wide) = wide {
-                        scope_coverage.include(&shape, &mut dag, wide.scopes.iter().map(|&scope| {
-                            seek.filter(|seek| seek.source == scope.source).unwrap_or(scope)
-                        }));
-                    }
-                }
-                let histograms = match_histograms.values().flat_map(|(sampled, parsed)| {
-                    sampled.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied())
-                        .chain(parsed.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied()))
-                });
-                scope_coverage.include(&shape, &mut dag, histograms);
-                let mut parsed_selectors = BTreeMap::new();
-                for (&id, (_, seed)) in &match_histograms {
-                    if let Some(geometry) = matches.get(&id).and_then(|result| result.as_ref().ok())
-                        && let Ok(seed) = seed
-                        && let Some(parsed) = match_histogram::parsed_visits(&shape, &mut dag, geometry, seed)
-                    {
-                        scope_coverage.include(&shape, &mut dag, parsed.scopes);
-                        parsed_selectors.extend(parsed.selectors);
-                    }
-                }
-                let writer_scopes = match_stored.values().filter_map(|result| result.as_ref().ok())
-                    .flat_map(|proof| proof.scopes.iter().copied())
-                    .chain(parser_pricing.values().filter_map(|result| result.as_ref().ok())
-                        .flat_map(|proof| proof.scopes));
-                scope_coverage.include(&shape, &mut dag, writer_scopes);
-                scope_coverage.include_writer_members(&shape, &mut dag, self);
-                let mut actions = level6_actions::Coverage::default();
-                actions.token_selectors(parsed_selectors);
-                for matched in matches.values().filter_map(|result| result.as_ref().ok()) {
-                    actions.matched_codes(matched);
-                }
-                for proof in self.header_runs.values().filter_map(|result| result.as_ref().ok()) {
-                    if let Some((span, result)) = proof.assembled_span(&shape, &self.phases, &mut dag) {
-                        actions.assembled_codes(span, result);
-                    }
-                }
-                for (seed, boundaries, repeated) in match_entry.values() {
-                    if let Ok(seed) = seed {
-                        actions.include(&seed.actions);
-                    }
-                    for (_, proof) in boundaries {
-                        if let Ok(proof) = proof {
-                            actions.include(&proof.actions);
-                        }
-                    }
-                    if let Some(Ok(proof)) = repeated {
-                        actions.include(&proof.samples.actions);
-                        for anchor in &proof.anchors {
-                            actions.include(&anchor.actions);
-                        }
-                        actions.include(&proof.sparse_repeats.actions);
-                    }
-                }
-                actions.include_many(match_refills.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(sampled_bounds.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(sampled_complete.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(dense_continuations.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(dense_interiors.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(dense_clipped.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(parser_dispatch.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(parser_pricing.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(wide_resources.values().filter_map(|(proof, _)| proof.as_ref().ok().map(|proof| &proof.actions)));
-                actions.include_many(screening.values().map(|proof| &proof.actions));
-                actions.include_many(short_samples.values().map(|proof| &proof.actions));
-                actions.include_many(anchors.values().map(|proof| &proof.actions));
-                actions.include_many(sparse_controllers.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
-                for (proof, prelude) in stored_controllers.values() {
-                    if let Ok(proof) = proof {
-                        actions.include(&proof.actions);
-                    }
-                    if let Some(Ok(prelude)) = prelude {
-                        actions.include(&prelude.actions);
-                    }
-                }
-                for (sampled, parsed) in match_histograms.values() {
-                    actions.include_many(sampled.as_ref().ok().map(|proof| &proof.actions));
-                    actions.include_many(parsed.as_ref().ok().map(|proof| &proof.actions));
-                }
-                for effects in match_writers.values().filter_map(|proof| proof.as_ref().ok()) {
-                    actions.writer(effects);
-                }
-                for matched in match_stored.values().filter_map(|proof| proof.as_ref().ok()) {
-                    actions.include(&matched.actions);
-                    actions.writer(&matched.effects);
-                }
-                for literal in literals.values().filter_map(|proof| proof.as_ref().ok()) {
-                    actions.writer(&literal.effects);
-                }
-                for stored in standalone.iter().filter_map(|proof| proof.as_ref().ok()) {
-                    actions.writer(&stored.effects);
-                }
-                for publication in publications.values().filter_map(|proof| proof.as_ref().ok()) {
-                    actions.publication(publication);
-                }
-                report["writer_action_coverage"] = actions.report(
-                    &shape, &scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
-                );
-                report["writer_scope_coverage"] = json!({
-                    "budgets": scope_coverage,
-                    "uncovered": scope_coverage.uncovered(&shape),
-                });
-            }
-            report["writer_resources"] = json!({
-                "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
-                "match_entry": match_entry, "match_output": match_outputs,
-                "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,
-                "publications": publications,
-                "match_refills": match_refills, "sampled_bounds": sampled_bounds,
-                "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
-                "wide_resources": wide_resources, "dense_interiors": dense_interiors,
-                "dense_clipped": dense_clipped, "parser_dispatch": parser_dispatch,
-                "parser_pricing": parser_pricing,
-                "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
-                "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
-                "expressions": dag.records(), "selected_code": "pending",
-            });
-        }
+        self.writer_resources(facts, frames, Some(&mut report));
         if !self.header_runs.is_empty() {
             report["huffman_header_runs"] = json!(
                 self.header_runs.iter().map(|(&id, decision)| match decision {

@@ -531,6 +531,15 @@ fn backing_requests(
     effects: &[WriterEffect],
     actions: &BTreeMap<Site, ActionProof>,
 ) -> Result<BTreeMap<Site, Backing>, Missing> {
+    backing_requests_with(shape, effects, actions, std::iter::empty())
+}
+
+pub(super) fn backing_requests_with(
+    shape: &Shape<'_, '_>,
+    effects: &[WriterEffect],
+    actions: &BTreeMap<Site, ActionProof>,
+    additional: impl IntoIterator<Item = (Site, Option<RowVersion>, RowVersion, Option<RowVersion>)>,
+) -> Result<BTreeMap<Site, Backing>, Missing> {
     let plain = actions.iter().filter_map(|(&site, action)| match action {
         ActionProof::Allocate { result } => Some((site, None, result.row, None)),
         ActionProof::Reserve { row, result, .. }
@@ -552,6 +561,7 @@ fn backing_requests(
     let calls = shape.facts.unsigned_buffer_calls();
     plain
         .chain(byte_writes)
+        .chain(additional)
         .map(|(site, source, result, payload)| {
             let call = calls
                 .get(site as usize)

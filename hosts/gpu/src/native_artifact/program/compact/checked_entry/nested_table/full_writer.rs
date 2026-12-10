@@ -1,0 +1,243 @@
+//! Complete source certificate for the joined literal, stored and match writer.
+use super::super::super::{
+    production_entry::RowVersion,
+    production_reads::{InitializedSelector, SourceRead},
+    production_spans::SourceSpan,
+    resources::production::Loop,
+};
+use super::super::{
+    Missing, Shape,
+    level6_actions::{Assessment, SelectorBound},
+    level6_scopes,
+    reduced_literal_entry::{ActionProof, Backing, backing_requests_with},
+    writer_resources::{JoinedPublication, WriterEffect},
+};
+use crate::native_artifact::program::{
+    codegen::numeric_words::has_linear_order,
+    compact_invocation::production_work::{Op, WorkDag},
+};
+use mech_engine::native_artifact::{
+    NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
+    NativeMatchValue as Value,
+};
+use std::collections::BTreeMap;
+
+pub(in crate::native_artifact::program::compact::checked_entry) struct Full {
+    pub(super) scopes: BTreeMap<u32, (usize, usize, Option<u32>)>,
+    pub(super) budgets: BTreeMap<u32, Loop>,
+    pub(super) actions: BTreeMap<u32, ActionProof>,
+    pub(super) effects: Vec<WriterEffect>,
+    pub(super) backing: BTreeMap<u32, Backing>,
+    pub(super) indexed: Vec<(SourceRead, Option<Value>)>,
+    pub(super) assembled: Vec<SourceSpan>,
+    pub(super) inactive_branches: BTreeMap<u32, (u32, u32)>,
+    pub(super) publication: JoinedPublication,
+}
+
+impl Full {
+    pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn derive(
+        shape: &Shape<'_, '_>,
+        dag: &mut WorkDag,
+        coverage: &level6_scopes::Coverage,
+        assessment: Assessment,
+        publication: JoinedPublication,
+    ) -> Result<Self, Missing> {
+        let plan = shape.plan();
+        let returned = publication.returned.row;
+        if !assessment.complete() || !coverage.uncovered(shape).is_empty() {
+            return Err((
+                plan.entry(),
+                "full writer has unproved source actions or scopes",
+            ));
+        }
+        if !matches!(plan.outputs(), [port] if port.value() == returned.value)
+            || !matches!(assessment.actions.get(&returned.at), Some(ActionProof::PublicResult(row)) if *row == returned)
+            || assessment
+                .actions
+                .values()
+                .filter(|action| matches!(action, ActionProof::PublicResult(_)))
+                .count()
+                != 1
+        {
+            return Err((returned.at, "full writer lacks an exact joined publication"));
+        }
+        let budgets = coverage.active_budgets().collect::<BTreeMap<_, _>>();
+        let mut scopes = BTreeMap::new();
+        for (&id, &budget) in &budgets {
+            let source = plan.iterations()[id as usize].as_ref();
+            if source.parent() != budget.parent
+                || budget
+                    .parent
+                    .is_some_and(|parent| !budgets.contains_key(&parent))
+            {
+                return Err((
+                    source.header(),
+                    "full writer scope changed its activation parent",
+                ));
+            }
+            scopes.insert(
+                id,
+                (
+                    source.header() as usize,
+                    source.latch() as usize,
+                    budget.parent,
+                ),
+            );
+        }
+
+        let mut actions = assessment.actions;
+        actions.extend(assessment.capacity_actions);
+        let mut inactive_branches = BTreeMap::new();
+        for action in actions.values() {
+            let ActionProof::Inactive { guard } = action else {
+                continue;
+            };
+            let (_, no, yes) = shape
+                .branch(*guard)
+                .filter(|(_, no, yes)| no != yes)
+                .ok_or((*guard, "full writer inactive branch lost its original edge"))?;
+            inactive_branches.insert(*guard, (no, yes));
+        }
+        let mut indexed = Vec::new();
+        for (site, proof) in assessment.current_rows {
+            let Some(selector) = proof.selector else {
+                actions.insert(
+                    site,
+                    ActionProof::Length {
+                        row: proof.current.row,
+                        result: proof.result,
+                    },
+                );
+                continue;
+            };
+            let row = proof.current.row;
+            let Some(width) = row
+                .kind
+                .element_bytes()
+                .and_then(|width| u8::try_from(width).ok())
+            else {
+                return Err((
+                    site,
+                    "full writer indexed access has no scalar element width",
+                ));
+            };
+            let Some(bound) = proof.bound else {
+                return Err((
+                    site,
+                    "full writer indexed access has no current selector bound",
+                ));
+            };
+            let incoming = match shape.action(site) {
+                Action::LibraryCall {
+                    template, operands, ..
+                } if template.primitive() == Primitive::MatrixIndexedReplace => {
+                    operands.get(1).copied()
+                }
+                _ => None,
+            };
+            let initialized_selector = match &bound {
+                SelectorBound::Initialized(range) => {
+                    InitializedSelector::prove(range.minimum, range.maximum, row.extent.minimum)
+                }
+                _ => None,
+            };
+            let fixed_initialized = row
+                .extent
+                .exact
+                .and_then(|extent| dag.constant_value(extent))
+                .filter(|&initialized| initialized == row.extent.minimum);
+            let schema = plan.values()[row.row.value.get() as usize]
+                .definition()
+                .body();
+            indexed.push((
+                SourceRead {
+                    site,
+                    scope: shape.scope(site),
+                    row: row.row,
+                    selector: RowVersion {
+                        value: selector,
+                        at: site,
+                    },
+                    output: proof.result.value,
+                    width,
+                    linear: has_linear_order(schema),
+                    fixed_initialized,
+                    initialized_selector,
+                },
+                incoming,
+            ));
+            if incoming.is_some() {
+                let copy_bytes = match bound {
+                    SelectorBound::PhaseReplacement { maximum_copy_bytes } => {
+                        dag.constant(maximum_copy_bytes)
+                    }
+                    _ => dag
+                        .with_constant(Op::Multiply, row.extent.upper, u64::from(width))
+                        .ok_or((site, "full writer replacement copy bounds overflow"))?,
+                };
+                actions.insert(
+                    site,
+                    ActionProof::ReplaceWithinExtent {
+                        row,
+                        result: super::super::super::production_entry::RowFact {
+                            row: proof.result,
+                            ..row
+                        },
+                        selector,
+                        maximum_selector: row.extent.upper,
+                        copy_bytes,
+                    },
+                );
+            }
+        }
+
+        let effects = assessment.writer.into_values().collect::<Vec<_>>();
+        let assembled = assessment
+            .code_spans
+            .values()
+            .map(|(span, _)| *span)
+            .collect::<Vec<_>>();
+        let other_backings = assembled
+            .iter()
+            .map(|span| {
+                (
+                    span.site,
+                    Some(span.previous),
+                    span.result,
+                    Some(span.payload),
+                )
+            })
+            .chain(
+                assessment
+                    .token_resets
+                    .values()
+                    .map(|reset| (reset.site, Some(reset.source), reset.result.row, None)),
+            );
+        let backing = backing_requests_with(shape, &effects, &actions, other_backings)?;
+        Ok(Self {
+            scopes,
+            budgets,
+            actions,
+            effects,
+            backing,
+            indexed,
+            assembled,
+            inactive_branches,
+            publication,
+        })
+    }
+
+    pub(super) fn report(&self) -> serde_json::Value {
+        serde_json::json!({
+            "whole_entry": {
+                "source_certificate": "closed_joined_writer",
+                "selected_code": "pending",
+                "scopes": self.scopes.len(),
+                "row_actions": self.actions.len(),
+                "writer_effects": self.effects.len(),
+                "indexed_actions": self.indexed.len(),
+            },
+            "publication": self.publication,
+        })
+    }
+}

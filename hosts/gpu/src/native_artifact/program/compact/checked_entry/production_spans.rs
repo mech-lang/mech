@@ -30,7 +30,7 @@ use cranelift_codegen::{
 use mech_engine::native_artifact::{NativeCollectionPrimitive, NativeMatchValue};
 use std::collections::BTreeMap;
 
-#[derive(serde::Serialize)]
+#[derive(Clone, Copy, serde::Serialize)]
 pub(super) struct SourceSpan {
     pub site: u32,
     pub scope: Option<u32>,

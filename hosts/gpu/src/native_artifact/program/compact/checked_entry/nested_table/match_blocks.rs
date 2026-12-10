@@ -96,7 +96,7 @@ pub(super) struct Boundary {
     pub(super) result: Value,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 pub(super) struct Reset {
     pub(super) seed: RowFact,
     pub(super) site: Site,

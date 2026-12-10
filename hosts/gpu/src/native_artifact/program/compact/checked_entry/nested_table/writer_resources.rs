@@ -104,7 +104,7 @@ pub(super) enum EffectKind {
     },
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 pub(super) struct WriterEffect {
     pub(super) site: Site,
     pub(super) scope: Option<u32>,
@@ -997,7 +997,7 @@ fn is_field(place: &Place, expected: FrameRow) -> bool {
     place.value == expected.frame.value && place.fields == [expected.field]
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 pub(super) struct JoinedPublication {
     pub(super) compressed: [FrameRow; 2],
     pub(super) stored: FrameRow,

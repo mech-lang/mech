@@ -1,5 +1,9 @@
 //! Carry the writer's source rows and scope bounds into normal selection.
 
+#[path = "full_writer.rs"]
+mod full;
+pub(super) use full::Full;
+
 use super::super::{
     invalid,
     production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
@@ -22,6 +26,7 @@ use std::{collections::BTreeMap, sync::Arc};
 pub(in crate::native_artifact::program::compact::checked_entry) enum Certificate {
     Literal(literal::Candidate),
     Stored(stored::Candidate),
+    Full(Box<Full>),
 }
 
 impl Certificate {
@@ -49,10 +54,15 @@ impl Certificate {
         })
     }
 
+    pub(super) fn complete(writer: Full, dag: WorkDag) -> ProductionEntry {
+        ProductionEntry { dag, source: Source::Writer(Arc::new(Self::Full(Box::new(writer)))) }
+    }
+
     fn backing(&self) -> &BTreeMap<u32, Backing> {
         match self {
             Self::Literal(writer) => &writer.backing,
             Self::Stored(writer) => &writer.backing,
+            Self::Full(writer) => &writer.backing,
         }
     }
 
@@ -60,6 +70,7 @@ impl Certificate {
         match self {
             Self::Literal(writer) => &writer.writer.scopes,
             Self::Stored(writer) => &writer.writer.scopes,
+            Self::Full(_) => &[],
         }
     }
 
@@ -92,24 +103,44 @@ impl Certificate {
         match self {
             Self::Literal(writer) => writer.result.row,
             Self::Stored(writer) => writer.writer.result.row,
+            Self::Full(writer) => writer.publication.returned.row,
+        }
+    }
+
+    fn scope_bindings(&self) -> BTreeMap<u32, (usize, usize, Option<u32>)> {
+        match self {
+            Self::Full(writer) => writer.scopes.clone(),
+            _ => self.physical_scopes().map(|scope| {
+                (scope.source, (scope.header as usize, scope.latch as usize, scope.parent))
+            }).collect(),
         }
     }
 
     pub fn scope_at(&self, header: u32) -> Option<u32> {
-        self.physical_scopes().find(|scope| scope.header == header).map(|scope| scope.source)
+        match self {
+            Self::Full(writer) => writer.scopes.iter().find_map(|(&id, &(entry, _, _))| (entry == header as usize).then_some(id)),
+            _ => self.physical_scopes().find(|scope| scope.header == header).map(|scope| scope.source),
+        }
     }
 
-    pub fn empty_allocation(&self) -> Option<RowFact> {
-        match self {
-            Self::Literal(proof) => Some(proof.empty_tokens.initial),
-            Self::Stored(_) => None,
-        }
+    pub fn empty_allocations(&self) -> impl Iterator<Item = (Option<u32>, RowFact)> + '_ {
+        let reduced = match self {
+            Self::Literal(proof) => Some((None, proof.empty_tokens.initial)),
+            _ => None,
+        };
+        let actions = self.actions().iter().filter_map(|(site, action)| {
+            let Self::Full(_) = self else { return None };
+            let ActionProof::Allocate { result } = action else { return None };
+            Some((self.backing().get(site)?.scope, *result))
+        });
+        reduced.into_iter().chain(actions)
     }
 
     fn effects(&self) -> &[WriterEffect] {
         match self {
             Self::Literal(writer) => &writer.writer.effects,
             Self::Stored(writer) => &writer.writer.effects,
+            Self::Full(writer) => &writer.effects,
         }
     }
 
@@ -129,8 +160,9 @@ impl Certificate {
             let (row, copy) = match action {
                 ActionProof::Replace { row, copy_bytes, .. }
                 | ActionProof::ReplaceWithinExtent { row, copy_bytes, .. }
-                    if row.kind == crate::native_artifact::CompactPortKind::U8 => (row, copy_bytes),
-                ActionProof::Reserve { row, copy_bytes, .. } => (row, copy_bytes),
+                    if matches!(self, Self::Full(_)) || row.kind == crate::native_artifact::CompactPortKind::U8 => (row, copy_bytes),
+                ActionProof::Reserve { row, copy_bytes, .. }
+                | ActionProof::AppendElement { row, copy_bytes, .. } => (row, copy_bytes),
                 _ => return None,
             };
             let scope = self.physical_scope(self.backing().get(&site)?.scope);
@@ -140,6 +172,10 @@ impl Certificate {
     }
 
     pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
+        let assembled = match self {
+            Self::Full(writer) => writer.assembled.as_slice(),
+            _ => &[],
+        };
         self.effects().iter().filter_map(|effect| {
             let EffectKind::AppendSpan { source, start, count } = effect.kind else { return None };
             Some(SourceSpan {
@@ -154,7 +190,7 @@ impl Certificate {
                 maximum_bytes: source.maximum_bytes,
                 maximum_prefix_bytes: effect.copy_bytes?,
             })
-        })
+        }).chain(assembled.iter().copied())
     }
 
     pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
@@ -162,8 +198,17 @@ impl Certificate {
             let ActionProof::Collection { cursor, stage: Stage::Finish, finished, .. } = action else {
                 return None;
             };
-            let scope = self.physical_scopes().find(|scope| scope.source == *cursor)?;
-            Some((scope.source, scope.header, scope.parent, *finished))
+            let (header, parent) = match self {
+                Self::Full(writer) => {
+                    let &(header, _, parent) = writer.scopes.get(cursor)?;
+                    (u32::try_from(header).ok()?, parent)
+                }
+                _ => {
+                    let scope = self.physical_scopes().find(|scope| scope.source == *cursor)?;
+                    (scope.header, scope.parent)
+                }
+            };
+            Some((*cursor, header, parent, *finished))
         })
     }
 
@@ -171,6 +216,7 @@ impl Certificate {
         match self {
             Self::Literal(writer) => &writer.actions,
             Self::Stored(writer) => &writer.actions,
+            Self::Full(writer) => &writer.actions,
         }
     }
 
@@ -208,14 +254,8 @@ impl Certificate {
                 return Err(invalid("prepared writer changed the exact certified effect operands"));
             }
         }
-        let cycles = self.physical_scopes().map(|scope| {
-                (
-                    scope.source,
-                    (scope.header as usize, scope.latch as usize, scope.parent),
-                )
-            })
-            .collect();
-        let allocations = self.empty_allocation().map(|row| row.row.at).into_iter()
+        let cycles = self.scope_bindings();
+        let allocations = self.empty_allocations().map(|(_, row)| row.row.at)
             .chain(self.materialized_collections().map(|(_, header, _, _)| header)).collect();
         let mut sites = LoopSites::production(cycles, plan.blocks().len(), allocations)?;
         if let Some(collapsed) = self.collapsed_scope() {
@@ -272,38 +312,61 @@ impl Certificate {
                 return Err(invalid("writer read lacks one production site identity"));
             }
         }
-        for (&site, action) in self.actions() {
-            let (row, result, selector) = match action {
-                ActionProof::Replace { row, result, selector, .. }
-                | ActionProof::ReplaceWithinExtent { row, result, selector, .. }
-                    if row.kind == crate::native_artifact::CompactPortKind::U8 => (row, result, *selector),
-                _ => continue,
-            };
-            let exact = matches!(actions.get(site as usize), Some(Recipe::Buffer {
-                operation: mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace,
-                operands, output,
-            }) if operands.first() == Some(&row.row.value)
-                && operands.get(2) == Some(&selector) && *output == result.row.value);
-            if !exact || super::super::production_marks::indexed_read(site).is_none() {
-                return Err(invalid("prepared indexed replacement changed its exact source action"));
+        if let Self::Full(writer) = self {
+            sites.inactive_branches = writer.inactive_branches.clone();
+            for &(read, incoming) in &writer.indexed {
+                if let Some(incoming) = incoming {
+                    read.verify_replacement(actions, incoming)?;
+                    if sites.replacements.insert(read.site, read).is_some() {
+                        return Err(invalid("complete writer selected the same replacement twice"));
+                    }
+                } else {
+                    read.verify_recipe(actions)?;
+                    if sites.reads.insert(read.site, read).is_some() {
+                        return Err(invalid("complete writer selected the same read twice"));
+                    }
+                }
             }
-            let schema = plan.values()[row.row.value.get() as usize].definition().body();
-            sites.replacements.insert(site, SourceRead {
-                site,
-                scope: self.physical_scope(plan.blocks()[site as usize].iteration()),
-                row: row.row,
-                selector: RowVersion { value: selector, at: site },
-                output: result.row.value,
-                width: 1,
-                linear: has_linear_order(schema),
-                fixed_initialized: None,
-                initialized_selector: None,
-            });
+        } else {
+            for (&site, action) in self.actions() {
+                let (row, result, selector) = match action {
+                    ActionProof::Replace { row, result, selector, .. }
+                    | ActionProof::ReplaceWithinExtent { row, result, selector, .. }
+                        if row.kind == crate::native_artifact::CompactPortKind::U8 => (row, result, *selector),
+                    _ => continue,
+                };
+                let exact = matches!(actions.get(site as usize), Some(Recipe::Buffer {
+                    operation: mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace,
+                    operands, output,
+                }) if operands.first() == Some(&row.row.value)
+                    && operands.get(2) == Some(&selector) && *output == result.row.value);
+                if !exact || super::super::production_marks::indexed_read(site).is_none() {
+                    return Err(invalid("prepared indexed replacement changed its exact source action"));
+                }
+                let schema = plan.values()[row.row.value.get() as usize].definition().body();
+                sites.replacements.insert(site, SourceRead {
+                    site,
+                    scope: self.physical_scope(plan.blocks()[site as usize].iteration()),
+                    row: row.row,
+                    selector: RowVersion { value: selector, at: site },
+                    output: result.row.value,
+                    width: 1,
+                    linear: has_linear_order(schema),
+                    fixed_initialized: None,
+                    initialized_selector: None,
+                });
+            }
         }
         sites.scalar_appends.extend(self.effects().iter().filter_map(|effect| {
             matches!(effect.kind, EffectKind::AppendByte { .. } | EffectKind::AppendLe { .. })
                 .then_some(effect.site)
         }));
+        if let Self::Full(_) = self {
+            sites.scalar_appends.extend(self.actions().iter().filter_map(|(&site, action)| {
+                matches!(action, ActionProof::AppendElement { row, .. } if row.kind == crate::native_artifact::CompactPortKind::U8)
+                    .then_some(site)
+            }));
+        }
         sites.direct_writables.extend(self.direct_writables().map(|(site, ..)| site));
         sites.retirements.extend(self.actions().iter().filter_map(|(&site, action)| {
             (!matches!(action, ActionProof::Inactive { .. })).then_some(site)
@@ -312,6 +375,9 @@ impl Certificate {
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {
+        if let Self::Full(writer) = self {
+            return Ok(writer.budgets.clone());
+        }
         self.physical_scopes().map(|scope| {
             let budget = scope.budget(dag)
                 .ok_or_else(|| invalid("stored/literal scope lost its active and terminal bound"))?;
@@ -328,6 +394,7 @@ impl Certificate {
                 json!(proof),
             ),
             Self::Stored(proof) => ("closed_stored_writer", proof.actions.len(), json!(proof)),
+            Self::Full(proof) => return proof.report(),
         };
         serde_json::json!({
             "whole_entry": {

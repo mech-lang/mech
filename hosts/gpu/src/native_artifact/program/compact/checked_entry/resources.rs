@@ -1587,11 +1587,12 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                     (scan.budgets(&mut source.dag)?, scan.materialized_collections().collect::<Vec<_>>())
                 }
                 Source::Writer(writer) => {
-                    if let Some(row) = writer.empty_allocation() {
-                        ledger.empty_allocation(facts, declarations, None, row, &source.dag, zero)?;
-                        if let Some(report) = observation.as_deref_mut() {
-                            report["production_selected_allocation"] = serde_json::json!(row);
-                        }
+                    let allocations = writer.empty_allocations().collect::<Vec<_>>();
+                    for &(scope, row) in &allocations {
+                        ledger.empty_allocation(facts, declarations, scope, row, &source.dag, zero)?;
+                    }
+                    if let Some(report) = observation.as_deref_mut() {
+                        report["production_selected_allocations"] = serde_json::json!(allocations);
                     }
                     for (site, scope, width, copied) in writer.direct_writables() {
                         bind_source_mutation(&mut ledger, &write_bodies, declarations, definitions, site, scope, width, copied, zero)?;

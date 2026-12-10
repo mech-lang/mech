@@ -73,11 +73,11 @@ impl<'a> Coverage<'a> {
         self.publications.insert(publication.returned.row.at);
     }
 
-    pub(super) fn report(
+    pub(super) fn assess(
         &self, shape: &Shape<'_, '_>, scopes: &level6_scopes::Coverage, dag: &mut WorkDag,
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
-    ) -> serde_json::Value {
-        let mut covered = 0;
+    ) -> Assessment {
+        let mut actions = BTreeMap::new();
         let mut missing = Vec::new();
         let mut by_operation = BTreeMap::new();
         let mut current_rows = BTreeMap::new();
@@ -132,33 +132,43 @@ impl<'a> Coverage<'a> {
         let known = known.into_iter().filter_map(|(value, fact)| Some((value, fact?))).collect();
         for (site, block) in shape.plan().blocks().iter().enumerate() {
             let site = site as Site;
-            if shape.facts.is_reachable(site) != Ok(true) {
-                continue;
+            match shape.facts.is_reachable(site) {
+                Ok(true) => (),
+                Ok(false) => continue,
+                Err(_) => {
+                    missing.push(Uncovered { site, operation: "Reachability".into(), scope: block.iteration(), source: block.origin() });
+                    continue;
+                }
             }
             let action = block.action();
             let complete = block.terminator() == Term::Scalar(Branch::Complete);
-            let inactive = scopes.inactive_at(shape, site);
-            let proved = inactive || if complete {
-                self.publications.contains(&site)
+            let proof = if let Some(guard) = scopes.inactive_at(shape, site) {
+                Some(ActionProof::Inactive { guard })
+            } else if complete {
+                self.publications.contains(&site).then(|| {
+                    ActionProof::PublicResult(RowVersion { value: shape.plan().outputs()[0].value(), at: site })
+                })
             } else {
-                self.actions.get(&site).is_some_and(|proof| !matches!(proof, ActionProof::Writer))
-                    || self.writer.contains_key(&site) || zero_actions.contains_key(&site) || computed_actions.contains_key(&site)
-                    || self.code_spans.contains_key(&site) || self.token_resets.contains_key(&site)
-                    || match action {
-                        Action::Initialize { iteration } | Action::Latch { iteration } => {
-                            scopes.covers(*iteration) && loop_action(shape, site, *iteration).is_some()
+                self.actions.get(&site).filter(|proof| !matches!(proof, ActionProof::Writer)).map(|&proof| proof)
+                    .or_else(|| zero_actions.get(&site))
+                    .or_else(|| computed_actions.get(&site))
+                    .cloned()
+                    .or_else(|| match action {
+                        Action::Initialize { iteration } | Action::Latch { iteration } if scopes.covers(*iteration) => {
+                            loop_action(shape, site, *iteration)
                         }
-                        _ => frame_or_scalar(shape, site).is_some(),
-                    }
+                        _ => frame_or_scalar(shape, site),
+                    })
             };
-            if proved {
-                covered += 1;
+            if let Some(proof) = proof {
+                actions.insert(site, proof);
+            } else if !complete && (self.writer.contains_key(&site) || self.code_spans.contains_key(&site)
+                || self.token_resets.contains_key(&site)) {
+                // The exact typed effects are retained separately.
             } else if !complete && let Some(proof) = RowAction::derive(dag, &rows, &known, site, phase_reads, phase_writes, self.token_selectors.get(&site).copied()) {
                 current_rows.insert(site, proof);
-                covered += 1;
             } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
                 capacity_actions.insert(site, proof);
-                covered += 1;
             } else {
                 let operation = match action {
                     Action::LibraryCall { template, .. } => format!("{:?}", template.primitive()),
@@ -166,15 +176,52 @@ impl<'a> Coverage<'a> {
                     _ => format!("{action:?}").split([' ', '{', '(']).next().unwrap_or_default().to_owned(),
                 };
                 *by_operation.entry(operation.clone()).or_insert(0) += 1;
-                missing.push(serde_json::json!({
-                    "site": site, "operation": operation, "scope": block.iteration(), "source": block.origin(),
-                }));
+                missing.push(Uncovered { site, operation, scope: block.iteration(), source: block.origin() });
             }
         }
+        Assessment {
+            actions, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
+            code_spans: self.code_spans.clone(),
+            token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
+        }
+    }
+}
+
+pub(super) struct Assessment {
+    pub(super) actions: BTreeMap<Site, ActionProof>,
+    pub(super) current_rows: BTreeMap<Site, RowAction>,
+    pub(super) capacity_actions: BTreeMap<Site, ActionProof>,
+    zero_actions: BTreeMap<Site, ActionProof>,
+    computed_actions: BTreeMap<Site, ActionProof>,
+    pub(super) writer: BTreeMap<Site, WriterEffect>,
+    pub(super) code_spans: BTreeMap<Site, (SourceSpan, RowFact)>,
+    pub(super) token_resets: BTreeMap<Site, super::match_blocks::Reset>,
+    missing: Vec<Uncovered>,
+    by_operation: BTreeMap<String, usize>,
+}
+
+#[derive(Serialize)]
+struct Uncovered {
+    site: Site,
+    operation: String,
+    scope: Option<u32>,
+    source: mech_engine::native_artifact::NativeMatchOrigin,
+}
+
+impl Assessment {
+    pub(super) fn complete(&self) -> bool {
+        self.missing.is_empty()
+    }
+
+    pub(super) fn report(&self) -> serde_json::Value {
+        let covered = self.actions.keys().chain(self.writer.keys()).chain(self.current_rows.keys())
+            .chain(self.capacity_actions.keys()).chain(self.code_spans.keys()).chain(self.token_resets.keys())
+            .collect::<BTreeSet<_>>().len();
         serde_json::json!({
-            "covered": covered, "uncovered": missing, "uncovered_by_operation": by_operation,
-            "current_rows": current_rows, "zero_actions": zero_actions, "capacity_actions": capacity_actions,
-            "computed_actions": computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
+            "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
+            "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
+            "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
     }
 }
@@ -253,15 +300,15 @@ fn zero_initializers(
 }
 
 #[derive(Serialize)]
-struct RowAction {
-    current: scan_rows::Proof,
-    result: RowVersion,
-    selector: Option<NativeMatchValue>,
-    bound: Option<SelectorBound>,
+pub(super) struct RowAction {
+    pub(super) current: scan_rows::Proof,
+    pub(super) result: RowVersion,
+    pub(super) selector: Option<NativeMatchValue>,
+    pub(super) bound: Option<SelectorBound>,
 }
 
 #[derive(Serialize)]
-enum SelectorBound {
+pub(super) enum SelectorBound {
     Initialized(scan_selectors::Range),
     CurrentLength(ReadBound),
     PhaseRead,

@@ -17,7 +17,7 @@ pub(in crate::native_artifact::program::compact) enum Visits {
     PerAncestorActivation { scope: u32, visits: Expr },
 }
 
-#[derive(Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Copy, Eq, PartialEq, serde::Serialize)]
 pub(in crate::native_artifact::program::compact) struct Loop {
     pub parent: Option<u32>,
     pub visits: Visits,
