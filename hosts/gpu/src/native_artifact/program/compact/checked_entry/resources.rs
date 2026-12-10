@@ -95,6 +95,7 @@ struct ProductionOperands {
     indexed_reads: BTreeMap<u32, SourceRead>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
     allocation_counts: BTreeMap<u32, Operand>,
+    pruned_reads: BTreeSet<u32>,
     frame_relays: BTreeMap<u32, (FuncId, u64)>,
     scope_origins: BTreeMap<u32, u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
@@ -633,8 +634,18 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     if production.allocation_counts.len() != allocation_counts.map_or(0, BTreeMap::len) {
         return Err(invalid("selected body lost a certified collection allocation"));
     }
-    if !production.indexed_reads.keys().eq(expected_reads.keys()) {
-        return Err(invalid("selected body lost a certified indexed read"));
+    for (&marker, read) in &expected_reads {
+        if production.indexed_reads.contains_key(&marker) {
+            continue;
+        }
+        if !read.pruned(context) {
+            let load = read.selected_load();
+            if context.want_disasm {
+                eprintln!("compact-stage: omitted indexed read {marker:#x} at {load}, selected block {:?}", f.layout.inst_block(load));
+            }
+            return Err(invalid("selected body lost a certified indexed read"));
+        }
+        production.pruned_reads.insert(marker);
     }
     for span in span_bindings {
         if let Some(marker) = span.uniqueness(context)?
@@ -1239,6 +1250,11 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                         .map(|(scope, header, parent, row)| (scope, header, parent, row, None))
                         .collect();
                     (writer.budgets(&mut source.dag)?, collections)
+                report["production_pruned_reads"] = serde_json::json!(
+                    definitions.values().filter_map(|facts| facts.as_ref().ok())
+                        .flat_map(|facts| &facts.production.pruned_reads)
+                        .collect::<Vec<_>>()
+                );
                 }
                 Source::Join(..) => unreachable!(),
             };

@@ -15,7 +15,7 @@ const MAX_EDGES: usize = 524_288;
 /// extensions preserve the logical zero/one result. The caller supplies
 /// any incoming-edge resolution, so a proof cannot borrow another path's
 /// block arguments.
-pub(in super::super) fn masked_integer_comparison(
+pub(in crate::native_artifact::program) fn masked_integer_comparison(
     f: &Function,
     instruction: &D,
     mut resolve: impl FnMut(Value) -> Option<Value>,

@@ -27,6 +27,7 @@ pub(super) enum Operand {
     Product(Box<Operand>, Box<Operand>),
     Bytes(Box<Operand>, u8),
     Mask(Box<Operand>, i64),
+    ShiftRight(Box<Operand>, u8),
 }
 
 impl Operand {
@@ -54,7 +55,27 @@ impl Operand {
             (value, -1) => value,
             (Self::Constant(value), mask) => Self::Constant(value & mask),
             (Self::Mask(value, earlier), mask) => Self::mask(*value, earlier & mask),
+            (value @ Self::ShiftRight(_, shift), mask)
+                if (mask as u64 & (u64::MAX >> shift)) == u64::MAX >> shift => value,
             (value, mask) => Self::Mask(Box::new(value), mask),
+        }
+    }
+
+    pub fn shift_right(value: Self, amount: i64) -> Self {
+        let amount = (amount as u8) & 63;
+        if amount == 0 {
+            return value;
+        }
+        match value {
+            Self::Constant(value) => Self::Constant((value as u64 >> amount) as i64),
+            Self::Mask(value, mask) => {
+                Self::mask(Self::shift_right(*value, i64::from(amount)), (mask as u64 >> amount) as i64)
+            }
+            Self::ShiftRight(value, earlier) => {
+                let total = earlier + amount;
+                if total < 64 { Self::ShiftRight(value, total) } else { Self::Constant(0) }
+            }
+            value => Self::ShiftRight(Box::new(value), amount),
         }
     }
 
@@ -207,8 +228,16 @@ impl Operand {
             InstructionData::Ternary {
                 opcode: Opcode::Select | Opcode::SelectSpectreGuard,
                 args: [condition, yes, no],
-            } if unsigned_minimum(function, condition, yes, no) == Some(true) => {
-                Self::minimum(scalar(yes)?, scalar(no)?)
+            } => {
+                let on_true = scalar(yes)?;
+                let on_false = scalar(no)?;
+                if on_true == on_false {
+                    on_true
+                } else if unsigned_minimum(function, condition, yes, no) == Some(true) {
+                    Self::minimum(on_true, on_false)
+                } else {
+                    return None;
+                }
             }
             InstructionData::BinaryImm64 {
                 opcode: Opcode::IaddImm,
@@ -235,6 +264,18 @@ impl Operand {
             InstructionData::BinaryImm64 { opcode: Opcode::BandImm, arg, imm } => {
                 Self::mask(scalar(arg)?, imm.bits())
             }
+            InstructionData::Binary {
+                opcode: Opcode::Ushr,
+                args: [value, amount],
+            } => {
+                let Self::Constant(amount) = scalar(amount)? else { return None };
+                Self::shift_right(scalar(value)?, amount)
+            }
+            InstructionData::BinaryImm64 {
+                opcode: Opcode::UshrImm,
+                arg,
+                imm,
+            } => Self::shift_right(scalar(arg)?, imm.bits()),
             InstructionData::Binary {
                 opcode: Opcode::Ishl,
                 args: [value, amount],
@@ -367,6 +408,19 @@ mod tests {
         assert_eq!(Operand::selected(&function, selected), expected);
         assert_ne!(Operand::selected(&function, changed), expected);
         assert_eq!(Operand::selected(&function, tls), None);
+    }
+
+    #[test]
+    fn known_logical_shifts_preserve_the_exact_intersected_mask() {
+        let source = Operand::Parameter(0);
+        let shifted = Operand::shift_right(source.clone(), 32);
+        let masked = Operand::mask(shifted, 0xffff_ffff);
+        assert_eq!(Operand::shift_right(masked, 9), Operand::shift_right(source.clone(), 41));
+
+        let narrow = Operand::shift_right(Operand::mask(source.clone(), 0xff00), 8);
+        let shifted = Operand::shift_right(source, 8);
+        assert_eq!(narrow, Operand::mask(shifted.clone(), 255));
+        assert_ne!(narrow, Operand::mask(shifted, 254));
     }
 
     #[test]

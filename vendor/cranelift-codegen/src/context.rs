@@ -32,6 +32,7 @@ use crate::verifier::{
 use crate::{CompileError, timing};
 #[cfg(feature = "souper-harvest")]
 use alloc::string::String;
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use cranelift_control::ControlPlane;
 use target_lexicon::Architecture;
@@ -62,6 +63,7 @@ pub struct Context {
     // Read-only observations used by clients that validate the retained IR.
     observed_values: Vec<Value>,
     observed_uses: ObservedUses,
+    observed_pruning: BTreeMap<Inst, bool>,
 }
 
 impl Context {
@@ -87,6 +89,7 @@ impl Context {
             want_disasm: false,
             observed_values: Vec::new(),
             observed_uses: ObservedUses::default(),
+            observed_pruning: BTreeMap::new(),
         }
     }
 
@@ -100,6 +103,7 @@ impl Context {
         self.want_disasm = false;
         self.observed_values.clear();
         self.observed_uses.clear();
+        self.observed_pruning.clear();
     }
 
     /// Returns the compilation result for this function, available after any `compile` function
@@ -141,6 +145,26 @@ impl Context {
         self.func.dfg.try_resolve_aliases(*self.observed_values.get(index)?)
     }
 
+    /// Observe whether a particular instruction is pruned by CFG reachability.
+    /// Register after caller-controlled instruction numbering is complete.
+    pub fn observe_pruning(&mut self, inst: Inst) {
+        self.observed_pruning.entry(inst).or_insert(false);
+    }
+
+    /// Whether a tracked instruction was in a block proved unreachable before
+    /// the normal CFG pass removed it from the function.
+    pub fn was_pruned_unreachable(&self, inst: Inst) -> bool {
+        self.observed_pruning.get(&inst) == Some(&true) && self.func.layout.inst_block(inst).is_none()
+    }
+
+    fn record_unreachable(&mut self) {
+        for (&inst, pruned) in &mut self.observed_pruning {
+            if let Some(block) = self.func.layout.inst_block(inst) {
+                *pruned |= !self.domtree.is_reachable(block);
+            }
+        }
+    }
+
     /// Rewrite all SSA aliases while preserving the observed value identities.
     pub fn resolve_all_aliases(&mut self) {
         self.func.dfg.resolve_aliases_with_observers(&mut self.observed_values);
@@ -151,6 +175,7 @@ impl Context {
         let mut context = Self::for_function(self.func.clone());
         context.observed_values.clone_from(&self.observed_values);
         context.observed_uses.clone_from(&self.observed_uses);
+        context.observed_pruning.clone_from(&self.observed_pruning);
         context
     }
 
@@ -159,6 +184,7 @@ impl Context {
         let mut context = Self::for_function(self.func);
         context.observed_values = self.observed_values;
         context.observed_uses = self.observed_uses;
+        context.observed_pruning = self.observed_pruning;
         context
     }
 
@@ -410,6 +436,7 @@ impl Context {
     where
         FOI: Into<FlagsOrIsa<'a>>,
     {
+        self.record_unreachable();
         eliminate_unreachable_code(&mut self.func, &mut self.cfg, &self.domtree);
         self.verify_if(fisa)
     }
@@ -466,6 +493,7 @@ impl Context {
         isa: &dyn TargetIsa,
         fresh_flowgraph: bool,
     ) -> CodegenResult<()> {
+        self.record_unreachable();
         let pruned = eliminate_unreachable_code(&mut self.func, &mut self.cfg, &self.domtree);
         let fisa = FlagsOrIsa::from(isa);
         if !fisa.flags.enable_verifier() {

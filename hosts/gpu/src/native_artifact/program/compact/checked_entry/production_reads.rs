@@ -5,7 +5,10 @@ use super::{
 };
 use crate::native_artifact::{
     NativeCompileError,
-    program::{codegen::cfg_cleanup::{incoming_block_arguments, uniform_block_argument}, compact::recipes::Recipe},
+    program::{
+        codegen::cfg_cleanup::{incoming_block_arguments, masked_integer_comparison, uniform_block_argument},
+        compact::recipes::Recipe,
+    },
 };
 use cranelift_codegen::{
     Context,
@@ -207,6 +210,7 @@ impl CompactedRead {
                     );
                     invalid("lowered read changed its address, width or bound")
                 })?;
+        context.observe_pruning(self.access.load);
         let address_use = context.observe_operand(self.access.load, 0, address);
         let bound_use = guard.map(|guard| {
             (guard.inst, context.observe_operand(guard.inst, 0, guard.condition))
@@ -259,6 +263,9 @@ fn map_index_words(
         Operand::Add(left, right) => Operand::add(map_index_words(left, word)?, map_index_words(right, word)?),
         Operand::Difference(left, right) => Operand::difference(map_index_words(left, word)?, map_index_words(right, word)?),
         Operand::Mask(value, mask) => Operand::mask(map_index_words(value, word)?, *mask),
+        Operand::ShiftRight(value, amount) => {
+            Operand::shift_right(map_index_words(value, word)?, i64::from(*amount))
+        }
         Operand::Bytes(value, width) => {
             Operand::product(map_index_words(value, word)?, Operand::Constant(i64::from(*width)))
         }
@@ -300,6 +307,10 @@ impl ObservedRead {
         transport_words(context, repairs, self.operands.iter_mut().chain(self.index.words.values_mut()));
     }
 
+    pub(super) fn pruned(&self, context: &Context) -> bool {
+        context.was_pruned_unreachable(self.access.load)
+    }
+
     pub fn marker(&self) -> u32 {
         self.access.marker.bits()
     }
@@ -329,6 +340,7 @@ impl ObservedRead {
                     if reason == "selected byte address uses an unknown word" {
                         eprintln!("compact-stage: source selector {:?} with words {:?}", self.index.expression,
                             self.index.words.iter().map(|(before, &index)| (before, context.observed_value(index))).collect::<Vec<_>>());
+
                     }
                 }
                 return None;
@@ -336,7 +348,8 @@ impl ObservedRead {
         };
         if let (Some((recorded, observed)), Some(selected)) = (self.bound_use, guard)
             && recorded == selected.inst
-            && context.observed_value(observed) != f.dfg.try_resolve_aliases(selected.condition)
+            && context.observed_value(observed).and_then(|value| comparison_word(f, value))
+                != comparison_word(f, selected.condition)
         {
             return None;
         }
@@ -442,8 +455,8 @@ fn verify(
     // A compile-time initialized length is the current row's length operand
     // captured alongside the data pointer, rather than a capacity or the
     // extent of another allocation. Both arithmetic operands remain checked.
-    if let (Operand::Constant(index), Operand::Constant(length)) = (&zero_based, &length)
-        && (*index as u64) < (*length as u64)
+    if let Operand::Constant(length) = &length
+        && unsigned_ordinal_range(&zero_based).is_some_and(|(_, high)| high < *length as u64)
         && (*length as u64).checked_mul(u64::from(width)).is_some()
     {
         return Ok((address, None, selector));
@@ -537,6 +550,26 @@ fn linear_address(operand: Operand) -> (i64, BTreeMap<Operand, i64>) {
     (constant, terms)
 }
 
+fn unsigned_ordinal_range(ordinal: &Operand) -> Option<(u64, u64)> {
+    let (constant, terms) = linear_address(ordinal.clone());
+    let mut low = i128::from(constant);
+    let mut high = low;
+    for (term, factor) in terms {
+        let upper = match term {
+            Operand::Mask(_, mask) => mask as u64,
+            Operand::ShiftRight(_, amount) => u64::MAX >> amount,
+            _ => u64::MAX,
+        };
+        let change = i128::from(upper) * i128::from(factor);
+        if change < 0 {
+            low = low.checked_add(change)?;
+        } else {
+            high = high.checked_add(change)?;
+        }
+    }
+    Some((u64::try_from(low).ok()?, u64::try_from(high).ok()?))
+}
+
 struct Operands<'a> {
     f: &'a ir::Function,
     cfg: &'a ControlFlowGraph,
@@ -604,6 +637,14 @@ impl Operands<'_> {
             {
                 Operand::product(self.index_word(arg, remaining)?, Operand::Constant(1 << imm.bits()))
             }
+            Some(InstructionData::Binary { opcode: Opcode::Ushr, args: [value, amount] }) => {
+                let Operand::Constant(amount) = self.index_word(amount, remaining)?
+                else { return self.root(base) };
+                Operand::shift_right(self.index_word(value, remaining)?, amount)
+            }
+            Some(InstructionData::BinaryImm64 { opcode: Opcode::UshrImm, arg, imm }) => {
+                Operand::shift_right(self.index_word(arg, remaining)?, imm.bits())
+            }
             Some(InstructionData::Binary { opcode: Opcode::Band, args: [a, b] }) => {
                 match (self.index_word(a, remaining)?, self.index_word(b, remaining)?) {
                     (Operand::Constant(mask), word) | (word, Operand::Constant(mask)) => Operand::mask(word, mask),
@@ -624,7 +665,7 @@ impl Operands<'_> {
     }
 
     fn compare(&self, condition: ir::Value) -> Option<(IntCC, Operand, Operand)> {
-        let inst = producer(self.f, condition)?;
+        let inst = producer(self.f, comparison_word(self.f, condition)?)?;
         match self.f.dfg.insts[inst] {
             InstructionData::IntCompare {
                 opcode: Opcode::Icmp,
@@ -728,6 +769,14 @@ fn producer(f: &ir::Function, value: ir::Value) -> Option<ir::Inst> {
         ValueDef::Result(inst, 0) => Some(inst),
         _ => None,
     }
+}
+
+fn comparison_word(f: &ir::Function, word: ir::Value) -> Option<ir::Value> {
+    let word = f.dfg.try_resolve_aliases(word)?;
+    let comparison = producer(f, word).and_then(|inst| {
+        masked_integer_comparison(f, &f.dfg.insts[inst], |value| f.dfg.try_resolve_aliases(value))
+    });
+    Some(comparison.unwrap_or(word))
 }
 
 fn branch(f: &ir::Function, inst: ir::Inst) -> Option<(ir::Value, [ir::Block; 2])> {
@@ -1120,6 +1169,28 @@ mod tests {
     }
 
     #[test]
+    fn absent_read_requires_a_recorded_reachability_proof() {
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(
+            cranelift_codegen::settings::builder(),
+        )).unwrap();
+        let (context, anchor, _) = fixture(true, 4, Change::None, isa.default_call_conv());
+        let (mut context, witness) = observe(context, anchor).unwrap();
+        let load = witness.selected_load();
+        assert!(!witness.pruned(&context));
+
+        let mut removed = context.clone_for_recompile();
+        removed.func.layout.remove_inst(load);
+        assert!(!witness.pruned(&removed));
+
+        let guard = witness.access.guard;
+        let (_, [_, failing]) = branch(&context.func, guard).unwrap();
+        context.func.dfg.replace(guard).jump(failing, &[]);
+        context.compute_flowgraph_and_cleanup(isa.as_ref()).unwrap();
+        assert!(witness.pruned(&context));
+        assert!(witness.pruned(&context.clone_for_recompile()));
+    }
+
+    #[test]
     fn rematerialized_read_keeps_the_exact_mask_and_current_index() {
         let cc = cranelift_codegen::isa::CallConv::SystemV;
         for changed in [false, true] {
@@ -1148,6 +1219,33 @@ mod tests {
         let compare = producer(f, condition).unwrap();
         let stale_length = f.dfg.block_params(entry)[5];
         f.dfg.inst_args_mut(compare)[1] = stale_length;
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_none());
+    }
+
+    #[test]
+    fn the_length_check_survives_a_one_bit_branch_test() {
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        let (context, anchor, entry) = fixture(true, 4, Change::Reused, cc);
+        let (mut context, witness) = observe(context, anchor).unwrap();
+        let guard = witness.access.guard;
+        let (_, [good, _]) = branch(&context.func, guard).unwrap();
+        context.func.dfg.replace(guard).jump(good, &[]);
+
+        let earlier = context.func.layout.last_inst(entry).unwrap();
+        let (condition, _) = branch(&context.func, earlier).unwrap();
+        let tested = FuncCursor::new(&mut context.func).at_inst(earlier)
+            .ins().band_imm(condition, 1);
+        let InstructionData::Brif { arg, .. } = &mut context.func.dfg.insts[earlier] else {
+            unreachable!()
+        };
+        *arg = tested;
+        let load = witness.selected_load();
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_some());
+
+        let test = producer(&context.func, tested).unwrap();
+        context.func.dfg.replace(test).band_imm(condition, 2);
         assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_none());
     }
 
