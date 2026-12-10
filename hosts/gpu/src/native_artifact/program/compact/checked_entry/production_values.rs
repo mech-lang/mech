@@ -68,12 +68,14 @@ impl Publication {
 
     pub(super) fn matches(&self, context: &Context, lane: usize, store: ir::Inst) -> bool {
         let (expected_store, observed) = self.0[lane];
-        store == expected_store
-            && context.observed_value(observed).is_some_and(|expected| {
-                context.func.dfg.inst_args(store).first()
-                    .and_then(|&value| context.func.dfg.try_resolve_aliases(value))
-                    == Some(expected)
-            })
+        let expected = context.observed_value(observed);
+        let actual = context.func.dfg.inst_args(store).first()
+            .and_then(|&value| context.func.dfg.try_resolve_aliases(value));
+        let matches = store == expected_store && expected.is_some() && actual == expected;
+        if !matches {
+            eprintln!("compact-stage: selected publication lane {lane}: {store} {actual:?}, expected {expected_store} {expected:?}");
+        }
+        matches
     }
 }
 
@@ -100,7 +102,8 @@ mod tests {
         builder.append_block_params_for_function_params(head);
         let params: [ir::Value; 7] = builder.block_params(head).try_into().unwrap();
         let copy = builder.ins().isub(params[0], params[0]);
-        let words = [copy, params[1], params[2], params[3], params[4], params[5]];
+        let aliased = builder.ins().iadd_imm(params[1], 0);
+        let words = [copy, aliased, params[2], params[3], params[4], params[5]];
         let stores = core::array::from_fn(|lane| {
             builder.ins().store(MemFlags::new(), words[lane], params[6], 8 * lane as i32)
         });
@@ -110,6 +113,13 @@ mod tests {
 
         let publication = Publication::observe(&mut context, stores, words);
         let stale = context.observe_operand(stores[1], 0, params[2]);
+        let ir::ValueDef::Result(identity, 0) = context.func.dfg.value_def(aliased) else {
+            unreachable!("expected identity result")
+        };
+        context.func.dfg.detach_inst_results(identity);
+        context.func.dfg.change_to_alias(aliased, params[1]);
+        context.func.layout.remove_inst(identity);
+        context.resolve_all_aliases();
         let mut context = context.clone_for_recompile();
         context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
 

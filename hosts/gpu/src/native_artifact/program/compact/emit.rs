@@ -2387,10 +2387,11 @@ fn define_entry<M: ResourceModule>(
         }
         let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
-        let publication_values = publication_values.map(|(stores, words)| {
-            words.after_compaction(&context.func)
-                .map(|words| (stores, words))
-                .ok_or_else(|| super::checked_entry::invalid("public row lost a word during value compaction"))
+        let publication = publication_values.map(|(stores, words)| {
+            use super::checked_entry::production_values::Publication;
+            let words = words.after_compaction(&context.func)
+                .ok_or_else(|| super::checked_entry::invalid("public row lost a word during value compaction"))?;
+            Ok::<_, NativeCompileError>(Publication::observe(&mut context, stores, words))
         }).transpose()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
         eprintln!("compact-stage: CFG cleanup");
@@ -2987,7 +2988,7 @@ fn define_entry<M: ResourceModule>(
             }).collect::<Result<Vec<_>, _>>()?;
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_spans(checked_spans)
-            .with_publication(publication_values)
+            .with_publication(publication)
             .define_with_countdowns(module, selected_countdowns)?;
         let function = defined.function();
         let compiled = defined

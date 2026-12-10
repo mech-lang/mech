@@ -59,7 +59,7 @@ impl<'a> RouteSequence<'a> {
         {
             return Ok(threaded_edges::Report::default());
         }
-        self.context.func.dfg.resolve_all_aliases();
+        self.context.resolve_all_aliases();
         self.build_graphs();
         let report = threaded_edges::optimize(
             self.controls.inputs(),
@@ -95,7 +95,7 @@ impl<'a> RouteSequence<'a> {
         {
             return Ok(identity_routes::Report::default());
         }
-        self.context.func.dfg.resolve_all_aliases();
+        self.context.resolve_all_aliases();
         if !reuse {
             self.build_graphs();
         }
@@ -131,7 +131,7 @@ impl<'a> RouteSequence<'a> {
         match self.cleanup {
             RouteCleanup::Ordered => {
                 optimize_ordered(self.controls, self.context, self.isa, true)?;
-                self.context.func.dfg.resolve_all_aliases();
+                self.context.resolve_all_aliases();
                 self.context.verify(self.isa).map_err(backend)?;
             }
             RouteCleanup::Structural {

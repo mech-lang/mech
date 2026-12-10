@@ -172,9 +172,6 @@ pub(super) fn carry(
             joins += 1;
         }
     }
-    if fold_inverted_uses && joins != 0 {
-        f.dfg.resolve_all_aliases();
-    }
     joins
 }
 
@@ -234,7 +231,8 @@ mod tests {
                 assert_eq!(f.dfg.inst_args(ret), &[result]);
                 continue;
             }
-            assert_eq!(f.dfg.inst_args(ret), f.dfg.block_params(join));
+            let returned = f.dfg.inst_args(ret).iter().map(|&value| f.dfg.resolve_aliases(value));
+            assert!(returned.eq(f.dfg.block_params(join).iter().copied()));
             let direct = u64::from(!inverted);
             for (edge, expected) in [(branch, direct), (indirect, 1 - direct)] {
                 let argument = f.dfg.insts[edge]

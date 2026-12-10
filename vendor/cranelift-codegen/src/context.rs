@@ -141,6 +141,11 @@ impl Context {
         self.func.dfg.try_resolve_aliases(*self.observed_values.get(index)?)
     }
 
+    /// Rewrite all SSA aliases while preserving the observed value identities.
+    pub fn resolve_all_aliases(&mut self) {
+        self.func.dfg.resolve_aliases_with_observers(&mut self.observed_values);
+    }
+
     /// Fork the function and its observations, with fresh analysis and code storage.
     pub fn clone_for_recompile(&self) -> Self {
         let mut context = Self::for_function(self.func.clone());
@@ -231,7 +236,7 @@ impl Context {
         }
         self.prune_and_remove_constant_phis(isa, true)?;
 
-        self.func.dfg.resolve_aliases_with_observers(&mut self.observed_values);
+        self.resolve_all_aliases();
 
         if opt_level != OptLevel::None {
             self.egraph_pass(isa, ctrl_plane)?;
@@ -250,7 +255,7 @@ impl Context {
                 prefetches,
                 indexed_loads,
             );
-            self.func.dfg.resolve_aliases_with_observers(&mut self.observed_values);
+            self.resolve_all_aliases();
             self.verify_if(isa)?;
         }
 
