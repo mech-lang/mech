@@ -16,6 +16,7 @@ use super::{
     arrays::{self, Arrays},
     constants::Initial,
     flow::Flow,
+    integer_windows,
     layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
     owner_flow::OwnerFlow,
     packed,
@@ -1077,6 +1078,90 @@ impl Collections {
         result[1] = count;
         result[4] = count;
         self.replace(b, arrays, region.collection, &result, error);
+        b.def_var(cursor.index, count);
+        b.ins().jump(exit, &[]);
+
+        b.switch_to_block(failed);
+        arrays.free_private(b, result[5], error);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(declined);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        Ok(())
+    }
+
+    pub(super) fn integer_window<M: Module>(
+        &self,
+        module: &mut M,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        layout: &Layout,
+        arrays: &Arrays,
+        plan: &Plan,
+        window: &integer_windows::Window,
+        iteration: u32,
+        exit: Block,
+        error: Block,
+    ) -> Result<(), NativeCompileError> {
+        let cursor = self.cursor(iteration)?;
+        let ordinary = b.create_block();
+        let candidate = b.create_block();
+        let declined = b.create_block();
+        let failed = b.create_block();
+        b.append_block_param(declined, types::I64);
+        b.set_cold_block(declined);
+        b.set_cold_block(failed);
+        let index = b.use_var(cursor.index);
+        let first = b.use_var(cursor.start);
+        let count = b.use_var(cursor.count);
+        let view = self.view(b, window.collection);
+        let mut fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
+        for word in [view[1], view[2], view[5]] {
+            let empty = b.ins().icmp_imm(IntCC::Equal, word, 0);
+            fresh = b.ins().band(fresh, empty);
+        }
+        for (word, expected) in [(first, window.first), (count, window.count)] {
+            let same = b.ins().icmp_imm(IntCC::Equal, word, expected as i64);
+            fresh = b.ins().band(fresh, same);
+        }
+        b.ins().brif(fresh, candidate, &[], ordinary, &[]);
+        b.switch_to_block(candidate);
+        let ordered = self.read_source_order(module, b, arrays)?;
+        let automatic = b.create_block();
+        b.ins().brif(ordered, ordinary, &[], automatic, &[]);
+        b.switch_to_block(automatic);
+        let mut inputs = Vec::with_capacity(window.inputs.len());
+        for input in &window.inputs {
+            let slot = layout.slot(input.value.get());
+            let [pointer, length, capacity] = [0, 1, 2].map(|lane| words.read(b, slot + lane));
+            let coherent = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
+            let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, input.end as i64);
+            let present = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
+            let last = u64::MAX - input.end * 8;
+            let span_fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, pointer, last as i64);
+            let shape = b.ins().band(coherent, enough);
+            let storage = b.ins().band(present, span_fits);
+            let valid = b.ins().band(shape, storage);
+            let ready = b.create_block();
+            b.ins().brif(valid, ready, &[], ordinary, &[]);
+            b.switch_to_block(ready);
+            inputs.push(pointer);
+        }
+        let element = layout.ty(plan.collections()[window.collection as usize].output().get()).element()?;
+        let mut result = arrays.allocate(b, count, element, false, declined)?;
+        let leaf = integer_windows::define(module, window)?;
+        let leaf = module.declare_func_in_func(leaf, b.func);
+        let mut arguments = vec![result[0]];
+        arguments.extend(inputs);
+        let call = b.ins().call(leaf, &arguments);
+        let status = b.inst_results(call)[0];
+        let complete = b.create_block();
+        b.ins().brif(status, failed, &[], complete, &[]);
+        b.switch_to_block(complete);
+        arrays.work(b, arrays::work_events::CELLS, |_| count);
+        result[1] = count;
+        result[4] = count;
+        self.replace(b, arrays, window.collection, &result, error);
         b.def_var(cursor.index, count);
         b.ins().jump(exit, &[]);
 

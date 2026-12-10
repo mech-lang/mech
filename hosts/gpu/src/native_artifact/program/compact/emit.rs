@@ -2467,6 +2467,19 @@ fn define_entry<M: Module>(
                                 region, &retire, after, error,
                             )?;
                         }
+                        if !observe && worker.is_none() && module.isa().name() == "aarch64"
+                            && !owns_specialized_map(site)
+                            && let Some(window) = super::integer_windows::Window::derive(
+                                plan, layout, &actions, &owner_flow, &owns_source, iteration,
+                            )
+                        {
+                            eprintln!("compact checked integer window at header {site}");
+                            collections.integer_window(
+                                module, &mut b, &words, layout,
+                                arrays.as_ref().expect("checked window has a concrete allocator"),
+                                plan, &window, iteration, target(exit), error,
+                            )?;
+                        }
                         collections.header(
                             module,
                             &mut b,

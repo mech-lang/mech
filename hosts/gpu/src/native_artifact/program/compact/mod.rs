@@ -32,6 +32,7 @@ mod histogram;
 mod immutable_arrays;
 mod indexed_stores;
 mod inlining;
+mod integer_windows;
 mod numeric_matrices;
 pub(in crate::native_artifact) mod layout;
 mod le_scalar_stores;
