@@ -71,6 +71,17 @@ fn test_module() -> JITModule {
         "mech_compact_writable",
         runtime::mech_compact_writable as *const u8,
     );
+    #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+    {
+        builder.symbol(
+            "mech_compact_allocate_backing",
+            runtime::mech_compact_allocate_backing as *const u8,
+        );
+        builder.symbol(
+            "mech_compact_writable_scalar_backing",
+            runtime::mech_compact_writable_scalar_backing as *const u8,
+        );
+    }
     JITModule::new(builder)
 }
 
