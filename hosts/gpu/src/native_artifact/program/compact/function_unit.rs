@@ -1,6 +1,6 @@
 //! Bound compact units compile to machine information before publication.
 use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
-use super::owner_counts::FoldedAdoption;
+use super::{owner_counts::FoldedAdoption, release_stubs::FrameAllocations};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
 use cranelift_module::{FuncId, ModuleError, ModuleReloc};
@@ -16,6 +16,7 @@ pub(super) struct ReadyFunction {
     allocation_counts: BTreeMap<ir::Inst, usize>,
     publication: Option<Publication>,
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
+    frame_allocations: Option<FrameAllocations>,
     // Field drop order releases the context before disconnecting the witness.
     #[cfg(test)]
     ir_alive: Option<std::sync::mpsc::Sender<()>>,
@@ -46,6 +47,7 @@ impl ReadyFunction {
             allocation_counts: BTreeMap::new(),
             publication: None,
             folded_adoptions: BTreeMap::new(),
+            frame_allocations: None,
             #[cfg(test)]
             ir_alive: None,
         }
@@ -90,6 +92,7 @@ impl ReadyFunction {
             loop_variants,
             publication: self.publication.as_ref(),
             folded_adoptions: Some(&self.folded_adoptions),
+            frame_allocations: self.frame_allocations.as_ref(),
         }
     }
 
@@ -102,6 +105,11 @@ impl ReadyFunction {
         mut self, adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
     ) -> Self {
         self.folded_adoptions = adoptions;
+        self
+    }
+
+    pub(super) fn with_frame_allocations(mut self, allocations: Option<FrameAllocations>) -> Self {
+        self.frame_allocations = allocations;
         self
     }
 
@@ -170,7 +178,7 @@ impl ReadyFunction {
         }
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.reads.is_empty()
             || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
-            || self.publication.is_some() || !self.folded_adoptions.is_empty()) && module.checked_resources()
+            || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_allocations.is_some()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

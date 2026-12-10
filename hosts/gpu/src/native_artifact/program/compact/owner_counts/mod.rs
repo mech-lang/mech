@@ -4,7 +4,7 @@
 //! nonempty result is the only seed; writable backing results may instead reuse
 //! an owner and are not seeds. Unknown calls and potentially aliasing stores end the
 //! proof. No ownership action, allocation, or failure edge is removed here.
-use super::inlining::module_callee;
+use super::{inlining::module_callee, release_stubs::BoundAllocation};
 use crate::native_artifact::program::codegen::cfg_cleanup::positive_word;
 use cranelift_codegen::{
     Context,
@@ -277,8 +277,16 @@ impl<'a> SelectedCounts<'a> {
 pub(super) struct FoldedAdoption {
     allocation: Inst,
     allocation_args: [usize; 5],
+    frame_args: Option<FrameArgs>,
     owner: usize,
     previous_count: u64,
+}
+
+struct FrameArgs {
+    heap: usize,
+    capacity: usize,
+    literal_capacity: Option<u64>,
+    geometry: [u64; 3],
 }
 
 impl FoldedAdoption {
@@ -287,13 +295,22 @@ impl FoldedAdoption {
         declarations: &ModuleDeclarations,
         context: &Context,
         store: Inst,
+        frame_allocations: &BTreeMap<Inst, BoundAllocation>,
     ) -> Option<u64> {
         let f = &context.func;
         let allocation_block = f.layout.inst_block(self.allocation)?;
         f.layout.inst_block(store)?;
-        if !allocation(declarations, f, self.allocation)
+        let relay = frame_allocations.get(&self.allocation);
+        if (relay.is_none() && !allocation(declarations, f, self.allocation))
             || !context.domtree.dominates(self.allocation, store, &f.layout)
         {
+            if context.want_disasm
+                && let Data::Call { func_ref, .. } = f.dfg.insts[self.allocation]
+                && let Some(callee) = module_callee(f, func_ref)
+            {
+                let name = &declarations.get_function_decl(callee).name;
+                eprintln!("compact-stage: folded allocation via {name:?}: {}", f.dfg.display_inst(self.allocation));
+            }
             return None;
         }
         let branch = f.layout.last_inst(allocation_block)?;
@@ -314,9 +331,19 @@ impl FoldedAdoption {
             context.observed_value(expected).zip(f.dfg.try_resolve_aliases(actual))
                 .is_some_and(|(expected, actual)| expected == actual)
         };
-        if !self.allocation_args.into_iter().zip(f.dfg.inst_args(self.allocation))
-            .all(|(expected, &actual)| same_word(expected, actual))
-        {
+        let args_match = if let Some(relay) = relay {
+            let expected = self.frame_args.as_ref()?;
+            let capacity = super::allocation_stubs::constant(f, relay.capacity);
+            let stride = relay.stride as u64;
+            same_word(expected.heap, relay.heap)
+                && (same_word(expected.capacity, relay.capacity)
+                    || capacity.is_some() && capacity == expected.literal_capacity)
+                && expected.geometry == [stride, stride, u64::from(relay.zeroed)]
+        } else {
+            self.allocation_args.into_iter().zip(f.dfg.inst_args(self.allocation))
+                .all(|(expected, &actual)| same_word(expected, actual))
+        };
+        if !args_match {
             return None;
         }
         let Data::Store { opcode: Opcode::Store, args: [value, address], flags, offset } =
@@ -380,11 +407,25 @@ fn bind_adoption(
         return None;
     }
     let args: [Value; 5] = f.dfg.inst_args(seed.allocation).try_into().ok()?;
+    let geometry = [args[2], args[3], args[4]].map(|word| super::allocation_stubs::constant(f, word));
+    let literal_capacity = super::allocation_stubs::constant(f, args[1]);
+    // The ordinary frame relay replaces five positions with just capacity.
+    // Keep its original heap and literal words outside positional observers.
+    let frame_args = if let [Some(stride), Some(alignment), Some(zeroed)] = geometry {
+        Some(FrameArgs {
+            heap: context.observe_value(args[0]),
+            capacity: context.observe_value(args[1]),
+            literal_capacity,
+            geometry: [stride, alignment, zeroed],
+        })
+    } else {
+        None
+    };
     let allocation_args = core::array::from_fn(|operand| {
         context.observe_operand(seed.allocation, operand, args[operand])
     });
     let owner = context.observe_operand(store, 1, owner);
-    Some((store, FoldedAdoption { allocation: seed.allocation, allocation_args, owner, previous_count }))
+    Some((store, FoldedAdoption { allocation: seed.allocation, allocation_args, frame_args, owner, previous_count }))
 }
 
 pub(super) fn fold<M: Module>(

@@ -5,7 +5,7 @@ use cranelift_codegen::{
     binemit::Reloc,
     cursor::{Cursor, FuncCursor},
     ir::{
-        AbiParam, FuncRef, Function, InstBuilder, InstructionData, Opcode, StackSlot,
+        AbiParam, FuncRef, Function, Inst, InstBuilder, InstructionData, Opcode, StackSlot,
         StackSlotData, StackSlotKind, Value, ValueDef, types,
     },
     isa::CallConv,
@@ -30,8 +30,13 @@ struct Stub {
 
 pub(super) struct ReleaseStubs {
     heap_slot: StackSlot,
+    heap_store: Inst,
     stubs: Vec<Stub>,
 }
+
+#[path = "frame_allocations.rs"]
+mod frame_allocations;
+pub(super) use frame_allocations::{BoundAllocation, FrameAllocations, INSTRUCTIONS as FRAME_ALLOCATION_INSTRUCTIONS};
 
 impl ReleaseStubs {
     pub(super) fn prepare<M: Module>(
@@ -231,7 +236,7 @@ impl ReleaseStubs {
         } else {
             cursor.at_first_inst(entry)
         };
-        cursor.ins().stack_store(heap, heap_slot, 0);
+        let heap_store = cursor.ins().stack_store(heap, heap_slot, 0);
         let mut imports = BTreeMap::<(FuncId, Option<(u64, bool)>), FuncRef>::new();
         let mut stubs = Vec::new();
         for (key, (name, mut signature, operands)) in targets {
@@ -286,7 +291,7 @@ impl ReleaseStubs {
             };
             root.dfg.replace(inst).call(imports[&key], &operands);
         }
-        Ok(Some(Self { heap_slot, stubs }))
+        Ok(Some(Self { heap_slot, heap_store, stubs }))
     }
 
     pub(super) fn define<M: Module>(
@@ -332,6 +337,11 @@ impl ReleaseStubs {
             code.extend(load_heap.to_le_bytes());
             let branch_offset = code.len() as u32;
             code.extend(0x1400_0000_u32.to_le_bytes());
+            if stub.allocation_geometry.is_some()
+                && code.len() as u64 != FRAME_ALLOCATION_INSTRUCTIONS * 4
+            {
+                return Err(backend("literal allocation setup changed its native instruction count"));
+            }
             module
                 .define_function_bytes(
                     stub.function,

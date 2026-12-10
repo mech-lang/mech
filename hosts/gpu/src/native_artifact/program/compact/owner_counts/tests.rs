@@ -332,10 +332,10 @@ fn compile(shape: Shape, optimize: bool) -> (JITModule, Entry, usize) {
     module.define_function(id, &mut context).unwrap();
     if optimize && let Some(store) = adoption {
         let proof = &adoptions[&store];
-        assert_eq!(proof.before(module.declarations(), &context, store), Some(1));
+        assert_eq!(proof.before(module.declarations(), &context, store, &BTreeMap::new()), Some(1));
         let owner = context.func.dfg.inst_args(store)[1];
         context.func.dfg.inst_args_mut(store)[1] = selector;
-        assert_eq!(proof.before(module.declarations(), &context, store), None);
+        assert_eq!(proof.before(module.declarations(), &context, store, &BTreeMap::new()), None);
         context.func.dfg.inst_args_mut(store)[1] = owner;
     }
     module.finalize_definitions().unwrap();

@@ -1,4 +1,4 @@
-use super::super::inlining::module_callee;
+use super::super::{inlining::module_callee, release_stubs::FrameAllocations};
 use super::production_reads::{
     MatrixWordWork, ObservedPackRead, ObservedRead, ReadControl, SourceRead, verify_matrix_word,
 };
@@ -89,6 +89,7 @@ struct ProductionOperands {
     indexed_reads: BTreeMap<u32, SourceRead>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
     allocation_counts: BTreeMap<u32, Operand>,
+    frame_allocations: BTreeMap<u32, FuncId>,
     scope_origins: BTreeMap<u32, u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
 }
@@ -302,6 +303,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub loop_variants: bool,
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
+    pub frame_allocations: Option<&'a FrameAllocations>,
 }
 
 pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
@@ -312,7 +314,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions,
+        outlines, spans: span_bindings, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_allocations,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -326,6 +328,11 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         .layout
         .entry_block()
         .ok_or_else(|| invalid("missing generated entry"))?;
+    let frame_allocations = frame_allocations.map(|relays| {
+        let declarations = declarations.ok_or_else(|| invalid("selected frame allocation has no declarations"))?;
+        relays.bind(context, declarations)
+            .ok_or_else(|| invalid("selected allocation stub changed its current heap frame or ABI"))
+    }).transpose()?.unwrap_or_default();
     let selected_loop::Selected { order, cycles, scopes, scope_origins } =
         selected_loop::selected_with_anchors(f, entry, outlines, loop_variants)?;
     let positions: BTreeMap<_, _> = order
@@ -404,9 +411,24 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     {
                         return Err(invalid("selected packed read has another matrix call"));
                     }
-                    let constant = |i: usize| args.get(i).and_then(|v| literal(f, *v));
-                    calls.push(Call::from_literals(callee, f.srcloc(inst).bits(), constant));
-                    let marker = f.srcloc(inst).bits();
+                    let is_allocation = super::production_marks::is_allocation(marker);
+                    let relay = frame_allocations.get(&inst).filter(|_| is_allocation);
+                    let provider = relay.map_or(callee, |relay| relay.provider);
+                    let constant = |i: usize| match relay {
+                        Some(relay) => match i {
+                            1 => literal(f, relay.capacity),
+                            2 | 3 => Some(relay.stride),
+                            4 => Some(i64::from(relay.zeroed)),
+                            _ => None,
+                        },
+                        None => args.get(i).and_then(|v| literal(f, *v)),
+                    };
+                    calls.push(Call::from_literals(provider, marker, constant));
+                    if let Some(relay) = relay
+                        && production.frame_allocations.insert(marker, relay.stub).is_some()
+                    {
+                        return Err(invalid("selected frame allocation duplicates an effect"));
+                    }
                     if marker & !super::provenance::SITE_MASK == MEMORY_MARK {
                         if let Some(span) = expected_writables.get(&marker) {
                             let writable = span.bind_writable(context, inst)
@@ -422,11 +444,20 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 return Err(invalid("selected append duplicated a certified span"));
                             }
                             operands
+                        } else if let Some(relay) = relay {
+                            vec![
+                                Some(Operand::Parameter(0)),
+                                Operand::selected(f, relay.capacity),
+                                Some(Operand::Constant(relay.stride)),
+                                Some(Operand::Constant(relay.stride)),
+                                Some(Operand::Constant(i64::from(relay.zeroed))),
+                            ]
                         } else {
                             args.iter().map(|&value| Operand::selected(f, value)).collect()
                         };
                         if let Some(&observed) = allocation_counts.and_then(|counts| counts.get(&inst)) {
-                            let actual = args.get(1).and_then(|&count| f.dfg.try_resolve_aliases(count));
+                            let count = relay.map(|relay| relay.capacity).or_else(|| args.get(1).copied());
+                            let actual = count.and_then(|count| f.dfg.try_resolve_aliases(count));
                             if !super::production_marks::is_allocation(marker)
                                 || data.opcode() != Opcode::Call
                                 || actual.is_none()
@@ -441,7 +472,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 return Err(invalid("selected initialized collection duplicates its allocation"));
                             }
                         }
-                        production.calls.entry(marker).or_default().push((callee, operands));
+                        production.calls.entry(marker).or_default().push((provider, operands));
                     }
                     targets.insert(callee);
                 }
@@ -514,7 +545,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 let owner = f.dfg.inst_args(inst)[usize::from(store)];
                                 let count = declarations.and_then(|declarations| {
                                     folded_adoptions.and_then(|proofs| proofs.get(&inst))
-                                        .and_then(|proof| proof.before(declarations, context, inst))
+                                        .and_then(|proof| proof.before(declarations, context, inst, &frame_allocations))
                                         .or_else(|| owner_counts.get_or_init(|| {
                                             super::super::owner_counts::SelectedCounts::new(declarations, context)
                                         }).before(inst, owner))

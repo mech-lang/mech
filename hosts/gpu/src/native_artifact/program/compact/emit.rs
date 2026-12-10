@@ -3129,7 +3129,15 @@ fn define_entry<M: ResourceModule>(
                 };
                 Ok(CountdownValues { iteration: proof.iteration, rank, seed })
             }).collect::<Result<Vec<_>, _>>()?;
+        let frame_allocations = release_stubs.as_ref()
+            .filter(|_| production_entry).and_then(|stubs| stubs.literal_allocations());
+        let mut allocation_counts = allocation_counts;
+        if let Some(relays) = &frame_allocations {
+            relays.observe_counts(&mut context, &mut allocation_counts)
+                .ok_or_else(|| super::checked_entry::invalid("selected allocation relay changed its current count"))?;
+        }
         let defined = super::function_unit::ReadyFunction::new(function, context)
+            .with_frame_allocations(frame_allocations)
             .with_spans(checked_spans)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)

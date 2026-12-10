@@ -311,6 +311,7 @@ struct Graph<'a> {
     selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
     used_matrix_words: BTreeSet<FuncId>,
+    used_frame_allocations: BTreeSet<FuncId>,
 }
 
 impl Graph<'_> {
@@ -613,6 +614,13 @@ impl Graph<'_> {
                     .copied()
                     .ok_or_else(|| invalid("selected production call lacks a declaration"))?;
                 if decl.linkage == Linkage::Import {
+                    if let Some(&stub) = f.production.frame_allocations.get(&call.source) {
+                        self.used_frame_allocations.insert(stub);
+                        path.work.fixed = add(
+                            path.work.fixed,
+                            super::super::super::release_stubs::FRAME_ALLOCATION_INSTRUCTIONS,
+                        )?;
+                    }
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {
                     let child = if let Some(read) = f.production.packed_reads.get(&call.source) {
@@ -737,6 +745,7 @@ pub(super) fn compose(
         selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
         used_matrix_words: BTreeSet::new(),
+        used_frame_allocations: BTreeSet::new(),
     };
     let result = graph.visit(root, None, u32::MAX)?;
     graph.check_effects(&result.path)?;
@@ -761,7 +770,8 @@ pub(super) fn compose(
     }
     let mut code = 0;
     let bodies: BTreeSet<_> = graph.completed.keys().map(|&(id, _, _)| id)
-        .chain(graph.used_matrix_words.iter().copied()).collect();
+        .chain(graph.used_matrix_words.iter().copied())
+        .chain(graph.used_frame_allocations.iter().copied()).collect();
     for id in bodies {
         code = add(
             code,
