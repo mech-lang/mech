@@ -740,7 +740,7 @@ impl Planning {
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
             use reduced_literal_entry::{
-                match_block_screening, match_dense_continuation, match_dense_interior, match_entry_samples, match_history_seed, match_parser_dispatch, match_parser_pricing, match_refill, match_sampled_bounds, match_sampled_complete, match_stored_resources, match_wide_resources, screening_anchors,
+                match_block_screening, match_dense_continuation, match_dense_interior, match_entry_samples, match_histogram, match_history_seed, match_parser_dispatch, match_parser_pricing, match_refill, match_sampled_bounds, match_sampled_complete, match_stored_resources, match_wide_resources, screening_anchors,
                 screening_repeat, screening_samples, screening_store,
             };
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
@@ -840,6 +840,13 @@ impl Planning {
                 let output = match_outputs.get(&id)?.as_ref().ok()?;
                 Some((id, match_stored_resources::derive(&shape, &mut dag, geometry, output)))
             }).collect();
+            let match_histograms: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+                let geometry = geometry.as_ref().ok()?;
+                Some((id, (
+                    match_histogram::derive(&shape, &mut dag, geometry),
+                    match_histogram::derive_parsed_seed(&shape, &mut dag, geometry),
+                )))
+            }).collect();
             let mut publications = BTreeMap::new();
             for (&id, literal) in &literals {
                 let Ok(literal) = literal else { continue };
@@ -881,7 +888,8 @@ impl Planning {
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_entry": match_entry, "match_output": match_outputs,
-                "match_stored": match_stored, "publications": publications,
+                "match_stored": match_stored, "match_histograms": match_histograms,
+                "publications": publications,
                 "match_refills": match_refills, "sampled_bounds": sampled_bounds,
                 "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
                 "wide_resources": wide_resources, "dense_interiors": dense_interiors,
