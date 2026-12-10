@@ -1409,6 +1409,20 @@ fn define_entry<M: Module>(
                     }
                 }
             }
+            let tail_resumes = (outline_allowed && !partitioned && !is_helper && memory)
+                .then(|| super::tail_dispatch::derive(plan, &flow, layout, actions));
+            let tail_resume = |site: usize| {
+                tail_resumes.as_ref().and_then(|routes| routes[site].as_ref())
+            };
+            let emitted_successors = |site: usize| {
+                tail_resume(site).map_or(cfg_successors[site].as_slice(), |resume| {
+                    std::slice::from_ref(&resume.target)
+                })
+            };
+            let direct_tails = (0..actions.len()).filter(|&site| tail_resume(site).is_some()).count();
+            if direct_tails != 0 {
+                eprintln!("compact literal tail transitions routed: {direct_tails}");
+            }
             let blocks = cfg_reachable
                 .iter()
                 .map(|&yes| yes.then(|| b.create_block()))
@@ -1521,9 +1535,9 @@ fn define_entry<M: Module>(
             }
             let source_blocks = blocks.iter().flatten().copied().collect::<BTreeSet<_>>();
             let mut remaining = vec![0usize; blocks.len()];
-            for (site, successors) in cfg_successors.iter().enumerate() {
+            for site in 0..blocks.len() {
                 if cfg_reachable[site] && source_routes[site] == site {
-                    for next in successors.iter().copied().collect::<BTreeSet<_>>() {
+                    for next in emitted_successors(site).iter().copied().collect::<BTreeSet<_>>() {
                         remaining[source_routes[next]] += 1;
                     }
                 }
@@ -2365,9 +2379,11 @@ fn define_entry<M: Module>(
                     let mut edges = BTreeMap::new();
                     if let Some(arrays) = &arrays {
                         arrays.retire(&mut b, &words, &owner_flow.retire_after(site), error);
-                        for &next in &flow.successors[site] {
-                            if !owner_flow.retire_on_edge(site, next).is_empty() {
-                                edges.entry(next).or_insert_with(|| b.create_block());
+                        if tail_resume(site).is_none() {
+                            for &next in &flow.successors[site] {
+                                if !owner_flow.retire_on_edge(site, next).is_empty() {
+                                    edges.entry(next).or_insert_with(|| b.create_block());
+                                }
                             }
                         }
                     }
@@ -2377,7 +2393,43 @@ fn define_entry<M: Module>(
                                 .expect("proved reachable source successor")
                         })
                     };
-                    if let Some(proof) = first_rectangles.iter().find(|proof| proof.initialize == site) {
+                    if let Some(resume) = tail_resume(site) {
+                        let arrays = arrays.as_ref().expect("tail route has an owner context");
+                        arrays.retire(
+                            &mut b, &words, &owner_flow.retire_on_edge(site, resume.latch), error,
+                        );
+                        let mut failures = Vec::new();
+                        for step in &resume.steps {
+                            let retire = owner_flow.retire_after(step.site);
+                            let edge = owner_flow.retire_on_edge(step.site, step.next);
+                            if let Some((output, answer)) = step.answer {
+                                let value = b.ins().iconst(types::I64, i64::from(answer));
+                                words.write(&mut b, layout.slot(output.get()), value);
+                            }
+                            if step.site == resume.latch || !(retire.is_empty() && edge.is_empty()) {
+                                let fail = b.create_block();
+                                b.append_block_param(fail, types::I64);
+                                b.set_cold_block(fail);
+                                failures.push((step.site, fail));
+                                arrays.source(step.site);
+                                if step.site == resume.latch {
+                                    emit_action(&mut b, step.site, fail, None)?;
+                                }
+                                arrays.retire(&mut b, &words, &retire, fail);
+                                arrays.retire(&mut b, &words, &edge, fail);
+                            }
+                        }
+                        b.ins().jump(blocks[source_routes[resume.target]].unwrap(), &[]);
+                        for (origin, fail) in failures {
+                            b.switch_to_block(fail);
+                            b.seal_block(fail);
+                            if !b.is_unreachable() {
+                                let status = b.block_params(fail)[0];
+                                let origin = b.ins().iconst(types::I64, origin as i64);
+                                b.ins().return_(&[status, origin]);
+                            }
+                        }
+                    } else if let Some(proof) = first_rectangles.iter().find(|proof| proof.initialize == site) {
                         let arrays = arrays.as_ref().expect("a rectangular builder owns storage");
                         let complete = b.create_block();
                         let header_error = b.create_block();
@@ -2537,7 +2589,7 @@ fn define_entry<M: Module>(
                     let at = b.ins().iconst(types::I64, site as i64);
                     b.ins().return_(&[status, at]);
                 }
-                for next in cfg_successors[site]
+                for next in emitted_successors(site)
                     .iter()
                     .copied()
                     .collect::<BTreeSet<_>>()

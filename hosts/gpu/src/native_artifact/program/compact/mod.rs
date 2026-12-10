@@ -65,6 +65,7 @@ pub(in crate::native_artifact) mod recipes;
 mod release_stubs;
 mod strings;
 mod terminal_appends;
+mod tail_dispatch;
 mod utf8_classes;
 mod widening_reduction;
 mod word_collections;
