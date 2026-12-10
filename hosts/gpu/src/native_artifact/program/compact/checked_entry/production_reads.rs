@@ -313,18 +313,18 @@ fn verify(
         roots: BTreeMap::new(),
     };
     let data = operands.root(words.data)?;
-    let selector = operands.root(words.selector)?;
     let length = operands.root(words.length)?;
     let rows = operands.root(words.rows)?;
     let columns = operands.root(words.columns)?;
+    let selector = operands.affine_word(words.selector, 12)?;
     let zero_based = Operand::add(selector, Operand::Constant(-1));
 
     let cfg = &control.cfg;
     let runtime_unit = rows == Operand::Constant(1) || columns == Operand::Constant(1);
-    let physical = if access.source.linear
-        || runtime_unit && operands.selected(words.physical) == Some(zero_based.clone())
-    {
-        if operands.selected(words.physical)? != zero_based {
+    let contiguous = || operands.selected(words.physical)
+        .is_some_and(|word| equivalent(&word, &zero_based));
+    let physical = if access.source.linear || runtime_unit && contiguous() {
+        if !contiguous() {
             return None;
         }
         zero_based.clone()
@@ -363,10 +363,8 @@ fn verify(
         return Some((address, None));
     }
 
-    // The current predicate pass may replace ((ordinal + 1) - 1) < length
-    // with a proved edge for ordinal < length. Follow the selected CFG and
-    // recheck that condition against this load's exact initialized length.
-    let rebased = increment_input(&mut operands, words.selector);
+    // Rerun the bound proof on the retained edge if selection removed
+    // the read's first guard after normalizing its one-based selector.
     let mut block = load_block;
     loop {
         let mut incoming = cfg.pred_iter(block);
@@ -374,11 +372,6 @@ fn verify(
             && incoming.next().is_none()
             && let Some(guard) =
                 proves_bound(&operands, control, edge.inst, access.load, &zero_based, &length)
-                    .or_else(|| {
-                        proves_bound(
-                            &operands, control, edge.inst, access.load, rebased.as_ref()?, &length,
-                        )
-                    })
         {
             return Some((address, Some(guard)));
         }
@@ -398,10 +391,10 @@ fn proves_bound(
     let (condition, destinations) = branch(f, candidate)?;
     let (test, lhs, rhs) = operands.compare(condition)?;
     let success = match test {
-        IntCC::UnsignedLessThan if &lhs == index && &rhs == length => 0,
-        IntCC::UnsignedGreaterThanOrEqual if &lhs == index && &rhs == length => 1,
-        IntCC::UnsignedGreaterThan if &lhs == length && &rhs == index => 0,
-        IntCC::UnsignedLessThanOrEqual if &lhs == length && &rhs == index => 1,
+        IntCC::UnsignedLessThan if equivalent(&lhs, index) && &rhs == length => 0,
+        IntCC::UnsignedGreaterThanOrEqual if equivalent(&lhs, index) && &rhs == length => 1,
+        IntCC::UnsignedGreaterThan if &lhs == length && equivalent(&rhs, index) => 0,
+        IntCC::UnsignedLessThanOrEqual if &lhs == length && equivalent(&rhs, index) => 1,
         _ => return None,
     };
     let good = destinations[success];
@@ -412,26 +405,8 @@ fn proves_bound(
     .then_some(Guard { inst: candidate, condition })
 }
 
-fn increment_input(operands: &mut Operands<'_>, selector: ir::Value) -> Option<Operand> {
-    let f = operands.f;
-    let input = match f.dfg.insts[producer(f, selector)?] {
-        InstructionData::BinaryImm64 {
-            opcode: Opcode::IaddImm,
-            arg,
-            imm,
-        } if imm.bits() == 1 => arg,
-        InstructionData::Binary { opcode: Opcode::Iadd, args: [a, b] } => {
-            if operands.selected(a) == Some(Operand::Constant(1)) {
-                b
-            } else if operands.selected(b) == Some(Operand::Constant(1)) {
-                a
-            } else {
-                return None;
-            }
-        }
-        _ => return None,
-    };
-    operands.root(input)
+fn equivalent(a: &Operand, b: &Operand) -> bool {
+    a == b || linear_address(a.clone()) == linear_address(b.clone())
 }
 
 /// Selection may distribute a fixed element width over the one-based bias,
@@ -492,6 +467,37 @@ impl Operands<'_> {
         Some(operand)
     }
 
+    fn affine_word(&mut self, base: ir::Value, depth: u8) -> Option<Operand> {
+        let f = self.f;
+        let base = f.dfg.try_resolve_aliases(base)?;
+        if f.dfg.value_type(base) != types::I64 {
+            return None;
+        }
+        if let Some(root) = self.roots.get(&base) {
+            return Some(root.clone());
+        }
+        let Some(remaining) = depth.checked_sub(1) else {
+            return self.root(base);
+        };
+        // Keep opaque inputs as current SSA words. Following only modular word
+        // addition and subtraction permits the selector to cancel a rebased
+        // offset and reuse the proven ordinal without substituting another row.
+        let word = match producer(f, base).map(|inst| f.dfg.insts[inst]) {
+            Some(InstructionData::Binary { opcode: Opcode::Iadd, args: [a, b] }) => {
+                Operand::add(self.affine_word(a, remaining)?, self.affine_word(b, remaining)?)
+            }
+            Some(InstructionData::Binary { opcode: Opcode::Isub, args: [a, b] }) => {
+                Operand::difference(self.affine_word(a, remaining)?, self.affine_word(b, remaining)?)
+            }
+            Some(InstructionData::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm }) => {
+                Operand::add(self.affine_word(arg, remaining)?, Operand::Constant(imm.bits()))
+            }
+            _ => return self.root(base),
+        };
+        self.roots.insert(base, word.clone());
+        Some(word)
+    }
+
     fn selected(&self, value: ir::Value) -> Option<Operand> {
         Operand::selected_with(self.f, value, &self.roots)
     }
@@ -544,10 +550,8 @@ fn verify_matrix_index(
         return None;
     };
     let [first_arg, second_arg] = [(*first_arg)?, (*second_arg)?];
-    let (fast, slow, translated) = match (
-        operands.selected(first_arg) == Some(zero_based.clone()),
-        operands.selected(second_arg) == Some(zero_based.clone()),
-    ) {
+    let current_index = |value| operands.selected(value).is_some_and(|word| equivalent(&word, &zero_based));
+    let (fast, slow, translated) = match (current_index(first_arg), current_index(second_arg)) {
         (true, false) => (first, second, second_arg),
         (false, true) => (second, first, first_arg),
         _ => return None,
@@ -583,15 +587,16 @@ fn verify_matrix_index(
     else {
         return None;
     };
-    let column = args.into_iter().find(|&value| {
-        let Some(inst) = producer(f, value) else { return false };
-        matches!(f.dfg.insts[inst], InstructionData::Binary { opcode: Opcode::Udiv, args: [n, d] }
-            if operands.selected(n) == Some(zero_based.clone()) && operands.selected(d) == Some(rows.clone()))
+    let (column, ordinal) = args.into_iter().find_map(|value| {
+        let InstructionData::Binary { opcode: Opcode::Udiv, args: [n, d] } =
+            f.dfg.insts[producer(f, value)?] else { return None };
+        (current_index(n) && operands.selected(d) == Some(rows.clone())).then_some((value, n))
     })?;
+    let ordinal = operands.selected(ordinal)?;
     let column = operands.root(column)?;
-    let row = Operand::difference(zero_based, Operand::product(column.clone(), rows));
+    let row = Operand::difference(ordinal, Operand::product(column.clone(), rows));
     let expected = Operand::add(column, Operand::product(row, columns));
-    if operands.selected(translated)? != expected {
+    if !equivalent(&operands.selected(translated)?, &expected) {
         return None;
     }
     operands.root(physical)
@@ -978,6 +983,29 @@ mod tests {
                 witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none(),
             );
         }
+    }
+
+    #[test]
+    fn matrix_read_rechecks_both_paths_with_the_rewritten_one_based_selector() {
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+        let (context, anchor, entry) = fixture(false, 1, Change::Reused, isa.default_call_conv());
+        let (mut context, witness) = observe(context, anchor).unwrap();
+        let guard = witness.access.guard;
+        let (_, [good, _]) = branch(&context.func, guard).unwrap();
+        context.func.dfg.replace(guard).jump(good, &[]);
+        context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+        let load = witness.access.load;
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_some());
+
+        let f = &mut context.func;
+        let earlier = f.layout.last_inst(entry).unwrap();
+        let (condition, _) = branch(f, earlier).unwrap();
+        let compare = producer(f, condition).unwrap();
+        let stale_length = f.dfg.block_params(entry)[5];
+        f.dfg.inst_args_mut(compare)[1] = stale_length;
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_none());
     }
 
     #[test]

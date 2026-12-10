@@ -247,7 +247,7 @@ impl PackAccess {
         let mut operands = Operands { f, roots: BTreeMap::new() };
         let pointer = operands.root(words.data).ok_or("word pack lost its current row pointer")?;
         let length = operands.root(words.length).ok_or("word pack lost its current initialized length")?;
-        let base = packed_base(&mut operands, words.base, 12).ok_or("word pack lost its current base")?;
+        let base = operands.affine_word(words.base, 12).ok_or("word pack lost its current base")?;
         let rows = operands.root(words.rows).ok_or("word pack lost its current row count")?;
         let columns = operands.root(words.columns).ok_or("word pack lost its current column count")?;
         let ordinal = Operand::add(base.clone(), Operand::Constant(start as i64));
@@ -415,37 +415,6 @@ fn selected_order(
         };
         block = parent;
     }
-}
-
-fn packed_base(operands: &mut Operands<'_>, base: ir::Value, depth: u8) -> Option<Operand> {
-    let f = operands.f;
-    let base = f.dfg.try_resolve_aliases(base)?;
-    if f.dfg.value_type(base) != types::I64 {
-        return None;
-    }
-    if let Some(root) = operands.roots.get(&base) {
-        return Some(root.clone());
-    }
-    let Some(remaining) = depth.checked_sub(1) else {
-        return operands.root(base);
-    };
-    // Keep opaque inputs as current SSA words. Following only modular word
-    // addition and subtraction permits the selector to cancel a rebased
-    // offset and reuse the proven ordinal without substituting another row.
-    let word = match producer(f, base).map(|inst| f.dfg.insts[inst]) {
-        Some(InstructionData::Binary { opcode: Opcode::Iadd, args: [a, b] }) => {
-            Operand::add(packed_base(operands, a, remaining)?, packed_base(operands, b, remaining)?)
-        }
-        Some(InstructionData::Binary { opcode: Opcode::Isub, args: [a, b] }) => {
-            Operand::difference(packed_base(operands, a, remaining)?, packed_base(operands, b, remaining)?)
-        }
-        Some(InstructionData::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm }) => {
-            Operand::add(packed_base(operands, arg, remaining)?, Operand::Constant(imm.bits()))
-        }
-        _ => return operands.root(base),
-    };
-    operands.roots.insert(base, word.clone());
-    Some(word)
 }
 
 fn same_order((left, right): (&Operand, &Operand), (lower, upper): (&Operand, &Operand)) -> bool {
