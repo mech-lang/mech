@@ -1,6 +1,7 @@
 //! Bind a complete row concatenation to the selected ABI, backing and copies.
 
 use super::super::{
+    nested_table::PhaseInitialization,
     production_entry::{Join, RowFact},
     production_marks::{self, AllocationOwner, Role},
     production_operands::{CopySpan, Operand},
@@ -8,7 +9,7 @@ use super::super::{
     production_terminal::{Marks, SelectedTerminal},
     production_values::RetirementLoad,
 };
-use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
+use super::production::{Effect, Helper, Initialization, MemoryEffect, MemorySite, Operation};
 use super::{Error, FunctionFacts, MemoryFact, invalid};
 use crate::native_artifact::{CompactPortKind, compact_runtime::{View, invocation_abi::BYTE_PAIR_CAPACITY_OFFSET}};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
@@ -198,9 +199,11 @@ impl Ledger {
         &mut self,
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
+        collection: u32,
         site: u32,
         scope: Option<u32>,
         row: RowFact,
+        phase: Option<&PhaseInitialization>,
         dag: &mut WorkDag,
     ) -> Result<bool, Error> {
         let marker = production_marks::allocation(site)
@@ -208,22 +211,39 @@ impl Ledger {
         if !facts.production.calls.contains_key(&marker) {
             return Ok(false);
         }
-        let Some(extent) = row.extent.exact.filter(|&extent| extent == row.extent.upper) else {
-            return Err(invalid("selected collection has no exact initialized count"));
-        };
-        let Some(capacity) = count_operand(dag, extent) else {
-            eprintln!("compact-stage: selected collection at {site} uses dependent count {:?} and helper operands {:?}",
-                row.extent.exact, facts.production.calls.get(&marker));
-            return Err(invalid("selected collection lacks a checked dependent initialized count"));
-        };
         let width = row.kind.element_bytes().and_then(|width| u8::try_from(width).ok())
             .filter(|width| matches!(width, 1 | 2 | 4 | 8))
             .ok_or_else(|| invalid("selected collection has unsupported element width"))?;
+        let (capacity, initialization) = if let Some(phase) = phase {
+            let capacity = facts.production.allocation_counts.get(&marker).cloned()
+                .ok_or_else(|| invalid("selected phase collection lacks its current count"))?;
+            if scope != Some(phase.scope)
+                || phase.elements.iter().copied().min() != Some(row.extent.minimum)
+                || phase.elements.iter().copied().max() != dag.constant_value(row.extent.upper)
+            {
+                return Err(invalid("selected collection changed its source phase domain"));
+            }
+            let total = phase.elements.iter().try_fold(0_u64, |sum, &n| sum.checked_add(n))
+                .and_then(|elements| elements.checked_mul(u64::from(width)))
+                .ok_or_else(|| invalid("selected phase collection initialized size overflows"))?;
+            (capacity, Initialization::Phase {
+                scope: phase.scope,
+                collection,
+                phases: phase.elements.len() as u64,
+                bytes: dag.constant(total),
+            })
+        } else {
+            let extent = row.extent.exact.filter(|&extent| extent == row.extent.upper)
+                .ok_or_else(|| invalid("selected collection has no exact initialized count"))?;
+            let capacity = count_operand(dag, extent)
+                .ok_or_else(|| invalid("selected collection lacks a checked dependent initialized count"))?;
+            let stride = dag.constant(u64::from(width));
+            let bytes = dag.binary(Op::Multiply, extent, stride)
+                .ok_or_else(|| invalid("selected collection initialized size overflows"))?;
+            (capacity, Initialization::PerVisit(bytes))
+        };
         let zero = dag.constant(0);
-        let stride = dag.constant(u64::from(width));
-        let bytes = dag.binary(Op::Multiply, extent, stride)
-            .ok_or_else(|| invalid("selected collection initialized size overflows"))?;
-        self.allocation(facts, declarations, marker, scope, capacity, width, zero, Some(bytes))?;
+        self.allocation(facts, declarations, marker, scope, capacity, width, zero, Some(initialization))?;
         Ok(true)
     }
 
@@ -300,7 +320,7 @@ impl Ledger {
         capacity: Operand,
         width: u8,
         zero: Expr,
-        initialized_bytes: Option<Expr>,
+        initialized_bytes: Option<Initialization>,
     ) -> Result<(), Error> {
         let Some([(callee, args)]) = facts.production.calls.get(&marker).map(Vec::as_slice) else {
             return Err(invalid("source allocation lacks a unique selected helper"));

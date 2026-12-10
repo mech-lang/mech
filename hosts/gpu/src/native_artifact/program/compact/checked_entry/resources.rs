@@ -74,6 +74,7 @@ struct ProductionOperands {
     public_retirement: Option<RetirementLoad>,
     indexed_reads: BTreeMap<u32, SourceRead>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
+    allocation_counts: BTreeMap<u32, Operand>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
 }
 
@@ -282,6 +283,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub spans: &'a [ObservedSpan],
     pub reads: &'a [ObservedRead],
     pub packed_reads: &'a [ObservedPackRead],
+    pub allocation_counts: Option<&'a BTreeMap<ir::Inst, usize>>,
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
 }
@@ -294,7 +296,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, reads, packed_reads, publication, folded_adoptions,
+        outlines, spans: span_bindings, reads, packed_reads, allocation_counts, publication, folded_adoptions,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -396,7 +398,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 return Err(invalid("selected append duplicated a writable span"));
                             }
                         }
-                        let operands = if let Some(span) = expected_spans.get(&marker) {
+                        let mut operands: Vec<_> = if let Some(span) = expected_spans.get(&marker) {
                             let bound = span.bind(context, inst).ok_or_else(|| invalid("selected append span changes its current address, offset or count"))?;
                             let operands = bound.iter().cloned().map(Some).collect();
                             if production.spans.insert(marker, (span.width, bound)).is_some() {
@@ -406,6 +408,22 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         } else {
                             args.iter().map(|&value| Operand::selected(f, value)).collect()
                         };
+                        if let Some(&observed) = allocation_counts.and_then(|counts| counts.get(&inst)) {
+                            let actual = args.get(1).and_then(|&count| f.dfg.try_resolve_aliases(count));
+                            if !super::production_marks::is_allocation(marker)
+                                || data.opcode() != Opcode::Call
+                                || actual.is_none()
+                                || actual != context.observed_value(observed)
+                            {
+                                return Err(invalid("selected initialized collection changed its current count"));
+                            }
+                            let current = actual.expect("checked collection count");
+                            let capacity = Operand::selected(f, current).unwrap_or(Operand::CurrentWord(current));
+                            operands[1] = Some(capacity.clone());
+                            if production.allocation_counts.insert(marker, capacity).is_some() {
+                                return Err(invalid("selected initialized collection duplicates its allocation"));
+                            }
+                        }
                         production.calls.entry(marker).or_default().push((callee, operands));
                     }
                     targets.insert(callee);
@@ -537,6 +555,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         )
     {
         return Err(invalid("selected body lost a packed read alternative"));
+    }
+    if production.allocation_counts.len() != allocation_counts.map_or(0, BTreeMap::len) {
+        return Err(invalid("selected body lost a certified collection allocation"));
     }
     if !production.indexed_reads.keys().eq(expected_reads.keys()) {
         return Err(invalid("selected body lost a certified indexed read"));
@@ -1123,13 +1144,16 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                             report["production_selected_allocation"] = serde_json::json!(row);
                         }
                     }
-                    (writer.budgets(&mut source.dag)?, writer.materialized_collections().collect())
+                    let collections = writer.materialized_collections()
+                        .map(|(scope, header, parent, row)| (scope, header, parent, row, None))
+                        .collect();
+                    (writer.budgets(&mut source.dag)?, collections)
                 }
                 Source::Join(..) => unreachable!(),
             };
             let mut materialized = Vec::new();
-            for (scope, header, parent, row) in collections {
-                if ledger.zero_collection(facts, declarations, header, parent, row, &mut source.dag)? {
+            for (scope, header, parent, row, phase) in collections {
+                if ledger.zero_collection(facts, declarations, scope, header, parent, row, phase, &mut source.dag)? {
                     loops.remove(&scope).ok_or_else(|| invalid("selected collection lost its source loop"))?;
                     materialized.push(serde_json::json!({"scope": scope, "header": header, "row": row}));
                 }

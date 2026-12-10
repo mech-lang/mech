@@ -56,6 +56,10 @@ pub(in crate::native_artifact::program::compact) fn allocation(site: u32) -> Opt
     (site < ALLOCATION_SITE).then(|| SourceLoc::new(MASK | ALLOCATION_SITE | site))
 }
 
+pub(super) fn is_allocation(marker: u32) -> bool {
+    marker & !(ALLOCATION_SITE - 1) == MASK | ALLOCATION_SITE
+}
+
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact::program::compact) enum AllocationOwner {
     Packet,

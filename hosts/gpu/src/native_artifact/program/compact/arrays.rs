@@ -468,6 +468,7 @@ impl Arrays {
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
         self.allocate_marked(b, capacity, element, zeroed, error, None)
+            .map(|(view, _)| view)
     }
 
     pub(super) fn allocate_marked(
@@ -478,7 +479,7 @@ impl Arrays {
         zeroed: bool,
         error: Block,
         mark: Option<cranelift_codegen::ir::SourceLoc>,
-    ) -> Result<Vec<Value>, NativeCompileError> {
+    ) -> Result<(Vec<Value>, Inst), NativeCompileError> {
         let stride = element
             .packed_bytes
             .ok_or_else(|| backend("compact allocator requires a fixed element stride"))?;
@@ -495,7 +496,7 @@ impl Arrays {
             let (data, owner) = backing_result(b, call, error);
             let zero = b.ins().iconst(types::I64, 0);
             let one = b.ins().iconst(types::I64, 1);
-            return Ok(vec![data, zero, capacity, one, zero, owner]);
+            return Ok((vec![data, zero, capacity, one, zero, owner], call));
         }
         let out = b.ins().stack_addr(types::I64, self.result, 0);
         let call = b.ins().call(
@@ -518,7 +519,7 @@ impl Arrays {
         if let Some(location) = mark.and_then(|allocation| super::checked_entry::production_marks::AllocationOwner::Packet.location(allocation)) {
             mark_value(b, result[5], location);
         }
-        Ok(result)
+        Ok((result, call))
     }
 
     /// The source is dead on the collection's successful continuation, and
@@ -934,7 +935,7 @@ impl Arrays {
             same_elements(element, layout.ty(operands[0].get()))?;
             let capacity = words.read(b, layout.slot(operands[1].get()));
             let mark = bounded.and_then(|proof| proof.allocation(site));
-            let out = self.allocate_marked(b, capacity, element, false, error, mark)?;
+            let (out, _) = self.allocate_marked(b, capacity, element, false, error, mark)?;
             write(words, b, base, &out);
             return Ok(());
         }

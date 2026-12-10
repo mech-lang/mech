@@ -13,6 +13,7 @@ pub(super) struct ReadyFunction {
     spans: Vec<ObservedSpan>,
     reads: Vec<ObservedRead>,
     packed_reads: Vec<ObservedPackRead>,
+    allocation_counts: BTreeMap<ir::Inst, usize>,
     publication: Option<Publication>,
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
     // Field drop order releases the context before disconnecting the witness.
@@ -42,6 +43,7 @@ impl ReadyFunction {
             spans: Vec::new(),
             reads: Vec::new(),
             packed_reads: Vec::new(),
+            allocation_counts: BTreeMap::new(),
             publication: None,
             folded_adoptions: BTreeMap::new(),
             #[cfg(test)]
@@ -73,12 +75,18 @@ impl ReadyFunction {
         self
     }
 
+    pub(super) fn with_allocation_counts(mut self, counts: BTreeMap<ir::Inst, usize>) -> Self {
+        self.allocation_counts = counts;
+        self
+    }
+
     fn bindings(&self) -> SelectedBindings<'_> {
         SelectedBindings {
             outlines: &self.loops,
             spans: &self.spans,
             reads: &self.reads,
             packed_reads: &self.packed_reads,
+            allocation_counts: Some(&self.allocation_counts),
             publication: self.publication.as_ref(),
             folded_adoptions: Some(&self.folded_adoptions),
         }
@@ -160,7 +168,8 @@ impl ReadyFunction {
             countdown.verify(&self.context.func)?;
         }
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.reads.is_empty()
-            || !self.packed_reads.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty()) && module.checked_resources()
+            || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
+            || self.publication.is_some() || !self.folded_adoptions.is_empty()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

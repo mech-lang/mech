@@ -82,7 +82,18 @@ pub(in crate::native_artifact::program::compact) struct Effect {
     pub consume: bool,
     pub max_per_visit: u64,
     pub copied_bytes: Expr,
-    pub initialized_bytes: Option<Expr>,
+    pub initialized_bytes: Option<Initialization>,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program::compact) enum Initialization {
+    PerVisit(Expr),
+    Phase {
+        scope: u32,
+        collection: u32,
+        phases: u64,
+        bytes: Expr,
+    }
 }
 
 /// Only the lowering of the source event assigned this identity may use it.
@@ -418,13 +429,27 @@ impl Graph<'_> {
         let copied = binary(self.dag, Op::Multiply, effect.copied_bytes, read_write)?;
         let mut work = Work::fixed(512 + u64::from(packed_write.unwrap_or(0)), self.dag)
             .sum(Work::from_expr(copied, self.dag), self.dag)?;
-        if let Some(bytes) = effect.initialized_bytes {
-            work = work.sum(Work::from_expr(bytes, self.dag), self.dag)?;
+        let mut ancestor_work = BTreeMap::new();
+        match effect.initialized_bytes {
+            Some(Initialization::PerVisit(bytes)) => {
+                work = work.sum(Work::from_expr(bytes, self.dag), self.dag)?;
+            }
+            Some(Initialization::Phase { scope: phase, collection, phases, bytes }) => {
+                let visits = self.loops.get(&phase).map(|scope| scope.visits);
+                if scope != Some(phase)
+                    || !matches!(visits, Some(Visits::PerActivation(visits))
+                        if self.dag.constant_value(visits) == Some(phases))
+                {
+                    return Err(invalid("selected collection does not execute in its certified phase"));
+                }
+                ancestor_work.insert((phase, collection), Work::from_expr(bytes, self.dag));
+            }
+            None => {}
         }
         Ok(Path {
             work,
             whole_call: BTreeMap::new(),
-            ancestor_work: BTreeMap::new(),
+            ancestor_work,
             effects: BTreeMap::from([(op, 1)]),
             cyclic_invocations: 0,
             activations: BTreeMap::new(),

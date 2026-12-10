@@ -25,6 +25,7 @@ mod shapes;
 mod stored_writer;
 mod tally;
 
+pub(super) use scanned_cursor::induction::resources::scan_effects::PhaseInitialization;
 pub(super) use entry::FixedEntry;
 pub(super) use production_writer::Certificate as ReducedWriter;
 pub(super) use scanned_cursor::induction::resources::{Visits as ScanVisits, scan_inventory::Inventory as ScanInventory};

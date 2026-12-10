@@ -2,7 +2,7 @@
 
 use super::{
     invalid,
-    nested_table::{ScanInventory, ScanVisits},
+    nested_table::{PhaseInitialization, ScanInventory, ScanVisits},
     production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
     production_spans::SourceSpan,
     provenance::LoopSites,
@@ -42,7 +42,9 @@ impl ScanCertificate {
         self.inventory.loops.iter().find(|scope| scope.header == header).map(|scope| scope.id)
     }
 
-    pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
+    pub fn materialized_collections(
+        &self,
+    ) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact, Option<&PhaseInitialization>)> {
         self.inventory.materialized_collections()
     }
 
@@ -61,7 +63,7 @@ impl ScanCertificate {
         let cycles = self.inventory.loops.iter().map(|scope| {
             (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
         }).collect();
-        let allocations = self.materialized_collections().map(|(_, header, _, _)| header).collect();
+        let allocations = self.materialized_collections().map(|(_, header, _, _, _)| header).collect();
         let mut sites = LoopSites::production(cycles, plan.blocks().len(), allocations)?;
         for read in self.inventory.indexed_reads(plan) {
             read.verify_recipe(actions)?;

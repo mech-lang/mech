@@ -303,6 +303,57 @@ fn phase_budget_is_applied_once_per_certified_ancestor_activation() {
 }
 
 #[test]
+fn materialized_collection_charges_actual_phase_sizes_once() {
+    let mut test = Workload::new();
+    let mut signature = ir::Signature::new(CallConv::SystemV);
+    signature.params = vec![ir::AbiParam::new(ir::types::I64); 5];
+    signature.returns = vec![ir::AbiParam::new(ir::types::I64); 2];
+    let allocate = test.declarations
+        .declare_function("mech_compact_allocate_backing", Linkage::Import, &signature)
+        .unwrap().0;
+    let marker = super::super::super::production_marks::allocation(44).unwrap().bits();
+    let entry = test.entry;
+    test.function_mut(entry).blocks[3].calls.push(Call::from_literals(allocate, marker, |arg| {
+        match arg {
+            2 | 3 => Some(4),
+            4 => Some(1),
+            _ => None,
+        }
+    }));
+    let operation = Operation { scope: Some(4), marker, helper: Helper::AllocateBacking };
+    let zero = test.dag.constant(0);
+    test.effects.insert(operation, Effect {
+        width: 4,
+        consume: false,
+        max_per_visit: 1,
+        copied_bytes: zero,
+        initialized_bytes: Some(Initialization::PerVisit(zero)),
+    });
+    let baseline = test.compose().unwrap();
+
+    let initialized_bytes = 4 * (17 + 32);
+    let bytes = test.dag.constant(initialized_bytes);
+    test.effects.get_mut(&operation).unwrap().initialized_bytes = Some(Initialization::Phase {
+        scope: 4,
+        collection: 5,
+        phases: 2,
+        bytes,
+    });
+    let phased = test.compose().unwrap();
+    for input in [0, 17, 47] {
+        let total = |selected: SelectedWork| selected.fixed + test.dynamic(selected, input);
+        assert_eq!(total(phased) - total(baseline), initialized_bytes * (1 + input / 8));
+    }
+
+    for (scope, phases) in [(3, 2), (4, 3)] {
+        test.effects.get_mut(&operation).unwrap().initialized_bytes = Some(Initialization::Phase {
+            scope, collection: 5, phases, bytes,
+        });
+        assert!(test.compose().is_err());
+    }
+}
+
+#[test]
 fn rejects_incomplete_loop_and_operation_certificates() {
     for case in 0..10 {
         let mut test = Workload::new();

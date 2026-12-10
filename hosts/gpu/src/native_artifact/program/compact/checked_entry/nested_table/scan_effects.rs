@@ -91,7 +91,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Collection 
     ZeroInitializer,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Eq, PartialEq, Serialize)]
 pub(in crate::native_artifact::program::compact::checked_entry) struct PhaseInitialization {
     pub scope: u32,
     pub elements: Vec<u64>,

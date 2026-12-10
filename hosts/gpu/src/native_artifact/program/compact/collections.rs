@@ -17,7 +17,7 @@ use crate::native_artifact::{
     compiler::{backend, guard},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{Block, InstBuilder, Value, types};
+use cranelift_codegen::ir::{Block, Inst, InstBuilder, Value, types};
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::Module;
 use mech_engine::native_artifact::{
@@ -427,6 +427,7 @@ impl Collections {
         reuse_pointwise_source: bool,
         certified_cursor: bool,
         production_allocation: Option<cranelift_codegen::ir::SourceLoc>,
+        allocation_counts: &mut Vec<(Inst, Value)>,
         iteration: u32,
         body: Block,
         exit: Block,
@@ -473,7 +474,10 @@ impl Collections {
                 Some(Initial::Bits(0))
             );
             let selected = production_allocation.filter(|_| zeroed);
-            let mut view = arrays.allocate_marked(b, count, element, zeroed, error, selected)?;
+            let (mut view, call) = arrays.allocate_marked(b, count, element, zeroed, error, selected)?;
+            if selected.is_some() {
+                allocation_counts.push((call, count));
+            }
             if !zeroed {
                 let zero = b.ins().iconst(types::I64, 0);
                 let index = variable(b, zero);

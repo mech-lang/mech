@@ -3,7 +3,7 @@
 
 use super::{
     Action, CompactPortKind, Expr, Extents, Primitive, RowVersion, Site, SourceValue, Visits,
-    WorkDag, member_scopes, scan_effects::{Change, Collection, Effect, Stage}, scan_ownership::Ownership,
+    WorkDag, member_scopes, scan_effects::{Change, Collection, Effect, PhaseInitialization, Stage}, scan_ownership::Ownership,
 };
 use crate::native_artifact::program::compact::checked_entry::{production_entry::{RowFact, RowVersion as ProductionRow}, production_spans::SourceSpan};
 use crate::native_artifact::program::compact::checked_entry::production_reads::SourceRead;
@@ -276,13 +276,15 @@ impl Inventory {
         })
     }
 
-    pub fn materialized_collections(&self) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact)> {
+    pub fn materialized_collections(
+        &self,
+    ) -> impl Iterator<Item = (u32, u32, Option<u32>, RowFact, Option<&PhaseInitialization>)> {
         let finished: std::collections::BTreeMap<_, _> = self.effects.iter().filter_map(|effect| {
             let Some(Effect::Collection(lifecycle)) = &effect.bound else { return None };
             if matches!(lifecycle.stage, Stage::Finish)
                 && matches!(lifecycle.family, Collection::ZeroInitializer | Collection::Cache)
             {
-                Some((lifecycle.collection, lifecycle.row))
+                Some((lifecycle.collection, (lifecycle.row, lifecycle.phase.as_ref())))
             } else {
                 None
             }
@@ -290,11 +292,17 @@ impl Inventory {
         self.effects.iter().filter_map(move |effect| {
             let Some(Effect::Collection(lifecycle)) = &effect.bound else { return None };
             if !matches!(lifecycle.stage, Stage::Push) { return None; }
-            let row = *finished.get(&lifecycle.collection)?;
+            let &(row, phase) = finished.get(&lifecycle.collection)?;
             let id = effect.parent?;
             let scope = self.loops.iter().find(|scope| scope.id == id)?;
-            if row.extent.exact != Some(lifecycle.initialized_total) { return None; }
-            Some((id, scope.header, scope.parent, row))
+            match phase {
+                Some(phase) if lifecycle.phase.as_ref() == Some(phase)
+                    && scope.parent == Some(phase.scope)
+                    && row.extent.upper == lifecycle.initialized_total => {}
+                None if row.extent.exact == Some(lifecycle.initialized_total) => {}
+                _ => return None,
+            }
+            Some((id, scope.header, scope.parent, row, phase))
         })
     }
 

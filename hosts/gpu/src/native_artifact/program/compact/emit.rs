@@ -987,6 +987,7 @@ fn define_entry<M: ResourceModule>(
         let mut checked_spans = Vec::new();
         let mut checked_reads = Vec::new();
         let mut packed_reads = Vec::new();
+        let mut allocation_counts = Vec::new();
         let mut publication_values = None;
         let mut omitted_copy_owners = Vec::new();
         let mut countdown_values = vec![(None, None); countdowns.len()];
@@ -2169,6 +2170,7 @@ fn define_entry<M: ResourceModule>(
                             reuse_pointwise_source,
                             cursor.is_some(),
                             shared.bounded.as_ref().and_then(|proof| proof.allocation(site)),
+                            &mut allocation_counts,
                             iteration,
                             target(body),
                             target(exit),
@@ -2448,6 +2450,11 @@ fn define_entry<M: ResourceModule>(
             .collect::<Result<Vec<_>, _>>()?;
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
+            super::checked_entry::production_values::Words::before_compaction(&context.func, [count])
+                .map(|count| (call, count))
+                .ok_or_else(|| super::checked_entry::invalid("initialized collection lost its count definition"))
+        }).collect::<Result<Vec<_>, _>>()?;
         let publication_values = publication_values.map(|(stores, values, retained, retired)| {
             use super::checked_entry::{invalid, production_values::Words};
             let words = Words::before_compaction(&context.func, values)
@@ -2474,6 +2481,12 @@ fn define_entry<M: ResourceModule>(
         };
         let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
+        let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
+            let [count] = count.after_compaction(&context.func).ok_or_else(|| {
+                super::checked_entry::invalid("initialized collection lost its count during value compaction")
+            })?;
+            Ok::<_, NativeCompileError>((call, context.observe_operand(call, 1, count)))
+        }).collect::<Result<BTreeMap<_, _>, _>>()?;
         let publication = publication_values.map(|(stores, words, retained, retired)| {
             use super::checked_entry::{invalid, production_values::Publication};
             let words = words.after_compaction(&context.func)
@@ -3088,6 +3101,7 @@ fn define_entry<M: ResourceModule>(
             .with_spans(checked_spans)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)
+            .with_allocation_counts(allocation_counts)
             .with_publication(publication)
             .with_folded_adoptions(folded_adoptions)
             .define_with_countdowns(module, selected_countdowns)?;
