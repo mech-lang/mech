@@ -114,6 +114,7 @@ pub(in crate::native_artifact::program) struct PreparedObject {
     >,
     inline_bodies: Option<BTreeMap<FuncId, ir::Function>>,
     production_scopes: bool,
+    production_sites: Option<std::sync::Arc<super::checked_entry::provenance::LoopSites>>,
 }
 
 impl PreparedObject {
@@ -134,6 +135,7 @@ impl PreparedObject {
             checked_record: None,
             summaries: None,
             production_scopes: false,
+            production_sites: None,
             inline_bodies: compiler_inputs
                 .var_os("MECH_COMPACT_INLINE_SINGLE_CALLS")
                 .map(|_| BTreeMap::new()),
@@ -698,6 +700,12 @@ impl super::checked_entry::resources::ResourceModule for PreparedObject {
     }
     fn tracks_production_scopes(&self) -> bool {
         self.production_scopes
+    }
+    fn production_sites(&self) -> Option<&std::sync::Arc<super::checked_entry::provenance::LoopSites>> {
+        self.production_sites.as_ref()
+    }
+    fn bind_production_sites(&mut self, sites: &super::checked_entry::provenance::LoopSites) {
+        self.production_sites = Some(std::sync::Arc::new(sites.clone()));
     }
     fn published_summary(
         &mut self,

@@ -22,7 +22,7 @@ mod production_scan;
 pub(super) mod production_spans;
 pub(super) mod production_terminal;
 pub(super) mod production_values;
-pub(in crate::native_artifact::program::compact) mod provenance;
+pub(in crate::native_artifact::program) mod provenance;
 pub(in crate::native_artifact) mod resources;
 mod scans;
 pub(super) mod selected_countdown;

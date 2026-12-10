@@ -66,6 +66,7 @@ struct BuiltPhaseIr {
     context: Context,
     report: numeric_compact::Report,
     production: bool,
+    accesses: Vec<super::super::checked_entry::resources::PhaseAccess>,
 }
 
 struct PhaseReportFacts {
@@ -96,7 +97,8 @@ impl BuiltPhaseIr {
         };
         let ready = ReadyFunction::new(function, self.context)
             .with_loops(self.report.loop_anchors)
-            .with_phase_packet(packet);
+            .with_phase_packet(packet)
+            .with_phase_accesses(self.accesses);
         (ready, facts)
     }
 }
@@ -3013,6 +3015,7 @@ fn phase_ir<M: ResourceModule>(
     error_origin_base: Option<usize>,
 ) -> Result<BuiltPhaseIr, NativeCompileError> {
     let report;
+    let sites = module.production_sites().cloned();
     let mut context = module.make_context();
     context.func.signature = signature.clone();
     let mut fb = FunctionBuilderContext::new();
@@ -3045,7 +3048,7 @@ fn phase_ir<M: ResourceModule>(
         };
         report = numeric_compact::emit(
             controls, &mut b, code, region, &native, vectors, private, no_growth, done, error,
-            countdown, module.tracks_production_scopes(),
+            countdown, module.tracks_production_scopes(), sites.as_deref(),
         )?;
         b.switch_to_block(done);
         b.ins().return_(&[zero, zero]);
@@ -3056,7 +3059,8 @@ fn phase_ir<M: ResourceModule>(
         b.seal_all_blocks();
         b.finalize();
     }
-    Ok(BuiltPhaseIr { context, report, production: module.tracks_production_scopes() })
+    let accesses = report.production_accesses.iter().map(|anchor| anchor.observe(&mut context)).collect();
+    Ok(BuiltPhaseIr { context, report, accesses, production: module.tracks_production_scopes() })
 }
 
 pub(super) struct PhaseCleanup {

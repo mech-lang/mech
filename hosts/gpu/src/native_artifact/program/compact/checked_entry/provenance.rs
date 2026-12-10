@@ -28,7 +28,7 @@ impl LoopDomain {
 }
 
 #[derive(Clone, Debug)]
-pub(in crate::native_artifact::program::compact) struct LoopSites {
+pub(in crate::native_artifact) struct LoopSites {
     pub(super) iteration: u32,
     pub(super) header: usize,
     pub(super) latch: usize,

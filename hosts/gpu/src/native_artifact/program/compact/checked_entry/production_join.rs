@@ -370,6 +370,7 @@ impl Ledger {
         let site = MemorySite { scope, marker };
         let effect = MemoryEffect { shape: fact.shape, max_per_visit: 1 };
         if accesses.next().is_some() || self.memory.insert(site, effect).is_some() {
+            eprintln!("compact-stage: duplicate source memory marker {marker:#x} in scope {scope:?}");
             return Err(invalid("selected source operation duplicated a memory effect"));
         }
         Ok(())
@@ -741,7 +742,8 @@ impl Ledger {
     pub(super) fn indexed_reads(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
         for access in facts.memory.values().flatten() {
             let scope = facts.production.indexed_reads.get(&access.marker).map(|read| read.scope)
-                .or_else(|| facts.production.packed_reads.get(&access.marker).map(|read| read.scope));
+                .or_else(|| facts.production.packed_reads.get(&access.marker).map(|read| read.scope))
+                .or_else(|| facts.production.phase_accesses.get(&access.marker).copied());
             let Some(scope) = scope else { continue };
             let site = MemorySite { scope, marker: access.marker };
             let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };

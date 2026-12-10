@@ -31,6 +31,7 @@ pub(super) struct ReadyFunction {
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
     frame_relays: Option<FrameRelays>,
     phase_packet: Option<resources::PhasePacket>,
+    phase_accesses: Vec<resources::PhaseAccess>,
     // Field drop order releases the context before disconnecting the witness.
     #[cfg(test)]
     ir_alive: Option<std::sync::mpsc::Sender<()>>,
@@ -70,6 +71,7 @@ impl ReadyFunction {
             folded_adoptions: BTreeMap::new(),
             frame_relays: None,
             phase_packet: None,
+            phase_accesses: Vec::new(),
             #[cfg(test)]
             ir_alive: None,
         }
@@ -161,6 +163,7 @@ impl ReadyFunction {
             folded_adoptions: Some(&self.folded_adoptions),
             frame_relays: self.frame_relays.as_ref(),
             phase_packet: self.phase_packet.as_ref(),
+            phase_accesses: &self.phase_accesses,
         }
     }
 
@@ -183,6 +186,11 @@ impl ReadyFunction {
 
     pub(super) fn with_phase_packet(mut self, packet: Option<resources::PhasePacket>) -> Self {
         self.phase_packet = packet;
+        self
+    }
+
+    pub(super) fn with_phase_accesses(mut self, accesses: Vec<resources::PhaseAccess>) -> Self {
+        self.phase_accesses = accesses;
         self
     }
 
@@ -259,7 +267,7 @@ impl ReadyFunction {
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty() || !self.reads.is_empty()
             || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
             || !self.owner_accesses.is_empty() || !self.scalar_owners.is_empty() || !self.scalar_stores.is_empty()
-            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some() || self.phase_packet.is_some()) && module.checked_resources()
+            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some() || self.phase_packet.is_some() || !self.phase_accesses.is_empty()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

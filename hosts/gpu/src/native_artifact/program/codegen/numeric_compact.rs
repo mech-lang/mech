@@ -7,13 +7,15 @@ use crate::native_artifact::codegen::control::plan::CodePlan;
 use crate::native_artifact::codegen::options::{CompilationControls, OptimizationPass};
 use crate::native_artifact::compiler::{backend, primitive};
 use crate::native_artifact::program::compact::PrivatePhase;
-use crate::native_artifact::program::compact::checked_entry::resources::LoopAnchor;
+use crate::native_artifact::program::compact::checked_entry::{
+    provenance::LoopSites, resources::{LoopAnchor, PhaseAccessAnchor},
+};
 use crate::native_artifact::program::prepare::{
     readonly_numeric::{Operation, Proof},
     tail::{OVERHEAD, Region},
 };
 use cranelift_codegen::ir::condcodes::IntCC;
-use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, ValueDef, types};
 use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeScalarOp as Op,
@@ -27,6 +29,8 @@ pub(in crate::native_artifact) struct Report {
     pub machine_header: Block,
     #[serde(skip)]
     pub loop_anchors: Vec<LoopAnchor>,
+    #[serde(skip)]
+    pub(in crate::native_artifact::program) production_accesses: Vec<PhaseAccessAnchor>,
     #[serde(skip)]
     pub reduction_completions: Vec<Block>,
     pub parent: Option<u32>,
@@ -129,7 +133,7 @@ fn terminal_fallbacks(
     })
 }
 
-pub(in crate::native_artifact) fn emit(
+pub(in crate::native_artifact::program) fn emit(
     controls: &CompilationControls,
     b: &mut FunctionBuilder<'_>,
     code: CodePlan<'_>,
@@ -142,6 +146,7 @@ pub(in crate::native_artifact) fn emit(
     error: Block,
     countdown: bool,
     track_production_scopes: bool,
+    production: Option<&LoopSites>,
 ) -> Result<Report, NativeCompileError> {
     let proof = region
         .numeric
@@ -276,6 +281,7 @@ pub(in crate::native_artifact) fn emit(
         header: site,
         machine_header: target(region.tail.header()),
         loop_anchors: Vec::new(),
+        production_accesses: Vec::new(),
         reduction_completions: Vec::new(),
         parent: region.tail.parent(),
         source_sites: proof.sites.clone(),
@@ -728,6 +734,12 @@ pub(in crate::native_artifact) fn emit(
                                 // existing window proof precedes this load.
                                 report.bounded_byte_reads.push(read);
                             }
+                            if let Some(sites) = production
+                                && let ValueDef::Result(load, 0) = b.func.dfg.value_def(value)
+                                && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), load, width, address, None)?
+                            {
+                                report.production_accesses.push(access);
+                            }
                             report.typed_loads.push((site, width));
                             value
                         };
@@ -769,6 +781,11 @@ pub(in crate::native_artifact) fn emit(
                             incoming
                         };
                         let store = b.ins().store(MemFlags::new(), narrowed, address, 0);
+                        if let Some(sites) = production
+                            && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), store, width, address, Some(narrowed))?
+                        {
+                            report.production_accesses.push(access);
+                        }
                         if collect_fixed_writes && !proof.arrays[*array].appends {
                             report.fixed_view_writes.push(
                                 super::cfg_cleanup::future_store::Write {

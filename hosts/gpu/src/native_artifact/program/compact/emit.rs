@@ -203,8 +203,9 @@ fn define_with_pool<M: ResourceModule>(
         super::immutable_arrays::LiteralViews::default()
     };
     let countdown = bounded.as_ref().is_some_and(|sites| sites.has_countdown());
-    if bounded.as_ref().is_some_and(|sites| sites.is_production()) {
+    if let Some(sites) = bounded.as_ref().filter(|sites| sites.is_production()) {
         module.prepare_production_scopes();
+        module.bind_production_sites(sites);
     }
     let phases = if countdown {
         Vec::new()

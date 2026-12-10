@@ -17,6 +17,7 @@ const PACKED_READ: u32 = 1 << 21;
 const SPAN_OWNER: u32 = 1 << 20;
 const RETIREMENT: u32 = 1 << 19;
 const CONTINUATION: u32 = 1 << 18;
+const PHASE_ACCESS: u32 = 1 << 17;
 
 pub(in crate::native_artifact::program::compact) fn owner_access(id: u32) -> Option<[SourceLoc; 2]> {
     (id < 1 << 19).then(|| {
@@ -70,6 +71,10 @@ pub(super) fn outline_header(marker: u32) -> Option<u32> {
 
 pub(in crate::native_artifact::program::compact) fn indexed_read(site: u32) -> Option<SourceLoc> {
     (site < INDEXED_READ).then(|| SourceLoc::new(MASK | INDEXED_READ | site))
+}
+
+pub(super) fn phase_access(site: u32, write: bool) -> Option<u32> {
+    (site < PHASE_ACCESS / 2).then(|| MASK | PHASE_ACCESS | (site << 1) | u32::from(write))
 }
 
 pub(in crate::native_artifact::program::compact) fn packed_read(site: u32) -> Option<SourceLoc> {

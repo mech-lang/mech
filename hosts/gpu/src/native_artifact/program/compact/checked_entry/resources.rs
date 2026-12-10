@@ -39,6 +39,10 @@ pub(in crate::native_artifact) trait ResourceModule: Module {
     }
     fn published_summary(&mut self, _id: FuncId, _summary: Result<FunctionFacts, Error>) {}
     fn prepare_production_scopes(&mut self) {}
+    fn bind_production_sites(&mut self, _sites: &super::provenance::LoopSites) {}
+    fn production_sites(&self) -> Option<&std::sync::Arc<super::provenance::LoopSites>> {
+        None
+    }
     fn tracks_production_scopes(&self) -> bool {
         false
     }
@@ -116,6 +120,7 @@ struct ProductionOperands {
     matrix_word_work: Option<[MatrixWordWork; 3]>,
     phase_packet: Option<[u32; 2]>,
 }
+    phase_accesses: BTreeMap<u32, Option<u32>>,
 
 #[derive(Clone)]
 struct PackedReadFact {
@@ -262,12 +267,19 @@ pub(in crate::native_artifact::program::compact) fn append_location(
 #[path = "production_fixed_replay.rs"]
 mod fixed_replay;
 
-fn defined_unsigned_division(f: &ir::Function, inst: ir::Inst) -> bool {
+fn defined_unsigned_division(
+    f: &ir::Function,
+    cfg: &ControlFlowGraph,
+    inst: ir::Inst,
+) -> bool {
     let InstructionData::Binary { opcode: Opcode::Udiv | Opcode::Urem, args: [_, divisor] } =
         f.dfg.insts[inst] else { return false };
     super::super::super::codegen::cfg_cleanup::exact_integer(f, divisor)
         .is_some_and(|divisor| divisor != 0)
 }
+        || f.layout.inst_block(inst).is_some_and(|block| {
+            production_owner_operands::publication_guard(f, cfg, block, divisor, true).is_some()
+        })
 
 fn literal(f: &ir::Function, v: ir::Value) -> Option<i64> {
     let ir::ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.resolve_aliases(v)) else {
@@ -366,6 +378,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub frame_relays: Option<&'a FrameRelays>,
     pub phase_packet: Option<&'a PhasePacket>,
 }
+    pub phase_accesses: &'a [PhaseAccess],
 
 pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     context: &Context,
@@ -375,7 +388,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, phase_packet,
+        outlines, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, phase_packet, phase_accesses,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -443,6 +456,14 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         return Err(invalid("source lowering duplicated a production span"));
     }
     let packet_accesses = phase_packet.map(|packet| packet.bind(context)).transpose()?;
+    let mut phase_markers = BTreeMap::new();
+    for effect in phase_accesses {
+        if let Some((at, marker, scope)) = effect.bind(context)?
+            && (phase_markers.insert(at, marker).is_some() || production.phase_accesses.insert(marker, scope).is_some())
+        {
+            return Err(invalid("selected phase duplicated its current row access"));
+        }
+    }
     if declarations.and_then(|d| d.get_function_decl(id).name.as_deref()).is_some_and(|name| name.starts_with("mech_compact_numeric_")) {
         eprintln!("compact-stage: numeric summary for {id}: packet footprint {:?}", packet_accesses.as_ref().map(|(_, footprint)| footprint));
     }
@@ -624,7 +645,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     return Err(invalid("indirect or exceptional generated call"));
                 }
                 _ => {
-                    let marker = f.srcloc(inst).bits();
+                    let marker = phase_markers.get(&inst).copied().unwrap_or_else(|| f.srcloc(inst).bits());
                     if data.opcode().can_load()
                         && let Some(allocation) = super::production_marks::AllocationOwner::allocation_for_packet(marker)
                     {
@@ -725,9 +746,13 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             unmodeled_effect.get_or_insert((marker, opcode));
                         }
                     } else if data.stack_slot().is_none() && (opcode.can_trap() || opcode.other_side_effects())
-                        && !defined_unsigned_division(f, inst)
+                        && (!matches!(opcode, Opcode::Udiv | Opcode::Urem)
+                            || !defined_unsigned_division(f, owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f)), inst))
                     {
                         unmodeled_effect.get_or_insert((f.srcloc(inst).bits(), opcode));
+                        if phase_packet.is_some() && unmodeled_effect.is_none() {
+                            eprintln!("compact-stage: unmatched selected instruction in {block}: {}", f.dfg.display_inst(inst));
+                        }
                     }
                 }
             }
@@ -1376,6 +1401,9 @@ pub(in crate::native_artifact::program::compact) use production_phase_packet::Ph
 pub(in crate::native_artifact::program::compact) struct OutlinePackets {
     pub input: ir::StackSlot,
     pub output: ir::StackSlot,
+#[path = "production_phase_access.rs"]
+mod production_phase_access;
+pub(in crate::native_artifact::program) use production_phase_access::{PhaseAccess, PhaseAccessAnchor};
     pub input_bytes: u32,
     pub output_bytes: u32,
     pub fixed_replay: Option<(FuncId, u8)>,

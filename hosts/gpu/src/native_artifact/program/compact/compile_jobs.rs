@@ -115,6 +115,7 @@ impl Pool {
         .map_err(backend)?;
         recorded.checked = self.checked;
         recorded.production_scopes = module.tracks_production_scopes();
+        recorded.production_sites = module.production_sites().cloned();
         Ok(recorded)
     }
 }
@@ -501,6 +502,7 @@ enum Event {
 pub(super) struct RecordedModule {
     checked: bool,
     production_scopes: bool,
+    production_sites: Option<std::sync::Arc<super::checked_entry::provenance::LoopSites>>,
     isa: OwnedTargetIsa,
     declarations: ModuleDeclarations,
     events: Vec<Event>,
@@ -545,6 +547,7 @@ impl RecordedModule {
             events: Vec::new(),
             checked: false,
             production_scopes: false,
+            production_sites: None,
             direct_runtime_calls,
         })
     }
@@ -600,6 +603,9 @@ impl ResourceModule for RecordedModule {
     }
     fn tracks_production_scopes(&self) -> bool {
         self.production_scopes
+    }
+    fn production_sites(&self) -> Option<&std::sync::Arc<super::checked_entry::provenance::LoopSites>> {
+        self.production_sites.as_ref()
     }
     fn published_summary(&mut self, id: FuncId, s: Result<FunctionFacts, NativeCompileError>) {
         self.events.push(Event::Summary(id, s));
