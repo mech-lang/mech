@@ -196,8 +196,20 @@ pub(super) fn current(
     start: Place,
     updates: &BTreeSet<Site>,
 ) -> Option<()> {
+    current_until(transport, start, updates, |_| false)
+}
+
+pub(super) fn current_until(
+    transport: &Transport<'_, '_>,
+    start: Place,
+    updates: &BTreeSet<Site>,
+    retains: impl Fn(&Place) -> bool,
+) -> Option<()> {
     let shape = transport.shape;
-    transport.checked_sources(start, |place| {
+    transport.sources_until(start, &retains, |place| {
+        if retains(place) {
+            return Some(());
+        }
         let definitions = shape.facts.definition_sites(place.value.get()).ok()?;
         let sites: Vec<_> = definitions.iter().filter_map(|def| def.site()).collect();
         if sites.is_empty() {

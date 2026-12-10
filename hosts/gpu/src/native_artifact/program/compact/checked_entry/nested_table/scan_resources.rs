@@ -22,6 +22,9 @@ mod path_tally;
 #[path = "path_lengths.rs"]
 mod path_lengths;
 
+#[path = "scan_snapshots.rs"]
+mod scan_snapshots;
+
 #[path = "scan_header.rs"]
 mod scan_header;
 #[path = "scan_header_items.rs"]
@@ -115,6 +118,7 @@ struct Bounds {
     table_rows: BTreeSet<u32>,
     table_updates: BTreeSet<Site>,
     counter_updates: BTreeMap<Site, BTreeSet<u32>>,
+    observation_snapshots: Vec<scan_snapshots::Proof>,
     scan: u32,
     match_length: Option<scan_selectors::ProvenLimit>,
     prefix_effects: BTreeMap<Site, BufferChange>,
@@ -346,6 +350,7 @@ impl Bounds {
             table_rows: rebase.row_values,
             table_updates,
             counter_updates: BTreeMap::new(),
+            observation_snapshots: Vec::new(),
             scan,
             match_length,
             prefix_effects: BTreeMap::new(),
@@ -414,11 +419,10 @@ impl Bounds {
     fn current_counter(
         &self,
         values: &scan_values::Transport<'_, '_>,
-        proof: &scan_rows::Proof,
+        alternatives: &[RowVersion],
         start: Place,
     ) -> Option<()> {
-        let origins: BTreeSet<_> = proof
-            .alternatives
+        let origins: BTreeSet<_> = alternatives
             .iter()
             .map(|origin| origin.value.get())
             .collect();
@@ -427,7 +431,12 @@ impl Bounds {
             .iter()
             .filter_map(|(&site, changed)| (!origins.is_disjoint(changed)).then_some(site))
             .collect();
-        scan_rows::current(values, start, &updates)
+        if updates.is_empty() {
+            return Some(());
+        }
+        scan_rows::current_until(values, start, &updates, |place| {
+            self.observation_snapshots.iter().any(|proof| proof.retains(values, place))
+        })
     }
 
     // A single append must dominate both edges and replace the same carrier
@@ -1004,7 +1013,7 @@ impl Bounds {
             }
             scan_rows::current(&values, Place::value(row, site), &self.table_updates)?;
         } else if kind == CompactPortKind::U32Row {
-            self.current_counter(&values, &initialized, Place::value(row, site))?;
+            self.current_counter(&values, &initialized.alternatives, Place::value(row, site))?;
         }
         let copied = if result.is_some() {
             let width = self.graph.constant(kind.element_bytes()?);
@@ -1104,7 +1113,7 @@ impl Bounds {
         {
             scan_rows::current(&values, start, &self.table_updates)?;
         } else if proof.row.kind == CompactPortKind::U32Row {
-            self.current_counter(&values, &proof, start)?;
+            self.current_counter(&values, &proof.alternatives, start)?;
         }
         Some(proof)
     }
@@ -2843,6 +2852,9 @@ pub(super) fn derive_inventory(
             })
             .collect();
     if let Some(bounds) = bounds.as_mut() {
+        bounds.observation_snapshots.extend(
+            parse_passes.keys().filter_map(|&id| scan_snapshots::derive(&shape, scan, id)),
+        );
         for proof in members.header_runs.values().filter_map(|proof| proof.as_ref().ok()) {
             let _ = bounds.code_assembly(&shape, members, &scopes, proof);
         }
@@ -2872,6 +2884,9 @@ pub(super) fn derive_inventory(
                 precode_items: precode_items.remove(&id),
                 payload: payloads.remove(&id),
                 partial_literals: partial_literals.remove(&id),
+                observation_snapshot: bounds.as_ref().and_then(|bounds| {
+                    bounds.observation_snapshots.iter().find(|proof| proof.comparison == id).cloned()
+                }),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)

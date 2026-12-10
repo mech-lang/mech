@@ -440,13 +440,14 @@ impl Collector<'_, '_, '_> {
             self.known,
         )
         .ok_or(Missing::CurrentRowExtent)?;
-        let updates = match kind {
+        match kind {
             CompactPortKind::U16Row
                 if shape
                     .facts
                     .lexical_ancestor(Some(bounds.scan), shape.scope(source.at)) =>
             {
-                bounds.table_updates.clone()
+                scan_rows::current(&self.values, source, &bounds.table_updates)
+                    .ok_or(Missing::StaleRowAfterUpdate)?;
             }
             CompactPortKind::U32Row => {
                 let origin = scan_rows::derive_field(
@@ -457,22 +458,10 @@ impl Collector<'_, '_, '_> {
                     &bounds.known_rows,
                 )
                 .ok_or(Missing::RowLineage)?;
-                let alternatives: BTreeSet<_> = origin
-                    .alternatives
-                    .iter()
-                    .map(|row| row.value.get())
-                    .collect();
-                bounds
-                    .counter_updates
-                    .iter()
-                    .filter_map(|(&site, from)| (!alternatives.is_disjoint(from)).then_some(site))
-                    .collect()
+                bounds.current_counter(&self.values, &origin.alternatives, source)
+                    .ok_or(Missing::StaleRowAfterUpdate)?;
             }
-            _ => BTreeSet::new(),
-        };
-        if !updates.is_empty() {
-            scan_rows::current(&self.values, source, &updates)
-                .ok_or(Missing::StaleRowAfterUpdate)?;
+            _ => (),
         }
         Ok(Proof {
             extent: proof.extent,
