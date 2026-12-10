@@ -504,7 +504,12 @@ impl Collections {
                     && owns_iteration(region.iteration as usize)
                     && owns_collection(region.collection as usize)
                     && !owns_specialized_map(region.header as usize)
-                    && plan.values()[region.result as usize].scalar_kind() == Some(NativeScalarKind::F64)
+                    // The leaf writes the full-width scalar word into private
+                    // storage and replays checked failures through the source.
+                    && matches!(
+                        plan.values()[region.result as usize].scalar_kind(),
+                        Some(NativeScalarKind::F64 | NativeScalarKind::I64 | NativeScalarKind::U64)
+                    )
                     && !prepared.metadata().word_collections.iter().any(|proof| proof.iteration == region.iteration)
                     && !uniform_f64.iter().any(|proof| proof.iteration() == region.iteration)
             });
