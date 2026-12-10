@@ -154,9 +154,17 @@ impl CompactedRead {
             .operands
             .after_compaction(&context.func)
             .ok_or_else(|| invalid("value compaction lost a certified read operand"))?;
+        let f = &context.func;
         let (address, condition) =
-            verify(&context.func, control, self.access, ReadOperands::from_words(words))
-                .ok_or_else(|| invalid("lowered read changed its address, width or bound"))?;
+            verify(f, control, self.access, ReadOperands::from_words(words))
+                .ok_or_else(|| {
+                    eprintln!(
+                        "compact-stage: lowered read at {} does not bind {words:?}: {} with {}",
+                        self.access.source.site, f.dfg.display_inst(self.access.load),
+                        f.dfg.display_inst(self.access.guard)
+                    );
+                    invalid("lowered read changed its address, width or bound")
+                })?;
         let [address_use, bound_use] = [
             context.observe_operand(self.access.load, 0, address),
             context.observe_operand(self.access.guard, 0, condition),
@@ -282,9 +290,9 @@ fn verify(
     {
         return None;
     }
+    let runtime_unit = rows == Operand::Constant(1) || columns == Operand::Constant(1);
     let physical = if access.source.linear
-        || rows == Operand::Constant(1)
-        || columns == Operand::Constant(1)
+        || runtime_unit && operands.selected(words.physical) == Some(zero_based.clone())
     {
         if operands.selected(words.physical)? != zero_based {
             return None;
@@ -511,6 +519,7 @@ mod tests {
         LostBound,
         MatrixColumns,
         MatrixSplit,
+        UnitRows,
     }
 
     fn value(ordinal: u32) -> NativeMatchValue {
@@ -569,6 +578,11 @@ mod tests {
             rows,
             columns,
         ] = b.block_params(entry).try_into().unwrap();
+        let rows = if matches!(change, Change::UnitRows) {
+            b.ins().iconst(types::I64, 1)
+        } else {
+            rows
+        };
         let index = b.ins().iadd_imm(selector, -1);
         let limit = if matches!(change, Change::BoundLength) {
             other_length
@@ -738,6 +752,16 @@ mod tests {
             assert!(witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none());
         }
     }
+    #[test]
+    fn runtime_unit_rows_accept_the_emitter_matrix_split() {
+        let (context, anchor, _) = fixture(
+            false, 1, Change::UnitRows, cranelift_codegen::isa::CallConv::SystemV,
+        );
+        let (context, witness) = observe(context, anchor).unwrap();
+        let control = ReadControl::new(&context.func);
+        assert!(witness.bind(&context, &control, witness.access.load).is_some());
+    }
+
     #[test]
     fn selected_operand_mutations_fail_even_at_the_same_read_site() {
         let (context, anchor, entry) = fixture(
