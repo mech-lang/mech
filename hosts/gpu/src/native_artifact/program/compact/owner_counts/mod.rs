@@ -7,7 +7,7 @@
 use super::{inlining::module_callee, release_stubs::BoundAllocation};
 use crate::native_artifact::program::codegen::cfg_cleanup::positive_word;
 use cranelift_codegen::{
-    Context,
+    Context, dominator_tree::DominatorTree, flowgraph::ControlFlowGraph,
     ir::{
         Block, Function, Inst, InstructionData as Data, MemFlags, Opcode, Value, ValueDef, condcodes::IntCC, types,
     },
@@ -78,17 +78,18 @@ fn selected_success(f: &Function, test: Value) -> (Value, bool) {
 
 fn seeds(
     declarations: &ModuleDeclarations,
-    context: &Context,
+    f: &Function,
+    cfg: &ControlFlowGraph,
+    domtree: &DominatorTree,
     frame_allocations: Option<&BTreeMap<Inst, BoundAllocation>>,
 ) -> BTreeMap<Value, Seed> {
     let selected = frame_allocations.is_some();
-    let f = &context.func;
-    let positive = |value| positive_literal(f, value) || selected && positive_word(f, &context.cfg, value);
+    let positive = |value| positive_literal(f, value) || selected && positive_word(f, cfg, value);
     let mut seeds = BTreeMap::new();
     for block in f
         .layout
         .blocks()
-        .filter(|&b| context.domtree.is_reachable(b))
+        .filter(|&b| domtree.is_reachable(b))
     {
         let Some(branch) = f.layout.last_inst(block) else {
             continue;
@@ -105,7 +106,7 @@ fn seeds(
         let [success, failure] = if success_on_yes { [yes, no] } else { [no, yes] };
         let success = success.block(&f.dfg.value_lists);
         if success == failure.block(&f.dfg.value_lists)
-            || !context.cfg.pred_iter(success).map(|p| p.inst).eq([branch])
+            || !cfg.pred_iter(success).map(|p| p.inst).eq([branch])
         {
             continue;
         }
@@ -139,7 +140,9 @@ type Point = (Block, Option<Inst>);
 
 struct Query<'a> {
     declarations: &'a ModuleDeclarations,
-    context: &'a Context,
+    f: &'a Function,
+    cfg: &'a ControlFlowGraph,
+    domtree: &'a DominatorTree,
     owner: Value,
     seed: Seed,
     remaining: usize,
@@ -153,7 +156,7 @@ impl Query<'_> {
         if depth == 16 {
             return None;
         }
-        let f = &self.context.func;
+        let f = self.f;
         let value = f.dfg.resolve_aliases(value);
         if f.dfg.value_type(value) != types::I64 {
             return None;
@@ -200,7 +203,7 @@ impl Query<'_> {
             if inst == self.seed.allocation {
                 return Some(0);
             }
-            let f = &self.context.func;
+            let f = self.f;
             let data = f.dfg.insts[inst];
             let opcode = data.opcode();
             if let Data::Store {
@@ -231,11 +234,9 @@ impl Query<'_> {
             }
             cursor = f.layout.prev_inst(inst);
         }
-        let predecessors = self
-            .context
-            .cfg
+        let predecessors = self.cfg
             .pred_iter(block)
-            .filter(|p| self.context.domtree.is_reachable(p.block))
+            .filter(|p| self.domtree.is_reachable(p.block))
             .map(|p| (p.block, Some(p.inst)))
             .collect::<Vec<_>>();
         let mut known = None;
@@ -252,7 +253,9 @@ impl Query<'_> {
 
 pub(super) struct SelectedCounts<'a> {
     declarations: &'a ModuleDeclarations,
-    context: &'a Context,
+    f: &'a Function,
+    cfg: ControlFlowGraph,
+    domtree: DominatorTree,
     seeds: BTreeMap<Value, Seed>,
 }
 
@@ -261,25 +264,33 @@ impl<'a> SelectedCounts<'a> {
         declarations: &'a ModuleDeclarations, context: &'a Context,
         frame_allocations: &BTreeMap<Inst, BoundAllocation>,
     ) -> Self {
-        Self { declarations, context, seeds: seeds(declarations, context, Some(frame_allocations)) }
+        // Summary replay can start from a retained function whose Context
+        // came from a different selected alternative. Use this body's edges.
+        let f = &context.func;
+        let cfg = ControlFlowGraph::with_function(f);
+        let domtree = DominatorTree::with_function(f, &cfg);
+        let seeds = seeds(declarations, f, &cfg, &domtree, Some(frame_allocations));
+        Self { declarations, f, cfg, domtree, seeds }
     }
 
     pub fn before(&self, inst: Inst, owner: Value) -> Option<u64> {
-        let block = self.context.func.layout.inst_block(inst)?;
-        let owner = self.context.func.dfg.try_resolve_aliases(owner)?;
+        let block = self.f.layout.inst_block(inst)?;
+        let owner = self.f.dfg.try_resolve_aliases(owner)?;
         let seed = *self.seeds.get(&owner)?;
-        if !self.context.domtree.block_dominates(seed.success, block) {
+        if !self.domtree.block_dominates(seed.success, block) {
             return None;
         }
         Query {
             declarations: self.declarations,
-            context: self.context,
+            f: self.f,
+            cfg: &self.cfg,
+            domtree: &self.domtree,
             owner,
             seed,
             remaining: 4096,
             active: BTreeSet::new(),
             memo: BTreeMap::new(),
-        }.before((block, self.context.func.layout.prev_inst(inst)), 0)
+        }.before((block, self.f.layout.prev_inst(inst)), 0)
     }
 }
 
@@ -443,7 +454,7 @@ pub(super) fn fold<M: Module>(
     mut adoptions: Option<&mut BTreeMap<Inst, FoldedAdoption>>,
 ) -> (usize, usize) {
     context.flowgraph();
-    let seeds = seeds(module.declarations(), context, None);
+    let seeds = seeds(module.declarations(), &context.func, &context.cfg, &context.domtree, None);
     let f = &context.func;
     let loads = f
         .layout
@@ -473,14 +484,16 @@ pub(super) fn fold<M: Module>(
     for (block, inst, owner, seed) in loads {
         let mut query = Query {
             declarations: module.declarations(),
-            context,
+            f: &context.func,
+            cfg: &context.cfg,
+            domtree: &context.domtree,
             owner,
             seed,
             remaining: 4096,
             active: BTreeSet::new(),
             memo: BTreeMap::new(),
         };
-        let point = (block, query.context.func.layout.prev_inst(inst));
+        let point = (block, query.f.layout.prev_inst(inst));
         if let Some(count) = query.before(point, 0) {
             if let Some(adoptions) = &mut adoptions
                 && let Some((store, proof)) = bind_adoption(context, inst, owner, seed, count)

@@ -15,6 +15,7 @@ pub(in crate::native_artifact::program) struct PhaseAccessAnchor {
     marker: u32,
     address: ir::Value,
     value: Option<ir::Value>,
+    division: Option<(ir::Inst, [ir::Value; 2])>,
     scope: Option<u32>,
     width: u8,
     write: bool,
@@ -24,6 +25,7 @@ pub(in crate::native_artifact::program) struct PhaseAccess {
     anchor: PhaseAccessAnchor,
     address: usize,
     value: Option<usize>,
+    division: Option<(ir::Inst, [usize; 2])>,
 }
 
 impl PhaseAccessAnchor {
@@ -35,6 +37,7 @@ impl PhaseAccessAnchor {
         width: u8,
         address: ir::Value,
         value: Option<ir::Value>,
+        division: Option<(ir::Inst, [ir::Value; 2])>,
     ) -> Result<Option<Self>, Error> {
         let write = value.is_some();
         let source = if write {
@@ -71,6 +74,7 @@ impl PhaseAccessAnchor {
             marker,
             address,
             value,
+            division,
             scope: source.scope,
             width,
             write,
@@ -87,15 +91,51 @@ impl PhaseAccessAnchor {
         let value = self
             .value
             .map(|value| context.observe_operand(self.instruction, 0, value));
+        let division = self.division.map(|(at, [ordinal, rows])| {
+            (
+                at,
+                [
+                    context.observe_operand(at, 0, ordinal),
+                    context.observe_operand(at, 1, rows),
+                ],
+            )
+        });
         PhaseAccess {
             anchor: self,
             address,
             value,
+            division,
         }
     }
 }
 
 impl PhaseAccess {
+    // The existing checked ordinal establishes a nonempty current matrix.
+    // Its layout has length = rows * columns, so the retained division by
+    // these exact rows is defined even on the general matrix-order branch.
+    pub(super) fn division(&self, context: &Context) -> Result<Option<ir::Inst>, Error> {
+        let Some((at, operands)) = self.division else {
+            return Ok(None);
+        };
+        let f = &context.func;
+        if f.layout.inst_block(at).is_none() {
+            return Ok(None);
+        }
+        let same = |index, value| {
+            context
+                .observed_value(index)
+                .is_some_and(|expected| f.dfg.try_resolve_aliases(value) == Some(expected))
+        };
+        if !matches!(f.dfg.insts[at], InstructionData::Binary { opcode: Opcode::Udiv, args: [ordinal, rows] }
+            if f.dfg.ctrl_typevar(at) == types::I64 && same(operands[0], ordinal) && same(operands[1], rows))
+        {
+            return Err(invalid(
+                "selected numeric matrix division changed its current ordinal or rows",
+            ));
+        }
+        Ok(Some(at))
+    }
+
     pub(super) fn bind(
         &self,
         context: &Context,

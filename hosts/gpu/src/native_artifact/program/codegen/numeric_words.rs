@@ -309,8 +309,18 @@ pub(in crate::native_artifact) fn linear_ordinal(
     columns: Value,
     schema: &mech_core::SchemaBody,
 ) -> Value {
+    linear_ordinal_with_division(b, ordinal, rows, columns, schema).0
+}
+
+pub(super) fn linear_ordinal_with_division(
+    b: &mut FunctionBuilder<'_>,
+    ordinal: Value,
+    rows: Value,
+    columns: Value,
+    schema: &mech_core::SchemaBody,
+) -> (Value, Option<(cranelift_codegen::ir::Inst, [Value; 2])>) {
     if has_linear_order(schema) {
-        ordinal
+        (ordinal, None)
     } else {
         // Generic schemas can still carry a current row or column vector.
         // The caller has checked this admitted view's bounds, so either unit
@@ -334,7 +344,10 @@ pub(in crate::native_artifact) fn linear_ordinal(
         let physical = b.ins().iadd(row, column);
         b.ins().jump(done, &[physical.into()]);
         b.switch_to_block(done);
-        b.block_params(done)[0]
+        let cranelift_codegen::ir::ValueDef::Result(division, 0) = b.func.dfg.value_def(column) else {
+            unreachable!("matrix column division has a single result");
+        };
+        (b.block_params(done)[0], Some((division, [ordinal, rows])))
     }
 }
 

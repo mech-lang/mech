@@ -344,13 +344,6 @@ impl Inventory {
         })
     }
 
-    pub fn collection_owner_sites(&self) -> impl Iterator<Item = Site> + '_ {
-        self.effects.iter().filter_map(|at| {
-            matches!(&at.bound, Some(Effect::Collection(lifecycle))
-                if matches!(lifecycle.stage, Stage::Begin | Stage::Finish)).then_some(at.site)
-        })
-    }
-
     pub fn empty_allocations(&self) -> impl Iterator<Item = (Option<u32>, RowFact)> + '_ {
         self.effects.iter().filter_map(|effect| {
             let Some(Effect::Buffer(proof)) = &effect.bound else { return None };

@@ -1207,18 +1207,26 @@ impl Arrays {
                 let bytes = b.ins().imul_imm(physical, width as i64);
                 let address = b.ins().iadd(view[0], bytes);
                 let values = read(words, b, layout, operands[1]);
+                let proof = bounded.and_then(|proof| proof.replacement(site));
                 if private.is_some_and(|proof| proof.permits(site, source, output)) {
                     // The enclosing interval has already selected its current
                     // sole-owner guard. Exact element, original bounds and
                     // current-schema translation above are unchanged. No
                     // capacity or identity changes, aliases, or prechange
                     // retirement may occur inside this capability's interval.
+                    let first = b.func.dfg.num_insts();
                     packed::store(b, address, element, &values)?;
+                    if let Some(proof) = proof {
+                        let end = b.func.dfg.num_insts();
+                        let finish = b.current_block().expect("private indexed replacement finish");
+                        checked_stores.push(ScalarStores::capture_replacement(
+                            b.func, proof.site, [view[0], bytes, values[0], one], first..end, finish, proof.width, true,
+                        )?);
+                    }
                     write(words, b, base, &view);
                     return Ok(());
                 }
                 let old = packed::load(b, address, element)?;
-                let proof = bounded.and_then(|proof| proof.replacement(site));
                 if let Some(source) = proof {
                     checked_reads.push(ReadAnchor::record(
                         b, source, guard_block, &old, width,
@@ -1279,7 +1287,7 @@ impl Arrays {
                     let end = b.func.dfg.num_insts();
                     let finish = b.current_block().expect("indexed replacement finish");
                     checked_stores.push(ScalarStores::capture_replacement(
-                        b.func, proof.site, [out[0], bytes, values[0], one], first..end, finish, proof.width,
+                        b.func, proof.site, [out[0], bytes, values[0], one], first..end, finish, proof.width, false,
                     )?);
                 }
                 b.ins().jump(

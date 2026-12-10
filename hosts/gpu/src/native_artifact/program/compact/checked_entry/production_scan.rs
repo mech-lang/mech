@@ -68,6 +68,7 @@ impl ScanCertificate {
         for obligation in &self.inventory.ownership.buffer_calls {
             verify_buffer_recipe(actions, obligation.site, obligation.source, obligation.payload, obligation.result)?;
         }
+        let certified_scopes = self.inventory.loops.iter().map(|scope| scope.id).collect::<std::collections::BTreeSet<_>>();
         let cycles = self.inventory.loops.iter().map(|scope| {
             (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
         }).collect();
@@ -80,10 +81,17 @@ impl ScanCertificate {
                 sites.scalar_appends.insert(site);
             }
         }
-        sites.retirements.extend(self.inventory.ownership.buffer_calls.iter().map(|call| call.site));
-        sites.retirements.extend(self.inventory.ownership.frames.retirements.iter().map(|retirement| retirement.site));
-        sites.retirements.extend(self.inventory.ownership.frames.transfers.iter().map(|transfer| transfer.site));
-        sites.retirements.extend(self.inventory.collection_owner_sites());
+        // A scalar action or the exit edge of a loop can end the last use of
+        // a carried row. The ordinary owner flow decides whether that happens;
+        // selected validation still checks the exact owner and release path.
+        let facts = plan.facts();
+        for (site, block) in plan.blocks().iter().enumerate() {
+            let site = u32::try_from(site).map_err(|_| invalid("scan retirement site overflows"))?;
+            let reachable = facts.is_reachable(site).map_err(invalid)?;
+            if reachable && block.iteration().is_none_or(|scope| certified_scopes.contains(&scope)) {
+                sites.retirements.insert(site);
+            }
+        }
         for (replacement, word) in self.inventory.indexed_replacements(plan) {
             replacement.verify_replacement(actions, word)?;
             if super::production_marks::indexed_read(replacement.site).is_none()

@@ -678,25 +678,20 @@ pub(in crate::native_artifact::program) fn emit(
                 };
                 let vector_entry = vectors
                     .is_some_and(|contract| contract.arrays().any(|candidate| candidate == *array));
-                let (address, ty) = if vector_entry {
+                let (physical, division) = if vector_entry {
                     // The opaque contract is constructed only by the caller
                     // that guards this exact current view. It holds throughout
                     // child reductions; append guards require one row and the
                     // existing capacity path refreshes every backing pointer.
-                    super::numeric_words::element_address(b, ordinal, width, |b| {
-                        words.read(b, view)
-                    })?
+                    (ordinal, None)
                 } else {
-                    super::numeric_words::linear_address(
-                        b,
-                        ordinal,
-                        rows,
-                        columns,
-                        width,
-                        template.inputs()[0].body(),
-                        |b| words.read(b, view),
-                    )?
+                    super::numeric_words::linear_ordinal_with_division(
+                        b, ordinal, rows, columns, template.inputs()[0].body(),
+                    )
                 };
+                let (address, ty) = super::numeric_words::element_address(b, physical, width, |b| {
+                    words.read(b, view)
+                })?;
                 match operation {
                     Operation::Read { output, .. } => {
                         // The original current-view bounds check and address
@@ -736,7 +731,7 @@ pub(in crate::native_artifact::program) fn emit(
                             }
                             if let Some(sites) = production
                                 && let ValueDef::Result(load, 0) = b.func.dfg.value_def(value)
-                                && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), load, width, address, None)?
+                                && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), load, width, address, None, division)?
                             {
                                 report.production_accesses.push(access);
                             }
@@ -782,7 +777,7 @@ pub(in crate::native_artifact::program) fn emit(
                         };
                         let store = b.ins().store(MemFlags::new(), narrowed, address, 0);
                         if let Some(sites) = production
-                            && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), store, width, address, Some(narrowed))?
+                            && let Some(access) = PhaseAccessAnchor::record(sites, site, code.blocks()[site].action(), store, width, address, Some(narrowed), division)?
                         {
                             report.production_accesses.push(access);
                         }

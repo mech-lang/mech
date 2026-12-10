@@ -25,6 +25,7 @@ pub(in crate::native_artifact::program::compact) struct ScalarStores<W> {
     finish: ir::Block,
     range: Option<(ir::Block, ir::Inst)>,
     native_width: Option<u8>,
+    pub(super) private: bool,
     words: W,
 }
 
@@ -36,6 +37,7 @@ impl<W> ScalarStores<W> {
             finish: self.finish,
             range: self.range,
             native_width: self.native_width,
+            private: self.private,
             words: transform(self.words)
                 .ok_or_else(|| invalid("scalar append lost its current data, prefix or value"))?,
         })
@@ -62,18 +64,24 @@ impl ScalarStores<[ir::Value; 4]> {
                 stores.push((stores.len(), inst));
             }
         }
-        Ok(Self { site, stores, finish, range, native_width: None, words })
+        Ok(Self { site, stores, finish, range, native_width: None, private: false, words })
     }
 
     pub fn capture_replacement(
         function: &mut ir::Function, site: u32, words: [ir::Value; 4],
-        emitted: Range<usize>, finish: ir::Block, width: u8,
+        emitted: Range<usize>, finish: ir::Block, width: u8, private: bool,
     ) -> Result<Self, NativeCompileError> {
         let mut stores = Self::capture(function, site, words, emitted, finish, None)?;
         if stores.stores.len() != 1 || !matches!(width, 1 | 2 | 4 | 8) {
             return Err(invalid("indexed replacement changed its single native-width store"));
         }
         stores.native_width = Some(width);
+        stores.private = private;
+        if private {
+            let marker = production_marks::private_replacement(site)
+                .ok_or_else(|| invalid("private replacement exceeds its source marker range"))?;
+            function.set_srcloc(stores.stores[0].1, marker);
+        }
         Ok(stores)
     }
 
@@ -85,19 +93,33 @@ impl ScalarStores<[ir::Value; 4]> {
 pub(in crate::native_artifact::program::compact) struct StoreObservations {
     words: Vec<[usize; 3]>,
     count: usize,
+    native: Option<(i32, [usize; 2])>,
 }
 
 impl ScalarStores<Words<4>> {
     pub fn observe(self, context: &mut Context) -> Result<ScalarStores<StoreObservations>, NativeCompileError> {
         let stores = self.stores.clone();
+        let native_width = self.native_width;
         self.map(|words| {
             let [data, prefix, word, count] = words.after_compaction(&context.func)?;
             let count = context.observe_value(count);
+            let native = if let Some(width) = native_width {
+                let &[(_, store)] = stores.as_slice() else { return None };
+                if verify_store_order(&context.func, store, [data, prefix, word], &BTreeMap::new(), Some(width))
+                    != Some((0, width))
+                {
+                    return None;
+                }
+                let (offset, args) = native_store(&context.func, store, width)?;
+                Some((offset, observe_store(context, store, args)))
+            } else {
+                None
+            };
             let words = stores.into_iter().map(|(_, store)| {
                 context.observe_pruning(store);
                 [data, prefix, word].map(|value| context.observe_scoped_value(store, value))
             }).collect();
-            Some(StoreObservations { words, count })
+            Some(StoreObservations { words, count, native })
         })
     }
 }
@@ -109,6 +131,8 @@ pub(in crate::native_artifact::program::compact) struct CapturedStores {
     range: Option<(ir::Block, ir::Inst)>,
     count: ir::Value,
     native_width: Option<u8>,
+    private: bool,
+    native: Option<(i32, [ir::Value; 2])>,
 }
 
 impl CapturedStores {
@@ -134,7 +158,14 @@ impl CapturedStores {
             stores.push((ordinal, at));
             words.push([data, prefix, word].map(|word| context.observe_scoped_value(at, word)));
         }
-        Some(ScalarStores { site: self.site, stores, finish, range, native_width: self.native_width, words: StoreObservations { words, count } })
+        let native = if let Some((offset, args)) = self.native {
+            let &[(_, at)] = stores.as_slice() else { return None };
+            let args = [(map.word)(args[0])?, (map.word)(args[1])?];
+            Some((offset, observe_store(context, at, args)))
+        } else {
+            None
+        };
+        Some(ScalarStores { site: self.site, stores, finish, range, native_width: self.native_width, private: self.private, words: StoreObservations { words, count, native } })
     }
 }
 
@@ -154,7 +185,12 @@ impl ScalarStores<StoreObservations> {
             stores.push((ordinal, at, [data, prefix, word]));
         }
         let count = context.observed_value(self.words.count)?;
-        Some(CapturedStores { site: self.site, stores, finish: self.finish, range: self.range, count, native_width: self.native_width })
+        let native = if let Some((offset, indices)) = self.words.native {
+            Some((offset, [context.observed_value(indices[0])?, context.observed_value(indices[1])?]))
+        } else {
+            None
+        };
+        Some(CapturedStores { site: self.site, stores, finish: self.finish, range: self.range, count, native_width: self.native_width, private: self.private, native })
     }
 
     pub fn current_count(&self, context: &Context) -> Option<ir::Value> {
@@ -177,15 +213,27 @@ impl ScalarStores<StoreObservations> {
         }
         if let Some(width) = self.native_width {
             let &[(lane, store)] = self.stores.as_slice() else { return None };
-            let &[observations] = self.words.words.as_slice() else { return None };
-            let [Some(data), Some(offset), Some(word)] = observations.map(|index| context.observed_value(index))
-            else { return None };
             let f = &context.func;
-            let marker = production_marks::scalar_store(self.site, lane)?;
+            let marker = if self.private {
+                production_marks::private_replacement(self.site)?
+            } else {
+                production_marks::scalar_store(self.site, lane)?
+            };
             let block = f.layout.inst_block(store)?;
             if f.srcloc(store) != marker || !context.domtree.dominates(block, self.finish, &f.layout) {
                 return None;
             }
+            let (offset, args) = native_store(f, store, width)?;
+            let (expected_offset, observed) = self.words.native?;
+            let matches = offset == expected_offset && observed.into_iter().zip(args).all(|(index, value)| {
+                context.observed_value(index).is_some_and(|expected| f.dfg.try_resolve_aliases(value) == Some(expected))
+            });
+            if matches {
+                return Some(vec![marker.bits()]);
+            }
+            let &[observations] = self.words.words.as_slice() else { return None };
+            let [Some(data), Some(offset), Some(word)] = observations.map(|index| context.observed_value(index))
+            else { return None };
             let exact = verify_store_order(f, store, [data, offset, word], &BTreeMap::new(), Some(width))?;
             return (exact == (0, width)).then(|| vec![marker.bits()]);
         }
@@ -270,6 +318,22 @@ fn verify_store(
     inherited: &BTreeMap<ir::Value, Operand>,
 ) -> Option<(u8, u8)> {
     verify_store_order(f, store, [data, prefix, word], inherited, None)
+}
+
+fn native_store(f: &ir::Function, store: ir::Inst, width: u8) -> Option<(i32, [ir::Value; 2])> {
+    let InstructionData::Store { opcode, flags, offset, args } = f.dfg.insts[store] else { return None };
+    let actual = match opcode {
+        Opcode::Store => f.dfg.ctrl_typevar(store).bytes(),
+        Opcode::Istore8 => 1,
+        Opcode::Istore16 => 2,
+        Opcode::Istore32 => 4,
+        _ => return None,
+    };
+    (actual == u32::from(width) && flags == MemFlags::new()).then_some((offset.into(), args))
+}
+
+fn observe_store(context: &mut Context, store: ir::Inst, [word, address]: [ir::Value; 2]) -> [usize; 2] {
+    [context.observe_operand(store, 0, word), context.observe_operand(store, 1, address)]
 }
 
 fn verify_store_order(

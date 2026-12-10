@@ -543,11 +543,10 @@ fn verify(
 
     let cfg = &control.cfg;
     let runtime_unit = rows == Operand::Constant(1) || columns == Operand::Constant(1);
-    let contiguous = || operands.selected(words.physical)
-        .is_some_and(|word| equivalent(&word, &zero_based));
-    let physical = if access.source.linear || runtime_unit && contiguous() {
-        // The selected load must compute this ordinal from the current row.
-        // Selection may leave the original intermediate index unused.
+    let physical = if access.source.linear || runtime_unit {
+        // The selected address below must compute this ordinal from the
+        // current row. A proven unit dimension also removes the need to
+        // retain the original matrix-translation join.
         zero_based.clone()
     } else {
         verify_matrix_index(

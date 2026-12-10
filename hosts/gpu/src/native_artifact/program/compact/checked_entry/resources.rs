@@ -100,6 +100,7 @@ struct ProductionOperands {
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
     span_owner_moves: BTreeMap<u32, OwnerTransfer>,
     scalar_stores: BTreeMap<u32, Vec<u32>>,
+    private_stores: BTreeMap<u32, Vec<u32>>,
     retirements: BTreeMap<u32, (Option<u32>, super::production_retirement::SelectedRetirement)>,
     owner_accesses: BTreeMap<u32, Option<u32>>,
     span_unique_reads: BTreeSet<u32>,
@@ -457,7 +458,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         return Err(invalid("source lowering duplicated a production span"));
     }
     let mut phase_markers = BTreeMap::new();
+    let mut phase_divisions = BTreeSet::new();
     for effect in phase_accesses {
+        phase_divisions.extend(effect.division(context)?);
         if let Some((at, marker, scope)) = effect.bind(context)?
             && (phase_markers.insert(at, marker).is_some() || production.phase_accesses.insert(marker, scope).is_some())
         {
@@ -747,6 +750,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             unmodeled_effect.get_or_insert((marker, opcode));
                         }
                     } else if data.stack_slot().is_none() && (opcode.can_trap() || opcode.other_side_effects())
+                        && !phase_divisions.contains(&inst)
                         && (!matches!(opcode, Opcode::Udiv | Opcode::Urem)
                             || !defined_unsigned_division(f, owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f)), inst))
                     {
@@ -879,8 +883,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             eprintln!("compact-stage: scalar append at source site {} changed its selected byte stores", stores.site);
             invalid("selected scalar append changed its exact byte stores")
         })?;
-        if production.scalar_stores.insert(stores.site, markers).is_some() {
-            return Err(invalid("selected scalar append duplicated a source effect"));
+        let selected = if stores.private { &mut production.private_stores } else { &mut production.scalar_stores };
+        if selected.insert(stores.site, markers).is_some() {
+            return Err(invalid("selected scalar store duplicated a source effect"));
         }
     }
     for owner in owner_accesses {
@@ -1540,10 +1545,25 @@ fn bind_source_mutation(
 ) -> Result<(), Error> {
     let at = super::production_marks::span_writable(site)
         .ok_or_else(|| invalid("writable source site has no selected identity"))?.bits();
-    let (_, facts) = selected_source_body(bodies, |operands| {
+    let writable = selected_source_body(bodies, |operands| {
         operands.span_writables.contains_key(&at) || operands.pruned_writables.contains(&at)
-    })?.ok_or_else(|| invalid("selected mutation lacks its current writable owner"))?;
-    ledger.writable(facts, declarations, definitions, site, scope, width, copied)?;
+    })?;
+    let private = selected_source_body(bodies, |operands| operands.private_stores.contains_key(&site))?;
+    if let Some((_, facts)) = writable {
+        ledger.writable(facts, declarations, definitions, site, scope, width, copied)?;
+    } else if private.is_none() {
+        let phase_write = super::production_marks::phase_access(site, true)
+            .and_then(|marker| ledger.memory.get(&production::MemorySite { scope, marker }));
+        if phase_write.is_none_or(|effect| !effect.shape.opcode.can_store() || effect.shape.bytes != width) {
+            eprintln!("compact-stage: source mutation {site} has no selected writable route in scope {scope:?}");
+            return Err(invalid("selected mutation lacks its current writable owner"));
+        }
+    }
+    if let Some((_, facts)) = private {
+        for &marker in &facts.production.private_stores[&site] {
+            ledger.memory_access(facts, scope, marker)?;
+        }
+    }
     let stores = selected_source_body(bodies, |operands| operands.scalar_stores.contains_key(&site))?;
     let owners = selected_source_body(bodies, |operands| operands.span_owner_moves.contains_key(&site))?;
     if let Some((_, facts)) = stores {
