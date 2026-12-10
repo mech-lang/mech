@@ -2695,6 +2695,14 @@ fn define_entry<M: Module>(
         let mut bit_counts =
             crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         let cleanup = cfg_cleanup::optimize(&controls, &mut context, module.isa())?;
+        let fixed_trip_loops = if outline_allowed {
+            cfg_cleanup::specialize_fixed_trip_loops(&controls, &mut context, module.isa())?
+        } else {
+            0
+        };
+        if fixed_trip_loops != 0 {
+            eprintln!("compact fixed-trip loops specialized: {fixed_trip_loops}");
+        }
         let current_predicates = compiler_inputs
             .var_os("MECH_CURRENT_PREDICATES")
             .is_some()
