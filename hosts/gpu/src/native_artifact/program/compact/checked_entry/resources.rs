@@ -63,6 +63,10 @@ pub(in crate::native_artifact) struct FunctionFacts {
     production: ProductionOperands,
 }
 impl FunctionFacts {
+    pub(in crate::native_artifact::program::compact) fn has_complete_inline_effects(&self) -> bool {
+        self.unmodeled_effect.is_none()
+    }
+
     pub(in crate::native_artifact::program::compact) fn certify_register_backing(&mut self, mode: RegisterBacking) {
         self.production.register_backing = Some(mode);
     }

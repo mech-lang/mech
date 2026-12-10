@@ -1223,10 +1223,6 @@ pub(super) struct ContinuationWrites {
 }
 
 impl ContinuationWrites {
-    pub fn is_empty(&self) -> bool {
-        self.copies.is_empty() && self.writables.is_empty() && self.owners.is_empty() && self.owner_accesses.is_empty() && self.stores.is_empty()
-    }
-
     fn observe(
         &self,
         context: &mut Context,
@@ -1418,13 +1414,14 @@ pub(super) fn share_controllers<M: Module>(
     root: &mut Function,
     families: Vec<Vec<Candidate>>,
     bindings: CaptureBindings,
+    effects: Option<ContinuationEffects<'_>>,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
     if families.iter().map(Vec::len).sum::<usize>() < 2 {
         return Ok(None);
     }
     let direct_inputs =
         direct_input_limit(compiler_inputs, "MECH_COMPACT_DIRECT_CONTROLLER_WORDS")?;
-    share_families(
+    share_families_with_effects(
         compiler_inputs,
         module,
         root,
@@ -1432,6 +1429,7 @@ pub(super) fn share_controllers<M: Module>(
         RegionKind::Controller { direct_inputs },
         false,
         bindings,
+        effects,
     )
 }
 
@@ -1530,6 +1528,8 @@ fn prepare_bodies<M: Module>(
             .is_some_and(|scope| scope == "helpers" || scope == "all");
     let order = OnceCell::new();
     let mut groups: Vec<Prepared> = Vec::new();
+    let register_inputs = register_inputs || effects.is_some();
+    let register_outputs = register_outputs || effects.is_some();
     for mut traversal in traversals {
         traversal.live_captures.clear();
         traversal.register_outputs =
@@ -1604,7 +1604,7 @@ fn prepare_bodies<M: Module>(
             .collect::<Vec<_>>();
         let observed = (|| {
             let mut bindings = OutlinedBindings::default();
-            if moved.is_empty() {
+            if effects.is_none() {
                 return Ok(bindings);
             }
             if !traversal.register_outputs || traversal.packed_inputs && !traversal.register_inputs || !traversal.slots.is_empty() {
@@ -1622,6 +1622,13 @@ fn prepare_bodies<M: Module>(
                 .collect::<Result<_, _>>()?;
             Ok(bindings)
         })();
+        let observed = match observed {
+            Ok(bindings) => bindings,
+            Err(reason) => {
+                eprintln!("compact checked {kind} {} retained its original path: {reason}", candidate.header);
+                continue;
+            }
+        };
         if region_kind == RegionKind::Phase {
             // Local IR preparation deliberately starts with a fresh Function.
             // Keep the enclosing checked function's backend policies when a
@@ -1742,15 +1749,26 @@ fn prepare_bodies<M: Module>(
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, function))
             .collect::<Vec<_>>();
-        let selected = (!moved.is_empty()).then(|| SelectedContinuation {
-            facts: observed.and_then(|bindings| {
-                resources::summarize_with_bindings(
-                    &context, function, &relocs, bindings.selected(), Some(module.declarations()),
-                )
-            }),
+        let selected = effects.is_some().then(|| SelectedContinuation {
+            facts: resources::summarize_with_bindings(
+                &context, function, &relocs, observed.selected(), Some(module.declarations()),
+            ),
             moved,
         });
-        let short_append = short_appends
+        if let Some(selected) = &selected {
+            match &selected.facts {
+                Ok(facts) if facts.has_complete_inline_effects() => (),
+                Ok(_) => {
+                    eprintln!("compact checked {kind} {} retained its original path after an unmatched selected effect", candidate.header);
+                    continue;
+                }
+                Err(reason) => {
+                    eprintln!("compact checked {kind} {} retained its original path: {reason}", candidate.header);
+                    continue;
+                }
+            }
+        }
+        let short_append = (short_appends && effects.is_none())
             .then(|| ShortAppend::recognize(compiler_inputs, &context.func))
             .flatten();
         let bytes = compiled.buffer.data();

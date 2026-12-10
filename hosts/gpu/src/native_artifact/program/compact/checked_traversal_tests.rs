@@ -356,6 +356,7 @@ fn define_controller(
                 register_outputs,
                 ..CaptureBindings::default()
             },
+            None,
         )
         .unwrap()
         .expect("requested controllers selected");
@@ -538,6 +539,7 @@ fn check_nested_continuation(direct_inputs: usize, register_outputs: bool, offse
             return_error_origin: true,
             ..CaptureBindings::default()
         },
+        None,
     )
     .unwrap()
     .unwrap();
@@ -1033,6 +1035,7 @@ fn shared_body_takes_distinct_operand_roles_even_when_a_caller_repeats_a_value()
             input_roles: true,
             ..CaptureBindings::default()
         },
+        None,
     )
     .unwrap()
     .expect("both operand roles use a shared body");
@@ -1134,7 +1137,8 @@ fn verify_loop_output_packets(bindings: CaptureBindings) {
             &mut module,
             &mut context.func.clone(),
             vec![candidates.clone()],
-            CaptureBindings::default()
+            CaptureBindings::default(),
+            None,
         )
         .unwrap()
         .is_none()
@@ -1145,6 +1149,7 @@ fn verify_loop_output_packets(bindings: CaptureBindings) {
         &mut context.func,
         vec![candidates],
         bindings,
+        None,
     )
     .unwrap()
     .expect("the checked bodies publish the same union of three words");

@@ -2726,12 +2726,36 @@ fn define_entry<M: ResourceModule>(
         } else {
             None
         };
+        let mut moved_effects = BTreeSet::new();
+        let mut continuation_records = Vec::new();
+        let capture_outlines = |context: &cranelift_codegen::Context| {
+            let reads = checked_reads.iter().filter_map(|read| read.capture_for_outline(context))
+                .collect::<Vec<_>>();
+            let retirements = checked_retirements.iter()
+                .filter_map(|retirement| retirement.capture_for_outline(context))
+                .collect::<Vec<_>>();
+            let writes = checked_traversals::ContinuationWrites {
+                copies: checked_spans.iter().filter_map(|span| span.capture_copy(context)).collect(),
+                writables: checked_spans.iter().filter_map(|span| span.capture_writable(context))
+                    .chain(checked_writables.iter().filter_map(|row| row.capture_outline(context))).collect(),
+                owners: checked_spans.iter().filter_map(|span| span.owner_transfer())
+                    .chain(&checked_scalar_owners).filter_map(|owners| owners.capture_outline(context)).collect(),
+                stores: checked_scalar_stores.iter().filter_map(|stores| stores.capture_outline(context)).collect(),
+                owner_accesses: owner_accesses.iter().filter_map(|owner| owner.capture_outline(context)).collect(),
+            };
+            (reads, retirements, writes)
+        };
+        let (reads, retirements, writes) = capture_outlines(&context);
         let checked_controllers = checked_traversals::share_controllers(
             compiler_inputs,
             module,
             &mut context.func,
             vec![controllers],
             checked_traversals::CaptureBindings::default(),
+            production_entry.then_some(checked_traversals::ContinuationEffects {
+                writes: &writes, reads: &reads, retirements: &retirements,
+                calls: &mut continuation_records, moved: &mut moved_effects,
+            }),
         )?;
         if checked_controllers.is_some() {
             context.flowgraph();
@@ -2756,12 +2780,17 @@ fn define_entry<M: ResourceModule>(
             controller_families
         };
         let discovered_controllers = if let Some(families) = controller_families {
+            let (reads, retirements, writes) = capture_outlines(&context);
             let shared = checked_traversals::share_controllers(
                 compiler_inputs,
                 module,
                 &mut context.func,
                 families,
                 checked_traversals::CaptureBindings::capture(compiler_inputs),
+                production_entry.then_some(checked_traversals::ContinuationEffects {
+                    writes: &writes, reads: &reads, retirements: &retirements,
+                    calls: &mut continuation_records, moved: &mut moved_effects,
+                }),
             )?;
             if shared.is_some() {
                 context.flowgraph();
@@ -2809,31 +2838,15 @@ fn define_entry<M: ResourceModule>(
         } else {
             continuation_families
         };
-        let mut moved_effects = BTreeSet::new();
-        let mut continuation_records = Vec::new();
         let checked_continuations = if let Some(families) = continuation_families {
-            let reads = checked_reads.iter().filter_map(|read| read.capture_for_outline(&context))
-                .collect::<Vec<_>>();
-            let retirements = checked_retirements.iter()
-                .filter_map(|retirement| retirement.capture_for_outline(&context))
-                .collect::<Vec<_>>();
-            let writes = checked_traversals::ContinuationWrites {
-                copies: checked_spans.iter().filter_map(|span| span.capture_copy(&context)).collect(),
-                writables: checked_spans.iter().filter_map(|span| span.capture_writable(&context))
-                    .chain(checked_writables.iter().filter_map(|row| row.capture_outline(&context))).collect(),
-                owners: checked_spans.iter().filter_map(|span| span.owner_transfer())
-                    .chain(&checked_scalar_owners).filter_map(|owners| owners.capture_outline(&context)).collect(),
-                stores: checked_scalar_stores.iter().filter_map(|stores| stores.capture_outline(&context)).collect(),
-                owner_accesses: owner_accesses.iter().filter_map(|owner| owner.capture_outline(&context)).collect(),
-            };
-            let record = (!reads.is_empty() || !retirements.is_empty() || !writes.is_empty())
-                .then_some(checked_traversals::ContinuationEffects {
+            let (reads, retirements, writes) = capture_outlines(&context);
+            let record = production_entry.then_some(checked_traversals::ContinuationEffects {
                     writes: &writes,
                     reads: &reads,
                     retirements: &retirements,
                     calls: &mut continuation_records,
                     moved: &mut moved_effects,
-                });
+            });
             let shared = checked_traversals::share_continuations(
                 compiler_inputs,
                 module,
