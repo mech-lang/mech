@@ -1,0 +1,384 @@
+//! Emit packed signed arithmetic after checking the current immutable loans.
+use super::proof::{Cell, Expression, Extent, Index, Window};
+use crate::native_artifact::{NativeCompileError, compiler::backend};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+use cranelift_module::{FuncId, Module};
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+const LANES: u64 = 4;
+
+fn offset(b: &mut FunctionBuilder<'_>, pointer: Value, bytes: i64) -> (Value, i32) {
+    i32::try_from(bytes).map_or_else(
+        |_| (b.ins().iadd_imm(pointer, bytes), 0),
+        |displacement| (pointer, displacement),
+    )
+}
+
+fn address(b: &mut FunctionBuilder<'_>, pointer: Value, ordinal: Value) -> Value {
+    let bytes = b.ins().ishl_imm(ordinal, 3);
+    b.ins().iadd(pointer, bytes)
+}
+
+fn scan(b: &mut FunctionBuilder<'_>, pointer: Value, span: Range<u64>, magnitude: i64) -> Value {
+    let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
+    let count = span.end - span.start;
+    let flags = MemFlags::new().with_readonly();
+    let bound = b.ins().iconst(types::I64, magnitude);
+    let limit = b.ins().iconst(types::I64, magnitude * 2);
+    let mut exceeded = b.ins().iconst(types::I8, 0);
+    if count >= 2 {
+        // Adding the magnitude maps the signed interval onto an unsigned
+        // prefix. Wrapping this test is valid even at both I64 extrema.
+        let bias = b.ins().splat(types::I64X2, bound);
+        let cap = b.ins().splat(types::I64X2, limit);
+        let zero = b.ins().iconst(types::I64, 0);
+        let clean = b.ins().splat(types::I64X2, zero);
+        let pairs = b.ins().iconst(types::I64, (count / 2) as i64);
+        let body = b.create_block();
+        let done = b.create_block();
+        let at = b.append_block_param(body, types::I64);
+        let remaining = b.append_block_param(body, types::I64);
+        let prior = b.append_block_param(body, types::I64X2);
+        let found = b.append_block_param(done, types::I64X2);
+        b.ins()
+            .jump(body, &[base.into(), pairs.into(), clean.into()]);
+        b.switch_to_block(body);
+        let words = b.ins().load(types::I64X2, flags, at, 0);
+        let biased = b.ins().iadd(words, bias);
+        let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, biased, cap);
+        let any = b.ins().bor(prior, bad);
+        let next = b.ins().iadd_imm(at, 16);
+        let left = b.ins().iadd_imm(remaining, -1);
+        b.ins().brif(
+            left,
+            body,
+            &[next.into(), left.into(), any.into()],
+            done,
+            &[any.into()],
+        );
+        b.switch_to_block(done);
+        exceeded = b.ins().vany_true(found);
+    }
+    if count % 2 != 0 {
+        let (at, displacement) = offset(b, base, ((count - 1) * 8) as i64);
+        let word = b.ins().load(types::I64, flags, at, displacement);
+        let biased = b.ins().iadd(word, bound);
+        let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, biased, limit);
+        exceeded = b.ins().bor(exceeded, bad);
+    }
+    exceeded
+}
+
+// The literal length is part of the rectangular proof. Strip mining leaves
+// only the statically known tail for the caller to emit.
+fn chunks(
+    b: &mut FunctionBuilder<'_>,
+    start: Value,
+    count: u64,
+    width: u64,
+    mut body: impl FnMut(&mut FunctionBuilder<'_>, Value),
+) -> Value {
+    let end = count / width * width;
+    if end == 0 {
+        return start;
+    }
+    if end == width {
+        body(b, start);
+        return b.ins().iadd_imm(start, width as i64);
+    }
+    let stop = b.ins().iadd_imm(start, end as i64);
+    let loop_body = b.create_block();
+    let done = b.create_block();
+    let at = b.append_block_param(loop_body, types::I64);
+    b.ins().jump(loop_body, &[start.into()]);
+    b.switch_to_block(loop_body);
+    body(b, at);
+    let next = b.ins().iadd_imm(at, width as i64);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
+    b.ins().brif(more, loop_body, &[next.into()], done, &[]);
+    b.switch_to_block(done);
+    stop
+}
+
+struct Bank<'a> {
+    output: Value,
+    pointers: BTreeMap<u32, Value>,
+    invariants: Vec<Option<[Value; 2]>>,
+    expression: &'a Expression,
+    edge: Cell,
+}
+
+impl Bank<'_> {
+    fn load(&self, b: &mut FunctionBuilder<'_>, key: u32, index: Index, at: Value) -> (Value, i64) {
+        let pointer = self.pointers[&key];
+        match index {
+            Index::Literal(at) => (pointer, (at * 8) as i64),
+            Index::Offset(delta) => (address(b, pointer, at), delta * 8),
+        }
+    }
+
+    fn evaluate(&self, b: &mut FunctionBuilder<'_>, at: Value, packed: bool) -> Value {
+        let mut results: Vec<Value> = Vec::with_capacity(self.expression.cells.len());
+        let flags = MemFlags::new().with_readonly();
+        for (i, cell) in self.expression.cells.iter().enumerate() {
+            let result = if let Some([word, lanes]) = self.invariants[i] {
+                if packed { lanes } else { word }
+            } else {
+                match *cell {
+                    Cell::Load(input, index) => {
+                        let (base, bytes) = self.load(b, input.get(), index, at);
+                        let (pointer, displacement) = offset(b, base, bytes);
+                        if packed {
+                            let lo = b.ins().load(types::I64X2, flags, pointer, displacement);
+                            let (pointer, displacement) = offset(b, base, bytes + 16);
+                            let hi = b.ins().load(types::I64X2, flags, pointer, displacement);
+                            b.ins().snarrow(lo, hi)
+                        } else {
+                            let value = b.ins().load(types::I64, flags, pointer, displacement);
+                            b.ins().ireduce(types::I32, value)
+                        }
+                    }
+                    Cell::Add(a, c) => b.ins().iadd(results[a], results[c]),
+                    Cell::Sub(a, c) => b.ins().isub(results[a], results[c]),
+                    Cell::Mul(a, c) => b.ins().imul(results[a], results[c]),
+                    Cell::Literal(_) => unreachable!("literal was bound with the invariant cells"),
+                }
+            };
+            results.push(result);
+        }
+        results[self.expression.result]
+    }
+
+    fn interior(&self, b: &mut FunctionBuilder<'_>, start: Value, count: u64) {
+        let tail = chunks(b, start, count, LANES, |b, at| {
+            let value = self.evaluate(b, at, true);
+            let lo = b.ins().swiden_low(value);
+            let hi = b.ins().swiden_high(value);
+            let destination = address(b, self.output, at);
+            b.ins().store(MemFlags::new(), lo, destination, 0);
+            b.ins().store(MemFlags::new(), hi, destination, 16);
+        });
+        for i in 0..count % LANES {
+            let at = b.ins().iadd_imm(tail, i as i64);
+            let value = self.evaluate(b, at, false);
+            let word = b.ins().sextend(types::I64, value);
+            let destination = address(b, self.output, at);
+            b.ins().store(MemFlags::new(), word, destination, 0);
+        }
+    }
+
+    fn edge_value(&self, b: &mut FunctionBuilder<'_>, at: Value, packed: bool) -> Value {
+        match self.edge {
+            Cell::Literal(bits) => {
+                let word = b.ins().iconst(types::I64, bits);
+                if packed {
+                    b.ins().splat(types::I64X2, word)
+                } else {
+                    word
+                }
+            }
+            Cell::Load(input, index) => {
+                let vector = packed && matches!(index, Index::Offset(_));
+                let (pointer, bytes) = self.load(b, input.get(), index, at);
+                let (pointer, displacement) = offset(b, pointer, bytes);
+                let ty = if vector { types::I64X2 } else { types::I64 };
+                let word = b
+                    .ins()
+                    .load(ty, MemFlags::new().with_readonly(), pointer, displacement);
+                if packed && !vector {
+                    b.ins().splat(types::I64X2, word)
+                } else {
+                    word
+                }
+            }
+            _ => unreachable!("checked edge expression is a literal or copy"),
+        }
+    }
+
+    fn edge(&self, b: &mut FunctionBuilder<'_>, start: Value, count: u64) {
+        let tail = chunks(b, start, count, 2, |b, at| {
+            let value = self.edge_value(b, at, true);
+            let destination = address(b, self.output, at);
+            b.ins().store(MemFlags::new(), value, destination, 0);
+        });
+        if count % 2 != 0 {
+            let word = self.edge_value(b, tail, false);
+            let destination = address(b, self.output, tail);
+            b.ins().store(MemFlags::new(), word, destination, 0);
+        }
+    }
+
+    fn row(&self, b: &mut FunctionBuilder<'_>, start: Value, window: &Window) {
+        let columns = &window.axes[0];
+        self.edge(b, start, columns.valid.start);
+        let inside = b.ins().iadd_imm(start, columns.valid.start as i64);
+        self.interior(b, inside, columns.valid.end - columns.valid.start);
+        let after = b.ins().iadd_imm(start, columns.valid.end as i64);
+        self.edge(b, after, columns.size - columns.valid.end);
+    }
+
+    fn rows(&self, b: &mut FunctionBuilder<'_>, window: &Window, start: Value) {
+        let width = window.axes[0].size;
+        let outer = &window.axes[1..];
+        chunks(b, start, window.count, width, |b, at| {
+            let mut tests = outer.iter().filter(|axis| axis.valid != (0..axis.size));
+            if let Some(first) = tests.next() {
+                let mut good = row_inside(b, at, first);
+                for axis in tests {
+                    let valid = row_inside(b, at, axis);
+                    good = b.ins().band(good, valid);
+                }
+                let interior = b.create_block();
+                let edge = b.create_block();
+                let done = b.create_block();
+                b.ins().brif(good, interior, &[], edge, &[]);
+                b.switch_to_block(interior);
+                self.row(b, at, window);
+                b.ins().jump(done, &[]);
+                b.switch_to_block(edge);
+                self.edge(b, at, width);
+                b.ins().jump(done, &[]);
+                b.switch_to_block(done);
+            } else {
+                self.row(b, at, window);
+            }
+        });
+    }
+}
+
+fn row_inside(b: &mut FunctionBuilder<'_>, at: Value, axis: &Extent) -> Value {
+    let row = b.ins().udiv_imm(at, axis.stride as i64);
+    let coordinate = b.ins().urem_imm(row, axis.size as i64);
+    let at = b.ins().iadd_imm(coordinate, -(axis.valid.start as i64));
+    b.ins().icmp_imm(
+        IntCC::UnsignedLessThan,
+        at,
+        (axis.valid.end - axis.valid.start) as i64,
+    )
+}
+
+pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+    module: &mut M,
+    window: &Window,
+) -> Result<FuncId, NativeCompileError> {
+    let mut signature = module.make_signature();
+    signature.params = vec![AbiParam::new(types::I64); 1 + window.inputs.len()];
+    signature.returns.push(AbiParam::new(types::I64));
+    let function = module
+        .declare_anonymous_function(&signature)
+        .map_err(backend)?;
+    let mut context = module.make_context();
+    context.func.signature = signature;
+    let mut frontend = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+    let entry = b.create_block();
+    let miss = b.create_block();
+    b.set_cold_block(miss);
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let output = b.block_params(entry)[0];
+    let pointers: BTreeMap<_, _> = window
+        .inputs
+        .iter()
+        .zip(&b.block_params(entry)[1..])
+        .map(|(input, &pointer)| (input.value.get(), pointer))
+        .collect();
+    for input in &window.inputs {
+        if let Some(span) = &input.scan {
+            let bad = scan(
+                &mut b,
+                pointers[&input.value.get()],
+                span.clone(),
+                window.magnitude,
+            );
+            let next = b.create_block();
+            b.ins().brif(bad, miss, &[], next, &[]);
+            b.switch_to_block(next);
+        }
+    }
+    let invariants = window
+        .interior
+        .cells
+        .iter()
+        .map(|cell| {
+            let word = match *cell {
+                Cell::Literal(bits) => b.ins().iconst(types::I32, bits),
+                Cell::Load(input, Index::Literal(at)) => {
+                    let (pointer, bytes) = offset(&mut b, pointers[&input.get()], (at * 8) as i64);
+                    let value =
+                        b.ins()
+                            .load(types::I64, MemFlags::new().with_readonly(), pointer, bytes);
+                    b.ins().ireduce(types::I32, value)
+                }
+                _ => return None,
+            };
+            let lanes = b.ins().splat(types::I32X4, word);
+            Some([word, lanes])
+        })
+        .collect();
+    let bank = Bank {
+        output,
+        pointers,
+        invariants,
+        expression: &window.interior,
+        edge: window.edge,
+    };
+    let zero = b.ins().iconst(types::I64, 0);
+    bank.rows(&mut b, window, zero);
+    let success = b.ins().iconst(types::I64, 0);
+    b.ins().return_(&[success]);
+    b.switch_to_block(miss);
+    let declined = b.ins().iconst(types::I64, 1);
+    b.ins().return_(&[declined]);
+    b.seal_all_blocks();
+    b.finalize();
+    module
+        .define_function(function, &mut context)
+        .map_err(backend)?;
+    Ok(function)
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+#[test]
+fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::default_libcall_names;
+
+    let builder =
+        JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
+    let mut module = JITModule::new(builder);
+    let mut signature = module.make_signature();
+    signature.params.push(AbiParam::new(types::I64));
+    signature.returns.push(AbiParam::new(types::I8));
+    let function = module.declare_anonymous_function(&signature).unwrap();
+    let mut context = module.make_context();
+    context.func.signature = signature;
+    let mut frontend = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let data = b.block_params(entry)[0];
+    let declined = scan(&mut b, data, 1..8, 19_000);
+    b.ins().return_(&[declined]);
+    b.seal_all_blocks();
+    b.finalize();
+    module.define_function(function, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    let check: unsafe extern "C" fn(*const i64) -> u8 =
+        unsafe { std::mem::transmute(module.get_finalized_function(function)) };
+    for index in 0..9 {
+        for value in [i64::MIN, -19_001, -19_000, 0, 19_000, 19_001, i64::MAX] {
+            let mut buffer = [0i64; 9];
+            buffer[index] = value;
+            // The checked span is fully initialized and lives for the call.
+            let denied = unsafe { check(buffer.as_ptr()) } != 0;
+            assert_eq!(
+                denied,
+                (1..8).contains(&index) && !(-19_000..=19_000).contains(&value)
+            );
+        }
+    }
+}
