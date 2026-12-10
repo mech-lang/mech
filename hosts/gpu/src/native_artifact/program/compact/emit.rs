@@ -137,7 +137,7 @@ fn define_with_pool<M: Module>(
     compiler_inputs: &CompilationInputs,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let plan = prepared.plan();
-    let layout = Layout::derive(plan)?;
+    let layout = Layout::derive_for_entry(prepared)?;
     #[cfg(feature = "early-region-planning")]
     if let Some(windows) = compiler_inputs.var_os("MECH_COMPACT_EARLY_REGION_PREVIEW") {
         let path = compiler_inputs

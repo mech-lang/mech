@@ -1,8 +1,9 @@
 //! Typed compiler coordinates, not managed Value slots or runtime authority.
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
+use crate::native_artifact::program::prepare::PreparedNativeProgram;
 use mech_core::{FloatWidth, IntegerWidth, SchemaBody};
-use mech_engine::native_artifact::NativeProgramArtifactPlan;
+use mech_engine::native_artifact::{NativeControlLoop, NativeProgramArtifactPlan};
 use std::sync::Arc;
 
 // pointer, initialized length, capacity, rows, columns, concrete owner
@@ -50,7 +51,8 @@ pub(in crate::native_artifact) struct Type {
     pub kind: LayoutKind,
     pub words: usize,
     // Array leaves are concrete owner references, never canonical identities.
-    // Tagged payloads use disjoint logical lanes; inactive owners are zero.
+    // Tagged payloads may share lanes of the same owner kind. Owners outside
+    // the active payload are zero.
     pub owners: Vec<usize>,
     pub packed_bytes: Option<usize>,
     pub packed_align: usize,
@@ -232,6 +234,64 @@ impl Type {
             packed_align: alignment,
         }))
     }
+    /// Mutually exclusive payloads can occupy the same prefix. Every occupied
+    /// lane must agree with the largest payload about whether it holds an
+    /// owner, since retirement operates on physical owner lanes.
+    fn shared_tagged_payload(&self) -> Option<Self> {
+        let LayoutKind::Tagged(variants) = &self.kind else {
+            return None;
+        };
+        let longest = variants
+            .iter()
+            .filter_map(|variant| variant.ty.as_ref())
+            .max_by_key(|payload| payload.words)?;
+        let words = 1 + longest.words;
+        if words == self.words
+            || longest.owners.is_empty()
+            || variants
+                .iter()
+                .filter_map(|variant| variant.ty.as_ref())
+                .any(|payload| {
+                    !longest
+                        .owners
+                        .iter()
+                        .copied()
+                        .take_while(|&lane| lane < payload.words)
+                        .eq(payload.owners.iter().copied())
+                })
+        {
+            return None;
+        }
+        let mut variants = variants.clone();
+        for variant in &mut variants {
+            variant.offset = 1;
+        }
+        Some(Self {
+            kind: LayoutKind::Tagged(variants),
+            words,
+            owners: longest.owners.iter().map(|lane| lane + 1).collect(),
+            packed_bytes: self.packed_bytes,
+            packed_align: self.packed_align,
+        })
+    }
+
+    fn contains_layout(&self, target: &Self) -> bool {
+        self == target
+            || match &self.kind {
+                LayoutKind::Product(fields) => fields
+                    .iter()
+                    .any(|field| field.ty.contains_layout(target)),
+                LayoutKind::Tagged(variants) => variants
+                    .iter()
+                    .filter_map(|variant| variant.ty.as_ref())
+                    .any(|payload| payload.contains_layout(target)),
+                LayoutKind::Array { element } | LayoutKind::SortedMap { entry: element } => {
+                    element.contains_layout(target)
+                }
+                _ => false,
+            }
+    }
+
     pub(in crate::native_artifact) fn leaves(self: &Arc<Self>) -> Vec<(usize, Arc<Type>)> {
         fn visit(ty: &Arc<Type>, base: usize, out: &mut Vec<(usize, Arc<Type>)>) {
             match &ty.kind {
@@ -315,6 +375,72 @@ impl Layout {
     pub fn derive(plan: &NativeProgramArtifactPlan) -> Result<Self, NativeCompileError> {
         Self::derive_scoped(plan, |_| true)
     }
+    pub(super) fn derive_for_entry(
+        prepared: &PreparedNativeProgram,
+    ) -> Result<Self, NativeCompileError> {
+        let plan = prepared.plan();
+        let mut layout = Self::derive(plan)?;
+        let ports = plan
+            .inputs()
+            .iter()
+            .map(|port| port.value())
+            .chain(plan.outputs().iter().map(|port| port.value()));
+        let mut protected = ports.map(|value| layout.ty(value.get())).collect::<Vec<_>>();
+        // The ordinary state uses the compact representation throughout. A
+        // prepared numeric phase can share the carrier with another emitter.
+        protected.extend(
+            prepared
+                .metadata()
+                .closed_tails
+                .regions
+                .iter()
+                .filter(|region| region.numeric.is_some())
+                .map(|region| layout.ty(region.tail.carrier().get())),
+        );
+        let mut candidates = Vec::new();
+        for control in plan.iterations() {
+            let NativeControlLoop::Tail(tail) = control else {
+                continue;
+            };
+            let original = layout.ty(tail.carrier().get());
+            if candidates.iter().any(|(ty, _)| ty == original) {
+                continue;
+            }
+            let Some(packed) = original.shared_tagged_payload() else {
+                continue;
+            };
+            // Embedded values and public ports retain their established
+            // layouts, including projections across aggregate boundaries.
+            if protected.iter().any(|&ty| ty == original)
+                || layout
+                    .types
+                    .iter()
+                    .any(|ty| ty != original && ty.contains_layout(original))
+            {
+                continue;
+            }
+            candidates.push((Arc::clone(original), Arc::new(packed)));
+        }
+        if candidates.is_empty() {
+            return Ok(layout);
+        }
+        for ty in &mut layout.types {
+            if let Some((_, packed)) = candidates.iter().find(|(original, _)| original == ty) {
+                *ty = Arc::clone(packed);
+            }
+        }
+        // This only shrinks previously checked coordinates.
+        let mut at = layout.types.len();
+        for (base, ty) in layout.base.iter_mut().zip(&layout.types) {
+            if !matches!(ty.kind, LayoutKind::Scalar { .. }) {
+                *base = at;
+                at += ty.words;
+            }
+        }
+        layout.words = at;
+        Ok(layout)
+    }
+
     /// Only the source-closed unit's values require a native layout. Unrelated
     /// schemas cannot prevent a numeric unit from compiling inside a program.
     pub fn derive_scoped(
@@ -433,5 +559,66 @@ impl crate::native_artifact::codegen::common::aggregates::AggregateLayout for La
             .get(value.get() as usize)
             .copied()
             .zip(self.types.get(value.get() as usize).map(|t| t.words))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tagged(payloads: &[Arc<Type>]) -> Type {
+        let mut words = 1;
+        let mut owners = Vec::new();
+        let variants = payloads
+            .iter()
+            .enumerate()
+            .map(|(ordinal, payload)| {
+                let offset = words;
+                owners.extend(payload.owners.iter().map(|lane| offset + lane));
+                words += payload.words;
+                Variant {
+                    name: format!("State{ordinal}"),
+                    offset,
+                    ty: Some(Arc::clone(payload)),
+                }
+            })
+            .collect();
+        Type {
+            kind: LayoutKind::Tagged(variants),
+            words,
+            owners,
+            packed_bytes: None,
+            packed_align: 8,
+        }
+    }
+
+    #[test]
+    fn shared_payload_preserves_the_owner_mask_for_every_variant() {
+        let scalar = |width| SchemaBody::UnsignedInteger(width);
+        let matrix = SchemaBody::Matrix {
+            element: Box::new(scalar(IntegerWidth::W16)),
+            dimensions: vec![
+                mech_core::DimensionExpr::Constant(7),
+                mech_core::DimensionExpr::Constant(11),
+            ]
+            .into_boxed_slice(),
+        };
+        let mut fields = vec![matrix.clone(), matrix];
+        let short = Type::derive(&SchemaBody::Tuple(fields[..1].into())).unwrap();
+        let long = Type::derive(&SchemaBody::Tuple(fields.clone().into())).unwrap();
+        let shared = tagged(&[Arc::clone(&short), Arc::clone(&long)])
+            .shared_tagged_payload()
+            .unwrap();
+        assert_eq!(shared.words, 1 + 2 * ARRAY_WORDS);
+        assert_eq!(shared.owners, [1 + ARRAY_OWNER, 1 + ARRAY_WORDS + ARRAY_OWNER]);
+        let LayoutKind::Tagged(variants) = shared.kind else {
+            panic!("expected tagged layout");
+        };
+        assert!(variants.iter().all(|variant| variant.offset == 1));
+
+        // A scalar in the narrower variant must never be retired as an owner.
+        fields[0] = scalar(IntegerWidth::W64);
+        let conflict = Type::derive(&SchemaBody::Tuple(fields.into())).unwrap();
+        assert!(tagged(&[long, conflict]).shared_tagged_payload().is_none());
     }
 }
