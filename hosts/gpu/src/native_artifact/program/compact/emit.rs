@@ -6,7 +6,7 @@ use super::{
     constants::{self, Initial},
     flow::Flow,
     guards::Guards,
-    layout::Layout,
+    layout::{Layout, LayoutKind},
     owner_flow::OwnerFlow,
     packed, phase_storage, phases,
     recipes::{self, Recipe},
@@ -1749,8 +1749,15 @@ fn define_entry<M: Module>(
                         let bytes = b.ins().imul_imm(physical, stride as i64);
                         let pointer = words.read(b, base);
                         let pointer = b.ins().iadd(pointer, bytes);
-                        let values = packed::load(b, pointer, element)?;
-                        arrays::write(&words, b, layout.slot(output.get()), &values);
+                        let slot = layout.slot(output.get());
+                        let loaded_f64 = matches!(
+                            element.kind,
+                            LayoutKind::Scalar { bytes: 8, float: true, .. }
+                        ) && words.load_f64_home(b, slot, pointer);
+                        if !loaded_f64 {
+                            let values = packed::load(b, pointer, element)?;
+                            arrays::write(&words, b, slot, &values);
+                        }
                     }
                     Recipe::Buffer {
                         operation,
