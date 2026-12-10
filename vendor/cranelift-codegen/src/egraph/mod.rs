@@ -1,6 +1,6 @@
 //! Support for egraphs represented in the DataFlowGraph.
 
-use crate::FxHashSet;
+use crate::{FxHashMap, FxHashSet};
 use crate::alias_analysis::{AliasAnalysis, LastStores};
 use crate::ctxhash::{CtxEq, CtxHash, NullCtx};
 use crate::cursor::{Cursor, CursorPosition, FuncCursor};
@@ -65,6 +65,24 @@ pub struct EgraphPass<'a> {
     remat_values: FxHashSet<Value>,
     /// Stats collected while we run this pass.
     pub(crate) stats: Stats,
+}
+
+pub(crate) type ObservedUses = FxHashMap<Inst, Vec<(usize, usize)>>;
+
+pub(crate) struct OperandObservers<'a> {
+    pub(crate) uses: &'a ObservedUses,
+    pub(crate) values: &'a mut [Value],
+}
+
+impl OperandObservers<'_> {
+    fn rewrite(values: &mut [Value], index: usize, before: Option<Value>, after: Value) {
+        let value = &mut values[index];
+        *value = if Some(*value) == before {
+            after
+        } else {
+            Value::reserved_value()
+        };
+    }
 }
 
 /// The maximum number of rewrites we will take from a single call into ISLE.
@@ -707,8 +725,8 @@ impl<'a> EgraphPass<'a> {
     }
 
     /// Run the process.
-    pub fn run(&mut self) {
-        self.remove_pure_and_optimize();
+    pub(crate) fn run(&mut self, observers: &mut OperandObservers<'_>) {
+        self.remove_pure_and_optimize(observers);
 
         trace!("egraph built:\n{}\n", self.func.display());
         if cfg!(feature = "trace-log") {
@@ -723,7 +741,7 @@ impl<'a> EgraphPass<'a> {
             }
         }
 
-        self.elaborate();
+        self.elaborate(observers);
 
         log::trace!("stats: {:#?}", self.stats);
     }
@@ -747,7 +765,7 @@ impl<'a> EgraphPass<'a> {
     /// because the eclass can continue to be updated and we need to
     /// only refer to its subset that exists at this stage, to
     /// maintain acyclicity.)
-    fn remove_pure_and_optimize(&mut self) {
+    fn remove_pure_and_optimize(&mut self, observers: &mut OperandObservers<'_>) {
         let mut cursor = FuncCursor::new(self.func);
         let mut value_to_opt_value: SecondaryMap<Value, Value> =
             SecondaryMap::with_default(Value::reserved_value());
@@ -838,6 +856,18 @@ impl<'a> EgraphPass<'a> {
                             "Processing inst {inst}: {}",
                             cursor.func.dfg.display_inst(inst),
                         );
+
+                        // Follow the same local eclass used for this operand. Global
+                        // eclass identity cannot substitute for a dominating use.
+                        if let Some(uses) = observers.uses.get(&inst) {
+                            for &(operand, index) in uses {
+                                let before = cursor.func.dfg.inst_values(inst).nth(operand);
+                                let after = before
+                                    .map(|arg| value_to_opt_value[arg])
+                                    .unwrap_or_else(Value::reserved_value);
+                                OperandObservers::rewrite(observers.values, index, before, after);
+                            }
+                        }
 
                         // Rewrite args of *all* instructions using the
                         // value-to-opt-value map.
@@ -982,7 +1012,7 @@ impl<'a> EgraphPass<'a> {
     /// thus computed "as late as possible", but then memoized into
     /// the Id-to-Value map and available to all dominated blocks and
     /// for the rest of this block. (This subsumes GVN.)
-    fn elaborate(&mut self) {
+    fn elaborate(&mut self, observers: &mut OperandObservers<'_>) {
         let mut elaborator = Elaborator::new(
             self.func,
             &self.domtree,
@@ -991,7 +1021,7 @@ impl<'a> EgraphPass<'a> {
             &mut self.stats,
             self.ctrl_plane,
         );
-        elaborator.elaborate();
+        elaborator.elaborate(observers);
 
         self.check_post_egraph();
     }

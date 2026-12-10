@@ -1,7 +1,7 @@
 //! Elaboration phase: lowers EGraph back to sequences of operations
 //! in CFG nodes.
 
-use super::Stats;
+use super::{OperandObservers, Stats};
 use super::cost::Cost;
 use crate::ctxhash::NullCtx;
 use crate::dominator_tree::DominatorTree;
@@ -746,7 +746,13 @@ impl<'a> Elaborator<'a> {
         }
     }
 
-    fn elaborate_block(&mut self, elab_values: &mut Vec<Value>, idom: Option<Block>, block: Block) {
+    fn elaborate_block(
+        &mut self,
+        elab_values: &mut Vec<Value>,
+        idom: Option<Block>,
+        block: Block,
+        observers: &mut OperandObservers<'_>,
+    ) {
         trace!("elaborate_block: block {}", block);
         self.start_block(idom, block);
 
@@ -775,7 +781,8 @@ impl<'a> Elaborator<'a> {
             trace!(" -> inserting before {}", before);
 
             elab_values.extend(self.func.dfg.inst_values(inst));
-            for arg in elab_values.iter_mut() {
+            let observed = observers.uses.get(&inst);
+            for (operand, arg) in elab_values.iter_mut().enumerate() {
                 trace!(" -> arg {}", *arg);
                 // Elaborate the arg, placing any newly-inserted insts
                 // before `before`. Get the updated value, which may
@@ -791,6 +798,11 @@ impl<'a> Elaborator<'a> {
                     &mut self.stats,
                 );
                 trace!("   -> rewrote arg to {:?}", new_arg);
+                if let Some(uses) = observed {
+                    for &(_, index) in uses.iter().filter(|&&(tracked, _)| tracked == operand) {
+                        OperandObservers::rewrite(observers.values, index, Some(*arg), new_arg.value);
+                    }
+                }
                 *arg = new_arg.value;
             }
             self.func
@@ -816,7 +828,7 @@ impl<'a> Elaborator<'a> {
         }
     }
 
-    fn elaborate_domtree(&mut self, domtree: &DominatorTree) {
+    fn elaborate_domtree(&mut self, domtree: &DominatorTree, observers: &mut OperandObservers<'_>) {
         self.block_stack.push(BlockStackEntry::Elaborate {
             block: self.func.layout.entry_block().unwrap(),
             idom: None,
@@ -832,7 +844,7 @@ impl<'a> Elaborator<'a> {
                     self.block_stack.push(BlockStackEntry::Pop);
                     self.value_to_elaborated_value.increment_depth();
 
-                    self.elaborate_block(&mut elab_values, idom, block);
+                    self.elaborate_block(&mut elab_values, idom, block, observers);
 
                     // Push children. We are doing a preorder
                     // traversal so we do this after processing this
@@ -857,11 +869,11 @@ impl<'a> Elaborator<'a> {
         }
     }
 
-    pub(crate) fn elaborate(&mut self) {
+    pub(crate) fn elaborate(&mut self, observers: &mut OperandObservers<'_>) {
         self.stats.elaborate_func += 1;
         self.stats.elaborate_func_pre_insts += self.func.dfg.num_insts() as u64;
         self.compute_best_values();
-        self.elaborate_domtree(&self.domtree);
+        self.elaborate_domtree(&self.domtree, observers);
         self.stats.elaborate_func_post_insts += self.func.dfg.num_insts() as u64;
     }
 }

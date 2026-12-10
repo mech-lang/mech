@@ -360,7 +360,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 })
                             {
                                 if !data.opcode().can_store() || published[lane]
-                                    || !publication.matches(context, lane, f.dfg.inst_args(inst)[0])
+                                    || !publication.matches(context, lane, inst)
                                 {
                                     return Err(invalid("selected publication changed a current row word"));
                                 }

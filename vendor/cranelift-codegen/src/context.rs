@@ -11,10 +11,10 @@
 
 use crate::alias_analysis::AliasAnalysis;
 use crate::dominator_tree::DominatorTree;
-use crate::egraph::EgraphPass;
+use crate::egraph::{EgraphPass, ObservedUses, OperandObservers};
 use crate::flowgraph::ControlFlowGraph;
 use crate::inline::{Inline, do_inlining};
-use crate::ir::{Function, Value};
+use crate::ir::{Function, Inst, Value};
 use crate::isa::TargetIsa;
 use crate::legalizer::simple_legalize;
 use crate::loop_analysis::LoopAnalysis;
@@ -61,6 +61,7 @@ pub struct Context {
 
     // Read-only observations used by clients that validate the retained IR.
     observed_values: Vec<Value>,
+    observed_uses: ObservedUses,
 }
 
 impl Context {
@@ -85,6 +86,7 @@ impl Context {
             compiled_code: None,
             want_disasm: false,
             observed_values: Vec::new(),
+            observed_uses: ObservedUses::default(),
         }
     }
 
@@ -97,6 +99,7 @@ impl Context {
         self.compiled_code = None;
         self.want_disasm = false;
         self.observed_values.clear();
+        self.observed_uses.clear();
     }
 
     /// Returns the compilation result for this function, available after any `compile` function
@@ -125,6 +128,14 @@ impl Context {
         index
     }
 
+    /// Observe an independently known value at one side-effecting instruction's operand.
+    /// The egraph follows its scoped rewrites at that use without keeping any value live.
+    pub fn observe_operand(&mut self, inst: Inst, operand: usize, expected: Value) -> usize {
+        let index = self.observe_value(expected);
+        self.observed_uses.entry(inst).or_default().push((operand, index));
+        index
+    }
+
     /// Get the final alias target for a previously registered observation.
     pub fn observed_value(&self, index: usize) -> Option<Value> {
         self.func.dfg.try_resolve_aliases(*self.observed_values.get(index)?)
@@ -134,6 +145,7 @@ impl Context {
     pub fn clone_for_recompile(&self) -> Self {
         let mut context = Self::for_function(self.func.clone());
         context.observed_values.clone_from(&self.observed_values);
+        context.observed_uses.clone_from(&self.observed_uses);
         context
     }
 
@@ -141,6 +153,7 @@ impl Context {
     pub fn into_recompile(self) -> Self {
         let mut context = Self::for_function(self.func);
         context.observed_values = self.observed_values;
+        context.observed_uses = self.observed_uses;
         context
     }
 
@@ -528,7 +541,10 @@ impl Context {
             &mut alias_analysis,
             ctrl_plane,
         );
-        pass.run();
+        pass.run(&mut OperandObservers {
+            uses: &self.observed_uses,
+            values: &mut self.observed_values,
+        });
         log::debug!("egraph stats: {:?}", pass.stats);
         trace!("After egraph optimization:\n{}", self.func.display());
 

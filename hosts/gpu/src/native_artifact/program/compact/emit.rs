@@ -2007,13 +2007,8 @@ fn define_entry<M: ResourceModule>(
                             results.push(words.read(&mut b, base + field));
                         }
                     }
-                    if production_entry && !is_helper && shared.production_publication == Some(site) {
-                        let packet: [Value; 6] = results.as_slice().try_into()
-                            .map_err(|_| super::checked_entry::invalid("production publication has no complete view"))?;
-                        if publication_values.replace(packet).is_some() {
-                            return Err(super::checked_entry::invalid("production publication has more than one physical packet"));
-                        }
-                    }
+                    let observe_publication = production_entry && !is_helper
+                        && shared.production_publication == Some(site);
                     if let Some(arrays) = &arrays {
                         for &value in &flow.outputs {
                             for &lane in &layout.ty(value).owners {
@@ -2023,10 +2018,22 @@ fn define_entry<M: ResourceModule>(
                         }
                         arrays.retire_at_publication(&mut b, &words, &owner_flow.retire_after(site), error, production);
                     }
+                    let mut publication_stores = Vec::new();
                     for (at, &value) in results.iter().enumerate() {
                         let store = b.ins().store(MemFlags::new(), value, output, offset(at)?);
                         if shared.production_publication == Some(site) {
                             b.func.set_srcloc(store, ProductionRole::Publish.location(at));
+                        }
+                        if observe_publication {
+                            publication_stores.push(store);
+                        }
+                    }
+                    if observe_publication {
+                        let no_view = || super::checked_entry::invalid("production publication has no complete view");
+                        let words: [Value; 6] = results.as_slice().try_into().map_err(|_| no_view())?;
+                        let stores = publication_stores.try_into().map_err(|_| no_view())?;
+                        if publication_values.replace((stores, words)).is_some() {
+                            return Err(super::checked_entry::invalid("production publication has more than one physical packet"));
                         }
                     }
                     output_words = results.len();
@@ -2370,8 +2377,9 @@ fn define_entry<M: ResourceModule>(
         );
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
-        let publication_values = publication_values.map(|values| {
+        let publication_values = publication_values.map(|(stores, values)| {
             super::checked_entry::production_values::Words::before_compaction(&context.func, values)
+                .map(|words| (stores, words))
                 .ok_or_else(|| super::checked_entry::invalid("public row lost a current word definition"))
         }).transpose()?;
         if countdowns.is_empty() {
@@ -2379,8 +2387,9 @@ fn define_entry<M: ResourceModule>(
         }
         let checked_spans = checked_spans.into_iter().map(|span| span.after_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
-        let publication_values = publication_values.map(|words| {
+        let publication_values = publication_values.map(|(stores, words)| {
             words.after_compaction(&context.func)
+                .map(|words| (stores, words))
                 .ok_or_else(|| super::checked_entry::invalid("public row lost a word during value compaction"))
         }).transpose()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());

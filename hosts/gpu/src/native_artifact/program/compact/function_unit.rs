@@ -55,8 +55,11 @@ impl ReadyFunction {
         self
     }
 
-    pub(super) fn with_publication(mut self, values: Option<[ir::Value; 6]>) -> Self {
-        self.publication = values.map(|words| Publication::observe(&mut self.context, words));
+    pub(super) fn with_publication(
+        mut self,
+        packet: Option<([ir::Inst; 6], [ir::Value; 6])>,
+    ) -> Self {
+        self.publication = packet.map(|(stores, words)| Publication::observe(&mut self.context, stores, words));
         self
     }
 

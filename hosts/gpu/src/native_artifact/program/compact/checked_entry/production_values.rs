@@ -56,26 +56,71 @@ impl<const LEN: usize> Words<LEN> {
     }
 }
 
-pub(in crate::native_artifact::program::compact) struct Publication([usize; 6]);
+pub(in crate::native_artifact::program::compact) struct Publication([(ir::Inst, usize); 6]);
 
 impl Publication {
-    pub fn observe(context: &mut Context, values: [ir::Value; 6]) -> Self {
-        Self(values.map(|value| context.observe_value(value)))
+    pub fn observe(context: &mut Context, stores: [ir::Inst; 6], values: [ir::Value; 6]) -> Self {
+        Self(core::array::from_fn(|lane| {
+            let store = stores[lane];
+            (store, context.observe_operand(store, 0, values[lane]))
+        }))
     }
 
-    pub(super) fn matches(&self, context: &Context, lane: usize, value: ir::Value) -> bool {
-        self.0
-            .get(lane)
-            .and_then(|&index| context.observed_value(index))
-            .is_some_and(|expected| context.func.dfg.try_resolve_aliases(value) == Some(expected))
+    pub(super) fn matches(&self, context: &Context, lane: usize, store: ir::Inst) -> bool {
+        let (expected_store, observed) = self.0[lane];
+        store == expected_store
+            && context.observed_value(observed).is_some_and(|expected| {
+                context.func.dfg.inst_args(store).first()
+                    .and_then(|&value| context.func.dfg.try_resolve_aliases(value))
+                    == Some(expected)
+            })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cranelift_codegen::ir::{AbiParam, InstBuilder, types};
+    use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, types};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn selected_publication_tracks_the_scoped_rewrite_and_refuses_another_operand() {
+        use cranelift_codegen::settings::{Configurable, Flags};
+
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+        let mut context = Context::new();
+        context.func.signature.call_conv = isa.default_call_conv();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 7]);
+        let mut assist = FunctionBuilderContext::new();
+        let mut builder = FunctionBuilder::new(&mut context.func, &mut assist);
+        let head = builder.create_block();
+        builder.switch_to_block(head);
+        builder.append_block_params_for_function_params(head);
+        let params: [ir::Value; 7] = builder.block_params(head).try_into().unwrap();
+        let copy = builder.ins().isub(params[0], params[0]);
+        let words = [copy, params[1], params[2], params[3], params[4], params[5]];
+        let stores = core::array::from_fn(|lane| {
+            builder.ins().store(MemFlags::new(), words[lane], params[6], 8 * lane as i32)
+        });
+        builder.ins().return_(&[]);
+        builder.seal_all_blocks();
+        builder.finalize();
+
+        let publication = Publication::observe(&mut context, stores, words);
+        let stale = context.observe_operand(stores[1], 0, params[2]);
+        let mut context = context.clone_for_recompile();
+        context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+
+        assert_ne!(context.func.dfg.inst_args(stores[0])[0], copy);
+        assert_eq!(context.observed_value(stale), None);
+        for (lane, store) in stores.into_iter().enumerate() {
+            assert!(publication.matches(&context, lane, store));
+        }
+        context.func.dfg.inst_args_mut(stores[0])[0] = params[3];
+        assert!(!publication.matches(&context, 0, stores[0]));
+    }
 
     #[test]
     fn public_words_refuse_another_current_row_field() {
@@ -91,6 +136,9 @@ mod tests {
         builder.switch_to_block(head);
         builder.append_block_params_for_function_params(head);
         let values = builder.block_params(head).to_vec();
+        let stores = core::array::from_fn(|lane| {
+            builder.ins().store(MemFlags::new(), values[lane], values[6], 8 * lane as i32)
+        });
         builder.ins().return_(&[]);
         builder.seal_all_blocks();
         builder.finalize();
@@ -98,11 +146,12 @@ mod tests {
             Words::before_compaction(&context.func, values[..6].try_into().unwrap()).unwrap();
         context.func.dfg.compact_values();
         let words = words.after_compaction(&context.func).unwrap();
-        let binding = Publication::observe(&mut context, words);
+        let binding = Publication::observe(&mut context, stores, words);
         let wrong = context.func.dfg.block_params(head)[6];
-        for (lane, word) in words.into_iter().enumerate() {
-            assert!(binding.matches(&context, lane, word));
-            assert!(!binding.matches(&context, lane, wrong));
+        for (lane, store) in stores.into_iter().enumerate() {
+            assert!(binding.matches(&context, lane, store));
+            context.func.dfg.inst_args_mut(store)[0] = wrong;
+            assert!(!binding.matches(&context, lane, store));
         }
     }
 }
