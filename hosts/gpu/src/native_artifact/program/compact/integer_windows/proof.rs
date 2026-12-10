@@ -21,6 +21,7 @@ const MAX_VISITS: usize = 1024;
 const MAX_OPERATIONS: usize = 128;
 const MAX_AXES: usize = 4;
 const MAX_INPUTS: usize = 8;
+const MAX_PACKED_BYTES: u64 = 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Index {
@@ -77,6 +78,7 @@ pub(in crate::native_artifact::program::compact) struct Input {
     pub value: Value,
     pub end: u64,
     pub scan: Option<Range<u64>>,
+    pub(super) packed_offset: Option<u64>,
 }
 
 pub(in crate::native_artifact::program::compact) struct Window {
@@ -85,6 +87,7 @@ pub(in crate::native_artifact::program::compact) struct Window {
     pub count: u64,
     pub(super) axes: Vec<Extent>,
     pub inputs: Vec<Input>,
+    pub packed_bytes: u64,
     pub(super) interior: Expression,
     pub(super) edge: Cell,
     pub(super) magnitude: i64,
@@ -817,6 +820,7 @@ impl Window {
         if arrays.len() > MAX_INPUTS {
             return None;
         }
+        let mut packed_bytes = 0;
         let inputs = arrays
             .iter()
             .map(|(&id, &value)| {
@@ -829,7 +833,31 @@ impl Window {
                     .chain(outside.get(&id))
                     .map(|range| range.end)
                     .max()?;
-                Some(Input { value, end, scan })
+                let packed_offset = scan.as_ref().and_then(|span| {
+                    let cells_read = (span.end - span.start) as u128;
+                    let streams = cells.iter().filter(|cell| {
+                        matches!(cell, Cell::Load(input, Index::Offset(_)) if *input == value)
+                    }).count() as u128;
+                    // Amortize conversion and scratch traffic using the
+                    // actual interior and its repeated consecutive reads.
+                    if streams < 3 || streams * u128::from(box_cells) < cells_read * 2 {
+                        return None;
+                    }
+                    let bytes = (cells_read * 4).next_multiple_of(16);
+                    let next = u128::from(packed_bytes) + bytes;
+                    if next > u128::from(MAX_PACKED_BYTES) {
+                        return None;
+                    }
+                    let offset = packed_bytes;
+                    packed_bytes = next as u64;
+                    Some(offset)
+                });
+                Some(Input {
+                    value,
+                    end,
+                    scan,
+                    packed_offset,
+                })
             })
             .collect::<Option<Vec<_>>>()?;
         let magnitude = magnitude(cells)?;
@@ -839,6 +867,7 @@ impl Window {
             count,
             axes,
             inputs,
+            packed_bytes,
             interior: interior.expression,
             edge: edge_cell,
             magnitude,
