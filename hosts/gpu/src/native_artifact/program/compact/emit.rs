@@ -2943,14 +2943,20 @@ fn define_entry<M: Module>(
         } else {
             None
         };
-        if outline_allowed
-            && compiler_inputs
-                .var_os("MECH_COMPACT_ROOT_SELECTS")
-                .is_some()
-        {
-            let selected = crate::native_artifact::codegen::common::scalar_selects::optimize(
-                &mut context.func,
-            );
+        let diagnostic_selects = compiler_inputs.var_os("MECH_COMPACT_ROOT_SELECTS").is_some();
+        let loop_selects = memory
+            && !is_helper
+            && !partitioned
+            && plan.iterations().iter().any(|iteration| matches!(iteration, Loop::Tail(_)))
+            && controls.enabled(OptimizationPass::ScalarSelects);
+        if outline_allowed && (diagnostic_selects || loop_selects) {
+            use crate::native_artifact::codegen::common::scalar_selects;
+            let selected = if diagnostic_selects {
+                scalar_selects::optimize(&mut context.func)
+            } else {
+                // Select one existing scalar value without moving work from either arm.
+                scalar_selects::optimize_with_limits(&mut context.func, 0, 1)
+            };
             if selected != 0 {
                 context.flowgraph();
                 context.verify(module.isa()).map_err(backend)?;
