@@ -612,8 +612,10 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 Some(Operand::Constant(relay.stride)),
                                 Some(Operand::Constant(i64::from(relay.zeroed))),
                             ]
-                        } else if let Some(relay) = release {
-                            vec![Some(Operand::Parameter(0)), Operand::selected(f, relay.owner)]
+                        } else if release.is_some() {
+                            std::iter::once(Some(Operand::Parameter(0)))
+                                .chain(args.iter().map(|&value| Operand::selected(f, value)))
+                                .collect()
                         } else if replay.is_some() {
                             args[..3].iter().map(|&value| Operand::selected(f, value)).collect()
                         } else if writable_relay.is_some() {
@@ -1506,6 +1508,12 @@ fn production_outlines(
                         input > packet.input_bytes || output > packet.output_bytes
                     }))
             {
+                let packet = packets.get(&header);
+                eprintln!(
+                    "compact-stage: outline {header} to {} in scope {caller:?} has arguments {args:?}, packet {:?}, selected footprint {:?}",
+                    call.callee, packet.map(|p| (p.input, p.output, p.input_bytes, p.output_bytes, p.fixed_replay)),
+                    body.production.phase_packet,
+                );
                 return Err(invalid("outlined activation changed its native context or packet addresses"));
             }
             let edge = ActivationEdge { caller, marker: call.source };

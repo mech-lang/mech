@@ -44,6 +44,7 @@ pub(in crate::native_artifact::program::compact) enum Helper {
     ReleaseOwner,
     ReleaseNullable,
     ReleaseTwo,
+    ReleaseThree,
     ReleaseFour,
 }
 
@@ -62,6 +63,7 @@ impl Helper {
             "mech_compact_release_owner" => (Self::ReleaseOwner, 2, 1),
             "mech_compact_release_nullable" => (Self::ReleaseNullable, 2, 1),
             "mech_compact_release_two" => (Self::ReleaseTwo, 3, 1),
+            "mech_compact_release_three" => (Self::ReleaseThree, 4, 1),
             "mech_compact_release_four" => (Self::ReleaseFour, 5, 1),
             _ => return None,
         })
@@ -457,7 +459,7 @@ impl Graph<'_> {
                     })
             }
             Helper::Free | Helper::ReleaseOwner | Helper::ReleaseNullable
-            | Helper::ReleaseTwo | Helper::ReleaseFour => {
+            | Helper::ReleaseTwo | Helper::ReleaseThree | Helper::ReleaseFour => {
                 width == 0
                     && !effect.consume
                     && self.dag.constant_value(effect.copied_bytes) == Some(0)
@@ -477,11 +479,17 @@ impl Graph<'_> {
             ));
         }
 
+        let release_count = match helper {
+            Helper::ReleaseTwo => 2,
+            Helper::ReleaseThree => 3,
+            Helper::ReleaseFour => 4,
+            _ => 1,
+        };
         let op = SelectedEffect::Helper(op);
         self.selected_effects.insert(op);
         let read_write = self.dag.constant(2);
         let copied = binary(self.dag, Op::Multiply, effect.copied_bytes, read_write)?;
-        let mut work = Work::fixed(512 + u64::from(packed_write.unwrap_or(0)), self.dag)
+        let mut work = Work::fixed(512 * release_count + u64::from(packed_write.unwrap_or(0)), self.dag)
             .sum(Work::from_expr(copied, self.dag), self.dag)?;
         let mut ancestor_work = BTreeMap::new();
         match effect.initialized_bytes {
@@ -582,7 +590,11 @@ impl Graph<'_> {
         }
         let f = self.continuations.get(&(id, inherited))
             .or_else(|| self.definitions.get(&id))
-            .ok_or_else(|| invalid("selected production function lacks resource facts"))?
+            .ok_or_else(|| {
+                let name = self.declarations.get(&id).and_then(|decl| decl.name.as_deref());
+                eprintln!("compact-stage: missing selected resource facts for {name:?} ({id}) in {scope:?} at {inherited:#x}");
+                invalid("selected production function lacks resource facts")
+            })?
             .as_ref()
             .map_err(|error| {
                 let name = self.declarations.get(&id).and_then(|decl| decl.name.as_deref());

@@ -432,17 +432,27 @@ impl Arrays {
         site: Option<(u32, Option<u32>)>,
         ledger: &mut Vec<super::checked_entry::production_retirement::Retirement<Value>>,
     ) -> Result<(), NativeCompileError> {
-        let Some(site) = site.filter(|_| {
-            slots.len() <= 1 || self.release_groups.is_none()
-        }) else {
+        let Some(site) = site else {
             self.retire(b, words, slots, error);
             return Ok(());
         };
-        for &slot in slots {
+        let group_size = if self.release_groups.is_some() { 4 } else { 1 };
+        for group in slots.chunks(group_size) {
             let zero = b.ins().iconst(types::I64, 0);
-            let owner = words.read(b, slot);
-            words.write(b, slot, zero);
-            self.release_checked(b, owner, error, site, ledger)?;
+            let mut owners = [zero; 4];
+            for (owner, &slot) in owners.iter_mut().zip(group) {
+                *owner = words.read(b, slot);
+                words.write(b, slot, zero);
+            }
+            if let Some(functions) = self.release_groups.filter(|_| group.len() > 1) {
+                let (call, guard) = self.release_group(b, functions, owners, group.len(), error);
+                let count = if group.len() == 2 { 2 } else { 4 };
+                ledger.push(super::checked_entry::production_retirement::Retirement::group(
+                    b.func, ledger.len(), site, &owners[..count], call, guard,
+                )?);
+            } else {
+                self.release_checked(b, owners[0], error, site, ledger)?;
+            }
         }
         Ok(())
     }
@@ -461,7 +471,8 @@ impl Arrays {
             .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
         let ([load, store, call], guard) = self.release_owner(b, owner, error, Some(markers));
         ledger.push(Retirement {
-            id, source, scope, word: owner, inline: [Some(load), Some(store)], call, guard: Some(guard),
+            id, source, scope, word: owner, group: Vec::new(),
+            inline: [Some(load), Some(store)], call, guard: Some(guard),
         });
         Ok(())
     }
@@ -492,27 +503,7 @@ impl Arrays {
                 words.write(b, slot, zero);
             }
             if let Some([two, four]) = self.release_groups.filter(|_| group.len() > 1) {
-                // These SSA lanes cannot be observed from the error return.
-                // The helper performs their actual retirements in original order.
-                let any = owners[..group.len()]
-                    .iter()
-                    .copied()
-                    .reduce(|a, c| b.ins().bor(a, c))
-                    .expect("at least two retirements");
-                let present = b.create_block();
-                let done = b.create_block();
-                b.ins().brif(any, present, &[], done, &[]);
-                b.switch_to_block(present);
-                let [a, c, d, e] = owners;
-                let call = if group.len() == 2 {
-                    b.ins().call(two, &[self.heap, a, c])
-                } else {
-                    b.ins().call(four, &[self.heap, a, c, d, e])
-                };
-                let status = b.inst_results(call)[0];
-                success(b, status, error);
-                b.ins().jump(done, &[]);
-                b.switch_to_block(done);
+                self.release_group(b, [two, four], owners, group.len(), error);
             } else {
                 let locations = mark.then(|| {
                     core::array::from_fn(|event| ProductionRole::Release.location(ordinal * 3 + event))
@@ -525,6 +516,33 @@ impl Arrays {
         }
         selected
     }
+    fn release_group(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        [two, four]: [FuncRef; 2],
+        owners: [Value; 4],
+        count: usize,
+        error: Block,
+    ) -> (Inst, Inst) {
+        let any = owners[..count].iter().copied().reduce(|a, c| b.ins().bor(a, c))
+            .expect("at least two retirements");
+        let present = b.create_block();
+        let done = b.create_block();
+        let guard = b.ins().brif(any, present, &[], done, &[]);
+        b.switch_to_block(present);
+        let [a, c, d, e] = owners;
+        let call = if count == 2 {
+            b.ins().call(two, &[self.heap, a, c])
+        } else {
+            b.ins().call(four, &[self.heap, a, c, d, e])
+        };
+        let status = b.inst_results(call)[0];
+        success(b, status, error);
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+        (call, guard)
+    }
+
     fn result(
         &self,
         b: &mut FunctionBuilder<'_>,

@@ -23,6 +23,7 @@ pub(in crate::native_artifact::program::compact) struct Retirement<W> {
     pub source: u32,
     pub scope: Option<u32>,
     pub word: W,
+    pub group: Vec<W>,
     pub inline: [Option<ir::Inst>; 2],
     pub call: ir::Inst,
     pub guard: Option<ir::Inst>,
@@ -54,12 +55,13 @@ impl<W> Retirement<W> {
         self.instructions().any(|inst| function.layout.inst_block(inst).is_some())
     }
 
-    fn map<T>(self, bind: impl FnOnce(W) -> Option<T>) -> Option<Retirement<T>> {
+    fn map<T>(self, mut bind: impl FnMut(W) -> Option<T>) -> Option<Retirement<T>> {
         Some(Retirement {
             id: self.id,
             source: self.source,
             scope: self.scope,
             word: bind(self.word)?,
+            group: self.group.into_iter().map(bind).collect::<Option<_>>()?,
             inline: self.inline,
             call: self.call,
             guard: self.guard,
@@ -68,6 +70,22 @@ impl<W> Retirement<W> {
 }
 
 impl Retirement<ir::Value> {
+    pub fn group(
+        f: &mut ir::Function,
+        id: usize,
+        (source, scope): (u32, Option<u32>),
+        owners: &[ir::Value],
+        call: ir::Inst,
+        guard: ir::Inst,
+    ) -> Result<Self, NativeCompileError> {
+        let id = u32::try_from(id).map_err(|_| invalid("retirement identity overflows"))?;
+        let markers = production_marks::retirement(id)
+            .ok_or_else(|| invalid("retirement identity exceeds the production range"))?;
+        let (&word, rest) = owners.split_first().ok_or_else(|| invalid("owner group is empty"))?;
+        f.set_srcloc(call, markers[2]);
+        Ok(Self { id, source, scope, word, group: rest.to_vec(), inline: [None; 2], call, guard: Some(guard) })
+    }
+
     pub fn before_compaction(self, f: &ir::Function) -> Result<Retirement<Words<1>>, NativeCompileError> {
         self.map(|owner| Words::before_compaction(f, [owner]))
             .ok_or_else(|| invalid("last-use retirement lost its current owner word"))
@@ -97,11 +115,14 @@ impl Retirement<OwnerObservation> {
     pub fn capture_for_outline(&self, context: &Context) -> Option<CapturedRetirement> {
         let f = &context.func;
         f.layout.inst_block(self.call)?;
-        let &[heap, owner] = f.dfg.inst_args(self.call) else { return None };
-        let expected = context.observed_value(self.word.owner)?;
-        if Operand::selected(f, heap) != Some(Operand::Parameter(0))
-            || !same_owner(f, expected, owner)
-        {
+        let (&heap, owners) = f.dfg.inst_args(self.call).split_first()?;
+        let (&owner, group) = owners.split_first()?;
+        let matches = if self.group.is_empty() {
+            owners.len() == 1 && same_owner(f, context.observed_value(self.word.owner)?, owner)
+        } else {
+            self.matches_group(context, owners)
+        };
+        if Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !matches {
             return None;
         }
         let mut retirement = Retirement {
@@ -109,6 +130,7 @@ impl Retirement<OwnerObservation> {
             source: self.source,
             scope: self.scope,
             word: owner,
+            group: group.to_vec(),
             inline: self.inline.map(|inst| inst.filter(|&inst| f.layout.inst_block(inst).is_some())),
             call: self.call,
             guard: self.guard,
@@ -118,6 +140,9 @@ impl Retirement<OwnerObservation> {
     }
 
     pub fn null_guard_owner(&self, context: &Context) -> Option<(ir::Inst, ir::Value)> {
+        if !self.group.is_empty() {
+            return None;
+        }
         let guard = self.guard?;
         let owner = context.observed_value(self.word.owner)?;
         let f = &context.func;
@@ -156,6 +181,66 @@ impl Retirement<OwnerObservation> {
         format!("current owner {:?}, {operations:?}", context.observed_value(self.word.owner))
     }
 
+    fn matches_group(&self, context: &Context, actual: &[ir::Value]) -> bool {
+        let f = &context.func;
+        let is_null = |owner| Operand::selected(f, owner) == Some(Operand::Constant(0));
+        let mut actual = actual.iter().copied().filter(|&owner| !is_null(owner));
+        let expected = std::iter::once(&self.word).chain(&self.group);
+        for owner in expected {
+            let current = context.observed_value(owner.owner);
+            if owner.null_at_lowering || current.is_some_and(is_null) {
+                continue;
+            }
+            if !current.zip(actual.next()).is_some_and(|(expected, selected)| same_owner(f, expected, selected)) {
+                return false;
+            }
+        }
+        actual.next().is_none()
+    }
+
+    fn bind_group(
+        &self,
+        context: &Context,
+        declarations: &ModuleDeclarations,
+        relays: &BTreeMap<ir::Inst, BoundRelease>,
+    ) -> Option<Option<SelectedRetirement>> {
+        let f = &context.func;
+        let Some(_) = f.layout.inst_block(self.call) else {
+            return (context.was_pruned_unreachable(self.call) || self.matches_group(context, &[])).then_some(None);
+        };
+        let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[self.call]
+        else {
+            let empty = f.dfg.inst_results(self.call).first().is_some_and(|&value| {
+                Operand::selected(f, value) == Some(Operand::Constant(0))
+            });
+            return (empty && self.matches_group(context, &[])).then_some(None);
+        };
+        if f.srcloc(self.call) != production_marks::retirement(self.id)?[2] {
+            return None;
+        }
+        let (target, heap, owners) = if let Some(relay) = relays.get(&self.call) {
+            (relay.provider, relay.heap, f.dfg.inst_args(self.call))
+        } else {
+            let (&heap, owners) = f.dfg.inst_args(self.call).split_first()?;
+            (module_callee(f, func_ref)?, heap, owners)
+        };
+        let current_heap = if let Some(expected) = self.word.captured_heap {
+            f.dfg.try_resolve_aliases(heap) == context.observed_value(expected)
+        } else {
+            Operand::selected(f, heap) == Some(Operand::Parameter(0))
+        };
+        let entry = declarations.get_function_decl(target);
+        let release = match (entry.linkage, entry.name.as_deref(), owners.len()) {
+            (Linkage::Import, Some("mech_compact_release_nullable"), 1) => Helper::ReleaseNullable,
+            (Linkage::Import, Some("mech_compact_release_two"), 2) => Helper::ReleaseTwo,
+            (Linkage::Import, Some("mech_compact_release_three"), 3) => Helper::ReleaseThree,
+            (Linkage::Import, Some("mech_compact_release_four"), 4) => Helper::ReleaseFour,
+            _ => return None,
+        };
+        (current_heap && self.matches_group(context, owners))
+            .then_some(Some(SelectedRetirement { memory: [false; 2], release: Some(release) }))
+    }
+
     pub(super) fn bind(
         &self,
         context: &Context,
@@ -166,6 +251,9 @@ impl Retirement<OwnerObservation> {
         bound_access: impl Fn(ir::Inst) -> bool,
     ) -> Option<Option<SelectedRetirement>> {
         let f = &context.func;
+        if !self.group.is_empty() {
+            return self.bind_group(context, declarations?, relays);
+        }
         let owner = context.observed_value(self.word.owner);
         if !self.remains_in(f) {
             let null = self.word.null_at_lowering || owner.is_some_and(|owner| {
@@ -304,27 +392,34 @@ impl CapturedRetirement {
         };
         let inline = [map(original.inline[0])?, map(original.inline[1])?];
         let owner = word(original.word).ok_or_else(missing)?;
+        let group = original.group.iter().copied().map(|owner| word(owner).ok_or_else(missing))
+            .collect::<Result<Vec<_>, _>>()?;
         let heap = word(self.heap).ok_or_else(missing)?;
         let f = &context.func;
-        let &[actual_heap, actual_owner] = f.dfg.inst_args(call) else { return Err(missing()) };
+        let (&actual_heap, owners) = f.dfg.inst_args(call).split_first().ok_or_else(missing)?;
         let heap = f.dfg.try_resolve_aliases(heap).ok_or_else(missing)?;
         if f.dfg.try_resolve_aliases(actual_heap) != Some(heap)
-            || !same_owner(f, owner, actual_owner)
+            || owners.len() != group.len() + 1
+            || !std::iter::once(owner).chain(group.iter().copied()).zip(owners)
+                .all(|(expected, &actual)| same_owner(f, expected, actual))
         {
             return Err(missing());
         }
         for at in inline.into_iter().flatten().chain([call]) {
             context.observe_pruning(at);
         }
+        let heap = context.observe_scoped_value(call, heap);
+        let mut observe = |owner| OwnerObservation {
+            owner: context.observe_scoped_value(call, owner),
+            captured_heap: Some(heap),
+            null_at_lowering: Operand::selected(&context.func, owner) == Some(Operand::Constant(0)),
+        };
         Ok(Retirement {
             id: original.id,
             source: original.source,
             scope: original.scope,
-            word: OwnerObservation {
-                owner: context.observe_scoped_value(call, owner),
-                captured_heap: Some(context.observe_scoped_value(call, heap)),
-                null_at_lowering: false,
-            },
+            word: observe(owner),
+            group: group.into_iter().map(observe).collect(),
             inline,
             call,
             guard: original.guard.and_then(instruction),
@@ -337,6 +432,35 @@ mod tests {
     use super::*;
     use cranelift_codegen::ir::AbiParam;
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn grouped_retirement_preserves_owner_order_and_multiplicity() {
+        let mut context = Context::new();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 3]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [first, last, wrong]: [_; 3] = b.block_params(entry).try_into().unwrap();
+        let zero = b.ins().iconst(types::I64, 0);
+        let exit = b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let mut observe = |value, null_at_lowering| OwnerObservation {
+            owner: context.observe_value(value), captured_heap: None, null_at_lowering,
+        };
+        let anchor = Retirement {
+            id: 0, source: 0, scope: None, word: observe(first, false),
+            group: vec![observe(zero, true), observe(last, false), observe(first, false)],
+            inline: [None; 2], call: exit, guard: None,
+        };
+        assert!(anchor.matches_group(&context, &[first, zero, last, first]));
+        assert!(anchor.matches_group(&context, &[first, last, first]));
+        for actual in [&[last, first, first][..], &[first, last], &[first, wrong, first]] {
+            assert!(!anchor.matches_group(&context, actual));
+        }
+    }
 
     #[test]
     fn a_retirement_arm_is_empty_only_when_each_carried_owner_is_zero() {
@@ -370,6 +494,7 @@ mod tests {
             let retirement = Retirement {
                 id: 0, source: 0, scope: None,
                 word: OwnerObservation { owner: context.observe_value(owner), captured_heap: None, null_at_lowering: false },
+                group: Vec::new(),
                 inline: [None; 2], call: release, guard: Some(guard),
             };
             assert_eq!(retirement.prune_null_guard(&mut context, &empty), !live_carry);
@@ -443,6 +568,7 @@ mod tests {
                 source: 0,
                 scope: None,
                 word,
+                group: Vec::new(),
                 inline: [None; 2],
                 call: exit,
                 guard: Some(guard),

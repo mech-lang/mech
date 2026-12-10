@@ -13,7 +13,7 @@ pub(in crate::native_artifact::program::compact) struct FrameRelays {
     slot: ir::StackSlot,
     store: ir::Inst,
     stubs: BTreeMap<FuncId, Geometry>,
-    releases: BTreeMap<FuncId, FuncId>,
+    releases: BTreeMap<FuncId, (FuncId, usize)>,
     writables: BTreeMap<FuncId, WritableRelay>,
 }
 
@@ -76,7 +76,8 @@ impl ReleaseStubs {
         }).collect();
         let releases: BTreeMap<_,_> = self.stubs.iter().filter_map(|stub| {
             let name = declarations.get_function_decl(stub.target).name.as_deref()?;
-            (stub.operands == 1 && release_provider(name)).then_some((stub.function, stub.target))
+            let owners = release_arity(name)?;
+            (usize::from(stub.operands) == owners).then_some((stub.function, (stub.target, owners)))
         }).collect();
         let writables: BTreeMap<_, _> = self.stubs.iter().filter_map(|stub| {
             let name = declarations.get_function_decl(stub.target).name.as_deref()?;
@@ -156,7 +157,7 @@ impl FrameRelays {
             let writable = self.writables.get(&stub);
             let (provider, forwarded, params, results, linkage) = match (allocation, release, writable) {
                 (Some(geometry), None, None) => (geometry.provider, 1, 5, 2, Linkage::Import),
-                (None, Some(&provider), None) => (provider, 1, 2, 1, Linkage::Import),
+                (None, Some(&(provider, owners)), None) => (provider, owners, owners + 1, 1, Linkage::Import),
                 (None, None, Some(relay)) => {
                     let operands = usize::from(relay.operands);
                     (relay.provider, operands, operands + 1, relay.returns, relay.linkage)
@@ -196,7 +197,7 @@ impl FrameRelays {
                     stub, provider, heap, capacity: arguments[0],
                     stride: geometry.stride, zeroed: geometry.zeroed,
                 });
-            } else if release.is_some() && release_provider(name) {
+            } else if release.is_some() && release_arity(name) == Some(forwarded) {
                 calls.releases.insert(inst, BoundRelease {
                     stub, provider, heap, owner: arguments[0],
                 });
@@ -247,8 +248,14 @@ impl FrameRelays {
     }
 }
 
-fn release_provider(name: &str) -> bool {
-    matches!(name, "mech_compact_release_owner" | "mech_compact_release_nullable")
+fn release_arity(name: &str) -> Option<usize> {
+    Some(match name {
+        "mech_compact_release_owner" | "mech_compact_release_nullable" => 1,
+        "mech_compact_release_two" => 2,
+        "mech_compact_release_three" => 3,
+        "mech_compact_release_four" => 4,
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

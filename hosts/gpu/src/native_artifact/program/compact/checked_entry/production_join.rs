@@ -351,6 +351,9 @@ impl Ledger {
             Helper::Free => "mech_compact_free",
             Helper::ReleaseOwner => "mech_compact_release_owner",
             Helper::ReleaseNullable => "mech_compact_release_nullable",
+            Helper::ReleaseTwo => "mech_compact_release_two",
+            Helper::ReleaseThree => "mech_compact_release_three",
+            Helper::ReleaseFour => "mech_compact_release_four",
             _ => return Err(invalid("selected retirement has an unsupported helper")),
         };
         if declarations.get_function_decl(*callee).name.as_deref() != Some(name) {
