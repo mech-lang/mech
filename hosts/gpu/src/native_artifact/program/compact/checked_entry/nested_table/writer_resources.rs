@@ -589,6 +589,9 @@ fn frame(value: Value, at: Site) -> FrameRow {
     }
 }
 
+#[path = "writer_match_effects.rs"]
+pub(super) mod matched;
+
 fn bounded(upper: Expr) -> RowExtent {
     RowExtent {
         exact: None,

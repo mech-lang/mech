@@ -19,7 +19,7 @@ pub(super) struct RowVersion {
     pub at: u32,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub(super) struct RowExtent {
     pub exact: Option<Expr>,
     pub minimum: u64,
@@ -27,7 +27,7 @@ pub(super) struct RowExtent {
     pub reservation: Option<Expr>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 pub(super) struct RowFact {
     pub row: RowVersion,
     #[serde(serialize_with = "serialize_kind")]

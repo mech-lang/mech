@@ -32,6 +32,40 @@ pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn
     )
 }
 
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn empty(
+    graph: &mut WorkDag,
+    shape: &Shape<'_, '_>,
+    result: RowVersion,
+    element: Value,
+    amount: Value,
+) -> Option<RowFact> {
+    let kind = kind(shape, result.value)?;
+    if shape.kind(element) != admission::element(kind) {
+        return None;
+    }
+    let capacity = bound_scalar(graph, shape, amount, result.at, 0)?;
+    Some(RowFact { row: result, kind, extent: exact(graph, 0, Some(capacity)) })
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn reserve(
+    graph: &mut WorkDag,
+    shape: &Shape<'_, '_>,
+    source: RowFact,
+    result: RowVersion,
+    amount: Value,
+) -> Option<RowFact> {
+    if kind(shape, result.value) != Some(source.kind) || source.row.at != result.at {
+        return None;
+    }
+    let additional = bound_scalar(graph, shape, amount, result.at, 0)?;
+    let request = graph.binary(WorkOp::Add, source.extent.upper, additional)?;
+    Some(RowFact {
+        row: result,
+        kind: source.kind,
+        extent: RowExtent { reservation: Some(request), ..source.extent },
+    })
+}
+
 pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn derive(
     graph: &mut WorkDag,
     transport: &Transport<'_, '_>,

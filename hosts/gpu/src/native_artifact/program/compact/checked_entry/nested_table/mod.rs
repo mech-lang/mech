@@ -838,6 +838,13 @@ impl Planning {
                 let geometry = geometry.as_ref().ok()?;
                 Some((id, match_blocks::output::derive(&shape, &mut dag, geometry, &self.header_length_writers)))
             }).collect();
+            let match_writers: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
+                let geometry = geometry.as_ref().ok()?;
+                let output = match_outputs.get(&id)?.as_ref().ok()?;
+                Some((id, writer_resources::matched::derive(
+                    &shape, &mut dag, geometry, output, &self.header_length_writers, &self.header_item_writers,
+                )))
+            }).collect();
             let match_stored: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;
                 let output = match_outputs.get(&id)?.as_ref().ok()?;
@@ -1014,6 +1021,9 @@ impl Planning {
                     actions.include_many(sampled.as_ref().ok().map(|proof| &proof.actions));
                     actions.include_many(parsed.as_ref().ok().map(|proof| &proof.actions));
                 }
+                for effects in match_writers.values().filter_map(|proof| proof.as_ref().ok()) {
+                    actions.writer(effects);
+                }
                 for matched in match_stored.values().filter_map(|proof| proof.as_ref().ok()) {
                     actions.include(&matched.actions);
                     actions.writer(&matched.effects);
@@ -1036,7 +1046,7 @@ impl Planning {
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
                 "match_entry": match_entry, "match_output": match_outputs,
-                "match_stored": match_stored, "match_histograms": match_histograms,
+                "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,
                 "publications": publications,
                 "match_refills": match_refills, "sampled_bounds": sampled_bounds,
                 "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,

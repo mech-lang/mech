@@ -4,13 +4,13 @@ use super::{
     Action, Branch, Loop, Primitive, Shape, Term,
     latest_write::Place,
     level6_scopes,
-    reduced_literal_entry::{ActionProof, cover_initializer, frame_or_scalar, loop_action},
+    reduced_literal_entry::{ActionProof, InitializerBudget, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
     shapes::Site,
     writer_resources::{JoinedPublication, ReadBound, WriterEffect, current_length_guard},
 };
-use super::super::production_entry::RowVersion;
-use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+use super::super::production_entry::{RowExtent, RowFact, RowVersion};
+use crate::native_artifact::program::compact_invocation::production_work::{Op, WorkDag};
 use mech_engine::native_artifact::{NativeCollectionSource, NativeMatchValue};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -52,25 +52,19 @@ impl<'a> Coverage<'a> {
         let mut missing = Vec::new();
         let mut by_operation = BTreeMap::new();
         let mut current_rows = BTreeMap::new();
-        let mut zero_actions = BTreeMap::new();
-        let mut zero_scopes = Vec::new();
-        for (id, builder) in shape.plan().collections().iter().enumerate() {
-            if self.actions.contains_key(&builder.finish()) {
-                continue;
-            }
-            let &[generator] = builder.generators() else { continue };
-            let Loop::Collection(cursor) = &shape.plan().iterations()[generator as usize] else { continue };
-            let NativeCollectionSource::U64Range(range) = cursor.source() else { continue };
-            let Term::Scalar(Branch::Jump(next)) = shape.term(builder.finish()) else { continue };
-            let Some(kind) = scan_rows::kind(shape, builder.output()) else { continue };
-            let Some(last) = shape.u64(range.operands()[1]) else { continue };
-            let Some(initializer) = shape.zero_row(id, kind, builder.parent(), next, last) else { continue };
-            let mut local = BTreeMap::new();
-            if cover_initializer(shape, dag, &mut zero_scopes, &mut local, &initializer, kind).is_ok() {
-                zero_actions.extend(local);
+        let mut capacity_actions = BTreeMap::new();
+        let rows = Transport::new(shape);
+        let zero_actions = zero_initializers(dag, &rows, &self.actions);
+        let mut known = BTreeMap::<u32, Option<RowFact>>::new();
+        for fact in self.actions.values().copied().chain(zero_actions.values()).filter_map(action_result)
+            .chain(self.writer.values().filter_map(|effect| effect.result))
+        {
+            let entry = known.entry(fact.row.value.get()).or_insert(Some(fact));
+            if *entry != Some(fact) {
+                *entry = None;
             }
         }
-        let rows = Transport::new(shape);
+        let known = known.into_iter().filter_map(|(value, fact)| Some((value, fact?))).collect();
         for (site, block) in shape.plan().blocks().iter().enumerate() {
             let site = site as Site;
             if shape.facts.is_reachable(site) != Ok(true) {
@@ -93,8 +87,11 @@ impl<'a> Coverage<'a> {
             };
             if proved {
                 covered += 1;
-            } else if !complete && let Some(proof) = RowAction::derive(dag, &rows, site) {
+            } else if !complete && let Some(proof) = RowAction::derive(dag, &rows, &known, site) {
                 current_rows.insert(site, proof);
+                covered += 1;
+            } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
+                capacity_actions.insert(site, proof);
                 covered += 1;
             } else {
                 let operation = match action {
@@ -110,9 +107,82 @@ impl<'a> Coverage<'a> {
         }
         serde_json::json!({
             "covered": covered, "uncovered": missing, "uncovered_by_operation": by_operation,
-            "current_rows": current_rows, "zero_actions": zero_actions,
+            "current_rows": current_rows, "zero_actions": zero_actions, "capacity_actions": capacity_actions,
         })
     }
+}
+
+fn capacity_action(
+    dag: &mut WorkDag, rows: &Transport<'_, '_>, known: &BTreeMap<u32, RowFact>, site: Site,
+) -> Option<ActionProof> {
+    let shape = rows.shape;
+    let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
+    let result = RowVersion { value: *output, at: site };
+    match (template.primitive(), operands.as_ref()) {
+        (Primitive::SequenceWithCapacity, &[element, amount]) => {
+            let result = scan_rows::empty(dag, shape, result, element, amount)?;
+            Some(ActionProof::Allocate { result })
+        }
+        (Primitive::SequenceReserve, &[value, amount]) => {
+            let row = scan_rows::derive(dag, rows, RowVersion { value, at: site }, Place::value(value, site), known)?.row;
+            let result = scan_rows::reserve(dag, shape, row, result, amount)?;
+            let width = dag.constant(row.kind.element_bytes()?);
+            let copy_bytes = dag.binary(Op::Multiply, row.extent.upper, width)?;
+            Some(ActionProof::Reserve { row, result, copy_bytes })
+        }
+        _ => None,
+    }
+}
+
+fn action_result(action: &ActionProof) -> Option<RowFact> {
+    match action {
+        ActionProof::Allocate { result } | ActionProof::Reserve { result, .. }
+        | ActionProof::Replace { result, .. } | ActionProof::ReplaceWithinExtent { result, .. }
+        | ActionProof::AppendElement { result, .. }
+        | ActionProof::Collection { stage: Stage::Finish, finished: result, .. } => Some(*result),
+        _ => None,
+    }
+}
+
+fn zero_initializers(
+    dag: &mut WorkDag,
+    rows: &Transport<'_, '_>,
+    known: &BTreeMap<Site, &ActionProof>,
+) -> BTreeMap<Site, ActionProof> {
+    let shape = rows.shape;
+    let mut actions = BTreeMap::new();
+    let mut scopes = Vec::new();
+    for (id, builder) in shape.plan().collections().iter().enumerate() {
+        if known.contains_key(&builder.finish()) {
+            continue;
+        }
+        let &[generator] = builder.generators() else { continue };
+        let Loop::Collection(cursor) = &shape.plan().iterations()[generator as usize] else { continue };
+        let NativeCollectionSource::U64Range(range) = cursor.source() else { continue };
+        let Term::Scalar(Branch::Jump(next)) = shape.term(builder.finish()) else { continue };
+        let Some(kind) = scan_rows::kind(shape, builder.output()) else { continue };
+        let limit = range.operands()[1];
+        let Some(limits) = scan_selectors::range(rows, limit, range.prepare(), None) else { continue };
+        let Some(initializer) = shape.bounded_zero_row(
+            id, kind, builder.parent(), next, limit, limits.maximum,
+        ) else { continue };
+        let Some(inclusive) = initializer.yields.checked_sub(limits.maximum) else { continue };
+        let Some(minimum) = limits.minimum.checked_add(inclusive) else { continue };
+        let upper = dag.constant(initializer.yields);
+        let budget = InitializerBudget {
+            extent: RowExtent {
+                exact: (minimum == initializer.yields).then_some(upper),
+                minimum, upper, reservation: None,
+            },
+            visits: dag.constant(initializer.visits),
+            copy_bytes: dag.constant(initializer.maximum_copy_bytes_per_push),
+        };
+        let mut local = BTreeMap::new();
+        if cover_counted_initializer(shape, dag, &mut scopes, &mut local, &initializer, kind, budget).is_ok() {
+            actions.extend(local);
+        }
+    }
+    actions
 }
 
 #[derive(Serialize)]
@@ -130,7 +200,9 @@ enum SelectorBound {
 }
 
 impl RowAction {
-    fn derive(dag: &mut WorkDag, rows: &Transport<'_, '_>, site: Site) -> Option<Self> {
+    fn derive(
+        dag: &mut WorkDag, rows: &Transport<'_, '_>, known: &BTreeMap<u32, RowFact>, site: Site,
+    ) -> Option<Self> {
         let shape = rows.shape;
         let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
         let (row, selector) = match (template.primitive(), operands.as_ref()) {
@@ -140,7 +212,7 @@ impl RowAction {
             _ => return None,
         };
         let current = scan_rows::derive(dag, rows, RowVersion { value: row, at: site },
-            Place::value(row, site), &BTreeMap::new())?;
+            Place::value(row, site), known)?;
         let bound = if let Some(selector) = selector {
             let initialized = scan_selectors::range(rows, selector, site, None)
                 .filter(|range| range.minimum > 0 && range.maximum <= current.row.extent.minimum)

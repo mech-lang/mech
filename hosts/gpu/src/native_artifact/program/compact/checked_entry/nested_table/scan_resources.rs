@@ -1225,12 +1225,8 @@ impl Bounds {
                     return None;
                 }
                 let before = upper_row(row, site, kind, upper);
-                let additional = bound_scalar(&mut self.graph, shape, amount, site, 0)?;
-                let requested = self.graph.binary(WorkOp::Add, upper, additional)?;
+                let after = scan_rows::reserve(&mut self.graph, shape, before, result, amount)?;
                 let copied = self.copy_bytes(kind, upper)?;
-                let mut after = before;
-                after.row = result;
-                after.extent.reservation = Some(requested);
                 Some(Effect::Buffer(BufferChange {
                     before: Some(before),
                     after,
@@ -1273,19 +1269,10 @@ impl Bounds {
                 }))
             }
             (Primitive::SequenceWithCapacity, &[element, amount]) => {
-                let kind = scan_rows::kind(shape, *output)?;
-                if shape.kind(element) != admission::element(kind) {
-                    return None;
-                }
-                let capacity = bound_scalar(&mut self.graph, shape, amount, site, 0)?;
-                let extent = scan_rows::exact(&mut self.graph, 0, Some(capacity));
+                let after = scan_rows::empty(&mut self.graph, shape, result, element, amount)?;
                 Some(Effect::Buffer(BufferChange {
                     before: None,
-                    after: RowFact {
-                        row: result,
-                        kind,
-                        extent,
-                    },
+                    after,
                     copied: self.graph.constant(0),
                     change: Change::Capacity {
                         amount: RowVersion {
