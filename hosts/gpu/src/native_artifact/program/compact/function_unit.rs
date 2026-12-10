@@ -1,5 +1,5 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_spans::{ObservedSpan, SelectedSpan}, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule}};
+use super::checked_entry::{production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule}};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
 use cranelift_module::{FuncId, ModuleError, ModuleReloc};
@@ -50,8 +50,8 @@ impl ReadyFunction {
         self
     }
 
-    pub(super) fn with_spans(mut self, spans: Vec<SelectedSpan>) -> Self {
-        self.spans = spans.into_iter().map(|span| span.observe(&mut self.context)).collect();
+    pub(super) fn with_spans(mut self, spans: Vec<ObservedSpan>) -> Self {
+        self.spans = spans;
         self
     }
 

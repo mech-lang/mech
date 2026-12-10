@@ -57,6 +57,7 @@ impl SourceSpan {
 
 pub(in crate::native_artifact::program::compact) struct SpanAnchor {
     marker: u32,
+    copy: ir::Inst,
     width: u8,
     operands: [ir::Value; 6],
     writable: Option<WritableSpan<[ir::Value; 7]>>,
@@ -84,6 +85,7 @@ impl<W> WritableSpan<W> {
 impl SpanAnchor {
     pub fn capture(
         marker: ir::SourceLoc,
+        copy: ir::Inst,
         width: usize,
         operands: [ir::Value; 6],
     ) -> Result<Self, NativeCompileError> {
@@ -93,6 +95,7 @@ impl SpanAnchor {
             .ok_or_else(|| invalid("append span has unsupported byte width"))?;
         Ok(Self {
             marker: marker.bits(),
+            copy,
             width,
             operands,
             writable: None,
@@ -129,6 +132,7 @@ impl SpanAnchor {
             .ok_or_else(|| invalid("append span uses an unsupported source word definition"))?;
         Ok(CompactedSpan {
             marker: self.marker,
+            copy: self.copy,
             width: self.width,
             operands,
             writable: self
@@ -145,60 +149,82 @@ impl SpanAnchor {
 
 pub(in crate::native_artifact::program::compact) struct CompactedSpan {
     marker: u32,
+    copy: ir::Inst,
     width: u8,
     operands: Words<6>,
     writable: Option<WritableSpan<Words<7>>>,
 }
 
 impl CompactedSpan {
-    pub fn after_compaction(
-        self,
-        function: &ir::Function,
-    ) -> Result<SelectedSpan, NativeCompileError> {
-        let operands = self
-            .operands
-            .after_compaction(function)
+    pub fn observe(self, context: &mut Context) -> Result<ObservedSpan, NativeCompileError> {
+        let f = &context.func;
+        let words = self.operands.after_compaction(f)
             .ok_or_else(|| invalid("value compaction lost a certified append span operand"))?;
-        Ok(SelectedSpan {
+        let (args, operands) = verify_copy(f, self.copy, words, self.width)
+            .ok_or_else(|| invalid("lowered append span changes its current address, offset or count"))?;
+        let writable = self.writable
+            .map(|writable| {
+                writable.map(|words| words.after_compaction(f))
+                    .ok_or_else(|| invalid("writable span lost a word during value compaction"))
+            })
+            .transpose()?;
+        let observations = core::array::from_fn(|lane| context.observe_operand(self.copy, lane, args[lane]));
+        Ok(ObservedSpan {
             marker: self.marker,
+            copy: self.copy,
             width: self.width,
             operands,
-            writable: self
-                .writable
-                .map(|writable| {
-                    writable
-                        .map(|words| words.after_compaction(function))
-                        .ok_or_else(|| invalid("writable span lost a word during value compaction"))
-                })
-                .transpose()?,
+            observations,
+            writable: writable.map(|writable| WritableSpan {
+                marker: writable.marker,
+                consume: writable.consume,
+                alignment: writable.alignment,
+                words: writable.words.map(|value| context.observe_value(value)),
+            }),
         })
     }
 }
 
-pub(in crate::native_artifact::program::compact) struct SelectedSpan {
-    marker: u32,
+fn verify_copy(
+    f: &ir::Function,
+    copy: ir::Inst,
+    words: [ir::Value; 6],
     width: u8,
-    operands: [ir::Value; 6],
-    writable: Option<WritableSpan<[ir::Value; 7]>>,
-}
-
-impl SelectedSpan {
-    pub fn observe(self, context: &mut Context) -> ObservedSpan {
-        ObservedSpan {
-            marker: self.marker,
-            width: self.width,
-            operands: self.operands.map(|value| context.observe_value(value)),
-            writable: self.writable.and_then(|writable| {
-                writable.map(|words| Some(words.map(|value| context.observe_value(value))))
-            }),
-        }
+) -> Option<([ir::Value; 3], [Operand; 3])> {
+    let mut roots = BTreeMap::new();
+    let operands = words.map(|word| {
+        let word = f.dfg.try_resolve_aliases(word)?;
+        let identity = match Operand::selected(f, word) {
+            Some(known @ Operand::Constant(_)) => known,
+            _ => Operand::CurrentWord(word),
+        };
+        roots.insert(word, identity.clone());
+        Some(identity)
+    });
+    let [Some(destination), Some(offset), Some(source), Some(length), Some(start), Some(requested)] =
+        operands
+    else {
+        return None;
+    };
+    let start = Operand::minimum(start, length.clone());
+    let elements = Operand::minimum(requested, Operand::difference(length, start.clone()));
+    let expected = CopySpan { destination, offset, source, start, elements, width }.operands()?;
+    let args: [ir::Value; 3] = f.dfg.inst_args(copy).try_into().ok()?;
+    let actual = args.map(|value| Operand::selected_with(f, value, &roots));
+    if actual.iter().zip(&expected).all(|(actual, expected)| actual.as_ref() == Some(expected)) {
+        Some((args, expected))
+    } else {
+        eprintln!("compact-stage: lowered append {copy} operands {actual:?}, certified {expected:?}");
+        None
     }
 }
 
 pub(in crate::native_artifact::program::compact) struct ObservedSpan {
     pub marker: u32,
     pub width: u8,
-    operands: [usize; 6],
+    copy: ir::Inst,
+    operands: [Operand; 3],
+    observations: [usize; 3],
     writable: Option<WritableSpan<[usize; 7]>>,
 }
 
@@ -212,7 +238,31 @@ impl ObservedSpan {
         context: &Context,
         call: ir::Inst,
     ) -> Option<(Helper, u8, bool)> {
-        let writable = self.writable?;
+        self.writable?.bind(context, call, self.width)
+    }
+
+    pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
+        if call != self.copy {
+            return None;
+        }
+        let f = &context.func;
+        let args = f.dfg.inst_args(call);
+        if args.len() != self.observations.len() {
+            return None;
+        }
+        self.observations
+            .iter()
+            .zip(args)
+            .all(|(&index, &value)| {
+                context.observed_value(index)
+                    .is_some_and(|expected| f.dfg.try_resolve_aliases(value) == Some(expected))
+            })
+            .then(|| self.operands.clone())
+    }
+}
+
+impl WritableSpan<[usize; 7]> {
+    fn bind(self, context: &Context, call: ir::Inst, width: u8) -> Option<(Helper, u8, bool)> {
         let f = &context.func;
         let [heap, args @ ..] = f.dfg.inst_args(call) else {
             return None;
@@ -223,7 +273,7 @@ impl ObservedSpan {
         }
         let same = |actual, lane| {
             context
-                .observed_value(writable.words[lane])
+                .observed_value(self.words[lane])
                 .is_some_and(|expected| f.dfg.try_resolve_aliases(actual) == Some(expected))
         };
         let literal = |value, expected| operand(value) == Some(Operand::Constant(expected));
@@ -234,12 +284,12 @@ impl ObservedSpan {
             let spec = f.sized_stack_slots.get(slot)?;
             (spec.size >= 48 && spec.align_shift >= 3).then_some(slot)
         };
-        let width = i64::from(self.width);
-        let consume = i64::from(writable.consume);
+        let stride_bytes = i64::from(width);
+        let consume = i64::from(self.consume);
         let helper = if let [input, flag, minimum, stride, alignment, output] = args
             && literal(*flag, consume)
-            && literal(*stride, width)
-            && literal(*alignment, i64::from(writable.alignment))
+            && literal(*stride, stride_bytes)
+            && literal(*alignment, i64::from(self.alignment))
         {
             let input = view(*input)?;
             let output = view(*output)?;
@@ -251,8 +301,8 @@ impl ObservedSpan {
             let [data, length, capacity, owner, minimum, layout, output @ ..] = args else {
                 return None;
             };
-            if writable.alignment != self.width
-                || !literal(*layout, width * 2 + consume)
+            if self.alignment != width
+                || !literal(*layout, stride_bytes * 2 + consume)
                 || ![
                     (*data, 0),
                     (*length, 1),
@@ -271,60 +321,7 @@ impl ObservedSpan {
                 _ => return None,
             }
         };
-        Some((helper, self.width, writable.consume))
-    }
-
-    pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
-        let function = &context.func;
-        let mut roots = BTreeMap::new();
-        let actual_words = self.operands.map(|index| context.observed_value(index));
-        let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] = actual_words else {
-            eprintln!(
-                "compact-stage: selected append {:#x} lost a current row operand: {actual_words:?}",
-                self.marker
-            );
-            return None;
-        };
-        let operands = [a, b, c, d, e, f];
-        for value in operands {
-            let identity = match Operand::selected(function, value) {
-                Some(known @ Operand::Constant(_)) => known,
-                _ => Operand::CurrentWord(value),
-            };
-            roots.insert(value, identity);
-        }
-        let [destination, offset, source, length, start, requested] =
-            operands.map(|value| roots[&value].clone());
-        let start = Operand::minimum(start, length.clone());
-        let elements = Operand::minimum(requested, Operand::difference(length, start.clone()));
-        let expected = CopySpan {
-            destination,
-            offset,
-            source,
-            start,
-            elements,
-            width: self.width,
-        }
-        .operands()?;
-        let &[actual_destination, actual_source, actual_count] = function.dfg.inst_args(call)
-        else {
-            return None;
-        };
-        let actual = [actual_destination, actual_source, actual_count]
-            .map(|value| Operand::selected_with(function, value, &roots));
-        if actual
-            .iter()
-            .zip(&expected)
-            .all(|(actual, expected)| actual.as_ref() == Some(expected))
-        {
-            Some(expected)
-        } else {
-            eprintln!(
-                "compact-stage: selected append {:#x} operands {actual:?}, certified {expected:?}",
-                self.marker
-            );
-            None
-        }
+        Some((helper, width, self.consume))
     }
 }
 
@@ -442,15 +439,20 @@ mod tests {
             b.ins().return_(&[]);
             b.seal_all_blocks();
             b.finalize();
-            let pending = SpanAnchor::capture(marker, 2, words)
+            let pending = SpanAnchor::capture(marker, call, 2, words)
                 .unwrap()
                 .before_compaction(&function)
                 .unwrap();
             function.dfg.compact_values();
-            let selected = pending.after_compaction(&function).unwrap();
             let mut context = Context::for_function(function);
-            let selected = selected.observe(&mut context);
-            assert_eq!(selected.bind(&context, call).is_some(), mutation == 0);
+            let selected = pending.observe(&mut context);
+            assert_eq!(selected.is_ok(), mutation == 0);
+            if let Ok(selected) = selected {
+                assert!(selected.bind(&context, call).is_some());
+                let wrong = context.func.dfg.block_params(entry)[3];
+                context.func.dfg.inst_args_mut(call)[2] = wrong;
+                assert!(selected.bind(&context, call).is_none());
+            }
         }
     }
 
@@ -508,24 +510,16 @@ mod tests {
             b.ins().return_(&[]);
             b.seal_all_blocks();
             b.finalize();
-            let pending = SpanAnchor::capture(production_marks::span_copy(17).unwrap(), 1, row)
-                .unwrap()
-                .with_writable(
-                    production_marks::span_writable(17).unwrap(),
-                    row,
-                    minimum,
-                    true,
-                    1,
-                )
-                .unwrap()
-                .before_compaction(&function)
-                .unwrap();
-            function.dfg.compact_values();
-            let selected = pending.after_compaction(&function).unwrap();
             let mut context = Context::for_function(function);
-            let selected = selected.observe(&mut context);
+            let words = [data, length, capacity, rows, columns, owner, minimum];
+            let selected = WritableSpan {
+                marker: production_marks::span_writable(17).unwrap().bits(),
+                alignment: 1,
+                consume: true,
+                words: words.map(|value| context.observe_value(value)),
+            };
             assert_eq!(
-                selected.bind_writable(&context, call),
+                selected.bind(&context, call, 1),
                 (mutation == 0).then_some((Helper::Writable, 1, true))
             );
         }

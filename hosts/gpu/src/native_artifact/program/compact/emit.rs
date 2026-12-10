@@ -2385,7 +2385,7 @@ fn define_entry<M: ResourceModule>(
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
-        let checked_spans = checked_spans.into_iter().map(|span| span.after_compaction(&context.func))
+        let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let publication_values = publication_values.map(|(stores, words)| {
             words.after_compaction(&context.func)

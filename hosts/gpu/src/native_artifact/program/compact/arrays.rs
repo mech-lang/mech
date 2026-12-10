@@ -1167,7 +1167,7 @@ impl Arrays {
                         && let Some((marker, row, capacity)) = writable
                     {
                         checked_spans.push(super::checked_entry::production_spans::SpanAnchor::capture(
-                            location, width, [out[0], view[1], other[0], other[1], begin, request],
+                            location, copy, width, [out[0], view[1], other[0], other[1], begin, request],
                         )?.with_writable(marker, row, capacity, consume, element.packed_align)?);
                     }
                 }
