@@ -3,6 +3,7 @@
 use super::super::{
     invalid,
     production_entry::{ProductionEntry, RowFact, RowVersion, Source, verify_buffer_recipe},
+    production_reads::SourceRead,
     production_spans::SourceSpan,
     provenance::LoopSites,
     resources::production::Loop,
@@ -14,7 +15,8 @@ use super::{
 };
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::compact::recipes::Recipe;
-use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+use crate::native_artifact::program::compact_invocation::production_work::{Expr, WorkDag};
+use mech_engine::native_artifact::{NativeCollectionPrimitive as Primitive, NativeProgramArtifactPlan};
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(in crate::native_artifact::program::compact::checked_entry) enum Certificate {
@@ -81,10 +83,33 @@ impl Certificate {
     }
 
     pub fn scalar_owner_sites(&self) -> impl Iterator<Item = (u32, Option<u32>)> + '_ {
-        self.effects().iter().filter_map(|effect| {
-            matches!(effect.kind, EffectKind::AppendByte { .. } | EffectKind::AppendLe { .. })
-                .then_some((effect.site, effect.scope))
-        })
+        self.direct_writables().map(|(site, scope, _, _)| (site, scope))
+    }
+
+    pub fn direct_writables(
+        &self,
+    ) -> impl Iterator<Item = (u32, Option<u32>, u8, Expr)> + '_ {
+        let writer = self.effects().iter().filter_map(|effect| {
+            if !matches!(effect.kind, EffectKind::Reserve { .. }
+                | EffectKind::AppendByte { .. } | EffectKind::AppendLe { .. })
+            {
+                return None;
+            }
+            Some((effect.site, effect.scope, u8::try_from(effect.current.kind.element_bytes()?).ok()?,
+                effect.copy_bytes?))
+        });
+        let managed = self.actions().iter().filter_map(|(&site, action)| {
+            let (row, copy) = match action {
+                ActionProof::Replace { row, copy_bytes, .. }
+                | ActionProof::ReplaceWithinExtent { row, copy_bytes, .. }
+                    if row.kind == crate::native_artifact::CompactPortKind::U8 => (row, copy_bytes),
+                ActionProof::Reserve { row, copy_bytes, .. } => (row, copy_bytes),
+                _ => return None,
+            };
+            let scope = self.backing().get(&site)?.scope;
+            Some((site, scope, u8::try_from(row.kind.element_bytes()?).ok()?, *copy))
+        });
+        writer.chain(managed)
     }
 
     pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
@@ -125,7 +150,7 @@ impl Certificate {
     pub fn sites(
         &self,
         actions: &[Recipe],
-        blocks: usize,
+        plan: &NativeProgramArtifactPlan,
     ) -> Result<LoopSites, NativeCompileError> {
         for (&site, backing) in self.backing() {
             verify_buffer_recipe(
@@ -135,6 +160,26 @@ impl Certificate {
                 backing.payload,
                 backing.result,
             )?;
+        }
+        for effect in self.effects() {
+            let (operation, expected) = match effect.kind {
+                EffectKind::Reserve { additional, .. } => (Primitive::SequenceReserve,
+                    vec![effect.current.row.value, additional]),
+                EffectKind::AppendByte { byte } => (Primitive::SequenceAppend,
+                    vec![effect.current.row.value, byte]),
+                EffectKind::AppendLe { word, count } => (Primitive::SequenceAppendLeBytes,
+                    vec![effect.current.row.value, word, count]),
+                EffectKind::AppendSpan { source, start, count } => (Primitive::SequenceAppendSublist,
+                    vec![effect.current.row.value, source.row.row.value, start, count]),
+                EffectKind::Read { .. } => continue,
+            };
+            if !matches!(actions.get(effect.site as usize),
+                Some(Recipe::Buffer { operation: actual, operands, output })
+                    if *actual == operation && operands.as_ref() == expected.as_slice()
+                        && Some(*output) == effect.result.map(|row| row.row.value))
+            {
+                return Err(invalid("prepared writer changed the exact certified effect operands"));
+            }
         }
         let cycles = self
             .scopes()
@@ -148,8 +193,80 @@ impl Certificate {
             .collect();
         let allocations = self.empty_allocation().map(|row| row.row.at).into_iter()
             .chain(self.materialized_collections().map(|(_, header, _, _)| header)).collect();
-        let mut sites = LoopSites::production(cycles, blocks, allocations)?;
-        sites.scalar_appends.extend(self.scalar_owner_sites().map(|(site, _)| site));
+        let mut sites = LoopSites::production(cycles, plan.blocks().len(), allocations)?;
+        use crate::native_artifact::program::codegen::numeric_words::has_linear_order;
+        let action_reads = self.actions().iter().filter_map(|(&site, action)| {
+            let (row, result, selector) = match action {
+                ActionProof::Read { row, result, selector, .. }
+                | ActionProof::SpanRead { row, result, selector, .. } => (row, result, *selector),
+                _ => return None,
+            };
+            Some((site, *row, selector, result.value))
+        });
+        let writer_reads = self.effects().iter().filter_map(|effect| {
+            let EffectKind::Read { selector, .. } = effect.kind else {
+                return None;
+            };
+            let mech_engine::native_artifact::NativeIterationAction::LibraryCall { output, .. } =
+                plan.blocks()[effect.site as usize].action()
+            else {
+                return None;
+            };
+            Some((effect.site, effect.current, selector, *output))
+        });
+        for (site, row, selector, output) in action_reads.chain(writer_reads) {
+            let schema = plan.values()[row.row.value.get() as usize].definition().body();
+            let width = row.kind.element_bytes().and_then(|width| u8::try_from(width).ok())
+                .ok_or_else(|| invalid("writer read lacks a scalar element width"))?;
+            let read = SourceRead {
+                site,
+                scope: plan.blocks()[site as usize].iteration(),
+                row: row.row,
+                selector: RowVersion { value: selector, at: site },
+                output,
+                width,
+                linear: has_linear_order(schema),
+                fixed_initialized: None,
+            };
+            read.verify_recipe(actions)?;
+            if super::super::production_marks::indexed_read(site).is_none()
+                || sites.reads.insert(site, read).is_some()
+            {
+                return Err(invalid("writer read lacks one production site identity"));
+            }
+        }
+        for (&site, action) in self.actions() {
+            let (row, result, selector) = match action {
+                ActionProof::Replace { row, result, selector, .. }
+                | ActionProof::ReplaceWithinExtent { row, result, selector, .. }
+                    if row.kind == crate::native_artifact::CompactPortKind::U8 => (row, result, *selector),
+                _ => continue,
+            };
+            let exact = matches!(actions.get(site as usize), Some(Recipe::Buffer {
+                operation: mech_engine::native_artifact::NativeCollectionPrimitive::MatrixIndexedReplace,
+                operands, output,
+            }) if operands.first() == Some(&row.row.value)
+                && operands.get(2) == Some(&selector) && *output == result.row.value);
+            if !exact || super::super::production_marks::indexed_read(site).is_none() {
+                return Err(invalid("prepared indexed replacement changed its exact source action"));
+            }
+            let schema = plan.values()[row.row.value.get() as usize].definition().body();
+            sites.replacements.insert(site, SourceRead {
+                site,
+                scope: plan.blocks()[site as usize].iteration(),
+                row: row.row,
+                selector: RowVersion { value: selector, at: site },
+                output: result.row.value,
+                width: 1,
+                linear: has_linear_order(schema),
+                fixed_initialized: None,
+            });
+        }
+        sites.scalar_appends.extend(self.effects().iter().filter_map(|effect| {
+            matches!(effect.kind, EffectKind::AppendByte { .. } | EffectKind::AppendLe { .. })
+                .then_some(effect.site)
+        }));
+        sites.direct_writables.extend(self.direct_writables().map(|(site, ..)| site));
         sites.retirements.extend(self.actions().iter().filter_map(|(&site, action)| {
             (!matches!(action, ActionProof::Inactive { .. })).then_some(site)
         }));

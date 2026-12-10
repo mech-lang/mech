@@ -14,7 +14,7 @@ pub(in crate::native_artifact::program::compact) struct FrameRelays {
     store: ir::Inst,
     stubs: BTreeMap<FuncId, Geometry>,
     releases: BTreeMap<FuncId, FuncId>,
-    writables: BTreeMap<FuncId, FuncId>,
+    writables: BTreeMap<FuncId, WritableRelay>,
 }
 
 #[derive(Clone, Copy)]
@@ -40,6 +40,14 @@ pub(in crate::native_artifact::program::compact) struct BoundRelease {
     pub provider: FuncId,
     pub heap: ir::Value,
     pub owner: ir::Value,
+}
+
+#[derive(Clone, Copy)]
+struct WritableRelay {
+    provider: FuncId,
+    operands: u8,
+    returns: usize,
+    linkage: Linkage,
 }
 
 #[derive(Clone, Copy)]
@@ -72,8 +80,16 @@ impl ReleaseStubs {
         }).collect();
         let writables: BTreeMap<_, _> = self.stubs.iter().filter_map(|stub| {
             let name = declarations.get_function_decl(stub.target).name.as_deref()?;
-            (stub.operands == 6 && name == "mech_compact_writable_scalar_backing")
-                .then_some((stub.function, stub.target))
+            let (operands, returns, linkage) = match name {
+                "mech_compact_writable_scalar_backing" => (6, 2, Linkage::Import),
+                "mech_compact_append_backing_registers" => (6, 3, Linkage::Local),
+                "mech_compact_append_backing_byte_consume" | "mech_compact_append_backing_byte_copy" =>
+                    (5, 3, Linkage::Local),
+                _ => return None,
+            };
+            (stub.operands == operands).then_some((stub.function, WritableRelay {
+                provider: stub.target, operands, returns, linkage,
+            }))
         }).collect();
         (!stubs.is_empty() || !releases.is_empty() || !writables.is_empty()).then_some(FrameRelays {
             slot: self.heap_slot,
@@ -138,10 +154,13 @@ impl FrameRelays {
             let allocation = self.stubs.get(&stub);
             let release = self.releases.get(&stub);
             let writable = self.writables.get(&stub);
-            let (provider, forwarded, params, results) = match (allocation, release, writable) {
-                (Some(geometry), None, None) => (geometry.provider, 1, 5, 2),
-                (None, Some(&provider), None) => (provider, 1, 2, 1),
-                (None, None, Some(&provider)) => (provider, 6, 7, 2),
+            let (provider, forwarded, params, results, linkage) = match (allocation, release, writable) {
+                (Some(geometry), None, None) => (geometry.provider, 1, 5, 2, Linkage::Import),
+                (None, Some(&provider), None) => (provider, 1, 2, 1, Linkage::Import),
+                (None, None, Some(relay)) => {
+                    let operands = usize::from(relay.operands);
+                    (relay.provider, operands, operands + 1, relay.returns, relay.linkage)
+                }
                 (None, None, None) => continue,
                 _ => return None,
             };
@@ -159,7 +178,7 @@ impl FrameRelays {
                 || declaration.signature.params.iter().any(|&abi| abi != word)
                 || declaration.signature.returns.len() != results
                 || declaration.signature.returns.iter().any(|&abi| abi != word)
-                || runtime.linkage != Linkage::Import
+                || runtime.linkage != linkage
                 || runtime.signature.call_conv != CallConv::AppleAarch64
                 || runtime.signature.params.len() != params
                 || runtime.signature.returns != declaration.signature.returns
@@ -181,7 +200,7 @@ impl FrameRelays {
                 calls.releases.insert(inst, BoundRelease {
                     stub, provider, heap, owner: arguments[0],
                 });
-            } else if writable.is_some() && name == "mech_compact_writable_scalar_backing" {
+            } else if writable.is_some() {
                 calls.writables.insert(inst, BoundWritable { stub, provider, heap });
             } else {
                 return None;

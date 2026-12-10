@@ -96,6 +96,7 @@ pub(super) struct EmptyTokens {
 /// whether an operation can actually reuse or consume the old backing.
 #[derive(Serialize)]
 pub(super) struct Backing {
+    pub(super) scope: Option<u32>,
     pub(super) source: Option<RowVersion>,
     pub(super) result: RowVersion,
     pub(super) payload: Option<RowVersion>,
@@ -567,6 +568,7 @@ fn backing_requests(
             Ok((
                 site,
                 Backing {
+                    scope: shape.scope(site),
                     source,
                     result,
                     payload,
@@ -791,7 +793,7 @@ fn sampler_proof(
     Ok(())
 }
 
-fn cover_initializer(
+pub(super) fn cover_initializer(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     scopes: &mut Vec<WriterScope>,
@@ -908,7 +910,7 @@ fn length_read(
     Ok(None)
 }
 
-fn loop_action(shape: &Shape<'_, '_>, site: Site, iteration: u32) -> Option<ActionProof> {
+pub(super) fn loop_action(shape: &Shape<'_, '_>, site: Site, iteration: u32) -> Option<ActionProof> {
     let iteration_plan = shape.plan().iterations().get(iteration as usize)?;
     let refs = iteration_plan.as_ref();
     let (at, seed) = match shape.action(site) {
@@ -927,7 +929,7 @@ fn loop_action(shape: &Shape<'_, '_>, site: Site, iteration: u32) -> Option<Acti
     (site == at).then_some(ActionProof::Loop { iteration, carry })
 }
 
-fn frame_or_scalar(shape: &Shape<'_, '_>, site: Site) -> Option<ActionProof> {
+pub(super) fn frame_or_scalar(shape: &Shape<'_, '_>, site: Site) -> Option<ActionProof> {
     let action = shape.action(site);
     match action {
         Action::Scalar(Scalar::None | Scalar::Primitive { .. }) => Some(ActionProof::Scalar),

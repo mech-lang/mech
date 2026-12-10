@@ -226,16 +226,21 @@ impl Inventory {
                 return None;
             };
             let &[source, index] = operands.as_slice() else { return None; };
-            let (row, selector, kind) = match effect.bound.as_ref()? {
+            let (row, selector, kind, extent) = match effect.bound.as_ref()? {
                 Effect::Indexed(proof) if proof.result.is_none() => {
-                    (proof.initialized.row.row, proof.selector, proof.initialized.row.kind)
+                    let row = proof.initialized.row;
+                    (row.row, proof.selector, row.kind, Some(row.extent))
                 }
                 Effect::KnownIndex(proof) if proof.result.is_none() => {
-                    (proof.row.row, proof.selector, proof.row.kind)
+                    (proof.row.row, proof.selector, proof.row.kind, Some(proof.row.extent))
                 }
-                Effect::GuardedRead { row, selector, kind, .. } => (*row, *selector, *kind),
+                Effect::GuardedRead { row, selector, kind, .. } => (*row, *selector, *kind, None),
                 _ => return None,
             };
+            let fixed_initialized = extent.and_then(|extent| {
+                let count = self.graph.as_ref()?.constant_value(extent.exact?)?;
+                (count == extent.minimum).then_some(count)
+            });
             if [row.value, selector.value] != [source, index] {
                 return None;
             }
@@ -253,6 +258,7 @@ impl Inventory {
                 output: *output,
                 width: u8::try_from(kind.element_bytes()?).ok()?,
                 linear: has_linear_order(schema),
+                fixed_initialized,
             })
         })
     }

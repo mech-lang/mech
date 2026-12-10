@@ -40,7 +40,9 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     allocations: BTreeSet<u32>,
     pub(super) retirements: BTreeSet<u32>,
     pub(super) scalar_appends: BTreeSet<u32>,
+    pub(super) direct_writables: BTreeSet<u32>,
     pub(super) reads: BTreeMap<u32, super::production_reads::SourceRead>,
+    pub(super) replacements: BTreeMap<u32, super::production_reads::SourceRead>,
 }
 #[derive(Clone, Debug, serde::Serialize)]
 pub(super) struct FixedCycle {
@@ -105,7 +107,9 @@ impl LoopSites {
             allocations: BTreeSet::new(),
             retirements: BTreeSet::new(),
             scalar_appends: BTreeSet::new(),
+            direct_writables: BTreeSet::new(),
             reads: BTreeMap::new(),
+            replacements: BTreeMap::new(),
         })
     }
     pub(super) fn composition(
@@ -199,9 +203,24 @@ impl LoopSites {
 
 
 
+    pub(in crate::native_artifact::program::compact) fn direct_writable(&self, site: usize) -> Option<u32> {
+        let site = u32::try_from(site).ok()?;
+        self.direct_writables.contains(&site).then_some(site)
+    }
+
+    pub(in crate::native_artifact::program::compact) fn replacement(
+        &self, site: usize,
+    ) -> Option<super::production_reads::SourceRead> {
+        self.replacements.get(&u32::try_from(site).ok()?).copied()
+    }
+
+    pub(in crate::native_artifact::program::compact) fn scalar_append(&self, site: usize) -> bool {
+        u32::try_from(site).ok().is_some_and(|site| self.scalar_appends.contains(&site))
+    }
+
     pub(in crate::native_artifact::program::compact) fn moves_append_owner(&self, site: usize) -> bool {
         let Ok(site) = u32::try_from(site) else { return false };
-        self.is_production() && (self.spans.contains(&site) || self.scalar_appends.contains(&site))
+        self.is_production() && (self.spans.contains(&site) || self.direct_writables.contains(&site))
     }
 
     pub(in crate::native_artifact::program::compact) fn retires_at(&self, site: u32) -> bool {

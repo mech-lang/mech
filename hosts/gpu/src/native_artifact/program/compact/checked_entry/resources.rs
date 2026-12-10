@@ -1,4 +1,5 @@
 use super::super::{
+    array_growth::RegisterBacking,
     inlining::module_callee,
     release_stubs::{
         FRAME_ALLOCATION_INSTRUCTIONS, FRAME_RELEASE_INSTRUCTIONS, FRAME_WRITABLE_INSTRUCTIONS,
@@ -12,7 +13,8 @@ use super::{
     invalid,
     production_operands::Operand,
     production_retirement::{OwnerObservation, Retirement},
-    production_spans::{ObservedSpan, SpanOwners},
+    production_scalar_stores::{ScalarStores, StoreObservations},
+    production_spans::{ObservedSpan, ObservedWritable, OwnerObservations, OwnerTransfer, SpanOwners, WritableSpan},
     production_values::{Publication, RetirementLoad},
     provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
@@ -57,6 +59,10 @@ pub(in crate::native_artifact) struct FunctionFacts {
     production: ProductionOperands,
 }
 impl FunctionFacts {
+    pub(in crate::native_artifact::program::compact) fn certify_register_backing(&mut self, mode: RegisterBacking) {
+        self.production.register_backing = Some(mode);
+    }
+
     pub(in crate::native_artifact::program::compact) fn inlining_loops(
         &self,
     ) -> impl Iterator<Item = (u32, Block, Block)> + '_ {
@@ -88,14 +94,19 @@ struct ProductionOperands {
     guarded_allocation_refs: BTreeSet<u32>,
     prior_allocation_counts: BTreeMap<u32, u64>,
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
-    span_owner_moves: BTreeMap<u32, production::Helper>,
+    span_owner_moves: BTreeMap<u32, OwnerTransfer>,
+    scalar_stores: BTreeMap<u32, Vec<u32>>,
     retirements: BTreeMap<u32, (Option<u32>, production::Helper)>,
     span_unique_reads: BTreeSet<u32>,
     span_writables: BTreeMap<u32, (production::Helper, u8, bool)>,
+    shared_writables: BTreeMap<u32, RegisterBacking>,
+    register_backing: Option<RegisterBacking>,
+    pruned_writables: BTreeSet<u32>,
     public_values_verified: bool,
     public_retirement: Option<RetirementLoad>,
     indexed_reads: BTreeMap<u32, SourceRead>,
     pruned_reads: BTreeSet<u32>,
+    pruned_continuations: BTreeSet<(FuncId, u32)>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
     allocation_counts: BTreeMap<u32, Operand>,
     frame_relays: BTreeMap<u32, (FuncId, u64)>,
@@ -316,7 +327,9 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
     pub spans: &'a [ObservedSpan],
     pub retirements: &'a [Retirement<OwnerObservation>],
-    pub scalar_owners: &'a [SpanOwners<[usize; 2]>],
+    pub scalar_owners: &'a [SpanOwners<OwnerObservations>],
+    pub scalar_stores: &'a [ScalarStores<StoreObservations>],
+    pub writables: &'a [WritableSpan<ObservedWritable>],
     pub continuation_arguments: Option<&'a ContinuationArguments>,
     pub moved_effects: Option<&'a BTreeSet<ir::Inst>>,
     pub reads: &'a [ObservedRead],
@@ -336,7 +349,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, scalar_owners, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
+        outlines, spans: span_bindings, retirements, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -395,8 +408,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         }
     }
     let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
-    let expected_writables = span_bindings.iter()
-        .filter_map(|span| Some((span.writable_marker()?, span))).collect::<BTreeMap<_, _>>();
+    let mut expected_writables = BTreeMap::new();
+    for writable in span_bindings.iter().filter_map(ObservedSpan::writable).chain(writables) {
+        if expected_writables.insert(writable.marker, writable).is_some() {
+            return Err(invalid("source lowering duplicated a writable row"));
+        }
+    }
     if expected_spans.len() != span_bindings.len() {
         return Err(invalid("source lowering duplicated a production span"));
     }
@@ -439,6 +456,11 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             })
                             || !retained_continuations.insert(inst)
                         {
+                            if context.want_disasm {
+                                let observed = expected.iter().map(|&word| context.observed_value(word)).collect::<Vec<_>>();
+                                let selected = args.iter().map(|&word| f.dfg.try_resolve_aliases(word)).collect::<Vec<_>>();
+                                eprintln!("compact-stage: continuation {inst} marker {marker:#x} binds {callee} {selected:?}, certified {target} {expected_marker:#x} {observed:?}");
+                            }
                             return Err(invalid("selected continuation changed its exact register captures"));
                         }
                     }
@@ -489,14 +511,27 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     calls.push(Call::from_literals(provider, marker, constant));
                     let frame = relay.map(|relay| (relay.stub, FRAME_ALLOCATION_INSTRUCTIONS))
                         .or_else(|| release.map(|relay| (relay.stub, FRAME_RELEASE_INSTRUCTIONS)))
-                        .or_else(|| writable_relay.map(|relay| (relay.stub, FRAME_WRITABLE_INSTRUCTIONS)));
+                        .or_else(|| writable_relay.map(|relay| {
+                            let instructions = if args.len() == 6 {
+                                FRAME_WRITABLE_INSTRUCTIONS
+                            } else {
+                                args.len() as u64 + 2
+                            };
+                            (relay.stub, instructions)
+                        }));
                     if let Some(frame) = frame && production.frame_relays.insert(marker, frame).is_some() {
                         return Err(invalid("selected frame relay duplicates an effect"));
                     }
                     if marker & !super::provenance::SITE_MASK == MEMORY_MARK {
-                        if let Some(span) = expected_writables.get(&marker) {
-                            let writable = span.bind_writable(context, inst, writable_relay)
-                                .ok_or_else(|| invalid("selected writable span changes its source row, capacity or owner mode"))?;
+                        if let Some(expected) = expected_writables.get(&marker) {
+                            let writable = expected.bind_writable(context, inst, writable_relay)
+                                .ok_or_else(|| {
+                                    eprintln!("compact-stage: writable {marker:#x} as {}", f.dfg.display_inst(inst));
+                                    invalid("selected writable changed its source row, capacity or owner mode")
+                                })?;
+                            if let Some(mode) = expected.shared_mode() {
+                                production.shared_writables.insert(marker, mode);
+                            }
                             if production.span_writables.insert(marker, writable).is_some() {
                                 return Err(invalid("selected append duplicated a writable span"));
                             }
@@ -672,8 +707,20 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             successors,
         });
     }
-    if retained_continuations.len() != continuation_arguments.map_or(0, BTreeMap::len) {
-        return Err(invalid("selected continuation lost its invocation"));
+    if let Some(expected) = continuation_arguments {
+        for (&call, &(callee, marker, _)) in expected {
+            if retained_continuations.contains(&call) {
+                continue;
+            }
+            if !context.was_pruned_unreachable(call) {
+                if context.want_disasm {
+                    eprintln!("compact-stage: omitted continuation {callee} ({marker:#x}) at {call}, block {:?}",
+                        f.layout.inst_block(call));
+                }
+                return Err(invalid("selected continuation lost its invocation"));
+            }
+            production.pruned_continuations.insert((callee, marker));
+        }
     }
     if function_addresses != replay_addresses {
         return Err(invalid("generated function address escapes call inventory"));
@@ -707,23 +754,42 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         }
         production.pruned_reads.insert(marker);
     }
-    for span in span_bindings {
-        if let Some(marker) = span.uniqueness(context)?
+    for (&marker, writable) in &expected_writables {
+        if !production.span_writables.contains_key(&marker) {
+            if !writable.pruned(context) {
+                if context.want_disasm {
+                    eprintln!("compact-stage: omitted writable {marker:#x} {}", writable.describe(context));
+                }
+                return Err(invalid("selected body omitted a writable row"));
+            }
+            production.pruned_writables.insert(marker);
+        }
+        if let Some(marker) = writable.verify_uniqueness(context)
+            .ok_or_else(|| {
+                eprintln!("compact-stage: writable {marker:#x} changed its uniqueness read");
+                invalid("selected writable changed its exact uniqueness read")
+            })?
             && !production.span_unique_reads.insert(marker)
         {
-            return Err(invalid("selected append span duplicated a uniqueness read"));
+            return Err(invalid("selected writable duplicated a uniqueness read"));
         }
     }
     for owners in span_bindings.iter().filter_map(|span| span.owners.as_ref()).chain(scalar_owners) {
-        if owners.eliminated(context) {
-            continue;
-        }
-        let (site, helper) = owners.bind(context, declarations, &frame_relays.releases).ok_or_else(|| {
+        let transfer = owners.bind(context, declarations, &frame_relays.releases).ok_or_else(|| {
             eprintln!("compact-stage: append at source site {} changed its selected owner transfer", owners.site);
             invalid("selected append changed its current owner transfer")
         })?;
-        if production.span_owner_moves.insert(site, helper).is_some() {
+        if production.span_owner_moves.insert(owners.site, transfer).is_some() {
             return Err(invalid("selected append duplicated an owner transfer"));
+        }
+    }
+    for stores in scalar_stores {
+        let markers = stores.bind(context).ok_or_else(|| {
+            eprintln!("compact-stage: scalar append at source site {} changed its selected byte stores", stores.site);
+            invalid("selected scalar append changed its exact byte stores")
+        })?;
+        if production.scalar_stores.insert(stores.site, markers).is_some() {
+            return Err(invalid("selected scalar append duplicated a source effect"));
         }
     }
     for retirement in retirements {
@@ -747,9 +813,6 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     if !production.spans.keys().eq(expected_spans.keys()) {
         return Err(invalid("selected body omitted a certified append span"));
     }
-    if !production.span_writables.keys().eq(expected_writables.keys()) {
-        return Err(invalid("selected body omitted a writable span"));
-    }
     if let Some(publication) = publication {
         if !published.into_iter().all(|lane| lane) {
             return Err(invalid("selected publication omitted a current row word"));
@@ -761,7 +824,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         if retained.count() != 2 {
             return Err(invalid("selected publication did not retain the two exact owner effects"));
         }
-        production.public_retirement = publication.retirement(context, [load, store])?;
+        production.public_retirement = publication.retirement(context, [load, store], declarations, &frame_relays.releases)?;
         production.public_values_verified = true;
     }
     for reloc in relocs {
@@ -1303,12 +1366,13 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 .as_ref().map_err(Clone::clone)?;
             ledger.loan_packet(facts)?;
             ledger.publication_packet(facts, declarations, zero)?;
-            if matches!(looped, Source::Scan(..)) {
-                for body in definitions.values().chain(root.continuation_bodies.values())
-                    .filter_map(|facts| facts.as_ref().ok())
-                {
-                    ledger.indexed_reads(body)?;
-                }
+            let continued_bodies = root.continuation_bodies.iter()
+                .filter(|(key, _)| !facts.production.pruned_continuations.contains(key))
+                .map(|(_, body)| body);
+            for body in definitions.values().chain(continued_bodies.clone())
+                .filter_map(|facts| facts.as_ref().ok())
+            {
+                ledger.indexed_reads(body)?;
             }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_selected_packed_reads"] = serde_json::json!(
@@ -1337,7 +1401,15 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                             report["production_selected_allocation"] = serde_json::json!(row);
                         }
                     }
+                    for (site, scope, width, copied) in writer.direct_writables() {
+                        ledger.writable(facts, declarations, definitions, site, scope, width, copied)?;
+                    }
                     for (site, scope) in writer.scalar_owner_sites() {
+                        if let Some(markers) = facts.production.scalar_stores.get(&site) {
+                            for &marker in markers {
+                                ledger.memory_access(facts, scope, marker)?;
+                            }
+                        }
                         if let Some(&helper) = facts.production.span_owner_moves.get(&site) {
                             ledger.append_owner_move(facts, declarations, site, scope, helper, zero)?;
                         }
@@ -1359,14 +1431,14 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             if let Some(report) = observation.as_deref_mut() {
                 report["production_materialized_collections"] = serde_json::json!(materialized);
             }
-            for body in definitions.values().chain(root.continuation_bodies.values())
+            for body in definitions.values().chain(continued_bodies)
                 .filter_map(|body| body.as_ref().ok())
             {
                 ledger.last_use_retirements(body, declarations, zero)?;
             }
             let spans = source.spans();
             for span in &spans {
-                ledger.append_span(facts, selected_entry, declarations, span, zero)?;
+                ledger.append_span(facts, selected_entry, declarations, definitions, span, zero)?;
             }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_bound_spans"] = serde_json::json!(spans.len());
@@ -1383,8 +1455,8 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
         adapter, definitions, &root.continuation_bodies, declarations, &loops, &outlines, &ledger.effects,
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
-    if !matches!(source.source, Source::Join(..)) {
-        return Err(invalid("selected production entry lacks certified buffer and publication bindings"));
+    if matches!(source.source, Source::Scan(..)) {
+        return Err(invalid("selected production scan lacks certified buffer bindings"));
     }
     if let Some(report) = observation {
         report["production_selected"] = serde_json::json!({

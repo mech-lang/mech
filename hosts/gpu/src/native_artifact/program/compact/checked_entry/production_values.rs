@@ -81,6 +81,7 @@ struct Retirement {
 pub(super) enum RetirementLoad {
     Selected,
     Forwarded,
+    Outlined(super::resources::production::Helper),
 }
 
 impl Publication {
@@ -141,7 +142,11 @@ impl Publication {
             load,
             store,
             free,
-            owner_uses: uses.map(|(inst, operand)| context.observe_operand(inst, operand, owner)),
+            owner_uses: [
+                context.observe_operand(load, 0, owner),
+                context.observe_operand(store, 1, owner),
+                context.observe_scoped_value(free, owner),
+            ],
         });
         Ok(self)
     }
@@ -232,12 +237,38 @@ impl Publication {
         &self,
         context: &Context,
         retained: [ir::Inst; 2],
+        declarations: Option<&cranelift_module::ModuleDeclarations>,
+        frame_releases: &std::collections::BTreeMap<ir::Inst, super::super::release_stubs::BoundRelease>,
     ) -> Result<Option<RetirementLoad>, NativeCompileError> {
         let Some(witness) = &self.retirement else {
             return Ok(None);
         };
-        self.retirement_load(context, retained, witness)
-            .map(Some)
+        let f = &context.func;
+        if [witness.load, witness.store].into_iter().all(|inst| f.layout.inst_block(inst).is_none()) {
+            use super::resources::production_owner_operands::{publication_guard, same_owner};
+            let outlined = (|| {
+                let owner = context.observed_value(witness.owner_uses[2])?;
+                let block = f.layout.inst_block(witness.free)?;
+                let current = |word| same_owner(f, owner, word);
+                let guard = publication_guard(f, &context.cfg, block, owner, true)?;
+                if self.stores.iter().any(|&(store, _)| {
+                    !context.domtree.dominates(guard, store, &f.layout)
+                        || context.domtree.dominates(store, witness.free, &f.layout)
+                }) || !context.domtree.dominates(retained[1], witness.free, &f.layout) {
+                    return None;
+                }
+                let helper = super::production_spans::bind_retirement(
+                    context, [None; 2], witness.free,
+                    core::array::from_fn(|lane| Role::Release.location(lane)),
+                    declarations, frame_releases,
+                    |heap| Operand::selected(f, heap) == Some(Operand::Parameter(0)), current,
+                )?;
+                Some(RetirementLoad::Outlined(helper))
+            })();
+            return outlined.map(Some)
+                .ok_or_else(|| invalid("selected publication changed its outlined retirement"));
+        }
+        self.retirement_load(context, retained, witness).map(Some)
             .ok_or_else(|| invalid("selected publication lost its guarded current owner retirement"))
     }
 
@@ -326,6 +357,7 @@ impl Publication {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, types};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
@@ -498,13 +530,13 @@ mod tests {
         context.flowgraph();
         context.compute_domtree();
         assert!(matches!(
-            binding.retirement(&context, binding.retained(&context).unwrap()).unwrap(),
+            binding.retirement(&context, binding.retained(&context).unwrap(), None, &BTreeMap::new()).unwrap(),
             Some(RetirementLoad::Selected),
         ));
 
         context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
         let retained = binding.retained(&context).unwrap();
-        assert!(matches!(binding.retirement(&context, retained).unwrap(), Some(RetirementLoad::Forwarded)));
+        assert!(matches!(binding.retirement(&context, retained, None, &BTreeMap::new()).unwrap(), Some(RetirementLoad::Forwarded)));
 
         for mutation in 0..4 {
             let mut selected = context.clone_for_recompile();
@@ -527,7 +559,7 @@ mod tests {
             }
             selected.flowgraph();
             selected.compute_domtree();
-            assert!(binding.retirement(&selected, retained).is_err(), "mutation {mutation} was admitted");
+            assert!(binding.retirement(&selected, retained, None, &BTreeMap::new()).is_err(), "mutation {mutation} was admitted");
         }
     }
 

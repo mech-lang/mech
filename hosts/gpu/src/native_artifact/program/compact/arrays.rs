@@ -1,5 +1,10 @@
 //! Concrete typed array operations. Calls are allocation, initialized copying
 //! and final deallocation, never canonical binding or per-operation dispatch.
+use super::checked_entry::{
+    production_reads::{ReadAnchor, ReadOperands},
+    production_scalar_stores::ScalarStores,
+    production_spans::WritableSpan,
+};
 use super::{
     array_growth::{BackingResults, BackingSite, CapacityGrowth, GrowthSite},
     indexed_stores::{IndexedStore, IndexedStores},
@@ -25,6 +30,12 @@ use mech_engine::native_artifact::{NativeCollectionPrimitive as P, NativeMatchVa
 
 pub(super) const BOUNDS: u64 = 0x19401;
 const INVALID: u64 = 0x19403;
+struct CheckedAppend<'a> {
+    site: u32,
+    stores: &'a mut Vec<ScalarStores<[Value; 4]>>,
+    writables: &'a mut Vec<WritableSpan<[Value; 7]>>,
+}
+
 pub(in crate::native_artifact) struct Arrays {
     allocate: FuncRef,
     writable: FuncRef,
@@ -249,7 +260,7 @@ impl Arrays {
 
     /// Keep the common sufficient-capacity test in each append. The rest of
     /// the capacity policy is identical for all power-of-two scalar strides.
-    pub(super) fn share_capacity_growth<M: Module>(
+    pub(super) fn share_capacity_growth<M: super::checked_entry::resources::ResourceModule>(
         &mut self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
@@ -624,6 +635,33 @@ impl Arrays {
             .map(|(view, _, _)| view)
     }
 
+    fn writable_recorded(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        view: &[Value],
+        consume: bool,
+        minimum: Value,
+        element: &Type,
+        error: Block,
+        site: Option<u32>,
+        writables: &mut Vec<WritableSpan<[Value; 7]>>,
+    ) -> Result<Vec<Value>, NativeCompileError> {
+        let Some(site) = site else {
+            return self.writable(b, view, consume, minimum, element, error);
+        };
+        let marker = super::checked_entry::production_marks::span_writable(site)
+            .ok_or_else(|| backend("production writable exceeds its native marker range"))?;
+        let (out, call, uniqueness) =
+            self.writable_backing(b, view, consume, minimum, element, error, None, Some(marker))?;
+        let row = view.try_into().map_err(|_| backend("production writable requires a current row"))?;
+        let width = u8::try_from(element.packed_bytes.expect("writable element width"))
+            .map_err(|_| backend("production writable element width overflows"))?;
+        writables.push(WritableSpan::capture(
+            marker, call, row, minimum, width, consume, element.packed_align, uniqueness,
+        )?);
+        Ok(out)
+    }
+
     fn writable_backing(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -890,7 +928,7 @@ impl Arrays {
         b.switch_to_block(done);
         b.block_params(done)[0]
     }
-    pub(super) fn append_values(
+    fn append_values(
         &self,
         b: &mut FunctionBuilder<'_>,
         view: &[Value],
@@ -898,12 +936,13 @@ impl Arrays {
         element: &Type,
         consume: bool,
         error: Block,
+        checked: Option<CheckedAppend<'_>>,
     ) -> Result<Vec<Value>, NativeCompileError> {
         let one = b.ins().iconst(types::I64, 1);
         let length = checked_add(b, view[1], one, error);
         let capacity =
             self.grown_capacity(b, view[2], length, element.packed_bytes.unwrap(), error);
-        self.append_at_capacity(b, view, values, element, consume, length, capacity, error)
+        self.append_at_capacity(b, view, values, element, consume, length, capacity, error, checked)
     }
     fn append_at_capacity(
         &self,
@@ -915,15 +954,35 @@ impl Arrays {
         length: Value,
         capacity: Value,
         error: Block,
+        checked: Option<CheckedAppend<'_>>,
     ) -> Result<Vec<Value>, NativeCompileError> {
-        let mut out = self.writable(b, view, consume, capacity, element, error)?;
+        let (mut out, checked) = if let Some(checked) = checked {
+            let out = self.writable_recorded(
+                b, view, consume, capacity, element, error, Some(checked.site), checked.writables,
+            )?;
+            (out, Some((checked.site, checked.stores)))
+        } else {
+            (self.writable(b, view, consume, capacity, element, error)?, None)
+        };
         let bytes = b
             .ins()
             .imul_imm(view[1], element.packed_bytes.unwrap() as i64);
         let address = b.ins().iadd(out[0], bytes);
+        let first = b.func.dfg.num_insts();
         packed::store(b, address, element, values)?;
+        let one = b.ins().iconst(types::I64, 1);
+        if let Some((site, stores)) = checked {
+            let [value] = *values else {
+                return Err(backend("certified byte append does not have one scalar"));
+            };
+            let finish = b.current_block().expect("scalar append block");
+            let end = b.func.dfg.num_insts();
+            stores.push(ScalarStores::capture(
+                b.func, site, [out[0], view[1], value, one], first..end, finish, None,
+            )?);
+        }
         out[1] = length;
-        out[3] = b.ins().iconst(types::I64, 1);
+        out[3] = one;
         out[4] = length;
         Ok(out)
     }
@@ -949,7 +1008,7 @@ impl Arrays {
         b.ins().jump(done, &[capacity.into()]);
         b.switch_to_block(done);
         let capacity = b.block_params(done)[0];
-        self.append_at_capacity(b, view, values, element, true, length, capacity, error)
+        self.append_at_capacity(b, view, values, element, true, length, capacity, error, None)
     }
     pub(super) fn emit(
         &self,
@@ -967,6 +1026,9 @@ impl Arrays {
         operands: &[V],
         output: V,
         checked_spans: &mut Vec<super::checked_entry::production_spans::SpanAnchor>,
+        checked_reads: &mut Vec<ReadAnchor>,
+        checked_stores: &mut Vec<ScalarStores<[Value; 4]>>,
+        checked_writables: &mut Vec<WritableSpan<[Value; 7]>>,
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let ty = layout.ty(output.get());
@@ -1067,7 +1129,8 @@ impl Arrays {
                     &view.iter().copied().map(Into::into).collect::<Vec<_>>(),
                 );
                 b.switch_to_block(grow);
-                let out = self.writable(b, &view, consume, minimum, element, error)?;
+                let out = self.writable_recorded(b, &view, consume, minimum, element, error,
+                    bounded.and_then(|proof| proof.direct_writable(site)), checked_writables)?;
                 b.ins().jump(
                     done,
                     &out.iter().copied().map(Into::into).collect::<Vec<_>>(),
@@ -1080,7 +1143,17 @@ impl Arrays {
                 row(b, &view, error);
                 same_elements(element, layout.ty(operands[1].get()))?;
                 let values = read(words, b, layout, operands[1]);
-                self.append_values(b, &view, &values, element, consume, error)?
+                let checked = if width == 1 && bounded.is_some_and(|proof| proof.scalar_append(site)) {
+                    Some(CheckedAppend {
+                        site: bounded.and_then(|proof| proof.direct_writable(site))
+                            .ok_or_else(|| backend("certified byte append lacks its copy bound"))?,
+                        stores: checked_stores,
+                        writables: checked_writables,
+                    })
+                } else {
+                    None
+                };
+                self.append_values(b, &view, &values, element, consume, error, checked)?
             }
             P::MatrixIndexedReplace => {
                 same_elements(element, layout.ty(operands[1].get()))?;
@@ -1089,9 +1162,10 @@ impl Arrays {
                         "compact floating indexed equality remains unsupported",
                     ));
                 }
-                let index = words.read(b, layout.slot(operands[2].get()));
-                let index = b.ins().iadd_imm(index, -1);
+                let selector = words.read(b, layout.slot(operands[2].get()));
+                let index = b.ins().iadd_imm(selector, -1);
                 let valid = b.ins().icmp(IntCC::UnsignedLessThan, index, view[1]);
+                let guard_block = b.current_block().expect("indexed replacement bounds");
                 guard(b, valid, error, BOUNDS);
                 let physical = super::super::codegen::numeric_words::linear_ordinal(
                     b,
@@ -1114,6 +1188,16 @@ impl Arrays {
                     return Ok(());
                 }
                 let old = packed::load(b, address, element)?;
+                let proof = bounded.and_then(|proof| proof.replacement(site));
+                if let Some(source) = proof {
+                    checked_reads.push(ReadAnchor::record(
+                        b, source, guard_block, &old, width,
+                        ReadOperands {
+                            data: view[0], selector, length: view[1], rows: view[3],
+                            columns: view[4], physical,
+                        },
+                    )?);
+                }
                 let mut same = b.ins().iconst(types::I8, 1);
                 for (&a, &z) in old.iter().zip(&values) {
                     let equal = b.ins().icmp(IntCC::Equal, a, z);
@@ -1149,13 +1233,25 @@ impl Arrays {
                     .as_ref()
                     .filter(|_| consume)
                     .and_then(|stores| stores.store(element, bytes, &values, done));
-                let (out, _, _) =
-                    self.writable_backing(b, &view, consume, view[2], element, error, indexed, None)?;
+                let out = if let Some(proof) = proof.filter(|_| indexed.is_none()) {
+                    self.writable_recorded(b, &view, consume, view[2], element, error,
+                        Some(proof.site), checked_writables)?
+                } else {
+                    self.writable_backing(b, &view, consume, view[2], element, error, indexed, None)?.0
+                };
                 // A shared fallback stores after acquiring its backing and
                 // jumps to the original result. Only the inline reuse reaches
                 // this store when the fallback has been shared.
                 let address = b.ins().iadd(out[0], bytes);
+                let first = b.func.dfg.num_insts();
                 packed::store(b, address, element, &values)?;
+                if let Some(proof) = proof.filter(|_| indexed.is_none()) {
+                    let end = b.func.dfg.num_insts();
+                    let finish = b.current_block().expect("indexed replacement finish");
+                    checked_stores.push(ScalarStores::capture(
+                        b.func, proof.site, [out[0], bytes, values[0], one], first..end, finish, None,
+                    )?);
+                }
                 b.ins().jump(
                     done,
                     &out.iter().copied().map(Into::into).collect::<Vec<_>>(),
@@ -1172,10 +1268,15 @@ impl Arrays {
                 let value = words.read(b, layout.slot(operands[1].get()));
                 let count = words.read(b, layout.slot(operands[2].get()));
                 let valid = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, count, 8);
+                let guard_block = b.current_block().expect("scalar append count guard");
                 guard(b, valid, error, INVALID);
+                let count_guard = b.func.layout.last_inst(guard_block).expect("checked scalar count branch");
                 let length = checked_add(b, view[1], count, error);
                 let capacity = self.grown_capacity(b, view[2], length, width, error);
-                let mut out = self.writable(b, &view, consume, capacity, element, error)?;
+                let mut out = self.writable_recorded(b, &view, consume, capacity, element, error,
+                    bounded.and_then(|proof| proof.direct_writable(site)), checked_writables)?;
+                let first = b.func.dfg.num_insts();
+                let begin = b.current_block().expect("scalar append start block");
                 if let Some(packing) = self.pack_le_stores {
                     let address = b.ins().iadd(out[0], view[1]);
                     super::le_scalar_stores::store(b, address, value, count, packing);
@@ -1194,6 +1295,13 @@ impl Arrays {
                         b.ins().jump(next, &[]);
                         b.switch_to_block(next);
                     }
+                }
+                if bounded.is_some_and(|proof| proof.scalar_append(site)) {
+                    let end = b.func.dfg.num_insts();
+                    let finish = b.current_block().expect("scalar append finish block");
+                    checked_stores.push(ScalarStores::capture(
+                        b.func, site as u32, [out[0], view[1], value, count], first..end, finish, Some((begin, count_guard)),
+                    )?);
                 }
                 out[1] = length;
                 out[3] = one;

@@ -316,18 +316,25 @@ impl Operand {
             if visited.len() > 256 {
                 return None;
             }
-            if !roots.contains_key(&value)
+            let current = if !roots.contains_key(&value)
                 && let ValueDef::Param(block, index) = function.dfg.value_def(value)
                 && Some(block) != function.layout.entry_block()
             {
-                for (_, argument) in incoming_block_arguments(function, graph, block, index) {
-                    let incoming = function.dfg.resolve_aliases(argument?);
-                    uses.entry(incoming).or_default().push(value);
-                    pending.push(incoming);
+                if let Some([a, b]) = branch_minimum(function, graph, block, index) {
+                    let a = Self::derive(function, cfg, roots, a, remaining)?;
+                    let b = Self::derive(function, cfg, roots, b, remaining)?;
+                    Self::minimum(a, b)
+                } else {
+                    for (_, argument) in incoming_block_arguments(function, graph, block, index) {
+                        let incoming = function.dfg.resolve_aliases(argument?);
+                        uses.entry(incoming).or_default().push(value);
+                        pending.push(incoming);
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let current = Self::derive(function, cfg, roots, value, remaining)?;
+            } else {
+                Self::derive(function, cfg, roots, value, remaining)?
+            };
             if origin.as_ref().is_some_and(|origin| origin != &current) {
                 return None;
             }
@@ -345,6 +352,51 @@ impl Operand {
         // A cyclic transport with no certified incoming seed proves nothing.
         (initialized == visited).then_some(origin).flatten()
     }
+}
+
+/// Recover the exact minimum across the two arms of a selected SSA join.
+fn branch_minimum(
+    f: &ir::Function,
+    cfg: &ControlFlowGraph,
+    block: ir::Block,
+    index: usize,
+) -> Option<[ir::Value; 2]> {
+    fn preceding_test(
+        f: &ir::Function,
+        cfg: &ControlFlowGraph,
+        mut block: ir::Block,
+    ) -> Option<(ir::Inst, ir::Value, bool)> {
+        for _ in 0..24 {
+            let mut edges = cfg.pred_iter(block);
+            let edge = edges.next()?;
+            if edges.next().is_some() || Some(block) == f.layout.entry_block() {
+                return None;
+            }
+            match f.dfg.insts[edge.inst] {
+                InstructionData::Brif { arg, blocks, .. } => {
+                    let [yes, no] = blocks.map(|branch| branch.block(&f.dfg.value_lists));
+                    return (yes != no).then_some((edge.inst, arg, block == yes));
+                }
+                InstructionData::Jump { .. } => block = edge.block,
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    let mut inputs = incoming_block_arguments(f, cfg, block, index);
+    let ((a, a_value), (b, b_value)) = (inputs.next()?, inputs.next()?);
+    if inputs.next().is_some() || a == b {
+        return None;
+    }
+    let [a_value, b_value] = [a_value?, b_value?];
+    let (first, condition, direction) = preceding_test(f, cfg, a)?;
+    let (second, _, opposite) = preceding_test(f, cfg, b)?;
+    if first != second || direction == opposite {
+        return None;
+    }
+    let (yes, no) = if direction { (a_value, b_value) } else { (b_value, a_value) };
+    (unsigned_minimum(f, condition, yes, no) == Some(true)).then_some([yes, no])
 }
 
 /// The data pointers belong to the verified current source and result owners.
@@ -408,6 +460,40 @@ mod tests {
         assert_eq!(Operand::selected(&function, selected), expected);
         assert_ne!(Operand::selected(&function, changed), expected);
         assert_eq!(Operand::selected(&function, tls), None);
+    }
+
+    #[test]
+    fn a_branch_minimum_requires_the_same_compared_operands_and_both_arms() {
+        use cranelift_codegen::ir::{condcodes::IntCC, types::I64};
+        let mut f = ir::Function::new();
+        f.signature.params.extend([AbiParam::new(I64); 3]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut f, &mut frontend);
+        let [entry, yes, no, merge, forward] = core::array::from_fn(|_| b.create_block());
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        b.append_block_param(merge, I64);
+        b.append_block_param(forward, I64);
+        let [a, z, unrelated]: [_; 3] = b.block_params(entry).try_into().unwrap();
+        let ordered = b.ins().icmp(IntCC::UnsignedLessThan, a, z);
+        b.ins().brif(ordered, yes, &[], no, &[]);
+        b.switch_to_block(yes);
+        b.ins().jump(merge, &[a.into()]);
+        b.switch_to_block(no);
+        let alternative = b.ins().jump(merge, &[z.into()]);
+        b.switch_to_block(merge);
+        let min = b.block_params(merge)[0];
+        b.ins().jump(forward, &[min.into()]);
+        b.switch_to_block(forward);
+        let count = b.block_params(forward)[0];
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        assert_eq!(Operand::selected(&f, count), Some(Operand::minimum(
+            Operand::Parameter(0), Operand::Parameter(1),
+        )));
+        f.dfg.replace(alternative).jump(merge, &[unrelated.into()]);
+        assert_eq!(Operand::selected(&f, count), None);
     }
 
     #[test]

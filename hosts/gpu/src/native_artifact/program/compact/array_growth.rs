@@ -1,15 +1,16 @@
 //! Shared checked scalar growth and backing for the compact native entry.
 
 use crate::native_artifact::{NativeCompileError, compiler::backend};
-use cranelift_codegen::cursor::{Cursor, FuncCursor};
+use super::checked_entry::resources::{self, ResourceModule};
+use cranelift_codegen::{Context, cursor::{Cursor, FuncCursor}};
 use cranelift_codegen::ir::condcodes::IntCC;
 use cranelift_codegen::ir::{
     AbiParam, Block, FuncRef, Function, Inst, InstBuilder, MemFlags, StackSlot, StackSlotData,
-    StackSlotKind, Value, types,
+    StackSlotKind, Value, self as ir, types,
 };
 use cranelift_codegen::isa::CallConv;
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{FuncOrDataId, Linkage, Module};
+use cranelift_module::{FuncId, FuncOrDataId, Linkage, Module, ModuleReloc};
 use std::{cell::RefCell, collections::BTreeMap};
 
 pub(super) struct GrowthSite {
@@ -42,6 +43,19 @@ struct SharedBacking {
     output: Option<StackSlot>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum RegisterBacking {
+    LayoutArgument,
+    Byte { consume: bool },
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct SharedAcquisition {
+    pub call: Inst,
+    pub needed: Value,
+    pub mode: RegisterBacking,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum BackingResults {
     Packet,
@@ -58,7 +72,7 @@ pub(super) struct CapacityGrowth {
 }
 
 impl CapacityGrowth {
-    pub(super) fn declare<M: Module>(
+    pub(super) fn declare<M: ResourceModule>(
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         preserve_registers: bool,
@@ -140,7 +154,10 @@ impl CapacityGrowth {
         }
     }
 
-    pub(super) fn replace(self, function: &mut Function) -> (usize, usize) {
+    pub(super) fn replace(
+        self,
+        function: &mut Function,
+    ) -> (usize, usize, BTreeMap<Inst, SharedAcquisition>) {
         let sites = self.sites.into_inner();
         let mut minimum_uses = BTreeMap::new();
         for site in &sites {
@@ -165,6 +182,7 @@ impl CapacityGrowth {
         }
         let mut standalone = 0;
         let mut combined = 0;
+        let mut acquisitions = BTreeMap::new();
         for Site {
             growth: site,
             backing,
@@ -185,7 +203,10 @@ impl CapacityGrowth {
                     inst == backing.call || inst == backing.capacity || Some(inst) == backing.fits
                 })
             {
-                shared.replace(function, site, backing);
+                let original = backing.call;
+                if let Some(acquisition) = shared.replace(function, site, backing) {
+                    acquisitions.insert(original, acquisition);
+                }
                 combined += 1;
                 continue;
             }
@@ -213,7 +234,7 @@ impl CapacityGrowth {
             );
             standalone += 1;
         }
-        (standalone, combined)
+        (standalone, combined, acquisitions)
     }
 }
 
@@ -230,32 +251,42 @@ pub(super) fn provider<M: Module>(
     preserve: bool,
     define: impl FnOnce(&mut M, &mut FunctionBuilder<'_>) -> Result<(), NativeCompileError>,
 ) -> Result<FuncRef, NativeCompileError> {
-    let id = if let Some(FuncOrDataId::Func(id)) = module.get_name(name) {
-        id
-    } else {
-        let mut signature = module.make_signature();
-        signature.params.resize(params, AbiParam::new(types::I64));
-        signature.returns.resize(returns, AbiParam::new(types::I64));
-        if preserve {
-            signature.call_conv = CallConv::PreserveAll;
-        }
-        let id = module
-            .declare_function(name, Linkage::Local, &signature)
-            .map_err(backend)?;
-        let mut context = module.make_context();
-        context.func.signature = signature;
-        let mut builder_context = FunctionBuilderContext::new();
-        let mut helper = FunctionBuilder::new(&mut context.func, &mut builder_context);
-        let entry = helper.create_block();
-        helper.append_block_params_for_function_params(entry);
-        helper.switch_to_block(entry);
-        define(module, &mut helper)?;
-        helper.seal_all_blocks();
-        helper.finalize();
+    let (id, body) = prepare_provider(module, name, params, returns, preserve, define)?;
+    if let Some((mut context, ())) = body {
         module.define_function(id, &mut context).map_err(backend)?;
-        id
-    };
+    }
     Ok(module.declare_func_in_func(id, b.func))
+}
+
+fn prepare_provider<M: Module, T>(
+    module: &mut M,
+    name: &str,
+    params: usize,
+    returns: usize,
+    preserve: bool,
+    define: impl FnOnce(&mut M, &mut FunctionBuilder<'_>) -> Result<T, NativeCompileError>,
+) -> Result<(FuncId, Option<(Context, T)>), NativeCompileError> {
+    if let Some(FuncOrDataId::Func(id)) = module.get_name(name) {
+        return Ok((id, None));
+    }
+    let mut signature = module.make_signature();
+    signature.params.resize(params, AbiParam::new(types::I64));
+    signature.returns.resize(returns, AbiParam::new(types::I64));
+    if preserve {
+        signature.call_conv = CallConv::PreserveAll;
+    }
+    let id = module.declare_function(name, Linkage::Local, &signature).map_err(backend)?;
+    let mut context = module.make_context();
+    context.func.signature = signature;
+    let mut builder_context = FunctionBuilderContext::new();
+    let mut helper = FunctionBuilder::new(&mut context.func, &mut builder_context);
+    let entry = helper.create_block();
+    helper.append_block_params_for_function_params(entry);
+    helper.switch_to_block(entry);
+    let witness = define(module, &mut helper)?;
+    helper.seal_all_blocks();
+    helper.finalize();
+    Ok((id, Some((context, witness))))
 }
 
 /// The caller established needed > capacity. Zero represents overflow.
@@ -292,7 +323,7 @@ fn expanded_capacity(
 }
 
 impl SharedBacking {
-    fn declare<M: Module>(
+    fn declare<M: ResourceModule>(
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         results: BackingResults,
@@ -326,7 +357,7 @@ impl SharedBacking {
         })
     }
 
-    fn define<M: Module>(
+    fn define<M: ResourceModule>(
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
         name: &str,
@@ -337,9 +368,8 @@ impl SharedBacking {
         let ordinary_params = 7 - usize::from(byte_layout.is_some());
         let params = ordinary_params + usize::from(packet);
         let returns = if packet { 0 } else { 3 };
-        provider(
+        let (id, body) = prepare_provider(
             module,
-            b,
             name,
             params,
             returns,
@@ -383,13 +413,13 @@ impl SharedBacking {
                 helper.switch_to_block(overflow);
                 let zero = helper.ins().iconst(types::I64, 0);
                 let status = helper.ins().iconst(types::I64, 1);
-                if let Some(output) = output {
+                let failure = if let Some(output) = output {
                     helper.ins().store(MemFlags::new(), zero, output, 0);
                     helper.ins().store(MemFlags::new(), status, output, 8);
-                    helper.ins().return_(&[]);
+                    helper.ins().return_(&[])
                 } else {
-                    helper.ins().return_(&[zero, status, zero]);
-                }
+                    helper.ins().return_(&[zero, status, zero])
+                };
                 helper.switch_to_block(allocate);
                 let grown = helper.block_params(allocate)[0];
                 let call = helper.ins().call(
@@ -399,22 +429,50 @@ impl SharedBacking {
                 let &[data, owner_or_status] = helper.inst_results(call) else {
                     unreachable!("two backing words")
                 };
-                if let Some(output) = output {
+                let success = if let Some(output) = output {
                     helper.ins().store(MemFlags::new(), data, output, 0);
                     helper
                         .ins()
                         .store(MemFlags::new(), owner_or_status, output, 8);
                     helper.ins().store(MemFlags::new(), grown, output, 16);
-                    helper.ins().return_(&[]);
+                    helper.ins().return_(&[])
                 } else {
-                    helper.ins().return_(&[data, owner_or_status, grown]);
-                }
-                Ok(())
+                    helper.ins().return_(&[data, owner_or_status, grown])
+                };
+                Ok([call, success, failure])
             },
-        )
+        )?;
+        if let Some((mut context, instructions)) = body {
+            let mode = match byte_layout {
+                Some(layout) => RegisterBacking::Byte { consume: layout == 3 },
+                None => RegisterBacking::LayoutArgument,
+            };
+            let binding = (!packet && module.tracks_production_scopes())
+                .then(|| BackingBody::observe(&mut context, instructions));
+            module.define_function(id, &mut context).map_err(backend)?;
+            if let Some(binding) = binding {
+                let code = context.compiled_code()
+                    .ok_or_else(|| backend("shared writable helper has no selected code"))?;
+                let relocations = code.buffer.relocs().iter()
+                    .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
+                    .collect::<Vec<_>>();
+                let summary = binding.verify(&context).then(|| {
+                    resources::summarize(&context, id, &relocations).map(|mut facts| {
+                        facts.certify_register_backing(mode);
+                        facts
+                    })
+                }).unwrap_or_else(|| Err(super::checked_entry::invalid(
+                    "selected shared writable changes its acquisition or returned backing",
+                )));
+                module.published_summary(id, summary);
+            }
+        }
+        Ok(module.declare_func_in_func(id, b.func))
     }
 
-    fn replace(&self, f: &mut Function, growth: GrowthSite, backing: BackingSite) {
+    fn replace(
+        &self, f: &mut Function, growth: GrowthSite, backing: BackingSite,
+    ) -> Option<SharedAcquisition> {
         // Growth never reuses the original view. It enters the shared slow
         // path before inspecting the owner, including on arithmetic failure.
         f.dfg.replace(growth.choose_growth).brif(
@@ -432,7 +490,9 @@ impl SharedBacking {
         } else {
             self.provider
         };
+        let marker = f.srcloc(backing.call);
         let mut cursor = FuncCursor::new(f).at_inst(backing.call);
+        let mut acquisition = None;
         let (data, owner_or_status, capacity) = if let Some(slot) = self.output {
             let output = cursor.ins().stack_addr(types::I64, slot, 0);
             args.push(output);
@@ -448,6 +508,13 @@ impl SharedBacking {
             (data, owner_or_status, None)
         } else {
             let call = cursor.ins().call(provider, &args);
+            cursor.func.set_srcloc(call, marker);
+            let mode = if self.byte_borrowing.is_some() {
+                RegisterBacking::Byte { consume: backing.consume }
+            } else {
+                RegisterBacking::LayoutArgument
+            };
+            acquisition = Some(SharedAcquisition { call, needed: growth.needed, mode });
             let &[data, owner_or_status, capacity] = cursor.func.dfg.inst_results(call) else {
                 unreachable!("three private return words")
             };
@@ -465,5 +532,37 @@ impl SharedBacking {
             cursor.func.dfg.change_to_alias(old, capacity);
             cursor.func.layout.remove_inst(backing.capacity);
         }
+        acquisition
+    }
+}
+
+/// Shared register providers use the same selected compiler as the caller.
+struct BackingBody {
+    calls_and_returns: [(Inst, Vec<usize>); 3],
+}
+
+impl BackingBody {
+    fn observe(context: &mut Context, instructions: [Inst; 3]) -> Self {
+        let calls_and_returns = instructions.map(|inst| {
+            let args = context.func.dfg.inst_args(inst).to_vec();
+            let uses = args.into_iter().enumerate()
+                .map(|(lane, word)| context.observe_operand(inst, lane, word)).collect();
+            (inst, uses)
+        });
+        Self { calls_and_returns }
+    }
+
+    fn verify(&self, context: &Context) -> bool {
+        let f = &context.func;
+        self.calls_and_returns.iter().enumerate().all(|(position, (inst, uses))| {
+            let expected = if position == 0 { ir::Opcode::Call } else { ir::Opcode::Return };
+            let operands = f.dfg.inst_args(*inst);
+            f.layout.inst_block(*inst).is_some() && f.dfg.insts[*inst].opcode() == expected
+                && operands.len() == uses.len()
+                && operands.iter().zip(uses).all(|(&actual, &observed)| {
+                    f.dfg.try_resolve_aliases(actual) == context.observed_value(observed)
+                        && context.observed_value(observed).is_some()
+                })
+        })
     }
 }

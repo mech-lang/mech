@@ -42,8 +42,7 @@ impl SourcePack {
             return Ok(None);
         };
         let scope = head.scope;
-        if !pack.source_window
-            || !matches!(pack.width, 2 | 4 | 8)
+        if !matches!(pack.width, 2 | 4 | 8)
             || members.len() != usize::from(pack.width)
             || pack.offset.checked_add(u64::from(pack.width) - 1) != Some(pack.end)
             || pack.offset == 0
@@ -56,6 +55,9 @@ impl SourcePack {
                     || read.width != 1
             })
         {
+            eprintln!("compact-stage: word pack {} (width {}, offset {}) has source read members {:?}",
+                pack.first, pack.width, pack.offset,
+                members.iter().map(|&(site, read)| (site, read.scope, read.row.value)).collect::<Vec<_>>());
             return Err(invalid(
                 "selected word pack lost its current source read members or window",
             ));
@@ -76,6 +78,7 @@ pub(in crate::native_artifact::program::compact) struct PackReadAnchor {
     pub source: SourcePack,
     pub access: PackAccess,
     pub words: PackOperands,
+    pub scalar_fallback: bool,
 }
 
 pub(in crate::native_artifact::program::compact) struct CompactedPackRead {
@@ -273,7 +276,20 @@ impl PackAccess {
         if let Some(matrix) = self.matrix {
             matrix.verify(&operands, control, self, [pointer, ordinal, rows, columns])
                 .ok_or("word pack changed its selected matrix alternative")?;
-        } else if !self.linear && rows != Operand::Constant(1) && columns != Operand::Constant(1) {
+        } else if !self.linear && rows != Operand::Constant(1) && columns != Operand::Constant(1)
+            && !selected_predicate(&operands, control, self.load, |test, positive| {
+                if !positive {
+                    return false;
+                }
+                if operands.unit(test).is_some_and(|value| value == rows || value == columns) {
+                    return true;
+                }
+                let Some(inst) = producer(f, test) else { return false };
+                let InstructionData::Binary { opcode: Opcode::Bor, args } = f.dfg.insts[inst]
+                else { return false };
+                matches!(args.map(|arg| operands.unit(arg)),
+                    [Some(a), Some(b)] if (a == rows && b == columns) || (a == columns && b == rows))
+            }) {
             return Err("word pack has no selected alternative for its matrix shape");
         }
         Ok(())
@@ -378,6 +394,43 @@ fn selected_order(
     if let (Operand::Constant(lower), Operand::Constant(upper)) = (lower, upper) {
         return (*lower as u64) <= (*upper as u64);
     }
+    selected_predicate(operands, control, use_site, |predicate, positive| {
+        let Some((test, lhs, rhs)) = operands.compare(predicate) else { return false };
+        let test = if positive { test } else { test.complement() };
+        match test {
+            IntCC::UnsignedLessThanOrEqual => same_order((&lhs, &rhs), (lower, upper)),
+            IntCC::UnsignedLessThan => same_strict_order((&lhs, &rhs), (lower, upper)),
+            IntCC::UnsignedGreaterThanOrEqual => same_order((&rhs, &lhs), (lower, upper)),
+            IntCC::UnsignedGreaterThan => same_strict_order((&rhs, &lhs), (lower, upper)),
+            _ => false,
+        }
+    })
+}
+
+fn selected_predicate(
+    operands: &Operands<'_>,
+    control: &ReadControl,
+    use_site: ir::Inst,
+    proves: impl Fn(ir::Value, bool) -> bool,
+) -> bool {
+    fn test(
+        f: &ir::Function,
+        condition: ir::Value,
+        positive: bool,
+        remaining: u8,
+        proves: &impl Fn(ir::Value, bool) -> bool,
+    ) -> bool {
+        let Some(next) = remaining.checked_sub(1) else { return false };
+        if let Some(inst) = producer(f, condition)
+            && let InstructionData::Binary { opcode, args } = f.dfg.insts[inst]
+            && matches!((positive, opcode), (true, Opcode::Band) | (false, Opcode::Bor))
+        {
+            return args.into_iter().any(|arg| test(f, arg, positive, next, proves));
+        }
+        proves(condition, positive)
+            || predicate(f, condition).is_some_and(|(word, unnegated)| proves(word, positive == unnegated))
+    }
+
     let f = operands.f;
     let Some(mut block) = f.layout.inst_block(use_site) else {
         return false;
@@ -391,24 +444,9 @@ fn selected_order(
             && incoming.next().is_none()
             && let Some((condition, [yes, no])) = branch(f, edge.inst)
             && yes != no
-            && let Some((predicate, positive)) = predicate(f, condition)
-            && let Some((test, lhs, rhs)) = operands.compare(predicate)
+            && test(f, condition, block == yes, 8, &proves)
         {
-            let test = if (block == yes) == positive {
-                test
-            } else {
-                test.complement()
-            };
-            let proven = match test {
-                IntCC::UnsignedLessThanOrEqual => same_order((&lhs, &rhs), (lower, upper)),
-                IntCC::UnsignedLessThan => same_strict_order((&lhs, &rhs), (lower, upper)),
-                IntCC::UnsignedGreaterThanOrEqual => same_order((&rhs, &lhs), (lower, upper)),
-                IntCC::UnsignedGreaterThan => same_strict_order((&rhs, &lhs), (lower, upper)),
-                _ => false,
-            };
-            if proven {
-                return true;
-            }
+            return true;
         }
         let Some(parent) = control.dom.idom(block) else {
             return false;
@@ -719,6 +757,7 @@ mod tests {
             },
             access: fixture.access,
             words: fixture.words,
+            scalar_fallback: false,
         };
         let compacted = anchor.before_compaction(&fixture.context.func).unwrap();
         fixture.context.func.dfg.compact_values();

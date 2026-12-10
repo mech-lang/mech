@@ -2,7 +2,8 @@
 
 #[path = "production_span_owners.rs"]
 mod owners;
-pub(in crate::native_artifact::program::compact) use owners::SpanOwners;
+pub(in crate::native_artifact::program::compact) use owners::{OwnerObservations, SpanOwners};
+pub(super) use owners::OwnerTransfer;
 pub(super) use owners::bind_retirement;
 
 use super::{
@@ -13,7 +14,10 @@ use super::{
     production_values::Words,
     resources::production::Helper,
 };
-use crate::native_artifact::program::compact::release_stubs::{BoundWritable, FrameRelays};
+use crate::native_artifact::program::compact::{
+    array_growth::{RegisterBacking, SharedAcquisition},
+    release_stubs::{BoundWritable, FrameRelays},
+};
 use crate::native_artifact::{
     NativeCompileError,
     program::{compact::recipes::Recipe, compact_invocation::production_work::Expr},
@@ -71,12 +75,14 @@ pub(in crate::native_artifact::program::compact) struct SpanAnchor {
 }
 
 #[derive(Clone, Copy)]
-struct WritableSpan<W> {
-    marker: u32,
+pub(in crate::native_artifact::program::compact) struct WritableSpan<W> {
+    pub(super) marker: u32,
     call: ir::Inst,
+    width: u8,
     consume: bool,
     alignment: u8,
     uniqueness: Option<ir::Inst>,
+    shared: Option<RegisterBacking>,
     words: W,
 }
 
@@ -85,9 +91,11 @@ impl<W> WritableSpan<W> {
         Some(WritableSpan {
             marker: self.marker,
             call: self.call,
+            width: self.width,
             consume: self.consume,
             alignment: self.alignment,
             uniqueness: self.uniqueness,
+            shared: self.shared,
             words: pass(self.words)?,
         })
     }
@@ -124,20 +132,16 @@ impl SpanAnchor {
         alignment: usize,
         uniqueness: Option<ir::Inst>,
     ) -> Result<Self, NativeCompileError> {
-        let [data, length, capacity, rows, columns, owner] = row;
-        let alignment = u8::try_from(alignment)
-            .ok()
-            .filter(|alignment| alignment.is_power_of_two())
-            .ok_or_else(|| invalid("writable span lacks its native alignment"))?;
-        self.writable = Some(WritableSpan {
-            marker: marker.bits(),
-            call,
-            consume,
-            alignment,
-            uniqueness,
-            words: [data, length, capacity, rows, columns, owner, minimum],
-        });
+        self.writable = Some(WritableSpan::capture(
+            marker, call, row, minimum, self.width, consume, alignment, uniqueness,
+        )?);
         Ok(self)
+    }
+
+    pub fn share_writable(&mut self, acquisitions: &BTreeMap<ir::Inst, SharedAcquisition>) {
+        if let Some(writable) = &mut self.writable {
+            writable.share(acquisitions);
+        }
     }
 
     pub fn bind_owners(
@@ -167,11 +171,7 @@ impl SpanAnchor {
             operands,
             writable: self
                 .writable
-                .map(|writable| {
-                    writable
-                        .map(|words| Words::before_compaction(function, words))
-                        .ok_or_else(|| invalid("writable span lost its current source row"))
-                })
+                .map(|writable| writable.before_compaction(function))
                 .transpose()?,
             owners: self.owners.map(|owners| owners.before_compaction(function)
                 .ok_or_else(|| invalid("append transfer lost the two current owner words"))).transpose()?,
@@ -195,17 +195,8 @@ impl CompactedSpan {
             .ok_or_else(|| invalid("value compaction lost a certified append span operand"))?;
         let (args, operands) = verify_copy(f, self.copy, words, self.width)
             .ok_or_else(|| invalid("lowered append span changes its current address, offset or count"))?;
-        let writable = self.writable
-            .map(|writable| {
-                writable.map(|words| words.after_compaction(f))
-                    .ok_or_else(|| invalid("writable span lost a word during value compaction"))
-            })
-            .transpose()?;
         let observations = core::array::from_fn(|lane| context.observe_operand(self.copy, lane, args[lane]));
-        let writable = writable.map(|writable| {
-            writable.observe(context, self.width)
-                .ok_or_else(|| invalid("lowered writable span changes its source row, capacity or owner mode"))
-        }).transpose()?;
+        let writable = self.writable.map(|writable| writable.observe_compacted(context)).transpose()?;
         Ok(ObservedSpan {
             marker: self.marker,
             copy: self.copy,
@@ -260,18 +251,12 @@ pub(in crate::native_artifact::program::compact) struct ObservedSpan {
     operands: [Operand; 3],
     observations: [usize; 3],
     writable: Option<WritableSpan<ObservedWritable>>,
-    pub(super) owners: Option<SpanOwners<[usize; 2]>>,
+    pub(super) owners: Option<SpanOwners<OwnerObservations>>,
 }
 
 impl ObservedSpan {
-    pub(super) fn writable_marker(&self) -> Option<u32> {
-        self.writable.as_ref().map(|writable| writable.marker)
-    }
-
-    pub(super) fn uniqueness(&self, context: &Context) -> Result<Option<u32>, NativeCompileError> {
-        let Some(writable) = &self.writable else { return Ok(None) };
-        writable.verify_uniqueness(context)
-            .ok_or_else(|| invalid("selected writable span changed its current uniqueness read"))
+    pub(super) fn writable(&self) -> Option<&WritableSpan<ObservedWritable>> {
+        self.writable.as_ref()
     }
 
     pub fn observe_writable_relay(
@@ -279,21 +264,10 @@ impl ObservedSpan {
         context: &mut Context,
         relays: &FrameRelays,
     ) -> Option<()> {
-        if let Some(writable) = &mut self.writable
-            && relays.uses_writable(&context.func, writable.call)
-        {
-            writable.observe_relay(context)?;
+        if let Some(writable) = &mut self.writable {
+            writable.observe_frame_relay(context, relays)?;
         }
         Some(())
-    }
-
-    pub(super) fn bind_writable(
-        &self,
-        context: &Context,
-        call: ir::Inst,
-        relay: Option<&BoundWritable>,
-    ) -> Option<(Helper, u8, bool)> {
-        self.writable.as_ref()?.bind(context, call, self.width, relay.map(|relay| relay.heap))
     }
 
     pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
@@ -320,17 +294,35 @@ impl ObservedSpan {
 /// the exact private input packet.
 type WordUse = (ir::Inst, usize);
 
-struct ObservedWritable {
+pub(in crate::native_artifact::program::compact) struct ObservedWritable {
     helper: Helper,
-    lanes: [Option<(WordUse, usize)>; 7],
+    lanes: [Option<ObservedLane>; 7],
     uniqueness_owner: Option<usize>,
+}
+
+#[derive(Clone, Copy)]
+struct ObservedLane {
+    instruction: ir::Inst,
+    operand: usize,
+    observed: usize,
+    literal: Option<i64>,
+}
+
+impl ObservedLane {
+    fn matches(self, context: &Context, actual: ir::Value) -> bool {
+        let f = &context.func;
+        let actual = f.dfg.resolve_aliases(actual);
+        context.observed_value(self.observed) == Some(actual)
+            || self.literal.is_some_and(|literal| {
+                Operand::selected(f, actual) == Some(Operand::Constant(literal))
+            })
+    }
 }
 
 impl<W> WritableSpan<W> {
     fn uses(
         &self,
         f: &ir::Function,
-        width: u8,
         frame_heap: Option<ir::Value>,
     ) -> Option<(Helper, [Option<WordUse>; 7])> {
         let args = f.dfg.inst_args(self.call);
@@ -353,9 +345,30 @@ impl<W> WritableSpan<W> {
             let spec = f.sized_stack_slots.get(slot)?;
             (spec.size >= 48 && spec.align_shift >= 3).then_some(slot)
         };
-        let stride_bytes = i64::from(width);
+        let stride_bytes = i64::from(self.width);
         let consume = i64::from(self.consume);
         let mut words = [None; 7];
+        if let Some(mode) = self.shared {
+            if self.alignment != self.width || f.dfg.inst_results(self.call).len() != 3 {
+                return None;
+            }
+            let layout_matches = match (mode, args) {
+                (RegisterBacking::LayoutArgument, [_, _, _, _, _, layout]) => {
+                    literal(*layout, stride_bytes * 2 + consume)
+                }
+                (RegisterBacking::Byte { consume }, [_, _, _, _, _]) => {
+                    self.width == 1 && self.consume == consume
+                }
+                _ => false,
+            };
+            if !layout_matches {
+                return None;
+            }
+            for (lane, argument) in [(0, 0), (1, 1), (2, 2), (5, 3), (6, 4)] {
+                words[lane] = Some((self.call, first + argument));
+            }
+            return Some((Helper::WritableScalarBacking, words));
+        }
         if frame_heap.is_none()
             && let [input, flag, _, stride, alignment, output] = args
             && literal(*flag, consume)
@@ -377,7 +390,7 @@ impl<W> WritableSpan<W> {
         let [_, _, _, _, _, layout, output @ ..] = args else {
             return None;
         };
-        if self.alignment != width || !literal(*layout, stride_bytes * 2 + consume) {
+        if self.alignment != self.width || !literal(*layout, stride_bytes * 2 + consume) {
             return None;
         }
         for (lane, argument) in [(0, 0), (1, 1), (2, 2), (5, 3), (6, 4)] {
@@ -393,8 +406,49 @@ impl<W> WritableSpan<W> {
 }
 
 impl WritableSpan<[ir::Value; 7]> {
-    fn observe(self, context: &mut Context, width: u8) -> Option<WritableSpan<ObservedWritable>> {
-        let (helper, uses) = self.uses(&context.func, width, None)?;
+    pub fn capture(
+        marker: ir::SourceLoc,
+        call: ir::Inst,
+        [data, length, capacity, rows, columns, owner]: [ir::Value; 6],
+        minimum: ir::Value,
+        width: u8,
+        consume: bool,
+        alignment: usize,
+        uniqueness: Option<ir::Inst>,
+    ) -> Result<Self, NativeCompileError> {
+        let alignment = u8::try_from(alignment).ok().filter(|alignment| alignment.is_power_of_two())
+            .ok_or_else(|| invalid("writable row lacks its native alignment"))?;
+        Ok(Self {
+            marker: marker.bits(),
+            call,
+            width,
+            consume,
+            alignment,
+            uniqueness,
+            shared: None,
+            words: [data, length, capacity, rows, columns, owner, minimum],
+        })
+    }
+
+    pub fn share(&mut self, acquisitions: &BTreeMap<ir::Inst, SharedAcquisition>) {
+        if let Some(acquisition) = acquisitions.get(&self.call) {
+            self.call = acquisition.call;
+            self.words[6] = acquisition.needed;
+            self.shared = Some(acquisition.mode);
+        }
+    }
+
+    pub fn before_compaction(
+        self,
+        function: &ir::Function,
+    ) -> Result<WritableSpan<Words<7>>, NativeCompileError> {
+        self.map(|words| Words::before_compaction(function, words))
+            .ok_or_else(|| invalid("writable row lost its current source view"))
+    }
+
+    fn observe(self, context: &mut Context) -> Option<WritableSpan<ObservedWritable>> {
+        let (helper, uses) = self.uses(&context.func, None)?;
+        context.observe_pruning(self.call);
         let mut words = [None; 7];
         for (word, (expected, at)) in self.words.into_iter().zip(uses).enumerate() {
             if let Some((inst, operand)) = at {
@@ -403,53 +457,100 @@ impl WritableSpan<[ir::Value; 7]> {
                 if f.dfg.try_resolve_aliases(actual)? != f.dfg.try_resolve_aliases(expected)? {
                     return None;
                 }
+                let literal = match Operand::selected(f, expected) {
+                    Some(Operand::Constant(literal)) => Some(literal),
+                    _ => None,
+                };
                 let observed = context.observe_operand(inst, operand, expected);
-                words[word] = Some(((inst, operand), observed));
+                words[word] = Some(ObservedLane { instruction: inst, operand, observed, literal });
             }
         }
-        let uniqueness_owner = self.uniqueness.map(|load| context.observe_operand(load, 0, self.words[5]));
+        let uniqueness_owner = self.uniqueness.map(|load| {
+            context.observe_pruning(load);
+            context.observe_operand(load, 0, self.words[5])
+        });
         self.map(|_| Some(ObservedWritable { helper, lanes: words, uniqueness_owner }))
     }
 }
 
+impl WritableSpan<Words<7>> {
+    pub fn observe_compacted(
+        self,
+        context: &mut Context,
+    ) -> Result<WritableSpan<ObservedWritable>, NativeCompileError> {
+        self.map(|words| words.after_compaction(&context.func))
+            .and_then(|row| row.observe(context))
+            .ok_or_else(|| invalid("lowered writable changed its current row, capacity or owner mode"))
+    }
+}
+
 impl WritableSpan<ObservedWritable> {
-    fn observe_relay(&mut self, context: &mut Context) -> Option<()> {
-        if self.words.helper != Helper::WritableScalarBacking {
-            return None;
-        }
-        for ((inst, lane), observed) in self.words.lanes.iter_mut().flatten() {
-            let physical = lane.checked_sub(1)?;
-            let actual = *context.func.dfg.inst_args(*inst).get(physical)?;
-            let expected = context.observed_value(*observed)?;
-            if *inst != self.call || context.func.dfg.try_resolve_aliases(actual)? != expected {
-                return None;
-            }
-            *lane = physical;
-            *observed = context.observe_operand(*inst, physical, expected);
+    pub(super) fn describe(&self, context: &Context) -> String {
+        let f = &context.func;
+        format!("{} in {:?} with {:?}", self.call, f.layout.inst_block(self.call), self.shared)
+    }
+
+    pub(super) fn pruned(&self, context: &Context) -> bool {
+        context.was_pruned_unreachable(self.call)
+    }
+
+    pub(super) fn shared_mode(&self) -> Option<RegisterBacking> {
+        self.shared
+    }
+
+    pub(super) fn bind_writable(
+        &self,
+        context: &Context,
+        call: ir::Inst,
+        relay: Option<&BoundWritable>,
+    ) -> Option<(Helper, u8, bool)> {
+        self.bind(context, call, relay.map(|relay| relay.heap))
+    }
+
+    pub fn observe_frame_relay(&mut self, context: &mut Context, relays: &FrameRelays) -> Option<()> {
+        if relays.uses_writable(&context.func, self.call) {
+            self.observe_relay(context)?;
         }
         Some(())
     }
 
-    fn verify_uniqueness(&self, context: &Context) -> Option<Option<u32>> {
-        use super::resources::production_owner_operands::publication_guard;
+    fn observe_relay(&mut self, context: &mut Context) -> Option<()> {
+        if self.words.helper != Helper::WritableScalarBacking {
+            return None;
+        }
+        for lane in self.words.lanes.iter_mut().flatten() {
+            let physical = lane.operand.checked_sub(1)?;
+            let actual = *context.func.dfg.inst_args(lane.instruction).get(physical)?;
+            if lane.instruction != self.call || !lane.matches(context, actual) {
+                return None;
+            }
+            lane.operand = physical;
+            lane.observed = context.observe_operand(lane.instruction, physical, actual);
+        }
+        Some(())
+    }
+
+    pub(super) fn verify_uniqueness(&self, context: &Context) -> Option<Option<u32>> {
+        use super::resources::production_owner_operands::{guarded_by, same_owner};
         use ir::{MemFlags, Opcode};
 
         let Some(load) = self.uniqueness else { return Some(None) };
         let f = &context.func;
         let expected = context.observed_value(self.words.uniqueness_owner?)?;
         let Some(block) = f.layout.inst_block(load) else {
-            return (Operand::selected(f, expected) == Some(Operand::Constant(0))).then_some(None);
+            return (context.was_pruned_unreachable(load)
+                || Operand::selected(f, expected) == Some(Operand::Constant(0))).then_some(None);
         };
         let marker = production_marks::span_uniqueness(ir::SourceLoc::new(self.marker))?;
         let InstructionData::Load { opcode: Opcode::Load, flags, arg, offset } = f.dfg.insts[load]
         else { return None };
         if !self.consume || f.srcloc(load) != marker || flags != MemFlags::new()
             || offset != 0.into() || f.dfg.ctrl_typevar(load) != types::I64
-            || f.dfg.try_resolve_aliases(arg)? != expected
+            || !same_owner(f, expected, arg)
         {
             return None;
         }
-        publication_guard(f, &context.cfg, block, expected, true)?;
+        guarded_by(f, &context.cfg, block, true, |owner| same_owner(f, expected, owner))?;
         Some(Some(marker.bits()))
     }
 
@@ -457,28 +558,35 @@ impl WritableSpan<ObservedWritable> {
         &self,
         context: &Context,
         call: ir::Inst,
-        width: u8,
         frame_heap: Option<ir::Value>,
     ) -> Option<(Helper, u8, bool)> {
         if call != self.call {
             return None;
         }
         let f = &context.func;
-        let (helper, uses) = self.uses(f, width, frame_heap)?;
+        let (helper, uses) = self.uses(f, frame_heap)?;
         if helper != self.words.helper {
             return None;
         }
         for (observed, at) in self.words.lanes.into_iter().zip(uses) {
             match (observed, at) {
                 (None, None) => (),
-                (Some((expected, observation)), Some((inst, operand)))
-                    if expected == (inst, operand)
-                        && context.observed_value(observation)?
-                            == f.dfg.try_resolve_aliases(*f.dfg.inst_args(inst).get(operand)?)? => (),
+                (Some(expected), Some((inst, operand))) => {
+                    let actual = *f.dfg.inst_args(inst).get(operand)?;
+                    if (expected.instruction, expected.operand) != (inst, operand)
+                        || !expected.matches(context, actual)
+                    {
+                        if context.want_disasm {
+                            eprintln!("compact-stage: writable {:#x} operand {operand} at {inst} uses {actual}, expected {:?} or literal {:?}",
+                                self.marker, context.observed_value(expected.observed), expected.literal);
+                        }
+                        return None;
+                    }
+                }
                 _ => return None,
             }
         }
-        Some((helper, width, self.consume))
+        Some((helper, self.width, self.consume))
     }
 }
 
@@ -629,30 +737,81 @@ mod tests {
         let mut selected = WritableSpan {
             marker: production_marks::span_writable(17).unwrap().bits(),
             call,
+            width: 1,
             alignment: 1,
             consume: true,
             uniqueness: None,
+            shared: None,
             words: [data, length, capacity, rows, columns, owner, minimum],
-        }.observe(&mut context, 1).unwrap();
+        }.observe(&mut context).unwrap();
 
         context.func.dfg.replace(call).call(relay, &args);
         selected.observe_relay(&mut context).unwrap();
         assert_eq!(
-            selected.bind(&context, call, 1, Some(heap)),
+            selected.bind(&context, call, Some(heap)),
             Some((Helper::WritableScalarBacking, 1, true)),
         );
-        assert!(selected.bind(&context, call, 1, Some(owner)).is_none());
+        assert!(selected.bind(&context, call, Some(owner)).is_none());
 
         for lane in 0..5 {
             context.func.dfg.inst_args_mut(call)[lane] = rows;
-            assert!(selected.bind(&context, call, 1, Some(heap)).is_none());
+            assert!(selected.bind(&context, call, Some(heap)).is_none());
             context.func.dfg.inst_args_mut(call)[lane] = args[lane];
         }
         let ValueDef::Result(layout_value, 0) = context.func.dfg.value_def(layout) else {
             unreachable!()
         };
         context.func.dfg.replace(layout_value).iconst(types::I64, 2);
-        assert!(selected.bind(&context, call, 1, Some(heap)).is_none());
+        assert!(selected.bind(&context, call, Some(heap)).is_none());
+    }
+
+    #[test]
+    fn shared_backing_requires_exact_selected_row_and_request() {
+        for consume in [false, true] {
+            let mut context = Context::new();
+            let word = AbiParam::new(types::I64);
+            context.func.signature.params.extend([word; 9]);
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+            let entry = b.create_block();
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let [heap, data, length, capacity, rows, columns, owner, needed, expanded]: [_; 9] =
+                b.block_params(entry).try_into().unwrap();
+            let mut signature = Signature::new(CallConv::SystemV);
+            signature.params.extend([word; 6]);
+            signature.returns.extend([word; 3]);
+            let signature = b.import_signature(signature);
+            let helper = b.import_function(ExtFuncData {
+                name: ExternalName::testcase("shared_backing"),
+                signature,
+                colocated: true,
+                patchable: false,
+            });
+            let args = [heap, data, length, capacity, owner, needed];
+            let call = b.ins().call(helper, &args);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            let mark = production_marks::span_writable(19).unwrap();
+            let donor = ir::Inst::from_u32(call.as_u32() + 10);
+            let mut anchor = WritableSpan::capture(
+                mark, donor, [data, length, capacity, rows, columns, owner],
+                expanded, 1, consume, 1, None,
+            ).unwrap();
+            let mode = RegisterBacking::Byte { consume };
+            anchor.share(&BTreeMap::from([(donor, SharedAcquisition { call, needed, mode })]));
+            let mut selected = anchor.observe(&mut context).unwrap();
+            assert_eq!(selected.shared_mode(), Some(mode));
+            assert_eq!(selected.bind(&context, call, None), Some((Helper::WritableScalarBacking, 1, consume)));
+            for (lane, original) in args.into_iter().enumerate() {
+                context.func.dfg.inst_args_mut(call)[lane] = expanded;
+                assert!(selected.bind(&context, call, None).is_none());
+                context.func.dfg.inst_args_mut(call)[lane] = original;
+            }
+            selected.shared = Some(RegisterBacking::Byte { consume: !consume });
+            assert!(selected.bind(&context, call, None).is_none());
+        }
     }
 
     #[test]
@@ -714,16 +873,18 @@ mod tests {
             let selected = WritableSpan {
                 marker: production_marks::span_writable(17).unwrap().bits(),
                 call,
+                width: 1,
                 alignment: 1,
                 consume: true,
                 uniqueness: None,
+                shared: None,
                 words,
-            }.observe(&mut context, 1);
+            }.observe(&mut context);
             assert_eq!(selected.is_some(), mutation == 0);
             if let Some(selected) = selected {
-                assert_eq!(selected.bind(&context, call, 1, None), Some((Helper::Writable, 1, true)));
+                assert_eq!(selected.bind(&context, call, None), Some((Helper::Writable, 1, true)));
                 context.func.dfg.inst_args_mut(call)[3] = length;
-                assert!(selected.bind(&context, call, 1, None).is_none());
+                assert!(selected.bind(&context, call, None).is_none());
             }
         }
     }

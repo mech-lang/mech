@@ -264,6 +264,7 @@ pub(super) fn emit<M: Module>(
             let length = words.read(b, base_slot + 1);
             Ok(PackReadAnchor {
                 source, access, words: PackOperands { data: pointer, length, base, rows, columns },
+                scalar_fallback: false,
             })
         }).transpose()?;
         words.write(b, layout.slot(pack.output.get()), value);
@@ -319,9 +320,6 @@ pub(super) fn emit<M: Module>(
     let address = b.ins().iadd(pointer, ordinal);
     let value = numeric_read_packs::load_word(b, Default::default(), address, pack.width);
     let witness = certified.map(|source| {
-        if !flat || fallback.is_some() {
-            return Err(invalid("selected word pack lacks a bound matrix alternative"));
-        }
         let ValueDef::Result(load, 0) = b.func.dfg.value_def(value) else {
             return Err(invalid("packed read lost its load"));
         };
@@ -331,7 +329,8 @@ pub(super) fn emit<M: Module>(
         let [length, rows, columns] = [1, 3, 4].map(|lane| words.read(b, base_slot + lane));
         Ok(PackReadAnchor {
             source,
-            access: PackAccess { width: pack.width, offset: pack.offset, linear: true, load, matrix: None },
+            access: PackAccess { width: pack.width, offset: pack.offset, linear: flat, load, matrix: None },
+            scalar_fallback: fallback.is_some(),
             words: PackOperands { data: pointer, length, base, rows, columns },
         })
     }).transpose()?;

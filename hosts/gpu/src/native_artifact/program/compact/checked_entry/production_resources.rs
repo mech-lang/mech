@@ -393,7 +393,12 @@ impl Graph<'_> {
                     && call.third_argument == Some(consume)
             }
             Helper::WritableScalar | Helper::WritableScalarBacking => {
-                matches!(width, 1 | 2 | 4 | 8) && call.packed_layout == Some((width << 1) | consume)
+                let layout = (width << 1) | consume;
+                matches!(width, 1 | 2 | 4 | 8)
+                    && match facts.production.register_backing {
+                        Some(super::RegisterBacking::LayoutArgument) => helper == Helper::WritableScalarBacking,
+                        _ => call.packed_layout == Some(layout),
+                    }
             }
             Helper::FinishByteAppends => {
                 width == 1 && !effect.consume && call.source == marker && matches!(packed_write, Some(1..=8))
@@ -627,11 +632,11 @@ impl Graph<'_> {
                     }
                     path.work.fixed = add(path.work.fixed, crate::native_artifact::compact_runtime::CHECKED_FIXED_REPLAY_WORK)?;
                 }
+                if let Some(&(stub, instructions)) = f.production.frame_relays.get(&call.source) {
+                    self.used_frame_relays.insert(stub);
+                    path.work.fixed = add(path.work.fixed, instructions)?;
+                }
                 if decl.linkage == Linkage::Import {
-                    if let Some(&(stub, instructions)) = f.production.frame_relays.get(&call.source) {
-                        self.used_frame_relays.insert(stub);
-                        path.work.fixed = add(path.work.fixed, instructions)?;
-                    }
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {
                     let child = if let Some(read) = f.production.packed_reads.get(&call.source) {

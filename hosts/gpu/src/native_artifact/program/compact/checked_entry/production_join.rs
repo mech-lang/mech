@@ -5,7 +5,7 @@ use super::super::{
     production_entry::{Join, RowFact},
     production_marks::{self, AllocationOwner, Role},
     production_operands::{CopySpan, Operand},
-    production_spans::SourceSpan,
+    production_spans::{OwnerTransfer, SourceSpan},
     production_terminal::{Marks, SelectedTerminal},
     production_values::RetirementLoad,
 };
@@ -14,7 +14,7 @@ use super::{Error, FunctionFacts, MemoryFact, invalid};
 use crate::native_artifact::{CompactPortKind, compact_runtime::{View, invocation_abi::BYTE_PAIR_CAPACITY_OFFSET}};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use cranelift_codegen::ir::{MemFlags, Opcode, types};
-use cranelift_module::{FuncId, ModuleDeclarations};
+use cranelift_module::{FuncId, Linkage, ModuleDeclarations};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -143,6 +143,7 @@ impl Ledger {
         facts: &FunctionFacts,
         entry: FuncId,
         declarations: &ModuleDeclarations,
+        definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
         source: &SourceSpan,
         zero: Expr,
     ) -> Result<(), Error> {
@@ -168,38 +169,61 @@ impl Ledger {
             return Err(invalid("duplicate production span effect"));
         }
         self.copies.insert((entry, op), actual.clone());
-        let writable = production_marks::span_writable(source.site)
-            .ok_or_else(|| invalid("span writable helper has no selected identity"))?.bits();
-        let &(helper, width, consume) = facts.production.span_writables.get(&writable)
-            .filter(|(_, width, _)| *width == source.width)
-            .ok_or_else(|| invalid("selected span lacks its current writable owner"))?;
-        let Some([(callee, _)]) = facts.production.calls.get(&writable).map(Vec::as_slice) else {
-            return Err(invalid("selected writable span has no unique native acquisition"));
-        };
-        let expected = match helper {
-            Helper::Writable => "mech_compact_writable",
-            Helper::WritableScalar => "mech_compact_writable_scalar",
-            Helper::WritableScalarBacking => "mech_compact_writable_scalar_backing",
-            _ => return Err(invalid("selected span changed its writable ABI")),
-        };
-        if declarations.get_function_decl(*callee).name.as_deref() != Some(expected) {
-            return Err(invalid("selected span changed its writable helper"));
-        }
-        let operation = Operation { scope: source.scope, marker: writable, helper };
-        let effect = Effect {
-            width, consume, max_per_visit: 1,
-            copied_bytes: source.maximum_prefix_bytes, initialized_bytes: None,
-        };
-        if self.effects.insert(operation, effect).is_some() {
-            return Err(invalid("duplicate production writable effect"));
-        }
-        let unique = production_marks::span_uniqueness(cranelift_codegen::ir::SourceLoc::new(writable))
-            .ok_or_else(|| invalid("writable span uniqueness has no source identity"))?.bits();
-        if facts.production.span_unique_reads.contains(&unique) {
-            self.owner_access(facts, source.scope, unique)?;
-        }
+        self.writable(facts, declarations, definitions, source.site, source.scope, source.width, source.maximum_prefix_bytes)?;
         if let Some(&helper) = facts.production.span_owner_moves.get(&source.site) {
             self.append_owner_move(facts, declarations, source.site, source.scope, helper, zero)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn writable(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+        site: u32,
+        scope: Option<u32>,
+        width: u8,
+        copied: Expr,
+    ) -> Result<(), Error> {
+        let writable = production_marks::span_writable(site)
+            .ok_or_else(|| invalid("writable helper has no source effect identity"))?.bits();
+        if !facts.production.pruned_writables.contains(&writable) {
+            let &(helper, actual_width, consume) = facts.production.span_writables.get(&writable)
+                .filter(|(_, actual_width, _)| *actual_width == width)
+                .ok_or_else(|| invalid("selected mutation lacks its current writable owner"))?;
+            let Some([(callee, _)]) = facts.production.calls.get(&writable).map(Vec::as_slice) else {
+                return Err(invalid("selected writable has no unique native acquisition"));
+            };
+            let expected = match helper {
+                Helper::Writable => "mech_compact_writable",
+                Helper::WritableScalar => "mech_compact_writable_scalar",
+                Helper::WritableScalarBacking => "mech_compact_writable_scalar_backing",
+                _ => return Err(invalid("selected mutation changed its writable ABI")),
+            };
+            let decl = declarations.get_function_decl(*callee);
+            if let Some(&mode) = facts.production.shared_writables.get(&writable) {
+                let shared = definitions.get(callee).and_then(|result| result.as_ref().ok())
+                    .and_then(|body| body.production.register_backing);
+                if decl.linkage != Linkage::Local || shared != Some(mode) {
+                    return Err(invalid("selected mutation has an uncertified shared writable helper"));
+                }
+            } else if decl.name.as_deref() != Some(expected) {
+                return Err(invalid("selected mutation changed its writable helper"));
+            }
+            let operation = Operation { scope, marker: writable, helper };
+            let effect = Effect {
+                width: actual_width, consume, max_per_visit: 1,
+                copied_bytes: copied, initialized_bytes: None,
+            };
+            if self.effects.insert(operation, effect).is_some() {
+                return Err(invalid("duplicate production writable effect"));
+            }
+        }
+        let unique = production_marks::span_uniqueness(cranelift_codegen::ir::SourceLoc::new(writable))
+            .ok_or_else(|| invalid("writable uniqueness has no source identity"))?.bits();
+        if facts.production.span_unique_reads.contains(&unique) {
+            self.memory_access(facts, scope, unique)?;
         }
         Ok(())
     }
@@ -210,15 +234,20 @@ impl Ledger {
         declarations: &ModuleDeclarations,
         site: u32,
         scope: Option<u32>,
-        helper: Helper,
+        transfer: OwnerTransfer,
         zero: Expr,
     ) -> Result<(), Error> {
         let [load_new, store_new, load_old, store_old, free] = production_marks::span_owner(site)
             .ok_or_else(|| invalid("source append owner effect exceeds its marker range"))?
             .map(|location| location.bits());
-        self.owner_access(facts, scope, load_new)?;
-        self.owner_access(facts, scope, store_new)?;
-        self.retirement(facts, declarations, scope, [load_old, store_old, free], helper, zero)
+        if transfer.retain {
+            self.memory_access(facts, scope, load_new)?;
+            self.memory_access(facts, scope, store_new)?;
+        }
+        if let Some(helper) = transfer.release {
+            self.retirement(facts, declarations, scope, [load_old, store_old, free], helper, zero)?;
+        }
+        Ok(())
     }
 
     pub(super) fn last_use_retirements(
@@ -246,8 +275,8 @@ impl Ledger {
         zero: Expr,
     ) -> Result<(), Error> {
         if helper == Helper::Free {
-            self.owner_access(facts, scope, load)?;
-            self.owner_access(facts, scope, store)?;
+            self.memory_access(facts, scope, load)?;
+            self.memory_access(facts, scope, store)?;
         } else if facts.memory.values().flatten().any(|access| [load, store].contains(&access.marker)) {
             return Err(invalid("shared retirement retained an inline owner effect"));
         }
@@ -271,13 +300,13 @@ impl Ledger {
         Ok(())
     }
 
-    fn owner_access(&mut self, facts: &FunctionFacts, scope: Option<u32>, marker: u32) -> Result<(), Error> {
+    pub(super) fn memory_access(&mut self, facts: &FunctionFacts, scope: Option<u32>, marker: u32) -> Result<(), Error> {
         let mut accesses = facts.memory.values().flatten().filter(|access| access.marker == marker);
-        let fact = accesses.next().ok_or_else(|| invalid("selected owner operation lost a memory effect"))?;
+        let fact = accesses.next().ok_or_else(|| invalid("selected source operation lost a memory effect"))?;
         let site = MemorySite { scope, marker };
         let effect = MemoryEffect { shape: fact.shape, max_per_visit: 1 };
         if accesses.next().is_some() || self.memory.insert(site, effect).is_some() {
-            return Err(invalid("selected owner operation duplicated a memory effect"));
+            return Err(invalid("selected source operation duplicated a memory effect"));
         }
         Ok(())
     }
@@ -686,21 +715,28 @@ impl Ledger {
             }
         }
         if let Some(retirement) = facts.production.public_retirement {
-            self.require_memory(Role::Release, 1..2)?;
-            match retirement {
-                RetirementLoad::Selected => self.require_memory(Role::Release, 0..1)?,
+            let (helper, name) = match retirement {
+                RetirementLoad::Selected => {
+                    self.require_memory(Role::Release, 0..2)?;
+                    (Helper::Free, "mech_compact_free")
+                }
                 RetirementLoad::Forwarded => {
+                    self.require_memory(Role::Release, 1..2)?;
                     if self.memory.contains_key(&memory_site(Role::Release, 0)) {
                         return Err(invalid("forwarded publication retirement has an extra load"));
                     }
                     self.forwarded_owner_loads.push(Role::Release.marker(0));
+                    (Helper::Free, "mech_compact_free")
                 }
-            }
+                RetirementLoad::Outlined(helper @ Helper::ReleaseOwner) => (helper, "mech_compact_release_owner"),
+                RetirementLoad::Outlined(helper @ Helper::ReleaseNullable) => (helper, "mech_compact_release_nullable"),
+                RetirementLoad::Outlined(_) => return Err(invalid("unsupported outlined publication release")),
+            };
             let (callee, _) = call(facts, Role::Release, 2)?;
-            if declarations.get_function_decl(callee).name.as_deref() != Some("mech_compact_free") {
+            if declarations.get_function_decl(callee).name.as_deref() != Some(name) {
                 return Err(invalid("selected publication retirement calls another helper"));
             }
-            self.helper(Role::Release, 2, Helper::Free, 0, zero);
+            self.helper(Role::Release, 2, helper, 0, zero);
         }
         Ok(())
     }

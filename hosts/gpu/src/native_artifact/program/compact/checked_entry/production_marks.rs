@@ -8,6 +8,7 @@ const TERMINAL_ROUTE: u32 = 1 << 27;
 const OUTLINE_CALL: u32 = 1 << 26;
 const ALLOCATION_OWNER: u32 = 1 << 25;
 const SPAN_COPY: u32 = 1 << 24;
+const SCALAR_STORE: u32 = TERMINAL_ROUTE | (1 << 20);
 const SPAN_WRITABLE: u32 = 1 << 23;
 const INDEXED_READ: u32 = 1 << 22;
 const PACKED_READ: u32 = 1 << 21;
@@ -32,6 +33,12 @@ pub(in crate::native_artifact::program::compact) fn retirement(id: u32) -> Optio
 pub(super) fn is_frame_retirement(marker: u32) -> bool {
     (marker & !(SPAN_OWNER - 1) == MASK | SPAN_OWNER && marker & 7 == 4)
         || (marker & !(RETIREMENT - 1) == MASK | RETIREMENT && marker & 3 == 2)
+        || marker == Role::Release.marker(2)
+}
+
+pub(in crate::native_artifact::program::compact) fn scalar_store(site: u32, lane: usize) -> Option<SourceLoc> {
+    (site < (1 << 16) && lane < 16)
+        .then(|| SourceLoc::new(MASK | SCALAR_STORE | (site << 4) | lane as u32))
 }
 
 pub(in crate::native_artifact::program::compact) fn continuation(header: usize) -> Option<SourceLoc> {

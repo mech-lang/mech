@@ -6,7 +6,9 @@ use super::{
 use crate::native_artifact::{
     NativeCompileError,
     program::{
-        codegen::cfg_cleanup::{incoming_block_arguments, masked_integer_comparison, uniform_block_argument},
+        codegen::cfg_cleanup::{
+            incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
+        },
         compact::recipes::Recipe,
     },
 };
@@ -16,6 +18,7 @@ use cranelift_codegen::{
     flowgraph::ControlFlowGraph,
     ir::{self, InstructionData, Opcode, ValueDef, condcodes::IntCC, types},
 };
+use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeMatchValue;
 use std::collections::BTreeMap;
 
@@ -41,6 +44,9 @@ pub(in crate::native_artifact::program::compact) struct SourceRead {
     pub width: u8,
     /// The source layout has a fixed unit dimension.
     pub linear: bool,
+    /// Exact initialized length proved for all source alternatives of this
+    /// same row. A storage or copy bound cannot be substituted here.
+    pub(super) fixed_initialized: Option<u64>,
 }
 
 impl SourceRead {
@@ -116,6 +122,28 @@ pub(in crate::native_artifact::program::compact) struct ReadAnchor {
 }
 
 impl ReadAnchor {
+    pub fn record(
+        b: &mut FunctionBuilder<'_>,
+        source: SourceRead,
+        guard_block: ir::Block,
+        values: &[ir::Value],
+        stride: usize,
+        operands: ReadOperands,
+    ) -> Result<Self, NativeCompileError> {
+        let bad = || invalid("indexed read lost its physical width, load or guard");
+        let marker = super::production_marks::indexed_read(source.site).ok_or_else(bad)?;
+        let [value] = values else { return Err(bad()) };
+        let ValueDef::Result(load, 0) = b.func.dfg.value_def(*value) else {
+            return Err(bad());
+        };
+        let guard = b.func.layout.last_inst(guard_block).ok_or_else(bad)?;
+        if stride != usize::from(source.width) {
+            return Err(bad());
+        }
+        b.func.set_srcloc(load, marker);
+        Ok(Self::capture(source, marker, load, guard, operands))
+    }
+
     pub fn capture(
         source: SourceRead,
         marker: ir::SourceLoc,
@@ -515,11 +543,17 @@ fn verify(
     // A compile-time initialized length is the current row's length operand
     // captured alongside the data pointer, rather than a capacity or the
     // extent of another allocation. Both arithmetic operands remain checked.
-    if let Operand::Constant(length) = &length
-        && unsigned_ordinal_range(&zero_based).is_some_and(|(_, high)| high < *length as u64)
-        && (*length as u64).checked_mul(u64::from(width)).is_some()
-    {
-        return Ok((address, None, selector));
+    if let Some((_, high)) = unsigned_ordinal_range(&zero_based) {
+        let initialized = match length {
+            Operand::Constant(length) => Some(length as u64),
+            _ if selected.is_some() => access.source.fixed_initialized,
+            _ => None,
+        };
+        if initialized.is_some_and(|length| {
+            high < length && length.checked_mul(u64::from(width)).is_some()
+        }) {
+            return Ok((address, None, selector));
+        }
     }
 
     // Rerun the bound proof on the retained edge if selection removed
@@ -582,7 +616,7 @@ fn equivalent(a: &Operand, b: &Operand) -> bool {
 
 /// Selection may distribute a fixed element width over the one-based bias,
 /// or use repeated additions for a scale. Compare those same address terms.
-fn linear_address(operand: Operand) -> (i64, BTreeMap<Operand, i64>) {
+pub(super) fn linear_address(operand: Operand) -> (i64, BTreeMap<Operand, i64>) {
     fn collect(
         operand: Operand,
         scale: i64,
@@ -918,6 +952,7 @@ mod tests {
             output: value(12),
             width,
             linear,
+            fixed_initialized: None,
         }
     }
 
@@ -1248,6 +1283,25 @@ mod tests {
             assert!(
                 witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none(),
             );
+        }
+    }
+
+    #[test]
+    fn masked_ordinal_uses_the_exact_source_extent_after_guard_elision() {
+        let (context, mut anchor, _) = fixture(
+            true, 2, Change::Masked(false), cranelift_codegen::isa::CallConv::SystemV,
+        );
+        anchor.access.source.fixed_initialized = Some(131_072);
+        let (mut context, mut witness) = observe(context, anchor).unwrap();
+        let guard = witness.access.guard;
+        let load = witness.access.load;
+        let (_, [good, _]) = branch(&context.func, guard).unwrap();
+        context.func.dfg.replace(guard).jump(good, &[]);
+        let control = ReadControl::new(&context.func);
+        assert!(witness.bind(&context, &control, load).is_some());
+        for insufficient in [None, Some(131_071), Some(u64::MAX)] {
+            witness.access.source.fixed_initialized = insufficient;
+            assert!(witness.bind(&context, &control, load).is_none());
         }
     }
 

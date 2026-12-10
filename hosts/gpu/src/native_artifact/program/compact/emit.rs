@@ -985,6 +985,8 @@ fn define_entry<M: ResourceModule>(
         let mut output_words = 0;
         let mut outline_packets = BTreeMap::new();
         let mut checked_spans = Vec::new();
+        let mut checked_scalar_stores = Vec::new();
+        let mut checked_writables = Vec::new();
         let mut checked_reads = Vec::new();
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
@@ -1473,22 +1475,10 @@ fn define_entry<M: ResourceModule>(
                         let address = b.ins().iadd(data, bytes);
                         let values = packed::load(b, address, element)?;
                         if let Some(source) = shared.bounded.as_ref().and_then(|proof| proof.read(site)) {
-                            let bad = || super::checked_entry::invalid("indexed read lost its physical width, load or guard");
-                            let marker = super::checked_entry::production_marks::indexed_read(source.site)
-                                .ok_or_else(bad)?;
-                            let [value] = values.as_slice() else { return Err(bad()); };
-                            let ValueDef::Result(load, 0) = b.func.dfg.value_def(*value) else {
-                                return Err(bad());
-                            };
-                            let guard = b.func.layout.last_inst(guard_block).ok_or_else(bad)?;
-                            if stride != usize::from(source.width) {
-                                return Err(bad());
-                            }
-                            b.func.set_srcloc(load, marker);
-                            checked_reads.push(ReadAnchor::capture(
-                                source, marker, load, guard,
+                            checked_reads.push(ReadAnchor::record(
+                                b, source, guard_block, &values, stride,
                                 ReadOperands { data, selector, length, rows, columns, physical },
-                            ));
+                            )?);
                         }
                         arrays::write(&words, b, layout.slot(output.get()), &values);
                     }
@@ -1552,6 +1542,9 @@ fn define_entry<M: ResourceModule>(
                             operands,
                             *output,
                             &mut checked_spans,
+                            &mut checked_reads,
+                            &mut checked_scalar_stores,
+                            &mut checked_writables,
                             error,
                         )?;
                         if location.is_some() {
@@ -2437,7 +2430,13 @@ fn define_entry<M: ResourceModule>(
                 .collect())
         };
         if let Some(growth) = capacity_growth {
-            let (standalone, combined) = growth.replace(&mut context.func);
+            let (standalone, combined, acquisitions) = growth.replace(&mut context.func);
+            for span in &mut checked_spans {
+                span.share_writable(&acquisitions);
+            }
+            for writable in &mut checked_writables {
+                writable.share(&acquisitions);
+            }
             if standalone + combined != 0 {
                 context.flowgraph();
                 context
@@ -2467,6 +2466,9 @@ fn define_entry<M: ResourceModule>(
         if !packed_reads.is_empty() {
             let control = ReadControl::new(&context.func);
             for pack in &packed_reads {
+                if pack.scalar_fallback {
+                    continue;
+                }
                 for member in &pack.source.members {
                     let mut donor = checked_reads.iter().filter(|read| {
                         read.is_replaced_by(&context.func, &control, *member)
@@ -2496,6 +2498,12 @@ fn define_entry<M: ResourceModule>(
             }
         }
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_scalar_stores = checked_scalar_stores.into_iter()
+            .map(|store| store.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_writables = checked_writables.into_iter()
+            .map(|row| row.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.before_compaction(&context.func))
@@ -2530,6 +2538,12 @@ fn define_entry<M: ResourceModule>(
             (scalar, packed)
         };
         let mut checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let checked_scalar_stores = checked_scalar_stores.into_iter()
+            .map(|store| store.observe(&mut context))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut checked_writables = checked_writables.into_iter()
+            .map(|row| row.observe_compacted(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.observe(&mut context))
@@ -2746,6 +2760,7 @@ fn define_entry<M: ResourceModule>(
         let mut continuation_arguments = BTreeMap::new();
         let mut continuation_bodies = BTreeMap::new();
         for record in continuation_records {
+            context.observe_pruning(record.at);
             let marker = context.func.srcloc(record.at).bits();
             let arguments = record.arguments.into_iter().enumerate()
                 .map(|(lane, word)| context.observe_operand(record.at, lane, word))
@@ -3191,6 +3206,10 @@ fn define_entry<M: ResourceModule>(
                 span.observe_writable_relay(&mut context, relays)
                     .ok_or_else(|| super::checked_entry::invalid("writable relay changed its current view"))?;
             }
+            for row in &mut checked_writables {
+                row.observe_frame_relay(&mut context, relays)
+                    .ok_or_else(|| super::checked_entry::invalid("writable relay changed its current view"))?;
+            }
         }
         let mut pruned_retirement = false;
         for retirement in &checked_retirements {
@@ -3205,6 +3224,8 @@ fn define_entry<M: ResourceModule>(
             .with_spans(checked_spans)
             .with_retirements(checked_retirements)
             .with_scalar_owners(checked_scalar_owners)
+            .with_scalar_stores(checked_scalar_stores)
+            .with_writables(checked_writables)
             .with_continuations(continuation_arguments, moved_effects)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)

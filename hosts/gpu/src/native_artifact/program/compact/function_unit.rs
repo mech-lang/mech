@@ -1,6 +1,12 @@
 //! Bound compact units compile to machine information before publication.
 use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_retirement::{OwnerObservation, Retirement}, production_spans::{ObservedSpan, SpanOwners}, production_values::Publication, resources::{self, ContinuationArguments, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
-use super::{owner_counts::FoldedAdoption, release_stubs::FrameRelays};
+use super::{
+    checked_entry::{
+        production_scalar_stores::{ScalarStores, StoreObservations}, production_spans::{ObservedWritable, OwnerObservations, WritableSpan},
+    },
+    owner_counts::FoldedAdoption,
+    release_stubs::FrameRelays,
+};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
 use cranelift_module::{FuncId, ModuleError, ModuleReloc};
@@ -12,7 +18,9 @@ pub(super) struct ReadyFunction {
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
     retirements: Vec<Retirement<OwnerObservation>>,
-    scalar_owners: Vec<SpanOwners<[usize; 2]>>,
+    scalar_owners: Vec<SpanOwners<OwnerObservations>>,
+    scalar_stores: Vec<ScalarStores<StoreObservations>>,
+    writables: Vec<WritableSpan<ObservedWritable>>,
     continuation_arguments: ContinuationArguments,
     moved_effects: BTreeSet<ir::Inst>,
     reads: Vec<ObservedRead>,
@@ -48,6 +56,8 @@ impl ReadyFunction {
             spans: Vec::new(),
             retirements: Vec::new(),
             scalar_owners: Vec::new(),
+            scalar_stores: Vec::new(),
+            writables: Vec::new(),
             continuation_arguments: BTreeMap::new(),
             moved_effects: BTreeSet::new(),
             reads: Vec::new(),
@@ -80,8 +90,18 @@ impl ReadyFunction {
         self
     }
 
-    pub(super) fn with_scalar_owners(mut self, owners: Vec<SpanOwners<[usize; 2]>>) -> Self {
+    pub(super) fn with_scalar_owners(mut self, owners: Vec<SpanOwners<OwnerObservations>>) -> Self {
         self.scalar_owners = owners;
+        self
+    }
+
+    pub(super) fn with_scalar_stores(mut self, stores: Vec<ScalarStores<StoreObservations>>) -> Self {
+        self.scalar_stores = stores;
+        self
+    }
+
+    pub(super) fn with_writables(mut self, writables: Vec<WritableSpan<ObservedWritable>>) -> Self {
+        self.writables = writables;
         self
     }
 
@@ -116,6 +136,8 @@ impl ReadyFunction {
             spans: &self.spans,
             retirements: &self.retirements,
             scalar_owners: &self.scalar_owners,
+            scalar_stores: &self.scalar_stores,
+            writables: &self.writables,
             continuation_arguments: Some(&self.continuation_arguments),
             moved_effects: Some(&self.moved_effects),
             reads: &self.reads,
@@ -210,7 +232,8 @@ impl ReadyFunction {
         }
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty() || !self.reads.is_empty()
             || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
-            || !self.scalar_owners.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some()) && module.checked_resources()
+            || !self.scalar_owners.is_empty() || !self.scalar_stores.is_empty()
+            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

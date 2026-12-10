@@ -19,6 +19,14 @@ use cranelift_codegen::{
 use cranelift_module::{Linkage, ModuleDeclarations};
 use std::collections::BTreeMap;
 
+pub(in crate::native_artifact::program::compact) type OwnerObservations = [[usize; 2]; 2];
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct OwnerTransfer {
+    pub retain: bool,
+    pub release: Option<Helper>,
+}
+
 pub(in crate::native_artifact::program::compact) struct SpanOwners<W> {
     pub site: u32,
     pub words: W,
@@ -33,14 +41,14 @@ impl SpanOwners<[ir::Value; 2]> {
 }
 
 impl SpanOwners<Words<2>> {
-    pub(in crate::native_artifact::program::compact) fn observe(self, context: &mut Context) -> Option<SpanOwners<[usize; 2]>> {
+    pub(in crate::native_artifact::program::compact) fn observe(self, context: &mut Context) -> Option<SpanOwners<OwnerObservations>> {
         for at in self.retain.into_iter().chain(self.retire) {
             context.observe_pruning(at);
         }
-        let effect = self.retire[2];
+        let effects = [self.retain[0], self.retire[2]];
         self.map(|words| {
             let words = words.after_compaction(&context.func)?;
-            Some(words.map(|word| context.observe_scoped_value(effect, word)))
+            Some(effects.map(|effect| words.map(|word| context.observe_scoped_value(effect, word))))
         })
     }
 }
@@ -56,45 +64,45 @@ impl<W> SpanOwners<W> {
     }
 }
 
-impl SpanOwners<[usize; 2]> {
-    pub(in crate::native_artifact::program::compact::checked_entry) fn eliminated(&self, context: &Context) -> bool {
-        let instructions = self.retain.into_iter().chain(self.retire);
-        if instructions.clone().any(|inst| context.func.layout.inst_block(inst).is_some()) {
-            return false;
-        }
-        let [old, new] = self.words.map(|word| context.observed_value(word));
-        (old.is_some() && old == new)
-            || instructions.into_iter().all(|inst| context.was_pruned_unreachable(inst))
-    }
-
+impl SpanOwners<OwnerObservations> {
     pub(in crate::native_artifact::program::compact::checked_entry) fn bind(
         &self,
         context: &Context,
         declarations: Option<&ModuleDeclarations>,
         frame_releases: &BTreeMap<ir::Inst, BoundRelease>,
-    ) -> Option<(u32, Helper)> {
+    ) -> Option<OwnerTransfer> {
         let f = &context.func;
-        let [Some(old), Some(new)] = self.words.map(|word| context.observed_value(word)) else {
-            return None;
-        };
-        let [retain_load, retain_store] = self.retain;
+        let [acquire, release] = self.words.map(|pair| pair.map(|word| context.observed_value(word)));
         let [acquire_read, acquire_write, release_read, release_write, release_call] = span_owner(self.site)?;
-        if [retain_load, retain_store].into_iter().zip([acquire_read, acquire_write])
-            .any(|(inst, location)| f.layout.inst_block(inst).is_none() || f.srcloc(inst) != location)
-        {
-            return None;
+        let gone = |effects: &[ir::Inst], pair: [Option<ir::Value>; 2], lane: usize| {
+            effects.iter().all(|&inst| f.layout.inst_block(inst).is_none())
+                && (effects.iter().all(|&inst| context.was_pruned_unreachable(inst))
+                    || pair[0].is_some() && pair[0] == pair[1]
+                    || pair[lane].and_then(|value| Operand::selected(f, value)) == Some(Operand::Constant(0)))
+        };
+        let retain = !gone(&self.retain, acquire, 1);
+        if retain {
+            let [Some(old), Some(new)] = acquire else { return None };
+            if self.retain.into_iter().zip([acquire_read, acquire_write])
+                .any(|(inst, location)| f.layout.inst_block(inst).is_none() || f.srcloc(inst) != location)
+            {
+                return None;
+            }
+            check_count(context, self.retain, 1, |word| owner_when_changed(f, word, new, old))?;
         }
-
-        let acquired = |value| owner_when_changed(f, value, new, old);
-        let released = |value| owner_when_changed(f, value, old, new);
-        check_count(context, self.retain, 1, acquired)?;
-        let [load, store, call] = self.retire;
-        let heap = |heap| Operand::selected(f, heap) == Some(Operand::Parameter(0));
-        let helper = bind_retirement(
-            context, [Some(load), Some(store)], call, [release_read, release_write, release_call],
-            declarations, frame_releases, heap, released,
-        )?;
-        Some((self.site, helper))
+        let release = if gone(&self.retire, release, 0) {
+            None
+        } else {
+            let [Some(old), Some(new)] = release else { return None };
+            let [load, store, call] = self.retire;
+            let heap = |heap| Operand::selected(f, heap) == Some(Operand::Parameter(0));
+            let released = |word| owner_when_changed(f, word, old, new);
+            Some(bind_retirement(
+                context, [Some(load), Some(store)], call, [release_read, release_write, release_call],
+                declarations, frame_releases, heap, released,
+            )?)
+        };
+        Some(OwnerTransfer { retain, release })
     }
 }
 
@@ -243,15 +251,15 @@ mod tests {
         context.flowgraph();
         let owners = SpanOwners {
             site: 17,
-            words: [context.observe_value(old), context.observe_value(new)],
+            words: [[context.observe_value(old), context.observe_value(new)]; 2],
             retain: [acquire_load, acquire_store],
             retire: [release_load, release_store, release_call],
         };
-        assert_eq!(owners.bind(&context, None, &BTreeMap::new()), Some((17, Helper::Free)));
-        let different = SpanOwners { words: [context.observe_value(stale), owners.words[1]], ..owners };
+        assert_eq!(owners.bind(&context, None, &BTreeMap::new()), Some(OwnerTransfer { retain: true, release: Some(Helper::Free) }));
+        let different = SpanOwners { words: [[context.observe_value(stale), owners.words[0][1]]; 2], ..owners };
         assert!(different.bind(&context, None, &BTreeMap::new()).is_none());
 
-        let original = SpanOwners { words: [context.observe_value(old), different.words[1]], ..different };
+        let original = SpanOwners { words: [[context.observe_value(old), different.words[0][1]]; 2], ..different };
         context.func.dfg.replace(decrement).iadd_imm(refs, -2);
         assert!(original.bind(&context, None, &BTreeMap::new()).is_none());
     }

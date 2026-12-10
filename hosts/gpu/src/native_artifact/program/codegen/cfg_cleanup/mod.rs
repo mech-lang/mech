@@ -241,9 +241,13 @@ pub(super) fn constant_integer(
     Some(result & mask)
 }
 
-fn constant_condition(function: &Function, value: Value) -> Option<bool> {
+pub(in crate::native_artifact::program) fn exact_integer(function: &Function, value: Value) -> Option<u64> {
     let mut steps = MAX_CONSTANT_STEPS;
-    constant_integer(function, value, MAX_CONSTANT_DEPTH, &mut steps).map(|value| value != 0)
+    constant_integer(function, value, MAX_CONSTANT_DEPTH, &mut steps)
+}
+
+fn constant_condition(function: &Function, value: Value) -> Option<bool> {
+    exact_integer(function, value).map(|value| value != 0)
 }
 fn fold(function: &mut Function) -> usize {
     let mut facts = word_ranges::Facts::new(function);

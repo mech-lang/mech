@@ -14,6 +14,7 @@ mod prefix;
 pub(super) mod production_entry;
 pub(super) mod production_marks;
 pub(super) mod production_reads;
+pub(super) mod production_scalar_stores;
 pub(super) mod production_retirement;
 mod production_operands;
 mod production_scan;
@@ -240,7 +241,7 @@ impl CheckedDefinition {
                     }
                     let mut sites = match &entry.source {
                         production_entry::Source::Scan(scan) => Some(scan.sites(actions, plan)?),
-                        production_entry::Source::Writer(writer) => Some(writer.sites(actions, prepared.plan().blocks().len())?),
+                        production_entry::Source::Writer(writer) => Some(writer.sites(actions, prepared.plan())?),
                         production_entry::Source::Join(..) => None,
                     };
                     if let Some(sites) = &mut sites {
