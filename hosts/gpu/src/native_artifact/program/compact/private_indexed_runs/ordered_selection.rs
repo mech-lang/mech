@@ -1,6 +1,6 @@
 //! Close a checked selection from opposite ends of one immutable indexed range.
 use super::{
-    Analysis, INDEX, LayoutKind, Op, Pattern, Run, State, Tail, Type, Word, Words, Work,
+    Analysis, Buffers, INDEX, LayoutKind, Op, Pattern, Run, State, Tail, Type, Word, Words, Work,
     carrier_array, guard_sole_owner, span, upper_bound,
 };
 use cranelift_codegen::ir::{
@@ -300,8 +300,10 @@ pub(super) fn derive(
                 tag,
                 payload: offset,
                 payload_words: ty.words,
-                source,
-                destination,
+                buffers: Some(Buffers {
+                    source,
+                    destination,
+                }),
                 cursor,
                 pattern: Pattern::Selection { signed },
             };
@@ -408,11 +410,15 @@ impl Kernel {
         let low_index = b.ins().iadd_imm(lo, -1);
         let input_lower = b.ins().ishl_imm(low_index, 3);
         let input_limit = b.ins().ishl_imm(hi, 3);
-        let input = span(b, words, run.source, input_lower, input_limit, hi);
+        let Buffers {
+            source,
+            destination,
+        } = run.buffers.expect("proved selection buffers");
+        let input = span(b, words, source, input_lower, input_limit, hi);
         let out_index = b.ins().iadd_imm(cursor, -1);
         let out_lower = b.ins().ishl_imm(out_index, 3);
         let out_limit = b.ins().ishl_imm(last, 3);
-        let output = span(b, words, run.destination, out_lower, out_limit, last);
+        let output = span(b, words, destination, out_lower, out_limit, last);
         let before = b
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, input.limit, output.lower);

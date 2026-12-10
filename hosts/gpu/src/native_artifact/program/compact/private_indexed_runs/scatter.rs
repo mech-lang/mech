@@ -1,8 +1,8 @@
 //! A stable scatter consumes an input stream and advances the selected counter.
 //! The output and counter stores share the checked position from before either write.
 use super::{
-    Analysis, INDEX, LayoutKind, Op, Pattern, Run, State, Tail, Type, Word, Words, ascending,
-    carrier_array, guard_sole_owner, span,
+    Analysis, Buffers, INDEX, LayoutKind, Op, Pattern, Run, State, Tail, Type, Word, Words,
+    ascending, carrier_array, guard_sole_owner, span,
 };
 use cranelift_codegen::ir::{InstBuilder, MemFlags, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -284,19 +284,23 @@ impl Proof {
         let zero = b.ins().iconst(types::I64, 0);
         let last = b.ins().iconst(types::I64, self.last as i64);
         let bytes = b.ins().iconst(types::I64, (self.last * 8) as i64);
-        let src = span(b, words, run.source, zero, bytes, last);
+        let Buffers {
+            source,
+            destination,
+        } = run.buffers.expect("proved scatter buffers");
+        let src = span(b, words, source, zero, bytes, last);
         let buckets = self.last_bucket();
         let count = b.ins().iconst(types::I64, buckets as i64);
         let bytes = b.ins().iconst(types::I64, (buckets * 8) as i64);
         let counters = span(b, words, self.counts, zero, bytes, count);
-        let length = words.read(b, run.destination + 1);
+        let length = words.read(b, destination + 1);
         let addressable = b.ins().icmp_imm(
             IntCC::UnsignedLessThanOrEqual,
             length,
             (isize::MAX / 8) as i64,
         );
         let bytes = b.ins().ishl_imm(length, 3);
-        let dst = span(b, words, run.destination, zero, bytes, length);
+        let dst = span(b, words, destination, zero, bytes, length);
         for check in [src.valid, counters.valid, dst.valid, addressable] {
             valid = b.ins().band(valid, check);
         }
@@ -443,8 +447,10 @@ pub(super) fn derive(
                         tag,
                         payload: offset,
                         payload_words: ty.words,
-                        source,
-                        destination,
+                        buffers: Some(Buffers {
+                            source,
+                            destination,
+                        }),
                         cursor,
                         pattern: Pattern::Scatter { counts },
                     };

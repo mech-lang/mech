@@ -1,6 +1,7 @@
 //! Close indexed updates over a private carrier with invariant owner slots.
 //! Resume at the same source entry with the checked scalar state advanced.
 mod grouped_add;
+mod ordered_float_fold;
 mod ordered_selection;
 mod row_recurrence;
 mod scatter;
@@ -92,6 +93,14 @@ enum Word {
         lane: usize,
         forward: bool,
     },
+    FoldExternal(SourceValue),
+    FoldArray(SourceValue, usize),
+    FoldCell(ordered_float_fold::Read),
+    FoldExpression(usize),
+    FoldThrough {
+        limit: ordered_float_fold::Limit,
+        active_when_true: bool,
+    },
 }
 
 fn upper_bound(op: Op, operands: &[Word], axis: Word) -> Option<(u64, bool)> {
@@ -140,6 +149,13 @@ enum Pattern {
     Scatter { counts: usize },
     Row { row: usize, directions: usize },
     Selection { signed: bool },
+    FloatFold,
+}
+
+#[derive(Clone, Copy)]
+struct Buffers {
+    source: usize,
+    destination: usize,
 }
 
 struct Trace<'a> {
@@ -151,14 +167,14 @@ struct Trace<'a> {
     split: Option<usize>,
     read: Option<usize>,
     copy: Option<usize>,
-    source: usize,
-    destination: usize,
+    buffers: Option<Buffers>,
     pattern: Pattern,
     last: Option<u64>,
     group: Option<u64>,
     scatter: Option<scatter::Visit>,
     row: Option<row_recurrence::Visit>,
     selection: Option<ordered_selection::Visit>,
+    fold: Option<ordered_float_fold::Visit>,
 }
 
 fn carrier_array(base: usize) -> [Word; ARRAY_WORDS] {
@@ -170,10 +186,12 @@ impl Trace<'_> {
         if let Some(words) = self.values.get(&value.get()) {
             return Some(words.clone());
         }
-        let Initial::Bits(bits) = self.initial.get(&self.layout.slot(value.get()))? else {
-            return None;
-        };
-        (self.layout.ty(value.get()).words == 1).then(|| vec![Word::Bits(*bits)])
+        if let Some(Initial::Bits(bits)) = self.initial.get(&self.layout.slot(value.get()))
+            && self.layout.ty(value.get()).words == 1
+        {
+            return Some(vec![Word::Bits(*bits)]);
+        }
+        self.fold.as_ref()?.external(self.layout, value)
     }
 
     fn word(&self, value: SourceValue) -> Option<Word> {
@@ -184,6 +202,9 @@ impl Trace<'_> {
     }
 
     fn primitive(&mut self, op: Op, operands: &[Word]) -> Option<Word> {
+        if let Some(fold) = &mut self.fold {
+            return fold.primitive(op, operands);
+        }
         if let Some(selection) = &mut self.selection {
             return selection.primitive(op, operands);
         }
@@ -274,22 +295,34 @@ impl Trace<'_> {
                 if self.guard.is_none() {
                     return None;
                 }
+                if let Some(fold) = &mut self.fold {
+                    (self.layout.ty(output.get()).kind == ordered_float_fold::FLOAT)
+                        .then_some(())?;
+                    let result = fold.read(&view, index)?;
+                    self.read.get_or_insert(site);
+                    self.values.insert(output.get(), vec![result]);
+                    return Some(());
+                }
+                let Buffers {
+                    source,
+                    destination,
+                } = self.buffers?;
                 if let Some(selection) = &mut self.selection {
-                    let result = selection.read(&view, index, self.source)?;
+                    let result = selection.read(&view, index, source)?;
                     self.read.get_or_insert(site);
                     (self.layout.ty(output.get()).words == 1).then_some(())?;
                     self.values.insert(output.get(), vec![result]);
                     return Some(());
                 }
                 if let Some(row) = &mut self.row {
-                    let result = row.read(&view, index, self.source)?;
+                    let result = row.read(&view, index, source)?;
                     self.read.get_or_insert(site);
                     (self.layout.ty(output.get()).words == 1).then_some(())?;
                     self.values.insert(output.get(), vec![result]);
                     return Some(());
                 }
                 if let Some(scatter) = &mut self.scatter {
-                    let result = scatter.read(&view, index, self.source)?;
+                    let result = scatter.read(&view, index, source)?;
                     if result == Word::Cell {
                         self.read.get_or_insert(site);
                     }
@@ -301,18 +334,18 @@ impl Trace<'_> {
                     (Pattern::Mirrored { .. }, Word::Cursor)
                         if self.take_split && self.split.is_some() =>
                     {
-                        (self.source, Word::Cell)
+                        (source, Word::Cell)
                     }
                     (Pattern::Mirrored { .. }, Word::ReflectedIndex)
                         if !self.take_split && self.split.is_some() =>
                     {
-                        (self.source, Word::Cell)
+                        (source, Word::Cell)
                     }
-                    (Pattern::GroupedAdd, Word::Cursor) => (self.destination, Word::Cell),
+                    (Pattern::GroupedAdd, Word::Cursor) => (destination, Word::Cell),
                     (Pattern::GroupedAdd, Word::GroupIndex(group))
                         if self.group.replace(group).is_none() =>
                     {
-                        (self.source, Word::Offset(group))
+                        (source, Word::Offset(group))
                     }
                     _ => return None,
                 };
@@ -332,6 +365,7 @@ impl Trace<'_> {
                     return None;
                 };
                 let view = self.words(source)?;
+                let destination = self.buffers?.destination;
                 if self.layout.ty(source.get()) != self.layout.ty(output.get()) {
                     return None;
                 }
@@ -343,7 +377,7 @@ impl Trace<'_> {
                         &view,
                         index,
                         cell,
-                        self.destination,
+                        destination,
                         self.copy.is_some(),
                     )? {
                         self.copy = Some(site);
@@ -359,7 +393,7 @@ impl Trace<'_> {
                         &view,
                         index,
                         cell,
-                        self.destination,
+                        destination,
                         self.copy.is_some(),
                     )? {
                         self.copy = Some(site);
@@ -374,9 +408,10 @@ impl Trace<'_> {
                     Pattern::Selection { .. } => self.selection.as_mut()?.selected(cell)?,
                     Pattern::Scatter { .. } => unreachable!("scatter handles both replacements"),
                     Pattern::Row { .. } => unreachable!("row handles both replacements"),
+                    Pattern::FloatFold => return None,
                 };
                 if self.copy.replace(site).is_some()
-                    || view != carrier_array(self.destination)
+                    || view != carrier_array(destination)
                     || cell != expected
                     || self.word(cursor)? != Word::Cursor
                 {
@@ -450,6 +485,17 @@ impl Trace<'_> {
                         self.selection.as_mut()?.set_end(end)?;
                         active_when_true
                     }
+                    Word::FoldThrough {
+                        limit,
+                        active_when_true,
+                    } if self.guard.replace(site).is_none() => {
+                        self.fold.as_mut()?.set_limit(limit)?;
+                        active_when_true
+                    }
+                    Word::FoldExpression(expression) => {
+                        self.guard?;
+                        self.fold.as_mut()?.branch(expression, self.take_split)?
+                    }
                     Word::BeforeMiddle | Word::NegativeCell => self.split(site)?,
                     _ => return None,
                 };
@@ -464,6 +510,13 @@ impl Trace<'_> {
                 let (left, right) = (self.word(left)?, self.word(right)?);
                 let equal = match (left, right) {
                     (Word::Bits(left), Word::Bits(right)) => left == right,
+                    (Word::FoldExpression(expression), Word::Bits(bits))
+                    | (Word::Bits(bits), Word::FoldExpression(expression))
+                        if bits <= 1 =>
+                    {
+                        self.guard?;
+                        self.fold.as_mut()?.branch(expression, self.take_split)? == (bits == 1)
+                    }
                     (Word::BeforeMiddle | Word::NegativeCell, Word::Bits(bits))
                     | (Word::Bits(bits), Word::BeforeMiddle | Word::NegativeCell)
                         if bits <= 1 =>
@@ -491,8 +544,7 @@ struct State {
     tag: Option<u64>,
     payload: usize,
     payload_words: usize,
-    source: usize,
-    destination: usize,
+    buffers: Option<Buffers>,
     cursor: usize,
     pattern: Pattern,
 }
@@ -537,11 +589,12 @@ struct Path {
     cursor_entry: usize,
     guard: usize,
     read: usize,
-    copy: usize,
+    copy: Option<usize>,
     grouping: Option<grouped_add::Grouping>,
     scatter: Option<scatter::Proof>,
     row: Option<row_recurrence::Facts>,
     selection: Option<ordered_selection::Facts>,
+    fold: Option<ordered_float_fold::Visit>,
     split: bool,
 }
 
@@ -579,8 +632,7 @@ impl Analysis<'_> {
             split: None,
             read: None,
             copy: None,
-            source: state.source,
-            destination: state.destination,
+            buffers: state.buffers,
             pattern: state.pattern,
             last: None,
             group: None,
@@ -600,6 +652,8 @@ impl Analysis<'_> {
                 }
                 _ => None,
             },
+            fold: matches!(state.pattern, Pattern::FloatFold)
+                .then(ordered_float_fold::Visit::default),
         };
         let mut sites = Vec::new();
         let mut cursor_entry = None;
@@ -640,7 +694,10 @@ impl Analysis<'_> {
         }
         let guard = trace.guard?;
         let read = trace.read?;
-        let copy = trace.copy?;
+        let copy = trace.copy;
+        if state.buffers.is_some() {
+            copy?;
+        }
         let grouping = match state.pattern {
             Pattern::GroupedAdd => Some(grouped_add::Grouping::new(trace.last?, trace.group?)?),
             _ => None,
@@ -656,10 +713,18 @@ impl Analysis<'_> {
         let entry = cursor_entry?;
         next[state.cursor] = Word::Next;
         let reached = trace.words(tail.next())?;
-        let selection = match &trace.selection {
-            Some(visit) => Some(visit.finish(&next, &reached)?),
-            None if next == reached => None,
-            None => return None,
+        let selection = match (&trace.selection, &mut trace.fold) {
+            (Some(visit), _) => Some(visit.finish(&next, &reached)?),
+            (_, Some(fold)) => {
+                fold.finish(
+                    ordered_float_fold::accumulator_lanes(self.layout.ty(carrier), state)?,
+                    &next,
+                    &reached,
+                )?;
+                None
+            }
+            _ if next == reached => None,
+            _ => return None,
         };
         if sites[..entry].contains(&guard) {
             return None;
@@ -676,6 +741,7 @@ impl Analysis<'_> {
             scatter,
             row,
             selection,
+            fold: trace.fold,
             split: trace.split.is_some(),
         })
     }
@@ -700,7 +766,7 @@ impl Analysis<'_> {
             },
             Pattern::GroupedAdd => Work::GroupedAdd(forward.grouping?),
             Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
-            Pattern::Row { .. } | Pattern::Selection { .. } => return None,
+            Pattern::Row { .. } | Pattern::Selection { .. } | Pattern::FloatFold => return None,
         };
         let paths = std::iter::once(&forward)
             .chain(alternate.as_ref())
@@ -722,7 +788,19 @@ impl Analysis<'_> {
         let copy = primary.copy;
         let carrier = tail.carrier().get();
         let base = self.layout.slot(carrier);
-        let mut replacements = vec![(copy, base + state.destination + ARRAY_OWNER)];
+        let buffers = state.buffers.map(
+            |Buffers {
+                 source,
+                 destination,
+             }| Buffers {
+                source: base + source,
+                destination: base + destination,
+            },
+        );
+        let mut replacements = Vec::new();
+        if let Some(buffers) = buffers {
+            replacements.push((copy?, buffers.destination + ARRAY_OWNER));
+        }
         let mut extra_owners = Vec::new();
         match &work {
             Work::Scatter(scatter) => {
@@ -731,6 +809,9 @@ impl Analysis<'_> {
             Work::Row(row) => {
                 replacements.push((row.direction_write, row.direction_slot + ARRAY_OWNER));
                 extra_owners.extend(row.input_slots.map(|slot| slot + ARRAY_OWNER));
+            }
+            Work::FloatFold(fold) => {
+                extra_owners.extend(fold.array_slots().map(|slot| slot + ARRAY_OWNER));
             }
             _ => {}
         }
@@ -801,7 +882,7 @@ impl Analysis<'_> {
         for path in paths {
             self.prove_owners(
                 path,
-                base + state.source + ARRAY_OWNER,
+                buffers.map(|buffers| buffers.source + ARRAY_OWNER),
                 &replacements,
                 &carried_owners,
                 &active,
@@ -812,8 +893,7 @@ impl Analysis<'_> {
             guard,
             copy,
             tag: state.tag.map(|tag| (base, tag)),
-            source: base + state.source,
-            destination: base + state.destination,
+            buffers,
             cursor: base + state.cursor,
             work,
         })
@@ -822,7 +902,7 @@ impl Analysis<'_> {
     fn prove_owners(
         &self,
         path: &Path,
-        source: usize,
+        source: Option<usize>,
         replacements: &[(usize, usize)],
         carrier: &BTreeSet<usize>,
         initial: &BTreeMap<usize, usize>,
@@ -852,7 +932,7 @@ impl Analysis<'_> {
         };
         let mut known = carrier.clone();
         known.extend(path.sites.iter().flat_map(|&site| local_owners(site)));
-        if !initial.contains_key(&source)
+        if source.is_some_and(|slot| !initial.contains_key(&slot))
             || known
                 .difference(carrier)
                 .any(|&slot| self.owners.live_at_entry(entry, slot))
@@ -1002,8 +1082,10 @@ impl Analysis<'_> {
                         tag,
                         payload: offset,
                         payload_words: ty.words,
-                        source,
-                        destination,
+                        buffers: Some(Buffers {
+                            source,
+                            destination,
+                        }),
                         cursor,
                         pattern: Pattern::GroupedAdd,
                     };
@@ -1021,6 +1103,9 @@ impl Analysis<'_> {
         }
         if let Some(selection) = ordered_selection::derive(self, tail, tag, offset, ty) {
             return Some(selection);
+        }
+        if let Some(fold) = ordered_float_fold::derive(self, tail, tag, offset, ty) {
+            return Some(fold);
         }
         if fields.len() != 5 {
             return None;
@@ -1069,8 +1154,10 @@ impl Analysis<'_> {
                     tag,
                     payload: offset,
                     payload_words: ty.words,
-                    source,
-                    destination,
+                    buffers: Some(Buffers {
+                        source,
+                        destination,
+                    }),
                     cursor,
                     pattern: Pattern::Mirrored { first, width },
                 };
@@ -1100,10 +1187,9 @@ fn retire(
 pub(super) struct Run {
     entry: usize,
     guard: usize,
-    copy: usize,
+    copy: Option<usize>,
     tag: Option<(usize, u64)>,
-    source: usize,
-    destination: usize,
+    buffers: Option<Buffers>,
     cursor: usize,
     work: Work,
 }
@@ -1114,6 +1200,7 @@ enum Work {
     Scatter(scatter::Proof),
     Row(row_recurrence::Kernel),
     Selection(ordered_selection::Kernel),
+    FloatFold(ordered_float_fold::Kernel),
 }
 
 impl Run {
@@ -1156,6 +1243,13 @@ impl Run {
                     "entry":self.entry,"guard":self.guard,"update":self.copy,"tag":tag
                 }),
             ),
+            Work::FloatFold(fold) => (
+                "ordered_float_range_folds",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"tag":tag,
+                    "streams":fold.array_slots().count(),"accumulators":fold.accumulators()
+                }),
+            ),
         }
     }
 
@@ -1166,6 +1260,7 @@ impl Run {
             Work::Scatter(scatter) => scatter.emit(self, b, words),
             Work::Row(row) => row.emit(self, b, words),
             Work::Selection(selection) => selection.emit(self, b, words),
+            Work::FloatFold(fold) => fold.emit(self, b, words),
         }
     }
 
@@ -1198,8 +1293,12 @@ impl Run {
         let lower = b.ins().iadd_imm(first, -1);
         let lower = b.ins().ishl_imm(lower, 3);
         let limit = b.ins().ishl_imm(last, 3);
-        let src = span(b, words, self.source, lower, limit, last);
-        let dst = span(b, words, self.destination, lower, limit, last);
+        let Buffers {
+            source,
+            destination,
+        } = self.buffers.expect("proved copy buffers");
+        let src = span(b, words, source, lower, limit, last);
+        let dst = span(b, words, destination, lower, limit, last);
         let before = b
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, src.limit, dst.lower);

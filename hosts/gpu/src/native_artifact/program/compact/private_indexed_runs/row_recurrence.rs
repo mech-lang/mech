@@ -1,7 +1,7 @@
 //! Close a row of a checked three-neighbor score recurrence and its direction writes.
 use super::{
-    ARRAY_WORDS, Analysis, INDEX, LayoutKind, Op, Path, Pattern, Run, State, Tail, Type, Word,
-    Words, Work, ascending, carrier_array, guard_sole_owner, span, upper_bound,
+    ARRAY_WORDS, Analysis, Buffers, INDEX, LayoutKind, Op, Path, Pattern, Run, State, Tail, Type,
+    Word, Words, Work, ascending, carrier_array, guard_sole_owner, span, upper_bound,
 };
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
@@ -426,8 +426,10 @@ pub(super) fn derive(
             tag,
             payload: offset,
             payload_words: ty.words,
-            source: score,
-            destination: score,
+            buffers: Some(Buffers {
+                source: score,
+                destination: score,
+            }),
             cursor,
             pattern: Pattern::Row { row, directions },
         };
@@ -482,7 +484,8 @@ impl Kernel {
         let end = (self.last_row - 1) * self.stride + self.last_column;
         let cells = b.ins().iconst(types::I64, end as i64);
         let score_bytes = b.ins().iconst(types::I64, (end * 8) as i64);
-        let scores = span(b, words, run.destination, zero, score_bytes, cells);
+        let destination = run.buffers.expect("proved score buffer").destination;
+        let scores = span(b, words, destination, zero, score_bytes, cells);
         let directions = span(b, words, self.direction_slot, zero, cells, cells);
         let column_count = b.ins().iconst(types::I64, (self.last_column - 1) as i64);
         let row_count = b.ins().iconst(types::I64, (self.last_row - 1) as i64);
