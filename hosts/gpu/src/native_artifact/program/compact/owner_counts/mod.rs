@@ -11,10 +11,10 @@ use cranelift_codegen::{
         Block, Function, Inst, InstructionData as Data, MemFlags, Opcode, Value, ValueDef, types,
     },
 };
-use cranelift_module::{Linkage, Module};
+use cranelift_module::{Linkage, Module, ModuleDeclarations};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn allocation<M: Module>(module: &M, f: &Function, inst: Inst) -> bool {
+fn allocation(declarations: &ModuleDeclarations, f: &Function, inst: Inst) -> bool {
     let Data::Call {
         opcode: Opcode::Call,
         func_ref,
@@ -26,7 +26,7 @@ fn allocation<M: Module>(module: &M, f: &Function, inst: Inst) -> bool {
     let Some(id) = module_callee(f, func_ref) else {
         return false;
     };
-    let callee = module.declarations().get_function_decl(id);
+    let callee = declarations.get_function_decl(id);
     let signature = &f.dfg.signatures[f.dfg.ext_funcs[func_ref].signature];
     callee.linkage == Linkage::Import
         && callee.name.as_deref() == Some("mech_compact_allocate_backing")
@@ -55,7 +55,7 @@ struct Seed {
     success: Block,
 }
 
-fn seeds<M: Module>(module: &M, context: &Context) -> BTreeMap<Value, Seed> {
+fn seeds(declarations: &ModuleDeclarations, context: &Context) -> BTreeMap<Value, Seed> {
     let f = &context.func;
     let mut seeds = BTreeMap::new();
     for block in f
@@ -83,7 +83,7 @@ fn seeds<M: Module>(module: &M, context: &Context) -> BTreeMap<Value, Seed> {
         let ValueDef::Result(call, 0) = f.dfg.value_def(f.dfg.resolve_aliases(arg)) else {
             continue;
         };
-        if !allocation(module, f, call) {
+        if !allocation(declarations, f, call) {
             continue;
         }
         let [_, capacity, stride, _, _] = f.dfg.inst_args(call) else {
@@ -107,8 +107,8 @@ fn seeds<M: Module>(module: &M, context: &Context) -> BTreeMap<Value, Seed> {
 
 type Point = (Block, Option<Inst>);
 
-struct Query<'a, M> {
-    module: &'a M,
+struct Query<'a> {
+    declarations: &'a ModuleDeclarations,
     context: &'a Context,
     owner: Value,
     seed: Seed,
@@ -117,7 +117,7 @@ struct Query<'a, M> {
     memo: BTreeMap<Point, Option<u64>>,
 }
 
-impl<M: Module> Query<'_, M> {
+impl Query<'_> {
     fn integer(&mut self, value: Value, depth: usize) -> Option<u64> {
         self.remaining = self.remaining.checked_sub(1)?;
         if depth == 16 {
@@ -193,7 +193,7 @@ impl<M: Module> Query<'_, M> {
             if opcode.is_call() {
                 // Another allocation can update the heap registry, but does
                 // not mutate any live owner's reference count or free it.
-                if !allocation(self.module, f, inst) {
+                if !allocation(self.declarations, f, inst) {
                     return None;
                 }
             } else if opcode.other_side_effects() && !opcode.is_branch() {
@@ -220,9 +220,39 @@ impl<M: Module> Query<'_, M> {
     }
 }
 
+pub(super) struct SelectedCounts<'a> {
+    declarations: &'a ModuleDeclarations,
+    context: &'a Context,
+    seeds: BTreeMap<Value, Seed>,
+}
+
+impl<'a> SelectedCounts<'a> {
+    pub fn new(declarations: &'a ModuleDeclarations, context: &'a Context) -> Self {
+        Self { declarations, context, seeds: seeds(declarations, context) }
+    }
+
+    pub fn before(&self, inst: Inst, owner: Value) -> Option<u64> {
+        let block = self.context.func.layout.inst_block(inst)?;
+        let owner = self.context.func.dfg.try_resolve_aliases(owner)?;
+        let seed = *self.seeds.get(&owner)?;
+        if !self.context.domtree.block_dominates(seed.success, block) {
+            return None;
+        }
+        Query {
+            declarations: self.declarations,
+            context: self.context,
+            owner,
+            seed,
+            remaining: 4096,
+            active: BTreeSet::new(),
+            memo: BTreeMap::new(),
+        }.before((block, self.context.func.layout.prev_inst(inst)), 0)
+    }
+}
+
 pub(super) fn fold<M: Module>(module: &M, context: &mut Context) -> (usize, usize) {
     context.flowgraph();
-    let seeds = seeds(module, context);
+    let seeds = seeds(module.declarations(), context);
     let f = &context.func;
     let loads = f
         .layout
@@ -251,7 +281,7 @@ pub(super) fn fold<M: Module>(module: &M, context: &mut Context) -> (usize, usiz
     let mut folded = 0;
     for (block, inst, owner, seed) in loads {
         let mut query = Query {
-            module,
+            declarations: module.declarations(),
             context,
             owner,
             seed,

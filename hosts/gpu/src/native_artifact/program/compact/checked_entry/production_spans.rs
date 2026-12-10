@@ -10,7 +10,10 @@ use crate::native_artifact::{
     NativeCompileError,
     program::{compact::recipes::Recipe, compact_invocation::production_work::Expr},
 };
-use cranelift_codegen::ir::{self, ValueDef};
+use cranelift_codegen::{
+    Context,
+    ir::{self, ValueDef},
+};
 use mech_engine::native_artifact::{NativeCollectionPrimitive, NativeMatchValue};
 use std::collections::BTreeMap;
 
@@ -58,7 +61,10 @@ enum Origin {
 
 impl Origin {
     fn capture(function: &ir::Function, value: ir::Value) -> Option<Self> {
-        match function.dfg.value_def(function.dfg.resolve_aliases(value)) {
+        match function
+            .dfg
+            .value_def(function.dfg.try_resolve_aliases(value)?)
+        {
             ValueDef::Result(inst, lane) => Some(Self::Result(inst, lane)),
             ValueDef::Param(block, lane) => Some(Self::Parameter(block, lane)),
             _ => None,
@@ -148,17 +154,37 @@ impl CompactedSpan {
 }
 
 pub(in crate::native_artifact::program::compact) struct SelectedSpan {
-    pub marker: u32,
-    pub width: u8,
+    marker: u32,
+    width: u8,
     operands: [ir::Value; 6],
 }
 
 impl SelectedSpan {
-    pub(super) fn bind(&self, function: &ir::Function, call: ir::Inst) -> Option<[Operand; 3]> {
+    pub fn observe(self, context: &mut Context) -> ObservedSpan {
+        ObservedSpan {
+            marker: self.marker,
+            width: self.width,
+            operands: self.operands.map(|value| context.observe_value(value)),
+        }
+    }
+}
+
+pub(in crate::native_artifact::program::compact) struct ObservedSpan {
+    pub marker: u32,
+    pub width: u8,
+    operands: [usize; 6],
+}
+
+impl ObservedSpan {
+    pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
+        let function = &context.func;
         let mut roots = BTreeMap::new();
-        let operands = self
-            .operands
-            .map(|value| function.dfg.resolve_aliases(value));
+        let [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] =
+            self.operands.map(|index| context.observed_value(index))
+        else {
+            return None;
+        };
+        let operands = [a, b, c, d, e, f];
         for value in operands {
             let identity = match Operand::selected(function, value) {
                 Some(known @ Operand::Constant(_)) => known,
@@ -251,7 +277,9 @@ mod tests {
                 .unwrap();
             function.dfg.compact_values();
             let selected = pending.after_compaction(&function).unwrap();
-            assert_eq!(selected.bind(&function, call).is_some(), mutation == 0);
+            let mut context = Context::for_function(function);
+            let selected = selected.observe(&mut context);
+            assert_eq!(selected.bind(&context, call).is_some(), mutation == 0);
         }
     }
 }

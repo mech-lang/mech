@@ -376,7 +376,7 @@ fn maybe_resolve_aliases(
 
     // Note that values may be empty here.
     for _ in 0..=values.len() {
-        if let ValueData::Alias { original, .. } = ValueData::from(values[v]) {
+        if let ValueData::Alias { original, .. } = ValueData::from(*values.get(v)?) {
             v = original;
         } else {
             return Some(v);
@@ -519,6 +519,11 @@ impl DataFlowGraph {
         resolve_aliases(&self.values, value)
     }
 
+    /// Resolve a possibly retired external value handle without panicking.
+    pub fn try_resolve_aliases(&self, value: Value) -> Option<Value> {
+        maybe_resolve_aliases(&self.values, value)
+    }
+
     // Keep flattened targets available until all users have been rewritten.
     // Value compaction also needs these targets for unreferenced side tables.
     fn resolve_alias_chains(&mut self) {
@@ -562,6 +567,11 @@ impl DataFlowGraph {
     /// Replace all uses of value aliases with their resolved values, and delete
     /// the aliases.
     pub fn resolve_all_aliases(&mut self) {
+        self.resolve_aliases_with_observers(&mut []);
+    }
+
+    /// Rewrite aliases and update read-only observations of their values.
+    pub(crate) fn resolve_aliases_with_observers(&mut self, observed: &mut [Value]) {
         self.resolve_alias_chains();
         let invalid_value = ValueDataPacked::from(ValueData::Alias {
             ty: types::INVALID,
@@ -611,6 +621,10 @@ impl DataFlowGraph {
                     }
                 }
             }
+        }
+
+        for value in observed {
+            *value = self.try_resolve_aliases(*value).unwrap_or_else(Value::reserved_value);
         }
 
         // - `constants` and `immediates` have no values.
@@ -1947,6 +1961,10 @@ mod tests {
 
         assert_eq!(pos.func.dfg.resolve_aliases(c2), c2);
         assert_eq!(pos.func.dfg.resolve_aliases(c), c2);
+        let mut observed = [c, c2, Value::reserved_value()];
+        pos.func.dfg.resolve_aliases_with_observers(&mut observed);
+        assert_eq!(observed, [c2, c2, Value::reserved_value()]);
+        assert_eq!(pos.func.dfg.try_resolve_aliases(c), None);
     }
 
     #[test]

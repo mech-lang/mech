@@ -2,7 +2,7 @@ use super::super::inlining::module_callee;
 use super::{
     invalid,
     production_operands::Operand,
-    production_spans::SelectedSpan,
+    production_spans::ObservedSpan,
     provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
 };
@@ -61,6 +61,7 @@ struct ProductionOperands {
     stack_slots: BTreeMap<ir::StackSlot, (u32, u8)>,
     allocation_owner_packets: BTreeSet<u32>,
     guarded_allocation_refs: BTreeSet<u32>,
+    prior_allocation_counts: BTreeMap<u32, u64>,
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
 }
 
@@ -214,7 +215,7 @@ pub(in crate::native_artifact) fn summarize(
     id: FuncId,
     relocs: &[ModuleReloc],
 ) -> Result<FunctionFacts, Error> {
-    summarize_with_bindings(context, id, relocs, &[], &[])
+    summarize_with_bindings(context, id, relocs, &[], &[], None)
 }
 
 /// Physical control anchors from the ordinary outlined emitter. They belong to
@@ -231,7 +232,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     id: FuncId,
     relocs: &[ModuleReloc],
     outlines: &[LoopAnchor],
-    span_bindings: &[SelectedSpan],
+    span_bindings: &[ObservedSpan],
+    declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -259,6 +261,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let mut memory = BTreeMap::<_, Vec<_>>::new();
     let mut production = ProductionOperands::default();
     let owner_cfg = std::cell::OnceCell::new();
+    let owner_counts = std::cell::OnceCell::new();
     let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
     if expected_spans.len() != span_bindings.len() {
         return Err(invalid("source lowering duplicated a production span"));
@@ -296,7 +299,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     let marker = f.srcloc(inst).bits();
                     if marker & !super::provenance::SITE_MASK == MEMORY_MARK {
                         let operands = if let Some(span) = expected_spans.get(&marker) {
-                            let bound = span.bind(f, inst).ok_or_else(|| invalid("selected append span changes its current address, offset or count"))?;
+                            let bound = span.bind(context, inst).ok_or_else(|| invalid("selected append span changes its current address, offset or count"))?;
                             let operands = bound.iter().cloned().map(Some).collect();
                             if production.spans.insert(marker, (span.width, bound)).is_some() {
                                 return Err(invalid("selected append duplicated a certified span"));
@@ -317,7 +320,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                 }
                 _ => {
                     let marker = f.srcloc(inst).bits();
-                    if let Some(allocation) = super::production_marks::AllocationOwner::allocation_for_packet(marker) {
+                    if data.opcode().can_load()
+                        && let Some(allocation) = super::production_marks::AllocationOwner::allocation_for_packet(marker)
+                    {
                         let cfg = owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f));
                         if !production_owner_operands::packet_word(f, cfg, inst, allocation.bits())
                             || !production.allocation_owner_packets.insert(marker)
@@ -337,7 +342,16 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         if let Some(fact) = fact {
                             if super::production_marks::AllocationOwner::is_refcount(marker) {
                                 let cfg = owner_cfg.get_or_init(|| ControlFlowGraph::with_function(f));
-                                if !production_owner_operands::guarded(f, cfg, inst)
+                                let store = data.opcode().can_store();
+                                let owner = f.dfg.inst_args(inst)[usize::from(store)];
+                                let count = declarations.and_then(|declarations| {
+                                    owner_counts.get_or_init(|| super::super::owner_counts::SelectedCounts::new(declarations, context))
+                                        .before(inst, owner)
+                                });
+                                if let Some(count) = count {
+                                    production.prior_allocation_counts.insert(marker, count);
+                                }
+                                if (count.is_none() && !production_owner_operands::guarded(f, cfg, inst))
                                     || !production.guarded_allocation_refs.insert(marker)
                                 {
                                     eprintln!("compact-stage: selected allocation owner reference {marker:#x} in {block} lacks its guard: {} at {:?}", f.dfg.display_inst(inst), fact.address);

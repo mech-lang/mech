@@ -296,20 +296,23 @@ impl Ledger {
         if self.effects.insert(operation, effect).is_some() {
             return Err(invalid("duplicate selected production allocation"));
         }
-        self.adopt_allocation(facts, helper, operation)
+        self.adopt_allocation(facts, helper, operation, capacity == Operand::Constant(0))
     }
 
-    fn adopt_allocation(&mut self, facts: &FunctionFacts, helper: Helper, allocation: Operation) -> Result<(), Error> {
+    fn adopt_allocation(&mut self, facts: &FunctionFacts, helper: Helper, allocation: Operation, empty: bool) -> Result<(), Error> {
         let location = cranelift_codegen::ir::SourceLoc::new(allocation.marker);
         let mark = |role: AllocationOwner| role.location(location).map(|location| location.bits())
             .ok_or_else(|| invalid("allocated owner has no source identity"));
         let refs = mark(AllocationOwner::Refcount)?;
         let adopted = mark(AllocationOwner::Adopt)?;
         let read = |marker| facts.memory.values().flatten().find(|access| access.marker == marker);
-        let (Some(read), Some(write)) = (read(refs), read(adopted)) else {
-            return Err(invalid("selected allocation lacks its owner adoption pair"));
+        let load = read(refs);
+        let Some(write) = read(adopted) else {
+            return if empty && load.is_none() { Ok(()) } else { Err(invalid("selected allocation lacks its owner adoption")) };
         };
-        if ![refs, adopted].into_iter().all(|marker| facts.production.guarded_allocation_refs.contains(&marker)) {
+        if !facts.production.guarded_allocation_refs.contains(&adopted)
+            || load.is_some() && !facts.production.guarded_allocation_refs.contains(&refs)
+        {
             return Err(invalid("selected allocation owner adoption is not guarded"));
         }
         let owner = match helper {
@@ -323,8 +326,16 @@ impl Ledger {
             }
             _ => return Err(invalid("owner adoption requires an allocation helper")),
         };
-        self.memory_in(allocation.scope, read, owner.clone(), 0, MemFlags::new(), None)?;
-        let updated = Operand::add(Operand::Read(refs), Operand::Constant(1));
+        let updated = if let Some(load) = load {
+            self.memory_in(allocation.scope, load, owner.clone(), 0, MemFlags::new(), None)?;
+            Operand::add(Operand::Read(refs), Operand::Constant(1))
+        } else {
+            let previous = facts.production.prior_allocation_counts.get(&adopted).copied()
+                .ok_or_else(|| invalid("selected adoption lost its first reference count"))?;
+            let next = previous.checked_add(1).ok_or_else(|| invalid("selected allocation reference count overflows"))?;
+            self.forwarded_owner_loads.push(refs);
+            Operand::Constant(next as i64)
+        };
         self.memory_in(allocation.scope, write, owner, 0, MemFlags::new(), Some(updated))
     }
 

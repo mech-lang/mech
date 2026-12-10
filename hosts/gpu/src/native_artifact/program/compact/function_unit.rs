@@ -1,5 +1,5 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_spans::SelectedSpan, resources::{self, FunctionFacts, LoopAnchor, ResourceModule}};
+use super::checked_entry::{production_spans::{ObservedSpan, SelectedSpan}, resources::{self, FunctionFacts, LoopAnchor, ResourceModule}};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
 use cranelift_module::{FuncId, ModuleError, ModuleReloc};
@@ -8,7 +8,7 @@ pub(super) struct ReadyFunction {
     function: FuncId,
     context: Context,
     loops: Vec<LoopAnchor>,
-    spans: Vec<SelectedSpan>,
+    spans: Vec<ObservedSpan>,
     // Field drop order releases the context before disconnecting the witness.
     #[cfg(test)]
     ir_alive: Option<std::sync::mpsc::Sender<()>>,
@@ -49,7 +49,7 @@ impl ReadyFunction {
     }
 
     pub(super) fn with_spans(mut self, spans: Vec<SelectedSpan>) -> Self {
-        self.spans = spans;
+        self.spans = spans.into_iter().map(|span| span.observe(&mut self.context)).collect();
         self
     }
 
@@ -77,7 +77,7 @@ impl ReadyFunction {
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
             .collect::<Vec<_>>();
         let summary = checked.then(|| {
-            resources::summarize_with_bindings(&self.context, self.function, &relocs, &self.loops, &self.spans)
+            resources::summarize_with_bindings(&self.context, self.function, &relocs, &self.loops, &self.spans, None)
         });
         let signature = &mut self.context.func.signature;
         let call_conv = signature.call_conv;
@@ -122,9 +122,10 @@ impl ReadyFunction {
             let relocs = code.buffer.relocs().iter()
                 .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
                 .collect::<Vec<_>>();
-            module.published_summary(self.function, resources::summarize_with_bindings(
-                &self.context, self.function, &relocs, &self.loops, &self.spans,
-            ));
+            let summary = resources::summarize_with_bindings(
+                &self.context, self.function, &relocs, &self.loops, &self.spans, Some(module.declarations()),
+            );
+            module.published_summary(self.function, summary);
         }
         Ok(DefinedFunction {
             function: self.function,

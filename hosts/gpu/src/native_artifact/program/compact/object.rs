@@ -841,7 +841,9 @@ impl Module for PreparedObject {
         if let Some(summaries) = &mut self.summaries {
             summaries.insert(
                 id,
-                super::checked_entry::resources::summarize(context, id, &relocs),
+                super::checked_entry::resources::summarize_with_bindings(
+                    context, id, &relocs, &[], &[], Some(&self.declarations),
+                ),
             );
         }
         self.record(

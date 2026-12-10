@@ -14,7 +14,7 @@ use crate::dominator_tree::DominatorTree;
 use crate::egraph::EgraphPass;
 use crate::flowgraph::ControlFlowGraph;
 use crate::inline::{Inline, do_inlining};
-use crate::ir::Function;
+use crate::ir::{Function, Value};
 use crate::isa::TargetIsa;
 use crate::legalizer::simple_legalize;
 use crate::loop_analysis::LoopAnalysis;
@@ -58,6 +58,9 @@ pub struct Context {
 
     /// Flag: do we want a disassembly with the CompiledCode?
     pub want_disasm: bool,
+
+    // Read-only observations used by clients that validate the retained IR.
+    observed_values: Vec<Value>,
 }
 
 impl Context {
@@ -81,6 +84,7 @@ impl Context {
             loop_analysis: LoopAnalysis::new(),
             compiled_code: None,
             want_disasm: false,
+            observed_values: Vec::new(),
         }
     }
 
@@ -92,6 +96,7 @@ impl Context {
         self.loop_analysis.clear();
         self.compiled_code = None;
         self.want_disasm = false;
+        self.observed_values.clear();
     }
 
     /// Returns the compilation result for this function, available after any `compile` function
@@ -110,6 +115,19 @@ impl Context {
     /// `MachBackend` backend.
     pub fn set_disasm(&mut self, val: bool) {
         self.want_disasm = val;
+    }
+
+    /// Observe a value's identity through optimization without keeping it live.
+    /// Register observations after any caller-controlled SSA renumbering.
+    pub fn observe_value(&mut self, value: Value) -> usize {
+        let index = self.observed_values.len();
+        self.observed_values.push(value);
+        index
+    }
+
+    /// Get the final alias target for a previously registered observation.
+    pub fn observed_value(&self, index: usize) -> Option<Value> {
+        self.func.dfg.try_resolve_aliases(*self.observed_values.get(index)?)
     }
 
     /// Compile the function, and emit machine code into a `Vec<u8>`.
@@ -186,7 +204,7 @@ impl Context {
         }
         self.prune_and_remove_constant_phis(isa, true)?;
 
-        self.func.dfg.resolve_all_aliases();
+        self.func.dfg.resolve_aliases_with_observers(&mut self.observed_values);
 
         if opt_level != OptLevel::None {
             self.egraph_pass(isa, ctrl_plane)?;
@@ -205,7 +223,7 @@ impl Context {
                 prefetches,
                 indexed_loads,
             );
-            self.func.dfg.resolve_all_aliases();
+            self.func.dfg.resolve_aliases_with_observers(&mut self.observed_values);
             self.verify_if(isa)?;
         }
 
