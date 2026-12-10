@@ -1,6 +1,7 @@
 //! Close indexed updates over a private carrier with invariant owner slots.
-//! The ordinary state resumes at the same entry with only its cursor advanced.
+//! Resume at the same source entry with the checked scalar state advanced.
 mod grouped_add;
+mod ordered_selection;
 mod row_recurrence;
 mod scatter;
 
@@ -53,7 +54,10 @@ enum Word {
     GroupIndex(u64),
     Offset(u64),
     Added(u64),
-    Through { last: u64, active_when_true: bool },
+    Through {
+        last: u64,
+        active_when_true: bool,
+    },
     NegativeCell,
     AdjustedCell(u64),
     UnsignedKey,
@@ -69,11 +73,25 @@ enum Word {
     RowMinusTwo,
     RowBase(row_recurrence::RowBase),
     RowCell(row_recurrence::Address),
-    RowThrough { last: u64, active_when_true: bool },
+    RowThrough {
+        last: u64,
+        active_when_true: bool,
+    },
     Input(u32, usize),
     Byte(row_recurrence::Axis),
     Score(row_recurrence::Neighbor),
     AdjustedScore(row_recurrence::Neighbor),
+    SelectionScale(ordered_selection::Scale),
+    SelectionEnd(ordered_selection::Limit),
+    SelectionThrough {
+        end: ordered_selection::Limit,
+        active_when_true: bool,
+    },
+    SelectionCell(usize),
+    SelectionStep {
+        lane: usize,
+        forward: bool,
+    },
 }
 
 fn upper_bound(op: Op, operands: &[Word], axis: Word) -> Option<(u64, bool)> {
@@ -121,6 +139,7 @@ enum Pattern {
     GroupedAdd,
     Scatter { counts: usize },
     Row { row: usize, directions: usize },
+    Selection { signed: bool },
 }
 
 struct Trace<'a> {
@@ -139,6 +158,7 @@ struct Trace<'a> {
     group: Option<u64>,
     scatter: Option<scatter::Visit>,
     row: Option<row_recurrence::Visit>,
+    selection: Option<ordered_selection::Visit>,
 }
 
 fn carrier_array(base: usize) -> [Word; ARRAY_WORDS] {
@@ -164,6 +184,9 @@ impl Trace<'_> {
     }
 
     fn primitive(&mut self, op: Op, operands: &[Word]) -> Option<Word> {
+        if let Some(selection) = &mut self.selection {
+            return selection.primitive(op, operands);
+        }
         if let Some(row) = &mut self.row {
             return row.primitive(op, operands);
         }
@@ -251,6 +274,13 @@ impl Trace<'_> {
                 if self.guard.is_none() {
                     return None;
                 }
+                if let Some(selection) = &mut self.selection {
+                    let result = selection.read(&view, index, self.source)?;
+                    self.read.get_or_insert(site);
+                    (self.layout.ty(output.get()).words == 1).then_some(())?;
+                    self.values.insert(output.get(), vec![result]);
+                    return Some(());
+                }
                 if let Some(row) = &mut self.row {
                     let result = row.read(&view, index, self.source)?;
                     self.read.get_or_insert(site);
@@ -337,15 +367,17 @@ impl Trace<'_> {
                     self.values.insert(output.get(), view);
                     return Some(());
                 }
+                let cell = self.word(cell)?;
                 let expected = match self.pattern {
                     Pattern::Mirrored { .. } => Word::Cell,
                     Pattern::GroupedAdd => Word::Added(self.group?),
+                    Pattern::Selection { .. } => self.selection.as_mut()?.selected(cell)?,
                     Pattern::Scatter { .. } => unreachable!("scatter handles both replacements"),
                     Pattern::Row { .. } => unreachable!("row handles both replacements"),
                 };
                 if self.copy.replace(site).is_some()
                     || view != carrier_array(self.destination)
-                    || self.word(cell)? != expected
+                    || cell != expected
                     || self.word(cursor)? != Word::Cursor
                 {
                     return None;
@@ -409,6 +441,13 @@ impl Trace<'_> {
                         active_when_true,
                     } => {
                         self.row.as_mut()?.set_row_bound(last)?;
+                        active_when_true
+                    }
+                    Word::SelectionThrough {
+                        end,
+                        active_when_true,
+                    } if self.guard.replace(site).is_none() => {
+                        self.selection.as_mut()?.set_end(end)?;
                         active_when_true
                     }
                     Word::BeforeMiddle | Word::NegativeCell => self.split(site)?,
@@ -502,6 +541,7 @@ struct Path {
     grouping: Option<grouped_add::Grouping>,
     scatter: Option<scatter::Proof>,
     row: Option<row_recurrence::Facts>,
+    selection: Option<ordered_selection::Facts>,
     split: bool,
 }
 
@@ -551,6 +591,12 @@ impl Analysis<'_> {
             row: match state.pattern {
                 Pattern::Row { directions, .. } => {
                     Some(row_recurrence::Visit::new(case?, directions))
+                }
+                _ => None,
+            },
+            selection: match state.pattern {
+                Pattern::Selection { signed } => {
+                    Some(ordered_selection::Visit::new(signed, take_split))
                 }
                 _ => None,
             },
@@ -609,7 +655,13 @@ impl Analysis<'_> {
         };
         let entry = cursor_entry?;
         next[state.cursor] = Word::Next;
-        if trace.words(tail.next())? != next || sites[..entry].contains(&guard) {
+        let reached = trace.words(tail.next())?;
+        let selection = match &trace.selection {
+            Some(visit) => Some(visit.finish(&next, &reached)?),
+            None if next == reached => None,
+            None => return None,
+        };
+        if sites[..entry].contains(&guard) {
             return None;
         }
         sites.push(latch);
@@ -623,6 +675,7 @@ impl Analysis<'_> {
             grouping,
             scatter,
             row,
+            selection,
             split: trace.split.is_some(),
         })
     }
@@ -647,7 +700,7 @@ impl Analysis<'_> {
             },
             Pattern::GroupedAdd => Work::GroupedAdd(forward.grouping?),
             Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
-            Pattern::Row { .. } => return None,
+            Pattern::Row { .. } | Pattern::Selection { .. } => return None,
         };
         let paths = std::iter::once(&forward)
             .chain(alternate.as_ref())
@@ -966,6 +1019,9 @@ impl Analysis<'_> {
         if let Some(row) = row_recurrence::derive(self, tail, tag, offset, ty) {
             return Some(row);
         }
+        if let Some(selection) = ordered_selection::derive(self, tail, tag, offset, ty) {
+            return Some(selection);
+        }
         if fields.len() != 5 {
             return None;
         }
@@ -1057,6 +1113,7 @@ enum Work {
     GroupedAdd(grouped_add::Grouping),
     Scatter(scatter::Proof),
     Row(row_recurrence::Kernel),
+    Selection(ordered_selection::Kernel),
 }
 
 impl Run {
@@ -1093,6 +1150,12 @@ impl Run {
                     "rows":row.last_row,"columns":row.last_column,"stride":row.stride
                 }),
             ),
+            Work::Selection(_) => (
+                "ordered_selection_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"update":self.copy,"tag":tag
+                }),
+            ),
         }
     }
 
@@ -1102,6 +1165,7 @@ impl Run {
             Work::GroupedAdd(group) => group.emit(self, b, words),
             Work::Scatter(scatter) => scatter.emit(self, b, words),
             Work::Row(row) => row.emit(self, b, words),
+            Work::Selection(selection) => selection.emit(self, b, words),
         }
     }
 
