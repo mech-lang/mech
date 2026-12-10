@@ -2705,12 +2705,22 @@ fn define_entry<M: ResourceModule>(
         } else {
             continuation_families
         };
+        let mut moved_reads = BTreeSet::new();
+        let mut continuation_records = Vec::new();
         let checked_continuations = if let Some(families) = continuation_families {
+            let reads = checked_reads.iter().filter_map(|read| read.capture_for_outline(&context))
+                .collect::<Vec<_>>();
+            let record = (!reads.is_empty()).then_some(checked_traversals::ContinuationReads {
+                source: &reads,
+                calls: &mut continuation_records,
+                moved: &mut moved_reads,
+            });
             let shared = checked_traversals::share_continuations(
                 compiler_inputs,
                 module,
                 &mut context.func,
                 families,
+                record,
             )?;
             if shared.is_some() {
                 context.flowgraph();
@@ -2720,6 +2730,19 @@ fn define_entry<M: ResourceModule>(
         } else {
             None
         };
+        let mut continuation_arguments = BTreeMap::new();
+        let mut continuation_bodies = BTreeMap::new();
+        for record in continuation_records {
+            let marker = context.func.srcloc(record.at).bits();
+            let arguments = record.arguments.into_iter().enumerate()
+                .map(|(lane, word)| context.observe_operand(record.at, lane, word))
+                .collect();
+            if continuation_arguments.insert(record.at, (record.callee, marker, arguments)).is_some()
+                || continuation_bodies.insert((record.callee, marker), record.facts).is_some()
+            {
+                return Err(super::checked_entry::invalid("selected continuation context is ambiguous"));
+            }
+        }
         if outline_allowed
             && compiler_inputs
                 .var_os("MECH_COMPACT_ROOT_SELECTS")
@@ -3160,6 +3183,7 @@ fn define_entry<M: ResourceModule>(
             .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
             .with_retirements(checked_retirements)
+            .with_continuations(continuation_arguments, moved_reads)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)
             .with_allocation_counts(allocation_counts)
@@ -3216,6 +3240,7 @@ fn define_entry<M: ResourceModule>(
                 output_words,
                 terminal,
                 outline_packets,
+                continuation_bodies,
             });
         }
         Ok({

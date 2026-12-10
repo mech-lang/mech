@@ -4,7 +4,7 @@
 use super::super::provenance::{PREFIX, SEED, SITE_MASK, SPAN};
 use super::super::production_operands::Operand;
 use super::super::production_marks::Role;
-use super::{Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid};
+use super::{ContinuationBodies, Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use cranelift_codegen::{ir, isa::CallConv};
 use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations};
@@ -299,6 +299,7 @@ struct Activation {
 struct Graph<'a> {
     adapter: FuncId,
     definitions: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    continuations: &'a ContinuationBodies,
     declarations: BTreeMap<FuncId, &'a FunctionDeclaration>,
     loops: &'a BTreeMap<u32, Loop>,
     outlines: &'a BTreeMap<ActivationEdge, BTreeSet<u32>>,
@@ -526,9 +527,8 @@ impl Graph<'_> {
         if !self.active.insert(id) {
             return Err(invalid("recursive selected production function"));
         }
-        let f = self
-            .definitions
-            .get(&id)
+        let f = self.continuations.get(&(id, inherited))
+            .or_else(|| self.definitions.get(&id))
             .ok_or_else(|| invalid("selected production function lacks resource facts"))?
             .as_ref()
             .map_err(|error| {
@@ -725,6 +725,7 @@ impl Graph<'_> {
 pub(super) fn compose(
     root: FuncId,
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    continuations: &ContinuationBodies,
     declarations: &ModuleDeclarations,
     loops: &BTreeMap<u32, Loop>,
     outlines: &BTreeMap<ActivationEdge, BTreeSet<u32>>,
@@ -739,6 +740,7 @@ pub(super) fn compose(
     let mut graph = Graph {
         adapter: root,
         definitions,
+        continuations,
         declarations: declarations.get_functions().collect(),
         loops,
         outlines,

@@ -109,6 +109,7 @@ pub(in crate::native_artifact::program) struct Root {
     pub output_words: usize,
     pub(super) terminal: Option<production_terminal::SelectedTerminal>,
     pub(super) outline_packets: std::collections::BTreeMap<u32, resources::OutlinePackets>,
+    pub(super) continuation_bodies: resources::ContinuationBodies,
 }
 
 pub(in crate::native_artifact::program) type BufferFrames =

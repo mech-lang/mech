@@ -306,11 +306,18 @@ pub(in crate::native_artifact) struct LoopAnchor {
     pub latch: ir::Inst,
 }
 
+pub(in crate::native_artifact::program::compact) type ContinuationArguments =
+    BTreeMap<ir::Inst, (FuncId, u32, Vec<usize>)>;
+pub(in crate::native_artifact::program::compact) type ContinuationBodies =
+    BTreeMap<(FuncId, u32), Result<FunctionFacts, Error>>;
+
 #[derive(Default)]
 pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
     pub spans: &'a [ObservedSpan],
     pub retirements: &'a [Retirement<(usize, bool)>],
+    pub continuation_arguments: Option<&'a ContinuationArguments>,
+    pub moved_reads: Option<&'a BTreeSet<ir::Inst>>,
     pub reads: &'a [ObservedRead],
     pub packed_reads: &'a [ObservedPackRead],
     pub allocation_counts: Option<&'a BTreeMap<ir::Inst, usize>>,
@@ -328,7 +335,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
+        outlines, spans: span_bindings, retirements, continuation_arguments, moved_reads, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -359,6 +366,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let mut targets = BTreeSet::new();
     let mut function_addresses = BTreeSet::new();
     let mut replay_addresses = BTreeSet::new();
+    let mut retained_continuations = BTreeSet::new();
     let mut instructions = 0u64;
     let mut unmodeled_effect = None;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
@@ -420,6 +428,19 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         .ok_or_else(|| invalid("unknown generated callable"))?;
                     let args = f.dfg.inst_args(inst);
                     let marker = f.srcloc(inst).bits();
+                    if let Some((target, expected_marker, expected)) =
+                        continuation_arguments.and_then(|bindings| bindings.get(&inst))
+                    {
+                        if *target != callee || *expected_marker != marker
+                            || expected.len() != args.len()
+                            || !expected.iter().zip(args).all(|(&word, &actual)| {
+                                context.observed_value(word).is_some_and(|value| f.dfg.try_resolve_aliases(actual) == Some(value))
+                            })
+                            || !retained_continuations.insert(inst)
+                        {
+                            return Err(invalid("selected continuation changed its exact register captures"));
+                        }
+                    }
                     let replay = declarations.filter(|declarations| {
                         fixed_replay::is_provider(declarations.get_function_decl(callee))
                     }).map(|declarations| {
@@ -650,6 +671,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             successors,
         });
     }
+    if retained_continuations.len() != continuation_arguments.map_or(0, BTreeMap::len) {
+        return Err(invalid("selected continuation lost its invocation"));
+    }
     if function_addresses != replay_addresses {
         return Err(invalid("generated function address escapes call inventory"));
     }
@@ -665,6 +689,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     for (&marker, read) in &expected_reads {
         if production.indexed_reads.contains_key(&marker) {
+            continue;
+        }
+        if moved_reads.is_some_and(|moved| moved.contains(&read.selected_load())) {
+            if f.layout.inst_block(read.selected_load()).is_some() {
+                return Err(invalid("outlined indexed read also remained in its original body"));
+            }
             continue;
         }
         if !read.pruned(context) {
@@ -1264,7 +1294,9 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             ledger.loan_packet(facts)?;
             ledger.publication_packet(facts, declarations, zero)?;
             if matches!(looped, Source::Scan(..)) {
-                for body in definitions.values().filter_map(|facts| facts.as_ref().ok()) {
+                for body in definitions.values().chain(root.continuation_bodies.values())
+                    .filter_map(|facts| facts.as_ref().ok())
+                {
                     ledger.indexed_reads(body)?;
                 }
             }
@@ -1331,7 +1363,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
         }
     };
     let selected = production::compose(
-        adapter, definitions, declarations, &loops, &outlines, &ledger.effects,
+        adapter, definitions, &root.continuation_bodies, declarations, &loops, &outlines, &ledger.effects,
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
     if !matches!(source.source, Source::Join(..)) {

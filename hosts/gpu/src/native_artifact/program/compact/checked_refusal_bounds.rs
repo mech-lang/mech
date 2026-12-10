@@ -90,6 +90,7 @@ pub(super) fn retry<M: Module>(
             RegionKind::Refusal,
             false,
             false,
+            &[],
         )?;
         // Reserve room for materializing the bound and storing the packet word
         // at each caller. The complete Object is measured after replacement.

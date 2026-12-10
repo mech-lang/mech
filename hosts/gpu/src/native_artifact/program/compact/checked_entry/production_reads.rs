@@ -276,6 +276,58 @@ fn map_index_words(
     })
 }
 
+/// A checked read whose exact values are about to move into an ordinary
+/// outlined continuation. The region's actual operand mapping rebinds it.
+pub(in crate::native_artifact::program::compact) struct CapturedRead {
+    access: Access,
+    words: [ir::Value; 6],
+    selector: Operand,
+    leaves: BTreeMap<ir::Value, ir::Value>,
+}
+
+impl CapturedRead {
+    pub fn original_load(&self) -> ir::Inst {
+        self.access.load
+    }
+
+    pub fn transfer(
+        &self,
+        context: &mut Context,
+        control: &ReadControl,
+        instruction: impl Fn(ir::Inst) -> Option<ir::Inst>,
+        word: impl Fn(ir::Value) -> Option<ir::Value>,
+    ) -> Result<ObservedRead, NativeCompileError> {
+        let missing = || invalid("outlined read lost an exact current row or index binding");
+        let mut access = self.access;
+        access.load = instruction(access.load).ok_or_else(missing)?;
+        access.guard = instruction(access.guard).unwrap_or(access.load);
+        let [Some(data), Some(selector), Some(length), Some(rows), Some(columns), Some(physical)] =
+            self.words.map(&word)
+        else {
+            return Err(missing());
+        };
+        let words = ReadOperands { data, selector, length, rows, columns, physical };
+        let mut leaves = BTreeMap::new();
+        for (&key, &value) in &self.leaves {
+            let local = word(value).ok_or_else(missing)?;
+            leaves.insert(key, context.observe_scoped_value(access.load, local));
+        }
+        let index = IndexFormula { expression: self.selector.clone(), words: leaves };
+        let (address, guard, _) = verify(&context.func, control, access, words, Some((context, &index)))
+            .map_err(|reason| {
+                eprintln!("compact-stage: outlined indexed read at source site {}: {reason}", access.source.site);
+                invalid("outlined read changed its current row, width or bound")
+            })?;
+        let address_use = context.observe_operand(access.load, 0, address);
+        let bound_use = guard.map(|guard| {
+            (guard.inst, context.observe_operand(guard.inst, 0, guard.condition))
+        });
+        let operands = words.words().map(|value| context.observe_scoped_value(access.load, value));
+        context.observe_pruning(access.load);
+        Ok(ObservedRead { access, address_use, bound_use, operands, index })
+    }
+}
+
 pub(in crate::native_artifact::program::compact) struct ObservedRead {
     access: Access,
     address_use: usize,
@@ -288,6 +340,22 @@ pub(in crate::native_artifact::program::compact) struct ObservedRead {
 impl ObservedRead {
     pub fn selected_load(&self) -> ir::Inst {
         self.access.load
+    }
+
+    pub fn capture_for_outline(&self, context: &Context) -> Option<CapturedRead> {
+        context.func.layout.inst_block(self.access.load)?;
+        let [Some(data), Some(selector), Some(length), Some(rows), Some(columns), Some(physical)] =
+            self.operands.map(|index| context.observed_value(index))
+        else { return None; };
+        let leaves = self.index.words.iter()
+            .map(|(&word, &index)| Some((word, context.observed_value(index)?)))
+            .collect::<Option<BTreeMap<_, _>>>()?;
+        Some(CapturedRead {
+            access: self.access,
+            words: [data, selector, length, rows, columns, physical],
+            selector: self.index.expression.clone(),
+            leaves,
+        })
     }
 
     pub(super) fn pruned(&self, context: &Context) -> bool {

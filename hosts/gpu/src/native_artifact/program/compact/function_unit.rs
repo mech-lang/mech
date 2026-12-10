@@ -1,10 +1,10 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_retirement::Retirement, production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
+use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_retirement::Retirement, production_spans::ObservedSpan, production_values::Publication, resources::{self, ContinuationArguments, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
 use super::{owner_counts::FoldedAdoption, release_stubs::FrameRelays};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
 use cranelift_module::{FuncId, ModuleError, ModuleReloc};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct ReadyFunction {
     function: FuncId,
@@ -12,6 +12,8 @@ pub(super) struct ReadyFunction {
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
     retirements: Vec<Retirement<(usize, bool)>>,
+    continuation_arguments: ContinuationArguments,
+    moved_reads: BTreeSet<ir::Inst>,
     reads: Vec<ObservedRead>,
     packed_reads: Vec<ObservedPackRead>,
     allocation_counts: BTreeMap<ir::Inst, usize>,
@@ -44,6 +46,8 @@ impl ReadyFunction {
             loops: Vec::new(),
             spans: Vec::new(),
             retirements: Vec::new(),
+            continuation_arguments: BTreeMap::new(),
+            moved_reads: BTreeSet::new(),
             reads: Vec::new(),
             packed_reads: Vec::new(),
             allocation_counts: BTreeMap::new(),
@@ -74,6 +78,16 @@ impl ReadyFunction {
         self
     }
 
+    pub(super) fn with_continuations(
+        mut self,
+        arguments: ContinuationArguments,
+        moved_reads: BTreeSet<ir::Inst>,
+    ) -> Self {
+        self.continuation_arguments = arguments;
+        self.moved_reads = moved_reads;
+        self
+    }
+
     pub(super) fn with_reads(mut self, reads: Vec<ObservedRead>) -> Self {
         self.reads = reads;
         self
@@ -94,6 +108,8 @@ impl ReadyFunction {
             outlines: &self.loops,
             spans: &self.spans,
             retirements: &self.retirements,
+            continuation_arguments: Some(&self.continuation_arguments),
+            moved_reads: Some(&self.moved_reads),
             reads: &self.reads,
             packed_reads: &self.packed_reads,
             allocation_counts: Some(&self.allocation_counts),

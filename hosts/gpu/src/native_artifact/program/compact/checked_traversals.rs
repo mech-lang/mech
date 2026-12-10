@@ -654,7 +654,7 @@ impl Traversal {
         signature: &Signature,
         compose_origins: bool,
         register_inputs: bool,
-    ) -> Function {
+    ) -> (Function, BTreeMap<Value, Value>) {
         let mut body = f.clone();
         body.layout = Layout::new();
         body.sized_stack_slots = Default::default();
@@ -983,7 +983,7 @@ impl Traversal {
                 }
             }
         }
-        body
+        (body, map)
     }
 
     fn restore_word(
@@ -1024,7 +1024,7 @@ impl Traversal {
         packets: CallSlots,
         observer: Option<FuncId>,
         cold: bool,
-    ) {
+    ) -> (Inst, Vec<Value>) {
         let candidate = self.candidate;
         let mut args = self.inputs.clone();
         for arg in &mut args {
@@ -1179,6 +1179,7 @@ impl Traversal {
             }
             pos.ins().jump(exit, &args);
         }
+        (call, args)
     }
 }
 
@@ -1196,6 +1197,30 @@ fn retarget(
     }
 }
 
+use super::checked_entry::{
+    invalid, production_marks,
+    production_reads::{CapturedRead, ReadControl},
+    resources::{self, FunctionFacts, SelectedBindings},
+};
+
+pub(super) struct ContinuationReads<'a> {
+    pub source: &'a [CapturedRead],
+    pub calls: &'a mut Vec<ContinuationCall>,
+    pub moved: &'a mut BTreeSet<Inst>,
+}
+
+pub(super) struct ContinuationCall {
+    pub at: Inst,
+    pub callee: FuncId,
+    pub arguments: Vec<Value>,
+    pub facts: Result<FunctionFacts, NativeCompileError>,
+}
+
+struct SelectedContinuation {
+    loads: Vec<Inst>,
+    facts: Result<FunctionFacts, NativeCompileError>,
+}
+
 struct Prepared {
     function: FuncId,
     signature: Signature,
@@ -1204,6 +1229,7 @@ struct Prepared {
     relocs: Vec<ModuleReloc>,
     stack: u64,
     traversals: Vec<Traversal>,
+    contexts: Vec<Option<SelectedContinuation>>,
     short_append: Option<ShortAppend>,
 }
 
@@ -1335,10 +1361,11 @@ pub(super) fn share_continuations<M: Module>(
     module: &mut M,
     root: &mut Function,
     families: Vec<Vec<Candidate>>,
+    reads: Option<ContinuationReads<'_>>,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
     let direct_inputs =
         direct_input_limit(compiler_inputs, "MECH_COMPACT_DIRECT_CONTINUATION_WORDS")?;
-    share_families(
+    share_families_with_reads(
         compiler_inputs,
         module,
         root,
@@ -1346,6 +1373,7 @@ pub(super) fn share_continuations<M: Module>(
         RegionKind::Continuation { direct_inputs },
         false,
         CaptureBindings::capture(compiler_inputs),
+        reads,
     )
 }
 
@@ -1374,6 +1402,7 @@ fn prepare_bodies<M: Module>(
     region_kind: RegionKind,
     register_inputs: bool,
     register_outputs: bool,
+    readings: &[CapturedRead],
 ) -> Result<Vec<Prepared>, NativeCompileError> {
     let refusal_regions = region_kind == RegionKind::Refusal;
     let compose_origins = region_kind.is_continuation();
@@ -1418,28 +1447,51 @@ fn prepare_bodies<M: Module>(
             "controller"
         };
         let signature = traversal.signature(root);
-        let body = if (compact_refusal_bodies
+        let (body, captures, region_map) = if (compact_refusal_bodies
             || compact_layout_bodies && candidate.origin_base.is_some())
             && let Some(dominance) = dominance
-            && let Some((seed, mut local)) = region_body::prepare(
+            && let Some((seed, mut local, region_map)) = region_body::prepare(
                 root,
                 &traversal,
                 dominance,
                 order.get_or_init(|| region_body::BlockOrder::new(root, dominance)),
             ) {
-            let body = local.body(&seed, &signature, compose_origins, register_inputs);
+            let (body, captures) = local.body(&seed, &signature, compose_origins, register_inputs);
             traversal.live_captures = local.live_captures;
             traversal.register_inputs = local.register_inputs;
             eprintln!(
                 "compact checked {kind} {} prepared local IR",
                 candidate.header
             );
-            body
+            (body, captures, Some(region_map))
         } else {
-            traversal.body(root, &signature, compose_origins, register_inputs)
+            let (body, captures) = traversal.body(root, &signature, compose_origins, register_inputs);
+            (body, captures, None)
         };
         let signature = body.signature.clone();
         let mut context = Context::for_function(body);
+        let remap_instruction = |inst| match &region_map {
+            Some(map) => map.instructions.get(&inst).copied(),
+            None => root.layout.inst_block(inst).filter(|block| traversal.blocks.contains(block)).map(|_| inst),
+        };
+        let remap_word = |word| {
+            let word = match &region_map {
+                Some(map) => *map.words.get(&word)?,
+                None => word,
+            };
+            Some(captures.get(&word).copied().unwrap_or(word))
+        };
+        let moved = readings.iter()
+            .filter(|read| remap_instruction(read.original_load()).is_some())
+            .collect::<Vec<_>>();
+        let observed = if moved.is_empty() {
+            Ok(Vec::new())
+        } else if !traversal.register_outputs || traversal.packed_inputs && !traversal.register_inputs || !traversal.slots.is_empty() {
+            Err(invalid("outlined reads require their verified direct register captures"))
+        } else {
+            let control = ReadControl::new(&context.func);
+            moved.iter().map(|read| read.transfer(&mut context, &control, remap_instruction, remap_word)).collect()
+        };
         if region_kind == RegionKind::Phase {
             // Local IR preparation deliberately starts with a fresh Function.
             // Keep the enclosing checked function's backend policies when a
@@ -1560,6 +1612,15 @@ fn prepare_bodies<M: Module>(
             .iter()
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, function))
             .collect::<Vec<_>>();
+        let selected = (!moved.is_empty()).then(|| SelectedContinuation {
+            loads: moved.iter().map(|read| read.original_load()).collect(),
+            facts: observed.and_then(|reads| {
+                resources::summarize_with_bindings(
+                    &context, function, &relocs, SelectedBindings { reads: &reads, ..SelectedBindings::default() },
+                    Some(module.declarations()),
+                )
+            }),
+        });
         let short_append = short_appends
             .then(|| ShortAppend::recognize(compiler_inputs, &context.func))
             .flatten();
@@ -1606,6 +1667,7 @@ fn prepare_bodies<M: Module>(
                 winner.short_append = None;
             }
             winner.traversals.push(traversal);
+            winner.contexts.push(selected);
         } else {
             groups.push(Prepared {
                 function,
@@ -1615,6 +1677,7 @@ fn prepare_bodies<M: Module>(
                 relocs,
                 stack,
                 traversals: vec![traversal],
+                contexts: vec![selected],
                 short_append,
             });
         }
@@ -1631,6 +1694,20 @@ fn share_families<M: Module>(
     pack_large_refusals: bool,
     bindings: CaptureBindings,
 ) -> Result<Option<serde_json::Value>, NativeCompileError> {
+    share_families_with_reads(compiler_inputs, module, root, families, region_kind, pack_large_refusals, bindings, None)
+}
+
+fn share_families_with_reads<M: Module>(
+    compiler_inputs: &CompilationInputs,
+    module: &mut M,
+    root: &mut Function,
+    families: Vec<Vec<Candidate>>,
+    region_kind: RegionKind,
+    pack_large_refusals: bool,
+    bindings: CaptureBindings,
+    mut reads: Option<ContinuationReads<'_>>,
+) -> Result<Option<serde_json::Value>, NativeCompileError> {
+    let source_reads = reads.as_ref().map_or(&[][..], |reads| reads.source);
     let refusal_regions = region_kind == RegionKind::Refusal;
     if families.is_empty() {
         return Ok(None);
@@ -1719,6 +1796,7 @@ fn share_families<M: Module>(
         region_kind,
         bindings.register_inputs,
         bindings.register_outputs,
+        source_reads,
     )?;
     if (bindings.align_outputs || bindings.pad_outputs)
         && let Some(dom) = dominance.as_ref()
@@ -1762,6 +1840,7 @@ fn share_families<M: Module>(
                 region_kind,
                 bindings.register_inputs,
                 bindings.register_outputs,
+                source_reads,
             )?);
         }
     }
@@ -1900,8 +1979,20 @@ fn share_families<M: Module>(
         } else {
             selected.function
         };
-        for traversal in &selected.traversals {
-            traversal.replace(module, root, target, packets, observer, cold);
+        for (traversal, context) in selected.traversals.iter().zip(selected.contexts) {
+            let (at, arguments) = traversal.replace(module, root, target, packets, observer, cold);
+            if let (Some(reads), Some(context)) = (reads.as_mut(), context) {
+                let marker = production_marks::continuation(traversal.candidate.header)
+                    .ok_or_else(|| invalid("selected continuation source identity is too large"))?;
+                root.set_srcloc(at, marker);
+                let facts = if target == selected.function {
+                    context.facts
+                } else {
+                    Err(invalid("outlined read is hidden behind an unverified short continuation"))
+                };
+                reads.moved.extend(context.loads);
+                reads.calls.push(ContinuationCall { at, callee: target, arguments, facts });
+            }
         }
         let mut entry = serde_json::json!({
             "headers":selected.traversals.iter().map(|t| t.candidate.header).collect::<Vec<_>>(),

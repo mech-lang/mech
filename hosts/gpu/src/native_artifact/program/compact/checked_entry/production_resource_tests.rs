@@ -172,6 +172,7 @@ impl Workload {
         compose(
             self.wrapper,
             &self.definitions,
+            &BTreeMap::new(),
             &self.declarations,
             &self.loops,
             &self.outlines,
@@ -534,6 +535,7 @@ fn retained_inline_reads_and_writes_require_proofs() {
         let selected = compose(
             id,
             &definitions,
+            &BTreeMap::new(),
             &declarations,
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -670,6 +672,7 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
             compose(
                 entry,
                 &definitions,
+                &BTreeMap::new(),
                 &declarations,
                 &BTreeMap::new(),
                 &BTreeMap::new(),
@@ -769,6 +772,36 @@ fn outlined_alternatives_share_one_source_scope_without_sequential_reentry() {
     assert!(matches!(test.compose(), Err(Error::InvalidPlan {
         reason: "outlined production scope is invoked more than once per source activation", ..
     })));
+}
+
+#[test]
+fn shared_continuation_uses_its_exact_call_context_and_one_code_body() {
+    let cc = CallConv::SystemV;
+    let mut declarations = ModuleDeclarations::default();
+    let sig = ir::Signature::new(cc);
+    let root = declarations.declare_anonymous_function(&sig).unwrap();
+    let helper = declarations.declare_anonymous_function(&sig).unwrap();
+    let first = super::super::super::production_marks::continuation(11).unwrap().bits();
+    let second = super::super::super::production_marks::continuation(14).unwrap().bits();
+    let mut caller = block(1, None, &[]);
+    caller.calls = [first, second].into_iter().map(|marker| Call::from_literals(helper, marker, |_| None)).collect();
+    let definitions = BTreeMap::from([(root, Ok(function(8, vec![caller], Vec::new())))]);
+    let mut contexts = BTreeMap::from([
+        ((helper, first), Ok(function(16, vec![block(7, None, &[])], Vec::new()))),
+        ((helper, second), Ok(function(24, vec![block(11, None, &[])], Vec::new()))),
+    ]);
+    let sizes = BTreeMap::from([(root, 32), (helper, 64)]);
+    let run = |contexts: &ContinuationBodies| {
+        compose(
+            root, &definitions, contexts, &declarations, &BTreeMap::new(), &BTreeMap::new(),
+            &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &sizes,
+            cc, &mut WorkDag::default(),
+        )
+    };
+    let selected = run(&contexts).unwrap();
+    assert_eq!((selected.fixed, selected.stack, selected.code), (19, 32, 96));
+    contexts.remove(&(helper, second));
+    assert!(run(&contexts).is_err());
 }
 
 #[test]
