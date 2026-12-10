@@ -5,7 +5,7 @@ use super::super::super::{
     Branch, Decision, Facts, Kind, ResourceMembers, Scalar, Term, Value as SourceValue, admission,
     huffman_tree::binary, member_scopes,
     latest_write::{Place, Resolver},
-    Action, stored_writer,
+    Action, shapes::Initializer, stored_writer,
 };
 use super::{Caller, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
 
@@ -993,7 +993,12 @@ impl Bounds {
             },
             Place::field(frame, ordinal, site),
         )?;
-        if kind == CompactPortKind::U64Row && !self.parser_nodes(&proof) {
+        if kind == CompactPortKind::U64Row
+            && !self.parser_nodes(&proof)
+            && !proof.alternatives.iter().all(|source| {
+                self.phase_initializers.values().any(|row| row.finished.row.value == source.value)
+            })
+        {
             return None;
         }
         Some((ordinal, proof))
@@ -1421,14 +1426,13 @@ impl Bounds {
         action: &Action,
         members: &ResourceMembers<'_>,
     ) -> Option<Effect> {
-        let &copied = members.phase_writes.get(&site)?;
+        let &(kind, copied) = members.phase_writes.get(&site)?;
         let Action::LibraryCall { template, operands, output } = action else {
             return None;
         };
         let &[row, word, selector] = operands.as_ref() else {
             return None;
         };
-        let kind = CompactPortKind::U32Row;
         if template.primitive() != Primitive::MatrixIndexedReplace
             || shape.kind(word) != admission::element(kind)
             || shape.kind(selector) != Some(Kind::U64)
@@ -1626,36 +1630,56 @@ fn phase_initializers(
     for (&scope, proof) in members.phases {
         let Ok(proof) = proof else { continue };
         for row in &proof.rows {
-            let collection = row.initializer.collection;
-            let builder = shape.plan().collections().get(collection as usize)?;
-            let value = builder.output();
-            let kind = scan_rows::kind(shape, value)?;
-            let minimum = row.lengths.iter().copied().min()?;
-            let maximum = row.initializer.yields;
-            if builder.parent() != Some(scope)
-                || kind != CompactPortKind::U32Row
-                || builder.finish() != row.initializer.finish
-                || row.lengths.iter().copied().max() != Some(maximum)
-            {
-                return None;
-            }
-            let upper = graph.constant(maximum);
-            let finished = RowFact {
-                row: RowVersion { value, at: builder.finish() },
-                kind,
-                extent: RowExtent {
-                    exact: (minimum == maximum).then_some(upper),
-                    minimum,
-                    upper,
-                    reservation: None,
-                },
-            };
-            let phase = PhaseInitialization { scope, elements: row.lengths.clone() };
-            let copied = graph.constant(row.initializer.maximum_copy_bytes_per_push);
-            result.insert(collection, PhaseRow { finished, phase, copied });
+            let resource = phase_row(
+                shape, graph, scope, CompactPortKind::U32Row, &row.initializer, row.lengths.clone(),
+            )?;
+            result.insert(row.initializer.collection, resource);
         }
     }
+    for proof in members.lengths.values() {
+        let initializer = &proof.initializer;
+        let scope = shape.scope(initializer.begin)?;
+        let depth_slots = proof.depth_limits.iter()
+            .map(|depth| depth.checked_add(2)).collect::<Option<Vec<_>>>()?;
+        let resource = phase_row(shape, graph, scope, CompactPortKind::U64Row, initializer, depth_slots)?;
+        result.insert(initializer.collection, resource);
+    }
     Some(result)
+}
+
+fn phase_row(
+    shape: &Shape<'_, '_>,
+    graph: &mut WorkDag,
+    scope: u32,
+    kind: CompactPortKind,
+    initializer: &Initializer,
+    elements: Vec<u64>,
+) -> Option<PhaseRow> {
+    let builder = shape.plan().collections().get(initializer.collection as usize)?;
+    let value = builder.output();
+    let minimum = elements.iter().copied().min()?;
+    let maximum = initializer.yields;
+    if builder.parent() != Some(scope)
+        || scan_rows::kind(shape, value) != Some(kind)
+        || builder.finish() != initializer.finish
+        || elements.iter().copied().max() != Some(maximum)
+    {
+        return None;
+    }
+    let upper = graph.constant(maximum);
+    let finished = RowFact {
+        row: RowVersion { value, at: builder.finish() },
+        kind,
+        extent: RowExtent {
+            exact: (minimum == maximum).then_some(upper),
+            minimum,
+            upper,
+            reservation: None,
+        },
+    };
+    let phase = PhaseInitialization { scope, elements };
+    let copied = graph.constant(initializer.maximum_copy_bytes_per_push);
+    Some(PhaseRow { finished, phase, copied })
 }
 
 fn collection_input(shape: &Shape<'_, '_>, iteration: u32) -> Option<(SourceValue, SourceValue)> {

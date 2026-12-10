@@ -113,7 +113,8 @@ struct ResourceMembers<'a> {
     tables: &'a BTreeMap<u32, Decision>,
     tallies: &'a BTreeMap<u32, Result<tally::Proof, Missing>>,
     phase_scopes: &'a BTreeMap<u32, member_scopes::Scope>,
-    phase_writes: &'a BTreeMap<Site, u64>,
+    phase_writes: &'a BTreeMap<Site, (CompactPortKind, u64)>,
+    lengths: &'a BTreeMap<u32, huffman_lengths::Proof>,
     canonical_words: &'a BTreeMap<u32, huffman_codes::Canonical>,
     phases: &'a BTreeMap<u32, Result<phases::Proof, Missing>>,
     precode: &'a BTreeMap<u32, header_runs::precode::Proof>,
@@ -178,6 +179,7 @@ impl Planning {
         let members = ResourceMembers {
             tables: &self.decisions, tallies: &self.tallies, phase_scopes: &bounds,
             phase_writes: &phase_writes,
+            lengths: &self.huffman_lengths,
             canonical_words: &self.huffman_canonical,
             phases: &self.phases,
             precode: &self.header_precode,
@@ -195,7 +197,7 @@ impl Planning {
         }).collect()
     }
 
-    fn phase_writes(&self) -> BTreeMap<Site, u64> {
+    fn phase_writes(&self) -> BTreeMap<Site, (CompactPortKind, u64)> {
         let gather = self.phase_gathers.values().filter_map(|proof| {
             let proof = proof.as_ref().ok()?;
             Some((proof.write, proof.copy_bytes))
@@ -203,7 +205,35 @@ impl Planning {
         let sort = self.phase_sorts.values().filter_map(|proof| proof.replacement);
         let trees = self.huffman_trees.values().filter_map(|proof| proof.as_ref().ok())
             .flat_map(|proof| proof.writes.iter().map(|&site| (site, proof.copy_bytes)));
-        gather.chain(sort).chain(trees).collect()
+        let lengths = self.huffman_lengths.values().flat_map(|proof| {
+            proof.writes.into_iter().filter_map(|(site, copied, width)| {
+                let kind = match width {
+                    4 => CompactPortKind::U32Row,
+                    8 => CompactPortKind::U64Row,
+                    _ => return None,
+                };
+                Some((site, (kind, copied)))
+            })
+        });
+        let widths = self.huffman_widths.values()
+            .map(|proof| (proof.symbols.write, proof.symbols.copy_bytes));
+        let starts = self.huffman_starts.values()
+            .map(|proof| (proof.write, proof.initializer.maximum_copy_bytes_per_push));
+        let canonical = self.huffman_canonical.values().flat_map(|proof| proof.writes);
+        let tokens = self.header_runs.values().filter_map(|proof| proof.as_ref().ok())
+            .flat_map(|proof| proof.writes.into_iter().zip(
+                proof.initializers.iter().map(|row| row.maximum_copy_bytes_per_push),
+            ));
+        gather
+            .chain(sort)
+            .chain(trees)
+            .chain(widths)
+            .chain(starts)
+            .chain(canonical)
+            .chain(tokens)
+            .map(|(site, copied)| (site, (CompactPortKind::U32Row, copied)))
+            .chain(lengths)
+            .collect()
     }
 
     pub(super) fn derive(facts: &Facts<'_>, frames: &super::BufferFrames) -> Option<Self> {
@@ -690,6 +720,7 @@ impl Planning {
             let members = ResourceMembers {
                 tables: &self.decisions, tallies: &self.tallies, phase_scopes: &phase_scopes,
                 phase_writes: &phase_writes,
+                lengths: &self.huffman_lengths,
                 canonical_words: &self.huffman_canonical,
                 phases: &self.phases,
                 precode: &self.header_precode,
