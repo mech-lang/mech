@@ -34,6 +34,7 @@ mod indexed_stores;
 mod inlining;
 mod integer_windows;
 mod numeric_matrices;
+mod ordered_square_folds;
 pub(in crate::native_artifact) mod layout;
 mod le_scalar_stores;
 mod packed;
