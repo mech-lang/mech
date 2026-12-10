@@ -4,7 +4,7 @@ use super::{
     writer_resources::{VisitDomain, WriterScope},
 };
 use super::super::resources::production::{Loop, Visits};
-use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+use crate::native_artifact::program::compact_invocation::production_work::{Op, WorkDag};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,6 +61,61 @@ impl Coverage {
                 terminal,
                 domain: VisitDomain::PerActivation,
             }]);
+        }
+    }
+
+    pub(super) fn include_match_writers(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        dag: &mut WorkDag,
+        geometry: &Geometry,
+    ) {
+        let Some(tokens) = &geometry.token_budget else { return };
+        let terminal = dag.constant(1);
+        // The disjoint literal gaps share the block's full-quad budget.
+        // Every gap can also take one partial or empty terminal visit.
+        let Some(quads) = dag.with_constant(Op::FloorDivide, geometry.block_bytes, 4)
+        else { return };
+        for writer in geometry.writers.values().filter_map(|result| result.as_ref().ok()) {
+            self.include(shape, dag, [WriterScope {
+                source: writer.iteration,
+                header: writer.header,
+                latch: writer.latch,
+                parent: Some(geometry.iteration),
+                active: tokens.per_block_tokens,
+                terminal,
+                domain: VisitDomain::PerActivation,
+            }]);
+            if let Some(run) = shape.plan().iterations().get(writer.literal_run as usize) {
+                let run = run.as_ref();
+                self.include(shape, dag, [WriterScope {
+                    source: writer.literal_run,
+                    header: run.header(),
+                    latch: run.latch(),
+                    parent: Some(writer.iteration),
+                    active: quads,
+                    terminal: tokens.per_block_literal_runs,
+                    domain: VisitDomain::PerAncestorActivation(geometry.iteration),
+                }]);
+            }
+            for read in &writer.coded_reads {
+                let Some(collection) = shape.plan().collections().get(read.collection as usize)
+                else { continue };
+                let &[cursor] = collection.generators() else { continue };
+                let Some(generator) = shape.plan().iterations().get(cursor as usize)
+                else { continue };
+                let generator = generator.as_ref();
+                let active = dag.constant(read.initialized);
+                self.include(shape, dag, [WriterScope {
+                    source: cursor,
+                    header: generator.header(),
+                    latch: generator.latch(),
+                    parent: Some(geometry.iteration),
+                    active,
+                    terminal,
+                    domain: VisitDomain::PerActivation,
+                }]);
+            }
         }
     }
 

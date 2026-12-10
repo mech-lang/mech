@@ -892,6 +892,7 @@ impl Planning {
                 scope_coverage.include_phases(&shape, &mut dag, self);
                 for geometry in matches.values().filter_map(|result| result.as_ref().ok()) {
                     scope_coverage.include_match(&shape, &mut dag, geometry);
+                    scope_coverage.include_match_writers(&shape, &mut dag, geometry);
                 }
                 let literal_scopes = literals.values().filter_map(|result| result.as_ref().ok())
                     .flat_map(|proof| proof.scopes.iter().copied());
