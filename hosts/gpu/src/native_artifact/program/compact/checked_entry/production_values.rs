@@ -61,12 +61,26 @@ impl<const LEN: usize> Words<LEN> {
 pub(in crate::native_artifact::program::compact) struct Publication {
     stores: [(ir::Inst, usize); 6],
     retention: Option<Retention>,
+    retirement: Option<Retirement>,
 }
 
 struct Retention {
     load: ir::Inst,
     store: ir::Inst,
     owner_uses: [usize; 2],
+}
+
+struct Retirement {
+    load: ir::Inst,
+    store: ir::Inst,
+    free: ir::Inst,
+    owner_uses: [usize; 3],
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum RetirementLoad {
+    Selected,
+    Forwarded,
 }
 
 impl Publication {
@@ -77,6 +91,7 @@ impl Publication {
                 (store, context.observe_operand(store, 0, values[lane]))
             }),
             retention: None,
+            retirement: None,
         }
     }
 
@@ -101,6 +116,32 @@ impl Publication {
                 context.observe_operand(load, 0, owner),
                 context.observe_operand(store, 1, owner),
             ],
+        });
+        Ok(self)
+    }
+
+    pub fn with_retirement(
+        mut self,
+        context: &mut Context,
+        [load, store, free]: [ir::Inst; 3],
+        owner: ir::Value,
+    ) -> Result<Self, NativeCompileError> {
+        let uses = [(load, 0), (store, 1), (free, 1)];
+        let f = &context.func;
+        let expected = f.dfg.try_resolve_aliases(owner);
+        if expected.is_none()
+            || uses.iter().any(|&(inst, operand)| {
+                f.dfg.inst_args(inst).get(operand).and_then(|&arg| f.dfg.try_resolve_aliases(arg))
+                    != expected
+            })
+        {
+            return Err(invalid("lowered publication retires another owner"));
+        }
+        self.retirement = Some(Retirement {
+            load,
+            store,
+            free,
+            owner_uses: uses.map(|(inst, operand)| context.observe_operand(inst, operand, owner)),
         });
         Ok(self)
     }
@@ -177,7 +218,7 @@ impl Publication {
         if next != Some(store) {
             return None;
         }
-        let guard = publication_guard(f, &context.cfg, block, owner)?;
+        let guard = publication_guard(f, &context.cfg, block, owner, true)?;
         for (store, _) in self.stores {
             f.layout.inst_block(store)?;
             if !context.domtree.dominates(guard, store, &f.layout) {
@@ -185,6 +226,100 @@ impl Publication {
             }
         }
         Some([load, store])
+    }
+
+    pub(super) fn retirement(
+        &self,
+        context: &Context,
+        retained: [ir::Inst; 2],
+    ) -> Result<Option<RetirementLoad>, NativeCompileError> {
+        let Some(witness) = &self.retirement else {
+            return Ok(None);
+        };
+        self.retirement_load(context, retained, witness)
+            .map(Some)
+            .ok_or_else(|| invalid("selected publication lost its guarded current owner retirement"))
+    }
+
+    fn retirement_load(
+        &self,
+        context: &Context,
+        [retain_load, retain_store]: [ir::Inst; 2],
+        witness: &Retirement,
+    ) -> Option<RetirementLoad> {
+        use super::resources::production_owner_operands::{publication_guard, uninterrupted};
+        use ir::{InstructionData, MemFlags, Opcode, types};
+        use std::collections::BTreeMap;
+
+        let f = &context.func;
+        let Retirement { load, store, free, owner_uses } = *witness;
+        let store_block = f.layout.inst_block(store)?;
+        let free_block = f.layout.inst_block(free)?;
+        let InstructionData::Store {
+            opcode: Opcode::Store, flags, args: [count, owner], offset,
+        } = f.dfg.insts[store] else {
+            return None;
+        };
+        let owner = f.dfg.try_resolve_aliases(owner)?;
+        let [heap, free_owner] = f.dfg.inst_args(free) else {
+            return None;
+        };
+        if flags != MemFlags::new()
+            || offset != 0.into()
+            || f.dfg.ctrl_typevar(store) != types::I64
+            || f.srcloc(store) != Role::Release.location(1)
+            || f.dfg.insts[free].opcode() != Opcode::Call
+            || f.srcloc(free) != Role::Release.location(2)
+            || Operand::selected(f, *heap) != Some(Operand::Parameter(0))
+            || f.dfg.try_resolve_aliases(*free_owner)? != owner
+            || owner_uses[1..].iter().any(|&index| context.observed_value(index) != Some(owner))
+        {
+            return None;
+        }
+
+        let present = publication_guard(f, &context.cfg, store_block, owner, true)?;
+        let zero = publication_guard(f, &context.cfg, free_block, count, false)?;
+        if !context.domtree.dominates(store, zero, &f.layout)
+            || self.stores.iter().any(|&(packet_store, _)| {
+                !context.domtree.dominates(present, packet_store, &f.layout)
+                    || context.domtree.dominates(packet_store, store, &f.layout)
+                    || context.domtree.dominates(packet_store, free, &f.layout)
+            })
+        {
+            return None;
+        }
+
+        if f.layout.inst_block(load).is_some() {
+            let InstructionData::Load {
+                opcode: Opcode::Load, flags, arg, offset,
+            } = f.dfg.insts[load] else {
+                return None;
+            };
+            let read = Operand::Read(Role::Release.marker(0));
+            let roots = BTreeMap::from([(f.dfg.first_result(load), read.clone())]);
+            if flags != MemFlags::new()
+                || offset != 0.into()
+                || f.dfg.ctrl_typevar(load) != types::I64
+                || f.srcloc(load) != Role::Release.location(0)
+                || f.dfg.try_resolve_aliases(arg)? != owner
+                || context.observed_value(owner_uses[0]) != Some(owner)
+                || !context.domtree.dominates(present, load, &f.layout)
+                || !uninterrupted(f, &context.cfg, load, store)
+                || Operand::selected_with(f, count, &roots)? != Operand::add(read, Operand::Constant(-1))
+            {
+                return None;
+            }
+            Some(RetirementLoad::Selected)
+        } else {
+            // Cranelift can forward the retiring load from the immediately
+            // preceding retain store, and fold the increment and decrement.
+            let retained_owner = f.dfg.try_resolve_aliases(f.dfg.inst_args(retain_store)[1])?;
+            let old_count = f.dfg.first_result(retain_load);
+            (retained_owner == owner
+                && f.dfg.try_resolve_aliases(count)? == old_count
+                && uninterrupted(f, &context.cfg, retain_store, store))
+            .then_some(RetirementLoad::Forwarded)
+        }
     }
 }
 
@@ -282,6 +417,117 @@ mod tests {
             }
             context.flowgraph();
             assert_eq!(binding.retained(&context).is_some(), mutation == 0);
+        }
+    }
+
+    #[test]
+    fn public_retirement_requires_the_exact_guarded_decrement() {
+        use cranelift_codegen::{
+            cursor::{Cursor, FuncCursor},
+            ir::{ExtFuncData, ExternalName, Signature},
+            settings::{Configurable, Flags},
+        };
+
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+        let mut context = Context::new();
+        context.func.signature.call_conv = isa.default_call_conv();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 7]);
+        let mut assist = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut assist);
+        let entry = b.create_block();
+        let retain = b.create_block();
+        let retire = b.create_block();
+        let free_block = b.create_block();
+        let publish = b.create_block();
+        let failure = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let packet: [ir::Value; 7] = b.block_params(entry).try_into().unwrap();
+        let [heap, other, _, _, _, owner, output] = packet;
+        let mut signature = Signature::new(isa.default_call_conv());
+        signature.params.extend([AbiParam::new(types::I64); 2]);
+        signature.returns.push(AbiParam::new(types::I64));
+        let signature = b.import_signature(signature);
+        let free = b.import_function(ExtFuncData {
+            name: ExternalName::testcase("free"),
+            signature,
+            colocated: false,
+            patchable: false,
+        });
+        b.ins().brif(owner, retain, &[], publish, &[]);
+        b.switch_to_block(retain);
+        let old = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        let ValueDef::Result(retain_load, 0) = b.func.dfg.value_def(old) else {
+            unreachable!("retain load result")
+        };
+        let increment = b.ins().iadd_imm(old, 1);
+        let retain_store = b.ins().store(MemFlags::new(), increment, owner, 0);
+        b.func.set_srcloc(retain_load, Role::Retain.location(0));
+        b.func.set_srcloc(retain_store, Role::Retain.location(1));
+        b.ins().jump(retire, &[]);
+        b.switch_to_block(retire);
+        let current = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        let ValueDef::Result(load, 0) = b.func.dfg.value_def(current) else {
+            unreachable!("retirement load result")
+        };
+        let decrement = b.ins().iadd_imm(current, -1);
+        let store = b.ins().store(MemFlags::new(), decrement, owner, 0);
+        b.func.set_srcloc(load, Role::Release.location(0));
+        b.func.set_srcloc(store, Role::Release.location(1));
+        b.ins().brif(decrement, publish, &[], free_block, &[]);
+        b.switch_to_block(free_block);
+        let free = b.ins().call(free, &[heap, owner]);
+        let status = b.inst_results(free)[0];
+        b.func.set_srcloc(free, Role::Release.location(2));
+        b.ins().brif(status, failure, &[], publish, &[]);
+        b.switch_to_block(failure);
+        b.ins().return_(&[]);
+        b.switch_to_block(publish);
+        let stores = core::array::from_fn(|lane| {
+            b.ins().store(MemFlags::new(), packet[lane], output, 8 * lane as i32)
+        });
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+
+        let binding = Publication::observe(&mut context, stores, packet[..6].try_into().unwrap())
+            .with_retention(&mut context, [retain_load, retain_store], owner).unwrap()
+            .with_retirement(&mut context, [load, store, free], owner).unwrap();
+        context.flowgraph();
+        context.compute_domtree();
+        assert!(matches!(
+            binding.retirement(&context, binding.retained(&context).unwrap()).unwrap(),
+            Some(RetirementLoad::Selected),
+        ));
+
+        context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+        let retained = binding.retained(&context).unwrap();
+        assert!(matches!(binding.retirement(&context, retained).unwrap(), Some(RetirementLoad::Forwarded)));
+
+        for mutation in 0..4 {
+            let mut selected = context.clone_for_recompile();
+            if mutation == 0 {
+                selected.func.dfg.inst_args_mut(free)[1] = other;
+            }
+            if mutation == 1 {
+                selected.func.dfg.inst_args_mut(store)[0] = other;
+            }
+            if mutation == 2 {
+                let mut cursor = FuncCursor::new(&mut selected.func).at_inst(store);
+                cursor.ins().store(MemFlags::new(), other, owner, 0);
+            }
+            if mutation == 3 {
+                let block = selected.func.layout.inst_block(free).unwrap();
+                let zero = super::super::resources::production_owner_operands::publication_guard(
+                    &selected.func, &context.cfg, block, old, false,
+                ).unwrap();
+                selected.func.dfg.inst_args_mut(zero)[0] = other;
+            }
+            selected.flowgraph();
+            selected.compute_domtree();
+            assert!(binding.retirement(&selected, retained).is_err(), "mutation {mutation} was admitted");
         }
     }
 

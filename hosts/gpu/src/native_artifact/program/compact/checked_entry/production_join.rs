@@ -6,6 +6,7 @@ use super::super::{
     production_operands::{CopySpan, Operand},
     production_spans::SourceSpan,
     production_terminal::{Marks, SelectedTerminal},
+    production_values::RetirementLoad,
 };
 use super::production::{Effect, Helper, MemoryEffect, MemorySite, Operation};
 use super::{Error, FunctionFacts, MemoryFact, invalid};
@@ -555,7 +556,12 @@ impl Ledger {
         Ok(())
     }
 
-    pub(super) fn publication_packet(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
+    pub(super) fn publication_packet(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        zero: Expr,
+    ) -> Result<(), Error> {
         verify_publication_packet(facts)?;
         if !facts.production.public_values_verified {
             return Err(invalid("selected output lacks its current row words"));
@@ -563,12 +569,31 @@ impl Ledger {
         for access in facts.memory.values().flatten().filter(|access| {
             (0..6).any(|lane| access.marker == Role::Publish.marker(lane))
                 || (0..2).any(|event| access.marker == Role::Retain.marker(event))
+                || facts.production.public_retirement.is_some()
+                    && (0..2).any(|event| access.marker == Role::Release.marker(event))
         }) {
             let site = MemorySite { scope: None, marker: access.marker };
             let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
             if self.memory.insert(site, effect).is_some() {
                 return Err(invalid("production publication duplicated a packet effect"));
             }
+        }
+        if let Some(retirement) = facts.production.public_retirement {
+            self.require_memory(Role::Release, 1..2)?;
+            match retirement {
+                RetirementLoad::Selected => self.require_memory(Role::Release, 0..1)?,
+                RetirementLoad::Forwarded => {
+                    if self.memory.contains_key(&memory_site(Role::Release, 0)) {
+                        return Err(invalid("forwarded publication retirement has an extra load"));
+                    }
+                    self.forwarded_owner_loads.push(Role::Release.marker(0));
+                }
+            }
+            let (callee, _) = call(facts, Role::Release, 2)?;
+            if declarations.get_function_decl(callee).name.as_deref() != Some("mech_compact_free") {
+                return Err(invalid("selected publication retirement calls another helper"));
+            }
+            self.helper(Role::Release, 2, Helper::Free, 0, zero);
         }
         Ok(())
     }

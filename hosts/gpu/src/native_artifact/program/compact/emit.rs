@@ -2031,6 +2031,7 @@ fn define_entry<M: ResourceModule>(
                     let observe_publication = production_entry && !is_helper
                         && shared.production_publication == Some(site);
                     let mut retained_output = None;
+                    let mut retired_output = None;
                     if let Some(arrays) = &arrays {
                         for &value in &flow.outputs {
                             for &lane in &layout.ty(value).owners {
@@ -2045,7 +2046,14 @@ fn define_entry<M: ResourceModule>(
                                 }
                             }
                         }
-                        arrays.retire_at_publication(&mut b, &words, &owner_flow.retire_after(site), error, production);
+                        let slots = owner_flow.retire_after(site);
+                        let observe_retirement = observe_publication && slots.len() == 1;
+                        let retirement = arrays.retire_at_publication(
+                            &mut b, &words, &slots, error, production || observe_retirement,
+                        );
+                        if observe_retirement {
+                            retired_output = retirement;
+                        }
                     }
                     let mut publication_stores = Vec::new();
                     for (at, &value) in results.iter().enumerate() {
@@ -2064,7 +2072,7 @@ fn define_entry<M: ResourceModule>(
                         let retained = retained_output.ok_or_else(|| super::checked_entry::invalid(
                             "public row has no current owner retention",
                         ))?;
-                        if publication_values.replace((stores, words, retained)).is_some() {
+                        if publication_values.replace((stores, words, retained, retired_output)).is_some() {
                             return Err(super::checked_entry::invalid("production publication has more than one physical packet"));
                         }
                     }
@@ -2411,10 +2419,16 @@ fn define_entry<M: ResourceModule>(
             .collect::<Result<Vec<_>, _>>()?;
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
-        let publication_values = publication_values.map(|(stores, values, retained)| {
-            super::checked_entry::production_values::Words::before_compaction(&context.func, values)
-                .map(|words| (stores, words, retained))
-                .ok_or_else(|| super::checked_entry::invalid("public row lost a current word definition"))
+        let publication_values = publication_values.map(|(stores, values, retained, retired)| {
+            use super::checked_entry::{invalid, production_values::Words};
+            let words = Words::before_compaction(&context.func, values)
+                .ok_or_else(|| invalid("public row lost a current word definition"))?;
+            let retired = retired.map(|(owner, instructions)| {
+                Words::before_compaction(&context.func, [owner])
+                    .map(|words| (words, instructions))
+                    .ok_or_else(|| invalid("public retirement lost its owner definition"))
+            }).transpose()?;
+            Ok::<_, NativeCompileError>((stores, words, retained, retired))
         }).transpose()?;
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
@@ -2428,12 +2442,19 @@ fn define_entry<M: ResourceModule>(
         };
         let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
-        let publication = publication_values.map(|(stores, words, retained)| {
-            use super::checked_entry::production_values::Publication;
+        let publication = publication_values.map(|(stores, words, retained, retired)| {
+            use super::checked_entry::{invalid, production_values::Publication};
             let words = words.after_compaction(&context.func)
-                .ok_or_else(|| super::checked_entry::invalid("public row lost a word during value compaction"))?;
-            Publication::observe(&mut context, stores, words)
-                .with_retention(&mut context, retained, words[super::layout::ARRAY_OWNER])
+                .ok_or_else(|| invalid("public row lost a word during value compaction"))?;
+            let publication = Publication::observe(&mut context, stores, words)
+                .with_retention(&mut context, retained, words[super::layout::ARRAY_OWNER])?;
+            if let Some((retired, instructions)) = retired {
+                let [owner] = retired.after_compaction(&context.func)
+                    .ok_or_else(|| invalid("public retirement lost its owner during value compaction"))?;
+                publication.with_retirement(&mut context, instructions, owner)
+            } else {
+                Ok(publication)
+            }
         }).transpose()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
         eprintln!("compact-stage: CFG cleanup");

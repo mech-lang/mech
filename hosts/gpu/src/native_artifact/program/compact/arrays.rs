@@ -348,13 +348,22 @@ impl Arrays {
     pub fn release(&self, b: &mut FunctionBuilder<'_>, owner: Value, error: Block) {
         self.release_owner(b, owner, error, None);
     }
-    fn release_owner(&self, b: &mut FunctionBuilder<'_>, owner: Value, error: Block, mark: Option<usize>) {
+    fn release_owner(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        error: Block,
+        mark: Option<usize>,
+    ) -> [Inst; 3] {
         let yes = b.create_block();
         let deallocate = b.create_block();
         let done = b.create_block();
         b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        let ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
+            unreachable!("reference count load must have a result");
+        };
         if let Some(ordinal) = mark {
             mark_definition(b, refs, ProductionRole::Release, ordinal * 3);
         }
@@ -373,6 +382,7 @@ impl Arrays {
         success(b, status, error);
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
+        [load, store, call]
     }
     pub fn retire(
         &self,
@@ -381,7 +391,7 @@ impl Arrays {
         slots: &[usize],
         error: Block,
     ) {
-        self.retire_at_publication(b, words, slots, error, false);
+        let _ = self.retire_at_publication(b, words, slots, error, false);
     }
     pub(super) fn retire_at_publication(
         &self,
@@ -390,7 +400,8 @@ impl Arrays {
         slots: &[usize],
         error: Block,
         mark: bool,
-    ) {
+    ) -> Option<(Value, [Inst; 3])> {
+        let mut selected = None;
         for (ordinal, group) in slots.chunks(if self.release_groups.is_some() { 4 } else { 1 }).enumerate() {
             let zero = b.ins().iconst(types::I64, 0);
             let mut owners = [zero; 4];
@@ -421,9 +432,13 @@ impl Arrays {
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
             } else {
-                self.release_owner(b, owners[0], error, mark.then_some(ordinal));
+                let instructions = self.release_owner(b, owners[0], error, mark.then_some(ordinal));
+                if mark && slots.len() == 1 {
+                    selected = Some((owners[0], instructions));
+                }
             }
         }
+        selected
     }
     fn result(
         &self,

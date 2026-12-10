@@ -4,7 +4,7 @@ use super::{
     invalid,
     production_operands::Operand,
     production_spans::ObservedSpan,
-    production_values::Publication,
+    production_values::{Publication, RetirementLoad},
     provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
 };
@@ -69,6 +69,7 @@ struct ProductionOperands {
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
     span_writables: BTreeMap<u32, (production::Helper, u8, bool)>,
     public_values_verified: bool,
+    public_retirement: Option<RetirementLoad>,
     indexed_reads: BTreeMap<u32, SourceRead>,
 }
 
@@ -472,6 +473,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         if retained.count() != 2 {
             return Err(invalid("selected publication did not retain the two exact owner effects"));
         }
+        production.public_retirement = publication.retirement(context, [load, store])?;
         production.public_values_verified = true;
     }
     for reloc in relocs {
@@ -1008,7 +1010,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 .ok_or_else(|| invalid("selected production body lacks resource facts"))?
                 .as_ref().map_err(Clone::clone)?;
             ledger.loan_packet(facts)?;
-            ledger.publication_packet(facts)?;
+            ledger.publication_packet(facts, declarations, zero)?;
             if matches!(looped, Source::Scan(..)) {
                 for body in definitions.values().filter_map(|facts| facts.as_ref().ok()) {
                     ledger.indexed_reads(body)?;

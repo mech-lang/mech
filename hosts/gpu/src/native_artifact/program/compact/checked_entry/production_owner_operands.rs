@@ -151,24 +151,60 @@ pub(super) fn guarded(f: &ir::Function, cfg: &ControlFlowGraph, access: ir::Inst
     false
 }
 
-/// Follow the exact nonzero edge into the load. Only jumps may intervene
-/// between that edge and the retain block.
+/// Follow an exact zero or nonzero edge through intervening jumps.
 pub(in crate::native_artifact::program::compact::checked_entry) fn publication_guard(
     f: &ir::Function,
     cfg: &ControlFlowGraph,
     mut block: ir::Block,
-    owner: ir::Value,
+    value: ir::Value,
+    nonzero: bool,
 ) -> Option<ir::Inst> {
+    let value = f.dfg.try_resolve_aliases(value)?;
     let mut visited = BTreeSet::new();
     while visited.insert(block) {
         let (previous, edge) = predecessor(cfg, block)?;
         if f.dfg.insts[edge].opcode() == Opcode::Jump {
             block = previous;
         } else {
-            return (test(f, edge, block) == Some((owner, true))).then_some(edge);
+            return (test(f, edge, block) == Some((value, nonzero))).then_some(edge);
         }
     }
     None
+}
+
+/// Recognize a selected reference-count load forwarded from the last store.
+pub(in crate::native_artifact::program::compact::checked_entry) fn uninterrupted(
+    f: &ir::Function,
+    cfg: &ControlFlowGraph,
+    earlier: ir::Inst,
+    later: ir::Inst,
+) -> bool {
+    let Some(mut block) = f.layout.inst_block(later) else {
+        return false;
+    };
+    let mut before = later;
+    let mut visited = BTreeSet::new();
+    while visited.insert(block) {
+        while let Some(inst) = f.layout.prev_inst(before) {
+            before = inst;
+            if inst == earlier {
+                return true;
+            }
+            let opcode = f.dfg.insts[inst].opcode();
+            if opcode.is_call() || opcode.can_store() || opcode.can_trap() {
+                return false;
+            }
+        }
+        let Some((previous, edge)) = predecessor(cfg, block) else {
+            return false;
+        };
+        if f.dfg.insts[edge].opcode() != Opcode::Jump {
+            return false;
+        }
+        block = previous;
+        before = edge;
+    }
+    false
 }
 
 #[cfg(test)]
