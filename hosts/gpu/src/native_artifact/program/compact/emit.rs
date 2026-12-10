@@ -8,7 +8,7 @@ use super::{
     guards::Guards,
     layout::{Layout, LayoutKind},
     owner_flow::OwnerFlow,
-    packed, phase_storage, phases,
+    ordered_square_folds, packed, phase_storage, phases,
     recipes::{self, Recipe},
     terminal_appends::TerminalAppends,
     vector_guard_facts, widening_reduction, word_collections, word_packs,
@@ -688,6 +688,21 @@ fn define_entry<M: Module>(
             .is_some();
     #[cfg(feature = "early-region-emission")]
     let use_seed = use_seed && early.is_none();
+    let square_folds_allowed = worker.is_none() && workers.is_empty() && !observe
+        && route_sites.is_empty() && !route_locations;
+    #[cfg(feature = "early-region-emission")]
+    let square_folds_allowed = square_folds_allowed && early.is_none();
+    let mut square_folds = if square_folds_allowed {
+        ordered_square_folds::derive(plan, layout, &flow, actions, initial)
+    } else {
+        BTreeMap::new()
+    };
+    square_folds.retain(|header, _| {
+        !phases.iter().any(|phase| phase.header == *header) && !reductions.contains_key(header)
+    });
+    let square_fold_function = (!square_folds.is_empty())
+        .then(|| ordered_square_folds::declare(module))
+        .transpose()?;
     let seed_proofs = use_seed.then(|| {
         phases::prove_seeded_histograms(prepared, layout, &flow, actions, &owner_flow, &phases)
     });
@@ -2401,6 +2416,9 @@ fn define_entry<M: Module>(
                 if route_locations {
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
+                if let Some(fold) = square_folds.get(&site) {
+                    fold.emit(module, &mut b, &words, square_fold_function.expect("declared square fold"));
+                }
                 emit_action(&mut b, site, error, None)?;
                 if flow.complete[site] {
                     let mut results = vec![];
@@ -3320,6 +3338,7 @@ fn define_entry<M: Module>(
                     };
                     super::inlining::module_callee(&context.func, func_ref).is_some_and(|callee| {
                         known_region_call == Some(callee)
+                            || square_fold_function == Some(callee)
                             || shared.scalar_math.values().any(|&selected| callee == selected)
                     })
                 });
@@ -3689,6 +3708,9 @@ fn define_entry<M: Module>(
                 report["widening_reductions"] =
                     serde_json::json!(reductions.keys().collect::<Vec<_>>());
             }
+            if !square_folds.is_empty() {
+                report["ordered_square_folds"] = serde_json::json!(square_folds.keys().collect::<Vec<_>>());
+            }
             report
         })
     };
@@ -3752,6 +3774,9 @@ fn define_entry<M: Module>(
     }
     if let Some(function) = reduction_function {
         widening_reduction::define(module, function)?;
+    }
+    if let Some(function) = square_fold_function {
+        ordered_square_folds::define(module, function)?;
     }
     if let Some(proofs) = seed_proofs {
         report["seeded_histogram_proofs"] = serde_json::json!(proofs);

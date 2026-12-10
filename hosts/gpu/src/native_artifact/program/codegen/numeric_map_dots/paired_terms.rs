@@ -113,7 +113,7 @@ pub(super) fn emit(
     count: Value,
     maximum: u64,
 ) -> (Value, LoopBound) {
-    let (sum, body) = emit_loop(b, streams, count, true, None);
+    let (sum, body) = emit_loop::<false>(b, streams, count, true, None);
     (
         sum,
         LoopBound {
@@ -132,7 +132,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
     count: Value,
     branch_on_decrement: bool,
 ) -> Value {
-    emit_loop(
+    emit_loop::<false>(
         b,
         [(left, Direction::Forward), (right, Direction::Forward)],
         count,
@@ -186,7 +186,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     );
     b.switch_to_block(tail);
     let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
-    emit_loop(
+    emit_loop::<false>(
         b,
         [(left, Direction::Forward), (right, Direction::Forward)],
         remaining,
@@ -467,7 +467,7 @@ pub(super) fn emit_ordered(
     streams: [(Value, Direction); 2],
     count: Value,
 ) -> Value {
-    emit_loop(b, streams, count, true, None).0
+    emit_loop::<false>(b, streams, count, true, None).0
 }
 
 pub(super) fn emit_ordered_from(
@@ -476,10 +476,19 @@ pub(super) fn emit_ordered_from(
     count: Value,
     sum: Value,
 ) -> Value {
-    emit_loop(b, streams, count, true, Some(sum)).0
+    emit_loop::<false>(b, streams, count, true, Some(sum)).0
 }
 
-fn emit_loop(
+pub(super) fn emit_square_from(
+    b: &mut FunctionBuilder<'_>,
+    data: Value,
+    count: Value,
+    sum: Value,
+) -> Value {
+    emit_loop::<true>(b, [(data, Direction::Forward); 2], count, true, Some(sum)).0
+}
+
+fn emit_loop<const SAME_STREAM: bool>(
     b: &mut FunctionBuilder<'_>,
     [left, right]: [(Value, Direction); 2],
     count: Value,
@@ -512,10 +521,10 @@ fn emit_loop(
     b.switch_to_block(body);
     let [l, r, remaining, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     let first = load_pair(b, l, left.1);
-    let second = load_pair(b, r, right.1);
+    let second = if SAME_STREAM { first } else { load_pair(b, r, right.1) };
     let next = add_pair(b, sum, first, second);
     let l_next = b.ins().iadd_imm(l, 2 * left.1.step());
-    let r_next = b.ins().iadd_imm(r, 2 * right.1.step());
+    let r_next = if SAME_STREAM { l_next } else { b.ins().iadd_imm(r, 2 * right.1.step()) };
     let fewer = b.ins().iadd_imm(remaining, -1);
     let args = [l_next.into(), r_next.into(), fewer.into(), next.into()];
     // Branch on the carried countdown itself. A separate comparison can
@@ -538,7 +547,7 @@ fn emit_loop(
     b.ins().brif(odd, tail, &[], done, &[sum.into()]);
     b.switch_to_block(tail);
     let first = b.ins().load(types::F64, MemFlags::new(), l, 0);
-    let second = b.ins().load(types::F64, MemFlags::new(), r, 0);
+    let second = if SAME_STREAM { first } else { b.ins().load(types::F64, MemFlags::new(), r, 0) };
     let product = f64_arithmetic(b, F64Mul, first, second);
     let sum = f64_arithmetic(b, F64Add, sum, product);
     b.ins().jump(done, &[sum.into()]);
