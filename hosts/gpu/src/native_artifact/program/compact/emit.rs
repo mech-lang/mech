@@ -1,7 +1,7 @@
 //! Native typed CFG using the shared scalar, aggregate and branch emitters.
 use super::{
     arrays::{self, Arrays},
-    checked_traversals,
+    checked_read_reuse, checked_traversals,
     collections::Collections,
     constants::{self, Initial},
     flow::Flow,
@@ -1652,8 +1652,19 @@ fn define_entry<M: Module>(
                 || !gram_divisions.is_empty() || !triangular_products.is_empty()
                 || !packs.is_empty() || !reductions.is_empty() || !chains.is_empty()
                 || !overwrite_reuse.is_empty() || !first_rectangles.is_empty();
-            let projected_owners = if outline_allowed && memory && !partitioned
-                && workers.is_empty() && !has_specialized_regions && !forward_empty_source
+            let ordinary_source = outline_allowed && !partitioned
+                && workers.is_empty() && !has_specialized_regions && !forward_empty_source;
+            let reused_reads = if ordinary_source {
+                checked_read_reuse::derive(
+                    plan, layout, &flow, actions, &remaining, emitted_successors,
+                )
+            } else {
+                BTreeMap::new()
+            };
+            if !reused_reads.is_empty() {
+                eprintln!("compact checked scalar reads reused: {:?}", reused_reads);
+            }
+            let projected_owners = if ordinary_source && memory
                 && read_borrows.iter().all(Vec::is_empty)
             {
                 let routed = tail_resumes.iter().flatten().flatten()
@@ -1754,6 +1765,10 @@ fn define_entry<M: Module>(
                     )?,
                     Recipe::Length { source, output } => {
                         let value = words.read(b, layout.slot(source.get()) + 1);
+                        words.write(b, layout.slot(output.get()), value);
+                    }
+                    Recipe::Read { output, .. } if reused_reads.contains_key(&site) => {
+                        let value = words.read(b, reused_reads[&site]);
                         words.write(b, layout.slot(output.get()), value);
                     }
                     Recipe::Read {

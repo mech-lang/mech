@@ -14,6 +14,7 @@ mod backing_owners;
 mod body_relocations;
 mod caller_output;
 mod checked_byte_append;
+mod checked_read_reuse;
 mod checked_region_discovery;
 mod checked_traversals;
 mod cold_status;
