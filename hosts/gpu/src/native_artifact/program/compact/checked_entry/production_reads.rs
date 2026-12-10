@@ -543,10 +543,21 @@ fn verify(
 
     let cfg = &control.cfg;
     let runtime_unit = rows == Operand::Constant(1) || columns == Operand::Constant(1);
-    let physical = if access.source.linear || runtime_unit {
-        // The selected address below must compute this ordinal from the
-        // current row. A proven unit dimension also removes the need to
-        // retain the original matrix-translation join.
+    let stride = Operand::Constant(i64::from(width));
+    let displacement = Operand::Constant(i64::from(i32::from(offset)));
+    let actual_address = |operands: &Operands<'_>| {
+        Some(linear_address(Operand::add(operands.selected(address)?, displacement.clone())))
+    };
+    let direct_address = || linear_address(Operand::add(
+        data.clone(), Operand::product(zero_based.clone(), stride.clone()),
+    ));
+    let contiguous = runtime_unit && (
+        operands.selected(words.physical).is_some_and(|word| equivalent(&word, &zero_based))
+            || actual_address(&operands) == Some(direct_address())
+    );
+    let physical = if access.source.linear || contiguous {
+        // Recheck the actual address below even when the original matrix
+        // translation has disappeared from the selected body.
         zero_based.clone()
     } else {
         verify_matrix_index(
@@ -558,14 +569,9 @@ fn verify(
             columns,
         ).ok_or("changed its selected matrix translation")?
     };
-    let bytes = Operand::product(physical, Operand::Constant(i64::from(width)));
-    let expected = Operand::add(data, bytes);
-    let actual = Operand::add(
-        operands.selected(address).ok_or("selected byte address uses an unknown word")?,
-        Operand::Constant(i64::from(i32::from(offset))),
-    );
-    let actual = linear_address(actual);
-    let expected = linear_address(expected);
+    let bytes = Operand::product(physical, stride);
+    let expected = linear_address(Operand::add(data, bytes));
+    let actual = actual_address(&operands).ok_or("selected byte address uses an unknown word")?;
     if actual != expected {
         if selected.is_some_and(|(context, _)| context.want_disasm) {
             eprintln!("compact-stage: selected address {actual:?}, certified {expected:?}");
@@ -573,7 +579,7 @@ fn verify(
         return Err("selected byte address differs from the current row and ordinal");
     }
 
-    let guard = proves_bound(&operands, control, access.guard, access.load, &zero_based, &length);
+    let guard = proves_bound(&mut operands, control, access.guard, access.load, &zero_based, &length);
     if let Some(guard) = guard {
         return Ok((address, Some(guard), selector));
     }
@@ -581,7 +587,7 @@ fn verify(
     // A compile-time initialized length is the current row's length operand
     // captured alongside the data pointer, rather than a capacity or the
     // extent of another allocation. Both arithmetic operands remain checked.
-    if let Some((_, high)) = unsigned_ordinal_range(&zero_based) {
+    if let Some((_, high)) = unsigned_ordinal_range(f, &zero_based) {
         let initialized = match length {
             Operand::Constant(length) => Some(length as u64),
             _ if selected.is_some() => access.source.fixed_initialized,
@@ -615,7 +621,7 @@ fn verify(
         if let Some(edge) = incoming.next()
             && incoming.next().is_none()
             && let Some(guard) =
-                proves_bound(&operands, control, edge.inst, access.load, &zero_based, &length)
+                proves_bound(&mut operands, control, edge.inst, access.load, &zero_based, &length)
         {
             return Ok((address, Some(guard), selector));
         }
@@ -624,7 +630,7 @@ fn verify(
 }
 
 fn proves_bound(
-    operands: &Operands<'_>,
+    operands: &mut Operands<'_>,
     control: &ReadControl,
     candidate: ir::Inst,
     load: ir::Inst,
@@ -635,7 +641,7 @@ fn proves_bound(
     let (condition, destinations) = branch(f, candidate)?;
     let zero = Operand::Constant(0);
     let starts_at_zero = equivalent(index, &zero);
-    let success = if let Some((test, lhs, rhs)) = operands.compare(condition) {
+    let success = if let Some((test, lhs, rhs)) = operands.bound_comparison(condition) {
         let exactly_nonempty = starts_at_zero
             && (equivalent(&lhs, length) && equivalent(&rhs, &zero)
                 || equivalent(&rhs, length) && equivalent(&lhs, &zero));
@@ -707,7 +713,7 @@ pub(super) fn linear_address(operand: Operand) -> (i64, BTreeMap<Operand, i64>) 
     (constant, terms)
 }
 
-fn unsigned_ordinal_range(ordinal: &Operand) -> Option<(u64, u64)> {
+fn unsigned_ordinal_range(f: &ir::Function, ordinal: &Operand) -> Option<(u64, u64)> {
     let (constant, terms) = linear_address(ordinal.clone());
     let mut low = i128::from(constant);
     let mut high = low;
@@ -715,6 +721,14 @@ fn unsigned_ordinal_range(ordinal: &Operand) -> Option<(u64, u64)> {
         let upper = match term {
             Operand::Mask(_, mask) => mask as u64,
             Operand::ShiftRight(_, amount) => u64::MAX >> amount,
+            Operand::CurrentWord(value) => {
+                match producer(f, value).map(|inst| f.dfg.insts[inst].opcode()) {
+                    Some(Opcode::Uload8) => u64::from(u8::MAX),
+                    Some(Opcode::Uload16) => u64::from(u16::MAX),
+                    Some(Opcode::Uload32) => u64::from(u32::MAX),
+                    _ => u64::MAX,
+                }
+            }
             _ => u64::MAX,
         };
         let change = i128::from(upper) * i128::from(factor);
@@ -838,6 +852,19 @@ impl Operands<'_> {
                 arg,
                 imm,
             } => Some((cond, self.selected(arg)?, Operand::Constant(imm.bits()))),
+            _ => None,
+        }
+    }
+
+    fn bound_comparison(&mut self, condition: ir::Value) -> Option<(IntCC, Operand, Operand)> {
+        let inst = producer(self.f, comparison_word(self.f, condition)?)?;
+        match self.f.dfg.insts[inst] {
+            InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args: [a, b] } => {
+                Some((cond, self.index_word(a, 12)?, self.index_word(b, 12)?))
+            }
+            InstructionData::IntCompareImm { opcode: Opcode::IcmpImm, cond, arg, imm } => {
+                Some((cond, self.index_word(arg, 12)?, Operand::Constant(imm.bits())))
+            }
             _ => None,
         }
     }
@@ -977,6 +1004,7 @@ mod tests {
         Nonempty(u64),
         AffineLength,
         Masked(bool),
+        LoadedByte,
     }
 
     fn value(ordinal: u32) -> NativeMatchValue {
@@ -1056,6 +1084,10 @@ mod tests {
             }
             Change::Nonempty(ordinal) => (b.ins().iconst(types::I64, ordinal as i64), length),
             Change::AffineLength => (selector, b.ins().iadd_imm(length, 2)),
+            Change::LoadedByte => {
+                let byte = b.ins().uload8(types::I64, MemFlags::new(), other_data, 0);
+                (b.ins().iadd_imm(byte, 1), b.ins().iconst(types::I64, 256))
+            }
             Change::Masked(_) => {
                 let narrowed = b.ins().band_imm(selector, 0xffff_ffff);
                 let ordinal = b.ins().band_imm(narrowed, 65535);
@@ -1355,6 +1387,26 @@ mod tests {
             witness.access.source.fixed_initialized = insufficient;
             assert!(witness.bind(&context, &control, load).is_none());
         }
+    }
+
+    #[test]
+    fn guard_elision_depends_on_the_actual_unsigned_load_width() {
+        let (context, anchor, entry) = fixture(
+            true, 4, Change::LoadedByte, cranelift_codegen::isa::CallConv::SystemV,
+        );
+        let (mut context, witness) = observe(context, anchor).unwrap();
+        let guard = witness.access.guard;
+        let checked = witness.access.load;
+        let (_, [good, _]) = branch(&context.func, guard).unwrap();
+        context.func.dfg.replace(guard).jump(good, &[]);
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), checked).is_some());
+
+        let f = &mut context.func;
+        let byte = f.layout.block_insts(entry).find(|&inst| f.dfg.insts[inst].opcode() == Opcode::Uload8)
+            .unwrap();
+        let address = f.dfg.inst_args(byte)[0];
+        f.dfg.replace(byte).uload16(types::I64, MemFlags::new(), address, 0);
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), checked).is_none());
     }
 
     #[test]

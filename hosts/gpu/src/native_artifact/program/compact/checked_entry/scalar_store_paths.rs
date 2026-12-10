@@ -93,7 +93,8 @@ pub(super) fn bind(
                     if f.srcloc(inst) != *marker {
                         return None;
                     }
-                    let Some((at, width)) = verify_store(f, inst, [*data, *prefix, *word], &roots) else {
+                    let Some((at, width)) = stores.words.exact_footprint(context, inst)
+                        .or_else(|| verify_store(f, inst, [*data, *prefix, *word], &roots)) else {
                         if context.want_disasm {
                             let describe = |word: Value| {
                                 let word = f.dfg.resolve_aliases(word);
@@ -112,6 +113,8 @@ pub(super) fn bind(
                     if i64::from(at.checked_add(width)?) > n {
                         return None;
                     }
+                    // The ends form can intentionally cover the same
+                    // byte with two stores. Both must write its exact value.
                     footprint |= ((1_u16 << width) - 1) << at;
                     observed.insert(marker.bits());
                 } else if data.opcode().can_load() || data.opcode().is_call() || data.opcode().can_trap() {
@@ -166,7 +169,9 @@ pub(super) fn bind(
         let [Some(data), Some(prefix), Some(word)] = *words else { return None };
         if f.srcloc(at) != *marker
             || !controlled_by(context, block, begin, stores.finish)
-            || verify_store(f, at, [data, prefix, word], &BTreeMap::new()).is_none()
+            || stores.words.exact_footprint(context, at)
+                .or_else(|| verify_store(f, at, [data, prefix, word], &BTreeMap::new()))
+                .is_none()
         {
             return None;
         }

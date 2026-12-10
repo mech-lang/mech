@@ -94,6 +94,15 @@ pub(in crate::native_artifact::program::compact) struct StoreObservations {
     words: Vec<[usize; 3]>,
     count: usize,
     native: Option<(i32, [usize; 2])>,
+    exact_bytes: BTreeMap<ir::Inst, ByteStore<usize>>,
+}
+
+#[derive(Clone, Copy)]
+struct ByteStore<T> {
+    footprint: (u8, u8),
+    displacement: i32,
+    flags: MemFlags,
+    words: [T; 2],
 }
 
 impl ScalarStores<Words<4>> {
@@ -115,11 +124,19 @@ impl ScalarStores<Words<4>> {
             } else {
                 None
             };
+            let mut exact_bytes = BTreeMap::new();
             let words = stores.into_iter().map(|(_, store)| {
                 context.observe_pruning(store);
+                if native_width.is_none()
+                    && let Some(footprint) = verify_store(&context.func, store, [data, prefix, word], &BTreeMap::new())
+                    && let Some((_, displacement, flags, words)) = store_operands(&context.func, store)
+                {
+                    let words = observe_store(context, store, words);
+                    exact_bytes.insert(store, ByteStore { footprint, displacement, flags, words });
+                }
                 [data, prefix, word].map(|value| context.observe_scoped_value(store, value))
             }).collect();
-            Some(StoreObservations { words, count, native })
+            Some(StoreObservations { words, count, native, exact_bytes })
         })
     }
 }
@@ -133,6 +150,7 @@ pub(in crate::native_artifact::program::compact) struct CapturedStores {
     native_width: Option<u8>,
     private: bool,
     native: Option<(i32, [ir::Value; 2])>,
+    exact_bytes: BTreeMap<ir::Inst, ByteStore<ir::Value>>,
 }
 
 impl CapturedStores {
@@ -165,7 +183,13 @@ impl CapturedStores {
         } else {
             None
         };
-        Some(ScalarStores { site: self.site, stores, finish, range, native_width: self.native_width, private: self.private, words: StoreObservations { words, count, native } })
+        let exact_bytes = self.exact_bytes.iter().filter_map(|(&original, stamp)| {
+            let at = (map.instruction)(original)?;
+            let [Some(word), Some(address)] = stamp.words.map(map.word) else { return None };
+            let words = observe_store(context, at, [word, address]);
+            Some((at, ByteStore { footprint: stamp.footprint, displacement: stamp.displacement, flags: stamp.flags, words }))
+        }).collect();
+        Some(ScalarStores { site: self.site, stores, finish, range, native_width: self.native_width, private: self.private, words: StoreObservations { words, count, native, exact_bytes } })
     }
 }
 
@@ -190,7 +214,12 @@ impl ScalarStores<StoreObservations> {
         } else {
             None
         };
-        Some(CapturedStores { site: self.site, stores, finish: self.finish, range: self.range, count, native_width: self.native_width, private: self.private, native })
+        let exact_bytes = self.words.exact_bytes.iter().filter_map(|(&at, stamp)| {
+            context.func.layout.inst_block(at)?;
+            let [Some(word), Some(address)] = stamp.words.map(|index| context.observed_value(index)) else { return None };
+            Some((at, ByteStore { footprint: stamp.footprint, displacement: stamp.displacement, flags: stamp.flags, words: [word, address] }))
+        }).collect();
+        Some(CapturedStores { site: self.site, stores, finish: self.finish, range: self.range, count, native_width: self.native_width, private: self.private, native, exact_bytes })
     }
 
     pub fn current_count(&self, context: &Context) -> Option<ir::Value> {
@@ -320,16 +349,36 @@ fn verify_store(
     verify_store_order(f, store, [data, prefix, word], inherited, None)
 }
 
-fn native_store(f: &ir::Function, store: ir::Inst, width: u8) -> Option<(i32, [ir::Value; 2])> {
+fn store_operands(f: &ir::Function, store: ir::Inst) -> Option<(u8, i32, MemFlags, [ir::Value; 2])> {
     let InstructionData::Store { opcode, flags, offset, args } = f.dfg.insts[store] else { return None };
-    let actual = match opcode {
+    let width = match opcode {
         Opcode::Store => f.dfg.ctrl_typevar(store).bytes(),
         Opcode::Istore8 => 1,
         Opcode::Istore16 => 2,
         Opcode::Istore32 => 4,
         _ => return None,
     };
-    (actual == u32::from(width) && flags == MemFlags::new()).then_some((offset.into(), args))
+    Some((u8::try_from(width).ok()?, offset.into(), flags, args))
+}
+
+fn native_store(f: &ir::Function, store: ir::Inst, width: u8) -> Option<(i32, [ir::Value; 2])> {
+    let (actual, offset, flags, args) = store_operands(f, store)?;
+    (actual == width && flags == MemFlags::new()).then_some((offset, args))
+}
+
+impl StoreObservations {
+    fn exact_footprint(&self, context: &Context, at: ir::Inst) -> Option<(u8, u8)> {
+        let expected = self.exact_bytes.get(&at)?;
+        let f = &context.func;
+        let (width, offset, flags, args) = store_operands(f, at)?;
+        if (width, offset, flags) != (expected.footprint.1, expected.displacement, expected.flags) {
+            return None;
+        }
+        let same = expected.words.into_iter().zip(args).all(|(index, value)| {
+            context.observed_value(index).is_some_and(|known| f.dfg.try_resolve_aliases(value) == Some(known))
+        });
+        same.then_some(expected.footprint)
+    }
 }
 
 fn observe_store(context: &mut Context, store: ir::Inst, [word, address]: [ir::Value; 2]) -> [usize; 2] {
