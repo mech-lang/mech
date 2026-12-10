@@ -740,7 +740,7 @@ impl Planning {
         if !self.literal_prefixes.is_empty() {
             use super::super::super::compact_invocation::production_work::WorkDag;
             use reduced_literal_entry::{
-                match_block_screening, match_dense_continuation, match_dense_interior, match_entry_samples, match_history_seed, match_refill, match_sampled_bounds, match_sampled_complete, match_wide_resources, screening_anchors,
+                match_block_screening, match_dense_continuation, match_dense_interior, match_entry_samples, match_history_seed, match_parser_dispatch, match_refill, match_sampled_bounds, match_sampled_complete, match_wide_resources, screening_anchors,
                 screening_repeat, screening_samples, screening_store,
             };
             use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
@@ -768,6 +768,7 @@ impl Planning {
             let mut dense_continuations = BTreeMap::new();
             let mut dense_interiors = BTreeMap::new();
             let mut dense_clipped = BTreeMap::new();
+            let mut parser_dispatch = BTreeMap::new();
             let mut wide_resources = BTreeMap::new();
             let match_entry: BTreeMap<_, _> = matches.iter().filter_map(|(&id, geometry)| {
                 let geometry = geometry.as_ref().ok()?;
@@ -805,7 +806,15 @@ impl Planning {
                         if let Ok(sampled) = &sampled {
                             let complete = match_sampled_complete::derive(&shape, &mut dag, geometry, sampled);
                             if let Ok(complete) = &complete {
-                                dense_continuations.insert(id, match_dense_continuation::derive(&shape, &mut dag, geometry, history, sampled, complete));
+                                let continuation = match_dense_continuation::derive(
+                                    &shape, &mut dag, geometry, history, sampled, complete,
+                                );
+                                if let (Ok(sampled), Some(Ok(clipped))) = (&continuation, dense_clipped.get(&id)) {
+                                    parser_dispatch.insert(id, match_parser_dispatch::derive(
+                                        &shape, &mut dag, geometry, refill, sampled, clipped,
+                                    ));
+                                }
+                                dense_continuations.insert(id, continuation);
                             }
                             sampled_complete.insert(id, complete);
                         }
@@ -863,7 +872,7 @@ impl Planning {
                 "match_refills": match_refills, "sampled_bounds": sampled_bounds,
                 "sampled_complete": sampled_complete, "dense_continuations": dense_continuations,
                 "wide_resources": wide_resources, "dense_interiors": dense_interiors,
-                "dense_clipped": dense_clipped,
+                "dense_clipped": dense_clipped, "parser_dispatch": parser_dispatch,
                 "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
                 "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",
