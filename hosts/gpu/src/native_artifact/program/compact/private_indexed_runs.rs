@@ -1,6 +1,7 @@
 //! Close indexed updates over a private carrier with invariant owner slots.
 //! The ordinary state resumes at the same entry with only its cursor advanced.
 mod grouped_add;
+mod scatter;
 
 use super::{
     constants::Initial,
@@ -22,7 +23,7 @@ use mech_engine::native_artifact::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-const MAX_VISITS: usize = 64;
+const MAX_VISITS: usize = 128;
 const INDEX: LayoutKind = LayoutKind::Scalar {
     bytes: 8,
     signed: false,
@@ -52,6 +53,37 @@ enum Word {
     Offset(u64),
     Added(u64),
     Through { last: u64, active_when_true: bool },
+    NegativeCell,
+    AdjustedCell(u64),
+    UnsignedKey,
+    Shifted(scatter::Shift),
+    Masked(scatter::Digit),
+    Scaled(scatter::Digit, u64),
+    BucketBase(scatter::Index),
+    Bucket(scatter::Index),
+    Count(scatter::Index),
+    CountNext(scatter::Index),
+}
+
+fn ascending(op: Op, operands: &[Word]) -> Option<Word> {
+    use Word::*;
+    let (last, active_when_true) = match (op, operands) {
+        (Op::U64Gt, [Cursor, Bits(last)]) | (Op::U64Lt, [Bits(last), Cursor]) => (*last, false),
+        (Op::U64Le, [Cursor, Bits(last)]) | (Op::U64Ge, [Bits(last), Cursor]) => (*last, true),
+        (Op::U64Ge, [Cursor, Bits(end)]) | (Op::U64Le, [Bits(end), Cursor]) => {
+            (end.checked_sub(1)?, false)
+        }
+        (Op::U64Lt, [Cursor, Bits(end)]) | (Op::U64Gt, [Bits(end), Cursor]) => {
+            (end.checked_sub(1)?, true)
+        }
+        (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) => return Some(Next),
+        (Op::U64Sub, [Cursor, Bits(1)]) => return Some(Ordinal),
+        _ => return None,
+    };
+    Some(Through {
+        last,
+        active_when_true,
+    })
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,12 +96,13 @@ enum Direction {
 enum Pattern {
     Mirrored { first: usize, width: usize },
     GroupedAdd,
+    Scatter { counts: usize },
 }
 
 struct Trace<'a> {
     layout: &'a Layout,
     initial: &'a BTreeMap<usize, Initial>,
-    direction: Direction,
+    take_split: bool,
     values: BTreeMap<u32, Vec<Word>>,
     guard: Option<usize>,
     split: Option<usize>,
@@ -80,6 +113,7 @@ struct Trace<'a> {
     pattern: Pattern,
     last: Option<u64>,
     group: Option<u64>,
+    scatter: Option<scatter::Visit>,
 }
 
 fn carrier_array(base: usize) -> [Word; ARRAY_WORDS] {
@@ -104,7 +138,10 @@ impl Trace<'_> {
         Some(word)
     }
 
-    fn primitive(&self, op: Op, operands: &[Word]) -> Option<Word> {
+    fn primitive(&mut self, op: Op, operands: &[Word]) -> Option<Word> {
+        if let Some(scatter) = &mut self.scatter {
+            return scatter.primitive(op, operands, self.last, self.split.map(|_| self.take_split));
+        }
         if matches!(self.pattern, Pattern::GroupedAdd) {
             return grouped_add::primitive(op, operands);
         }
@@ -182,14 +219,27 @@ impl Trace<'_> {
                 output,
             } => {
                 let index = self.word(*index)?;
+                let view = self.words(*source)?;
+                if self.guard.is_none() {
+                    return None;
+                }
+                if let Some(scatter) = &mut self.scatter {
+                    let result = scatter.read(&view, index, self.source)?;
+                    if result == Word::Cell {
+                        self.read.get_or_insert(site);
+                    }
+                    (self.layout.ty(output.get()).words == 1).then_some(())?;
+                    self.values.insert(output.get(), vec![result]);
+                    return Some(());
+                }
                 let (base, result) = match (self.pattern, index) {
                     (Pattern::Mirrored { .. }, Word::Cursor)
-                        if self.direction == Direction::Forward && self.split.is_some() =>
+                        if self.take_split && self.split.is_some() =>
                     {
                         (self.source, Word::Cell)
                     }
                     (Pattern::Mirrored { .. }, Word::ReflectedIndex)
-                        if self.direction == Direction::Reflected && self.split.is_some() =>
+                        if !self.take_split && self.split.is_some() =>
                     {
                         (self.source, Word::Cell)
                     }
@@ -201,8 +251,7 @@ impl Trace<'_> {
                     }
                     _ => return None,
                 };
-                if self.guard.is_none()
-                    || self.words(*source)? != carrier_array(base)
+                if view != carrier_array(base)
                     || (result == Word::Cell && self.read.replace(site).is_some())
                 {
                     return None;
@@ -218,15 +267,34 @@ impl Trace<'_> {
                     return None;
                 };
                 let view = self.words(source)?;
+                if self.layout.ty(source.get()) != self.layout.ty(output.get()) {
+                    return None;
+                }
+                if self.scatter.is_some() {
+                    let index = self.word(cursor)?;
+                    let cell = self.word(cell)?;
+                    if self.scatter.as_mut()?.replace(
+                        site,
+                        &view,
+                        index,
+                        cell,
+                        self.destination,
+                        self.copy.is_some(),
+                    )? {
+                        self.copy = Some(site);
+                    }
+                    self.values.insert(output.get(), view);
+                    return Some(());
+                }
                 let expected = match self.pattern {
                     Pattern::Mirrored { .. } => Word::Cell,
                     Pattern::GroupedAdd => Word::Added(self.group?),
+                    Pattern::Scatter { .. } => unreachable!("scatter handles both replacements"),
                 };
                 if self.copy.replace(site).is_some()
                     || view != carrier_array(self.destination)
                     || self.word(cell)? != expected
                     || self.word(cursor)? != Word::Cursor
-                    || self.layout.ty(source.get()) != self.layout.ty(output.get())
                 {
                     return None;
                 }
@@ -247,7 +315,7 @@ impl Trace<'_> {
                     // branch. Do not elide a potentially failing eager offset.
                     if *op == Op::U64Sub
                         && matches!(operands.as_slice(), [Word::Cursor, Word::Middle])
-                        && (self.split.is_none() || self.direction != Direction::Reflected)
+                        && (self.split.is_none() || self.take_split)
                     {
                         return None;
                     }
@@ -266,7 +334,7 @@ impl Trace<'_> {
         if self.split.replace(site).is_some() || self.guard.is_none() {
             return None;
         }
-        Some(self.direction == Direction::Forward)
+        Some(self.take_split)
     }
 
     fn successor(&mut self, site: usize, terminator: Term) -> Option<usize> {
@@ -284,7 +352,7 @@ impl Trace<'_> {
                         self.last = Some(last);
                         active_when_true
                     }
-                    Word::BeforeMiddle => self.split(site)?,
+                    Word::BeforeMiddle | Word::NegativeCell => self.split(site)?,
                     _ => return None,
                 };
                 if take { yes } else { no }
@@ -298,14 +366,14 @@ impl Trace<'_> {
                 let (left, right) = (self.word(left)?, self.word(right)?);
                 let equal = match (left, right) {
                     (Word::Bits(left), Word::Bits(right)) => left == right,
-                    (Word::BeforeMiddle, Word::Bits(bits))
-                    | (Word::Bits(bits), Word::BeforeMiddle)
+                    (Word::BeforeMiddle | Word::NegativeCell, Word::Bits(bits))
+                    | (Word::Bits(bits), Word::BeforeMiddle | Word::NegativeCell)
                         if bits <= 1 =>
                     {
                         // An exhaustive Bool match may inspect the same
                         // predicate again in the false arm.
                         let take = if self.split.is_some() {
-                            self.direction == Direction::Forward
+                            self.take_split
                         } else {
                             self.split(site)?
                         };
@@ -370,10 +438,12 @@ struct Path {
     read: usize,
     copy: usize,
     grouping: Option<grouped_add::Grouping>,
+    scatter: Option<scatter::Proof>,
+    split: bool,
 }
 
 impl Analysis<'_> {
-    fn trace(&self, tail: &Tail, state: State, direction: Direction) -> Option<Path> {
+    fn trace(&self, tail: &Tail, state: State, take_split: bool) -> Option<Path> {
         let header = tail.header() as usize;
         let latch = tail.latch() as usize;
         let carrier = tail.carrier().get();
@@ -381,7 +451,7 @@ impl Analysis<'_> {
         let mut trace = Trace {
             layout: self.layout,
             initial: self.initial,
-            direction,
+            take_split,
             values: BTreeMap::from([(carrier, next.clone())]),
             guard: None,
             split: None,
@@ -392,6 +462,10 @@ impl Analysis<'_> {
             pattern: state.pattern,
             last: None,
             group: None,
+            scatter: match state.pattern {
+                Pattern::Scatter { counts } => Some(scatter::Visit::new(counts)),
+                _ => None,
+            },
         };
         let mut sites = Vec::new();
         let mut cursor_entry = None;
@@ -430,8 +504,12 @@ impl Analysis<'_> {
         let read = trace.read?;
         let copy = trace.copy?;
         let grouping = match state.pattern {
-            Pattern::Mirrored { .. } => None,
             Pattern::GroupedAdd => Some(grouped_add::Grouping::new(trace.last?, trace.group?)?),
+            _ => None,
+        };
+        let scatter = match &trace.scatter {
+            Some(visit) => Some(visit.finish(trace.last?, trace.split.is_some(), take_split)?),
+            None => None,
         };
         let entry = cursor_entry?;
         next[state.cursor] = Word::Next;
@@ -447,40 +525,48 @@ impl Analysis<'_> {
             read,
             copy,
             grouping,
+            scatter,
+            split: trace.split.is_some(),
         })
     }
 
     fn prove(&self, tail: &Tail, state: State, ty: &Type) -> Option<Run> {
-        let forward = self.trace(tail, state, Direction::Forward)?;
-        let reflected = match state.pattern {
-            Pattern::Mirrored { .. } => Some(self.trace(tail, state, Direction::Reflected)?),
-            Pattern::GroupedAdd => None,
+        let forward = self.trace(tail, state, true)?;
+        let alternate = if forward.split {
+            Some(self.trace(tail, state, false)?)
+        } else {
+            None
         };
         let entry = forward.cursor_entry;
         let guard = forward.guard;
         let copy = forward.copy;
         let carrier = tail.carrier().get();
         let base = self.layout.slot(carrier);
-        let owners = [
-            base + state.source + ARRAY_OWNER,
-            base + state.destination + ARRAY_OWNER,
-        ];
+        let mut replacements = vec![(copy, base + state.destination + ARRAY_OWNER)];
+        if let Some(scatter) = &forward.scatter {
+            replacements.push((scatter.count_write, base + scatter.counts + ARRAY_OWNER));
+        }
         let forward_guard = forward.sites.iter().position(|&site| site == guard)?;
-        if let Some(reflected) = &reflected {
-            let reflected_guard = reflected.sites.iter().position(|&site| site == guard)?;
+        if let Some(alternate) = &alternate {
+            let alternate_guard = alternate.sites.iter().position(|&site| site == guard)?;
             if (entry, guard, forward.read, copy)
                 != (
-                    reflected.cursor_entry,
-                    reflected.guard,
-                    reflected.read,
-                    reflected.copy,
+                    alternate.cursor_entry,
+                    alternate.guard,
+                    alternate.read,
+                    alternate.copy,
                 )
-                || forward.sites[..forward_guard] != reflected.sites[..reflected_guard]
+                || forward.sites[..forward_guard] != alternate.sites[..alternate_guard]
             {
                 return None;
             }
+            if let Some(scatter) = &forward.scatter {
+                if !scatter.matches_nonnegative(alternate.scatter.as_ref()?) {
+                    return None;
+                }
+            }
         }
-        let paths = std::iter::once(&forward).chain(reflected.as_ref());
+        let paths = std::iter::once(&forward).chain(alternate.as_ref());
         let seen = paths
             .clone()
             .flat_map(|path| &path.sites)
@@ -526,7 +612,13 @@ impl Analysis<'_> {
             .map(|slot| (slot, slot))
             .collect::<BTreeMap<_, _>>();
         for path in paths {
-            self.prove_owners(path, copy, owners, &carried_owners, &active)?;
+            self.prove_owners(
+                path,
+                base + state.source + ARRAY_OWNER,
+                &replacements,
+                &carried_owners,
+                &active,
+            )?;
         }
         let work = match state.pattern {
             Pattern::Mirrored { first, width } => Work::Mirrored {
@@ -534,6 +626,7 @@ impl Analysis<'_> {
                 width: base + width,
             },
             Pattern::GroupedAdd => Work::GroupedAdd(forward.grouping?),
+            Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
         };
         Some(Run {
             entry,
@@ -550,16 +643,23 @@ impl Analysis<'_> {
     fn prove_owners(
         &self,
         path: &Path,
-        copy: usize,
-        [source, destination]: [usize; 2],
+        source: usize,
+        replacements: &[(usize, usize)],
         carrier: &BTreeSet<usize>,
         initial: &BTreeMap<usize, usize>,
     ) -> Option<()> {
-        let (old, new, true) = self.buffer_results[copy]? else {
-            return None;
-        };
-        if !self.consuming[copy] || !self.prechange[copy].is_empty() {
-            return None;
+        let mut writes = BTreeMap::new();
+        for &(site, owner) in replacements {
+            let (old, new, true) = self.buffer_results[site]? else {
+                return None;
+            };
+            if !initial.contains_key(&owner)
+                || !self.consuming[site]
+                || !self.prechange[site].is_empty()
+                || writes.insert(site, (old, new, owner)).is_some()
+            {
+                return None;
+            }
         }
         let entry = path.cursor_entry;
         let local_owners = |site: usize| {
@@ -574,7 +674,6 @@ impl Analysis<'_> {
         let mut known = carrier.clone();
         known.extend(path.sites.iter().flat_map(|&site| local_owners(site)));
         if !initial.contains_key(&source)
-            || !initial.contains_key(&destination)
             || known
                 .difference(carrier)
                 .any(|&slot| self.owners.live_at_entry(entry, slot))
@@ -592,10 +691,10 @@ impl Analysis<'_> {
         for (site, next) in edges {
             let mut acquired = Vec::new();
             for slot in local_owners(site) {
-                let token = if site == copy {
+                let token = if let Some(&(old, new, owner)) = writes.get(&site) {
                     if slot != new
-                        || held.get(&old) != Some(&destination)
-                        || held.values().filter(|&&owner| owner == destination).count() != 1
+                        || held.get(&old) != Some(&owner)
+                        || held.values().filter(|&&held| held == owner).count() != 1
                     {
                         return None;
                     }
@@ -735,6 +834,9 @@ impl Analysis<'_> {
                 }
             }
         }
+        if let Some(scatter) = scatter::derive(self, tail, tag, offset, ty) {
+            return Some(scatter);
+        }
         if fields.len() != 5 {
             return None;
         }
@@ -824,6 +926,7 @@ pub(super) struct Run {
 enum Work {
     Mirrored { first: usize, width: usize },
     GroupedAdd(grouped_add::Grouping),
+    Scatter(scatter::Proof),
 }
 
 impl Run {
@@ -843,6 +946,15 @@ impl Run {
                     "last":group.last,"group_width":group.width
                 }),
             ),
+            Work::Scatter(scatter) => (
+                "stable_scatter_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"output_update":self.copy,
+                    "counter_update":scatter.count_write,"tag":tag,"last":scatter.last,
+                    "last_bucket":scatter.last_bucket(),"mask":scatter.index.digit.mask,
+                    "bucket_stride":scatter.index.stride,"rows_per_group":scatter.index.group
+                }),
+            ),
         }
     }
 
@@ -850,6 +962,7 @@ impl Run {
         match &self.work {
             &Work::Mirrored { first, width } => self.emit_copy(b, words, first, width),
             Work::GroupedAdd(group) => group.emit(self, b, words),
+            Work::Scatter(scatter) => scatter.emit(self, b, words),
         }
     }
 

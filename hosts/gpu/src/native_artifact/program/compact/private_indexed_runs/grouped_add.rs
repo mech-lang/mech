@@ -1,31 +1,17 @@
 //! Add each constant-width group of offsets to an initialized private array.
-use super::{Op, Run, Word, Words, guard_sole_owner, span};
+use super::{Op, Run, Word, Words, ascending, guard_sole_owner, span};
 use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
 pub(super) fn primitive(op: Op, operands: &[Word]) -> Option<Word> {
     use Word::*;
-    let (last, active_when_true) = match (op, operands) {
-        (Op::U64Gt, [Cursor, Bits(last)]) | (Op::U64Lt, [Bits(last), Cursor]) => (*last, false),
-        (Op::U64Le, [Cursor, Bits(last)]) | (Op::U64Ge, [Bits(last), Cursor]) => (*last, true),
-        (Op::U64Ge, [Cursor, Bits(end)]) | (Op::U64Le, [Bits(end), Cursor]) => {
-            (end.checked_sub(1)?, false)
-        }
-        (Op::U64Lt, [Cursor, Bits(end)]) | (Op::U64Gt, [Bits(end), Cursor]) => {
-            (end.checked_sub(1)?, true)
-        }
-        (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) => return Some(Next),
-        (Op::U64Sub, [Cursor, Bits(1)]) => return Some(Ordinal),
-        (Op::U64Div, [Ordinal, Bits(width)]) if *width >= 2 => return Some(GroupNumber(*width)),
+    Some(match (op, operands) {
+        (Op::U64Div, [Ordinal, Bits(width)]) if *width >= 2 => GroupNumber(*width),
         (Op::U64Add, [GroupNumber(width), Bits(1)] | [Bits(1), GroupNumber(width)]) => {
-            return Some(GroupIndex(*width));
+            GroupIndex(*width)
         }
-        (Op::U64Add, [Cell, Offset(width)] | [Offset(width), Cell]) => return Some(Added(*width)),
-        _ => return None,
-    };
-    Some(Through {
-        last,
-        active_when_true,
+        (Op::U64Add, [Cell, Offset(width)] | [Offset(width), Cell]) => Added(*width),
+        _ => return ascending(op, operands),
     })
 }
 

@@ -1,0 +1,458 @@
+//! A stable scatter consumes an input stream and advances the selected counter.
+//! The output and counter stores share the checked position from before either write.
+use super::{
+    Analysis, INDEX, LayoutKind, Op, Pattern, Run, State, Tail, Type, Word, Words, ascending,
+    carrier_array, guard_sole_owner, span,
+};
+use cranelift_codegen::ir::{InstBuilder, MemFlags, condcodes::IntCC, types};
+use cranelift_frontend::FunctionBuilder;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Shift {
+    Constant(u64),
+    Carrier(usize),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Digit {
+    shift: Shift,
+    pub(super) mask: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Index {
+    pub(super) digit: Digit,
+    pub(super) stride: u64,
+    pub(super) group: u64,
+    origin: u64,
+}
+
+impl Index {
+    fn maximum(self, last: u64) -> Option<u64> {
+        self.digit
+            .mask
+            .checked_mul(self.stride)?
+            .checked_add(last.checked_sub(1)? / self.group)?
+            .checked_add(self.origin)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Key {
+    Unsigned,
+    Signed,
+    AdjustNegative(u64),
+}
+
+pub(super) struct Visit {
+    counts: usize,
+    key: Option<Key>,
+    index: Option<Index>,
+    count_write: Option<usize>,
+}
+
+impl Visit {
+    pub(super) fn new(counts: usize) -> Self {
+        Self {
+            counts,
+            key: None,
+            index: None,
+            count_write: None,
+        }
+    }
+
+    fn key(&mut self, key: Key) -> Option<()> {
+        if self.key.is_some_and(|before| before != key) {
+            return None;
+        }
+        self.key = Some(key);
+        Some(())
+    }
+
+    pub(super) fn primitive(
+        &mut self,
+        op: Op,
+        args: &[Word],
+        last: Option<u64>,
+        negative: Option<bool>,
+    ) -> Option<Word> {
+        use Word::*;
+        Some(match (op, args) {
+            (Op::I64Lt, [Cell, Bits(0)]) | (Op::I64Gt, [Bits(0), Cell]) => NegativeCell,
+            (Op::I64Add, [Cell, Bits(add)] | [Bits(add), Cell])
+                if negative == Some(true) && (1..=i64::MAX as u64).contains(add) =>
+            {
+                AdjustedCell(*add)
+            }
+            (Op::I64ToU64, [Cell]) if negative != Some(true) => {
+                self.key(Key::Signed)?;
+                UnsignedKey
+            }
+            (Op::I64ToU64, [AdjustedCell(add)]) if negative == Some(true) => {
+                self.key(Key::AdjustNegative(*add))?;
+                UnsignedKey
+            }
+            (Op::U64ShrWrap, [cell @ (Cell | UnsignedKey), shift]) => {
+                if *cell == Cell {
+                    self.key(Key::Unsigned)?;
+                }
+                Shifted(match shift {
+                    Bits(bits) => Shift::Constant(*bits),
+                    Carrier(lane) => Shift::Carrier(*lane),
+                    _ => return None,
+                })
+            }
+            (Op::U64BitAnd, [Shifted(shift), Bits(mask)] | [Bits(mask), Shifted(shift)]) => {
+                Masked(Digit {
+                    shift: *shift,
+                    mask: *mask,
+                })
+            }
+            (
+                Op::U64BitAnd,
+                [cell @ (Cell | UnsignedKey), Bits(mask)]
+                | [Bits(mask), cell @ (Cell | UnsignedKey)],
+            ) => {
+                if *cell == Cell {
+                    self.key(Key::Unsigned)?;
+                }
+                Masked(Digit {
+                    shift: Shift::Constant(0),
+                    mask: *mask,
+                })
+            }
+            (Op::U64Mul, [Masked(digit), Bits(stride)] | [Bits(stride), Masked(digit)]) => {
+                digit.mask.checked_mul(*stride)?;
+                Scaled(*digit, *stride)
+            }
+            (Op::U64Div, [Ordinal, Bits(group)]) if *group != 0 => GroupNumber(*group),
+            (
+                Op::U64Add,
+                [
+                    scaled @ (Masked(_) | Scaled(_, _)),
+                    row @ (Ordinal | GroupNumber(_)),
+                ]
+                | [
+                    row @ (Ordinal | GroupNumber(_)),
+                    scaled @ (Masked(_) | Scaled(_, _)),
+                ],
+            ) => {
+                let (digit, stride) = match *scaled {
+                    Masked(digit) => (digit, 1),
+                    Scaled(digit, stride) => (digit, stride),
+                    _ => unreachable!(),
+                };
+                let group = match *row {
+                    Ordinal => 1,
+                    GroupNumber(group) => group,
+                    _ => unreachable!(),
+                };
+                let index = Index {
+                    digit,
+                    stride,
+                    group,
+                    origin: 0,
+                };
+                index.maximum(last?)?;
+                BucketBase(index)
+            }
+            (Op::U64Add, [BucketBase(index), Bits(origin)] | [Bits(origin), BucketBase(index)])
+                if *origin != 0 =>
+            {
+                let index = Index {
+                    origin: *origin,
+                    ..*index
+                };
+                index.maximum(last?)?;
+                Bucket(index)
+            }
+            (Op::U64Add, [Count(index), Bits(1)] | [Bits(1), Count(index)]) => CountNext(*index),
+            _ => return ascending(op, args),
+        })
+    }
+
+    pub(super) fn read(&mut self, view: &[Word], index: Word, source: usize) -> Option<Word> {
+        if index == Word::Cursor && view == carrier_array(source) {
+            return Some(Word::Cell);
+        }
+        let Word::Bucket(index) = index else {
+            return None;
+        };
+        if view != carrier_array(self.counts)
+            || self.count_write.is_some()
+            || self.index.is_some_and(|before| before != index)
+        {
+            return None;
+        }
+        self.index = Some(index);
+        Some(Word::Count(index))
+    }
+
+    pub(super) fn replace(
+        &mut self,
+        site: usize,
+        view: &[Word],
+        index: Word,
+        value: Word,
+        destination: usize,
+        wrote_output: bool,
+    ) -> Option<bool> {
+        let bucket = self.index?;
+        if !wrote_output
+            && view == carrier_array(destination)
+            && index == Word::CountNext(bucket)
+            && value == Word::Cell
+        {
+            return Some(true);
+        }
+        if wrote_output
+            && view == carrier_array(self.counts)
+            && index == Word::Bucket(bucket)
+            && value == Word::CountNext(bucket)
+            && self.count_write.replace(site).is_none()
+        {
+            return Some(false);
+        }
+        None
+    }
+
+    pub(super) fn finish(&self, last: u64, split: bool, take_split: bool) -> Option<Proof> {
+        let key = self.key?;
+        match (split, take_split, key) {
+            (true, true, Key::AdjustNegative(_))
+            | (true, false, Key::Signed)
+            | (false, _, Key::Unsigned | Key::Signed) => (),
+            _ => return None,
+        }
+        let index = self.index?;
+        let max = isize::MAX as u64 / 8;
+        if !(1..=max).contains(&last) || index.maximum(last)? > max {
+            return None;
+        }
+        Some(Proof {
+            last,
+            index,
+            key,
+            counts: self.counts,
+            count_write: self.count_write?,
+        })
+    }
+}
+
+pub(super) struct Proof {
+    pub(super) last: u64,
+    pub(super) index: Index,
+    key: Key,
+    pub(super) counts: usize,
+    pub(super) count_write: usize,
+}
+
+impl Proof {
+    pub(super) fn matches_nonnegative(&self, other: &Self) -> bool {
+        self.last == other.last
+            && self.index == other.index
+            && self.counts == other.counts
+            && self.count_write == other.count_write
+            && matches!(self.key, Key::AdjustNegative(_))
+            && other.key == Key::Signed
+    }
+
+    pub(super) fn at_base(mut self, base: usize) -> Self {
+        self.counts += base;
+        if let Shift::Carrier(lane) = &mut self.index.digit.shift {
+            *lane += base;
+        }
+        self
+    }
+
+    pub(super) fn last_bucket(&self) -> u64 {
+        self.index.maximum(self.last).expect("bounded bucket span")
+    }
+
+    pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
+        let cursor = words.read(b, run.cursor);
+        let ordinal = b.ins().iadd_imm(cursor, -1);
+        let mut valid = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, ordinal, self.last as i64);
+        if let Some((slot, tag)) = run.tag {
+            let current = words.read(b, slot);
+            let same = b.ins().icmp_imm(IntCC::Equal, current, tag as i64);
+            valid = b.ins().band(valid, same);
+        }
+        let zero = b.ins().iconst(types::I64, 0);
+        let last = b.ins().iconst(types::I64, self.last as i64);
+        let bytes = b.ins().iconst(types::I64, (self.last * 8) as i64);
+        let src = span(b, words, run.source, zero, bytes, last);
+        let buckets = self.last_bucket();
+        let count = b.ins().iconst(types::I64, buckets as i64);
+        let bytes = b.ins().iconst(types::I64, (buckets * 8) as i64);
+        let counters = span(b, words, self.counts, zero, bytes, count);
+        let length = words.read(b, run.destination + 1);
+        let addressable = b.ins().icmp_imm(
+            IntCC::UnsignedLessThanOrEqual,
+            length,
+            (isize::MAX / 8) as i64,
+        );
+        let bytes = b.ins().ishl_imm(length, 3);
+        let dst = span(b, words, run.destination, zero, bytes, length);
+        for check in [src.valid, counters.valid, dst.valid, addressable] {
+            valid = b.ins().band(valid, check);
+        }
+        for (left, right) in [(&src, &dst), (&src, &counters), (&dst, &counters)] {
+            let different = b.ins().icmp(IntCC::NotEqual, left.owner, right.owner);
+            let before = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, left.limit, right.lower);
+            let after = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, right.limit, left.lower);
+            let disjoint = b.ins().bor(before, after);
+            let separate = b.ins().band(different, disjoint);
+            valid = b.ins().band(valid, separate);
+        }
+        let inspect = b.create_block();
+        let ordinary = b.create_block();
+        b.ins().brif(valid, inspect, &[], ordinary, &[]);
+        b.switch_to_block(inspect);
+        b.seal_block(inspect);
+        guard_sole_owner(b, dst.owner, ordinary);
+        guard_sole_owner(b, counters.owner, ordinary);
+
+        let shift = match self.index.digit.shift {
+            Shift::Constant(bits) => b.ins().iconst(types::I64, (bits & 63) as i64),
+            Shift::Carrier(lane) => {
+                let shift = words.read(b, lane);
+                b.ins().band_imm(shift, 63)
+            }
+        };
+        let adjust = match self.key {
+            Key::AdjustNegative(add) => Some(b.ins().iconst(types::I64, add as i64)),
+            _ => None,
+        };
+        let run_loop = b.create_block();
+        let resume = b.create_block();
+        for block in [run_loop, resume] {
+            b.append_block_param(block, types::I64);
+        }
+        b.ins().jump(run_loop, &[ordinal.into()]);
+
+        b.switch_to_block(run_loop);
+        let ordinal = b.block_params(run_loop)[0];
+        let byte = b.ins().ishl_imm(ordinal, 3);
+        let address = b.ins().iadd(src.data, byte);
+        let flags = MemFlags::new();
+        let item = b.ins().load(types::I64, flags, address, 0);
+        let key = if let Some(adjust) = adjust {
+            // The checked source addition is reached only for negative cells.
+            // Adding a positive signed constant is representable on that arm.
+            let negative = b.ins().icmp_imm(IntCC::SignedLessThan, item, 0);
+            let shifted = b.ins().iadd(item, adjust);
+            b.ins().select(negative, shifted, item)
+        } else {
+            item
+        };
+        if self.key != Key::Unsigned {
+            let usable = b.ins().icmp_imm(IntCC::SignedGreaterThanOrEqual, key, 0);
+            let body = b.create_block();
+            b.ins().brif(usable, body, &[], resume, &[ordinal.into()]);
+            b.switch_to_block(body);
+            b.seal_block(body);
+        }
+        let digit = b.ins().ushr(key, shift);
+        let digit = b.ins().band_imm(digit, self.index.digit.mask as i64);
+        let row = b.ins().udiv_imm(ordinal, self.index.group as i64);
+        let scaled = b.ins().imul_imm(digit, self.index.stride as i64);
+        let bucket = b.ins().iadd(scaled, row);
+        let slot = b.ins().iadd_imm(bucket, (self.index.origin - 1) as i64);
+        let bytes = b.ins().ishl_imm(slot, 3);
+        let counter = b.ins().iadd(counters.data, bytes);
+        let position = b.ins().load(types::I64, flags, counter, 0);
+        // This bound implies that the following one-based position is
+        // representable. Replay declines before either update.
+        let fits = b.ins().icmp(IntCC::UnsignedLessThan, position, length);
+        let put = b.create_block();
+        b.ins().brif(fits, put, &[], resume, &[ordinal.into()]);
+        b.switch_to_block(put);
+        b.seal_block(put);
+        let bytes = b.ins().ishl_imm(position, 3);
+        let target = b.ins().iadd(dst.data, bytes);
+        let next_count = b.ins().iadd_imm(position, 1);
+        b.ins().store(flags, item, target, 0);
+        b.ins().store(flags, next_count, counter, 0);
+        let next = b.ins().iadd_imm(ordinal, 1);
+        let more = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, next, self.last as i64);
+        b.ins()
+            .brif(more, run_loop, &[next.into()], resume, &[next.into()]);
+        b.seal_block(run_loop);
+
+        b.switch_to_block(resume);
+        b.seal_block(resume);
+        let ordinal = b.block_params(resume)[0];
+        let cursor = b.ins().iadd_imm(ordinal, 1);
+        words.write(b, run.cursor, cursor);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        b.seal_block(ordinary);
+    }
+}
+
+pub(super) fn derive(
+    analysis: &Analysis<'_>,
+    tail: &Tail,
+    tag: Option<u64>,
+    offset: usize,
+    ty: &Type,
+) -> Option<Run> {
+    let fields = ty.fields().ok()?;
+    let arrays = fields
+        .iter()
+        .filter_map(|field| match &field.ty.kind {
+            LayoutKind::Array { element }
+                if matches!(
+                    element.kind,
+                    LayoutKind::Scalar {
+                        bytes: 8,
+                        float: false,
+                        ..
+                    }
+                ) =>
+            {
+                Some((offset + field.offset, element))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    for &(source, item) in &arrays {
+        for &(destination, result) in &arrays {
+            if source == destination || item != result {
+                continue;
+            }
+            for &(counts, element) in &arrays {
+                if counts == source || counts == destination || element.kind != INDEX {
+                    continue;
+                }
+                for cursor in fields
+                    .iter()
+                    .filter_map(|field| (field.ty.kind == INDEX).then_some(offset + field.offset))
+                {
+                    let state = State {
+                        tag,
+                        payload: offset,
+                        payload_words: ty.words,
+                        source,
+                        destination,
+                        cursor,
+                        pattern: Pattern::Scatter { counts },
+                    };
+                    if let Some(run) = analysis.prove(tail, state, ty) {
+                        return Some(run);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
