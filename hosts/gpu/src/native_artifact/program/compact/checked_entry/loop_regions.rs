@@ -6,6 +6,39 @@ pub(super) struct Regions<N> {
     pub parents: BTreeMap<u32, Option<u32>>,
 }
 
+/// A source Tail's terminal arm can contain loops outside its natural
+/// backedge region. Dropping such a lexical parent requires the exact
+/// source graph to prove that its header still dominates the nested entry.
+pub(super) fn source_parents(
+    plan: &mech_engine::native_artifact::NativeProgramArtifactPlan,
+    scopes: BTreeMap<u32, (u32, u32, Option<u32>)>,
+) -> Result<BTreeMap<u32, Option<u32>>, &'static str> {
+    let facts = plan.facts();
+    let mut graph = BTreeMap::new();
+    let sites = u32::try_from(plan.blocks().len()).map_err(|_| "source loop sites overflow")?;
+    for site in 0..sites {
+        if facts.is_reachable(site)? {
+            graph.insert(site, facts.successors(site)?.into_iter().flatten().collect());
+        }
+    }
+    let edges = scopes.iter().filter_map(|(&id, &(header, latch, _))| {
+        (graph.contains_key(&header) && graph.contains_key(&latch)).then_some((id, (header, latch)))
+    }).collect();
+    let parents = verify(plan.entry(), &graph, &edges)?.parents;
+    for (&id, &parent) in &parents {
+        let (header, _, mut lexical) = scopes[&id];
+        while lexical != parent {
+            let ancestor = lexical.and_then(|id| scopes.get(&id))
+                .ok_or("natural source loop has an unrelated parent")?;
+            if !facts.strictly_dominates(ancestor.0, header)? {
+                return Err("terminal source loop bypasses its lexical parent");
+            }
+            lexical = ancestor.2;
+        }
+    }
+    Ok(parents)
+}
+
 pub(super) fn verify<N: Copy + Ord>(
     entry: N,
     graph: &BTreeMap<N, Vec<N>>,

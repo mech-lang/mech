@@ -33,6 +33,7 @@ fn compile(normalized: bool, word_floor: bool) -> (JITModule, Run, Run) {
                 &loads,
                 &[view],
                 false,
+                &mut Vec::new(),
             )
             .unwrap(),
             (1, 1)

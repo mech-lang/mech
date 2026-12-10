@@ -14,6 +14,7 @@ pub(super) struct Cycle {
     pub latch: Block,
     pub additional_latches: Vec<Block>,
     pub segment: bool,
+    pub fixed_visits: Option<u64>,
     pub parent: Option<u32>,
 }
 impl Cycle {
@@ -165,6 +166,7 @@ pub(super) fn selected_with_anchors(
     }
     let mut outlined_latches = BTreeMap::<(u32, Block), Vec<Block>>::new();
     let mut segments = BTreeSet::new();
+    let mut fixed = BTreeMap::new();
     for anchor in outlines {
         let Some(latch) = f.layout.inst_block(anchor.latch)
             .filter(|&latch| all.contains(&latch) && f.layout.last_inst(latch) == Some(anchor.latch))
@@ -197,6 +199,13 @@ pub(super) fn selected_with_anchors(
         if anchor.segment {
             segments.insert(key);
         }
+        if let Some(visits) = anchor.fixed_visits {
+            if visits == 0 || anchor.segment
+                || fixed.insert(key, visits).is_some_and(|old| old != visits)
+            {
+                return Err(invalid("selected fixed loop changed its visit proof"));
+            }
+        }
         if new_header {
             headers.entry(anchor.source).or_default().push(anchor.header);
             latches.entry(anchor.source).or_default().push(latch);
@@ -225,6 +234,7 @@ pub(super) fn selected_with_anchors(
     let mut cuts = BTreeSet::new();
     let mut scope_origins = BTreeMap::new();
     let mut selected_segments = BTreeSet::new();
+    let mut selected_fixed = BTreeMap::new();
     let mut last_scope = *headers.last_key_value().expect("selected source loops").0;
     let mut used_headers = BTreeSet::new();
     for (&source, source_headers) in &headers {
@@ -258,6 +268,8 @@ pub(super) fn selected_with_anchors(
             }
             if segments.contains(&(source, anchor)) {
                 selected_segments.insert(id);
+            } else if let Some(&visits) = fixed.get(&(source, anchor)) {
+                selected_fixed.insert(id, visits);
             } else if edges.contains(&header) {
                 return Err(invalid("ordinary selected loop uses its header as a backedge"));
             }
@@ -277,6 +289,7 @@ pub(super) fn selected_with_anchors(
                 latch: backedges.next().expect("validated primary backedge"),
                 additional_latches: backedges.collect(),
                 segment: selected_segments.contains(&id),
+                fixed_visits: selected_fixed.get(&id).copied(),
                 parent: regions.parents[&id],
             }
         })
@@ -339,9 +352,9 @@ mod tests {
             }
             function.set_srcloc(header_jump, SourceLoc::default());
             function.set_srcloc(latch_jump, SourceLoc::default());
-            let emitted = [LoopAnchor { source: 7, header: anchor, latch: latch_jump, segment: false }];
+            let emitted = [LoopAnchor { source: 7, header: anchor, latch: latch_jump, segment: false, fixed_visits: None }];
             assert_eq!(selected_with_anchors(&function, entry, &emitted, false).is_err(), replace_argument);
-            let wrong = [LoopAnchor { source: 7, header: anchor, latch: header_jump, segment: false }];
+            let wrong = [LoopAnchor { source: 7, header: anchor, latch: header_jump, segment: false, fixed_visits: None }];
             assert!(selected_with_anchors(&function, entry, &wrong, false).is_err());
         }
     }

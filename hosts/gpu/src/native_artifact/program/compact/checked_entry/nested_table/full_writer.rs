@@ -62,6 +62,12 @@ impl Full {
         {
             return Err((returned.at, "full writer lacks an exact joined publication"));
         }
+        let source_scopes = plan.iterations().iter().enumerate().map(|(id, scope)| {
+            let scope = scope.as_ref();
+            (id as u32, (scope.header(), scope.latch(), scope.parent()))
+        }).collect();
+        let source_parents = super::super::super::loop_regions::source_parents(plan, source_scopes)
+            .map_err(|reason| (plan.entry(), reason))?;
         let collapsed_scopes = coverage.terminal_scopes.clone();
         let physical = |scope: Option<u32>| {
             scope.and_then(|id| collapsed_scopes.get(&id).copied().unwrap_or(Some(id)))
@@ -81,7 +87,9 @@ impl Full {
                     "full writer scope changed its activation parent",
                 ));
             }
-            budget.parent = physical(budget.parent);
+            let parent = source_parents.get(&id)
+                .ok_or((source.header(), "certified writer scope has no reachable backedge"))?;
+            budget.parent = physical(*parent);
             scopes.insert(
                 id,
                 (

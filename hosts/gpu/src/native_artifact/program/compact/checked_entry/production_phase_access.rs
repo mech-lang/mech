@@ -8,6 +8,7 @@ use cranelift_codegen::{
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
 };
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
 pub(in crate::native_artifact::program) struct PhaseAccessAnchor {
@@ -30,6 +31,7 @@ pub(in crate::native_artifact::program) struct PhaseAccess {
     address: usize,
     value: Option<usize>,
     division: Option<(ir::Inst, [usize; 2])>,
+    moved_from: Option<u32>,
 }
 
 impl PhaseAccessAnchor {
@@ -60,7 +62,7 @@ impl PhaseAccessAnchor {
             write,
             flags: MemFlags::new(),
             offset: 0,
-            group_parent: None,
+            group_parent: scope.and_then(|scope| sites.production_parent(scope)),
             fused_stores: None,
         }))
     }
@@ -137,14 +139,14 @@ impl PhaseAccessAnchor {
                     Opcode::Uload8 => 1,
                     Opcode::Uload16 => 2,
                     Opcode::Uload32 => 4,
-                    Opcode::Load if matches!(f.dfg.ctrl_typevar(instruction), types::I64 | types::I64X2) =>
+                    Opcode::Load if matches!(f.dfg.ctrl_typevar(instruction), types::I8 | types::I32 | types::I64 | types::I64X2 | types::I32X4) =>
                         f.dfg.ctrl_typevar(instruction).bytes() as u8,
                     _ => return Err(invalid("grouped read changed its admitted width")),
                 };
                 (arg, None, width, flags, offset)
             }
             InstructionData::Store { opcode: Opcode::Store, args: [value, address], flags, offset }
-                if matches!(f.dfg.value_type(value), types::I8 | types::I32) =>
+                if matches!(f.dfg.value_type(value), types::I8 | types::I32 | types::I32X4) =>
                     (address, Some(value), f.dfg.value_type(value).bytes() as u8, flags, offset),
             _ => return Err(invalid("grouped row effect changed its scalar access shape")),
         };
@@ -181,6 +183,7 @@ impl PhaseAccessAnchor {
             address,
             value,
             division,
+            moved_from: None,
         }
     }
 }
@@ -199,6 +202,63 @@ impl CompactedCollectionRead {
 }
 
 impl PhaseAccess {
+    pub(in crate::native_artifact::program::compact) fn tagged_store_copies(
+        context: &mut Context, effects: &mut Vec<Self>, copies: &[(ir::Inst, [ir::Inst; 2])],
+    ) -> Result<(), Error> {
+        for &(original, selected) in copies {
+            let source = effects.iter().find(|effect| effect.anchor.instruction == original)
+                .map(|effect| effect.anchor)
+                .ok_or_else(|| invalid("tagged store tail lacks its exact source effect"))?;
+            for instruction in selected {
+                let InstructionData::Store { opcode: Opcode::Store, args: [stored, address], flags, offset }
+                    = context.func.dfg.insts[instruction]
+                    else { return Err(invalid("tagged tail changed its copied store")); };
+                if !source.write || context.func.dfg.value_type(stored).bytes() != u32::from(source.width)
+                    || flags != source.flags || i32::from(offset) != source.offset
+                {
+                    return Err(invalid("tagged tail changed its certified store layout"));
+                }
+                let copy = PhaseAccessAnchor { instruction, address, value: Some(stored), ..source };
+                effects.push(copy.observe(context));
+            }
+        }
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::compact) fn defaulted_reads(
+        context: &mut Context, effects: &mut Vec<Self>, sites: &LoopSites,
+        replacements: &[(ir::Inst, ir::Inst)],
+    ) -> Result<(), Error> {
+        let mut bound = BTreeSet::new();
+        for &(old, replacement) in replacements {
+            let index = effects.iter().position(|effect| effect.anchor.instruction == old)
+                .ok_or_else(|| invalid("defaulted load has no exact certified source read"))?;
+            let source = effects[index].anchor;
+            let site = production_marks::phase_access_site(source.marker)
+                .ok_or_else(|| invalid("defaulted load lost its source identity"))?;
+            let mut selected = PhaseAccessAnchor::grouped(
+                &context.func, site, source.scope, 0, replacement,
+            )?;
+            if source.write || selected.write || source.width != selected.width {
+                return Err(invalid("defaulted load changed its certified access geometry"));
+            }
+            if old == replacement {
+                selected.marker = source.marker;
+                effects[index] = selected.observe(context);
+            } else if bound.insert(replacement) {
+                // The rewrite proved both the immutable current view and
+                // the guarded zero cell. Selection may duplicate this exact
+                // load, so keep the identity of each retained copy.
+                selected.group_parent = source.scope.and_then(|scope| sites.production_parent(scope));
+                let mut effect = selected.observe(context);
+                effect.moved_from = Some(site);
+                context.observe_movable_load(replacement);
+                effects.push(effect);
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::native_artifact::program::compact) fn repair_scheduled_halfwords(
         context: &mut Context, effects: &mut [Self], [load, store]: [ir::Inst; 2],
     ) -> Result<(), Error> {
@@ -244,6 +304,7 @@ impl PhaseAccess {
         let mut anchor = PhaseAccessAnchor::grouped(
             &context.func, site, first.scope, 128 + usize::from(first.write), fusion.fused,
         )?;
+        anchor.group_parent = first.group_parent;
         if anchor.width != 4 || anchor.write != first.write {
             return Err(invalid("packed halfword fusion changed its selected effect"));
         }
@@ -296,12 +357,33 @@ impl PhaseAccess {
         let Some(parent) = self.anchor.group_parent else { return Ok(self.anchor.scope) };
         let scope = natural_scope.or(parent);
         if scope != self.anchor.scope && scope != parent {
-            return Err(invalid("grouped read moved outside its certified activation"));
+            return Err(invalid("selected phase memory moved outside its certified activation"));
         }
         Ok(scope)
     }
 
-    pub(super) fn bind(
+    pub(super) fn bind_selected(&self, context: &Context) -> Result<Vec<(ir::Inst, u32)>, Error> {
+        let Some(source) = self.moved_from else {
+            return self.bind(context).map(|effect| effect.into_iter().map(|(inst, marker, _)| (inst, marker)).collect());
+        };
+        let f = &context.func;
+        context.observed_load_instances(self.anchor.instruction).enumerate().map(|(lane, (inst, address))| {
+            let InstructionData::Load { opcode: Opcode::Load, arg, flags, offset } = f.dfg.insts[inst] else {
+                return Err(invalid("rematerialized phase access is not its issued load"));
+            };
+            if f.dfg.try_resolve_aliases(arg) != f.dfg.try_resolve_aliases(address)
+                || flags != self.anchor.flags || i32::from(offset) != self.anchor.offset
+                || f.dfg.ctrl_typevar(inst).bytes() != u32::from(self.anchor.width)
+            {
+                return Err(invalid("rematerialized phase load changed its current address or layout"));
+            }
+            let marker = production_marks::movable_access(source, lane)
+                .ok_or_else(|| invalid("rematerialized phase load exceeds its source identity range"))?;
+            Ok((inst, marker))
+        }).collect()
+    }
+
+    fn bind(
         &self,
         context: &Context,
     ) -> Result<Option<(ir::Inst, u32, Option<u32>)>, Error> {

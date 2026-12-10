@@ -51,6 +51,19 @@ fn owner_scope(
     Ok(selected)
 }
 
+fn selected_call_scope(
+    facts: &FunctionFacts, parents: &BTreeMap<u32, Option<u32>>,
+    source: Option<u32>, marker: u32,
+) -> Result<Option<u32>, Error> {
+    let mut blocks = facts.blocks.iter()
+        .filter(|block| block.calls.iter().any(|call| call.source == marker));
+    let block = blocks.next().ok_or_else(|| invalid("selected effect lost its call block"))?;
+    if blocks.next().is_some() {
+        return Err(invalid("selected effect retained more than one call block"));
+    }
+    owner_scope(facts, parents, source, block.scope)
+}
+
 fn call(
     f: &FunctionFacts,
     role: Role,
@@ -172,6 +185,7 @@ impl Ledger {
         facts: &FunctionFacts,
         entry: FuncId,
         declarations: &ModuleDeclarations,
+        parents: &BTreeMap<u32, Option<u32>>,
         source: &SourceSpan,
     ) -> Result<(), Error> {
         let marker = production_marks::span_copy(source.site)
@@ -187,7 +201,8 @@ impl Ledger {
             Some("memmove") => Helper::Memmove,
             _ => return Err(invalid("selected append span changed its copy helper")),
         };
-        let op = Operation { scope: source.scope, marker, helper };
+        let scope = selected_call_scope(facts, parents, source.scope, marker)?;
+        let op = Operation { scope, marker, helper };
         let effect = Effect {
             width: *width, consume: false, max_per_visit: 1,
             copied_bytes: source.maximum_bytes, initialized_bytes: None,
@@ -204,6 +219,7 @@ impl Ledger {
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
         definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+        parents: &BTreeMap<u32, Option<u32>>,
         site: u32,
         scope: Option<u32>,
         width: u8,
@@ -234,6 +250,7 @@ impl Ledger {
             } else if decl.name.as_deref() != Some(expected) {
                 return Err(invalid("selected mutation changed its writable helper"));
             }
+            let scope = selected_call_scope(facts, parents, scope, writable)?;
             let operation = Operation { scope, marker: writable, helper };
             let effect = Effect {
                 width: actual_width, consume, max_per_visit: 1,
@@ -246,14 +263,17 @@ impl Ledger {
         let unique = production_marks::span_uniqueness(cranelift_codegen::ir::SourceLoc::new(writable))
             .ok_or_else(|| invalid("writable uniqueness has no source identity"))?.bits();
         if facts.production.span_unique_reads.contains(&unique) {
-            self.memory_access(facts, scope, unique)?;
+            self.owner_memory(facts, parents, scope, unique)?;
         }
         Ok(())
     }
 
-    pub(super) fn scalar_writes(&mut self, facts: &FunctionFacts, site: u32, scope: Option<u32>) -> Result<(), Error> {
+    pub(super) fn scalar_writes(
+        &mut self, facts: &FunctionFacts, parents: &BTreeMap<u32, Option<u32>>,
+        site: u32, scope: Option<u32>,
+    ) -> Result<(), Error> {
         for &marker in &facts.production.scalar_stores[&site] {
-            self.memory_access(facts, scope, marker)?;
+            self.owner_memory(facts, parents, scope, marker)?;
         }
         Ok(())
     }
@@ -262,6 +282,7 @@ impl Ledger {
         &mut self,
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
+        parents: &BTreeMap<u32, Option<u32>>,
         site: u32,
         scope: Option<u32>,
         transfer: OwnerTransfer,
@@ -271,11 +292,11 @@ impl Ledger {
             .ok_or_else(|| invalid("source append owner effect exceeds its marker range"))?
             .map(|location| location.bits());
         if transfer.retain {
-            self.memory_access(facts, scope, load_new)?;
-            self.memory_access(facts, scope, store_new)?;
+            self.owner_memory(facts, parents, scope, load_new)?;
+            self.owner_memory(facts, parents, scope, store_new)?;
         }
         if let Some(helper) = transfer.release {
-            self.retirement(facts, declarations, scope, [load_old, store_old, free], helper, zero)?;
+            self.retirement(facts, declarations, parents, scope, [load_old, store_old, free], helper, zero)?;
         }
         Ok(())
     }
@@ -297,12 +318,7 @@ impl Ledger {
                 }
             }
             if let Some(helper) = effect.release {
-                let mut blocks = facts.blocks.iter().filter(|block| block.calls.iter().any(|entry| entry.source == call));
-                let block = blocks.next().ok_or_else(|| invalid("retirement lost its selected call block"))?;
-                if blocks.next().is_some() {
-                    return Err(invalid("retirement retained more than one call block"));
-                }
-                let selected = owner_scope(facts, parents, scope, block.scope)?;
+                let selected = selected_call_scope(facts, parents, scope, call)?;
                 self.release_call(facts, declarations, selected, call, helper, zero)?;
             }
         }
@@ -326,18 +342,20 @@ impl Ledger {
         &mut self,
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
+        parents: &BTreeMap<u32, Option<u32>>,
         scope: Option<u32>,
         [load, store, free]: [u32; 3],
         helper: Helper,
         zero: Expr,
     ) -> Result<(), Error> {
         if helper == Helper::Free {
-            self.memory_access(facts, scope, load)?;
-            self.memory_access(facts, scope, store)?;
+            self.owner_memory(facts, parents, scope, load)?;
+            self.owner_memory(facts, parents, scope, store)?;
         } else if facts.memory.values().flatten().any(|access| [load, store].contains(&access.marker)) {
             return Err(invalid("shared retirement retained an inline owner effect"));
         }
-        self.release_call(facts, declarations, scope, free, helper, zero)
+        let selected = selected_call_scope(facts, parents, scope, free)?;
+        self.release_call(facts, declarations, selected, free, helper, zero)
     }
 
     fn release_call(
@@ -754,7 +772,7 @@ impl Ledger {
         for access in facts.memory.values().flatten() {
             let scope = facts.production.indexed_reads.get(&access.marker).map(|read| read.scope)
                 .or_else(|| facts.production.packed_reads.get(&access.marker).map(|read| read.scope))
-                .or_else(|| facts.production.phase_accesses.get(&access.marker).copied());
+                .or(access.phase_scope);
             let Some(scope) = scope else { continue };
             let site = MemorySite { scope, marker: access.marker };
             let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
@@ -1019,6 +1037,7 @@ mod tests {
     #[test]
     fn publication_packet_requires_every_exact_output_lane() {
         let memory = (0..6).map(|lane| MemoryFact {
+            phase_scope: None,
             marker: Role::Publish.marker(lane),
             shape: MemoryShape {
                 opcode: Opcode::Store,
@@ -1107,6 +1126,7 @@ mod tests {
     #[test]
     fn marked_word_access_cannot_substitute_its_owner_or_offset() {
         let mut effect = MemoryFact {
+            phase_scope: None,
             marker: Role::Retain.marker(0),
             shape: MemoryShape {
                 opcode: Opcode::Load,

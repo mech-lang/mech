@@ -87,9 +87,8 @@ impl CapacityGrowth {
         };
         let params = 3 + usize::from(preserve_registers);
         let returns = usize::from(!preserve_registers);
-        let provider = provider(
+        let (id, body) = prepare_provider(
             module,
-            b,
             name,
             params,
             returns,
@@ -99,15 +98,31 @@ impl CapacityGrowth {
                 let [capacity, needed, shift] = [args[0], args[1], args[2]];
                 let output = args.get(3).copied();
                 let capacity = expanded_capacity(helper, capacity, needed, shift);
-                if let Some(output) = output {
-                    helper.ins().store(MemFlags::new(), capacity, output, 0);
+                let store = if let Some(output) = output {
+                    let store = helper.ins().store(MemFlags::new(), capacity, output, 0);
                     helper.ins().return_(&[]);
+                    Some(store)
                 } else {
                     helper.ins().return_(&[capacity]);
-                }
-                Ok(())
+                    None
+                };
+                Ok(store)
             },
         )?;
+        if let Some((mut context, store)) = body {
+            let output = store.filter(|_| module.tracks_production_scopes())
+                .map(|store| resources::CapacityPacket::observe(&mut context, store));
+            module.define_function(id, &mut context).map_err(backend)?;
+            if let Some(output) = output {
+                let code = context.compiled_code()
+                    .ok_or_else(|| backend("capacity helper has no selected code"))?;
+                let relocations = code.buffer.relocs().iter()
+                    .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, id))
+                    .collect::<Vec<_>>();
+                module.published_summary(id, resources::summarize_capacity_packet(&context, id, &relocations, &output));
+            }
+        }
+        let provider = module.declare_func_in_func(id, b.func);
         let output = preserve_registers.then(|| stack_packet(b, 8));
         let backing = combined_backing
             .map(|results| SharedBacking::declare(module, b, results))

@@ -1931,14 +1931,22 @@ fn define_entry<M: ResourceModule>(
                     let packets = phase_packets.as_ref().ok_or_else(|| {
                         backend("compact numeric phase lacks shared call storage")
                     })?;
-                    if production_entry && !is_helper {
+                    let mut outline = if production_entry && !is_helper {
                         let (input, output) = phase.packet_words();
-                        if let Some(mut packet) = packets.local_packets(input, output) {
-                            packet.fixed_replay = phase.fixed_replay();
-                            let header = u32::try_from(phase.header)
-                                .map_err(|_| super::checked_entry::invalid("production phase header exceeds source range"))?;
-                            outline_packets.insert(header, packet);
-                        }
+                        packets.local_packets(input, output)
+                    } else {
+                        None
+                    };
+                    if let Some(packet) = &mut outline {
+                        packet.fixed_replay = phase.fixed_replay();
+                        packet.resumes_source = phase.resumes_source();
+                        let iteration = block.iteration().ok_or_else(|| {
+                            super::checked_entry::invalid("outlined phase lacks a source iteration")
+                        })?;
+                        let facts = plan.facts();
+                        packet.descendants.extend(plan.iterations().iter().enumerate().filter_map(|(id, child)| {
+                            facts.lexical_ancestor(Some(iteration), child.as_ref().parent()).then_some(id as u32)
+                        }));
                     }
                     phase.emit(
                         module,
@@ -1955,6 +1963,7 @@ fn define_entry<M: ResourceModule>(
                         error,
                         worker.is_none(),
                         production_entry,
+                        outline.as_mut(),
                         if production_entry && !is_helper {
                             let source = u32::try_from(site).map_err(|_| {
                                 super::checked_entry::invalid("production phase source identity exceeds the plan")
@@ -1969,6 +1978,12 @@ fn define_entry<M: ResourceModule>(
                         seeded.get(&site),
                         vector_guards.as_mut(),
                     )?;
+                    if let Some(outline) = outline {
+                        let header = u32::try_from(phase.header).map_err(|_| {
+                            super::checked_entry::invalid("production phase header exceeds source range")
+                        })?;
+                        outline_packets.insert(header, outline);
+                    }
                     if outline_traversals && let Some(key) = phase.checked_traversal_key() {
                         traversals
                             .entry(key)

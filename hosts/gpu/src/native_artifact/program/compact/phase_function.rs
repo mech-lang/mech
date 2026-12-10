@@ -716,6 +716,36 @@ fn reuse_phase_compared_reads(
     })
 }
 
+/// These admitted paths advance the original recurrence. A grouped prefix
+/// that transfers its advanced cursors into a scalar tail shares the tail's
+/// source budget.
+fn selected_memory_variant(
+    context: &mut Context,
+    report: &mut numeric_compact::Report,
+    accesses: &mut Vec<super::super::checked_entry::resources::PhaseAccess>,
+    source_header: usize,
+    header: cranelift_codegen::ir::Block,
+    latch: cranelift_codegen::ir::Inst,
+    segment: bool,
+    instructions: impl IntoIterator<Item = cranelift_codegen::ir::Inst>,
+) -> Result<(), NativeCompileError> {
+    let site = u32::try_from(source_header).map_err(backend)?;
+    let source = report.loop_anchors.iter().find(|anchor| anchor.header == report.machine_header)
+        .map(|anchor| anchor.source)
+        .ok_or_else(|| backend("selected memory loop lacks its source scope"))?;
+    for (lane, instruction) in instructions.into_iter().enumerate() {
+        let access = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+            &context.func, site, Some(source), lane, instruction,
+        )?;
+        accesses.push(access.observe(context));
+    }
+    context.observe_pruning(latch);
+    report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+        source, header, latch, segment, fixed_visits: None,
+    });
+    Ok(())
+}
+
 fn general_ir_observed(compiler_inputs: &CompilationInputs) -> bool {
     [
         "MECH_COMPACT_PHASE_CONTROLLER_WINDOWS",
@@ -992,7 +1022,7 @@ fn prepare_impl<M: ResourceModule>(
         no_growth,
         true,
     )?;
-    let BuiltPhaseIr { context, report, accesses, production, .. } = &mut built;
+    let BuiltPhaseIr { context, report, accesses, production, production_sites } = &mut built;
     let cleanup = &phase_cleanup.cleanup;
     let pack_halfwords = cfg!(target_arch = "aarch64")
         && module.isa().endianness() == cranelift_codegen::ir::Endianness::Little
@@ -2075,13 +2105,20 @@ fn prepare_impl<M: ResourceModule>(
         let rematerialize = compiler_inputs
             .var_os("MECH_COMPACT_REMATERIALIZE_IMMUTABLE_READS")
             .is_some();
+        let mut replacements = Vec::new();
         let (folded, immutable) = cfg_cleanup::defaulted_loads::fold_immutable(
             module,
             context,
             &loads,
             &views,
             rematerialize,
+            &mut replacements,
         )?;
+        if let Some(sites) = production_sites {
+            super::super::checked_entry::resources::PhaseAccess::defaulted_reads(
+                context, accesses, sites, &replacements,
+            )?;
+        }
         eprintln!("{symbol} defaulted loads folded: {folded}, immutable: {immutable}");
     } else if !observe
         && private.is_some()
@@ -2573,7 +2610,13 @@ fn prepare_impl<M: ResourceModule>(
     {
         // Only the already-admitted tail is eligible for specialization.
         let isa = module.isa();
-        let tails = cfg_cleanup::specialize_tagged_store_tails(context, isa)?;
+        let mut copies = Vec::new();
+        let tails = cfg_cleanup::specialize_tagged_store_tails(context, isa, |source, selected| {
+            copies.push((source, selected));
+        })?;
+        if *production {
+            super::super::checked_entry::resources::PhaseAccess::tagged_store_copies(context, accesses, &copies)?;
+        }
         let routes = if tails != 0
             && phase_selected(
                 compiler_inputs,
@@ -2751,7 +2794,7 @@ fn prepare_impl<M: ResourceModule>(
                     }
                     context.observe_pruning(group.latch);
                     report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
-                        source, header: group.header, latch: group.latch, segment: true,
+                        source, header: group.header, latch: group.latch, segment: true, fixed_visits: None,
                     });
                 }
                 context.flowgraph();
@@ -2761,25 +2804,51 @@ fn prepare_impl<M: ResourceModule>(
         }
     }
     if nonzero_pack && let Some(pack) = gap_proof::nonzero_pack::prove(&context.func) {
-        gap_proof::nonzero_pack_emit::lower(&mut context.func, pack);
+        let selection = gap_proof::nonzero_pack_emit::lower(&mut context.func, pack);
+        if *production {
+            selected_memory_variant(context, report, accesses, header, selection.header, selection.latch, true, selection.accesses)?;
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified stable nonzero U32 pack");
     }
     if bounded_tree && let Some(tree) = gap_proof::tree::prove(&context.func) {
-        gap_proof::tree_emit::lower(&mut context.func, tree);
+        let selection = gap_proof::tree_emit::lower(&mut context.func, tree);
+        if *production {
+            selected_memory_variant(context, report, accesses, header, selection.header, selection.latch, false, selection.accesses)?;
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified bounded U32 tree");
     }
     if bounded_price && let Some(blend) = gap_proof::price::prove(&context.func) {
-        gap_proof::price_emit::lower(&mut context.func, blend);
+        let selection = gap_proof::price_emit::lower(&mut context.func, blend);
+        if *production {
+            let site = u32::try_from(header).map_err(backend)?;
+            let source = report.loop_anchors.iter().find(|anchor| anchor.header == report.machine_header)
+                .map(|anchor| anchor.source).ok_or_else(|| backend("grouped pricing lacks its original source loop"))?;
+            for (lane, instruction) in selection.accesses.into_iter().enumerate() {
+                let access = super::super::checked_entry::resources::PhaseAccessAnchor::grouped(
+                    &context.func, site, Some(source), lane, instruction,
+                )?;
+                accesses.push(access.observe(context));
+            }
+            for (header, latch, visits) in selection.backedges {
+                context.observe_pruning(latch);
+                report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                    source, header, latch, segment: false, fixed_visits: Some(visits),
+                });
+            }
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified bounded packed price blend");
     }
     if code_prices && let Some(codes) = gap_proof::price::code_prices(&context.func) {
-        gap_proof::price_emit::lower_codes(&mut context.func, codes);
+        let selection = gap_proof::price_emit::lower_codes(&mut context.func, codes);
+        if *production {
+            selected_memory_variant(context, report, accesses, header, selection.header, selection.latch, false, selection.accesses)?;
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified grouped code prices");
@@ -3172,7 +3241,7 @@ fn with_forwarded_phase_loops<T>(
                 continue;
             }
             anchors.push(super::super::checked_entry::resources::LoopAnchor {
-                source: original.source, header: route.destination, latch: route.instruction, segment: original.segment,
+                source: original.source, header: route.destination, latch: route.instruction, segment: original.segment, fixed_visits: original.fixed_visits,
             });
             retained.push((original.source, route.instruction));
         }
@@ -3250,7 +3319,7 @@ fn forward_phase_jumps(
             anchor.latch = latch;
             anchor.header = header;
             moved_edges.extend(retained.into_iter().map(|(latch, header)| {
-                super::super::checked_entry::resources::LoopAnchor { source: anchor.source, header, latch, segment: anchor.segment }
+                super::super::checked_entry::resources::LoopAnchor { source: anchor.source, header, latch, segment: anchor.segment, fixed_visits: anchor.fixed_visits }
             }));
         }
     }
@@ -3340,7 +3409,7 @@ fn optimize_phase(
             for &(header, latch) in &group.segments {
                 context.observe_pruning(latch);
                 word_loops.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
-                    source, header, latch, segment: true,
+                    source, header, latch, segment: true, fixed_visits: None,
                 });
             }
         }

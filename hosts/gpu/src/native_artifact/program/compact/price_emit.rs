@@ -2,7 +2,7 @@
 use super::price::{Blend, ENDS, MAX_BASE, START};
 use cranelift_codegen::{
     cursor::{Cursor, FuncCursor},
-    ir::{Block, Endianness, Function, InstBuilder, MemFlags, Value, condcodes::IntCC, types},
+    ir::{Block, Endianness, Function, Inst, InstBuilder, MemFlags, Value, condcodes::IntCC, types},
 };
 
 const END: u64 = ENDS[2];
@@ -38,7 +38,12 @@ fn operands(
     (out, extras)
 }
 
-pub(crate) fn lower(f: &mut Function, blend: Blend) {
+pub(crate) struct BlendSelection {
+    pub backedges: [(Block, Inst, u64); 3],
+    pub accesses: Vec<Inst>,
+}
+
+pub(crate) fn lower(f: &mut Function, blend: Blend) -> BlendSelection {
     let setup = block(f);
     let weighted = block(f);
     let defaults = block(f);
@@ -133,8 +138,7 @@ pub(crate) fn lower(f: &mut Function, blend: Blend) {
     b.ins().store(mem, result, out, 0);
     let next = b.ins().iadd_imm(default_at, 4);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, limit);
-    b.ins()
-        .brif(more, default_chunk, &[next.into()], continue_at, &[]);
+    let default_latch = b.ins().brif(more, default_chunk, &[next.into()], continue_at, &[]);
 
     b.goto_bottom(weighted);
     let weight = b.ins().ireduce(types::I32, blend.weight);
@@ -178,7 +182,7 @@ pub(crate) fn lower(f: &mut Function, blend: Blend) {
     b.ins().store(mem, result, out, 0);
     let next = b.ins().iadd_imm(at, 4);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, limit);
-    b.ins().brif(more, chunk, &[next.into()], continue_at, &[]);
+    let weighted_latch = b.ins().brif(more, chunk, &[next.into()], continue_at, &[]);
 
     b.goto_bottom(continue_at);
     let final_segment = b.ins().icmp_imm(IntCC::Equal, limit, END as i64);
@@ -191,12 +195,29 @@ pub(crate) fn lower(f: &mut Function, blend: Blend) {
     let offset_price = b.ins().iconst(types::I64, 78);
     let end = b.ins().select(first_segment, literal_end, offset_end);
     let base = b.ins().select(first_segment, blend.literal, offset_price);
-    b.ins()
-        .jump(setup, &[limit.into(), end.into(), base.into()]);
+    let segment_latch = b.ins().jump(setup, &[limit.into(), end.into(), base.into()]);
 
     b.goto_bottom(done);
     let zero = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[zero, zero]);
+
+    let maximum_chunks = ENDS.into_iter().zip([START, ENDS[0], ENDS[1]])
+        .map(|(end, begin)| (end - begin) / 4).max().expect("nonempty price segments");
+    let accesses = memory_accesses(b.func, [default_chunk, chunk]);
+    BlendSelection {
+        backedges: [(setup, segment_latch, ENDS.len() as u64),
+            (default_chunk, default_latch, maximum_chunks), (chunk, weighted_latch, maximum_chunks)],
+        accesses,
+    }
+}
+
+fn memory_accesses(f: &Function, blocks: impl IntoIterator<Item = Block>) -> Vec<Inst> {
+    blocks.into_iter().flat_map(|block| f.layout.block_insts(block))
+        .filter(|&inst| {
+            let opcode = f.dfg.insts[inst].opcode();
+            opcode.can_load() || opcode.can_store()
+        })
+        .collect()
 }
 
 fn disjoint(b: &mut FuncCursor<'_>, a: Value, a_end: Value, z: Value, z_end: Value) -> Value {
@@ -210,7 +231,13 @@ fn add_scaled(b: &mut FuncCursor<'_>, base: Value, index: Value, shift: i64) -> 
     b.ins().iadd(base, offset)
 }
 
-pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) {
+pub(crate) struct CodeSelection {
+    pub header: Block,
+    pub latch: Inst,
+    pub accesses: Vec<Inst>,
+}
+
+pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) -> CodeSelection {
     let head = block(f);
     let read_four = block(f);
     let read_tail = block(f);
@@ -372,9 +399,11 @@ pub(crate) fn lower_codes(f: &mut Function, codes: super::price::Codes) {
     b.goto_bottom(step);
     let next = b.ins().iadd(at, count_for_step);
     let more = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, END as i64);
-    b.ins().brif(more, head, &[next.into()], done, &[]);
+    let latch = b.ins().brif(more, head, &[next.into()], done, &[]);
 
     b.goto_bottom(done);
     let zero = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[zero, zero]);
+    let accesses = memory_accesses(b.func, [read_tail, read_four, dense, load_code, one_store, four_stores]);
+    CodeSelection { header: head, latch, accesses }
 }

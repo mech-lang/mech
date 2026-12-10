@@ -14,8 +14,7 @@ struct Workload {
     copies: CopyBindings,
     sizes: BTreeMap<FuncId, u64>,
     loops: BTreeMap<u32, Loop>,
-    outlines: BTreeMap<ActivationEdge, BTreeSet<u32>>,
-    outline_tails: BTreeMap<ActivationEdge, u32>,
+    outlines: BTreeMap<ActivationEdge, OutlineActivation>,
     wrapper: FuncId,
     entry: FuncId,
     helper: FuncId,
@@ -105,6 +104,7 @@ impl Workload {
                 latch: ir::Block::from_u32(id * 2 + 1),
                 additional_latches: Vec::new(),
                 segment: false,
+                fixed_visits: None,
             })
             .to_vec();
 
@@ -163,7 +163,6 @@ impl Workload {
             sizes,
             loops,
             outlines: BTreeMap::new(),
-            outline_tails: BTreeMap::new(),
             wrapper,
             entry,
             helper,
@@ -180,7 +179,6 @@ impl Workload {
             &self.declarations,
             &self.loops,
             &self.outlines,
-            &self.outline_tails,
             &self.effects,
             &BTreeMap::new(),
             &self.copies,
@@ -374,6 +372,7 @@ fn one_source_loop_can_select_either_physical_body_once() {
         latch: ir::Block::from_u32(id * 2 + 1),
         additional_latches: Vec::new(),
         segment: false,
+        fixed_visits: None,
     }).to_vec();
     let mut selected = function(64, blocks, cycles);
     selected.production.scope_origins.insert(2, 1);
@@ -513,7 +512,7 @@ fn retained_inline_reads_and_writes_require_proofs() {
     sig.returns.push(ir::AbiParam::new(ir::types::I64));
     let mut declarations = ModuleDeclarations::default();
     let id = declarations.declare_anonymous_function(&sig).unwrap();
-    for effect in [None, Some(false), Some(true)] {
+    for effect in 0..4 {
         let mut context = Context::new();
         context.func.signature = sig.clone();
         let mut builder = FunctionBuilderContext::new();
@@ -523,14 +522,16 @@ fn retained_inline_reads_and_writes_require_proofs() {
         b.append_block_params_for_function_params(entry);
         let arg = b.block_params(entry)[0];
         let value = match effect {
-            None => arg,
-            Some(false) => b
-                .ins()
-                .load(ir::types::I64, ir::MemFlags::trusted(), arg, 0),
-            Some(true) => {
+            1 => b.ins().load(ir::types::I64, ir::MemFlags::trusted(), arg, 0),
+            2 => {
                 b.ins().store(ir::MemFlags::trusted(), arg, arg, 0);
                 arg
             }
+            3 => {
+                b.ins().prefetch_write(arg);
+                arg
+            }
+            _ => arg,
         };
         b.ins().return_(&[value]);
         b.seal_all_blocks();
@@ -555,13 +556,12 @@ fn retained_inline_reads_and_writes_require_proofs() {
             &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
-            &BTreeMap::new(),
             &sizes,
             cc,
             &mut dag,
         );
-        if effect.is_none() {
-            assert_eq!(selected.unwrap().fixed, 1);
+        if matches!(effect, 0 | 3) {
+            assert_eq!(selected.unwrap().fixed, if effect == 3 { 2 } else { 1 });
         } else {
             assert!(matches!(
                 selected,
@@ -690,7 +690,6 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 &BTreeMap::new(),
-                &BTreeMap::new(),
                 memory,
                 &BTreeMap::new(),
                 &BTreeMap::new(),
@@ -743,7 +742,9 @@ fn outlined_loop_requires_one_matching_lexical_activation() {
     test.sizes.insert(outline, 16);
     assert!(test.compose().is_err());
 
-    test.outlines.insert(edge, BTreeSet::from([3]));
+    test.outlines.insert(edge, OutlineActivation {
+        scope: 3, parent: Some(2), roots: BTreeSet::from([3]), continues: false,
+    });
     let selected = test.compose().unwrap();
     assert_eq!(test.dynamic(selected, 17), expected + 18);
     assert_eq!(selected.code, baseline.code + 16);
@@ -777,7 +778,9 @@ fn outlined_alternatives_share_one_source_scope_without_sequential_reentry() {
         test.sizes.insert(id, instructions);
         let call = Call::from_literals(id, marker, |_| None);
         test.function_mut(enclosing).blocks[position].calls.push(call);
-        test.outlines.insert(ActivationEdge { caller: Some(2), marker }, BTreeSet::from([3]));
+        test.outlines.insert(ActivationEdge { caller: Some(2), marker }, OutlineActivation {
+            scope: 3, parent: Some(2), roots: BTreeSet::from([3]), continues: false,
+        });
         calls.push(call);
     }
     let selected = test.compose().unwrap();
@@ -806,10 +809,12 @@ fn outlined_tail_shares_the_current_selected_loop_budget() {
     main.blocks[5].calls.push(Call::from_literals(outline, marker, |_| None));
     test.definitions.insert(outline, Ok(function(8, vec![block(5, Some(3), &[])], vec![continued])));
     test.sizes.insert(outline, 16);
-    test.outlines.insert(edge, BTreeSet::from([3]));
+    test.outlines.insert(edge, OutlineActivation {
+        scope: 3, parent: Some(2), roots: BTreeSet::from([3]), continues: false,
+    });
     assert!(test.compose().is_err());
 
-    test.outline_tails.insert(edge, 3);
+    test.outlines.get_mut(&edge).unwrap().continues = true;
     let selected = test.compose().unwrap();
     assert_eq!(test.dynamic(selected, 17) - expected, 18 * 3 * 5);
     assert_eq!(selected.code, baseline.code + 16);
@@ -818,6 +823,56 @@ fn outlined_tail_shares_the_current_selected_loop_budget() {
     assert!(matches!(test.compose(), Err(Error::InvalidPlan {
         reason: "outlined tail is selected more than once per source activation", ..
     })));
+}
+
+#[test]
+fn a_resumed_outline_shares_the_dispatchers_source_visits() {
+    let mut test = Workload::new();
+    let entry = test.entry;
+    let worker = test.helper;
+    let marker = PREFIX | 79;
+    let edge = ActivationEdge { caller: Some(3), marker };
+    let source = test.function_mut(entry).cycles.clone();
+    let mut local = source[2].clone();
+    local.parent = Some(1);
+    let mut worker_loop = local.clone();
+    worker_loop.parent = None;
+    let mut terminal = source[3].clone();
+    terminal.parent = None;
+
+    let mut dispatcher = block(5, Some(3), &[0]);
+    dispatcher.calls.push(Call::from_literals(worker, marker, |_| None));
+    test.definitions.insert(entry, Ok(function(8, vec![
+        block(0, None, &[]), dispatcher, block(7, Some(1), &[1]), block(1, None, &[2]),
+    ], vec![source[0].clone(), local])));
+    test.definitions.insert(worker, Ok(function(8, vec![
+        block(11, Some(4), &[]), block(13, Some(3), &[0]),
+    ], vec![worker_loop, terminal])));
+    test.loops.remove(&2);
+    test.loops.get_mut(&3).unwrap().parent = Some(1);
+    test.loops.get_mut(&4).unwrap().parent = Some(3);
+    test.effects.clear();
+    test.outlines.insert(edge, OutlineActivation {
+        scope: 3, parent: Some(1), roots: BTreeSet::from([3, 4]), continues: true,
+    });
+
+    let selected = test.compose().unwrap();
+    assert_eq!(selected.fixed, 13);
+    let expected = 3 * (7 + 3 * (5 + 13 + 2 * 11));
+    assert_eq!(test.dynamic(selected, 17), expected);
+
+    let len = test.dag.row_length(0, CompactPortKind::U8).unwrap();
+    test.loops.get_mut(&3).unwrap().visits = Visits::WholeCall(len);
+    let aggregate = test.compose().unwrap();
+    assert_eq!(aggregate.fixed, 13);
+    assert_eq!(test.dynamic(aggregate, 17), 3 * 7 + 17 * (5 + 13 + 2 * 11));
+
+    test.outlines.get_mut(&edge).unwrap().roots.remove(&4);
+    assert!(test.compose().is_err(), "selected terminal peer must belong to the original phase");
+    test.outlines.get_mut(&edge).unwrap().roots.insert(4);
+    let block = &mut test.function_mut(entry).blocks[1];
+    block.calls.push(block.calls[0]);
+    assert!(test.compose().is_err(), "one selected dispatcher visit cannot resume twice");
 }
 
 #[test]
@@ -840,7 +895,7 @@ fn shared_continuation_uses_its_exact_call_context_and_one_code_body() {
     let run = |contexts: &ContinuationBodies| {
         compose(
             root, &definitions, contexts, &declarations, &BTreeMap::new(), &BTreeMap::new(),
-            &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &sizes,
+            &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &sizes,
             cc, &mut WorkDag::default(),
         )
     };
@@ -855,7 +910,10 @@ fn outlined_call_requires_its_exact_private_packet_ranges() {
     use super::super::OutlinePackets;
     let input = ir::StackSlot::from_u32(0);
     let output = ir::StackSlot::from_u32(1);
-    let packets = OutlinePackets { input, output, input_bytes: 32, output_bytes: 40, fixed_replay: None };
+    let packets = OutlinePackets {
+        input, output, input_bytes: 32, output_bytes: 40, fixed_replay: None,
+        calls: BTreeMap::new(), descendants: BTreeSet::new(), resumes_source: false,
+    };
     let slots = BTreeMap::from([(input, (48, 3)), (output, (48, 3))]);
     let args = [Operand::Parameter(0), Operand::LocalAddress(input, 0), Operand::LocalAddress(output, 0)].map(Some);
     assert!(packets.matches(&args, &slots));

@@ -19,6 +19,7 @@ const RETIREMENT: u32 = 1 << 19;
 const CONTINUATION: u32 = 1 << 18;
 const PHASE_ACCESS: u32 = 1 << 17;
 const PRIVATE_REPLACEMENT: u32 = 1 << 16;
+const MOVABLE_ACCESS: u32 = 0x0900_0000;
 const GROUPED_ACCESS: u32 = 0x0a00_0000;
 const DOT_CALL: u32 = 0x0b00_0000;
 
@@ -82,6 +83,10 @@ pub(super) fn private_replacement(site: u32) -> Option<SourceLoc> {
 
 pub(super) fn grouped_access(site: u32, lane: usize) -> Option<u32> {
     (site < (1 << 16) && lane < 256).then(|| MASK | GROUPED_ACCESS | (site << 8) | lane as u32)
+}
+
+pub(super) fn movable_access(site: u32, lane: usize) -> Option<u32> {
+    (site < (1 << 16) && lane < 256).then(|| MASK | MOVABLE_ACCESS | (site << 8) | lane as u32)
 }
 
 pub(in crate::native_artifact::program::compact) fn dot_call(site: u32) -> Option<u32> {

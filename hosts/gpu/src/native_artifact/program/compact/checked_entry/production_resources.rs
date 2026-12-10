@@ -30,6 +30,22 @@ pub(in crate::native_artifact::program::compact) struct ActivationEdge {
     pub marker: u32,
 }
 
+/// Source activation retained by an independently selected phase body.
+/// A terminal descendant can be a physical peer of the phase's main loop.
+pub(super) struct OutlineActivation {
+    pub scope: u32,
+    pub parent: Option<u32>,
+    pub roots: BTreeSet<u32>,
+    pub continues: bool,
+}
+
+impl OutlineActivation {
+    fn includes_root(&self, root: u32, parent: Option<u32>) -> bool {
+        self.roots.contains(&root)
+            && (parent == self.parent || root != self.scope && parent == Some(self.scope))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(in crate::native_artifact::program::compact) enum Helper {
     Allocate,
@@ -286,11 +302,19 @@ impl Path {
     ) -> Result<(), Error> {
         let scopes = self.continued_visits.keys().copied().filter(|scope| loops[scope].parent == parent).collect::<Vec<_>>();
         for scope in scopes {
-            let Visits::PerActivation(visits) = loops[&scope].visits else {
-                return Err(invalid("outlined continuation lacks a local source visit budget"));
-            };
             let work = self.continued_visits.remove(&scope).expect("known continued visits");
-            self.work = self.work.sum(work.scale(visits, dag)?, dag)?;
+            match loops[&scope].visits {
+                Visits::PerActivation(visits) => self.work = self.work.sum(work.scale(visits, dag)?, dag)?,
+                Visits::WholeCall(visits) if parent.is_none() => self.work = self.work.sum(work.scale(visits, dag)?, dag)?,
+                Visits::WholeCall(visits) => {
+                    if self.whole_call.insert(scope, work.scale(visits, dag)?).is_some() {
+                        return Err(invalid("outlined continuation duplicated its whole-call budget"));
+                    }
+                }
+                Visits::PerAncestorActivation { .. } => {
+                    return Err(invalid("outlined continuation lacks a supported source visit domain"));
+                }
+            }
             self.tail_calls.remove(&scope);
         }
         Ok(())
@@ -341,8 +365,7 @@ struct Graph<'a> {
     continuations: &'a ContinuationBodies,
     declarations: BTreeMap<FuncId, &'a FunctionDeclaration>,
     loops: &'a BTreeMap<u32, Loop>,
-    outlines: &'a BTreeMap<ActivationEdge, BTreeSet<u32>>,
-    outline_tails: &'a BTreeMap<ActivationEdge, u32>,
+    outlines: &'a BTreeMap<ActivationEdge, OutlineActivation>,
     continued_scopes: BTreeSet<u32>,
     effects: &'a BTreeMap<Operation, Effect>,
     memory: &'a BTreeMap<MemorySite, MemoryEffect>,
@@ -616,13 +639,15 @@ impl Graph<'_> {
             ));
         }
         let edge = ActivationEdge { caller: scope, marker: inherited };
-        let outline = if let Some(roots) = self.outlines.get(&edge) {
+        let outline = if let Some(activation) = self.outlines.get(&edge) {
             let actual: BTreeSet<_> = f.cycles.iter().filter(|cycle| cycle.parent.is_none())
                 .map(|cycle| f.source_scope(cycle.id)).collect();
-            if &actual != roots || !self.selected_activations.insert(edge) {
+            if actual != activation.roots || !self.selected_activations.insert(edge)
+                || self.loops.get(&activation.scope).is_none_or(|origin| origin.parent != activation.parent)
+            {
                 return Err(invalid("selected outlined loops differ from the source activation"));
             }
-            Some(edge)
+            Some(activation)
         } else {
             None
         };
@@ -648,8 +673,16 @@ impl Graph<'_> {
             for cycle in &f.cycles {
                 let source = f.source_scope(cycle.id);
                 let parent = cycle.parent.map(|parent| f.source_scope(parent)).or(scope);
+                let within_group = cycle.fixed_visits.is_some() && cycle.parent.is_some_and(|parent| {
+                    f.source_scope(parent) == source
+                        && f.cycles.iter().any(|outer| outer.id == parent && outer.fixed_visits.is_some())
+                });
                 if !physical_cycles.insert(cycle.id)
-                    || self.loops.get(&source).is_none_or(|scope| scope.parent != parent)
+                    || self.loops.get(&source).is_none_or(|scope| {
+                        let outlined_root = cycle.parent.is_none()
+                            && outline.is_some_and(|activation| activation.includes_root(source, scope.parent));
+                        !within_group && !outlined_root && scope.parent != parent
+                    })
                 {
                     eprintln!("compact-stage: selected scope {source} in {id} has parent {parent:?}, source parent {:?}",
                         self.loops.get(&source).map(|scope| scope.parent));
@@ -671,6 +704,14 @@ impl Graph<'_> {
                         marker: access.marker,
                     };
                     let expected = self.memory.get(&site).ok_or_else(|| {
+                        if std::env::var_os("MECH_DIAGNOSTIC_ROUTE").is_some() {
+                            let related = self.memory.keys().filter(|other| other.marker == site.marker)
+                                .map(|other| other.scope).collect::<Vec<_>>();
+                            eprintln!(
+                                "compact-stage: body {id} at selected block {position} retains {:?} ({} bytes) at {:#x} in {scope:?}, certified scopes {related:?}",
+                                access.shape.opcode, access.shape.bytes, site.marker,
+                            );
+                        }
                         invalid("selected production memory access lacks source effect")
                     })?;
                     if expected.shape != access.shape {
@@ -711,6 +752,12 @@ impl Graph<'_> {
                 if let Some(&(stub, instructions)) = f.production.frame_relays.get(&call.source) {
                     self.used_frame_relays.insert(stub);
                     path.work.fixed = add(path.work.fixed, instructions)?;
+                }
+                if self.definitions.get(&call.callee).and_then(|body| body.as_ref().ok())
+                    .is_some_and(|body| body.production.capacity_packet)
+                    && (!call.capacity_packet || decl.linkage != Linkage::Local)
+                {
+                    return Err(invalid("capacity helper lacks its exact private caller packet"));
                 }
                 if decl.linkage == Linkage::Import {
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
@@ -773,13 +820,32 @@ impl Graph<'_> {
             if pending_here && !matches!(source.visits, Visits::PerActivation(_)) {
                 return Err(invalid("selected phase parent lacks a local activation budget"));
             }
+            let within_group = cycle.fixed_visits.is_some()
+                && cycle.parent.is_some_and(|parent| f.source_scope(parent) == scope_id);
+            let shares_visits = self.continued_scopes.contains(&scope_id) || segmented.contains(&scope_id);
             match source.visits {
-                Visits::PerActivation(visits) => {
-                    if self.continued_scopes.contains(&scope_id) || segmented.contains(&scope_id) {
-                        if cost.continued_visits.insert(scope_id, cost.work).is_some() {
+                Visits::PerActivation(_) | Visits::WholeCall(_) if shares_visits && cycle.fixed_visits.is_none() => {
+                    if let Some(resumed) = cost.continued_visits.get_mut(&scope_id) {
+                        if cost.tail_calls.get(&scope_id) != Some(&1) {
                             return Err(invalid("outlined continuation duplicated its source visit cost"));
                         }
-                        cost.work = Work::fixed(0, self.dag);
+                        // The guarded call can resume this exact loop.
+                        // Its selected visits share the caller's source
+                        // visit bound, including across a cold handoff.
+                        *resumed = resumed.sum(cost.work, self.dag)?;
+                    } else {
+                        cost.continued_visits.insert(scope_id, cost.work);
+                    }
+                    cost.work = Work::fixed(0, self.dag);
+                    cost.charge_ancestor(scope_id, self.dag)?;
+                }
+                Visits::PerActivation(visits) => {
+                    if let Some(fixed) = cycle.fixed_visits {
+                        if self.dag.constant_value(visits).is_none_or(|source| fixed > source) {
+                            return Err(invalid("selected group exceeds its fixed source budget"));
+                        }
+                        let fixed = self.dag.constant(fixed);
+                        cost.work = cost.work.scale(fixed, self.dag)?;
                     } else {
                         cost.work = cost.work.scale(visits, self.dag)?;
                     }
@@ -812,19 +878,24 @@ impl Graph<'_> {
             }
             // Mutually exclusive physical occurrences share one source
             // budget. A path entering two is a repeated activation.
-            if !cycle.segment {
+            if cycle.fixed_visits.is_some() && !matches!(source.visits, Visits::PerActivation(_)) {
+                return Err(invalid("selected fixed group lacks a local source budget"));
+            }
+            if !cycle.segment && !within_group {
                 cost.activations.insert(scope_id, 1);
             }
             children.insert(position, (cycle.parent, cost));
         }
         let mut path = self.scope_path(f, &costs, &children, None, &mut paths)?;
-        if let Some(edge) = outline {
+        if let Some(activation) = outline {
             self.check_effects(&path)?;
-            if self.outlines[&edge].iter().any(|scope| path.activations.get(scope) != Some(&1)) {
+            if activation.roots.iter().any(|scope| path.activations.get(scope) != Some(&1)) {
                 return Err(invalid("outlined production scope lost its selected entry"));
             }
-            if let Some(&scope) = self.outline_tails.get(&edge) {
-                if path.activations.remove(&scope) != Some(1) || path.tail_calls.insert(scope, 1).is_some() {
+            if activation.continues {
+                if path.activations.remove(&activation.scope) != Some(1)
+                    || path.tail_calls.insert(activation.scope, 1).is_some()
+                {
                     return Err(invalid("outlined tail changed its single continuation"));
                 }
             }
@@ -848,8 +919,7 @@ pub(super) fn compose(
     continuations: &ContinuationBodies,
     declarations: &ModuleDeclarations,
     loops: &BTreeMap<u32, Loop>,
-    outlines: &BTreeMap<ActivationEdge, BTreeSet<u32>>,
-    outline_tails: &BTreeMap<ActivationEdge, u32>,
+    outlines: &BTreeMap<ActivationEdge, OutlineActivation>,
     effects: &BTreeMap<Operation, Effect>,
     memory: &BTreeMap<MemorySite, MemoryEffect>,
     copies: &CopyBindings,
@@ -865,8 +935,8 @@ pub(super) fn compose(
         declarations: declarations.get_functions().collect(),
         loops,
         outlines,
-        outline_tails,
-        continued_scopes: outline_tails.values().copied().collect(),
+        continued_scopes: outlines.values().filter(|activation| activation.continues)
+            .map(|activation| activation.scope).collect(),
         effects,
         memory,
         copies,

@@ -25,30 +25,12 @@ impl ScanCertificate {
             return None;
         }
         let dag = inventory.graph.as_ref()?.clone();
-        let facts = plan.facts();
-        let mut graph = BTreeMap::new();
-        for site in 0..u32::try_from(plan.blocks().len()).ok()? {
-            if facts.is_reachable(site).ok()? {
-                graph.insert(site, facts.successors(site).ok()?.into_iter().flatten().collect());
-            }
-        }
-        let cuts = inventory.loops.iter()
-            .map(|scope| (scope.id, (scope.header, scope.latch)))
-            .collect();
-        let source_parents = super::loop_regions::verify(plan.entry(), &graph, &cuts).ok()?.parents;
-        let source_scopes = inventory.loops.iter().map(|scope| (scope.id, scope)).collect::<BTreeMap<_, _>>();
-        for scope in &inventory.loops {
-            let mut lexical = scope.parent;
-            while lexical != source_parents[&scope.id] {
-                // A loop in the terminal arm may execute after the enclosing
-                // backedge is no longer reachable. Its source entry must
-                // still come through each enclosing activation it exits.
-                let ancestor = source_scopes.get(&lexical?)?;
-                if !facts.strictly_dominates(ancestor.header, scope.header).ok()? {
-                    return None;
-                }
-                lexical = ancestor.parent;
-            }
+        let scopes = inventory.loops.iter().map(|scope| {
+            (scope.id, (scope.header, scope.latch, scope.parent))
+        }).collect();
+        let source_parents = super::loop_regions::source_parents(plan, scopes).ok()?;
+        if source_parents.len() != inventory.loops.len() {
+            return None;
         }
         Some(ProductionEntry {
             dag,

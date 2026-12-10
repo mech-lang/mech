@@ -107,11 +107,73 @@ impl PhasePacket {
 }
 
 
+/// The preserving capacity helper writes one word to its caller's stack.
+pub(in crate::native_artifact::program::compact) struct CapacityPacket {
+    store: ir::Inst,
+    word: usize,
+}
+
+impl CapacityPacket {
+    pub fn observe(context: &mut Context, store: ir::Inst) -> Self {
+        let word = context.func.dfg.inst_args(store)[0];
+        Self { store, word: context.observe_operand(store, 0, word) }
+    }
+
+    pub(super) fn bind(&self, context: &Context) -> Result<ir::Inst, Error> {
+        let f = &context.func;
+        let error = || invalid("capacity helper changed its exact private result word");
+        let InstructionData::Store { opcode: Opcode::Store, args: [value, address], flags, offset } = f.dfg.insts[self.store]
+            else { return Err(error()) };
+        let word = ir::AbiParam::new(types::I64);
+        if f.signature.call_conv != cranelift_codegen::isa::CallConv::PreserveAll
+            || f.signature.params.as_slice() != [word; 4] || !f.signature.returns.is_empty()
+            || f.layout.inst_block(self.store).is_none()
+            || flags != MemFlags::new() || i32::from(offset) != 0
+            || f.dfg.value_type(value) != types::I64
+            || Operand::selected(f, address) != Some(Operand::Parameter(3))
+            || context.observed_value(self.word).is_none_or(|expected| {
+                !super::super::production_reads::same_selected_word(f, &context.cfg, expected, value)
+            })
+        {
+            return Err(error());
+        }
+        Ok(self.store)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use cranelift_codegen::ir::{AbiParam, InstBuilder};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn capacity_packet_requires_its_result_word_and_address() {
+        for case in 0..3 {
+            let mut context = Context::new();
+            context.func.signature.call_conv = cranelift_codegen::isa::CallConv::PreserveAll;
+            context.func.signature.params.extend([AbiParam::new(types::I64); 4]);
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+            let entry = b.create_block();
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let &[value, stale_address, stale_word, output] = b.block_params(entry) else { unreachable!() };
+            let store = b.ins().store(MemFlags::new(), value, output, 0);
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+
+            let packet = CapacityPacket::observe(&mut context, store);
+            if case == 1 {
+                context.func.dfg.replace(store).store(MemFlags::new(), value, stale_address, 0);
+            } else if case == 2 {
+                context.func.dfg.replace(store).store(MemFlags::new(), stale_word, output, 0);
+            }
+            context.flowgraph();
+            assert_eq!(packet.bind(&context).is_ok(), case == 0);
+        }
+    }
 
     #[test]
     fn result_packet_requires_the_current_rematerialized_word() {

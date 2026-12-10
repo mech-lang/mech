@@ -90,15 +90,17 @@ pub(in crate::native_artifact::program) fn carry_branch_outcomes(
 pub(in crate::native_artifact::program) fn specialize_tagged_store_tails(
     context: &mut Context,
     isa: &dyn TargetIsa,
+    mut observe: impl FnMut(cranelift_codegen::ir::Inst, [cranelift_codegen::ir::Inst; 2]),
 ) -> Result<usize, NativeCompileError> {
     context.resolve_all_aliases();
     context.compute_cfg();
     let mut changed = 0;
     // Each specialization copies a bounded tail. Cap growth per function.
     for _ in 0..MAX_ROUNDS {
-        if !tagged_store_tail::specialize(&mut context.func, &context.cfg) {
+        let Some((source, copies)) = tagged_store_tail::specialize(&mut context.func, &context.cfg) else {
             break;
-        }
+        };
+        observe(source, copies);
         context.flowgraph();
         context.eliminate_unreachable_code(isa).map_err(backend)?;
         changed += 1;

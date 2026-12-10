@@ -441,6 +441,10 @@ impl Phase {
         b.ins().band(geometry, ready)
     }
 
+    pub(super) fn resumes_source(&self) -> bool {
+        self.private.as_ref().is_some_and(|phase| !phase.handoffs.is_empty())
+    }
+
     pub(super) fn fixed_replay(&self) -> Option<([Option<FuncId>; 2], u8)> {
         // Match the emission order and the call identities. A vector
         // callback cannot replace the fallback selected by its guard.
@@ -465,17 +469,22 @@ impl Phase {
         error: Block,
         root_entry: bool,
         checked_outline: bool,
+        outline: Option<&mut super::checked_entry::resources::OutlinePackets>,
         mut phase_effects: Option<PhaseEffects<'_>>,
         seeded: Option<&seeded_histograms::Route>,
         mut vector_guards: Option<&mut Vec<vector_guard_facts::Guard>>,
     ) -> Result<(), NativeCompileError> {
         let next_call = std::cell::Cell::new(0);
-        let mark_call = |b: &mut FunctionBuilder<'_>, call| {
+        let outline = std::cell::RefCell::new(outline);
+        let mark_call = |b: &mut FunctionBuilder<'_>, call, target| {
             if checked_outline {
                 let ordinal = next_call.get();
                 let marker = super::checked_entry::production_marks::outline_call(self.header, ordinal)
                     .ok_or_else(|| super::checked_entry::invalid("outlined production call identity is too large"))?;
                 b.func.set_srcloc(call, marker);
+                if let Some(outline) = outline.borrow_mut().as_mut() {
+                    outline.calls.insert(marker.bits(), target);
+                }
                 next_call.set(ordinal + 1);
             }
             Ok::<_, NativeCompileError>(())
@@ -680,8 +689,8 @@ impl Phase {
         let replay = self
             .fixed_transform_scalars
             .filter(|_| root_entry && observe.is_none() && phase_timer.is_none());
-        let call_fixed = |module: &mut M, b: &mut FunctionBuilder<'_>, function| {
-            let function = module.declare_func_in_func(function, b.func);
+        let call_fixed = |module: &mut M, b: &mut FunctionBuilder<'_>, target| {
+            let function = module.declare_func_in_func(target, b.func);
             let call = if let Some(scalars) = replay {
                 let mut signature = module.make_signature();
                 signature.params.extend([AbiParam::new(types::I64); 5]);
@@ -693,11 +702,11 @@ impl Phase {
                 let address = b.ins().func_addr(types::I64, function);
                 let scalars = b.ins().iconst(types::I64, scalars as i64);
                 let call = b.ins().call(replay, &[storage.heap, input, out, address, scalars]);
-                mark_call(b, call)?;
+                mark_call(b, call, target)?;
                 call
             } else {
                 let call = b.ins().call(function, &[storage.heap, input, out]);
-                mark_call(b, call)?;
+                mark_call(b, call, target)?;
                 call
             };
             let result = b.inst_results(call);
@@ -706,7 +715,7 @@ impl Phase {
         let (status, at) = if let Some((_, composed)) = dense {
             let function = module.declare_func_in_func(composed.function, b.func);
             let call = b.ins().call(function, &[storage.heap, input, out]);
-            mark_call(b, call)?;
+            mark_call(b, call, composed.function)?;
             let result = b.inst_results(call);
             (result[0], result[1])
         } else if let Some(no_growth) = &self.no_growth {
@@ -756,11 +765,11 @@ impl Phase {
                 b.switch_to_block(fast);
                 b.ins().jump(fallback, &[]);
             }
-            for (block, function) in routes {
+            for (block, target) in routes {
                 b.switch_to_block(block);
-                let function = module.declare_func_in_func(function, b.func);
+                let function = module.declare_func_in_func(target, b.func);
                 let call = b.ins().call(function, &[storage.heap, input, out]);
-                mark_call(b, call)?;
+                mark_call(b, call, target)?;
                 let result = b.inst_results(call);
                 let args = [result[0].into(), result[1].into()];
                 b.ins().jump(returned, &args);
@@ -797,7 +806,7 @@ impl Phase {
             (result[0], result[1])
         } else {
             if let Some(route) = seeded {
-                let target = module.declare_func_in_func(route.target, b.func);
+                let function = module.declare_func_in_func(route.target, b.func);
                 let raw = route.seed.raw_view;
                 let seed = route.seed.seed_view;
                 let raw_ptr = words.read(b, raw);
@@ -806,7 +815,7 @@ impl Phase {
                 let seed_ptr = words.read(b, seed);
                 let seed_len = words.read(b, seed + 1);
                 let call = b.ins().call(
-                    target,
+                    function,
                     &[
                         storage.heap,
                         input,
@@ -818,7 +827,7 @@ impl Phase {
                         seed_len,
                     ],
                 );
-                mark_call(b, call)?;
+                mark_call(b, call, route.target)?;
                 let result = b.inst_results(call);
                 (result[0], result[1])
             } else {

@@ -176,7 +176,7 @@ impl Group {
         cursor: &mut FuncCursor<'_>,
         zero: Value,
         rematerialize: bool,
-    ) -> Value {
+    ) -> (Value, Inst) {
         cursor.goto_inst(self.point);
         cursor.use_srcloc(self.source);
         let index = self.spec.index;
@@ -202,6 +202,7 @@ impl Group {
             _ => unreachable!("proved narrow immutable defaulted read"),
         };
         let narrow = cursor.ins().load(ty, flags, selected, 0);
-        cursor.ins().uextend(types::I64, narrow)
+        let load = cursor.func.dfg.value_def(narrow).inst().expect("issued defaulted load");
+        (cursor.ins().uextend(types::I64, narrow), load)
     }
 }

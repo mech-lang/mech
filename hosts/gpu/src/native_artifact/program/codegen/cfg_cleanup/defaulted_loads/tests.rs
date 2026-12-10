@@ -104,7 +104,7 @@ fn immutable_default(
         width,
         literal: None,
     }];
-    let counts = fold_immutable(&mut module, &mut context, &packet, &views, false).unwrap();
+    let counts = fold_immutable(&mut module, &mut context, &packet, &views, false, &mut Vec::new()).unwrap();
     let flags = context
         .func
         .layout
@@ -259,7 +259,7 @@ fn shared_loop(mode: u8, rematerialize: bool) -> (JITModule, *const u8, usize) {
         literal: None,
     }];
     assert_eq!(
-        fold_immutable(&mut module, &mut context, &packet, &views, rematerialize).unwrap(),
+        fold_immutable(&mut module, &mut context, &packet, &views, rematerialize, &mut Vec::new()).unwrap(),
         (2, 2)
     );
     let loads = context

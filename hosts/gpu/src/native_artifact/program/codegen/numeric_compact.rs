@@ -944,7 +944,7 @@ pub(in crate::native_artifact::program) fn emit(
             if let Some(&(source, header)) = source_latches.get(&site) {
                 let latch = b.current_block().and_then(|block| b.func.layout.last_inst(block))
                     .ok_or_else(|| backend("outlined source latch has no selected control edge"))?;
-                report.loop_anchors.push(LoopAnchor { source, header: target(header), latch, segment: false });
+                report.loop_anchors.push(LoopAnchor { source, header: target(header), latch, segment: false, fixed_visits: None });
             }
         }
         b.switch_to_block(fail);

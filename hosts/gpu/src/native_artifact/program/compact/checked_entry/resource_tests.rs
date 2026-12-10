@@ -367,6 +367,7 @@ fn typed_builder_requires_exact_selected_helper_geometry() {
             latch: ir::Block::from_u32(2),
             additional_latches: Vec::new(),
             segment: false,
+            fixed_visits: None,
             parent: None,
         }];
         f.blocks[0].calls[0] =
@@ -443,6 +444,7 @@ fn composition_uses_builder_context_for_each_physical_helper_call() {
             latch: ir::Block::from_u32(3),
             additional_latches: Vec::new(),
             segment: false,
+            fixed_visits: None,
             parent: None,
         },
         selected_loop::Cycle {
@@ -451,6 +453,7 @@ fn composition_uses_builder_context_for_each_physical_helper_call() {
             latch: ir::Block::from_u32(6),
             additional_latches: Vec::new(),
             segment: false,
+            fixed_visits: None,
             parent: None,
         },
     ];
@@ -544,6 +547,7 @@ fn fixed_work_charges_each_phase_child_visit_per_parent_activation() {
             latch: ir::Block::from_u32(2 * id + 1),
             additional_latches: Vec::new(),
             segment: false,
+            fixed_visits: None,
             parent,
         });
     let f = FunctionFacts {

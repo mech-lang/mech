@@ -166,6 +166,7 @@ impl ReadyFunction {
             dot_calls: &self.dot_calls,
             frame_relays: self.frame_relays.as_ref(),
             phase_packet: self.phase_packet.as_ref(),
+            capacity_packet: None,
             phase_accesses: &self.phase_accesses,
         }
     }
