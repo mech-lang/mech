@@ -11,11 +11,19 @@ pub(super) fn verify<N: Copy + Ord>(
     graph: &BTreeMap<N, Vec<N>>,
     cycles: &BTreeMap<u32, (N, N)>,
 ) -> Result<Regions<N>, &'static str> {
-    let cuts: BTreeSet<_> = cycles
-        .values()
-        .map(|&(header, latch)| (latch, header))
+    let cycles = cycles.iter().map(|(&id, &(header, latch))| (id, (header, vec![latch]))).collect();
+    verify_latches(entry, graph, &cycles)
+}
+
+pub(super) fn verify_latches<N: Copy + Ord>(
+    entry: N,
+    graph: &BTreeMap<N, Vec<N>>,
+    cycles: &BTreeMap<u32, (N, Vec<N>)>,
+) -> Result<Regions<N>, &'static str> {
+    let cuts: BTreeSet<_> = cycles.values()
+        .flat_map(|(header, latches)| latches.iter().map(|&latch| (latch, *header)))
         .collect();
-    if cuts.len() != cycles.len() {
+    if cuts.len() != cycles.values().map(|(_, latches)| latches.len()).sum::<usize>() {
         return Err("certified loops share a backedge");
     }
     let mut predecessors: BTreeMap<N, Vec<N>> =
@@ -53,16 +61,15 @@ pub(super) fn verify<N: Copy + Ord>(
         return Err("additional CFG cycle outside certified backedges");
     }
     let mut blocks = BTreeMap::new();
-    for (&id, &(header, latch)) in cycles {
-        if header == latch
-            || !graph
-                .get(&latch)
-                .is_some_and(|edges| edges.contains(&header))
-        {
+    for (&id, (header, latches)) in cycles {
+        let header = *header;
+        if latches.is_empty() || latches.iter().any(|&latch| {
+            header == latch || !graph.get(&latch).is_some_and(|edges| edges.contains(&header))
+        }) {
             return Err("certified latch does not target its header");
         }
         let mut region = BTreeSet::from([header]);
-        let mut todo = vec![latch];
+        let mut todo = latches.clone();
         // Reverse reachability without crossing the header identifies the
         // natural loop. Reaching entry would expose a bypass of its header.
         while let Some(node) = todo.pop() {
@@ -98,6 +105,21 @@ pub(super) fn verify<N: Copy + Ord>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_forwarded_backedges_share_one_verified_loop() {
+        let graph = BTreeMap::from([
+            (0, vec![1]), (1, vec![2, 5]), (2, vec![3, 4]),
+            (3, vec![1]), (4, vec![1]), (5, vec![]),
+        ]);
+        assert!(verify(0, &graph, &BTreeMap::from([(7, (1, 3))])).is_err());
+        let cycles = BTreeMap::from([(7, (1, vec![3, 4]))]);
+        let proved = verify_latches(0, &graph, &cycles).unwrap();
+        assert_eq!(proved.blocks[&7], BTreeSet::from([1, 2, 3, 4]));
+        let mut bypass = graph;
+        bypass.get_mut(&0).unwrap().push(4);
+        assert!(verify_latches(0, &bypass, &cycles).is_err());
+    }
 
     #[test]
     fn rejects_uncertified_backedge_and_header_bypass() {

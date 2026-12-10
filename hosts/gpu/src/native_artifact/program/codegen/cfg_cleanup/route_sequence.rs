@@ -5,7 +5,7 @@ use crate::native_artifact::{
     codegen::options::{CompilationControls, OptimizationPass},
     compiler::backend,
 };
-use cranelift_codegen::{Context, ir::Block, isa::TargetIsa};
+use cranelift_codegen::{Context, ir::{Block, Inst}, isa::TargetIsa};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
@@ -29,6 +29,13 @@ impl<'a> IdentityRouteOptions<'a> {
     }
 
 
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::native_artifact) struct ForwardedRoute {
+    pub instruction: Inst,
+    pub destination: Block,
+    pub bypassed: BTreeSet<Block>,
 }
 
 pub(in crate::native_artifact) struct RouteSequence<'a> {

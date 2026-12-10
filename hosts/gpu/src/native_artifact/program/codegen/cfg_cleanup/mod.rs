@@ -21,7 +21,7 @@ pub(in crate::native_artifact) mod grouped_histogram;
 pub(in crate::native_artifact) mod identity_routes;
 mod route_sequence;
 pub(in crate::native_artifact) use route_sequence::{
-    IdentityRouteOptions, RouteCleanup, RouteSequence,
+    ForwardedRoute, IdentityRouteOptions, RouteCleanup, RouteSequence,
 };
 pub(in crate::native_artifact) mod immutable_word_reads;
 pub(in crate::native_artifact) mod independent_private_read;
@@ -382,9 +382,17 @@ pub(in crate::native_artifact) fn optimize(
     context: &mut Context,
     isa: &dyn TargetIsa,
 ) -> Result<CfgCleanup, NativeCompileError> {
+    optimize_with_forwarded_routes(controls, context, isa).map(|(report, _)| report)
+}
+
+pub(in crate::native_artifact) fn optimize_with_forwarded_routes(
+    controls: &CompilationControls,
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+) -> Result<(CfgCleanup, Vec<ForwardedRoute>), NativeCompileError> {
     let mut report = optimize_ordered(controls, context, isa, true)?;
-    finish_imported_passes(controls, context, isa, &mut report)?;
-    Ok(report)
+    let routes = finish_imported_passes(controls, context, isa, &mut report)?;
+    Ok((report, routes))
 }
 
 // Optional compact final cleanup can repeat the ordered CFG/phi/liveness
@@ -1041,9 +1049,9 @@ pub(in crate::native_artifact) fn finish_imported_passes(
     context: &mut Context,
     isa: &dyn TargetIsa,
     report: &mut CfgCleanup,
-) -> Result<(), NativeCompileError> {
+) -> Result<Vec<ForwardedRoute>, NativeCompileError> {
     if !report.enabled {
-        return Ok(());
+        return Ok(Vec::new());
     }
     if controls.enabled(OptimizationPass::ScopedBitwiseConstants) {
         let changed = fold_bitwise_constants(controls, &mut context.func);
@@ -1053,10 +1061,10 @@ pub(in crate::native_artifact) fn finish_imported_passes(
         }
     }
     let mut routes = RouteSequence::new(controls, context, isa, RouteCleanup::Ordered);
-    report.loop_edges += routes.thread_loops()?.threaded_edges;
-    report.identity_edges += routes
-        .forward_identity(IdentityRouteOptions::default())?
-        .threaded_edges;
+    let threaded = routes.thread_loops()?;
+    let forwarded = routes.forward_identity(IdentityRouteOptions::default())?;
+    report.loop_edges += threaded.threaded_edges;
+    report.identity_edges += forwarded.threaded_edges;
     report.current_predicate_branches +=
         refine_current_predicates(controls, context, isa)?.removed_branches;
     report.known_width_branches_removed += fold_proved_widths(controls, context, isa)?;
@@ -1083,7 +1091,7 @@ pub(in crate::native_artifact) fn finish_imported_passes(
         }
     }
     (report.after_blocks, report.after_instructions) = counts(&context.func);
-    Ok(())
+    Ok(threaded.rewrites.into_iter().chain(forwarded.rewrites).collect())
 }
 
 pub(in crate::native_artifact) fn rematerialize_boolean_homes(

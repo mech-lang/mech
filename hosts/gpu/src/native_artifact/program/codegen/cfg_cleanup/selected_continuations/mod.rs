@@ -314,10 +314,16 @@ fn has_live_out(
     false
 }
 
-pub(in crate::native_artifact) fn optimize(
+#[cfg(all(test, feature = "jit"))]
+fn optimize(f: &mut Function, cfg: &ControlFlowGraph, dom: &DominatorTree) -> usize {
+    optimize_with(f, cfg, dom, |_| {})
+}
+
+pub(in crate::native_artifact) fn optimize_with(
     f: &mut Function,
     cfg: &ControlFlowGraph,
     dom: &DominatorTree,
+    mut record: impl FnMut(super::ForwardedRoute),
 ) -> usize {
     let mut pairs = Vec::new();
     for block in f.layout.blocks().filter(|&block| dom.is_reachable(block)) {
@@ -407,6 +413,7 @@ pub(in crate::native_artifact) fn optimize(
             from, target, args, ..
         } = route.edit;
         f.dfg.replace(from).jump(target, &args);
+        record(super::ForwardedRoute { instruction: from, destination: target, bypassed: route.skipped });
     }
     count
 }

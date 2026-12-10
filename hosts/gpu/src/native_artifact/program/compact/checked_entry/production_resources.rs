@@ -625,6 +625,14 @@ impl Graph<'_> {
         if f.production.phase_packet.is_some() && outline.is_none() {
             return Err(invalid("selected numeric packets lack a certified caller"));
         }
+        // The optimizer recorded that these exact source backedges are
+        // dead. Its remaining graph may still execute their acyclic work.
+        for &scope in &f.production.pruned_loops {
+            if !self.loops.contains_key(&scope) {
+                return Err(invalid("pruned selected loop lacks a source visit certificate"));
+            }
+            self.selected_cycles.insert(scope);
+        }
         if !f.cycles.is_empty() {
             if outline.is_none() {
                 if scope.is_some() || inherited != u32::MAX || self.cyclic.is_some() {

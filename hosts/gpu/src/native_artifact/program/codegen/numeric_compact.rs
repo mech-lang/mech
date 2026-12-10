@@ -209,9 +209,9 @@ pub(in crate::native_artifact::program) fn emit(
     let source_latches: BTreeMap<_, _> = if track_production_scopes {
         program.plan().iterations().iter().enumerate().filter_map(|(source, scope)| {
             let mech_engine::native_artifact::NativeControlLoop::Tail(scope) = scope else { return None };
-            let header = *blocks.get(&scope.header())?;
+            blocks.contains_key(&scope.header()).then_some(())?;
             blocks.contains_key(&scope.latch())
-                .then_some((scope.latch() as usize, (source as u32, header)))
+                .then_some((scope.latch() as usize, (source as u32, scope.header())))
         }).collect()
     } else {
         BTreeMap::new()
@@ -920,10 +920,10 @@ pub(in crate::native_artifact::program) fn emit(
                 fail,
                 target,
             );
-            if version.is_none() && let Some(&(source, header)) = source_latches.get(&site) {
+            if let Some(&(source, header)) = source_latches.get(&site) {
                 let latch = b.current_block().and_then(|block| b.func.layout.last_inst(block))
                     .ok_or_else(|| backend("outlined source latch has no selected control edge"))?;
-                report.loop_anchors.push(LoopAnchor { source, header, latch });
+                report.loop_anchors.push(LoopAnchor { source, header: target(header), latch });
             }
         }
         b.switch_to_block(fail);

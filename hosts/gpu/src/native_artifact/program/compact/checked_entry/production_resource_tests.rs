@@ -103,6 +103,7 @@ impl Workload {
                 parent,
                 header: ir::Block::from_u32(id * 2),
                 latch: ir::Block::from_u32(id * 2 + 1),
+                additional_latches: Vec::new(),
             })
             .to_vec();
 
@@ -370,6 +371,7 @@ fn one_source_loop_can_select_either_physical_body_once() {
     let cycles = [1, 2].map(|id| Cycle {
         id, parent: None, header: ir::Block::from_u32(id * 2),
         latch: ir::Block::from_u32(id * 2 + 1),
+        additional_latches: Vec::new(),
     }).to_vec();
     let mut selected = function(64, blocks, cycles);
     selected.production.scope_origins.insert(2, 1);
@@ -764,7 +766,7 @@ fn outlined_alternatives_share_one_source_scope_without_sequential_reentry() {
     let mut calls = Vec::new();
     for (position, marker, instructions) in [(5, PREFIX | 77, 5), (6, PREFIX | 78, 700)] {
         let id = test.declarations.declare_anonymous_function(&ir::Signature::new(CallConv::SystemV)).unwrap();
-        test.definitions.insert(id, Ok(function(8, vec![block(instructions, Some(3), &[])], vec![moved])));
+        test.definitions.insert(id, Ok(function(8, vec![block(instructions, Some(3), &[])], vec![moved.clone()])));
         test.sizes.insert(id, instructions);
         let call = Call::from_literals(id, marker, |_| None);
         test.function_mut(enclosing).blocks[position].calls.push(call);
@@ -791,7 +793,7 @@ fn outlined_tail_shares_the_current_selected_loop_budget() {
     let marker = PREFIX | 77;
     let edge = ActivationEdge { caller: Some(2), marker };
     let main = test.function_mut(enclosing);
-    let mut continued = main.cycles[2];
+    let mut continued = main.cycles[2].clone();
     assert_eq!(continued.id, 3);
     continued.parent = None;
     main.blocks[5].calls.push(Call::from_literals(outline, marker, |_| None));

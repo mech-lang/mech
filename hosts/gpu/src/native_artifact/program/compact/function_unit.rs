@@ -225,7 +225,7 @@ impl ReadyFunction {
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
             .collect::<Vec<_>>();
         let summary = checked.then(|| {
-            resources::summarize_with_bindings(&self.context, self.function, &relocs, self.bindings(false), None)
+            resources::summarize_with_bindings(&self.context, self.function, &relocs, self.bindings(self.phase_packet.is_some()), None)
         });
         let signature = &mut self.context.func.signature;
         let call_conv = signature.call_conv;

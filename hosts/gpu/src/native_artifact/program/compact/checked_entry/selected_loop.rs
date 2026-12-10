@@ -7,16 +7,17 @@ use crate::native_artifact::NativeCompileError;
 use cranelift_codegen::ir::{Block, BlockArg, Function, InstructionData, Opcode};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Cycle {
     pub id: u32,
     pub header: Block,
     pub latch: Block,
+    pub additional_latches: Vec<Block>,
     pub parent: Option<u32>,
 }
 impl Cycle {
-    pub fn edge(self, from: Block, to: Block) -> bool {
-        from == self.latch && to == self.header
+    pub fn edge(&self, from: Block, to: Block) -> bool {
+        to == self.header && (from == self.latch || self.additional_latches.contains(&from))
     }
 }
 pub(super) struct Selected {
@@ -161,6 +162,7 @@ pub(super) fn selected_with_anchors(
             variants.push(b);
         }
     }
+    let mut outlined_latches = BTreeMap::<(u32, Block), Vec<Block>>::new();
     for anchor in outlines {
         let Some(latch) = f.layout.inst_block(anchor.latch)
             .filter(|&latch| all.contains(&latch) && f.layout.last_inst(latch) == Some(anchor.latch))
@@ -173,8 +175,14 @@ pub(super) fn selected_with_anchors(
             );
             return Err(invalid("selected outlined loop lost its marked backedge"));
         };
+        let key = (anchor.source, anchor.header);
+        let new_header = !outlined_latches.contains_key(&key);
+        let first = !headers.contains_key(&anchor.source);
+        let already_outlined = outlined_latches.range((anchor.source, Block::from_u32(0))..)
+            .next().is_some_and(|(&(source, _), _)| source == anchor.source);
         if !all.contains(&anchor.header)
-            || headers.contains_key(&anchor.source) || latches.contains_key(&anchor.source)
+            || new_header && !first && (!allow_variants || !already_outlined)
+            || first && latches.contains_key(&anchor.source)
         {
             eprintln!(
                 "compact-stage: outlined source scope {} header {} present={}, retained latch {} targets {:?}, markers {:?}/{:?}",
@@ -183,8 +191,15 @@ pub(super) fn selected_with_anchors(
             );
             return Err(invalid("selected outlined loop lost its source header"));
         }
-        headers.insert(anchor.source, vec![anchor.header]);
-        latches.insert(anchor.source, vec![latch]);
+        let edges = outlined_latches.entry(key).or_default();
+        if new_header {
+            headers.entry(anchor.source).or_default().push(anchor.header);
+            latches.entry(anchor.source).or_default().push(latch);
+        } else if edges.contains(&latch) || latches[&anchor.source].contains(&latch) {
+            return Err(invalid("outlined backedge was recorded twice"));
+        } else {
+            edges.push(latch);
+        }
     }
     if headers.is_empty()
         || !headers.keys().eq(latches.keys())
@@ -228,19 +243,28 @@ pub(super) fn selected_with_anchors(
                 scope_origins.insert(last_scope, source);
                 last_scope
             };
-            pairs.insert(id, (header, latch));
-            cuts.insert((latch, header));
+            let mut edges = vec![latch];
+            for &extra in outlined_latches.get(&(source, anchor)).into_iter().flatten() {
+                if retained_header(f, anchor, extra) != Some(header) {
+                    return Err(invalid("forwarded backedges do not share the certified header"));
+                }
+                edges.push(extra);
+            }
+            cuts.extend(edges.iter().map(|&edge| (edge, header)));
+            pairs.insert(id, (header, edges));
         }
     }
-    let regions = loop_regions::verify(entry, &graph, &pairs).map_err(invalid)?;
+    let regions = loop_regions::verify_latches(entry, &graph, &pairs).map_err(invalid)?;
     let cycles = pairs
         .into_iter()
-        .map(|(id, (header, latch))| {
+        .map(|(id, (header, latches))| {
             debug_assert!(regions.blocks[&id].contains(&header));
+            let mut backedges = latches.into_iter();
             Cycle {
                 id,
                 header,
-                latch,
+                latch: backedges.next().expect("validated primary backedge"),
+                additional_latches: backedges.collect(),
                 parent: regions.parents[&id],
             }
         })

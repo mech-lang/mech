@@ -2211,6 +2211,19 @@ fn prepare_impl<M: ResourceModule>(
         }
         eprintln!("{symbol} immutable words scheduled: {moved}");
     }
+    let diagnostic_routes = |context: &Context, stage: &str, anchors: &[super::super::checked_entry::resources::LoopAnchor]| {
+        if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE")
+            && !anchors.is_empty()
+        {
+            let dir = std::path::PathBuf::from(dir);
+            let checkpoint = anchors.iter().map(|anchor| {
+                (anchor.source, anchor.header, anchor.latch, context.func.layout.inst_block(anchor.latch))
+            }).collect::<Vec<_>>();
+            let _ = std::fs::write(dir.join(format!("{stage}-{symbol}.clif")), context.func.to_string());
+            eprintln!("{symbol} {stage}: {checkpoint:?}");
+        }
+    };
+    diagnostic_routes(context, "before-jumps", &report.loop_anchors);
     if !observe
         && private.is_some()
         && vectors.is_some()
@@ -2222,6 +2235,7 @@ fn prepare_impl<M: ResourceModule>(
             cfg_cleanup::empty_jumps::forward_with(f, record)
         })?;
         eprintln!("{symbol} forwarded empty jumps: {count}");
+        diagnostic_routes(context, "after-empty-jumps", &report.loop_anchors);
     }
     if !observe
         && private.is_some()
@@ -2234,6 +2248,7 @@ fn prepare_impl<M: ResourceModule>(
             cfg_cleanup::argument_jumps::forward_with(f, record)
         })?;
         eprintln!("{symbol} forwarded argument jumps: {count}");
+        diagnostic_routes(context, "after-argument-jumps", &report.loop_anchors);
     }
     if !observe
         && private.is_some()
@@ -2315,22 +2330,29 @@ fn prepare_impl<M: ResourceModule>(
             "MECH_COMPACT_FORWARD_PHASE_ROUTES",
             &symbol,
         ) {
+            diagnostic_routes(context, "before-late-routes", &report.loop_anchors);
             let isa = module.isa();
-            let mut sequence = cfg_cleanup::RouteSequence::new(
-                &controls,
+            let ((loops, routes), forward) = with_forwarded_phase_loops(
                 context,
-                isa,
-                cfg_cleanup::RouteCleanup::Ordered,
-            );
-            let loops = sequence.thread_loops()?;
-            let routes = sequence.forward_identity(cfg_cleanup::IdentityRouteOptions::default())?;
+                &mut report.loop_anchors,
+                |context| {
+                    let mut sequence = cfg_cleanup::RouteSequence::new(
+                        &controls, context, isa, cfg_cleanup::RouteCleanup::Ordered,
+                    );
+                    let loops = sequence.thread_loops()?;
+                    let routes = sequence.forward_identity(cfg_cleanup::IdentityRouteOptions::default())?;
+                    let forward = loops.rewrites.into_iter().chain(routes.rewrites).collect();
+                    Ok(((loops.threaded_edges, routes.threaded_edges), forward))
+                },
+            )?;
+            report_forwarded_phase_loops(context, &symbol, "late-routes", forward);
             if compiler_inputs
                 .var_os("MECH_INSPECT_OPTIMIZED_PHASE_CLIF")
                 .is_some()
             {
                 eprintln!(
                     "{symbol} forwarded late routes: {} loop edges, {} acyclic edges",
-                    loops.threaded_edges, routes.threaded_edges
+                    loops, routes
                 );
             }
         }
@@ -3046,6 +3068,13 @@ fn phase_ir<M: ResourceModule>(
         b.seal_all_blocks();
         b.finalize();
     }
+    if !report.loop_anchors.is_empty() && let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+        let path = std::path::PathBuf::from(dir).join(format!("numeric-raw-{}-{}-{}.clif", report.header, u8::from(vectors.is_some()), u8::from(no_growth.is_some())));
+        let _ = std::fs::write(path, context.func.to_string());
+    }
+    for anchor in &report.loop_anchors {
+        context.observe_pruning(anchor.latch);
+    }
     let accesses = report.production_accesses.iter().map(|anchor| anchor.observe(&mut context)).collect();
     Ok(BuiltPhaseIr { context, report, accesses, production: module.tracks_production_scopes() })
 }
@@ -3061,10 +3090,74 @@ pub(super) struct PhaseCleanup {
     append_previous: Option<crate::native_artifact::program::codegen::append_run::Previous>,
 }
 
+fn with_forwarded_phase_loops<T>(
+    context: &mut Context,
+    anchors: &mut Vec<super::super::checked_entry::resources::LoopAnchor>,
+    optimize: impl FnOnce(&mut Context) -> Result<(T, Vec<cfg_cleanup::ForwardedRoute>), NativeCompileError>,
+) -> Result<(T, Vec<(u32, ir::Inst)>), NativeCompileError> {
+    let original = anchors.iter().filter_map(|anchor| {
+        Some((*anchor, context.func.layout.inst_block(anchor.latch)?))
+    }).collect::<Vec<_>>();
+    let (report, routes) = optimize(context)?;
+    let f = &context.func;
+    let mut retained = Vec::new();
+    for (original, latch) in original {
+        let mut header_route = std::collections::BTreeSet::new();
+        let mut at = original.header;
+        while header_route.insert(at) {
+            let Some(jump) = f.layout.first_inst(at) else { break };
+            if f.layout.last_inst(at) != Some(jump) {
+                break;
+            }
+            let ir::InstructionData::Jump { destination, .. } = f.dfg.insts[jump] else { break };
+            at = destination.block(&f.dfg.value_lists);
+        }
+        for route in &routes {
+            if !route.bypassed.contains(&latch)
+                || !header_route.contains(&route.destination)
+            {
+                if route.bypassed.contains(&latch) && std::env::var_os("MECH_DIAGNOSTIC_ROUTE").is_some() {
+                    eprintln!("compact-stage: source loop {} forwarded to {} from {} via {:?}", original.source, route.destination, original.header, route.bypassed);
+                }
+                continue;
+            }
+            let Some(from) = f.layout.inst_block(route.instruction) else { continue };
+            if f.layout.last_inst(from) != Some(route.instruction)
+                || !f.block_successors(from).any(|target| target == route.destination)
+                || anchors.iter().any(|anchor| {
+                    anchor.source == original.source && anchor.latch == route.instruction
+                })
+            {
+                continue;
+            }
+            anchors.push(super::super::checked_entry::resources::LoopAnchor {
+                source: original.source, header: route.destination, latch: route.instruction,
+            });
+            retained.push((original.source, route.instruction));
+        }
+    }
+    for anchor in anchors {
+        context.observe_pruning(anchor.latch);
+    }
+    Ok((report, retained))
+}
+
+fn report_forwarded_phase_loops(
+    context: &Context, symbol: &str, stage: &str, retained: Vec<(u32, ir::Inst)>,
+) {
+    if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE")
+        && symbol.starts_with("mech_compact_numeric_")
+    {
+        let dir = std::path::PathBuf::from(dir);
+        let _ = std::fs::write(dir.join(format!("{stage}-{symbol}.clif")), context.func.to_string());
+        eprintln!("{symbol} {stage}: retained source backedges {retained:?}");
+    }
+}
+
 fn forward_phase_jumps(
     context: &mut Context,
     isa: &dyn TargetIsa,
-    anchors: &mut [super::super::checked_entry::resources::LoopAnchor],
+    anchors: &mut Vec<super::super::checked_entry::resources::LoopAnchor>,
     forward: impl FnOnce(&mut ir::Function, &mut dyn FnMut(ir::Inst, ir::Inst, ir::Block, ir::Block)) -> usize,
 ) -> Result<usize, NativeCompileError> {
     let mut replacements = std::collections::BTreeMap::<ir::Inst, Vec<(ir::Inst, ir::Block)>>::new();
@@ -3086,7 +3179,8 @@ fn forward_phase_jumps(
     context.verify(isa).map_err(backend)?;
 
     let f = &context.func;
-    for anchor in anchors {
+    let mut moved_edges = Vec::new();
+    for anchor in anchors.iter_mut() {
         if f.layout.inst_block(anchor.latch).is_some() {
             continue;
         }
@@ -3109,10 +3203,19 @@ fn forward_phase_jumps(
                 }
             }
         }
-        if retained.len() == 1 && let Some((latch, header)) = retained.pop_first() {
+        if let Some((latch, header)) = retained.pop_first()
+            && retained.iter().all(|&(_, target)| target == header)
+        {
             anchor.latch = latch;
             anchor.header = header;
+            moved_edges.extend(retained.into_iter().map(|(latch, header)| {
+                super::super::checked_entry::resources::LoopAnchor { source: anchor.source, header, latch }
+            }));
         }
+    }
+    anchors.extend(moved_edges);
+    for anchor in anchors {
+        context.observe_pruning(anchor.latch);
     }
     Ok(changed)
 }
@@ -3149,7 +3252,10 @@ fn optimize_phase(
     // Numeric phases have their own sealed SSA; never match through packets.
     let mut bit_counts =
         crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
-    let cleanup = cfg_cleanup::optimize(controls, context, isa)?;
+    let (cleanup, forward) = with_forwarded_phase_loops(context, &mut report.loop_anchors, |context| {
+        cfg_cleanup::optimize_with_forwarded_routes(controls, context, isa)
+    })?;
+    report_forwarded_phase_loops(context, symbol, "early-routes", forward);
     let word_loops = report;
     // Resolve literal admission flags before allocating the already selected
     // capacity-proved reduction. Keep other native routines on the usual pass.
@@ -3405,13 +3511,16 @@ fn optimize_phase(
             .var_os("MECH_FORWARD_SELECTED_CONTINUATIONS")
             .is_some()
     {
-        context.compute_cfg();
-        context.compute_domtree();
-        let forwarded = cfg_cleanup::selected_continuations::optimize(
-            &mut context.func,
-            &context.cfg,
-            &context.domtree,
-        );
+        let (forwarded, forward) = with_forwarded_phase_loops(context, &mut word_loops.loop_anchors, |context| {
+            context.compute_cfg();
+            context.compute_domtree();
+            let mut routes = Vec::new();
+            let forwarded = cfg_cleanup::selected_continuations::optimize_with(
+                &mut context.func, &context.cfg, &context.domtree, |route| routes.push(route),
+            );
+            Ok((forwarded, routes))
+        })?;
+        report_forwarded_phase_loops(context, symbol, "selected-continuations", forward);
         if forwarded != 0 {
             context.compute_cfg();
             context.compute_domtree();

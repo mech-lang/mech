@@ -344,6 +344,10 @@ impl PreparedObject {
                 referenced.get(*target) == Some(&(1, true))
                     && !outside.contains(&FuncOrDataId::Func(**target))
                     && outside_loops.is_none_or(|callees| callees.contains(*target))
+                    && (!self.production_scopes || self.summaries.as_ref()
+                        .and_then(|summaries| summaries.get(*target))
+                        .and_then(|facts| facts.as_ref().ok())
+                        .is_some_and(|facts| facts.can_inline_in_production()))
                     && names.as_deref().is_none_or(|selection| {
                         self.declarations
                             .get_function_decl(**target)

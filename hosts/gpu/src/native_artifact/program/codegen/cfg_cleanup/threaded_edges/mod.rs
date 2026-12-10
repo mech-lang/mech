@@ -17,6 +17,8 @@ use values::Word;
 pub(in crate::native_artifact) struct Report {
     pub candidates: usize,
     pub threaded_edges: usize,
+    #[serde(skip)]
+    pub rewrites: Vec<super::route_sequence::ForwardedRoute>,
     pub selected_conditions: usize,
     pub repair_parameters: usize,
 }
@@ -253,6 +255,11 @@ fn optimize_with_index(
             .expect("saved ordinary edge");
         assert_eq!(call.block(&dfg.value_lists), plan.edge.target);
         *call = BlockCall::new(plan.target, args, &mut dfg.value_lists);
+        report.rewrites.push(super::route_sequence::ForwardedRoute {
+            instruction: plan.edge.inst,
+            destination: plan.target,
+            bypassed: plan.skipped,
+        });
         report.threaded_edges += 1;
         report.selected_conditions += plan.conditions;
     }

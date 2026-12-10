@@ -67,6 +67,16 @@ impl FunctionFacts {
         self.unmodeled_effect.is_none()
     }
 
+    pub(in crate::native_artifact::program::compact) fn can_inline_in_production(&self) -> bool {
+        // The native inliner carries loop identities. Other selected effect
+        // witnesses stay with their original body and caller packet.
+        self.has_complete_inline_effects()
+            && self.memory.is_empty()
+            && self.production.pruned_loops.is_empty()
+            && self.cycles.iter().all(|cycle| cycle.additional_latches.is_empty())
+            && self.blocks.iter().all(|block| block.calls.is_empty())
+    }
+
     pub(in crate::native_artifact::program::compact) fn certify_register_backing(&mut self, mode: RegisterBacking) {
         self.production.register_backing = Some(mode);
     }
@@ -74,7 +84,10 @@ impl FunctionFacts {
     pub(in crate::native_artifact::program::compact) fn inlining_loops(
         &self,
     ) -> impl Iterator<Item = (u32, Block, Block)> + '_ {
-        self.cycles.iter().map(|cycle| (self.source_scope(cycle.id), cycle.header, cycle.latch))
+        self.cycles.iter().flat_map(move |cycle| {
+            std::iter::once(cycle.latch).chain(cycle.additional_latches.iter().copied())
+                .map(move |latch| (self.source_scope(cycle.id), cycle.header, latch))
+        })
     }
 
     fn source_scope(&self, scope: u32) -> u32 {
@@ -123,6 +136,7 @@ struct ProductionOperands {
     frame_relays: BTreeMap<u32, (FuncId, u64)>,
     fixed_replays: BTreeMap<u32, (FuncId, u8)>,
     scope_origins: BTreeMap<u32, u32>,
+    pruned_loops: BTreeSet<u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
     phase_packet: Option<[u32; 2]>,
     phase_accesses: BTreeMap<u32, Option<u32>>,
@@ -413,8 +427,22 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         relays.bind(context, declarations)
             .ok_or_else(|| invalid("selected frame relay changed its current heap slot or ABI"))
     }).transpose()?.unwrap_or_default();
+    let (pruned, retained): (Vec<_>, Vec<_>) = outlines.iter().copied().partition(|anchor| {
+        f.layout.inst_block(anchor.latch).is_none() && context.was_pruned_unreachable(anchor.latch)
+    });
     let selected_loop::Selected { order, cycles, scopes, scope_origins } =
-        selected_loop::selected_with_anchors(f, entry, outlines, loop_variants)?;
+        selected_loop::selected_with_anchors(f, entry, &retained, loop_variants).map_err(|error| {
+            if !outlines.is_empty() && let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                let dir = std::path::PathBuf::from(dir);
+                let anchors = outlines.iter().map(|anchor| {
+                    (anchor.source, anchor.header, anchor.latch, f.layout.inst_block(anchor.latch),
+                     context.was_pruned_unreachable(anchor.latch))
+                }).collect::<Vec<_>>();
+                let _ = std::fs::write(dir.join(format!("failed-loops-{}.clif", id.as_u32())), f.to_string());
+                let _ = std::fs::write(dir.join(format!("failed-loops-{}.anchors", id.as_u32())), format!("{anchors:#?}"));
+            }
+            error
+        })?;
     let positions: BTreeMap<_, _> = order
         .iter()
         .copied()
@@ -429,7 +457,11 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let mut instructions = 0u64;
     let mut unmodeled_effect = None;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
-    let mut production = ProductionOperands { scope_origins, ..ProductionOperands::default() };
+    let mut production = ProductionOperands {
+        scope_origins,
+        pruned_loops: pruned.iter().map(|anchor| anchor.source).collect(),
+        ..ProductionOperands::default()
+    };
     let mut published = [false; 6];
     let owner_cfg = std::cell::OnceCell::new();
     let owner_counts = std::cell::OnceCell::new();
@@ -750,6 +782,10 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                     }
                                 };
                                 let inputs = f.dfg.inst_args(inst).iter().copied().map(describe).collect::<Vec<_>>();
+                                if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                                    let path = std::path::PathBuf::from(dir).join(format!("unmatched-{}.clif", id.as_u32()));
+                                    let _ = std::fs::write(path, f.to_string());
+                                }
                                 eprintln!(
                                     "compact-stage: unmatched selected memory {marker:#x} in {block}: {} from {inputs:?}",
                                     f.dfg.display_inst(inst),
