@@ -89,6 +89,12 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Collection 
     ZeroInitializer,
 }
 
+#[derive(Clone, Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct PhaseInitialization {
+    pub scope: u32,
+    pub elements: Vec<u64>,
+}
+
 pub(in crate::native_artifact::program::compact::checked_entry) struct Lifecycle {
     pub collection: u32,
     pub family: Collection,
@@ -96,6 +102,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Lifecycle
     pub row: RowFact,
     pub initialized_total: Expr,
     pub maximum_copy_bytes: Expr,
+    pub phase: Option<PhaseInitialization>,
 }
 
 pub(in crate::native_artifact::program::compact::checked_entry) enum Effect {
@@ -190,12 +197,18 @@ impl Effect {
                 "result_fact":row, "proof":trace,
             }),
             Self::Buffer(bound) => bound.report(),
-            Self::Collection(effect) => json!({
-                "access":"collection-lifecycle", "family":effect.family, "stage":effect.stage,
-                "collection":effect.collection, "row":effect.row.row.value, "result_fact":effect.row,
-                "element_bytes":effect.row.kind.element_bytes(), "total_initialized_extent":effect.initialized_total,
-                "maximum_copy_bytes":effect.maximum_copy_bytes,
-            }),
+            Self::Collection(effect) => {
+                let mut report = json!({
+                    "access":"collection-lifecycle", "family":effect.family, "stage":effect.stage,
+                    "collection":effect.collection, "row":effect.row.row.value, "result_fact":effect.row,
+                    "element_bytes":effect.row.kind.element_bytes(), "total_initialized_extent":effect.initialized_total,
+                    "maximum_copy_bytes":effect.maximum_copy_bytes,
+                });
+                if let Some(phase) = &effect.phase {
+                    report["phase_initialization"] = json!(phase);
+                }
+                report
+            }
             Self::CollectionRead {
                 generator,
                 header,

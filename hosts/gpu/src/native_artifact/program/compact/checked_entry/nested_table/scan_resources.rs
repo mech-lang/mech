@@ -58,7 +58,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) mod scan_frame_o
 
 use scan_effects::{
     BufferChange, Change, Collection as CollectionFamily, Effect, IndexWitness, KnownIndex,
-    Lifecycle, Span, Stage,
+    Lifecycle, PhaseInitialization, Span, Stage,
 };
 use scan_inventory::{ActionRef, EffectAt, Inventory, Row, Scope};
 
@@ -110,6 +110,7 @@ struct Bounds {
     cache_replacements: [Site; 4],
     cache_collection: u32,
     rebase_collection: u32,
+    phase_initializers: BTreeMap<u32, PhaseRow>,
     table_replacements: BTreeSet<Site>,
     table_rows: BTreeSet<u32>,
     table_updates: BTreeSet<Site>,
@@ -121,6 +122,12 @@ struct Bounds {
     bounded_results: BTreeMap<u32, (Site, Expr)>,
     publication_stream: Option<RowVersion>,
     known_rows: BTreeMap<u32, RowFact>,
+}
+
+struct PhaseRow {
+    finished: RowFact,
+    phase: PhaseInitialization,
+    copied: Expr,
 }
 
 #[derive(Clone, Copy)]
@@ -248,7 +255,7 @@ impl Bounds {
             ))
         };
         let table_elements = graph.constant(rebase.elements);
-        let known_rows = BTreeMap::from([
+        let mut known_rows = BTreeMap::from([
             seed_row(
                 rebase.collection,
                 CompactPortKind::U16Row,
@@ -262,6 +269,12 @@ impl Bounds {
                 0,
             )?,
         ]);
+        let phase_initializers = phase_initializers(shape, &mut graph, members)?;
+        known_rows.extend(
+            phase_initializers
+                .values()
+                .map(|phase| (phase.finished.row.value.get(), phase.finished)),
+        );
         let table_updates = shape
             .plan()
             .blocks()
@@ -328,6 +341,7 @@ impl Bounds {
             ],
             cache_collection: allocation.initializer.collection,
             rebase_collection: rebase.collection,
+            phase_initializers,
             table_replacements: rebase.replacements,
             table_rows: rebase.row_values,
             table_updates,
@@ -1480,6 +1494,7 @@ impl Bounds {
         {
             return None;
         }
+        let phase = self.phase_initializers.get(&collection);
         let (family, total, minimum, copied) = if collection == self.cache_collection {
             (
                 CollectionFamily::Cache,
@@ -1496,6 +1511,9 @@ impl Bounds {
                 self.extents.table_elements,
                 copied,
             )
+        } else if let Some(phase) = phase {
+            let extent = phase.finished.extent;
+            (CollectionFamily::ZeroInitializer, extent.upper, extent.minimum, phase.copied)
         } else {
             let &[id] = builder.generators() else {
                 return None;
@@ -1529,7 +1547,7 @@ impl Bounds {
                 reservation: None,
             },
             Stage::Finish => RowExtent {
-                exact: Some(total),
+                exact: phase.map_or(Some(total), |phase| phase.finished.extent.exact),
                 minimum,
                 upper: total,
                 reservation: None,
@@ -1546,6 +1564,7 @@ impl Bounds {
             stage,
             initialized_total: total,
             maximum_copy_bytes,
+            phase: phase.map(|phase| phase.phase.clone()),
             row: RowFact {
                 row: RowVersion {
                     value: result,
@@ -1556,6 +1575,47 @@ impl Bounds {
             },
         })
     }
+}
+
+fn phase_initializers(
+    shape: &Shape<'_, '_>,
+    graph: &mut WorkDag,
+    members: &ResourceMembers<'_>,
+) -> Option<BTreeMap<u32, PhaseRow>> {
+    let mut result = BTreeMap::new();
+    for (&scope, proof) in members.phases {
+        let Ok(proof) = proof else { continue };
+        for row in &proof.rows {
+            let collection = row.initializer.collection;
+            let builder = shape.plan().collections().get(collection as usize)?;
+            let value = builder.output();
+            let kind = scan_rows::kind(shape, value)?;
+            let minimum = row.lengths.iter().copied().min()?;
+            let maximum = row.initializer.yields;
+            if builder.parent() != Some(scope)
+                || kind != CompactPortKind::U32Row
+                || builder.finish() != row.initializer.finish
+                || row.lengths.iter().copied().max() != Some(maximum)
+            {
+                return None;
+            }
+            let upper = graph.constant(maximum);
+            let finished = RowFact {
+                row: RowVersion { value, at: builder.finish() },
+                kind,
+                extent: RowExtent {
+                    exact: (minimum == maximum).then_some(upper),
+                    minimum,
+                    upper,
+                    reservation: None,
+                },
+            };
+            let phase = PhaseInitialization { scope, elements: row.lengths.clone() };
+            let copied = graph.constant(row.initializer.maximum_copy_bytes_per_push);
+            result.insert(collection, PhaseRow { finished, phase, copied });
+        }
+    }
+    Some(result)
 }
 
 fn collection_input(shape: &Shape<'_, '_>, iteration: u32) -> Option<(SourceValue, SourceValue)> {
