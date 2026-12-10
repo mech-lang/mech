@@ -146,9 +146,15 @@ pub(super) fn derive(
         let Loop::Tail(tail) = iteration else {
             continue;
         };
-        let LayoutKind::Tagged(variants) = &layout.ty(tail.carrier().get()).kind else {
+        let carrier = layout.ty(tail.carrier().get());
+        let LayoutKind::Tagged(variants) = &carrier.kind else {
             continue;
         };
+        // The sealed SSA pass can thread scalar carriers without duplicating a
+        // source latch. Route early when owner settlements can split dispatch.
+        if carrier.owners.is_empty() {
+            continue;
+        }
         let latch = tail.latch() as usize;
         if parents[latch].len() > MAX_LATCH_EDGES || flow.skip_action[latch] {
             continue;
