@@ -89,6 +89,12 @@ struct Access {
     guard: ir::Inst,
 }
 
+#[derive(Clone, Copy)]
+struct Guard {
+    inst: ir::Inst,
+    condition: ir::Value,
+}
+
 pub(in crate::native_artifact::program::compact) struct ReadAnchor {
     access: Access,
     operands: ReadOperands,
@@ -155,7 +161,7 @@ impl CompactedRead {
             .after_compaction(&context.func)
             .ok_or_else(|| invalid("value compaction lost a certified read operand"))?;
         let f = &context.func;
-        let (address, condition) =
+        let (address, guard) =
             verify(f, control, self.access, ReadOperands::from_words(words))
                 .ok_or_else(|| {
                     eprintln!(
@@ -165,10 +171,10 @@ impl CompactedRead {
                     );
                     invalid("lowered read changed its address, width or bound")
                 })?;
-        let [address_use, bound_use] = [
-            context.observe_operand(self.access.load, 0, address),
-            context.observe_operand(self.access.guard, 0, condition),
-        ];
+        let address_use = context.observe_operand(self.access.load, 0, address);
+        let bound_use = guard.map(|guard| {
+            (guard.inst, context.observe_operand(guard.inst, 0, guard.condition))
+        });
         let operands = words.map(|value| context.observe_value(value));
         Ok(ObservedRead {
             access: self.access,
@@ -182,7 +188,7 @@ impl CompactedRead {
 pub(in crate::native_artifact::program::compact) struct ObservedRead {
     access: Access,
     address_use: usize,
-    bound_use: usize,
+    bound_use: Option<(ir::Inst, usize)>,
     operands: [usize; 6],
 }
 
@@ -207,7 +213,7 @@ impl ObservedRead {
         else {
             return None;
         };
-        let (address, condition) = verify(
+        let (address, guard) = verify(
             f,
             control,
             self.access,
@@ -220,9 +226,14 @@ impl ObservedRead {
                 physical,
             },
         )?;
-        (context.observed_value(self.address_use) == f.dfg.try_resolve_aliases(address)
-            && context.observed_value(self.bound_use) == f.dfg.try_resolve_aliases(condition))
-        .then_some(self.access.source)
+        if let (Some((recorded, observed)), Some(selected)) = (self.bound_use, guard)
+            && recorded == selected.inst
+            && context.observed_value(observed) != f.dfg.try_resolve_aliases(selected.condition)
+        {
+            return None;
+        }
+        (context.observed_value(self.address_use) == f.dfg.try_resolve_aliases(address))
+            .then_some(self.access.source)
     }
 }
 
@@ -231,8 +242,9 @@ fn verify(
     control: &ReadControl,
     access: Access,
     words: ReadOperands,
-) -> Option<(ir::Value, ir::Value)> {
-    if f.layout.inst_block(access.load).is_none() || f.srcloc(access.load) != access.marker {
+) -> Option<(ir::Value, Option<Guard>)> {
+    let load_block = f.layout.inst_block(access.load)?;
+    if !control.dom.is_reachable(load_block) || f.srcloc(access.load) != access.marker {
         return None;
     }
     let InstructionData::Load {
@@ -271,25 +283,7 @@ fn verify(
     let columns = operands.root(words.columns)?;
     let zero_based = Operand::add(selector, Operand::Constant(-1));
 
-    let (condition, destinations) = branch(f, access.guard)?;
-    let (test, lhs, rhs) = operands.compare(condition)?;
-    let success = match test {
-        IntCC::UnsignedLessThan if lhs == zero_based && rhs == length => 0,
-        IntCC::UnsignedGreaterThanOrEqual if lhs == zero_based && rhs == length => 1,
-        IntCC::UnsignedGreaterThan if lhs == length && rhs == zero_based => 0,
-        IntCC::UnsignedLessThanOrEqual if lhs == length && rhs == zero_based => 1,
-        _ => return None,
-    };
     let cfg = &control.cfg;
-    let good = destinations[success];
-    let bad = destinations[1 - success];
-    if good == bad
-        || !only_predecessor(cfg, good, access.guard)
-        || f.layout.entry_block() == Some(good)
-        || !control.dom.dominates(good, access.load, &f.layout)
-    {
-        return None;
-    }
     let runtime_unit = rows == Operand::Constant(1) || columns == Operand::Constant(1);
     let physical = if access.source.linear
         || runtime_unit && operands.selected(words.physical) == Some(zero_based.clone())
@@ -297,13 +291,13 @@ fn verify(
         if operands.selected(words.physical)? != zero_based {
             return None;
         }
-        zero_based
+        zero_based.clone()
     } else {
         verify_matrix_index(
             &mut operands,
             cfg,
             words.physical,
-            zero_based,
+            zero_based.clone(),
             rows,
             columns,
         )?
@@ -314,7 +308,94 @@ fn verify(
         operands.selected(address)?,
         Operand::Constant(i64::from(i32::from(offset))),
     );
-    (linear_address(actual) == linear_address(expected)).then_some((address, condition))
+    if linear_address(actual) != linear_address(expected) {
+        return None;
+    }
+
+    let guard = proves_bound(&operands, control, access.guard, access.load, &zero_based, &length);
+    if let Some(guard) = guard {
+        return Some((address, Some(guard)));
+    }
+
+    // A compile-time initialized length is the current row's length operand
+    // captured alongside the data pointer, rather than a capacity or the
+    // extent of another allocation. Both arithmetic operands remain checked.
+    if let (Operand::Constant(index), Operand::Constant(length)) = (&zero_based, &length)
+        && (*index as u64) < (*length as u64)
+        && (*length as u64).checked_mul(u64::from(width)).is_some()
+    {
+        return Some((address, None));
+    }
+
+    // The current predicate pass may replace ((ordinal + 1) - 1) < length
+    // with a proved edge for ordinal < length. Follow the selected CFG and
+    // recheck that condition against this load's exact initialized length.
+    let rebased = increment_input(&mut operands, words.selector);
+    let mut block = load_block;
+    loop {
+        let mut incoming = cfg.pred_iter(block);
+        if let Some(edge) = incoming.next()
+            && incoming.next().is_none()
+            && let Some(guard) =
+                proves_bound(&operands, control, edge.inst, access.load, &zero_based, &length)
+                    .or_else(|| {
+                        proves_bound(
+                            &operands, control, edge.inst, access.load, rebased.as_ref()?, &length,
+                        )
+                    })
+        {
+            return Some((address, Some(guard)));
+        }
+        block = control.dom.idom(block)?;
+    }
+}
+
+fn proves_bound(
+    operands: &Operands<'_>,
+    control: &ReadControl,
+    candidate: ir::Inst,
+    load: ir::Inst,
+    index: &Operand,
+    length: &Operand,
+) -> Option<Guard> {
+    let f = operands.f;
+    let (condition, destinations) = branch(f, candidate)?;
+    let (test, lhs, rhs) = operands.compare(condition)?;
+    let success = match test {
+        IntCC::UnsignedLessThan if &lhs == index && &rhs == length => 0,
+        IntCC::UnsignedGreaterThanOrEqual if &lhs == index && &rhs == length => 1,
+        IntCC::UnsignedGreaterThan if &lhs == length && &rhs == index => 0,
+        IntCC::UnsignedLessThanOrEqual if &lhs == length && &rhs == index => 1,
+        _ => return None,
+    };
+    let good = destinations[success];
+    (good != destinations[1 - success]
+        && only_predecessor(&control.cfg, good, candidate)
+        && f.layout.entry_block() != Some(good)
+        && control.dom.dominates(good, load, &f.layout))
+    .then_some(Guard { inst: candidate, condition })
+}
+
+fn increment_input(operands: &mut Operands<'_>, selector: ir::Value) -> Option<Operand> {
+    let f = operands.f;
+    let input = match f.dfg.insts[producer(f, selector)?] {
+        InstructionData::BinaryImm64 {
+            opcode: Opcode::IaddImm,
+            arg,
+            imm,
+        } if imm.bits() == 1 => arg,
+        InstructionData::Binary { opcode: Opcode::Iadd, args: [a, b] } => {
+            if operands.selected(a) == Some(Operand::Constant(1)) {
+                b
+            } else if operands.selected(b) == Some(Operand::Constant(1)) {
+                a
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    operands.root(input)
 }
 
 /// Selection may distribute a fixed element width over the one-based bias,
@@ -520,6 +601,8 @@ mod tests {
         MatrixColumns,
         MatrixSplit,
         UnitRows,
+        Static(i64, i64),
+        Reused,
     }
 
     fn value(ordinal: u32) -> NativeMatchValue {
@@ -582,6 +665,20 @@ mod tests {
             b.ins().iconst(types::I64, 1)
         } else {
             rows
+        };
+        let (selector, length) = match change {
+            Change::Static(ordinal, initialized) => (
+                b.ins().iconst(types::I64, ordinal),
+                b.ins().iconst(types::I64, initialized),
+            ),
+            Change::Reused => {
+                let checked = b.create_block();
+                let earlier = b.ins().icmp(IntCC::UnsignedLessThan, selector, length);
+                b.ins().brif(earlier, checked, &[], bad, &[]);
+                b.switch_to_block(checked);
+                (b.ins().iadd_imm(selector, 1), length)
+            }
+            _ => (selector, length),
         };
         let index = b.ins().iadd_imm(selector, -1);
         let limit = if matches!(change, Change::BoundLength) {
@@ -809,5 +906,64 @@ mod tests {
         let (_, [good, _]) = branch(f, guard).unwrap();
         f.dfg.replace(guard).jump(good, &[]);
         assert!(witness.bind(&lost_bound, &ReadControl::new(&lost_bound.func), load).is_none());
+    }
+
+    #[test]
+    fn elided_static_bound_keeps_the_current_row_and_address_displacement() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        let (context, anchor, entry) = fixture(true, 4, Change::Static(2, 7), cc);
+        let (mut context, witness) = observe(context, anchor).unwrap();
+        let guard = witness.access.guard;
+        let load = witness.access.load;
+        let (_, [good, _]) = branch(&context.func, guard).unwrap();
+        context.func.dfg.replace(guard).jump(good, &[]);
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_some());
+
+        let mut stale_row = context.clone_for_recompile();
+        let f = &mut stale_row.func;
+        let wrong = f.dfg.block_params(entry)[1];
+        let addr = producer(f, f.dfg.inst_args(load)[0]).unwrap();
+        let right = f.dfg.block_params(entry)[0];
+        let data = f.dfg.inst_args_mut(addr).iter_mut().find(|operand| **operand == right).unwrap();
+        *data = wrong;
+        assert!(witness.bind(&stale_row, &ReadControl::new(&stale_row.func), load).is_none());
+
+        let address = context.func.dfg.inst_args(load)[0];
+        context.func.dfg.replace(load).uload32(MemFlags::new(), address, 4);
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_none());
+
+        for selector in [0, 8] {
+            let (context, anchor, _) = fixture(true, 4, Change::Static(selector, 7), cc);
+            let (mut context, witness) = observe(context, anchor).unwrap();
+            let guard = witness.access.guard;
+            let (_, [good, _]) = branch(&context.func, guard).unwrap();
+            context.func.dfg.replace(guard).jump(good, &[]);
+            assert!(
+                witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none(),
+            );
+        }
+    }
+
+    #[test]
+    fn reused_bound_requires_the_exact_selector_and_current_initialized_length() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        let (context, anchor, entry) = fixture(true, 4, Change::Reused, cc);
+        let (mut context, witness) = observe(context, anchor).unwrap();
+        let guard = witness.access.guard;
+        let load = witness.access.load;
+        let earlier = context.func.layout.last_inst(entry).unwrap();
+        let (_, [good, _]) = branch(&context.func, guard).unwrap();
+        context.func.dfg.replace(guard).jump(good, &[]);
+        assert!(witness.bind(&context, &ReadControl::new(&context.func), load).is_some());
+
+        for (operand, wrong_word) in [(0, 3), (1, 5)] {
+            let mut changed = context.clone_for_recompile();
+            let f = &mut changed.func;
+            let wrong = f.dfg.block_params(entry)[wrong_word];
+            let (condition, _) = branch(f, earlier).unwrap();
+            let compare = producer(f, condition).unwrap();
+            f.dfg.inst_args_mut(compare)[operand] = wrong;
+            assert!(witness.bind(&changed, &ReadControl::new(&changed.func), load).is_none());
+        }
     }
 }
