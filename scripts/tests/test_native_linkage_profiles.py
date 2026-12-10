@@ -24,6 +24,7 @@ class NativeLinkageProfileTests(unittest.TestCase):
         ]
         surface_digest = LINKAGE.catalog_surface_digest(entries)
         report = {
+            "entries": [],
             "complete_catalog": {
                 "entry_count": 2 + len(LINKAGE.ADDITIVE_RUNTIME_FACTORIES),
                 "runtime_surface_digest": surface_digest,

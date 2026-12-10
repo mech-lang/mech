@@ -181,6 +181,8 @@ pub use text_line_frontier::{
 ))]
 pub(crate) use crate::resident::general::native_collection_templates::NativeCollectionLexicalCache;
 
+pub use crate::native_scalar::NativeF64Math;
+
 #[cfg(any(
     feature = "pure_text",
     feature = "map_ops",

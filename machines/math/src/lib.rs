@@ -444,6 +444,7 @@ mod managed_binary;
         feature = "atan",
         feature = "atanh",
         feature = "cos",
+        feature = "exp",
         feature = "cosh",
         feature = "cot",
         feature = "csc",
@@ -466,6 +467,8 @@ mod dynamic_module;
 pub mod arithmetic;
 #[cfg(feature = "bessel")]
 pub mod bessel;
+#[cfg(feature = "exp")]
+pub mod exponential;
 #[cfg(feature = "gamma")]
 pub mod gamma;
 #[cfg(feature = "logarithm")]
@@ -490,6 +493,8 @@ pub mod catalog;
 pub use self::arithmetic::*;
 #[cfg(all(feature = "bessel", feature = "source"))]
 pub use self::bessel::*;
+#[cfg(all(feature = "exp", feature = "source"))]
+pub use self::exponential::*;
 #[cfg(all(feature = "gamma", feature = "source"))]
 pub use self::gamma::*;
 #[cfg(all(feature = "logarithm", feature = "source"))]
@@ -565,6 +570,7 @@ pub mod __mech_native {
         feature = "atan",
         feature = "atanh",
         feature = "cos",
+        feature = "exp",
         feature = "cosh",
         feature = "cot",
         feature = "csc",

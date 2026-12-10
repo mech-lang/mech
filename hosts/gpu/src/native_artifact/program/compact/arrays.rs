@@ -1129,11 +1129,11 @@ impl Arrays {
         let one = b.ins().iconst(types::I64, 1);
         let zero = b.ins().iconst(types::I64, 0);
         let expected = match operation {
-            P::SequenceClear | P::MatrixHorizontal(1) | P::MatrixConversion => 1,
+            P::SequenceClear | P::MatrixConversion => 1,
+            P::MatrixHorizontal(count @ 1..) => count,
             P::SequenceWithCapacity
             | P::SequenceReserve
-            | P::SequenceAppend
-            | P::MatrixHorizontal(2) => 2,
+            | P::SequenceAppend => 2,
             P::SequenceAppendLeBytes | P::MatrixIndexedReplace => 3,
             P::SequenceAppendSublist | P::MatrixCellReplace => 4,
             _ => return Err(backend("compact unresolved concrete array operation")),
@@ -1159,23 +1159,27 @@ impl Arrays {
             write(words, b, base, &out);
             return Ok(());
         }
-        // A horizontal constructor may receive two scalar elements, including
-        // fixed products containing UTF8 spans. These are elements of the
-        // output matrix, rather than pre-existing array views.
-        if operation == P::MatrixHorizontal(2)
+        // Pack each element of a flat row literal directly into its result.
+        if matches!(operation, P::MatrixHorizontal(_))
             && operands
                 .iter()
                 .all(|value| layout.ty(value.get()).as_ref() == element.as_ref())
         {
-            let two = b.ins().iconst(types::I64, 2);
-            let mut out = self.allocate(b, two, element, false, error)?;
+            if expected
+                .checked_mul(width)
+                .is_none_or(|bytes| bytes > i64::MAX as usize)
+            {
+                return Err(backend("compact row literal exceeds addressable storage"));
+            }
+            let count = b.ins().iconst(types::I64, expected as i64);
+            let mut out = self.allocate(b, count, element, false, error)?;
             for (ordinal, &value) in operands.iter().enumerate() {
                 let address = b.ins().iadd_imm(out[0], (ordinal * width) as i64);
                 let values = read(words, b, layout, value);
                 packed::store(b, address, element, &values)?;
             }
-            out[1] = two;
-            out[4] = two;
+            out[1] = count;
+            out[4] = count;
             write(words, b, base, &out);
             return Ok(());
         }

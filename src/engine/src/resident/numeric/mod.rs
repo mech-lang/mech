@@ -474,6 +474,7 @@ pub(super) enum SemanticFloatUnary {
     BesselJ1,
     BesselY0,
     BesselY1,
+    Exp,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -563,6 +564,7 @@ pub(super) fn semantic_float_unary_operation(
         ([module], "cbrt") if module == "math" => Cbrt,
         ([module], "ceil") if module == "math" => Ceil,
         ([module], "cos") if module == "math" => Cos,
+        ([module], "exp") if module == "math" => Exp,
         ([module], "cosh") if module == "math" => Cosh,
         ([module], "cot") if module == "math" => Cot,
         ([module], "csc") if module == "math" => Csc,
@@ -609,6 +611,7 @@ impl SemanticFloatUnary {
             Cbrt => libm::cbrt(value),
             Ceil => libm::ceil(value),
             Cos => value.cos(),
+            Exp => value.exp(),
             Cosh => libm::cosh(value),
             Cot => 1.0 / libm::tan(value),
             Csc => 1.0 / libm::sin(value),
@@ -653,6 +656,7 @@ impl SemanticFloatUnary {
             Cbrt => libm::cbrtf(value),
             Ceil => libm::ceilf(value),
             Cos => libm::cosf(value),
+            Exp => libm::expf(value),
             Cosh => libm::coshf(value),
             Cot => 1.0 / libm::tanf(value),
             Csc => 1.0 / libm::sinf(value),
@@ -688,6 +692,7 @@ impl SemanticFloatUnary {
             // These dense F64 kernels deliberately use the platform methods,
             // while their snapshot peers use libm alongside the F32 path.
             Cos => libm::cos(value),
+            Exp => libm::exp(value),
             Floor => libm::floor(value),
             Sin => libm::sin(value),
             Sqrt => libm::sqrt(value),
@@ -835,6 +840,8 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_MATH_TRUNC.install(builder)?;
     linkage_factories::NUMERIC_MATH_ATAN2.install(builder)?;
     linkage_factories::NUMERIC_MATH_COS.install(builder)?;
+    #[cfg(feature = "math_exp")]
+    linkage_factories::NUMERIC_MATH_EXP.install(builder)?;
     linkage_factories::NUMERIC_MATH_SIN.install(builder)?;
     linkage_factories::NUMERIC_MATH_BESSEL_J0.install(builder)?;
     linkage_factories::NUMERIC_MATH_BESSEL_J1.install(builder)?;
@@ -1916,6 +1923,13 @@ fn bind_sin(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_unary_float(request, sine, sine_f32)
+}
+
+#[cfg(feature = "math_exp")]
+fn bind_exp(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_unary_float(request, exponential, exponential_snapshot)
 }
 
 fn bind_atan2(
@@ -11790,6 +11804,24 @@ fn sine_f32(
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
     unary_float_snapshot(kernel, inputs, output, libm::sin, libm::sinf)
+}
+
+#[cfg(feature = "math_exp")]
+fn exponential(
+    _kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    unary_f64(inputs, output, f64::exp)
+}
+
+#[cfg(feature = "math_exp")]
+fn exponential_snapshot(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    unary_float_snapshot(kernel, inputs, output, libm::exp, libm::expf)
 }
 
 fn atan2(

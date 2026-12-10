@@ -2,8 +2,16 @@
 use crate::resident::native_factory_linkage::{NativeLinkedFactory, raw_entry};
 use mech_core::ImplementationMemoryClass;
 
+#[cfg(any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers"))]
+use super::super::native_collection_semantics::NativeCollectionPrimitive;
+#[cfg(all(
+    feature = "native-artifact",
+    any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")
+))]
+use crate::native_scalar::NativeF64Math;
+
 macro_rules! factory {
-    ($token:ident, $module:expr, $name:literal, $memory:ident, $binder:path, $primitive:ident) => {
+    ($token:ident, $module:expr, $name:literal, $memory:ident, $binder:path, $primitive:expr) => {
         pub const $token: NativeLinkedFactory = NativeLinkedFactory::new(
             concat!("mech_engine::linked_factories::", stringify!($token)),
             &[],
@@ -15,7 +23,7 @@ macro_rules! factory {
                         $name,
                         ImplementationMemoryClass::$memory,
                         $binder,
-                        super::super::native_collection_semantics::NativeCollectionPrimitive::$primitive,
+                        $primitive,
                         &$token,
                     )
                 }
@@ -49,7 +57,7 @@ factory!(
     "add",
     NoAdditionalScratch,
     super::bind_add,
-    MatrixAdd
+    NativeCollectionPrimitive::MatrixAdd
 );
 factory!(
     NUMERIC_MATH_ADD_ASSIGN,
@@ -99,7 +107,7 @@ factory!(
     "sub",
     NoAdditionalScratch,
     super::bind_sub,
-    MatrixSubtract
+    NativeCollectionPrimitive::MatrixSubtract
 );
 factory!(
     NUMERIC_MATH_MUL,
@@ -107,7 +115,7 @@ factory!(
     "mul",
     NoAdditionalScratch,
     super::bind_semantic_mul,
-    MatrixMultiply
+    NativeCollectionPrimitive::MatrixMultiply
 );
 factory!(
     NUMERIC_MATH_DIV,
@@ -115,7 +123,7 @@ factory!(
     "div",
     NoAdditionalScratch,
     super::bind_div,
-    MatrixDivide
+    NativeCollectionPrimitive::MatrixDivide
 );
 factory!(
     NUMERIC_MATH_MOD,
@@ -137,7 +145,7 @@ factory!(
     "pow",
     NoAdditionalScratch,
     super::bind_pow,
-    F64Power
+    NativeCollectionPrimitive::F64Power
 );
 factory!(
     NUMERIC_MATH_ABS,
@@ -369,7 +377,7 @@ factory!(
     "sqrt",
     NoAdditionalScratch,
     super::bind_sqrt,
-    MatrixSqrt
+    NativeCollectionPrimitive::MatrixSqrt
 );
 factory!(
     NUMERIC_MATH_SINH,
@@ -413,20 +421,27 @@ factory!(
     NoAdditionalScratch,
     super::bind_atan2
 );
-factory!(
-    NUMERIC_MATH_COS,
-    &["math"],
-    "cos",
-    NoAdditionalScratch,
-    super::bind_cos
-);
-factory!(
-    NUMERIC_MATH_SIN,
-    &["math"],
-    "sin",
-    NoAdditionalScratch,
-    super::bind_sin
-);
+macro_rules! scalar_math_factory {
+    ($token:ident, $name:literal, $binder:path, $operation:ident) => {
+        #[cfg(feature = "native-artifact")]
+        factory!(
+            $token,
+            &["math"],
+            $name,
+            NoAdditionalScratch,
+            $binder,
+            NativeCollectionPrimitive::F64Math(NativeF64Math::$operation)
+        );
+        #[cfg(not(feature = "native-artifact"))]
+        factory!($token, &["math"], $name, NoAdditionalScratch, $binder);
+    };
+}
+
+scalar_math_factory!(NUMERIC_MATH_COS, "cos", super::bind_cos, Cos);
+scalar_math_factory!(NUMERIC_MATH_SIN, "sin", super::bind_sin, Sin);
+#[cfg(feature = "math_exp")]
+scalar_math_factory!(NUMERIC_MATH_EXP, "exp", super::bind_exp, Exp);
+
 factory!(
     NUMERIC_MATH_BESSEL_J0,
     &["math", "bessel"],
@@ -690,7 +705,7 @@ factory!(
     "matmul",
     NoAdditionalScratch,
     super::bind_matmul,
-    MatrixMatmul
+    NativeCollectionPrimitive::MatrixMatmul
 );
 factory!(
     NUMERIC_MATRIX_DOT,
@@ -705,7 +720,7 @@ factory!(
     "transpose",
     CanonicalFinalize,
     super::bind_semantic_transpose,
-    MatrixTranspose
+    NativeCollectionPrimitive::MatrixTranspose
 );
 factory!(
     NUMERIC_CORE_ASSIGN,
@@ -753,7 +768,7 @@ factory!(
     "indexed-rectangle",
     CanonicalFinalize,
     super::bind_indexed_assign_rectangle,
-    MatrixCellReplace
+    NativeCollectionPrimitive::MatrixCellReplace
 );
 factory!(
     NUMERIC_CORE_ASSIGN_COLLECTION_ENTRY,

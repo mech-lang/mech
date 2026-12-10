@@ -200,6 +200,7 @@ impl NativeCollectionPrimitive {
             Self::MatrixDivide => "math/div",
             Self::MatrixSqrt => "math/sqrt",
             Self::F64Power => "math/pow",
+            Self::F64Math(operation) => operation.name(),
             Self::EnumPack => "core/enum-pack",
             Self::RangeExclusive => "range/exclusive",
             Self::RangeInclusive => "range/inclusive",
@@ -304,6 +305,7 @@ impl NativeCollectionPrimitive {
             | Self::F64Power
             | Self::MatrixRangeAccess
             | Self::StringRangeAccess => 2,
+            Self::F64Math(operation) => operation.arity(),
             #[cfg(feature = "pure_text")]
             Self::TextJoin | Self::NumberFormat => 2,
             #[cfg(feature = "sequence_buffers")]
@@ -518,6 +520,14 @@ fn validate_schemas(
                 if a.len() == 2 && b.len() == 2 && left == right
                     && crate::native_artifact::NativeScalarKind::from_schema_body(left).is_some()),
         NativeCollectionPrimitive::MatrixSqrt => is_f64_matrix(first) && is_f64_matrix(output),
+        NativeCollectionPrimitive::F64Math(_) => {
+            let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
+            output == scalar
+                && declared_output.dimension_parameters().is_empty()
+                && inputs.iter().all(|input| {
+                    input.body() == scalar && input.dimension_parameters().is_empty()
+                })
+        }
         NativeCollectionPrimitive::F64Power => {
             let scalar = &SchemaBody::FloatingPoint(mech_core::FloatWidth::W64);
             (is_f64_matrix(output) || output == scalar)

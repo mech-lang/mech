@@ -1769,7 +1769,7 @@ pub fn maintained_math_operation(name: &str) -> Option<MaintainedMathOperation> 
         "math/acos" | "math/acosh" | "math/acot" | "math/acsc" | "math/asec" | "math/asin"
         | "math/asinh" | "math/atan" | "math/atanh" | "math/bessel/j0" | "math/bessel/j1"
         | "math/bessel/y0" | "math/bessel/y1" | "math/cbrt" | "math/ceil" | "math/cos"
-        | "math/cosh" | "math/cot" | "math/csc" | "math/erf" | "math/erfc" | "math/floor"
+        | "math/cosh" | "math/cot" | "math/csc" | "math/erf" | "math/erfc" | "math/exp" | "math/floor"
         | "math/lgamma" | "math/log" | "math/log10" | "math/log1p" | "math/log2" | "math/rint"
         | "math/round" | "math/roundeven" | "math/sec" | "math/sin" | "math/sinh" | "math/sqrt"
         | "math/tan" | "math/tanh" | "math/tgamma" | "math/trunc" => FloatingUnary,

@@ -4,7 +4,7 @@ use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use mech_core::ValueData;
 use mech_engine::native_artifact::{
-    NativeAggregateWord as Word, NativeCollectionPrimitive as Primitive,
+    NativeAggregateWord as Word, NativeCollectionPrimitive as Primitive, NativeF64Math,
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeMatchValue as Value,
     NativeProgramArtifactPlan as Plan, NativeScalarAggregateAction as Aggregate,
     NativeStructuralObservation as Observation, NativeStructuralStep as Step,
@@ -40,8 +40,9 @@ pub(in crate::native_artifact) enum Recipe {
         operands: Box<[Value]>,
         output: Value,
     },
-    F64Power {
-        operands: [Value; 2],
+    F64Math {
+        operation: NativeF64Math,
+        operands: Box<[Value]>,
         output: Value,
     },
     Pending(Primitive),
@@ -252,16 +253,41 @@ pub(in crate::native_artifact) fn derive(
                 operands: operands.clone(),
                 output: *output,
             },
-            Primitive::F64Power if operands.len() == 2
-                && operands.iter().chain(core::iter::once(output)).all(|value| {
+            operation @ Primitive::MatrixHorizontal(3..)
+                if layout.ty(output.get()).element().is_ok_and(|element| {
+                    operands
+                        .iter()
+                        .all(|value| layout.ty(value.get()).as_ref() == element.as_ref())
+                }) =>
+            {
+                Recipe::Buffer {
+                    operation,
+                    operands: operands.clone(),
+                    output: *output,
+                }
+            }
+            primitive @ (Primitive::F64Power | Primitive::F64Math(_))
+                if operands.iter().chain(core::iter::once(output)).all(|value| {
                     matches!(
                         layout.ty(value.get()).kind,
                         LayoutKind::Scalar { bytes: 8, float: true, .. }
                     )
-                }) => Recipe::F64Power {
-                    operands: [operands[0], operands[1]],
+                }) =>
+            {
+                let operation = match primitive {
+                    Primitive::F64Power => NativeF64Math::Power,
+                    Primitive::F64Math(operation) => operation,
+                    _ => unreachable!(),
+                };
+                if operands.len() != operation.arity() {
+                    return Err(backend("compact scalar math source arity differs"));
+                }
+                Recipe::F64Math {
+                    operation,
+                    operands: operands.clone(),
                     output: *output,
-                },
+                }
+            }
             primitive => match super::numeric_matrices::Operation::derive(template) {
                 Some(operation) => Recipe::Numeric {
                     operation,

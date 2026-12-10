@@ -112,7 +112,7 @@ pub(in crate::native_artifact) fn inventory(
             }
             recipes::Recipe::Buffer { operation, .. } => format!("native:{operation:?}"),
             recipes::Recipe::Numeric { operation, .. } => format!("native:{operation:?}"),
-            recipes::Recipe::F64Power { .. } => "native:F64Power".into(),
+            recipes::Recipe::F64Math { operation, .. } => format!("native:F64{operation:?}"),
             recipes::Recipe::Pending(op) => format!("pending:{op:?}"),
             recipes::Recipe::None => "scalar/control".into(),
         };

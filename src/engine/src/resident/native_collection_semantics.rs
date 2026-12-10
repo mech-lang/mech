@@ -92,6 +92,8 @@ pub enum NativeCollectionPrimitive {
     StringMapKeys,
     #[cfg(feature = "map_ops")]
     StringMapValues,
+    #[cfg(feature = "native-artifact")]
+    F64Math(crate::native_scalar::NativeF64Math),
 }
 
 // The complete catalog and the selected linked catalog install the same

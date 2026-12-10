@@ -34,8 +34,8 @@ use cranelift_codegen::ir::{AbiParam, Block, InstBuilder, MemFlags, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::{
-    NativeControlLoop as Loop, NativeIterationAction as Action, NativeIterationTerminator as Term,
-    NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
+    NativeControlLoop as Loop, NativeF64Math, NativeIterationAction as Action,
+    NativeIterationTerminator as Term, NativeMatchAction as Scalar, NativeMatchTerminator as Branch,
     NativeScalarAggregateAction as Aggregate,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,7 +73,7 @@ pub(super) struct Shared<'a> {
     pub classified_histogram: Option<cranelift_module::FuncId>,
     pub matrix_word: Option<FuncId>,
     pub classes: Vec<super::utf8_classes::Proof>,
-    scalar_pow: Option<FuncId>,
+    scalar_math: BTreeMap<NativeF64Math, FuncId>,
 }
 
 pub(in crate::native_artifact) fn define<M: Module>(
@@ -208,16 +208,25 @@ fn define_with_pool<M: Module>(
             .is_some())
     .then(|| word_packs::define_matrix_word(module))
     .transpose()?;
-    // This is the same platform F64 real-power primitive called by
-    // the maintained resident operation. No dynamic library dispatch.
-    let scalar_pow = if actions.iter().any(|recipe| matches!(recipe, Recipe::F64Power { .. })) {
-        let mut signature = module.make_signature();
-        signature.params = vec![AbiParam::new(types::F64); 2];
-        signature.returns = vec![AbiParam::new(types::F64)];
-        Some(module.declare_function("pow", Linkage::Import, &signature).map_err(backend)?)
-    } else {
-        None
-    };
+    // Import only the platform math functions selected by exact source witnesses.
+    let scalar_math = actions
+        .iter()
+        .filter_map(|recipe| match recipe {
+            Recipe::F64Math { operation, .. } => Some(*operation),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(|operation| {
+            let mut signature = module.make_signature();
+            signature.params = vec![AbiParam::new(types::F64); operation.arity()];
+            signature.returns = vec![AbiParam::new(types::F64)];
+            let function = module
+                .declare_function(operation.symbol(), Linkage::Import, &signature)
+                .map_err(backend)?;
+            Ok((operation, function))
+        })
+        .collect::<Result<_, NativeCompileError>>()?;
     let shared = Shared {
         compiler_inputs,
         layout,
@@ -229,7 +238,7 @@ fn define_with_pool<M: Module>(
         classified_histogram,
         matrix_word,
         classes,
-        scalar_pow,
+        scalar_math,
     };
     let mut workers = Vec::new();
     for region in &prepared.metadata().parallel.regions {
@@ -1186,7 +1195,11 @@ fn define_entry<M: Module>(
             let classified_histogram = shared
                 .classified_histogram
                 .map(|id| module.declare_func_in_func(id, b.func));
-            let scalar_pow = shared.scalar_pow.map(|id| module.declare_func_in_func(id, b.func));
+            let scalar_math: BTreeMap<_, _> = shared
+                .scalar_math
+                .iter()
+                .map(|(&operation, &id)| (operation, module.declare_func_in_func(id, b.func)))
+                .collect();
             let class_proofs = shared
                 .classes
                 .iter()
@@ -1775,12 +1788,15 @@ fn define_entry<M: Module>(
                             error,
                         )?;
                     }
-                    Recipe::F64Power { operands, output } => {
-                        let args = operands.map(|value| {
-                            let bits = words.read(b, layout.slot(value.get()));
-                            b.ins().bitcast(types::F64, MemFlags::new(), bits)
-                        });
-                        let call = b.ins().call(scalar_pow.expect("selected scalar power import"), &args);
+                    Recipe::F64Math { operation, operands, output } => {
+                        let args = operands
+                            .iter()
+                            .map(|value| {
+                                let bits = words.read(b, layout.slot(value.get()));
+                                b.ins().bitcast(types::F64, MemFlags::new(), bits)
+                            })
+                            .collect::<Vec<_>>();
+                        let call = b.ins().call(scalar_math[operation], &args);
                         let result = b.inst_results(call)[0];
                         let bits = b.ins().bitcast(types::I64, MemFlags::new(), result);
                         words.write(b, layout.slot(output.get()), bits);
@@ -2546,7 +2562,7 @@ fn define_entry<M: Module>(
                         Recipe::Length{source,output} => format!("Length {source:?} {output:?}"),
                         Recipe::Buffer{operation,operands,output} => format!("Buffer {operation:?} {operands:?} {output:?}"),
                         Recipe::Numeric{operation,operands,output} => format!("Numeric {operation:?} {operands:?} {output:?}"),
-                        Recipe::F64Power{operands,output} => format!("F64Power {operands:?} {output:?}"),
+                        Recipe::F64Math{operation,operands,output} => format!("F64{operation:?} {operands:?} {output:?}"),
                         Recipe::Pending(op) => format!("Pending {op:?}"),
                         Recipe::None => "Scalar/control".to_owned(),
                     },
@@ -3133,10 +3149,18 @@ fn define_entry<M: Module>(
             let known_region_call = unit.filter(|u| !u.helper).map(|u| u.split.function);
             #[cfg(not(feature = "early-region-emission"))]
             let known_region_call: Option<FuncId> = None;
-            let only_region_calls = context.func.layout.blocks().flat_map(|block| context.func.layout.block_insts(block))
+            let only_certified_calls = context.func.layout.blocks().flat_map(|block| context.func.layout.block_insts(block))
                 .filter(|&inst| context.func.dfg.insts[inst].opcode().is_call())
-                .all(|inst| matches!(context.func.dfg.insts[inst], cranelift_codegen::ir::InstructionData::Call { func_ref, .. } if known_region_call.is_some_and(|known| super::inlining::module_callee(&context.func, func_ref) == Some(known))));
-            if !only_region_calls {
+                .all(|inst| {
+                    let cranelift_codegen::ir::InstructionData::Call { func_ref, .. } = context.func.dfg.insts[inst] else {
+                        return false;
+                    };
+                    super::inlining::module_callee(&context.func, func_ref).is_some_and(|callee| {
+                        known_region_call == Some(callee)
+                            || shared.scalar_math.values().any(|&selected| callee == selected)
+                    })
+                });
+            if !only_certified_calls {
                 return Err(backend(
                     "compact pure computation contains an unresolved native call",
                 ));
