@@ -1,7 +1,7 @@
 use super::{
     invalid, loop_regions,
     provenance::{HEADER, LATCH, SITE_MASK},
-    resources::LoopAnchor,
+    resources::{FixedLoop, LoopAnchor},
 };
 use crate::native_artifact::NativeCompileError;
 use cranelift_codegen::ir::{Block, BlockArg, Function, InstructionData, Opcode};
@@ -14,7 +14,7 @@ pub(super) struct Cycle {
     pub latch: Block,
     pub additional_latches: Vec<Block>,
     pub segment: bool,
-    pub fixed_visits: Option<u64>,
+    pub fixed_visits: Option<FixedLoop>,
     pub parent: Option<u32>,
 }
 impl Cycle {
@@ -200,7 +200,7 @@ pub(super) fn selected_with_anchors(
             segments.insert(key);
         }
         if let Some(visits) = anchor.fixed_visits {
-            if visits == 0 || anchor.segment
+            if visits.visits() == 0 || anchor.segment
                 || fixed.insert(key, visits).is_some_and(|old| old != visits)
             {
                 return Err(invalid("selected fixed loop changed its visit proof"));
@@ -209,7 +209,10 @@ pub(super) fn selected_with_anchors(
         if new_header {
             headers.entry(anchor.source).or_default().push(anchor.header);
             latches.entry(anchor.source).or_default().push(latch);
-        } else if edges.contains(&latch) || latches[&anchor.source].contains(&latch) {
+        } else if edges.contains(&latch)
+            || headers[&anchor.source].iter().zip(&latches[&anchor.source])
+                .any(|(&header, &primary)| header == anchor.header && primary == latch)
+        {
             return Err(invalid("outlined backedge was recorded twice"));
         } else {
             edges.push(latch);
@@ -270,7 +273,7 @@ pub(super) fn selected_with_anchors(
                 selected_segments.insert(id);
             } else if let Some(&visits) = fixed.get(&(source, anchor)) {
                 selected_fixed.insert(id, visits);
-            } else if edges.contains(&header) {
+            } else if edges.contains(&header) && !(allow_variants && outlined_latches.contains_key(&(source, anchor))) {
                 return Err(invalid("ordinary selected loop uses its header as a backedge"));
             }
             cuts.extend(edges.iter().map(|&edge| (edge, header)));

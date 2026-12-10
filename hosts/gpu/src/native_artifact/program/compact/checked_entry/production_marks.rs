@@ -22,6 +22,7 @@ const PRIVATE_REPLACEMENT: u32 = 1 << 16;
 const MOVABLE_ACCESS: u32 = 0x0900_0000;
 const GROUPED_ACCESS: u32 = 0x0a00_0000;
 const DOT_CALL: u32 = 0x0b00_0000;
+const HISTOGRAM_CALL: u32 = 0x0d00_0000;
 
 pub(in crate::native_artifact::program::compact) fn owner_access(id: u32) -> Option<[SourceLoc; 2]> {
     (id < 1 << 19).then(|| {
@@ -91,6 +92,14 @@ pub(super) fn movable_access(site: u32, lane: usize) -> Option<u32> {
 
 pub(in crate::native_artifact::program::compact) fn dot_call(site: u32) -> Option<u32> {
     (site < 1 << 16).then_some(MASK | DOT_CALL | site)
+}
+
+pub(super) fn histogram_call(site: u32, variant: u8) -> Option<u32> {
+    (site < 1 << 16 && variant < 4).then_some(MASK | HISTOGRAM_CALL | (site << 2) | u32::from(variant))
+}
+
+pub(super) fn gap_sort(site: u32) -> Option<u32> {
+    (site < 1 << 16).then_some(MASK | 0x0e00_0000 | site)
 }
 
 pub(super) fn is_grouped_access(marker: u32) -> bool {

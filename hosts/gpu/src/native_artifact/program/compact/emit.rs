@@ -2526,6 +2526,8 @@ fn define_entry<M: ResourceModule>(
                 })
                 .collect())
         };
+        let marked_latches = shared.bounded.as_ref().filter(|proof| proof.is_production())
+            .map(|proof| super::checked_entry::resources::MarkedLatches::observe(&mut context, proof));
         if let Some(growth) = capacity_growth {
             let (standalone, combined, acquisitions) = growth.replace(&mut context.func);
             for span in &mut checked_spans {
@@ -3394,6 +3396,7 @@ fn define_entry<M: ResourceModule>(
             }
         }
         let defined = super::function_unit::ReadyFunction::new(function, context)
+            .with_marked_latches(marked_latches)
             .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
             .with_retirements(checked_retirements)

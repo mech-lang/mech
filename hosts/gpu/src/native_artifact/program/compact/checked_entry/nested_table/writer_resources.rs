@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 pub(super) enum VisitDomain {
     PerActivation,
     WholeCall,
-    PerAncestorActivation(u32),
+    PerAncestorVisit(u32),
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -48,7 +48,7 @@ impl WriterScope {
         let visits = match self.domain {
             VisitDomain::PerActivation => Visits::PerActivation(maximum),
             VisitDomain::WholeCall => Visits::WholeCall(maximum),
-            VisitDomain::PerAncestorActivation(scope) => Visits::PerAncestorActivation { scope, visits: maximum },
+            VisitDomain::PerAncestorVisit(scope) => Visits::PerAncestorVisit { scope, visits: maximum },
         };
         Some(Loop { parent: self.parent, visits })
     }

@@ -68,6 +68,8 @@ struct BuiltPhaseIr {
     production: bool,
     production_sites: Option<std::sync::Arc<super::super::checked_entry::provenance::LoopSites>>,
     accesses: Vec<super::super::checked_entry::resources::PhaseAccess>,
+    histogram_calls: Vec<super::super::checked_entry::resources::HistogramCall>,
+    gap_sort: Option<super::super::checked_entry::resources::GapSortCall>,
 }
 
 struct PhaseReportFacts {
@@ -99,6 +101,8 @@ impl BuiltPhaseIr {
         let ready = ReadyFunction::new(function, self.context)
             .with_loops(self.report.loop_anchors)
             .with_phase_packet(packet)
+            .with_histogram_calls(self.histogram_calls)
+            .with_gap_sort(self.gap_sort)
             .with_phase_accesses(self.accesses);
         (ready, facts)
     }
@@ -1022,7 +1026,7 @@ fn prepare_impl<M: ResourceModule>(
         no_growth,
         true,
     )?;
-    let BuiltPhaseIr { context, report, accesses, production, production_sites } = &mut built;
+    let BuiltPhaseIr { context, report, accesses, production, production_sites, histogram_calls, gap_sort } = &mut built;
     let cleanup = &phase_cleanup.cleanup;
     let pack_halfwords = cfg!(target_arch = "aarch64")
         && module.isa().endianness() == cranelift_codegen::ir::Endianness::Little
@@ -1380,6 +1384,12 @@ fn prepare_impl<M: ResourceModule>(
             &symbol,
             &signature,
             bodies.as_deref_mut(),
+            production.then(|| bounded_histogram::SelectedPhase {
+                header,
+                loops: &mut report.loop_anchors,
+                accesses,
+                calls: histogram_calls,
+            }),
         )?
     } else {
         None
@@ -1442,8 +1452,14 @@ fn prepare_impl<M: ResourceModule>(
                     &lookups,
                 );
             }
-            let mut grouped = module.make_context();
-            grouped.func = context.func.clone();
+            let mut grouped = if *production {
+                context.clone_for_recompile()
+            } else {
+                let mut grouped = module.make_context();
+                grouped.func = context.func.clone();
+                grouped
+            };
+            let mut grouped_variant = None;
             if let Some(admission) = cfg_cleanup::grouped_histogram::optimize(
                 compiler_inputs,
                 &mut grouped,
@@ -1477,7 +1493,16 @@ fn prepare_impl<M: ResourceModule>(
                         .var_os("MECH_GROUP_PACKED_HISTOGRAM_PAIR_VECTOR_CHUNKS")
                         .is_some(),
                 },
+                |variant| grouped_variant = Some(variant),
             ) {
+                let selection = if *production {
+                    let source = report.loop_anchors.iter().find(|anchor| anchor.header == word_loops.machine_header)
+                        .ok_or_else(|| backend("packed tally lacks its certified source loop"))?.source;
+                    let site = u32::try_from(header).map_err(|_| backend("packed tally source identity overflows"))?;
+                    Some((source, site))
+                } else {
+                    None
+                };
                 let name = format!("{symbol}_grouped");
                 let field_mode = compiler_inputs
                     .var("MECH_GROUP_PACKED_HISTOGRAM_FOLD_FIELDS")
@@ -1515,14 +1540,19 @@ fn prepare_impl<M: ResourceModule>(
                     std::fs::write(clif, grouped.func.display().to_string()).map_err(backend)?;
                     grouped.set_disasm(true);
                 }
-                let (definition, target) = define_body(
-                    compiler_inputs,
-                    module,
-                    grouped_id,
-                    &name,
-                    grouped,
-                    bodies.as_deref_mut(),
-                )?;
+                let (definition, target) = if let Some((source, site)) = selection {
+                    super::super::phase_bodies::prepare_definition_context(
+                        compiler_inputs, module, &name, &mut grouped,
+                    )?;
+                    let variant = grouped_variant.ok_or_else(|| backend("packed tally omitted its selected effects"))?;
+                    let unit = bounded_histogram::packed_variant(
+                        grouped_id, grouped, source, site, 0, &report.loop_anchors, accesses, variant,
+                    )?;
+                    define_prepared_body(module, unit, &name, bodies.as_deref_mut())?
+                } else {
+                    define_body(compiler_inputs, module, grouped_id, &name, grouped, bodies.as_deref_mut())?
+                };
+                let grouped_target = definition.function();
                 let machine = definition
                     .code()
                     .ok_or_else(|| backend("grouped phase lacks code"))?;
@@ -1548,8 +1578,14 @@ fn prepare_impl<M: ResourceModule>(
                         .var_os("MECH_GROUP_PACKED_HISTOGRAM_MIXED_DISPATCH")
                         .is_some()
                 {
-                    let mut scalar = module.make_context();
-                    scalar.func = context.func.clone();
+                    let mut scalar = if *production {
+                        context.clone_for_recompile()
+                    } else {
+                        let mut scalar = module.make_context();
+                        scalar.func = context.func.clone();
+                        scalar
+                    };
+                    let mut scalar_variant = None;
                     if let Some(sample) = cfg_cleanup::grouped_histogram::specialize_single_literals(
                         compiler_inputs,
                         &mut scalar,
@@ -1557,6 +1593,7 @@ fn prepare_impl<M: ResourceModule>(
                         &loads,
                         &nodes,
                         &bins,
+                        |variant| scalar_variant = Some(variant),
                     ) {
                         let name = format!("{symbol}_single_literals");
                         if let Some(mode) = &field_mode {
@@ -1577,31 +1614,56 @@ fn prepare_impl<M: ResourceModule>(
                         let id = module
                             .declare_function(&name, Linkage::Local, &signature)
                             .map_err(backend)?;
-                        let (definition, _) = define_body(
-                            compiler_inputs,
-                            module,
-                            id,
-                            &name,
-                            scalar,
-                            bodies.as_deref_mut(),
-                        )?;
+                        let (definition, _) = if let Some((source, site)) = selection {
+                            super::super::phase_bodies::prepare_definition_context(
+                                compiler_inputs, module, &name, &mut scalar,
+                            )?;
+                            let variant = scalar_variant.ok_or_else(|| backend("scalar tally omitted its selected effects"))?;
+                            let unit = bounded_histogram::packed_variant(
+                                id, scalar, source, site, 96, &report.loop_anchors, accesses, variant,
+                            )?;
+                            define_prepared_body(module, unit, &name, bodies.as_deref_mut())?
+                        } else {
+                            define_body(compiler_inputs, module, id, &name, scalar, bodies.as_deref_mut())?
+                        };
                         let single =
                             module.declare_func_in_func(definition.function(), &mut context.func);
                         eprintln!("{symbol} admitted separate literal tally");
-                        Some((single, sample))
+                        Some((single, sample, definition.function()))
                     } else {
                         None
                     }
                 } else {
                     None
                 };
-                cfg_cleanup::grouped_histogram::guard_entry(
+                let single_target = single.as_ref().map(|(_, _, function)| *function);
+                let dispatch = cfg_cleanup::grouped_histogram::guard_entry(
                     compiler_inputs,
                     context,
                     admission,
                     fast,
-                    single,
+                    single.map(|(function, sample, _)| (function, sample)),
                 );
+                if let Some((source, site)) = selection {
+                    use super::super::checked_entry::resources::{HistogramCall, PhaseAccessAnchor};
+                    let grouped = HistogramCall::observe(
+                        context, dispatch.grouped, grouped_target, site, source, dispatch.guard, None,
+                    ).with_variant(1);
+                    histogram_calls.push(grouped);
+                    if let Some(sample) = dispatch.sample {
+                        let parent = production_sites.as_ref().and_then(|sites| sites.production_parent(source))
+                            .ok_or_else(|| backend("packed tally sample lacks its certified source parent"))?;
+                        for (lane, &instruction) in (160..).zip(&sample.reads) {
+                            let access = PhaseAccessAnchor::grouped(&context.func, site, parent, lane, instruction)?;
+                            accesses.push(access.observe(context));
+                        }
+                        let target = single_target.ok_or_else(|| backend("packed tally sample lacks its scalar body"))?;
+                        let scalar = HistogramCall::observe(
+                            context, sample.call, target, site, source, dispatch.guard, None,
+                        ).with_variant(2).with_sample(context, sample.guard, sample.reads);
+                        histogram_calls.push(scalar);
+                    }
+                }
                 context.verify(module.isa()).map_err(backend)?;
             }
         }
@@ -1634,8 +1696,16 @@ fn prepare_impl<M: ResourceModule>(
         if let Some(countdown_word) = word_at(contract.countdown)
             && let Some(loads) = phase_storage::input_word_loads(&context.func, input_words)
         {
-            let mut candidate = module.make_context();
-            candidate.func = context.func.clone();
+            let mut candidate = if *production {
+                context.clone_for_recompile()
+            } else {
+                let mut candidate = module.make_context();
+                candidate.func = context.func.clone();
+                candidate
+            };
+            let mut selected_loops = report.loop_anchors.clone();
+            let mut selected_accesses = accesses.clone();
+            let site = u32::try_from(header).map_err(|_| backend("composed lookup source identity overflows"))?;
             let mut composed_previous = phase_cleanup.append_previous.clone();
             let capture = Capture {
                 packet_loads: &loads,
@@ -1643,13 +1713,24 @@ fn prepare_impl<M: ResourceModule>(
                 header: word_loops.machine_header,
                 countdown_word,
             };
-            if let Some(admission) = cfg_cleanup::compose_readonly_lookups(
+            if let Some((admission, routes)) = cfg_cleanup::compose_readonly_lookups(
                 &controls,
                 &mut candidate,
                 module,
                 dense_tables,
                 &capture,
+                |context, selected| {
+                    if *production {
+                        super::super::checked_entry::resources::PhaseAccess::dense_lookup(
+                            context, &mut selected_accesses, site, selected,
+                        )?;
+                    }
+                    Ok(())
+                },
             )? {
+                if *production {
+                    rebind_forwarded_entry(&mut candidate, &mut selected_loops, &routes);
+                }
                 let mut composed_header = capture.header;
                 // Select the countdown only for this independently admitted
                 // immutable lookup variant. Re-emit from the same numeric
@@ -1686,7 +1767,8 @@ fn prepare_impl<M: ResourceModule>(
                     )?;
                     let BuiltPhaseIr {
                         context: mut fast,
-                        report: fast_report,
+                        report: mut fast_report,
+                        accesses: mut fast_accesses,
                         ..
                     } = fast;
                     if let Some(loads) = phase_storage::input_word_loads(&fast.func, input_words) {
@@ -1695,16 +1777,29 @@ fn prepare_impl<M: ResourceModule>(
                             header: fast_report.machine_header,
                             ..capture
                         };
-                        if let Some(fast_admission) = cfg_cleanup::compose_readonly_lookups(
+                        if let Some((fast_admission, fast_routes)) = cfg_cleanup::compose_readonly_lookups(
                             &controls,
                             &mut fast,
                             module,
                             dense_tables,
                             &fast_capture,
+                            |context, selected| {
+                                if *production {
+                                    super::super::checked_entry::resources::PhaseAccess::dense_lookup(
+                                        context, &mut fast_accesses, site, selected,
+                                    )?;
+                                }
+                                Ok(())
+                            },
                         )? && fast_admission == admission
                         {
                             composed_header = fast_capture.header;
                             candidate = fast;
+                            if *production {
+                                rebind_forwarded_entry(&mut candidate, &mut fast_report.loop_anchors, &fast_routes);
+                            }
+                            selected_loops = fast_report.loop_anchors;
+                            selected_accesses = fast_accesses;
                             composed_previous = fast_cleanup.append_previous;
                         }
                     }
@@ -1753,6 +1848,11 @@ fn prepare_impl<M: ResourceModule>(
                         admission.cursor_word,
                         output_base,
                     );
+                    if *production {
+                        super::super::checked_entry::resources::PhaseAccess::narrow_composed_reads(
+                            &mut candidate, &mut selected_accesses, site, &changes.narrowed_reads,
+                        )?;
+                    }
                     candidate.flowgraph();
                     candidate.verify(module.isa()).map_err(backend)?;
                     if compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
@@ -1979,14 +2079,21 @@ fn prepare_impl<M: ResourceModule>(
                     std::fs::write(clif, candidate.func.display().to_string()).map_err(backend)?;
                     candidate.set_disasm(true);
                 }
-                let (definition, target) = define_body(
-                    compiler_inputs,
-                    module,
-                    id,
-                    &name,
-                    candidate,
-                    bodies.as_deref_mut(),
-                )?;
+                if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                    let file = std::path::PathBuf::from(dir).join(format!("{name}.clif"));
+                    let _ = std::fs::write(file, candidate.func.to_string());
+                }
+                let (definition, target) = if *production {
+                    super::super::phase_bodies::prepare_definition_context(
+                        compiler_inputs, module, &name, &mut candidate,
+                    )?;
+                    let ready = ReadyFunction::new(id, candidate)
+                        .with_loops(selected_loops)
+                        .with_phase_accesses(selected_accesses);
+                    define_prepared_body(module, ready, &name, bodies.as_deref_mut())?
+                } else {
+                    define_body(compiler_inputs, module, id, &name, candidate, bodies.as_deref_mut())?
+                };
                 let machine = definition
                     .code()
                     .ok_or_else(|| backend("composed phase lacks code"))?;
@@ -2728,7 +2835,7 @@ fn prepare_impl<M: ResourceModule>(
         let kernel = module
             .declare_function(name, Linkage::Import, &signature)
             .map_err(backend)?;
-        let kernel = module.declare_func_in_func(kernel, &mut context.func);
+        let target = module.declare_func_in_func(kernel, &mut context.func);
         let mut arguments = Vec::with_capacity(4);
         if scratch {
             let entry = context
@@ -2740,7 +2847,7 @@ fn prepare_impl<M: ResourceModule>(
         }
         arguments.extend([sort.data, sort.length, sort.gaps]);
         let mut cursor = FuncCursor::new(&mut context.func).at_inst(sort.entry);
-        let call = cursor.ins().call(kernel, &arguments);
+        let call = cursor.ins().call(target, &arguments);
         let sorted = cursor.func.dfg.first_result(call);
         let lists = &cursor.func.dfg.value_lists;
         let original = sort.original.block(lists);
@@ -2750,6 +2857,14 @@ fn prepare_impl<M: ResourceModule>(
             .dfg
             .replace(sort.entry)
             .brif(sorted, sort.success, &[], original, &args);
+        if *production && !scratch {
+            let source = report.loop_anchors.iter().find(|anchor| anchor.header == sort.header)
+                .ok_or_else(|| backend("gap sort lacks its certified source loop"))?.source;
+            let site = u32::try_from(header).map_err(|_| backend("gap sort source identity overflows"))?;
+            *gap_sort = Some(super::super::checked_entry::resources::GapSortCall::new(
+                call, kernel, sort.entry, source, site,
+            ));
+        }
         context.flowgraph();
         context.verify(module.isa()).map_err(backend)?;
         eprintln!("{symbol} verified native gapped sort");
@@ -2836,7 +2951,8 @@ fn prepare_impl<M: ResourceModule>(
             for (header, latch, visits) in selection.backedges {
                 context.observe_pruning(latch);
                 report.loop_anchors.push(super::super::checked_entry::resources::LoopAnchor {
-                    source, header, latch, segment: false, fixed_visits: Some(visits),
+                    source, header, latch, segment: false,
+                    fixed_visits: Some(super::super::checked_entry::resources::FixedLoop::Variant(visits)),
                 });
             }
         }
@@ -3186,7 +3302,10 @@ fn phase_ir<M: ResourceModule>(
         context.observe_pruning(anchor.latch);
     }
     let accesses = report.production_accesses.iter().map(|anchor| anchor.observe(&mut context)).collect();
-    Ok(BuiltPhaseIr { context, report, accesses, production: module.tracks_production_scopes(), production_sites: sites })
+    Ok(BuiltPhaseIr {
+        context, report, accesses, production: module.tracks_production_scopes(),
+        production_sites: sites, histogram_calls: Vec::new(), gap_sort: None,
+    })
 }
 
 pub(super) struct PhaseCleanup {
@@ -3250,6 +3369,54 @@ fn with_forwarded_phase_loops<T>(
         context.observe_pruning(anchor.latch);
     }
     Ok((report, retained))
+}
+
+// A proved first visit can take the body edge directly while the recurring
+// visit still evaluates the old header's test. Keep the exact source segment
+// on that recurring edge. The selected validator still checks its full region.
+fn rebind_forwarded_entry(
+    context: &mut Context,
+    loops: &mut [super::super::checked_entry::resources::LoopAnchor],
+    routes: &[cfg_cleanup::ForwardedRoute],
+) {
+    if routes.is_empty() || !loops.iter().any(|anchor| anchor.segment) {
+        return;
+    }
+    context.flowgraph();
+    let f = &context.func;
+    for anchor in loops.iter_mut().filter(|anchor| anchor.segment) {
+        let Some(old_latch) = f.layout.inst_block(anchor.latch) else { continue };
+        if f.layout.last_inst(old_latch) != Some(anchor.latch)
+            || context.domtree.block_dominates(anchor.header, old_latch)
+            || !f.block_successors(old_latch).any(|target| target == anchor.header)
+        {
+            continue;
+        }
+        let Some(test) = f.layout.last_inst(anchor.header) else { continue };
+        let mut targets = routes.iter().filter_map(|route| {
+            let from = f.layout.inst_block(route.instruction)?;
+            let to = route.destination;
+            (route.bypassed.contains(&anchor.header)
+                && f.layout.last_inst(from) == Some(route.instruction)
+                && f.block_successors(from).any(|target| target == to)
+                && f.block_successors(anchor.header).any(|target| target == to)
+                && context.domtree.block_dominates(to, old_latch)
+                && !context.domtree.block_dominates(to, from))
+                .then_some(to)
+        });
+        if let Some(header) = targets.next()
+            && targets.all(|target| target == header)
+        {
+            anchor.header = header;
+            anchor.latch = test;
+        } else if std::env::var_os("MECH_DIAGNOSTIC_ROUTE").is_some() {
+            eprintln!("compact-stage: forwarded entry for scope {} at {} has no retained route to its latch {}",
+                anchor.source, anchor.header, old_latch);
+        }
+    }
+    for anchor in loops {
+        context.observe_pruning(anchor.latch);
+    }
 }
 
 fn report_forwarded_phase_loops(
@@ -3436,6 +3603,7 @@ fn optimize_phase(
             && compiler_inputs
                 .var_os("MECH_PAIR_CHECKED_APPENDS")
                 .is_some();
+        let mut selected_run = None;
         let outcome = if compiler_inputs
             .var_os("MECH_FORWARD_PREVIOUS_APPEND")
             .is_some()
@@ -3452,6 +3620,7 @@ fn optimize_phase(
                 // Unsupported recurrences retain the checked implementation.
                 contract,
                 &mut append_previous,
+                |selection| selected_run = Some(selection),
             )
         } else {
             crate::native_artifact::program::codegen::append_run::optimize(
@@ -3460,8 +3629,31 @@ fn optimize_phase(
                 word_loops.machine_header,
                 packet,
                 paired,
+                |selection| selected_run = Some(selection),
             )
         };
+        if let (Some(sites), Some(run)) = (production_sites, selected_run) {
+            use super::super::checked_entry::resources::{LoopAnchor, PhaseAccessAnchor};
+            let header = word_loops.machine_header;
+            let source = word_loops.loop_anchors.iter().find(|anchor| anchor.header == header)
+                .ok_or_else(|| backend("append run lacks its certified source loop"))?.source;
+            let parent = sites.production_parent(source)
+                .ok_or_else(|| backend("append run lacks its certified source parent"))?;
+            let site = u32::try_from(sites.production_header(source)
+                .ok_or_else(|| backend("append run lacks its source header"))?).map_err(backend)?;
+            for (header, latch) in run.loops {
+                context.observe_pruning(latch);
+                word_loops.loop_anchors.push(LoopAnchor { source, header, latch, segment: true, fixed_visits: None });
+            }
+            for latch in run.returns {
+                context.observe_pruning(latch);
+                word_loops.loop_anchors.push(LoopAnchor { source, header, latch, segment: false, fixed_visits: None });
+            }
+            for (lane, instruction) in (128..).zip(run.accesses) {
+                let access = PhaseAccessAnchor::grouped(&context.func, site, Some(source), lane, instruction)?;
+                accesses.push(access.with_group_parent(parent).observe(context));
+            }
+        }
         if compiler_inputs.var_os("MECH_INSPECT_PHASE_CLIF").is_some() {
             eprintln!("{symbol} checked append run: {outcome:?}");
         }

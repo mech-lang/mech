@@ -31,7 +31,7 @@ impl Coverage {
             };
             let source = source.as_ref();
             if (scope.header, scope.latch, scope.parent) != (source.header(), source.latch(), source.parent())
-                || matches!(scope.domain, VisitDomain::PerAncestorActivation(ancestor)
+                || matches!(scope.domain, VisitDomain::PerAncestorVisit(ancestor)
                     if !shape.facts.lexical_ancestor(Some(ancestor), scope.parent))
             {
                 self.conflicts.insert(scope.source);
@@ -98,7 +98,7 @@ impl Coverage {
                     parent: Some(writer.iteration),
                     active: quads,
                     terminal: tokens.per_block_literal_runs,
-                    domain: VisitDomain::PerAncestorActivation(geometry.iteration),
+                    domain: VisitDomain::PerAncestorVisit(geometry.iteration),
                 }]);
             }
             for read in &writer.coded_reads {

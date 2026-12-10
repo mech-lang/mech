@@ -372,7 +372,7 @@ impl Pair {
         scalar: Block,
         scalar_args: &[BlockArg],
         stores: &mut Vec<Inst>,
-    ) {
+    ) -> Vec<(Block, Inst)> {
         let [count, cache_cursor, length] =
             [window.count, window.cursor, window.length].map(|i| seed[i]);
         let cache = mapped(descriptors, self.cache);
@@ -543,10 +543,10 @@ impl Pair {
         if let Some((_, stop)) = four {
             args.push(stop.into());
         }
-        b.ins().jump(start, &args);
+        let mut loops = vec![(start, b.ins().jump(start, &args))];
 
         if let Some((entry, _)) = four {
-            self.emit_four_loop(
+            let latch = self.emit_four_loop(
                 b,
                 entry,
                 start,
@@ -557,7 +557,9 @@ impl Pair {
                 flags,
                 stores,
             );
+            loops.push((entry, latch));
         }
+        loops
     }
 
     fn emit_four_loop(
@@ -571,7 +573,7 @@ impl Pair {
         mask: i64,
         flags: MemFlags,
         stores: &mut Vec<Inst>,
-    ) {
+    ) -> Inst {
         let load = block(b.func);
         let append = block(b.func);
         b.goto_bottom(entry);
@@ -631,7 +633,7 @@ impl Pair {
         b.ins().jump(
             entry,
             &[left, source, length, words[3]].map(BlockArg::Value),
-        );
+        )
     }
 
     fn pack(self, b: &mut FuncCursor<'_>, item: Value, cost: Value) -> Value {

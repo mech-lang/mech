@@ -406,6 +406,7 @@ impl Path<'_> {
 
 pub(super) struct Sort {
     pub entry: Inst,
+    pub header: Block,
     pub original: BlockCall,
     pub success: Block,
     pub data: Value,
@@ -535,6 +536,7 @@ pub(super) fn prove(f: &Function) -> Option<Sort> {
     }
     Some(Sort {
         entry,
+        header: top,
         original,
         success,
         data,

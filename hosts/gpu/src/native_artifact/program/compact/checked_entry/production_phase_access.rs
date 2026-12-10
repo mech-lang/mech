@@ -26,6 +26,7 @@ pub(in crate::native_artifact::program) struct PhaseAccessAnchor {
     fused_stores: Option<[u32; 2]>,
 }
 
+#[derive(Clone)]
 pub(in crate::native_artifact::program) struct PhaseAccess {
     anchor: PhaseAccessAnchor,
     address: usize,
@@ -139,14 +140,14 @@ impl PhaseAccessAnchor {
                     Opcode::Uload8 => 1,
                     Opcode::Uload16 => 2,
                     Opcode::Uload32 => 4,
-                    Opcode::Load if matches!(f.dfg.ctrl_typevar(instruction), types::I8 | types::I32 | types::I64 | types::I64X2 | types::I32X4) =>
+                    Opcode::Load if matches!(f.dfg.ctrl_typevar(instruction), types::I8 | types::I32 | types::I64 | types::I64X2 | types::I32X4 | types::I8X16) =>
                         f.dfg.ctrl_typevar(instruction).bytes() as u8,
                     _ => return Err(invalid("grouped read changed its admitted width")),
                 };
                 (arg, None, width, flags, offset)
             }
             InstructionData::Store { opcode: Opcode::Store, args: [value, address], flags, offset }
-                if matches!(f.dfg.value_type(value), types::I8 | types::I32 | types::I32X4) =>
+                if matches!(f.dfg.value_type(value), types::I8 | types::I32 | types::I64 | types::I32X4) =>
                     (address, Some(value), f.dfg.value_type(value).bytes() as u8, flags, offset),
             _ => return Err(invalid("grouped row effect changed its scalar access shape")),
         };
@@ -221,6 +222,56 @@ impl PhaseAccess {
                 let copy = PhaseAccessAnchor { instruction, address, value: Some(stored), ..source };
                 effects.push(copy.observe(context));
             }
+        }
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::compact) fn dense_lookup(
+        context: &mut Context,
+        effects: &mut Vec<Self>,
+        site: u32,
+        selected: crate::native_artifact::program::codegen::cfg_cleanup::composed_reads::DenseSelection,
+    ) -> Result<(), Error> {
+        let error = || invalid("composed dense lookup lacks its current certified cost read");
+        let cost = effects.iter().find(|effect| effect.anchor.instruction == selected.cost)
+            .map(|effect| effect.anchor)
+            .filter(|cost| !cost.write && cost.width == 4)
+            .ok_or_else(error)?;
+        if effects.iter().any(|effect| {
+            let slot = effect.anchor;
+            slot.instruction == selected.slot && (slot.write || slot.width != 1 || slot.scope != cost.scope)
+        }) {
+            return Err(invalid("composed dense lookup changed its literal slot read"));
+        }
+        let count = selected.loads.len();
+        if !matches!(count, 2 | 3) {
+            return Err(invalid("composed dense lookup changed its issued loads"));
+        }
+        for (lane, instruction) in selected.loads.into_iter().enumerate() {
+            let marker = 224 + lane;
+            let mut access = PhaseAccessAnchor::grouped(&context.func, site, cost.scope, marker, instruction)?;
+            if access.write || access.width != if lane + 1 == count { 4 } else { 1 } {
+                return Err(invalid("composed dense lookup changed its issued access geometry"));
+            }
+            access.group_parent = cost.group_parent;
+            effects.push(access.observe(context));
+        }
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::compact) fn narrow_composed_reads(
+        context: &mut Context, effects: &mut [Self], site: u32, reads: &[ir::Inst],
+    ) -> Result<(), Error> {
+        for (lane, &instruction) in reads.iter().enumerate() {
+            let effect = effects.iter_mut().find(|effect| effect.anchor.instruction == instruction)
+                .ok_or_else(|| invalid("narrowed composed read lacks a certified source"))?;
+            let original = effect.anchor;
+            let mut selected = PhaseAccessAnchor::grouped(&context.func, site, original.scope, 232 + lane, instruction)?;
+            if original.write || original.width != 8 || selected.write || selected.width != 4 {
+                return Err(invalid("composed read narrowing changed its exact word range"));
+            }
+            selected.group_parent = original.group_parent;
+            *effect = selected.observe(context);
         }
         Ok(())
     }

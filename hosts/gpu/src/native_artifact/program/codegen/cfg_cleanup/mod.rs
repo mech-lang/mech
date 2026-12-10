@@ -949,7 +949,8 @@ pub(in crate::native_artifact) fn compose_readonly_lookups<M: cranelift_module::
     module: &mut M,
     tables: &mut composed_reads::DenseTables,
     capture: &composed_reads::Capture<'_>,
-) -> Result<Option<composed_reads::Admission>, NativeCompileError> {
+    record: impl FnOnce(&mut Context, composed_reads::DenseSelection) -> Result<(), NativeCompileError>,
+) -> Result<Option<(composed_reads::Admission, Vec<ForwardedRoute>)>, NativeCompileError> {
     if !controls.enabled(OptimizationPass::CfgCleanup) {
         return Ok(None);
     }
@@ -964,11 +965,13 @@ pub(in crate::native_artifact) fn compose_readonly_lookups<M: cranelift_module::
         &context.domtree,
         capture,
     )?;
-    if selected.is_some() {
-        optimize(controls, context, module.isa())?;
-        context.verify(module.isa()).map_err(backend)?;
+    let Some((admission, loads)) = selected else { return Ok(None) };
+    if let Some(loads) = loads {
+        record(context, loads)?;
     }
-    Ok(selected)
+    let (_, routes) = optimize_with_forwarded_routes(controls, context, module.isa())?;
+    context.verify(module.isa()).map_err(backend)?;
+    Ok(Some((admission, routes)))
 }
 
 pub(in crate::native_artifact) fn fold_ordered_capture_spans(

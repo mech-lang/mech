@@ -80,7 +80,7 @@ impl Full {
             }
             let source = plan.iterations()[id as usize].as_ref();
             if source.parent() != budget.parent
-                || matches!(budget.visits, Visits::PerAncestorActivation { scope, .. } if collapsed_scopes.contains_key(&scope))
+                || matches!(budget.visits, Visits::PerAncestorActivation { scope, .. } | Visits::PerAncestorVisit { scope, .. } if collapsed_scopes.contains_key(&scope))
             {
                 return Err((
                     source.header(),
@@ -90,6 +90,25 @@ impl Full {
             let parent = source_parents.get(&id)
                 .ok_or((source.header(), "certified writer scope has no reachable backedge"))?;
             budget.parent = physical(*parent);
+            if let Visits::PerAncestorActivation { scope, visits } | Visits::PerAncestorVisit { scope, visits } = budget.visits {
+                let mut ancestors = std::iter::successors(budget.parent, |id| {
+                    physical(source_parents.get(id).copied().flatten())
+                });
+                if !ancestors.by_ref().take(source_parents.len()).any(|id| id == scope) {
+                    let enclosing = plan.iterations().get(scope as usize)
+                        .ok_or((source.header(), "writer phase budget names an unknown ancestor"))?.as_ref();
+                    if source_parents.get(&scope).copied().map(physical) != Some(budget.parent)
+                        || !shape.facts.lexical_ancestor(Some(scope), source.parent())
+                        || shape.facts.strictly_dominates(enclosing.header(), source.header()) != Ok(true)
+                    {
+                        return Err((source.header(), "writer phase budget lost its source ancestor"));
+                    }
+                    // This terminal loop is a natural sibling of its lexical
+                    // ancestor. Its visits are a subset of one lexical activation,
+                    // so the former aggregate also bounds each selected entry.
+                    budget.visits = Visits::PerActivation(visits);
+                }
+            }
             scopes.insert(
                 id,
                 (

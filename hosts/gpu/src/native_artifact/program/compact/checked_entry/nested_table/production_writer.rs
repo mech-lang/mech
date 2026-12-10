@@ -44,7 +44,7 @@ impl Certificate {
                 return None;
             }
             if proof.writer.scopes.iter().any(|scope| matches!(scope.domain,
-                super::writer_resources::VisitDomain::PerAncestorActivation(ancestor) if ancestor == collapsed.source)) {
+                super::writer_resources::VisitDomain::PerAncestorVisit(ancestor) if ancestor == collapsed.source)) {
                 return None;
             }
         }

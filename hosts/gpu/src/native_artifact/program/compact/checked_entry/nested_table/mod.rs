@@ -240,7 +240,7 @@ impl Planning {
                         let mut scope = *proof.scopes.iter().find(|scope| scope.source == budget.scope)?;
                         scope.active = budget.visits;
                         scope.terminal = dag.constant(0);
-                        scope.domain = writer_resources::VisitDomain::PerAncestorActivation(budget.ancestor);
+                        scope.domain = writer_resources::VisitDomain::PerAncestorVisit(budget.ancestor);
                         Some(scope)
                     });
                     wide_resources.insert(id, (wide, selected_seek));

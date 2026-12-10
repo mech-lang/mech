@@ -4,7 +4,7 @@
 use super::super::provenance::{PREFIX, SEED, SITE_MASK, SPAN};
 use super::super::production_operands::Operand;
 use super::super::production_marks::Role;
-use super::{ContinuationBodies, Error, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid};
+use super::{ContinuationBodies, Error, FixedLoop, FunctionFacts, MEMORY_MARK, MemoryShape, add, invalid};
 use crate::native_artifact::program::compact_invocation::production_work::{Expr, Op, WorkDag};
 use cranelift_codegen::{ir, isa::CallConv};
 use cranelift_module::{FuncId, FunctionDeclaration, Linkage, ModuleDeclarations};
@@ -15,6 +15,7 @@ pub(in crate::native_artifact::program::compact) enum Visits {
     PerActivation(Expr),
     WholeCall(Expr),
     PerAncestorActivation { scope: u32, visits: Expr },
+    PerAncestorVisit { scope: u32, visits: Expr },
 }
 
 #[derive(Clone, Copy, Eq, PartialEq, serde::Serialize)]
@@ -224,11 +225,18 @@ impl Work {
     }
 }
 
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum AncestorCharge {
+    Visit,
+    Activation,
+}
+type PhaseWork = BTreeMap<(u32, AncestorCharge, u32), Work>;
+
 #[derive(Clone)]
 struct Path {
     work: Work,
     whole_call: BTreeMap<u32, Work>,
-    ancestor_work: BTreeMap<(u32, u32), Work>,
+    ancestor_work: PhaseWork,
     effects: BTreeMap<SelectedEffect, u64>,
     cyclic_invocations: u64,
     activations: BTreeMap<u32, u64>,
@@ -311,8 +319,13 @@ impl Path {
                         return Err(invalid("outlined continuation duplicated its whole-call budget"));
                     }
                 }
-                Visits::PerAncestorActivation { .. } => {
-                    return Err(invalid("outlined continuation lacks a supported source visit domain"));
+                Visits::PerAncestorActivation { scope: ancestor, visits } => {
+                    let charged = work.scale(visits, dag)?;
+                    Self::insert_phase_charge(&mut self.ancestor_work, loops, scope, ancestor, AncestorCharge::Activation, charged)?;
+                }
+                Visits::PerAncestorVisit { scope: ancestor, visits } => {
+                    let charged = work.scale(visits, dag)?;
+                    Self::insert_phase_charge(&mut self.ancestor_work, loops, scope, ancestor, AncestorCharge::Visit, charged)?;
                 }
             }
             self.tail_calls.remove(&scope);
@@ -342,8 +355,26 @@ impl Path {
         Ok(())
     }
 
-    fn charge_ancestor(&mut self, scope: u32, dag: &mut WorkDag) -> Result<(), Error> {
-        let children: Vec<_> = self.ancestor_work.range((scope, 0)..=(scope, u32::MAX))
+    fn insert_phase_charge(
+        charges: &mut PhaseWork,
+        loops: &BTreeMap<u32, Loop>,
+        scope: u32,
+        ancestor: u32,
+        point: AncestorCharge,
+        charge: Work,
+    ) -> Result<(), Error> {
+        let parents = std::iter::successors(loops[&scope].parent, |id| loops.get(id)?.parent);
+        if !parents.take(loops.len()).any(|id| id == ancestor) {
+            return Err(invalid("selected phase charge lacks its source ancestor"));
+        }
+        if charges.insert((ancestor, point, scope), charge).is_some() {
+            return Err(invalid("selected phase charge duplicates a source scope"));
+        }
+        Ok(())
+    }
+
+    fn charge_ancestor(&mut self, scope: u32, point: AncestorCharge, dag: &mut WorkDag) -> Result<(), Error> {
+        let children: Vec<_> = self.ancestor_work.range((scope, point, 0)..=(scope, point, u32::MAX))
             .map(|(&key, _)| key).collect();
         for child in children {
             let charge = self.ancestor_work.remove(&child).expect("known phase charge");
@@ -365,6 +396,7 @@ struct Graph<'a> {
     continuations: &'a ContinuationBodies,
     declarations: BTreeMap<FuncId, &'a FunctionDeclaration>,
     loops: &'a BTreeMap<u32, Loop>,
+    materialized_collections: &'a BTreeSet<u32>,
     outlines: &'a BTreeMap<ActivationEdge, OutlineActivation>,
     continued_scopes: BTreeSet<u32>,
     effects: &'a BTreeMap<Operation, Effect>,
@@ -382,6 +414,12 @@ struct Graph<'a> {
     used_matrix_words: BTreeSet<FuncId>,
     used_dot_products: BTreeSet<FuncId>,
     used_frame_relays: BTreeSet<FuncId>,
+}
+
+fn has_grouped_prefix(facts: &FunctionFacts, parent: u32, source: u32) -> bool {
+    facts.cycles.iter().any(|cycle| {
+        cycle.segment && cycle.parent == Some(parent) && facts.source_scope(cycle.id) == source
+    })
 }
 
 impl Graph<'_> {
@@ -427,7 +465,10 @@ impl Graph<'_> {
             .name
             .as_deref()
             .and_then(Helper::import)
-            .ok_or_else(|| invalid("unknown selected production import"))?;
+            .ok_or_else(|| {
+                eprintln!("compact-stage: {caller} calls unmodeled import {:?} at {marker:#x} in {scope:?}", decl.name);
+                invalid("unknown selected production import")
+            })?;
         let op = Operation {
             scope,
             marker,
@@ -528,7 +569,7 @@ impl Graph<'_> {
                 {
                     return Err(invalid("selected collection does not execute in its certified phase"));
                 }
-                ancestor_work.insert((phase, collection), Work::from_expr(bytes, self.dag));
+                ancestor_work.insert((phase, AncestorCharge::Activation, collection), Work::from_expr(bytes, self.dag));
             }
             None => {}
         }
@@ -640,7 +681,9 @@ impl Graph<'_> {
         }
         let edge = ActivationEdge { caller: scope, marker: inherited };
         let outline = if let Some(activation) = self.outlines.get(&edge) {
-            let actual: BTreeSet<_> = f.cycles.iter().filter(|cycle| cycle.parent.is_none())
+            let actual: BTreeSet<_> = f.cycles.iter().filter(|cycle| {
+                cycle.parent.is_none() && !cycle.fixed_visits.is_some_and(FixedLoop::admission)
+            })
                 .map(|cycle| f.source_scope(cycle.id)).collect();
             if actual != activation.roots || !self.selected_activations.insert(edge)
                 || self.loops.get(&activation.scope).is_none_or(|origin| origin.parent != activation.parent)
@@ -657,7 +700,14 @@ impl Graph<'_> {
         // The optimizer recorded that these exact source backedges are
         // dead. Its remaining graph may still execute their acyclic work.
         for &scope in &f.production.pruned_loops {
+            // The selected allocation already accounts for this collection's
+            // source initialization. Its unreachable scalar fallback has no
+            // remaining visit budget or effect to charge.
+            if self.materialized_collections.contains(&scope) {
+                continue;
+            }
             if !self.loops.contains_key(&scope) {
+                eprintln!("compact-stage: {id} pruned scope {scope} lacks a source visit certificate");
                 return Err(invalid("pruned selected loop lacks a source visit certificate"));
             }
             self.selected_cycles.insert(scope);
@@ -673,7 +723,13 @@ impl Graph<'_> {
             for cycle in &f.cycles {
                 let source = f.source_scope(cycle.id);
                 let parent = cycle.parent.map(|parent| f.source_scope(parent)).or(scope);
-                let within_group = cycle.fixed_visits.is_some() && cycle.parent.is_some_and(|parent| {
+                let admission = cycle.fixed_visits.is_some_and(FixedLoop::admission);
+                if admission && (cycle.parent.is_some() || outline.is_none_or(|phase| phase.scope != source)) {
+                    return Err(invalid("selected counter admission changed its source phase"));
+                }
+                let nested_segment = cycle.segment
+                    && cycle.parent.is_some_and(|parent| f.source_scope(parent) == source);
+                let within_group = matches!(cycle.fixed_visits, Some(FixedLoop::Variant(_))) && cycle.parent.is_some_and(|parent| {
                     f.source_scope(parent) == source
                         && f.cycles.iter().any(|outer| outer.id == parent && outer.fixed_visits.is_some())
                 });
@@ -681,14 +737,16 @@ impl Graph<'_> {
                     || self.loops.get(&source).is_none_or(|scope| {
                         let outlined_root = cycle.parent.is_none()
                             && outline.is_some_and(|activation| activation.includes_root(source, scope.parent));
-                        !within_group && !outlined_root && scope.parent != parent
+                        !admission && !nested_segment && !within_group && !outlined_root && scope.parent != parent
                     })
                 {
                     eprintln!("compact-stage: selected scope {source} in {id} has parent {parent:?}, source parent {:?}",
                         self.loops.get(&source).map(|scope| scope.parent));
                     return Err(invalid("selected production loops differ from source scope"));
                 }
-                self.selected_cycles.insert(source);
+                if !admission {
+                    self.selected_cycles.insert(source);
+                }
             }
         }
         let mut stack = 0;
@@ -759,7 +817,25 @@ impl Graph<'_> {
                 {
                     return Err(invalid("capacity helper lacks its exact private caller packet"));
                 }
-                if decl.linkage == Linkage::Import {
+                if let Some(&source) = f.production.gap_sorts.get(&call.source) {
+                    let word = ir::AbiParam::new(ir::types::I64);
+                    let signature = &decl.signature;
+                    if decl.linkage != Linkage::Import
+                        || decl.name.as_deref() != Some("mech_compact_sort_gapped_u32")
+                        || signature.call_conv != self.cc || signature.params != [word; 3]
+                        || signature.returns != [word]
+                        || block.scope.is_some()
+                        || !outline.is_some_and(|activation| {
+                            activation.scope == source && activation.parent == scope
+                                && activation.roots.contains(&source)
+                        })
+                    {
+                        return Err(invalid("selected gap sort changed its certified row activation or ABI"));
+                    }
+                    use crate::native_artifact::compact_runtime::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
+                    path.work.fixed = add(path.work.fixed, CHECKED_GAP_SORT_WORK)?;
+                    stack = stack.max(CHECKED_GAP_SORT_STACK);
+                } else if decl.linkage == Linkage::Import {
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {
                     let child = if let Some(read) = f.production.packed_reads.get(&call.source) {
@@ -794,10 +870,14 @@ impl Graph<'_> {
         let mut cycles = f.cycles.iter().collect::<Vec<_>>();
         let segmented = cycles.iter().filter(|cycle| cycle.segment)
             .map(|cycle| f.source_scope(cycle.id)).collect::<BTreeSet<_>>();
-        if segmented.iter().any(|&scope| !cycles.iter().any(|cycle| !cycle.segment && f.source_scope(cycle.id) == scope)
-            || !matches!(self.loops[&scope].visits, Visits::PerActivation(_)))
-        {
-            return Err(invalid("grouped loop lacks a selected tail and a local source budget"));
+        for &scope in &segmented {
+            let has_tail = cycles.iter().any(|cycle| {
+                !cycle.segment && cycle.fixed_visits.is_none() && f.source_scope(cycle.id) == scope
+            });
+            if !has_tail {
+                eprintln!("compact-stage: grouped source scope {scope} in {id} has no retained tail");
+                return Err(invalid("grouped loop lacks its selected tail"));
+            }
         }
         // In the cut CFG, descendant headers precede their ancestors in
         // reverse topological order. Attach each charge at its actual entry
@@ -810,13 +890,43 @@ impl Graph<'_> {
                 return Err(invalid("selected production header belongs to another scope"));
             }
             let mut cost = self.scope_path(f, &costs, &children, Some(cycle.id), &mut paths)?;
-            self.check_effects(&cost)?;
+            self.check_effects(&cost).inspect_err(|_| {
+                if let Some(dir) = std::env::var_os("MECH_DIAGNOSTIC_ROUTE") {
+                    let scopes = children.iter().map(|(position, (parent, path))| {
+                        serde_json::json!([position, parent, path.activations, path.tail_calls])
+                    }).collect::<Vec<_>>();
+                    let blocks = f.blocks.iter().enumerate().map(|(position, block)| {
+                        let calls = block.calls.iter().map(|call| (call.callee.as_u32(), call.source)).collect::<Vec<_>>();
+                        serde_json::json!([position, block.scope, block.successors, calls, costs[position].activations])
+                    }).collect::<Vec<_>>();
+                    let report = serde_json::json!({
+                        "body": id.as_u32(), "decl": self.declarations[&id].name,
+                        "cycle": [cycle.id, f.source_scope(cycle.id)], "position": position,
+                        "scope_origins": f.production.scope_origins, "children": scopes, "blocks": blocks,
+                        "activations": cost.activations, "tail_calls": cost.tail_calls,
+                    });
+                    let file = std::path::PathBuf::from(dir).join(format!("phase-path-{}-{}.json", id.as_u32(), cycle.id));
+                    let _ = std::fs::write(file, report.to_string());
+                }
+            })?;
             cost.effects.clear();
             cost.activations.clear();
             let scope_id = f.source_scope(cycle.id);
+            if let Some(FixedLoop::Admission(visits)) = cycle.fixed_visits {
+                let factor = self.dag.constant(visits);
+                cost.work = cost.work.scale(factor, self.dag)?;
+                children.insert(position, (cycle.parent, cost));
+                continue;
+            }
             cost.charge_continued_visits(Some(scope_id), self.loops, self.dag)?;
             let source = &self.loops[&scope_id];
-            let pending_here = cost.ancestor_work.range((scope_id, 0)..=(scope_id, u32::MAX)).next().is_some();
+            // A match block's shared parser visits are per block iteration.
+            // Phase totals covering the entire ancestor activation are added
+            // after its own iterations are charged.
+            cost.charge_ancestor(scope_id, AncestorCharge::Visit, self.dag)?;
+            let pending_here = cost.ancestor_work
+                .range((scope_id, AncestorCharge::Activation, 0)..=(scope_id, AncestorCharge::Activation, u32::MAX))
+                .next().is_some();
             if pending_here && !matches!(source.visits, Visits::PerActivation(_)) {
                 return Err(invalid("selected phase parent lacks a local activation budget"));
             }
@@ -824,9 +934,10 @@ impl Graph<'_> {
                 && cycle.parent.is_some_and(|parent| f.source_scope(parent) == scope_id);
             let shares_visits = self.continued_scopes.contains(&scope_id) || segmented.contains(&scope_id);
             match source.visits {
-                Visits::PerActivation(_) | Visits::WholeCall(_) if shares_visits && cycle.fixed_visits.is_none() => {
+                _ if shares_visits && cycle.fixed_visits.is_none() => {
                     if let Some(resumed) = cost.continued_visits.get_mut(&scope_id) {
-                        if cost.tail_calls.get(&scope_id) != Some(&1) {
+                        let grouped_prefix = has_grouped_prefix(f, cycle.id, scope_id);
+                        if cost.tail_calls.get(&scope_id) != Some(&1) && !grouped_prefix {
                             return Err(invalid("outlined continuation duplicated its source visit cost"));
                         }
                         // The guarded call can resume this exact loop.
@@ -837,10 +948,10 @@ impl Graph<'_> {
                         cost.continued_visits.insert(scope_id, cost.work);
                     }
                     cost.work = Work::fixed(0, self.dag);
-                    cost.charge_ancestor(scope_id, self.dag)?;
+                    cost.charge_ancestor(scope_id, AncestorCharge::Activation, self.dag)?;
                 }
                 Visits::PerActivation(visits) => {
-                    if let Some(fixed) = cycle.fixed_visits {
+                    if let Some(FixedLoop::Variant(fixed)) = cycle.fixed_visits {
                         if self.dag.constant_value(visits).is_none_or(|source| fixed > source) {
                             return Err(invalid("selected group exceeds its fixed source budget"));
                         }
@@ -849,7 +960,7 @@ impl Graph<'_> {
                     } else {
                         cost.work = cost.work.scale(visits, self.dag)?;
                     }
-                    cost.charge_ancestor(scope_id, self.dag)?;
+                    cost.charge_ancestor(scope_id, AncestorCharge::Activation, self.dag)?;
                 }
                 Visits::WholeCall(visits) if source.parent.is_none() => {
                     // Neither a real source parent nor a selected caller can
@@ -865,14 +976,17 @@ impl Graph<'_> {
                     cost.work = Work::fixed(0, self.dag);
                 }
                 Visits::PerAncestorActivation { scope, visits } => {
-                    let mut ancestors = std::iter::successors(source.parent, |parent| self.loops.get(parent)?.parent);
-                    if !ancestors.by_ref().take(self.loops.len()).any(|parent| parent == scope) {
-                        return Err(invalid("selected phase charge lacks its source ancestor"));
-                    }
                     let charge = cost.work.scale(visits, self.dag)?;
-                    if cost.ancestor_work.insert((scope, scope_id), charge).is_some() {
-                        return Err(invalid("selected phase charge duplicates a source scope"));
-                    }
+                    Path::insert_phase_charge(
+                        &mut cost.ancestor_work, self.loops, scope_id, scope, AncestorCharge::Activation, charge,
+                    )?;
+                    cost.work = Work::fixed(0, self.dag);
+                }
+                Visits::PerAncestorVisit { scope, visits } => {
+                    let charge = cost.work.scale(visits, self.dag)?;
+                    Path::insert_phase_charge(
+                        &mut cost.ancestor_work, self.loops, scope_id, scope, AncestorCharge::Visit, charge,
+                    )?;
                     cost.work = Work::fixed(0, self.dag);
                 }
             }
@@ -919,6 +1033,7 @@ pub(super) fn compose(
     continuations: &ContinuationBodies,
     declarations: &ModuleDeclarations,
     loops: &BTreeMap<u32, Loop>,
+    materialized_collections: &BTreeSet<u32>,
     outlines: &BTreeMap<ActivationEdge, OutlineActivation>,
     effects: &BTreeMap<Operation, Effect>,
     memory: &BTreeMap<MemorySite, MemoryEffect>,
@@ -934,6 +1049,7 @@ pub(super) fn compose(
         continuations,
         declarations: declarations.get_functions().collect(),
         loops,
+        materialized_collections,
         outlines,
         continued_scopes: outlines.values().filter(|activation| activation.continues)
             .map(|activation| activation.scope).collect(),
@@ -966,6 +1082,12 @@ pub(super) fn compose(
         || !graph.selected_cycles.iter().eq(loops.keys())
         || !graph.selected_activations.iter().copied().eq(outlines.keys().copied())
     {
+        if std::env::var_os("MECH_DIAGNOSTIC_ROUTE").is_some() {
+            let missing = loops.keys().filter(|scope| !graph.selected_cycles.contains(scope)).collect::<Vec<_>>();
+            let uncalled = outlines.keys().filter(|edge| !graph.selected_activations.contains(edge)).collect::<Vec<_>>();
+            eprintln!("compact-stage: selected loop coverage missing {missing:?}, uncalled {uncalled:?}, root executions {}",
+                result.path.cyclic_invocations);
+        }
         return Err(invalid(
             "selected loop function lacks a unique invocation per call",
         ));

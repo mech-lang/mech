@@ -391,6 +391,34 @@ fn emit(f: &mut Function, group: Group, visits: usize, wide_keys: bool) {
     c.ins().jump(group.header, &[next.into()]);
 }
 
+/// Effects issued by the proved packed-tally replacement. The existing
+/// numeric instructions keep their original source observations.
+pub(in crate::native_artifact) struct Variant {
+    pub header: Block,
+    pub backedges: Vec<Inst>,
+    pub segment: Option<(Block, Inst)>,
+    pub accesses: Vec<Inst>,
+}
+
+impl Variant {
+    fn capture(f: &Function, header: Block, last_original: Block, segment: Option<(Block, Inst)>) -> Self {
+        let mut variant = Self { header, backedges: Vec::new(), segment, accesses: Vec::new() };
+        let blocks = std::iter::successors(f.layout.next_block(last_original), |&block| {
+            f.layout.next_block(block)
+        });
+        for block in blocks {
+            if f.block_successors(block).any(|edge| edge == header) {
+                variant.backedges.extend(f.layout.last_inst(block));
+            }
+            variant.accesses.extend(f.layout.block_insts(block).filter(|&inst| {
+                let opcode = f.dfg.insts[inst].opcode();
+                opcode.can_load() || opcode.can_store()
+            }));
+        }
+        variant
+    }
+}
+
 pub(in crate::native_artifact) fn optimize(
     compiler_inputs: &CompilationInputs,
     ctx: &mut Context,
@@ -399,6 +427,7 @@ pub(in crate::native_artifact) fn optimize(
     nodes: &[View],
     bins: &[View],
     options: Options,
+    record: impl FnOnce(Variant),
 ) -> Option<Admission> {
     // Keep code growth finite. Each descending input read is covered by the
     // original current read and the group's non-wrapping ordinal floor.
@@ -409,11 +438,14 @@ pub(in crate::native_artifact) fn optimize(
     ctx.compute_domtree();
     let group = recognize(ctx, header, loads, nodes, bins)?;
     let admission = group.admission;
-    if options.progressive && options.visits > 4 {
-        chunks::emit(compiler_inputs, &mut ctx.func, group, options);
+    let last_original = ctx.func.layout.last_block()?;
+    let segment = if options.progressive && options.visits > 4 {
+        chunks::emit(compiler_inputs, &mut ctx.func, group, options)
     } else {
         emit(&mut ctx.func, group, options.visits, options.wide_keys);
-    }
+        None
+    };
+    record(Variant::capture(&ctx.func, header, last_original, segment));
     ctx.compute_cfg();
     ctx.compute_domtree();
     Some(admission)
@@ -426,6 +458,7 @@ pub(in crate::native_artifact) fn specialize_single_literals(
     loads: &BTreeMap<Value, (Inst, usize)>,
     nodes: &[View],
     bins: &[View],
+    record: impl FnOnce(Variant),
 ) -> Option<LiteralSample> {
     context.compute_cfg();
     context.compute_domtree();
@@ -440,6 +473,7 @@ pub(in crate::native_artifact) fn specialize_single_literals(
         end_word: group.admission.end_word?,
         length_mask: group.length_mask,
     };
+    let last_original = context.func.layout.last_block()?;
     if compiler_inputs
         .var_os("MECH_GROUP_PACKED_HISTOGRAM_ADMITTED_PREFIX_READS")
         .is_some()
@@ -447,6 +481,7 @@ pub(in crate::native_artifact) fn specialize_single_literals(
         admit_prefix_read(context, group, loads, nodes);
     }
     chunks::emit_single(&mut context.func, group);
+    record(Variant::capture(&context.func, header, last_original, None));
     context.flowgraph();
     Some(sample)
 }
@@ -515,12 +550,25 @@ fn admit_prefix_read(
     c.ins().jump(read.join, &[node.into()]);
 }
 
-fn call_phase(cursor: &mut FuncCursor<'_>, phase: FuncRef, inputs: &[Value; 3]) {
+fn call_phase(cursor: &mut FuncCursor<'_>, phase: FuncRef, inputs: &[Value; 3]) -> Inst {
     let call = cursor.ins().call(phase, inputs);
     let [status, at] = *cursor.func.dfg.inst_results(call) else {
         unreachable!("numeric phase alternatives have the same signature")
     };
     cursor.ins().return_(&[status, at]);
+    call
+}
+
+pub(in crate::native_artifact) struct TallySample {
+    pub call: Inst,
+    pub guard: Inst,
+    pub reads: Vec<Inst>,
+}
+
+pub(in crate::native_artifact) struct Dispatch {
+    pub guard: Inst,
+    pub grouped: Inst,
+    pub sample: Option<TallySample>,
 }
 
 // Check the current packet once on entry. The phase caller has already
@@ -531,7 +579,7 @@ pub(in crate::native_artifact) fn guard_entry(
     admission: Admission,
     fast: FuncRef,
     single: Option<(FuncRef, LiteralSample)>,
-) {
+) -> Dispatch {
     let f = &mut context.func;
     let original = f.layout.entry_block().expect("numeric phase has an entry");
     let entry = f.dfg.make_block();
@@ -581,11 +629,9 @@ pub(in crate::native_artifact) fn guard_entry(
     let counts = cursor.ins().band(enough, bin_fits);
     let admitted = cursor.ins().band(nodes, counts);
     let admitted = cursor.ins().band(admitted, disjoint);
-    cursor
-        .ins()
-        .brif(admitted, ready, &[], original, &inputs.map(Into::into));
+    let guard = cursor.ins().brif(admitted, ready, &[], original, &inputs.map(Into::into));
     cursor.goto_bottom(ready);
-    if let Some((single, sample)) = single {
+    let sample = if let Some((single, sample)) = single {
         let grouped = block(cursor.func);
         let probe = block(cursor.func);
         let scalar = block(cursor.func);
@@ -601,7 +647,7 @@ pub(in crate::native_artifact) fn guard_entry(
         let reaches = cursor.ins().icmp(IntCC::UnsignedLessThanOrEqual, last, top);
         let within = cursor.ins().band(bounded, reaches);
         let can_sample = cursor.ins().band(enough, within);
-        cursor.ins().brif(can_sample, probe, &[], grouped, &[]);
+        let sample_guard = cursor.ins().brif(can_sample, probe, &[], grouped, &[]);
 
         cursor.goto_bottom(probe);
         // Each cursor is below end-4. With top >= end-1, the sampled
@@ -623,11 +669,18 @@ pub(in crate::native_artifact) fn guard_entry(
             cursor.ins().band(mixed[0], mixed[1])
         };
         cursor.ins().brif(prefer_scalar, scalar, &[], grouped, &[]);
+        let reads = cursor.func.layout.block_insts(probe)
+            .filter(|&inst| cursor.func.dfg.insts[inst].opcode().can_load())
+            .collect();
         cursor.goto_bottom(scalar);
-        call_phase(&mut cursor, single, &inputs);
+        let call = call_phase(&mut cursor, single, &inputs);
         cursor.goto_bottom(grouped);
-    }
-    call_phase(&mut cursor, fast, &inputs);
+        Some(TallySample { call, guard: sample_guard, reads })
+    } else {
+        None
+    };
+    let grouped = call_phase(&mut cursor, fast, &inputs);
     context.compute_cfg();
     context.compute_domtree();
+    Dispatch { guard, grouped, sample }
 }

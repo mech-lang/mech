@@ -300,6 +300,7 @@ impl Version {
         accounted: bool,
         carry_item: bool,
         countdown: bool,
+        record_reduction: impl FnOnce(&cranelift_codegen::ir::Function, usize, Block),
     ) -> Option<Block> {
         if !self.geometry.is_empty() {
             geometry::gate(self, b, words, shadow, proof, checked);
@@ -360,7 +361,8 @@ impl Version {
             }
             if let Some(reduction) = &self.reduction {
                 b.switch_to_block(selected);
-                let completed = reduction.emit(
+                let first = b.func.dfg.num_insts();
+                let (completed, scalar) = reduction.emit(
                     compiler_inputs,
                     b,
                     words,
@@ -372,6 +374,7 @@ impl Version {
                     carry_item,
                     countdown,
                 );
+                record_reduction(b.func, first, scalar);
                 return carry_item.then_some(completed);
             }
             return None;

@@ -124,6 +124,7 @@ fn compile(shift: u32, key_mask: u32, tuning: Option<Options>) -> (JITModule, Ru
             &nodes,
             &bins,
             options,
+            |_| {},
         )
         .expect("recognized descending packed-node histogram");
         assert_eq!(
@@ -344,7 +345,8 @@ fn grouped_histogram_declines_unsupported_group_widths_without_mutation() {
                     stream_chunks: false,
                     byte_keys: false,
                     pair_vector_chunks: false,
-                }
+                },
+                |_| {},
             ),
             None
         );

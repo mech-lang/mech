@@ -907,6 +907,7 @@ pub(in crate::native_artifact::program) fn emit(
                     .filter(|check| traversal.check(site, *check))
                     .map(|check| (site, check)),
             );
+            let mut selected = Ok(());
             if let Some(completed) = window.gate(
                 controls.inputs(),
                 b,
@@ -919,9 +920,17 @@ pub(in crate::native_artifact::program) fn emit(
                 false,
                 carry_item,
                 countdown,
+                |function, first, scalar| {
+                    if let Some(sites) = production {
+                        selected = record_ordered_reduction(
+                            function, sites, window.header, first, scalar, &mut report,
+                        );
+                    }
+                },
             ) {
                 report.reduction_completions.push(completed);
             }
+            selected?;
         } else {
             terminators::emit_source_terminator(
                 b,
@@ -1020,4 +1029,72 @@ pub(in crate::native_artifact::program) fn emit(
         return Err(backend("numeric funded body contains a general call"));
     }
     Ok(report)
+}
+
+
+/// Preserve the checked ordered reduction's emitted loop and memory identities.
+/// The scalar continuation and its vector prefixes all spend the same
+/// certified reduction visits. The ordinary fallback retains its own
+/// original latches and memory effects.
+fn record_ordered_reduction(
+    f: &cranelift_codegen::ir::Function,
+    sites: &LoopSites,
+    header: usize,
+    first: usize,
+    scalar: Block,
+    report: &mut Report,
+) -> Result<(), NativeCompileError> {
+    let source = sites.production_scope_at(header)
+        .ok_or_else(|| backend("ordered reduction lacks its certified source loop"))?;
+    let parent = sites.production_parent(source)
+        .ok_or_else(|| backend("ordered reduction lacks its source activation"))?;
+    let site = u32::try_from(header).map_err(backend)?;
+    let issued = |inst: cranelift_codegen::ir::Inst| inst.as_u32() as usize >= first;
+    let blocks = f.layout.blocks().filter(|&block| {
+        f.layout.last_inst(block).is_some_and(issued)
+    }).enumerate().map(|(ordinal, block)| (block, ordinal)).collect::<BTreeMap<_, _>>();
+    let scalar_loop = blocks.contains_key(&scalar)
+        && f.block_successors(scalar).any(|target| target == scalar);
+    let mut lane = 0;
+    for block in f.layout.blocks().filter(|block| blocks.contains_key(block)) {
+        if let Some(latch) = f.layout.last_inst(block) {
+            for header in f.block_successors(block).filter(|header| {
+                blocks.get(header).is_some_and(|&position| position <= blocks[&block])
+                    && reduction_reaches(f, &blocks, *header, block)
+            }) {
+                report.loop_anchors.push(LoopAnchor {
+                    source, header, latch, segment: header != scalar && scalar_loop, fixed_visits: None,
+                });
+            }
+        }
+        for read in f.layout.block_insts(block).filter(|&inst| {
+            issued(inst) && f.dfg.insts[inst].opcode().can_load()
+        }) {
+            let access = PhaseAccessAnchor::grouped(f, site, Some(source), lane, read)?;
+            report.production_accesses.push(access.with_group_parent(parent));
+            lane += 1;
+        }
+    }
+    Ok(())
+}
+
+/// Backward layout order also occurs at acyclic joins in the freshly emitted
+/// reduction. Record only edges with an actual return path in this region.
+fn reduction_reaches(
+    f: &cranelift_codegen::ir::Function,
+    blocks: &BTreeMap<Block, usize>,
+    from: Block,
+    to: Block,
+) -> bool {
+    let mut pending = vec![from];
+    let mut seen = BTreeSet::new();
+    while let Some(block) = pending.pop() {
+        if block == to {
+            return true;
+        }
+        if seen.insert(block) {
+            pending.extend(f.block_successors(block).filter(|next| blocks.contains_key(next)));
+        }
+    }
+    false
 }

@@ -41,8 +41,23 @@ pub(super) fn define_body<M: ResourceModule>(
     mut context: Context,
     bodies: Option<&mut PhaseBodies>,
 ) -> Result<(DefinedFunction, String), NativeCompileError> {
-    super::phase_layout::apply_comparison_options(compiler_inputs, &mut context, symbol);
-    prepare_body(compiler_inputs, module.isa(), &mut context)?;
+    prepare_definition_context(compiler_inputs, module, symbol, &mut context)?;
+    define_prepared_body(
+        module,
+        ReadyFunction::new(function, context),
+        symbol,
+        bodies,
+    )
+}
+
+pub(super) fn prepare_definition_context<M: ResourceModule>(
+    compiler_inputs: &CompilationInputs,
+    module: &M,
+    symbol: &str,
+    context: &mut Context,
+) -> Result<(), NativeCompileError> {
+    super::phase_layout::apply_comparison_options(compiler_inputs, context, symbol);
+    prepare_body(compiler_inputs, module.isa(), context)?;
     #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
     if module.tracks_production_scopes()
         && !context.func.aarch64_block_layout.is_empty()
@@ -51,12 +66,7 @@ pub(super) fn define_body<M: ResourceModule>(
         context.func.aarch64_block_layout_retry_auth_return =
             std::arch::is_aarch64_feature_detected!("paca");
     }
-    define_prepared_body(
-        module,
-        ReadyFunction::new(function, context),
-        symbol,
-        bodies,
-    )
+    Ok(())
 }
 
 pub(super) fn prepare_body(

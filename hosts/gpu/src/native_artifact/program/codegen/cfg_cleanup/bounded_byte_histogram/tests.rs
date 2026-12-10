@@ -189,7 +189,7 @@ fn compile(mode: u8) -> (JITModule, Run) {
         };
         let vector = matches!(mode, 4 | 5 | 8);
         let admitted = if let Some(grouping) = grouping {
-            optimize_grouped_counter_capacity(&mut fast, header, &loads, &input, &bins, grouping)
+            optimize_grouped_counter_capacity(&mut fast, header, &loads, &input, &bins, grouping, |_| {})
         } else if mode >= 2 {
             optimize_counter_capacity(&mut fast, header, &loads, &input, &bins)
         } else {

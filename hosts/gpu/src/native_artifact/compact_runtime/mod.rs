@@ -77,6 +77,8 @@ mod fixed_transform;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use fixed_transform::CHECKED_FIXED_REPLAY_WORK;
 mod gap_kernel;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use gap_kernel::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
 #[cfg(feature = "canonical-native-program-runtime")]
 pub(in crate::native_artifact) mod invocation_abi;
 mod owner_registry;

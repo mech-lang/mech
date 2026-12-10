@@ -21,7 +21,7 @@ impl Reduction {
         initialize: usize,
         carry_item: bool,
         countdown: bool,
-    ) -> Block {
+    ) -> (Block, Block) {
         let c = &self.candidate;
         let singleton = carry_item
             && compiler_inputs
@@ -736,7 +736,7 @@ impl Reduction {
         // constructs the returned value.
         let completed = b.current_block().expect("reduction completion");
         b.ins().jump(ordinary, &[]);
-        completed
+        (completed, scalar_body)
     }
 }
 

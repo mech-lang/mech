@@ -1561,6 +1561,7 @@ pub(in crate::native_artifact) fn emit_entry(
                 true,
                 false,
                 false,
+                |_, _, _| {},
             );
         } else {
             terminators::emit_source_terminator(

@@ -243,7 +243,7 @@ fn stream(
     remaining: Value,
     options: &Options,
     last_literal: Option<Value>,
-) {
+) -> (Block, Inst) {
     let paired = options.vector_chunks && options.pair_vector_chunks;
     let visits = if paired { 8 } else { 4 };
     let read = block(c.func);
@@ -281,7 +281,7 @@ fn stream(
     loaded.update(c, group, options);
     let finished = c.ins().icmp(IntCC::Equal, address, last);
     let next = c.ins().iadd_imm(address, -8 * visits);
-    c.ins().brif(
+    let latch = c.ins().brif(
         finished,
         group.header,
         &cursor_args(resume, last_literal),
@@ -316,6 +316,7 @@ fn stream(
     } else {
         c.ins().jump(group.header, &cursor_args(at, last_literal));
     }
+    (read, latch)
 }
 
 pub(super) fn emit(
@@ -323,7 +324,8 @@ pub(super) fn emit(
     f: &mut Function,
     group: Group,
     options: Options,
-) {
+) -> Option<(Block, Inst)> {
+    let mut segment = None;
     let Options {
         visits,
         wide_keys,
@@ -450,10 +452,11 @@ pub(super) fn emit(
             );
             if stream_chunks {
                 c.goto_bottom(extend);
-                stream(&mut c, &group, address, remaining, &options, last_literal);
+                segment = Some(stream(&mut c, &group, address, remaining, &options, last_literal));
             }
         } else {
             c.ins().jump(reads[chunk + 1], &[]);
         }
     }
+    segment
 }

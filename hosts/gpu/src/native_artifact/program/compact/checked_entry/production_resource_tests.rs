@@ -14,6 +14,7 @@ struct Workload {
     copies: CopyBindings,
     sizes: BTreeMap<FuncId, u64>,
     loops: BTreeMap<u32, Loop>,
+    materialized_collections: BTreeSet<u32>,
     outlines: BTreeMap<ActivationEdge, OutlineActivation>,
     wrapper: FuncId,
     entry: FuncId,
@@ -162,6 +163,7 @@ impl Workload {
             copies: BTreeMap::new(),
             sizes,
             loops,
+            materialized_collections: BTreeSet::new(),
             outlines: BTreeMap::new(),
             wrapper,
             entry,
@@ -178,6 +180,7 @@ impl Workload {
             &BTreeMap::new(),
             &self.declarations,
             &self.loops,
+            &self.materialized_collections,
             &self.outlines,
             &self.effects,
             &BTreeMap::new(),
@@ -265,6 +268,20 @@ fn hand_counts_terminal_visits_branch_maxima_and_outlined_copies() {
     assert_eq!(increased_fixed.fixed - extra_block.fixed, 9);
     assert_eq!(fixed_new - fixed_old, 9);
     assert_eq!(&dynamic_old[24..], &dynamic_new[24..]);
+}
+
+#[test]
+fn pruned_collection_fallback_requires_its_selected_allocation() {
+    let mut test = Workload::new();
+    let entry = test.entry;
+    let baseline = test.compose().unwrap();
+    let source = 9;
+    test.function_mut(entry).production.pruned_loops.insert(source);
+    assert!(test.compose().is_err());
+
+    test.materialized_collections.insert(source);
+    let selected = test.compose().unwrap();
+    assert_eq!(test.dynamic(selected, 17), test.dynamic(baseline, 17));
 }
 
 #[test]
@@ -392,6 +409,50 @@ fn one_source_loop_can_select_either_physical_body_once() {
     let grouped = test.compose().unwrap();
     assert_eq!(grouped.fixed, 12 + 2 + 3 + (9 + 5) * 3);
     assert_eq!(test.dynamic(grouped, 17), 0);
+}
+
+#[test]
+fn grouped_prefix_and_scalar_tail_share_one_ancestor_charge() {
+    let mut test = Workload::new();
+    let entry = test.entry;
+    let blocks = vec![
+        block(0, None, &[]),
+        block(5, Some(2), &[0]),
+        block(9, Some(3), &[0]),
+        block(2, Some(2), &[1, 2]),
+        block(7, Some(1), &[3]),
+        block(3, None, &[4]),
+    ];
+    let cycles = [(1, None), (2, Some(1)), (3, Some(2))].map(|(id, parent)| Cycle {
+        id,
+        parent,
+        header: ir::Block::from_u32(id * 2),
+        latch: ir::Block::from_u32(id * 2 + 1),
+        additional_latches: Vec::new(),
+        segment: id == 3,
+        fixed_visits: None,
+    }).to_vec();
+    let mut selected = function(64, blocks, cycles);
+    selected.production.scope_origins.insert(3, 2);
+    test.definitions.insert(entry, Ok(selected));
+    test.effects.clear();
+    let outer = test.dag.constant(4);
+    let grouped = test.dag.constant(3);
+    test.loops = BTreeMap::from([
+        (1, Loop { parent: None, visits: Visits::PerActivation(outer) }),
+        (2, Loop { parent: Some(1), visits: Visits::PerAncestorActivation { scope: 1, visits: grouped } }),
+    ]);
+
+    let budget = test.compose().unwrap();
+    assert_eq!(budget.fixed + test.dynamic(budget, 17), 12 + 3 + 4 * 7 + (2 + 5 + 9) * 3);
+
+    test.loops.get_mut(&1).unwrap().visits = Visits::WholeCall(outer);
+    test.loops.get_mut(&2).unwrap().visits = Visits::PerAncestorVisit { scope: 1, visits: grouped };
+    let per_block = test.compose().unwrap();
+    assert_eq!(per_block.fixed + test.dynamic(per_block, 17), 12 + 3 + 4 * (7 + (2 + 5 + 9) * 3));
+
+    test.loops.get_mut(&2).unwrap().visits = Visits::PerAncestorVisit { scope: 2, visits: grouped };
+    assert!(test.compose().is_err());
 }
 
 #[test]
@@ -551,6 +612,7 @@ fn retained_inline_reads_and_writes_require_proofs() {
             &BTreeMap::new(),
             &declarations,
             &BTreeMap::new(),
+            &BTreeSet::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
             &BTreeMap::new(),
@@ -688,6 +750,7 @@ fn selected_memory_shape_and_path_count_match_explicit_effect_identities() {
                 &BTreeMap::new(),
                 &declarations,
                 &BTreeMap::new(),
+                &BTreeSet::new(),
                 &BTreeMap::new(),
                 &BTreeMap::new(),
                 memory,
@@ -894,7 +957,7 @@ fn shared_continuation_uses_its_exact_call_context_and_one_code_body() {
     let sizes = BTreeMap::from([(root, 32), (helper, 64)]);
     let run = |contexts: &ContinuationBodies| {
         compose(
-            root, &definitions, contexts, &declarations, &BTreeMap::new(), &BTreeMap::new(),
+            root, &definitions, contexts, &declarations, &BTreeMap::new(), &BTreeSet::new(), &BTreeMap::new(),
             &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new(), &sizes,
             cc, &mut WorkDag::default(),
         )

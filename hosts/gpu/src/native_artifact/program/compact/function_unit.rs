@@ -16,6 +16,7 @@ pub(super) struct ReadyFunction {
     function: FuncId,
     context: Context,
     loops: Vec<LoopAnchor>,
+    marked_latches: Option<resources::MarkedLatches>,
     spans: Vec<ObservedSpan>,
     retirements: Vec<Retirement<OwnerObservation>>,
     owner_accesses: Vec<super::checked_entry::production_owner_access::OwnerAccess<usize>>,
@@ -32,6 +33,8 @@ pub(super) struct ReadyFunction {
     dot_calls: Vec<super::widening_reduction::DotCall<[usize; 5]>>,
     frame_relays: Option<FrameRelays>,
     phase_packet: Option<resources::PhasePacket>,
+    histogram_calls: Vec<resources::HistogramCall>,
+    gap_sort: Option<resources::GapSortCall>,
     phase_accesses: Vec<resources::PhaseAccess>,
     // Field drop order releases the context before disconnecting the witness.
     #[cfg(test)]
@@ -57,6 +60,7 @@ impl ReadyFunction {
             function,
             context,
             loops: Vec::new(),
+            marked_latches: None,
             spans: Vec::new(),
             retirements: Vec::new(),
             owner_accesses: Vec::new(),
@@ -73,6 +77,8 @@ impl ReadyFunction {
             dot_calls: Vec::new(),
             frame_relays: None,
             phase_packet: None,
+            histogram_calls: Vec::new(),
+            gap_sort: None,
             phase_accesses: Vec::new(),
             #[cfg(test)]
             ir_alive: None,
@@ -85,6 +91,11 @@ impl ReadyFunction {
 
     pub(super) fn with_loops(mut self, loops: Vec<LoopAnchor>) -> Self {
         self.loops = loops;
+        self
+    }
+
+    pub(super) fn with_marked_latches(mut self, latches: Option<resources::MarkedLatches>) -> Self {
+        self.marked_latches = latches;
         self
     }
 
@@ -149,6 +160,7 @@ impl ReadyFunction {
     fn bindings(&self, loop_variants: bool) -> SelectedBindings<'_> {
         SelectedBindings {
             outlines: &self.loops,
+            marked_latches: self.marked_latches.as_ref(),
             spans: &self.spans,
             retirements: &self.retirements,
             owner_accesses: &self.owner_accesses,
@@ -167,6 +179,8 @@ impl ReadyFunction {
             frame_relays: self.frame_relays.as_ref(),
             phase_packet: self.phase_packet.as_ref(),
             capacity_packet: None,
+            histogram_calls: &self.histogram_calls,
+            gap_sort: self.gap_sort.as_ref(),
             phase_accesses: &self.phase_accesses,
         }
     }
@@ -198,8 +212,18 @@ impl ReadyFunction {
         self
     }
 
+    pub(super) fn with_histogram_calls(mut self, calls: Vec<resources::HistogramCall>) -> Self {
+        self.histogram_calls = calls;
+        self
+    }
+
     pub(super) fn with_phase_accesses(mut self, accesses: Vec<resources::PhaseAccess>) -> Self {
         self.phase_accesses = accesses;
+        self
+    }
+
+    pub(super) fn with_gap_sort(mut self, sort: Option<resources::GapSortCall>) -> Self {
+        self.gap_sort = sort;
         self
     }
 

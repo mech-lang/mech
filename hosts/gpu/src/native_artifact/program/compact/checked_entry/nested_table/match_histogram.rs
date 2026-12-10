@@ -444,7 +444,7 @@ pub(in super::super) fn parsed_visits(
             parent: Some(id),
             active: blocks.block_bytes,
             terminal: tokens.per_block_literal_runs,
-            domain: VisitDomain::PerAncestorActivation(blocks.iteration),
+            domain: VisitDomain::PerAncestorVisit(blocks.iteration),
         },
     ];
     Some(ParsedTraversal { scopes, selectors })

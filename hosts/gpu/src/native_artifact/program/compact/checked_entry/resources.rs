@@ -141,6 +141,8 @@ struct ProductionOperands {
     matrix_word_work: Option<[MatrixWordWork; 3]>,
     phase_packet: Option<[u32; 2]>,
     capacity_packet: bool,
+    histogram_calls: BTreeMap<u32, (FuncId, u32)>,
+    gap_sorts: BTreeMap<u32, u32>,
     fused_phase_stores: BTreeMap<u32, [u32; 2]>,
     dot_calls: BTreeMap<u32, (u32, u64)>,
     dot_body_work: Option<u64>,
@@ -387,7 +389,27 @@ pub(in crate::native_artifact) struct LoopAnchor {
     pub header: ir::Block,
     pub latch: ir::Inst,
     pub segment: bool,
-    pub fixed_visits: Option<u64>,
+    pub fixed_visits: Option<FixedLoop>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::native_artifact) enum FixedLoop {
+    /// Bounded spelling of one source loop.
+    Variant(u64),
+    /// A finite check performed before the source loop begins.
+    Admission(u64),
+}
+
+impl FixedLoop {
+    pub(super) fn visits(self) -> u64 {
+        match self {
+            Self::Variant(visits) | Self::Admission(visits) => visits,
+        }
+    }
+
+    pub(super) fn admission(self) -> bool {
+        matches!(self, Self::Admission(_))
+    }
 }
 
 pub(in crate::native_artifact::program::compact) type ContinuationArguments =
@@ -411,8 +433,39 @@ impl AllocationCount {
 }
 
 #[derive(Default)]
+pub(in crate::native_artifact::program::compact) struct MarkedLatches(BTreeMap<u32, Vec<ir::Inst>>);
+
+impl MarkedLatches {
+    pub fn observe(context: &mut Context, sites: &super::provenance::LoopSites) -> Self {
+        use super::provenance::{LATCH, SITE_MASK};
+        let f = &context.func;
+        let marked = f.layout.blocks().filter_map(|block| {
+            let at = f.layout.last_inst(block)?;
+            let marker = f.srcloc(at).bits();
+            let scope = marker & SITE_MASK;
+            (marker & !SITE_MASK == LATCH
+                && f.dfg.insts[at].opcode() == ir::Opcode::Jump
+                && sites.production_header(scope).is_some()).then_some((scope, at))
+        }).collect::<Vec<_>>();
+        let mut latches = BTreeMap::<_, Vec<_>>::new();
+        for (scope, latch) in marked {
+            latches.entry(scope).or_default().push(latch);
+            context.observe_pruning(latch);
+        }
+        Self(latches)
+    }
+
+    fn pruned<'a>(&'a self, context: &'a Context) -> impl Iterator<Item = u32> + 'a {
+        self.0.iter().filter_map(|(&scope, latches)| {
+            latches.iter().all(|&at| context.was_pruned_unreachable(at)).then_some(scope)
+        })
+    }
+}
+
+#[derive(Default)]
 pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
+    pub marked_latches: Option<&'a MarkedLatches>,
     pub spans: &'a [ObservedSpan],
     pub retirements: &'a [Retirement<OwnerObservation>],
     pub owner_accesses: &'a [super::production_owner_access::OwnerAccess<usize>],
@@ -431,6 +484,8 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub dot_calls: &'a [super::super::widening_reduction::DotCall<[usize; 5]>],
     pub phase_packet: Option<&'a PhasePacket>,
     pub capacity_packet: Option<ir::Inst>,
+    pub histogram_calls: &'a [HistogramCall],
+    pub gap_sort: Option<&'a GapSortCall>,
     pub phase_accesses: &'a [PhaseAccess],
 }
 
@@ -442,7 +497,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, dot_calls, phase_packet, capacity_packet, phase_accesses,
+        outlines, marked_latches, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, dot_calls, phase_packet, capacity_packet, histogram_calls, gap_sort, phase_accesses,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -493,7 +548,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let mut memory = BTreeMap::<_, Vec<_>>::new();
     let mut production = ProductionOperands {
         scope_origins,
-        pruned_loops: pruned.iter().map(|anchor| anchor.source).collect(),
+        pruned_loops: pruned.iter().map(|anchor| anchor.source)
+            .chain(marked_latches.into_iter().flat_map(|marks| marks.pruned(context))).collect(),
         ..ProductionOperands::default()
     };
     let mut published = [false; 6];
@@ -582,7 +638,21 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     let callee = module_callee(f, *func_ref)
                         .ok_or_else(|| invalid("unknown generated callable"))?;
                     let args = f.dfg.inst_args(inst);
-                    let marker = f.srcloc(inst).bits();
+                    let marker = if let Some(issued) = histogram_calls.iter().find(|call| call.instruction == inst) {
+                        let marker = issued.bind(context, callee, args)?;
+                        if production.histogram_calls.insert(marker, (callee, issued.scope)).is_some() {
+                            return Err(invalid("guarded histogram duplicated its selected entry"));
+                        }
+                        marker
+                    } else if let Some(issued) = gap_sort.filter(|sort| sort.instruction == inst) {
+                        let marker = issued.bind(f, callee, args)?;
+                        if production.gap_sorts.insert(marker, issued.scope).is_some() {
+                            return Err(invalid("selected body duplicated its verified gap sort"));
+                        }
+                        marker
+                    } else {
+                        f.srcloc(inst).bits()
+                    };
                     if let Some((target, expected_marker, expected)) =
                         continuation_arguments.and_then(|bindings| bindings.get(&inst))
                     {
@@ -1071,6 +1141,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             return Err(invalid("selected last-use retirement duplicated a source effect"));
         }
     }
+    if histogram_calls.len() != production.histogram_calls.len() {
+        return Err(invalid("selected body omitted its guarded histogram"));
+    }
+    if gap_sort.is_some() != !production.gap_sorts.is_empty() {
+        return Err(invalid("selected body omitted its verified gap sort"));
+    }
     if production.dot_calls.len() != expected_dots.len() {
         return Err(invalid("selected body omitted a certified dot product"));
     }
@@ -1534,7 +1610,7 @@ mod production_join;
 
 #[path = "production_phase_packet.rs"]
 mod production_phase_packet;
-pub(in crate::native_artifact::program::compact) use production_phase_packet::{CapacityPacket, PhasePacket};
+pub(in crate::native_artifact::program::compact) use production_phase_packet::{CapacityPacket, GapSortCall, HistogramCall, PhasePacket};
 
 pub(in crate::native_artifact::program::compact) fn summarize_capacity_packet(
     context: &Context, id: FuncId, relocs: &[ModuleReloc], packet: &CapacityPacket,
@@ -1618,7 +1694,7 @@ fn production_outlines(
     loops: &BTreeMap<u32, production::Loop>,
     packets: &BTreeMap<u32, OutlinePackets>,
 ) -> Result<BTreeMap<production::ActivationEdge, production::OutlineActivation>, Error> {
-    use production::{ActivationEdge, OutlineActivation, Visits};
+    use production::{ActivationEdge, OutlineActivation};
     use super::production_marks::outline_header;
     let mut edges = BTreeMap::new();
     for (position, block) in facts.blocks.iter().enumerate() {
@@ -1631,7 +1707,9 @@ fn production_outlines(
             }
             let scope = source.scope_at(header)
                 .ok_or_else(|| invalid("outlined call has no certified source scope"))?;
-            let roots: BTreeSet<_> = body.cycles.iter().filter(|cycle| cycle.parent.is_none())
+            let roots: BTreeSet<_> = body.cycles.iter().filter(|cycle| {
+                cycle.parent.is_none() && !cycle.fixed_visits.is_some_and(FixedLoop::admission)
+            })
                 .map(|cycle| body.source_scope(cycle.id)).collect();
             let caller = block.scope.map(|id| facts.source_scope(id));
             let budget = loops.get(&scope)
@@ -1640,8 +1718,7 @@ fn production_outlines(
                 .ok_or_else(|| invalid("outlined call lacks its original emission packet"))?;
             let inside_source = caller == Some(scope)
                 && packet.resumes_source && roots.contains(&scope);
-            let continues = matches!(budget.visits, Visits::PerActivation(_) | Visits::WholeCall(_))
-                && (inside_source || roots.contains(&scope) && continues_selected_scope(facts, position, scope));
+            let continues = inside_source || roots.contains(&scope) && continues_selected_scope(facts, position, scope);
             if caller != budget.parent && !(inside_source && continues)
                 || !roots.is_empty() && !roots.contains(&scope) && !body.production.pruned_loops.contains(&scope)
                 || roots.iter().any(|root| *root != scope
@@ -1680,6 +1757,25 @@ fn production_outlines(
             let activation = OutlineActivation { scope, parent: budget.parent, roots, continues };
             if edges.insert(edge, activation).is_some() {
                 return Err(invalid("selected outlined activation was duplicated"));
+            }
+            for (&marker, &(target, guarded_scope)) in &body.production.histogram_calls {
+                let fast = definitions.get(&target).ok_or_else(|| invalid("selected histogram lacks its exact fast body"))?
+                    .as_ref().map_err(Clone::clone)?;
+                let roots = fast.cycles.iter().filter(|cycle| cycle.parent.is_none())
+                    .map(|cycle| fast.source_scope(cycle.id)).collect::<BTreeSet<_>>();
+                if guarded_scope != scope || caller != budget.parent
+                    || roots != BTreeSet::from([scope])
+                    || fast.production.phase_packet.is_none_or(|[input, output]| {
+                        input > packet.input_bytes || output > packet.output_bytes
+                    })
+                {
+                    return Err(invalid("guarded histogram changed its source scope or packet extent"));
+                }
+                let child = ActivationEdge { caller, marker };
+                let activation = OutlineActivation { scope, parent: budget.parent, roots, continues: false };
+                if edges.insert(child, activation).is_some() {
+                    return Err(invalid("selected histogram activation was duplicated"));
+                }
             }
         }
     }
@@ -1763,6 +1859,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
 ) -> Result<production::SelectedWork, Error> {
     let zero = source.dag.constant(0);
     use super::production_entry::Source;
+    let mut materialized_collections = BTreeSet::new();
     let (loops, outlines, ledger) = match &source.source {
         Source::Join(join, _) => (
             BTreeMap::new(), BTreeMap::new(), production_join::bind(adapter, root.function, definitions, declarations, join, capacity_aware, zero)?,
@@ -1853,6 +1950,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             for (scope, header, parent, row, phase) in collections {
                 if ledger.zero_collection(facts, declarations, scope, header, parent, row, phase, &mut source.dag)? {
                     loops.remove(&scope).ok_or_else(|| invalid("selected collection lost its source loop"))?;
+                    materialized_collections.insert(scope);
                     materialized.push(serde_json::json!({"scope": scope, "header": header, "row": row}));
                 }
             }
@@ -1889,7 +1987,8 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
         }
     };
     let selected = production::compose(
-        adapter, definitions, &root.continuation_bodies, declarations, &loops, &outlines, &ledger.effects,
+        adapter, definitions, &root.continuation_bodies, declarations, &loops,
+        &materialized_collections, &outlines, &ledger.effects,
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
     if let Some(report) = observation {

@@ -1,6 +1,22 @@
 //! Native implementation of the witnessed final unit-gap transform.
 use super::Heap;
 
+const MAX_GAP_WORDS: usize = 512;
+
+// The pinned Rust U32 sort bounds quicksort to twice log2(len) partitions.
+// At each depth the partitions cover disjoint slices. Charge fourteen
+// heap sift visits per input word (1.5 * log2(512)) or up to 32 small-sort
+// visits per word, plus the initial runs and counting/snapshot passes.
+// Each visit's allowance includes comparison, movement and pivot overhead.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) const CHECKED_GAP_SORT_WORK: u64 =
+    4096 + (18 + 14 + 32 + 6) * (MAX_GAP_WORDS as u64) * 512;
+
+// The release ARM64 helper uses one 1,408-byte counting frame or at most
+// 19 quicksort frames, plus the pivot and fixed small-sort storage.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) const CHECKED_GAP_SORT_STACK: u64 = 8192;
+
 /// # Safety
 /// The caller proved that the original phase exclusively operates on this
 /// initialized, writable U32 span and consumes its gap bytes in low-first
@@ -11,7 +27,7 @@ pub unsafe extern "C" fn mech_compact_sort_gapped_u32(
     length: usize,
     gaps: u64,
 ) -> u64 {
-    if !(32..=512).contains(&length) {
+    if !(32..=MAX_GAP_WORDS).contains(&length) {
         return 0;
     }
     let last = gaps
@@ -47,7 +63,7 @@ pub unsafe extern "C" fn mech_compact_sort_gapped_u32_with_scratch(
     length: usize,
     gaps: u64,
 ) -> u64 {
-    if !(32..=512).contains(&length)
+    if !(32..=MAX_GAP_WORDS).contains(&length)
         || gaps
             .to_le_bytes()
             .into_iter()
@@ -155,7 +171,7 @@ mod tests {
                 let original = input.clone();
                 let selected =
                     unsafe { mech_compact_sort_gapped_u32(input.as_mut_ptr(), length, gaps) };
-                if (32..=512).contains(&length) && final_unit {
+                if (32..=MAX_GAP_WORDS).contains(&length) && final_unit {
                     assert_eq!((selected, input), (1, expected));
                 } else {
                     assert_eq!((selected, input), (0, original));

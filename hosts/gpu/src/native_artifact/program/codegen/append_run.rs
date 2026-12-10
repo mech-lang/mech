@@ -151,6 +151,12 @@ fn mapped(values: &BTreeMap<Value, Value>, value: Value) -> Value {
     values.get(&value).copied().unwrap_or(value)
 }
 
+pub(in crate::native_artifact) struct Selection {
+    pub loops: Vec<(Block, Inst)>,
+    pub returns: Vec<Inst>,
+    pub accesses: Vec<Inst>,
+}
+
 fn emit(
     f: &mut Function,
     header: Block,
@@ -158,7 +164,7 @@ fn emit(
     trace: Trace,
     reloads: Option<packet_reloads::Reloads>,
     paired: Option<pairs::Pair>,
-) -> (usize, Vec<Inst>) {
+) -> (usize, Vec<Inst>, Vec<(Block, Inst)>) {
     let mut stores = vec![trace.append_store];
     let hot = block(f);
     let mut state = Vec::new();
@@ -214,7 +220,7 @@ fn emit(
         .chain([trace.stored])
         .map(BlockArg::Value)
         .collect::<Vec<_>>();
-    if let (Some(pair), Some(window)) = (paired, window) {
+    let mut loops = if let (Some(pair), Some(window)) = (paired, window) {
         pair.emit(
             &mut cursor,
             window,
@@ -224,10 +230,11 @@ fn emit(
             hot,
             &args,
             &mut stores,
-        );
+        )
     } else {
         cursor.ins().jump(hot, &args);
-    }
+        Vec::new()
+    };
 
     let (fallback, fallback_args) = if let Some(reloads) = reloads {
         let restore = block(cursor.func);
@@ -292,8 +299,8 @@ fn emit(
         .chain([trace.stored])
         .map(|v| BlockArg::Value(mapped(&values, v)))
         .collect::<Vec<_>>();
-    cursor.ins().jump(hot, &args);
-    (state.len() + 1, stores)
+    loops.push((hot, cursor.ins().jump(hot, &args)));
+    (state.len() + 1, stores, loops)
 }
 
 pub(in crate::native_artifact) fn optimize(
@@ -302,8 +309,9 @@ pub(in crate::native_artifact) fn optimize(
     header: Block,
     packet: Option<(usize, bool)>,
     pair_appends: bool,
+    record: impl FnOnce(Selection),
 ) -> Result<(usize, usize, usize, bool), &'static str> {
-    optimize_inner(compiler_inputs, context, header, packet, pair_appends, None)
+    optimize_inner(compiler_inputs, context, header, packet, pair_appends, None, record)
 }
 
 pub(in crate::native_artifact) fn optimize_with_previous(
@@ -314,6 +322,7 @@ pub(in crate::native_artifact) fn optimize_with_previous(
     pair_appends: bool,
     contract: &crate::native_artifact::program::compact::NoGrowth,
     hint: &mut Option<Previous>,
+    record: impl FnOnce(Selection),
 ) -> Result<(usize, usize, usize, bool), &'static str> {
     optimize_inner(
         compiler_inputs,
@@ -322,6 +331,7 @@ pub(in crate::native_artifact) fn optimize_with_previous(
         packet,
         pair_appends,
         contract.permits_append_value_forwarding().then_some(hint),
+        record,
     )
 }
 
@@ -332,6 +342,7 @@ fn optimize_inner(
     packet: Option<(usize, bool)>,
     pair_appends: bool,
     forward_previous: Option<&mut Option<Previous>>,
+    record: impl FnOnce(Selection),
 ) -> Result<(usize, usize, usize, bool), &'static str> {
     context.compute_cfg();
     context.compute_domtree();
@@ -381,7 +392,8 @@ fn optimize_inner(
     } else {
         None
     };
-    let (words, stores) = emit(
+    let first = context.func.dfg.num_insts();
+    let (words, stores, loops) = emit(
         &mut context.func,
         header,
         &old_params,
@@ -391,6 +403,18 @@ fn optimize_inner(
     );
     context.compute_cfg();
     context.compute_domtree();
+    let f = &context.func;
+    let issued = |at: Inst| at.as_u32() as usize >= first;
+    let returns = f.layout.blocks().filter_map(|block| {
+        let latch = f.layout.last_inst(block)?;
+        (issued(latch) && f.block_successors(block).any(|target| target == header)).then_some(latch)
+    }).collect();
+    let accesses = f.layout.blocks().flat_map(|block| f.layout.block_insts(block))
+        .filter(|&at| {
+            let op = f.dfg.insts[at].opcode();
+            issued(at) && (op.can_load() || op.can_store())
+        }).collect();
+    record(Selection { loops, returns, accesses });
     if let Some(hint) = forward_previous {
         *hint = Some(Previous::new(previous_load, stores, append_base));
     }
