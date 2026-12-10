@@ -5,10 +5,11 @@
 //! an owner and are not seeds. Unknown calls and potentially aliasing stores end the
 //! proof. No ownership action, allocation, or failure edge is removed here.
 use super::inlining::module_callee;
+use crate::native_artifact::program::codegen::cfg_cleanup::positive_word;
 use cranelift_codegen::{
     Context,
     ir::{
-        Block, Function, Inst, InstructionData as Data, MemFlags, Opcode, Value, ValueDef, types,
+        Block, Function, Inst, InstructionData as Data, MemFlags, Opcode, Value, ValueDef, condcodes::IntCC, types,
     },
 };
 use cranelift_module::{Linkage, Module, ModuleDeclarations};
@@ -55,8 +56,29 @@ struct Seed {
     success: Block,
 }
 
-fn seeds(declarations: &ModuleDeclarations, context: &Context) -> BTreeMap<Value, Seed> {
+fn selected_success(f: &Function, test: Value) -> (Value, bool) {
+    let test = f.dfg.resolve_aliases(test);
+    let ValueDef::Result(inst, 0) = f.dfg.value_def(test) else { return (test, true) };
+    let zero = |value| {
+        let ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.resolve_aliases(value)) else { return false };
+        matches!(f.dfg.insts[inst], Data::UnaryImm { opcode: Opcode::Iconst, imm } if imm.bits() == 0)
+    };
+    let (condition, result) = match f.dfg.insts[inst] {
+        Data::IntCompareImm { cond, arg, imm, .. } if imm.bits() == 0 => (cond, arg),
+        Data::IntCompare { cond, args: [arg, bound], .. } if zero(bound) => (cond, arg),
+        Data::IntCompare { cond, args: [bound, arg], .. } if zero(bound) => (cond, arg),
+        _ => return (test, true),
+    };
+    match condition {
+        IntCC::Equal => (result, false),
+        IntCC::NotEqual => (result, true),
+        _ => (test, true),
+    }
+}
+
+fn seeds(declarations: &ModuleDeclarations, context: &Context, selected: bool) -> BTreeMap<Value, Seed> {
     let f = &context.func;
+    let positive = |value| positive_literal(f, value) || selected && positive_word(f, &context.cfg, value);
     let mut seeds = BTreeMap::new();
     for block in f
         .layout
@@ -74,13 +96,15 @@ fn seeds(declarations: &ModuleDeclarations, context: &Context) -> BTreeMap<Value
         else {
             continue;
         };
-        let success = yes.block(&f.dfg.value_lists);
-        if success == no.block(&f.dfg.value_lists)
+        let (result, success_on_yes) = if selected { selected_success(f, arg) } else { (arg, true) };
+        let [success, failure] = if success_on_yes { [yes, no] } else { [no, yes] };
+        let success = success.block(&f.dfg.value_lists);
+        if success == failure.block(&f.dfg.value_lists)
             || !context.cfg.pred_iter(success).map(|p| p.inst).eq([branch])
         {
             continue;
         }
-        let ValueDef::Result(call, 0) = f.dfg.value_def(f.dfg.resolve_aliases(arg)) else {
+        let ValueDef::Result(call, 0) = f.dfg.value_def(f.dfg.resolve_aliases(result)) else {
             continue;
         };
         if !allocation(declarations, f, call) {
@@ -92,7 +116,7 @@ fn seeds(declarations: &ModuleDeclarations, context: &Context) -> BTreeMap<Value
         let [_, owner] = f.dfg.inst_results(call) else {
             continue;
         };
-        if positive_literal(f, *capacity) && positive_literal(f, *stride) {
+        if positive(*capacity) && positive(*stride) {
             seeds.insert(
                 *owner,
                 Seed {
@@ -228,7 +252,7 @@ pub(super) struct SelectedCounts<'a> {
 
 impl<'a> SelectedCounts<'a> {
     pub fn new(declarations: &'a ModuleDeclarations, context: &'a Context) -> Self {
-        Self { declarations, context, seeds: seeds(declarations, context) }
+        Self { declarations, context, seeds: seeds(declarations, context, true) }
     }
 
     pub fn before(&self, inst: Inst, owner: Value) -> Option<u64> {
@@ -252,7 +276,7 @@ impl<'a> SelectedCounts<'a> {
 
 pub(super) fn fold<M: Module>(module: &M, context: &mut Context) -> (usize, usize) {
     context.flowgraph();
-    let seeds = seeds(module.declarations(), context);
+    let seeds = seeds(module.declarations(), context, false);
     let f = &context.func;
     let loads = f
         .layout
