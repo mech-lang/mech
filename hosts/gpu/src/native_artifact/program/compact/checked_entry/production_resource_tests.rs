@@ -636,6 +636,37 @@ fn outlined_loop_requires_one_matching_lexical_activation() {
 }
 
 #[test]
+fn outlined_alternatives_share_one_source_scope_without_sequential_reentry() {
+    let mut test = Workload::new();
+    let enclosing = test.entry;
+    let moved = {
+        let main = test.function_mut(enclosing);
+        let mut moved = main.cycles.remove(2);
+        assert_eq!(moved.id, 3);
+        moved.parent = None;
+        main.loop_headers.remove(&3);
+        main.blocks[4] = block(0, Some(2), &[3]);
+        moved
+    };
+    let mut calls = Vec::new();
+    for (position, marker, instructions) in [(5, PREFIX | 77, 5), (6, PREFIX | 78, 700)] {
+        let id = test.declarations.declare_anonymous_function(&ir::Signature::new(CallConv::SystemV)).unwrap();
+        test.definitions.insert(id, Ok(function(8, vec![block(instructions, Some(3), &[])], vec![moved])));
+        test.sizes.insert(id, instructions);
+        let call = Call::from_literals(id, marker, |_| None);
+        test.function_mut(enclosing).blocks[position].calls.push(call);
+        test.outlines.insert(ActivationEdge { caller: Some(2), marker }, BTreeSet::from([3]));
+        calls.push(call);
+    }
+    let selected = test.compose().unwrap();
+    assert_eq!(test.dynamic(selected, 17), 31 * 3 + 18 * (4 + 20 + 3 * 700 + 15));
+    test.function_mut(enclosing).blocks[5].calls.push(calls[1]);
+    assert!(matches!(test.compose(), Err(Error::InvalidPlan {
+        reason: "outlined production scope is invoked more than once per source activation", ..
+    })));
+}
+
+#[test]
 fn outlined_call_requires_its_exact_private_packet_ranges() {
     use super::super::OutlinePackets;
     let input = ir::StackSlot::from_u32(0);

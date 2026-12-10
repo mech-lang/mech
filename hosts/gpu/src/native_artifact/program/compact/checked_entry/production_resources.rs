@@ -195,7 +195,7 @@ struct Path {
     whole_call: BTreeMap<u32, Work>,
     effects: BTreeMap<SelectedEffect, u64>,
     cyclic_invocations: u64,
-    activations: BTreeMap<ActivationEdge, u64>,
+    activations: BTreeMap<u32, u64>,
 }
 
 impl Path {
@@ -275,7 +275,7 @@ struct Graph<'a> {
     active: BTreeSet<FuncId>,
     completed: BTreeMap<(FuncId, Option<u32>, u32), Activation>,
     cyclic: Option<FuncId>,
-    selected_cycles: BTreeSet<u32>,
+    selected_cycles: BTreeMap<u32, Option<(Option<u32>, BTreeSet<u32>)>>,
     selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
 }
@@ -469,12 +469,21 @@ impl Graph<'_> {
                 }
                 self.cyclic = Some(id);
             }
+            let implementation = outline.map(|edge| (edge.caller, self.outlines[&edge].clone()));
+            let mut physical_cycles = BTreeSet::new();
             for cycle in &f.cycles {
                 let parent = cycle.parent.or(scope);
-                if self.loops.get(&cycle.id).is_none_or(|source| source.parent != parent)
-                    || !self.selected_cycles.insert(cycle.id)
+                if !physical_cycles.insert(cycle.id)
+                    || self.loops.get(&cycle.id).is_none_or(|source| source.parent != parent)
                 {
                     return Err(invalid("selected production loops differ from source scope"));
+                }
+                if let Some(other) = self.selected_cycles.get(&cycle.id) {
+                    if implementation.is_none() || other != &implementation {
+                        return Err(invalid("selected variants reuse a source loop across different activations"));
+                    }
+                } else {
+                    self.selected_cycles.insert(cycle.id, implementation.clone());
                 }
             }
         }
@@ -571,7 +580,11 @@ impl Graph<'_> {
         let mut path = self.scope_path(f, &costs, &children, None, &mut paths)?;
         if let Some(edge) = outline {
             self.check_effects(&path)?;
-            path.activations.insert(edge, 1);
+            for &root in &self.outlines[&edge] {
+                if path.activations.insert(root, 1).is_some() {
+                    return Err(invalid("outlined production scope recursively activates its own source loop"));
+                }
+            }
         } else if !f.cycles.is_empty() {
             path.cyclic_invocations = 1;
         }
@@ -615,14 +628,14 @@ pub(super) fn compose(
         active: BTreeSet::new(),
         completed: BTreeMap::new(),
         cyclic: None,
-        selected_cycles: BTreeSet::new(),
+        selected_cycles: BTreeMap::new(),
         selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
     };
     let result = graph.visit(root, None, u32::MAX)?;
     graph.check_effects(&result.path)?;
     if result.path.cyclic_invocations != u64::from(graph.cyclic.is_some())
-        || !graph.selected_cycles.iter().copied().eq(loops.keys().copied())
+        || !graph.selected_cycles.keys().eq(loops.keys())
         || !graph.selected_activations.iter().copied().eq(outlines.keys().copied())
     {
         return Err(invalid(

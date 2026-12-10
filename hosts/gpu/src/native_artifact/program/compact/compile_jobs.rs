@@ -103,7 +103,7 @@ impl Pool {
         Ok(Ticket(result))
     }
 
-    pub(super) fn record<M: Module>(
+    pub(super) fn record<M: ResourceModule>(
         &self,
         module: &M,
     ) -> Result<RecordedModule, NativeCompileError> {
@@ -114,6 +114,7 @@ impl Pool {
         )
         .map_err(backend)?;
         recorded.checked = self.checked;
+        recorded.production_scopes = module.tracks_production_scopes();
         Ok(recorded)
     }
 }
@@ -129,6 +130,20 @@ pub(super) mod tests {
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
     use cranelift_module::default_libcall_names;
     use cranelift_object::{ObjectBuilder, ObjectModule};
+
+    #[test]
+    fn recorded_numeric_alternatives_inherit_production_scope_tracking() {
+        use super::super::{object::PreparedObject, profile_inputs::SelectedProfiles};
+        use crate::native_artifact::codegen::compilation_inputs::CompilationInputs;
+        let (object, isa) = module();
+        let inputs = CompilationInputs::capture(std::iter::empty());
+        let profiles = SelectedProfiles::new();
+        let mut object = PreparedObject::new(object, &inputs, &profiles);
+        let pool = Pool::new(isa, 1, DirectRuntimeCalls::default(), false).unwrap();
+        assert!(!pool.record(&object).unwrap().tracks_production_scopes());
+        object.prepare_production_scopes();
+        assert!(pool.record(&object).unwrap().tracks_production_scopes());
+    }
 
     pub(in crate::native_artifact::program::compact) fn module() -> (ObjectModule, OwnedTargetIsa) {
         let mut flags = settings::builder();
@@ -485,6 +500,7 @@ enum Event {
 /// function. Local IDs mirror the coordinator's declarations; replay checks them.
 pub(super) struct RecordedModule {
     checked: bool,
+    production_scopes: bool,
     isa: OwnedTargetIsa,
     declarations: ModuleDeclarations,
     events: Vec<Event>,
@@ -528,6 +544,7 @@ impl RecordedModule {
             declarations,
             events: Vec::new(),
             checked: false,
+            production_scopes: false,
             direct_runtime_calls,
         })
     }
@@ -580,6 +597,9 @@ impl RecordedModule {
 impl ResourceModule for RecordedModule {
     fn checked_resources(&self) -> bool {
         self.checked
+    }
+    fn tracks_production_scopes(&self) -> bool {
+        self.production_scopes
     }
     fn published_summary(&mut self, id: FuncId, s: Result<FunctionFacts, NativeCompileError>) {
         self.events.push(Event::Summary(id, s));
