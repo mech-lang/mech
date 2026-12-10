@@ -306,7 +306,7 @@ impl Arrays {
         )
     }
 
-    fn retain_with_locations(
+    pub(super) fn retain_with_locations(
         &self,
         b: &mut FunctionBuilder<'_>,
         owner: Value,
@@ -353,7 +353,7 @@ impl Arrays {
         b: &mut FunctionBuilder<'_>,
         owner: Value,
         error: Block,
-        mark: Option<usize>,
+        locations: Option<[cranelift_codegen::ir::SourceLoc; 3]>,
     ) -> [Inst; 3] {
         let yes = b.create_block();
         let deallocate = b.create_block();
@@ -364,19 +364,19 @@ impl Arrays {
         let ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
             unreachable!("reference count load must have a result");
         };
-        if let Some(ordinal) = mark {
-            mark_definition(b, refs, ProductionRole::Release, ordinal * 3);
+        if let Some([location, ..]) = locations {
+            b.func.set_srcloc(load, location);
         }
         let refs = b.ins().iadd_imm(refs, -1);
         let store = b.ins().store(MemFlags::new(), refs, owner, 0);
-        if let Some(ordinal) = mark {
-            b.func.set_srcloc(store, ProductionRole::Release.location(ordinal * 3 + 1));
+        if let Some([_, location, _]) = locations {
+            b.func.set_srcloc(store, location);
         }
         b.ins().brif(refs, done, &[], deallocate, &[]);
         b.switch_to_block(deallocate);
         let call = b.ins().call(self.free, &[self.heap, owner]);
-        if let Some(ordinal) = mark {
-            b.func.set_srcloc(call, ProductionRole::Release.location(ordinal * 3 + 2));
+        if let Some([.., location]) = locations {
+            b.func.set_srcloc(call, location);
         }
         let status = b.inst_results(call)[0];
         success(b, status, error);
@@ -384,6 +384,20 @@ impl Arrays {
         b.switch_to_block(done);
         [load, store, call]
     }
+    pub(super) fn retire_span_owner(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        slot: usize,
+        error: Block,
+        locations: [cranelift_codegen::ir::SourceLoc; 3],
+    ) -> [Inst; 3] {
+        let zero = b.ins().iconst(types::I64, 0);
+        let owner = words.read(b, slot);
+        words.write(b, slot, zero);
+        self.release_owner(b, owner, error, Some(locations))
+    }
+
     pub fn retire(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -432,7 +446,10 @@ impl Arrays {
                 b.ins().jump(done, &[]);
                 b.switch_to_block(done);
             } else {
-                let instructions = self.release_owner(b, owners[0], error, mark.then_some(ordinal));
+                let locations = mark.then(|| {
+                    core::array::from_fn(|event| ProductionRole::Release.location(ordinal * 3 + event))
+                });
+                let instructions = self.release_owner(b, owners[0], error, locations);
                 if mark && slots.len() == 1 {
                     selected = Some((owners[0], instructions));
                 }
@@ -573,7 +590,7 @@ impl Arrays {
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
         self.writable_backing(b, view, consume, minimum, element, error, None, None)
-            .map(|(view, _)| view)
+            .map(|(view, _, _)| view)
     }
 
     fn writable_backing(
@@ -586,7 +603,7 @@ impl Arrays {
         error: Block,
         indexed: Option<IndexedStore>,
         mark: Option<cranelift_codegen::ir::SourceLoc>,
-    ) -> Result<(Vec<Value>, cranelift_codegen::ir::Inst), NativeCompileError> {
+    ) -> Result<(Vec<Value>, Inst, Option<Inst>), NativeCompileError> {
         let source_block = b.current_block().unwrap();
         let done = b.create_block();
         for _ in 0..6 {
@@ -594,12 +611,22 @@ impl Arrays {
         }
         let fallback = b.create_block();
         let inspect = consume.then(|| b.create_block());
+        let mut uniqueness_load = None;
         let fits = if let Some(inspect) =
             inspect.filter(|_| indexed.is_none_or(|site| !site.outline_reuse))
         {
             b.ins().brif(view[5], inspect, &[], fallback, &[]);
             b.switch_to_block(inspect);
             let references = b.ins().load(types::I64, MemFlags::new(), view[5], 0);
+            if let Some(marker) = mark {
+                let ValueDef::Result(load, 0) = b.func.dfg.value_def(references) else {
+                    unreachable!("writable count has a load result");
+                };
+                let location = super::checked_entry::production_marks::span_uniqueness(marker)
+                    .ok_or_else(|| backend("writable span has no uniqueness marker"))?;
+                b.func.set_srcloc(load, location);
+                uniqueness_load = Some(load);
+            }
             let unique = b.ins().icmp_imm(IntCC::Equal, references, 1);
             let fits = b
                 .ins()
@@ -715,7 +742,7 @@ impl Arrays {
             &result.iter().copied().map(Into::into).collect::<Vec<_>>(),
         );
         b.switch_to_block(done);
-        Ok((b.block_params(done).to_vec(), call))
+        Ok((b.block_params(done).to_vec(), call, uniqueness_load))
     }
     pub(in crate::native_artifact) fn grow_numeric(
         &self,
@@ -1091,7 +1118,7 @@ impl Arrays {
                     .as_ref()
                     .filter(|_| consume)
                     .and_then(|stores| stores.store(element, bytes, &values, done));
-                let (out, _) =
+                let (out, _, _) =
                     self.writable_backing(b, &view, consume, view[2], element, error, indexed, None)?;
                 // A shared fallback stores after acquiring its backing and
                 // jumps to the original result. Only the inline reuse reaches
@@ -1182,11 +1209,11 @@ impl Arrays {
                     } else {
                         None
                     };
-                    let (out, call) = self.writable_backing(b, &view, consume, capacity, element, error, None, mark)?;
+                    let (out, call, uniqueness) = self.writable_backing(b, &view, consume, capacity, element, error, None, mark)?;
                     if let Some(marker) = mark {
                         let row: [Value; 6] = view.as_slice().try_into()
                             .map_err(|_| backend("production writable span requires a row view"))?;
-                        writable = Some((marker, call, row, capacity));
+                        writable = Some((marker, call, row, capacity, uniqueness));
                     }
                     out
                 };
@@ -1201,11 +1228,11 @@ impl Arrays {
                 } else if let Some(location) = bounded.and_then(|proof| proof.span(site)) {
                     b.func.set_srcloc(copy, location);
                     if let Some((begin, request)) = span
-                        && let Some((marker, call, row, capacity)) = writable
+                        && let Some((marker, call, row, capacity, uniqueness)) = writable
                     {
                         checked_spans.push(super::checked_entry::production_spans::SpanAnchor::capture(
                             location, copy, width, [out[0], view[1], other[0], other[1], begin, request],
-                        )?.with_writable(marker, call, row, capacity, consume, element.packed_align)?);
+                        )?.with_writable(marker, call, row, capacity, consume, element.packed_align, uniqueness)?);
                     }
                 }
                 out[1] = length;
@@ -1223,10 +1250,6 @@ impl Arrays {
         let _ = offset(base)?;
         Ok(())
     }
-}
-
-fn mark_definition(b: &mut FunctionBuilder<'_>, value: Value, role: ProductionRole, ordinal: usize) {
-    mark_value(b, value, role.location(ordinal));
 }
 
 fn mark_value(b: &mut FunctionBuilder<'_>, value: Value, location: cranelift_codegen::ir::SourceLoc) {

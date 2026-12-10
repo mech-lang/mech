@@ -1,5 +1,9 @@
 //! Bind a proved logical append span to the current selected row operands.
 
+#[path = "production_span_owners.rs"]
+mod owners;
+pub(in crate::native_artifact::program::compact) use owners::SpanOwners;
+
 use super::{
     invalid,
     production_entry::RowVersion,
@@ -61,6 +65,7 @@ pub(in crate::native_artifact::program::compact) struct SpanAnchor {
     width: u8,
     operands: [ir::Value; 6],
     writable: Option<WritableSpan<[ir::Value; 7]>>,
+    owners: Option<SpanOwners<[ir::Value; 2]>>,
 }
 
 #[derive(Clone, Copy)]
@@ -69,6 +74,7 @@ struct WritableSpan<W> {
     call: ir::Inst,
     consume: bool,
     alignment: u8,
+    uniqueness: Option<ir::Inst>,
     words: W,
 }
 
@@ -79,6 +85,7 @@ impl<W> WritableSpan<W> {
             call: self.call,
             consume: self.consume,
             alignment: self.alignment,
+            uniqueness: self.uniqueness,
             words: pass(self.words)?,
         })
     }
@@ -101,6 +108,7 @@ impl SpanAnchor {
             width,
             operands,
             writable: None,
+            owners: None,
         })
     }
 
@@ -112,6 +120,7 @@ impl SpanAnchor {
         minimum: ir::Value,
         consume: bool,
         alignment: usize,
+        uniqueness: Option<ir::Inst>,
     ) -> Result<Self, NativeCompileError> {
         let [data, length, capacity, rows, columns, owner] = row;
         let alignment = u8::try_from(alignment)
@@ -123,9 +132,24 @@ impl SpanAnchor {
             call,
             consume,
             alignment,
+            uniqueness,
             words: [data, length, capacity, rows, columns, owner, minimum],
         });
         Ok(self)
+    }
+
+    pub fn bind_owners(
+        spans: &mut [Self],
+        owners: SpanOwners<[ir::Value; 2]>,
+    ) -> Result<(), NativeCompileError> {
+        let location = production_marks::span_copy(owners.site)
+            .ok_or_else(|| invalid("append owner transfer has no source span identity"))?;
+        let span = spans.iter_mut().find(|span| span.marker == location.bits())
+            .ok_or_else(|| invalid("append owner transfer has no matching source span"))?;
+        if span.owners.replace(owners).is_some() {
+            return Err(invalid("append span has duplicate owner transfers"));
+        }
+        Ok(())
     }
 
     pub fn before_compaction(
@@ -147,6 +171,8 @@ impl SpanAnchor {
                         .ok_or_else(|| invalid("writable span lost its current source row"))
                 })
                 .transpose()?,
+            owners: self.owners.map(|owners| owners.before_compaction(function)
+                .ok_or_else(|| invalid("append transfer lost the two current owner words"))).transpose()?,
         })
     }
 }
@@ -157,6 +183,7 @@ pub(in crate::native_artifact::program::compact) struct CompactedSpan {
     width: u8,
     operands: Words<6>,
     writable: Option<WritableSpan<Words<7>>>,
+    owners: Option<SpanOwners<Words<2>>>,
 }
 
 impl CompactedSpan {
@@ -184,6 +211,8 @@ impl CompactedSpan {
             operands,
             observations,
             writable,
+            owners: self.owners.map(|owners| owners.observe(context)
+                .ok_or_else(|| invalid("append transfer lost its compacted owner words"))).transpose()?,
         })
     }
 }
@@ -229,11 +258,18 @@ pub(in crate::native_artifact::program::compact) struct ObservedSpan {
     operands: [Operand; 3],
     observations: [usize; 3],
     writable: Option<WritableSpan<ObservedWritable>>,
+    pub(super) owners: Option<SpanOwners<[usize; 2]>>,
 }
 
 impl ObservedSpan {
     pub(super) fn writable_marker(&self) -> Option<u32> {
         self.writable.as_ref().map(|writable| writable.marker)
+    }
+
+    pub(super) fn uniqueness(&self, context: &Context) -> Result<Option<u32>, NativeCompileError> {
+        let Some(writable) = &self.writable else { return Ok(None) };
+        writable.verify_uniqueness(context)
+            .ok_or_else(|| invalid("selected writable span changed its current uniqueness read"))
     }
 
     pub(super) fn bind_writable(
@@ -271,6 +307,7 @@ type WordUse = (ir::Inst, usize);
 struct ObservedWritable {
     helper: Helper,
     lanes: [Option<(WordUse, usize)>; 7],
+    uniqueness_owner: Option<usize>,
 }
 
 impl<W> WritableSpan<W> {
@@ -343,11 +380,35 @@ impl WritableSpan<[ir::Value; 7]> {
                 words[word] = Some(((inst, operand), observed));
             }
         }
-        self.map(|_| Some(ObservedWritable { helper, lanes: words }))
+        let uniqueness_owner = self.uniqueness.map(|load| context.observe_operand(load, 0, self.words[5]));
+        self.map(|_| Some(ObservedWritable { helper, lanes: words, uniqueness_owner }))
     }
 }
 
 impl WritableSpan<ObservedWritable> {
+    fn verify_uniqueness(&self, context: &Context) -> Option<Option<u32>> {
+        use super::resources::production_owner_operands::publication_guard;
+        use ir::{MemFlags, Opcode};
+
+        let Some(load) = self.uniqueness else { return Some(None) };
+        let f = &context.func;
+        let expected = context.observed_value(self.words.uniqueness_owner?)?;
+        let Some(block) = f.layout.inst_block(load) else {
+            return (Operand::selected(f, expected) == Some(Operand::Constant(0))).then_some(None);
+        };
+        let marker = production_marks::span_uniqueness(ir::SourceLoc::new(self.marker))?;
+        let InstructionData::Load { opcode: Opcode::Load, flags, arg, offset } = f.dfg.insts[load]
+        else { return None };
+        if !self.consume || f.srcloc(load) != marker || flags != MemFlags::new()
+            || offset != 0.into() || f.dfg.ctrl_typevar(load) != types::I64
+            || f.dfg.try_resolve_aliases(arg)? != expected
+        {
+            return None;
+        }
+        publication_guard(f, &context.cfg, block, expected, true)?;
+        Some(Some(marker.bits()))
+    }
+
     fn bind(&self, context: &Context, call: ir::Inst, width: u8) -> Option<(Helper, u8, bool)> {
         if call != self.call {
             return None;
@@ -540,6 +601,7 @@ mod tests {
                 call,
                 alignment: 1,
                 consume: true,
+                uniqueness: None,
                 words,
             }.observe(&mut context, 1);
             assert_eq!(selected.is_some(), mutation == 0);

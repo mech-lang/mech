@@ -81,6 +81,8 @@ struct ProductionOperands {
     guarded_allocation_refs: BTreeSet<u32>,
     prior_allocation_counts: BTreeMap<u32, u64>,
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
+    span_owner_moves: BTreeSet<u32>,
+    span_unique_reads: BTreeSet<u32>,
     span_writables: BTreeMap<u32, (production::Helper, u8, bool)>,
     public_values_verified: bool,
     public_retirement: Option<RetirementLoad>,
@@ -486,7 +488,10 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             if let Some(read) = expected_reads.get(&marker) {
                                 let control = read_control.get_or_init(|| ReadControl::new(f));
                                 let read = read.bind(context, control, inst)
-                                    .ok_or_else(|| invalid("selected indexed read changed its current row, width or bound"))?;
+                                    .ok_or_else(|| {
+                                        eprintln!("compact-stage: indexed read {marker:#x} in {block}: {}", f.dfg.display_inst(inst));
+                                        invalid("selected indexed read changed its current row, width or bound")
+                                    })?;
                                 if production.indexed_reads.insert(marker, read).is_some() {
                                     return Err(invalid("selected indexed read was duplicated"));
                                 }
@@ -576,6 +581,22 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     }
     if !production.indexed_reads.keys().eq(expected_reads.keys()) {
         return Err(invalid("selected body lost a certified indexed read"));
+    }
+    for span in span_bindings {
+        if let Some(marker) = span.uniqueness(context)?
+            && !production.span_unique_reads.insert(marker)
+        {
+            return Err(invalid("selected append span duplicated a uniqueness read"));
+        }
+    }
+    for owners in span_bindings.iter().filter_map(|span| span.owners.as_ref()) {
+        let site = owners.bind(context).ok_or_else(|| {
+            eprintln!("compact-stage: append span at source site {} changed its selected owner transfer", owners.site);
+            invalid("selected append span changed its current owner transfer")
+        })?;
+        if !production.span_owner_moves.insert(site) {
+            return Err(invalid("selected append span duplicated an owner transfer"));
+        }
     }
     if !production.spans.keys().eq(expected_spans.keys()) {
         return Err(invalid("selected body omitted a certified append span"));
@@ -1179,10 +1200,11 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             }
             let spans = source.spans();
             for span in &spans {
-                ledger.append_span(facts, selected_entry, declarations, span)?;
+                ledger.append_span(facts, selected_entry, declarations, span, zero)?;
             }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_bound_spans"] = serde_json::json!(spans.len());
+                report["production_bound_span_owners"] = serde_json::json!(facts.production.span_owner_moves);
             }
             let outlines = production_outlines(facts, definitions, source, &loops, &root.outline_packets)?;
             if let Some(report) = observation.as_deref_mut() {

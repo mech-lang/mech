@@ -11,6 +11,15 @@ const SPAN_COPY: u32 = 1 << 24;
 const SPAN_WRITABLE: u32 = 1 << 23;
 const INDEXED_READ: u32 = 1 << 22;
 const PACKED_READ: u32 = 1 << 21;
+const SPAN_OWNER: u32 = 1 << 20;
+
+pub(in crate::native_artifact::program::compact) fn span_owner(
+    site: u32,
+) -> Option<[SourceLoc; 5]> {
+    (site < SPAN_OWNER / 8).then(|| {
+        core::array::from_fn(|index| SourceLoc::new(MASK | SPAN_OWNER | (site << 3) | index as u32))
+    })
+}
 
 pub(in crate::native_artifact::program::compact) fn outline_call(
     header: usize,
@@ -40,6 +49,15 @@ pub(super) fn span_copy(site: u32) -> Option<SourceLoc> {
 
 pub(in crate::native_artifact::program::compact) fn span_writable(site: u32) -> Option<SourceLoc> {
     (site < SPAN_WRITABLE).then(|| SourceLoc::new(MASK | SPAN_WRITABLE | site))
+}
+
+pub(in crate::native_artifact::program::compact) fn span_uniqueness(writable: SourceLoc) -> Option<SourceLoc> {
+    let marker = writable.bits();
+    if marker & !(SPAN_WRITABLE - 1) != MASK | SPAN_WRITABLE {
+        return None;
+    }
+    let site = marker & (SPAN_WRITABLE - 1);
+    (site < SPAN_OWNER / 8).then(|| SourceLoc::new(MASK | SPAN_OWNER | (site << 3) | 5))
 }
 
 pub(super) fn terminal(route: usize, lane: usize) -> SourceLoc {

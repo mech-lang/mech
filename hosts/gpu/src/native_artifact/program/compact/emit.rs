@@ -987,6 +987,7 @@ fn define_entry<M: ResourceModule>(
         let mut checked_spans = Vec::new();
         let mut checked_reads = Vec::new();
         let mut packed_reads = Vec::new();
+        let mut span_owner_moves = Vec::new();
         let mut allocation_counts = Vec::new();
         let mut publication_values = None;
         let mut omitted_copy_owners = Vec::new();
@@ -1372,11 +1373,12 @@ fn define_entry<M: ResourceModule>(
                                    site: usize,
                                    error: Block,
                                    private: Option<&super::private_chains::Admitted<'_>>|
-             -> Result<(), NativeCompileError> {
+             -> Result<Option<([Value; 2], [cranelift_codegen::ir::Inst; 2])>, NativeCompileError> {
                 let block = &plan.blocks()[site];
                 if flow.skip_action[site] {
-                    return Ok(());
+                    return Ok(None);
                 }
+                let mut span_owners = None;
                 let mut previous = vec![];
                 if memory {
                     for &value in &flow.defs[site] {
@@ -1734,7 +1736,19 @@ fn define_entry<M: ResourceModule>(
                                     // backing needs no extra uniqueness condition.
                                     let same = b.ins().icmp(IntCC::Equal, source_owner, owner);
                                     let acquire = b.ins().select(same, zero, owner);
-                                    arrays.retain(b, acquire);
+                                    let observe_span = private.is_none() && !flow.complete[site]
+                                        && shared.bounded.as_ref().is_some_and(|proof| {
+                                            proof.is_production() && proof.span(site).is_some()
+                                        })
+                                        && owner_flow.retire_after(site).as_slice() == [source_slot];
+                                    if observe_span {
+                                        let [load, store, ..] = super::checked_entry::production_marks::span_owner(site as u32)
+                                            .ok_or_else(|| super::checked_entry::invalid("append owner site exceeds its marker range"))?;
+                                        let retain = arrays.retain_with_locations(b, acquire, Some([load, store]));
+                                        span_owners = Some(([source_owner, owner], retain));
+                                    } else {
+                                        arrays.retain(b, acquire);
+                                    }
                                     let remaining = b.ins().select(same, zero, source_owner);
                                     words.write(b, source_slot, remaining);
                                     if let Some(observer) = transfer_observer {
@@ -1765,7 +1779,7 @@ fn define_entry<M: ResourceModule>(
                 if let Some(arrays) = &arrays {
                     collections.after(b, arrays, block.action(), error);
                 }
-                Ok(())
+                Ok(span_owners)
             };
             eprintln!("compact-stage: source CFG");
             for (site, block) in plan.blocks().iter().enumerate() {
@@ -1986,7 +2000,8 @@ fn define_entry<M: ResourceModule>(
                         if route_locations {
                             b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(current as u32));
                         }
-                        emit_action(&mut b, current, failure, Some(&private))?;
+                        let span_owners = emit_action(&mut b, current, failure, Some(&private))?;
+                        debug_assert!(span_owners.is_none());
                         let arrays = arrays.as_ref().expect("private interval requires storage");
                         arrays.retire(&mut b, &words, &owner_flow.retire_after(current), failure);
                         let next = chain
@@ -2023,7 +2038,7 @@ fn define_entry<M: ResourceModule>(
                 if route_locations {
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
-                emit_action(&mut b, site, error, None)?;
+                let span_owners = emit_action(&mut b, site, error, None)?;
                 let mut production_header = shared.bounded.as_ref()
                     .filter(|proof| proof.is_production())
                     .and_then(|proof| proof.header(site));
@@ -2094,7 +2109,21 @@ fn define_entry<M: ResourceModule>(
                 } else {
                     let mut edges = BTreeMap::new();
                     if let Some(arrays) = &arrays {
-                        arrays.retire(&mut b, &words, &owner_flow.retire_after(site), error);
+                        let retired = owner_flow.retire_after(site);
+                        if let Some((owners, retain)) = span_owners {
+                            let [slot] = retired.as_slice() else {
+                                return Err(super::checked_entry::invalid("append transfer lost its old owner slot"));
+                            };
+                            let site = site as u32;
+                            let [_, _, load, store, free] = super::checked_entry::production_marks::span_owner(site)
+                                .ok_or_else(|| super::checked_entry::invalid("append owner site exceeds its marker range"))?;
+                            let retire = arrays.retire_span_owner(&mut b, &words, *slot, error, [load, store, free]);
+                            span_owner_moves.push(super::checked_entry::production_spans::SpanOwners {
+                                site, words: owners, retain, retire,
+                            });
+                        } else {
+                            arrays.retire(&mut b, &words, &retired, error);
+                        }
                         for &next in &flow.successors[site] {
                             if !owner_flow.retire_on_edge(site, next).is_empty() {
                                 edges.entry(next).or_insert_with(|| b.create_block());
@@ -2448,6 +2477,9 @@ fn define_entry<M: ResourceModule>(
         let checked_reads = checked_reads.into_iter().filter(|read| !fused_reads.contains(&read.inst()))
             .map(|read| read.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        for owners in span_owner_moves {
+            super::checked_entry::production_spans::SpanAnchor::bind_owners(&mut checked_spans, owners)?;
+        }
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
         let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {

@@ -144,6 +144,7 @@ impl Ledger {
         entry: FuncId,
         declarations: &ModuleDeclarations,
         source: &SourceSpan,
+        zero: Expr,
     ) -> Result<(), Error> {
         let marker = production_marks::span_copy(source.site)
             .ok_or_else(|| invalid("append span has no selected identity"))?.bits();
@@ -191,6 +192,52 @@ impl Ledger {
         };
         if self.effects.insert(operation, effect).is_some() {
             return Err(invalid("duplicate production writable effect"));
+        }
+        let unique = production_marks::span_uniqueness(cranelift_codegen::ir::SourceLoc::new(writable))
+            .ok_or_else(|| invalid("writable span uniqueness has no source identity"))?.bits();
+        if facts.production.span_unique_reads.contains(&unique) {
+            self.span_owner_access(facts, source.scope, unique)?;
+        }
+        if facts.production.span_owner_moves.contains(&source.site) {
+            self.span_owner_move(facts, declarations, source, zero)?;
+        }
+        Ok(())
+    }
+
+    fn span_owner_move(
+        &mut self,
+        facts: &FunctionFacts,
+        declarations: &ModuleDeclarations,
+        source: &SourceSpan,
+        zero: Expr,
+    ) -> Result<(), Error> {
+        let [load_new, store_new, load_old, store_old, free] = production_marks::span_owner(source.site)
+            .ok_or_else(|| invalid("source span owner effect exceeds its marker range"))?
+            .map(|location| location.bits());
+        for marker in [load_new, store_new, load_old, store_old] {
+            self.span_owner_access(facts, source.scope, marker)?;
+        }
+        let Some([(callee, _)]) = facts.production.calls.get(&free).map(Vec::as_slice) else {
+            return Err(invalid("selected span has no unique owner release"));
+        };
+        if declarations.get_function_decl(*callee).name.as_deref() != Some("mech_compact_free") {
+            return Err(invalid("selected span changed its owner release helper"));
+        }
+        let op = Operation { scope: source.scope, marker: free, helper: Helper::Free };
+        let effect = Effect { width: 0, consume: false, max_per_visit: 1, copied_bytes: zero, initialized_bytes: None };
+        if self.effects.insert(op, effect).is_some() {
+            return Err(invalid("duplicate production span owner release"));
+        }
+        Ok(())
+    }
+
+    fn span_owner_access(&mut self, facts: &FunctionFacts, scope: Option<u32>, marker: u32) -> Result<(), Error> {
+        let mut accesses = facts.memory.values().flatten().filter(|access| access.marker == marker);
+        let fact = accesses.next().ok_or_else(|| invalid("selected span lost an owner memory effect"))?;
+        let site = MemorySite { scope, marker };
+        let effect = MemoryEffect { shape: fact.shape, max_per_visit: 1 };
+        if accesses.next().is_some() || self.memory.insert(site, effect).is_some() {
+            return Err(invalid("selected span duplicated an owner memory effect"));
         }
         Ok(())
     }

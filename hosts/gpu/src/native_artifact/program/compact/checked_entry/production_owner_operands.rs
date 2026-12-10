@@ -155,18 +155,29 @@ pub(super) fn guarded(f: &ir::Function, cfg: &ControlFlowGraph, access: ir::Inst
 pub(in crate::native_artifact::program::compact::checked_entry) fn publication_guard(
     f: &ir::Function,
     cfg: &ControlFlowGraph,
-    mut block: ir::Block,
+    block: ir::Block,
     value: ir::Value,
     nonzero: bool,
 ) -> Option<ir::Inst> {
     let value = f.dfg.try_resolve_aliases(value)?;
+    guarded_by(f, cfg, block, nonzero, |tested| tested == value)
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry) fn guarded_by(
+    f: &ir::Function,
+    cfg: &ControlFlowGraph,
+    mut block: ir::Block,
+    nonzero: bool,
+    matches: impl Fn(ir::Value) -> bool,
+) -> Option<ir::Inst> {
     let mut visited = BTreeSet::new();
     while visited.insert(block) {
         let (previous, edge) = predecessor(cfg, block)?;
         if f.dfg.insts[edge].opcode() == Opcode::Jump {
             block = previous;
         } else {
-            return (test(f, edge, block) == Some((value, nonzero))).then_some(edge);
+            let (tested, taken) = test(f, edge, block)?;
+            return (taken == nonzero && matches(tested)).then_some(edge);
         }
     }
     None
