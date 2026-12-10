@@ -221,9 +221,14 @@ impl Planning {
             .map(|proof| (proof.write, proof.initializer.maximum_copy_bytes_per_push));
         let canonical = self.huffman_canonical.values().flat_map(|proof| proof.writes);
         let tokens = self.header_runs.values().filter_map(|proof| proof.as_ref().ok())
-            .flat_map(|proof| proof.writes.into_iter().zip(
-                proof.initializers.iter().map(|row| row.maximum_copy_bytes_per_push),
-            ));
+            .flat_map(|proof| {
+                let tokens = proof.writes.into_iter().zip(
+                    proof.initializers.iter().map(|row| row.maximum_copy_bytes_per_push),
+                );
+                // The largest phase row for a width-one code is the literal alphabet.
+                let degenerate = proof.codes.degenerate_writes.map(|site| (site, proof.codes.prefix_copy_bytes));
+                tokens.chain(degenerate)
+            });
         gather
             .chain(sort)
             .chain(trees)

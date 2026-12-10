@@ -5,7 +5,7 @@ use super::super::super::{
     Branch, Decision, Facts, Kind, ResourceMembers, Scalar, Term, Value as SourceValue, admission,
     huffman_tree::binary, member_scopes,
     latest_write::{Place, Resolver},
-    Action, shapes::Initializer, stored_writer,
+    Action, header_runs, shapes::Initializer, stored_writer,
 };
 use super::{Caller, CompactPortKind, Loop, Op, Primitive, Production, Shape, Site, Step, Tail};
 
@@ -627,6 +627,76 @@ impl Bounds {
                 },
             ),
         ]);
+        Some(())
+    }
+
+    fn code_assembly(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        members: &ResourceMembers<'_>,
+        scopes: &BTreeMap<u32, (Option<u32>, Option<Visits>)>,
+        proof: &header_runs::Proof,
+    ) -> Option<()> {
+        let (site, total) = proof.assembled_codebook();
+        let codes = &proof.codes;
+        let scope = shape.scope(site)?;
+        let parent = scopes.get(&scope)?.0?;
+        let phase = members.phases.get(&scope)?.as_ref().ok()?;
+        if !phase.reaches(1, site)
+            || (0..phase.body_visits).any(|ordinal| ordinal != 1 && phase.reaches(ordinal, site))
+        {
+            return None;
+        }
+        let Action::LibraryCall { template, operands, output } = shape.action(site) else {
+            return None;
+        };
+        let &[previous, suffix, start, count] = operands.as_ref() else {
+            return None;
+        };
+        let kind = CompactPortKind::U32Row;
+        if template.primitive() != Primitive::SequenceAppendSublist
+            || [previous, suffix, *output]
+                .into_iter()
+                .any(|row| scan_rows::kind(shape, row) != Some(kind))
+            || shape.u64(start) != Some(0)
+        {
+            return None;
+        }
+        let width = kind.element_bytes()?;
+        let prefix = codes.prefix_copy_bytes.checked_div(width)?;
+        let count_elements = shape.u64(count)?;
+        if prefix.checked_add(count_elements)? != total
+            || count_elements.checked_mul(width)? != codes.suffix_copy_bytes
+        {
+            return None;
+        }
+        let calls = invocation_visits(&mut self.graph, scopes, members.phase_scopes, parent)?;
+        let copied = self.graph.constant(codes.prefix_copy_bytes);
+        let bytes = self.graph.constant(codes.suffix_copy_bytes);
+        let total_bytes = self.graph.binary(WorkOp::Multiply, calls, bytes)?;
+        let before = RowFact {
+            row: RowVersion { value: previous, at: site },
+            kind,
+            extent: scan_rows::exact(&mut self.graph, prefix, None),
+        };
+        let after = RowFact {
+            row: RowVersion { value: *output, at: site },
+            kind,
+            extent: scan_rows::exact(&mut self.graph, total, None),
+        };
+        self.prefix_effects.insert(site, BufferChange {
+            before: Some(before),
+            after,
+            copied,
+            change: Change::Span(Span {
+                row: RowVersion { value: suffix, at: site },
+                start: RowVersion { value: start, at: site },
+                length: RowVersion { value: count, at: site },
+                maximum_bytes: bytes,
+                total_bytes,
+            }),
+        });
+        self.known_rows.insert(output.get(), after);
         Some(())
     }
 
@@ -2772,6 +2842,11 @@ pub(super) fn derive_inventory(
                 Some((id, (geometry.parent(), visits)))
             })
             .collect();
+    if let Some(bounds) = bounds.as_mut() {
+        for proof in members.header_runs.values().filter_map(|proof| proof.as_ref().ok()) {
+            let _ = bounds.code_assembly(&shape, members, &scopes, proof);
+        }
+    }
     let loops: Vec<_> = scopes
         .iter()
         .map(|(&id, &(parent, visits))| {
