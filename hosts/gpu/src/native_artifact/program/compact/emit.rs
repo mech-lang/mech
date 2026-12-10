@@ -1111,7 +1111,9 @@ fn define_entry<M: ResourceModule>(
                     return Ok(Some(zero));
                 }
                 let value = if let Some(&at) = inputs.get(&slot) {
-                    if shared.production.is_some() && !is_helper && at % 6 == super::layout::ARRAY_OWNER {
+                    if (shared.production.is_some() || production_entry)
+                        && !is_helper && at % 6 == super::layout::ARRAY_OWNER
+                    {
                         // The production adapter constructs two borrowed packet rows.
                         return Ok(Some(zero));
                     }
