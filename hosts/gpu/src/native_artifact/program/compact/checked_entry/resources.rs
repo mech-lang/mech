@@ -408,14 +408,28 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 if (count.is_none() && !production_owner_operands::guarded(f, cfg, inst))
                                     || !production.guarded_allocation_refs.insert(marker)
                                 {
-                                    eprintln!("compact-stage: selected allocation owner reference {marker:#x} in {block} lacks its guard: {} at {:?}", f.dfg.display_inst(inst), fact.address);
+                                    let recorded = folded_adoptions.is_some_and(|proofs| proofs.contains_key(&inst));
+                                    eprintln!(
+                                        "compact-stage: selected allocation owner reference {marker:#x} in {block} lacks its guard: {} at {:?}, folded witness {recorded}",
+                                        f.dfg.display_inst(inst), fact.address,
+                                    );
                                     return Err(invalid("selected allocation reference access has no unique non-null guard"));
                                 }
                             }
                             memory.entry(blocks.len()).or_default().push(fact);
                         } else {
                             if traced && unmodeled_effect.is_none() {
-                                eprintln!("compact-stage: unmatched selected memory {marker:#x}: {}", f.dfg.display_inst(inst));
+                                let describe = |value| {
+                                    match f.dfg.value_def(f.dfg.resolve_aliases(value)) {
+                                        ir::ValueDef::Result(producer, _) => f.dfg.display_inst(producer).to_string(),
+                                        _ => value.to_string(),
+                                    }
+                                };
+                                let inputs = f.dfg.inst_args(inst).iter().copied().map(describe).collect::<Vec<_>>();
+                                eprintln!(
+                                    "compact-stage: unmatched selected memory {marker:#x} in {block}: {} from {inputs:?}",
+                                    f.dfg.display_inst(inst),
+                                );
                             }
                             unmodeled_effect.get_or_insert((marker, opcode));
                         }
