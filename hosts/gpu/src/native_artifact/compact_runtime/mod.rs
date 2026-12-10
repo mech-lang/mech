@@ -1831,6 +1831,14 @@ mod parallel_tests {
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-paired-outputs"))]
 mod f64_output_pair;
 
+#[cfg(all(
+    test,
+    feature = "canonical-native-runtime",
+    target_arch = "aarch64",
+    target_os = "macos"
+))]
+pub(in crate::native_artifact) use f64_output_pair::mech_compact_allocate_owned_row_product_output;
+
 #[cfg(any(feature = "canonical-native-runtime", feature = "compact-native-grouped-outputs"))]
 mod f64_output_group;
 

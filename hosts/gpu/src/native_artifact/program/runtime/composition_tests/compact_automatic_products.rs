@@ -81,6 +81,10 @@ fn test_module() -> JITModule {
             "mech_compact_writable_scalar_backing",
             runtime::mech_compact_writable_scalar_backing as *const u8,
         );
+        builder.symbol(
+            "mech_compact_allocate_owned_row_product_output",
+            runtime::mech_compact_allocate_owned_row_product_output as *const u8,
+        );
     }
     JITModule::new(builder)
 }
