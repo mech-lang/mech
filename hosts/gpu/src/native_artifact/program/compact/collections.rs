@@ -1149,10 +1149,8 @@ impl Collections {
         }
         let element = layout.ty(plan.collections()[window.collection as usize].output().get()).element()?;
         let mut result = arrays.allocate(b, count, element, false, declined)?;
-        let scratch = if window.packed_bytes == 0 {
-            None
-        } else {
-            let words = b.ins().iconst(types::I64, (window.packed_bytes / 8) as i64);
+        let scratch = if let Some(bytes) = window.heap_scratch_bytes() {
+            let words = b.ins().iconst(types::I64, (bytes / 8) as i64);
             let unavailable = b.create_block();
             b.append_block_param(unavailable, types::I64);
             b.set_cold_block(unavailable);
@@ -1163,6 +1161,8 @@ impl Collections {
             b.ins().jump(failed, &[]);
             b.switch_to_block(ready);
             Some(scratch)
+        } else {
+            None
         };
         let leaf = integer_windows::define(module, window)?;
         let leaf = module.declare_func_in_func(leaf, b.func);

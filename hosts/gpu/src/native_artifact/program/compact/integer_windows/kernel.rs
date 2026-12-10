@@ -1,7 +1,9 @@
 //! Emit packed signed arithmetic after checking the current immutable loans.
 use super::proof::{Cell, Expression, Extent, Index, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
-use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
+use cranelift_codegen::ir::{
+    AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
+};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Module};
 use std::collections::BTreeMap;
@@ -304,8 +306,10 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
 ) -> Result<FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
     let input_words = 1 + window.inputs.len();
-    signature.params =
-        vec![AbiParam::new(types::I64); input_words + usize::from(window.packed_bytes != 0)];
+    signature.params = vec![
+        AbiParam::new(types::I64);
+        input_words + usize::from(window.heap_scratch_bytes().is_some())
+    ];
     signature.returns.push(AbiParam::new(types::I64));
     let function = module
         .declare_anonymous_function(&signature)
@@ -326,7 +330,14 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .zip(&b.block_params(entry)[1..input_words])
         .map(|(input, &pointer)| (input.value.get(), pointer))
         .collect();
-    let scratch = b.block_params(entry).get(input_words).copied();
+    let scratch = if let Some(bytes) = window.stack_scratch_bytes() {
+        // Only the synchronous numerical leaf needs the checked, packed loan.
+        // Its storage expires before any result is published or replay begins.
+        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 4));
+        Some(b.ins().stack_addr(types::I64, slot, 0))
+    } else {
+        b.block_params(entry).get(input_words).copied()
+    };
     let mut packed = BTreeMap::new();
     for input in &window.inputs {
         if let Some(span) = &input.scan {
