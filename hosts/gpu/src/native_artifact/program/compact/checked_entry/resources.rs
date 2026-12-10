@@ -260,6 +260,13 @@ pub(in crate::native_artifact::program::compact) fn append_location(
 #[path = "production_fixed_replay.rs"]
 mod fixed_replay;
 
+fn defined_unsigned_division(f: &ir::Function, inst: ir::Inst) -> bool {
+    let InstructionData::Binary { opcode: Opcode::Udiv | Opcode::Urem, args: [_, divisor] } =
+        f.dfg.insts[inst] else { return false };
+    super::super::super::codegen::cfg_cleanup::exact_integer(f, divisor)
+        .is_some_and(|divisor| divisor != 0)
+}
+
 fn literal(f: &ir::Function, v: ir::Value) -> Option<i64> {
     let ir::ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.resolve_aliases(v)) else {
         return None;
@@ -322,6 +329,21 @@ pub(in crate::native_artifact::program::compact) type ContinuationArguments =
 pub(in crate::native_artifact::program::compact) type ContinuationBodies =
     BTreeMap<(FuncId, u32), Result<FunctionFacts, Error>>;
 
+/// The exact source count can survive selection even when the selected SSA
+/// form no longer reconstructs its arithmetic from the consumer alone.
+pub(in crate::native_artifact::program::compact) struct AllocationCount {
+    pub observation: usize,
+    lowered: Option<Operand>,
+}
+
+impl AllocationCount {
+    pub fn observe(context: &mut Context, call: ir::Inst, value: ir::Value) -> Self {
+        let lowered = Operand::selected(&context.func, value);
+        let observation = context.observe_operand(call, 1, value);
+        Self { observation, lowered }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
@@ -334,7 +356,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub moved_effects: Option<&'a BTreeSet<ir::Inst>>,
     pub reads: &'a [ObservedRead],
     pub packed_reads: &'a [ObservedPackRead],
-    pub allocation_counts: Option<&'a BTreeMap<ir::Inst, usize>>,
+    pub allocation_counts: Option<&'a BTreeMap<ir::Inst, AllocationCount>>,
     pub loop_variants: bool,
     pub publication: Option<&'a Publication>,
     pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
@@ -562,18 +584,20 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         } else {
                             args.iter().map(|&value| Operand::selected(f, value)).collect()
                         };
-                        if let Some(&observed) = allocation_counts.and_then(|counts| counts.get(&inst)) {
+                        if let Some(observed) = allocation_counts.and_then(|counts| counts.get(&inst)) {
                             let count = relay.map(|relay| relay.capacity).or_else(|| args.get(1).copied());
                             let actual = count.and_then(|count| f.dfg.try_resolve_aliases(count));
                             if !super::production_marks::is_allocation(marker)
                                 || data.opcode() != Opcode::Call
                                 || actual.is_none()
-                                || actual != context.observed_value(observed)
+                                || actual != context.observed_value(observed.observation)
                             {
                                 return Err(invalid("selected initialized collection changed its current count"));
                             }
                             let current = actual.expect("checked collection count");
-                            let capacity = Operand::selected(f, current).unwrap_or(Operand::CurrentWord(current));
+                            let capacity = Operand::selected(f, current)
+                                .or_else(|| observed.lowered.clone())
+                                .unwrap_or(Operand::CurrentWord(current));
                             operands[1] = Some(capacity.clone());
                             if production.allocation_counts.insert(marker, capacity).is_some() {
                                 return Err(invalid("selected initialized collection duplicates its allocation"));
@@ -688,7 +712,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             }
                             unmodeled_effect.get_or_insert((marker, opcode));
                         }
-                    } else if data.stack_slot().is_none() && (opcode.can_trap() || opcode.other_side_effects()) {
+                    } else if data.stack_slot().is_none() && (opcode.can_trap() || opcode.other_side_effects())
+                        && !defined_unsigned_division(f, inst)
+                    {
                         unmodeled_effect.get_or_insert((f.srcloc(inst).bits(), opcode));
                     }
                 }
@@ -755,6 +781,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         production.pruned_reads.insert(marker);
     }
     for (&marker, writable) in &expected_writables {
+        if moved_effects.is_some_and(|moved| moved.contains(&writable.instruction())) {
+            if writable.remains_in(context) {
+                return Err(invalid("outlined writable also remained in its original body"));
+            }
+            continue;
+        }
         if !production.span_writables.contains_key(&marker) {
             if !writable.pruned(context) {
                 if context.want_disasm {
@@ -775,8 +807,17 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         }
     }
     for owners in span_bindings.iter().filter_map(|span| span.owners.as_ref()).chain(scalar_owners) {
+        if owners.instructions().any(|at| moved_effects.is_some_and(|moved| moved.contains(&at))) {
+            if owners.instructions().any(|at| f.layout.inst_block(at).is_some()) {
+                return Err(invalid("outlined append owner transfer also remained in its original body"));
+            }
+            continue;
+        }
         let transfer = owners.bind(context, declarations, &frame_relays.releases).ok_or_else(|| {
             eprintln!("compact-stage: append at source site {} changed its selected owner transfer", owners.site);
+            if context.want_disasm {
+                eprintln!("compact-stage: {}", owners.describe(context));
+            }
             invalid("selected append changed its current owner transfer")
         })?;
         if production.span_owner_moves.insert(owners.site, transfer).is_some() {
@@ -784,6 +825,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         }
     }
     for stores in scalar_stores {
+        if stores.instructions().any(|at| moved_effects.is_some_and(|moved| moved.contains(&at))) {
+            if stores.instructions().any(|at| f.layout.inst_block(at).is_some()) {
+                return Err(invalid("outlined byte stores also remained in their original body"));
+            }
+            continue;
+        }
         let markers = stores.bind(context).ok_or_else(|| {
             eprintln!("compact-stage: scalar append at source site {} changed its selected byte stores", stores.site);
             invalid("selected scalar append changed its exact byte stores")
@@ -810,8 +857,13 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             return Err(invalid("selected last-use retirement duplicated a source effect"));
         }
     }
-    if !production.spans.keys().eq(expected_spans.keys()) {
-        return Err(invalid("selected body omitted a certified append span"));
+    for (&marker, span) in &expected_spans {
+        let moved = moved_effects.is_some_and(|moved| moved.contains(&span.instruction()));
+        if moved == production.spans.contains_key(&marker)
+            || moved && f.layout.inst_block(span.instruction()).is_some()
+        {
+            return Err(invalid("selected body omitted or duplicated a certified append span"));
+        }
     }
     if let Some(publication) = publication {
         if !published.into_iter().all(|lane| lane) {
@@ -1330,6 +1382,47 @@ fn production_outlines(
     Ok(edges)
 }
 
+fn selected_source_body<'a>(
+    bodies: &[(FuncId, &'a FunctionFacts)],
+    contains: impl Fn(&ProductionOperands) -> bool,
+) -> Result<Option<(FuncId, &'a FunctionFacts)>, Error> {
+    let mut matches = bodies.iter().copied().filter(|(_, facts)| contains(&facts.production));
+    let result = matches.next();
+    if matches.next().is_some() {
+        Err(invalid("selected continuation duplicated a source write"))
+    } else {
+        Ok(result)
+    }
+}
+
+fn bind_source_mutation(
+    ledger: &mut production_join::Ledger,
+    bodies: &[(FuncId, &FunctionFacts)],
+    declarations: &ModuleDeclarations,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    site: u32,
+    scope: Option<u32>,
+    width: u8,
+    copied: crate::native_artifact::program::compact_invocation::production_work::Expr,
+    zero: crate::native_artifact::program::compact_invocation::production_work::Expr,
+) -> Result<(), Error> {
+    let at = super::production_marks::span_writable(site)
+        .ok_or_else(|| invalid("writable source site has no selected identity"))?.bits();
+    let (_, facts) = selected_source_body(bodies, |operands| {
+        operands.span_writables.contains_key(&at) || operands.pruned_writables.contains(&at)
+    })?.ok_or_else(|| invalid("selected mutation lacks its current writable owner"))?;
+    ledger.writable(facts, declarations, definitions, site, scope, width, copied)?;
+    let stores = selected_source_body(bodies, |operands| operands.scalar_stores.contains_key(&site))?;
+    let owners = selected_source_body(bodies, |operands| operands.span_owner_moves.contains_key(&site))?;
+    if let Some((_, facts)) = stores {
+        ledger.scalar_writes(facts, site, scope)?;
+    }
+    if let Some((_, facts)) = owners {
+        ledger.append_owner_move(facts, declarations, site, scope, facts.production.span_owner_moves[&site], zero)?;
+    }
+    Ok(())
+}
+
 pub(in crate::native_artifact::program::compact) fn compose_production(
     adapter: FuncId,
     root: &super::Root,
@@ -1368,9 +1461,12 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             ledger.publication_packet(facts, declarations, zero)?;
             let continued_bodies = root.continuation_bodies.iter()
                 .filter(|(key, _)| !facts.production.pruned_continuations.contains(key))
-                .map(|(_, body)| body);
-            for body in definitions.values().chain(continued_bodies.clone())
-                .filter_map(|facts| facts.as_ref().ok())
+                .filter_map(|(&(callee, _), body)| Some((callee, body.as_ref().ok()?)))
+                .collect::<Vec<_>>();
+            let write_bodies = std::iter::once((selected_entry, facts))
+                .chain(continued_bodies.iter().copied()).collect::<Vec<_>>();
+            for body in definitions.values().filter_map(|facts| facts.as_ref().ok())
+                .chain(continued_bodies.iter().map(|&(_, facts)| facts))
             {
                 ledger.indexed_reads(body)?;
             }
@@ -1393,26 +1489,24 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 report["production_publication_packet"] = serde_json::json!(source.publication());
             }
             let (mut loops, collections) = match looped {
-                Source::Scan(scan) => (scan.budgets(&mut source.dag)?, scan.materialized_collections().collect::<Vec<_>>()),
+                Source::Scan(scan) => {
+                    for (scope, row) in scan.empty_allocations() {
+                        ledger.empty_allocation(facts, declarations, scope, row, &source.dag, zero)?;
+                    }
+                    for (site, scope, width, copied, _) in scan.direct_writables() {
+                        bind_source_mutation(&mut ledger, &write_bodies, declarations, definitions, site, scope, width, copied, zero)?;
+                    }
+                    (scan.budgets(&mut source.dag)?, scan.materialized_collections().collect::<Vec<_>>())
+                }
                 Source::Writer(writer) => {
                     if let Some(row) = writer.empty_allocation() {
-                        ledger.empty_allocation(facts, declarations, row, &source.dag, zero)?;
+                        ledger.empty_allocation(facts, declarations, None, row, &source.dag, zero)?;
                         if let Some(report) = observation.as_deref_mut() {
                             report["production_selected_allocation"] = serde_json::json!(row);
                         }
                     }
                     for (site, scope, width, copied) in writer.direct_writables() {
-                        ledger.writable(facts, declarations, definitions, site, scope, width, copied)?;
-                    }
-                    for (site, scope) in writer.scalar_owner_sites() {
-                        if let Some(markers) = facts.production.scalar_stores.get(&site) {
-                            for &marker in markers {
-                                ledger.memory_access(facts, scope, marker)?;
-                            }
-                        }
-                        if let Some(&helper) = facts.production.span_owner_moves.get(&site) {
-                            ledger.append_owner_move(facts, declarations, site, scope, helper, zero)?;
-                        }
+                        bind_source_mutation(&mut ledger, &write_bodies, declarations, definitions, site, scope, width, copied, zero)?;
                     }
                     let collections = writer.materialized_collections()
                         .map(|(scope, header, parent, row)| (scope, header, parent, row, None))
@@ -1431,14 +1525,20 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             if let Some(report) = observation.as_deref_mut() {
                 report["production_materialized_collections"] = serde_json::json!(materialized);
             }
-            for body in definitions.values().chain(continued_bodies)
-                .filter_map(|body| body.as_ref().ok())
+            for body in definitions.values().filter_map(|facts| facts.as_ref().ok())
+                .chain(continued_bodies.iter().map(|&(_, facts)| facts))
             {
                 ledger.last_use_retirements(body, declarations, zero)?;
             }
             let spans = source.spans();
             for span in &spans {
-                ledger.append_span(facts, selected_entry, declarations, definitions, span, zero)?;
+                let marker = super::production_marks::span_copy(span.site)
+                    .ok_or_else(|| invalid("append source site has no selected identity"))?.bits();
+                let (entry, copy) = selected_source_body(&write_bodies, |operands| operands.spans.contains_key(&marker))?
+                    .ok_or_else(|| invalid("selected append is missing the certified copy"))?;
+                ledger.append_span(copy, entry, declarations, span)?;
+                bind_source_mutation(&mut ledger, &write_bodies, declarations, definitions,
+                    span.site, span.scope, span.width, span.maximum_prefix_bytes, zero)?;
             }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_bound_spans"] = serde_json::json!(spans.len());

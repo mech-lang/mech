@@ -987,11 +987,13 @@ fn define_entry<M: ResourceModule>(
         let mut checked_spans = Vec::new();
         let mut checked_scalar_stores = Vec::new();
         let mut checked_writables = Vec::new();
+        let mut inactive_branches = Vec::new();
         let mut checked_reads = Vec::new();
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
         let mut checked_retirements = Vec::new();
         let mut allocation_counts = Vec::new();
+        let mut direct_allocation_counts = Vec::new();
         let mut publication_values = None;
         let mut omitted_copy_owners = Vec::new();
         let mut countdown_values = vec![(None, None); countdowns.len()];
@@ -1121,11 +1123,14 @@ fn define_entry<M: ResourceModule>(
                     return Ok(Some(zero));
                 }
                 let value = if let Some(&at) = inputs.get(&slot) {
-                    if (shared.production.is_some() || production_entry)
-                        && !is_helper && at % 6 == super::layout::ARRAY_OWNER
-                    {
-                        // The production adapter constructs two borrowed packet rows.
-                        return Ok(Some(zero));
+                    if (shared.production.is_some() || production_entry) && !is_helper {
+                        // The selected adapter independently verifies the
+                        // canonical row and borrowed owner at both loan lanes.
+                        match at % 6 {
+                            super::layout::ARRAY_OWNER => return Ok(Some(zero)),
+                            super::layout::ARRAY_ROWS => return Ok(Some(b.ins().iconst(types::I64, 1))),
+                            _ => {}
+                        }
                     }
                     let value = b.ins().load(types::I64, MemFlags::new(), input, offset(at)?);
                     if (shared.production.is_some() || production_entry) && !is_helper {
@@ -1545,6 +1550,7 @@ fn define_entry<M: ResourceModule>(
                             &mut checked_reads,
                             &mut checked_scalar_stores,
                             &mut checked_writables,
+                            &mut direct_allocation_counts,
                             error,
                         )?;
                         if location.is_some() {
@@ -2103,7 +2109,7 @@ fn define_entry<M: ResourceModule>(
                     let mut edges = BTreeMap::new();
                     let retirement_source = shared.bounded.as_ref()
                         .filter(|proof| proof.retires_at(site as u32))
-                        .map(|_| (site as u32, block.iteration()));
+                        .map(|proof| (site as u32, proof.physical_scope(block.iteration())));
                     if let Some(arrays) = &arrays {
                         let retired = owner_flow.retire_after(site);
                         if let Some((owners, retain)) = span_owners {
@@ -2115,7 +2121,7 @@ fn define_entry<M: ResourceModule>(
                                 .ok_or_else(|| super::checked_entry::invalid("append owner site exceeds its marker range"))?;
                             let retire = arrays.retire_span_owner(&mut b, &words, *slot, error, [load, store, free]);
                             span_owner_moves.push(super::checked_entry::production_spans::SpanOwners {
-                                site, words: owners, retain, retire,
+                                site, words: owners, retain: retain.map(Some), retire: retire.map(Some),
                             });
                         } else {
                             arrays.retire_checked(
@@ -2230,6 +2236,11 @@ fn define_entry<M: ResourceModule>(
                             target,
                         );
                         if let Some(proof) = &shared.bounded {
+                            if let Some((no, yes)) = proof.inactive_branch(site) {
+                                let term = b.func.layout.last_inst(actual.expect("source block"))
+                                    .ok_or_else(|| super::checked_entry::invalid("literal token branch has no terminator"))?;
+                                inactive_branches.push((term, target(no), target(yes)));
+                            }
                             let location =
                                 proof.header(site).filter(|_| !proof.is_production()).or_else(|| match block.terminator() {
                                     Term::Scalar(
@@ -2508,7 +2519,7 @@ fn define_entry<M: ResourceModule>(
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
-        let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
+        let allocation_counts = allocation_counts.into_iter().chain(direct_allocation_counts).map(|(call, count)| {
             super::checked_entry::production_values::Words::before_compaction(&context.func, [count])
                 .map(|count| (call, count))
                 .ok_or_else(|| super::checked_entry::invalid("initialized collection lost its count definition"))
@@ -2555,7 +2566,7 @@ fn define_entry<M: ResourceModule>(
             let [count] = count.after_compaction(&context.func).ok_or_else(|| {
                 super::checked_entry::invalid("initialized collection lost its count during value compaction")
             })?;
-            Ok::<_, NativeCompileError>((call, context.observe_operand(call, 1, count)))
+            Ok::<_, NativeCompileError>((call, super::checked_entry::resources::AllocationCount::observe(&mut context, call, count)))
         }).collect::<Result<BTreeMap<_, _>, _>>()?;
         let publication = publication_values.map(|(stores, words, retained, retired)| {
             use super::checked_entry::{invalid, production_values::Publication};
@@ -2572,6 +2583,37 @@ fn define_entry<M: ResourceModule>(
             }
         }).transpose()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
+        for (term, no, yes) in inactive_branches {
+            use cranelift_codegen::ir::InstructionData;
+            let f = &mut context.func;
+            let destination = |call: cranelift_codegen::ir::BlockCall| call.block(&f.dfg.value_lists);
+            let edge = match f.dfg.insts[term] {
+                InstructionData::Brif { blocks, .. } => blocks.into_iter()
+                    .find(|&edge| destination(edge) == no)
+                    .filter(|_| blocks.into_iter().any(|edge| destination(edge) == yes)),
+                InstructionData::Jump { destination: edge, .. } if destination(edge) == no => continue,
+                _ => None,
+            }.ok_or_else(|| super::checked_entry::invalid("lowered literal token branch changed its source edges"))?;
+            let args = edge.args(&f.dfg.value_lists).collect::<Vec<_>>();
+            f.dfg.replace(term).jump(no, &args);
+        }
+        if !checked_scalar_owners.is_empty() || checked_spans.iter().any(|span| span.owner_transfer().is_some()) {
+            context.flowgraph();
+            let guards: BTreeSet<_> = checked_scalar_owners.iter()
+                .chain(checked_spans.iter().filter_map(|span| span.owner_transfer()))
+                .flat_map(|owners| owners.null_owner_guards(&context)).collect();
+            for guard in guards {
+                use cranelift_codegen::ir::InstructionData;
+                let f = &mut context.func;
+                let InstructionData::Brif { arg, blocks, .. } = f.dfg.insts[guard] else { continue };
+                let Some(condition) = cfg_cleanup::exact_integer(f, arg) else { continue };
+                let branch = blocks[usize::from(condition == 0)];
+                let destination = branch.block(&f.dfg.value_lists);
+                let args = branch.args(&f.dfg.value_lists).collect::<Vec<_>>();
+                f.dfg.replace(guard).jump(destination, &args);
+            }
+            context.compute_flowgraph_and_cleanup(module.isa()).map_err(backend)?;
+        }
         eprintln!("compact-stage: CFG cleanup");
         let controls =
             CompilationControls::with_inputs(OptimizationOptions::default(), compiler_inputs)
@@ -2735,8 +2777,17 @@ fn define_entry<M: ResourceModule>(
             let retirements = checked_retirements.iter()
                 .filter_map(|retirement| retirement.capture_for_outline(&context))
                 .collect::<Vec<_>>();
-            let record = (!reads.is_empty() || !retirements.is_empty())
+            let writes = checked_traversals::ContinuationWrites {
+                copies: checked_spans.iter().filter_map(|span| span.capture_copy(&context)).collect(),
+                writables: checked_spans.iter().filter_map(|span| span.capture_writable(&context))
+                    .chain(checked_writables.iter().filter_map(|row| row.capture_outline(&context))).collect(),
+                owners: checked_spans.iter().filter_map(|span| span.owner_transfer())
+                    .chain(&checked_scalar_owners).filter_map(|owners| owners.capture_outline(&context)).collect(),
+                stores: checked_scalar_stores.iter().filter_map(|stores| stores.capture_outline(&context)).collect(),
+            };
+            let record = (!reads.is_empty() || !retirements.is_empty() || !writes.is_empty())
                 .then_some(checked_traversals::ContinuationEffects {
+                    writes: &writes,
                     reads: &reads,
                     retirements: &retirements,
                     calls: &mut continuation_records,

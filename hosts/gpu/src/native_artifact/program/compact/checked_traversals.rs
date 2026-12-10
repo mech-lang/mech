@@ -1200,11 +1200,98 @@ fn retarget(
 use super::checked_entry::{
     invalid, production_marks,
     production_reads::{CapturedRead, ReadControl},
-    production_retirement::CapturedRetirement,
+    production_retirement::{CapturedRetirement, OwnerObservation, Retirement},
+    production_scalar_stores::{CapturedStores, ScalarStores, StoreObservations},
+    production_spans::{CapturedCopy, CapturedOwners, CapturedWritable, ObservedSpan, ObservedWritable, OwnerObservations, SpanOwners, WritableSpan},
     resources::{self, FunctionFacts, SelectedBindings},
 };
 
+pub(super) struct OutlineProjection<'a> {
+    pub instruction: &'a dyn Fn(Inst) -> Option<Inst>,
+    pub block: &'a dyn Fn(Block) -> Option<Block>,
+    pub word: &'a dyn Fn(Value) -> Option<Value>,
+}
+
+#[derive(Default)]
+pub(super) struct ContinuationWrites {
+    pub copies: Vec<CapturedCopy>,
+    pub writables: Vec<CapturedWritable>,
+    pub owners: Vec<CapturedOwners>,
+    pub stores: Vec<CapturedStores>,
+}
+
+impl ContinuationWrites {
+    pub fn is_empty(&self) -> bool {
+        self.copies.is_empty() && self.writables.is_empty() && self.owners.is_empty() && self.stores.is_empty()
+    }
+
+    fn observe(
+        &self,
+        context: &mut Context,
+        map: &OutlineProjection<'_>,
+        bindings: &mut OutlinedBindings,
+    ) -> Result<(), NativeCompileError> {
+        for copy in &self.copies {
+            if (map.instruction)(copy.instruction()).is_some() {
+                bindings.spans.push(copy.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined copy changed its exact append operands"))?);
+            }
+        }
+        for row in &self.writables {
+            if (map.instruction)(row.instruction()).is_some() {
+                bindings.writables.push(row.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined writable changed its current row or heap"))?);
+            }
+        }
+        for owners in &self.owners {
+            if owners.instructions().any(|at| (map.instruction)(at).is_some()) {
+                bindings.scalar_owners.push(owners.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined append split its current owner transfer"))?);
+            }
+        }
+        for stores in &self.stores {
+            if stores.instructions().any(|at| (map.instruction)(at).is_some()) {
+                bindings.scalar_stores.push(stores.transfer(context, map)
+                    .ok_or_else(|| invalid("outlined scalar append split its exact byte stores"))?);
+            }
+        }
+        Ok(())
+    }
+
+    fn instructions(&self) -> impl Iterator<Item = Inst> + '_ {
+        self.copies.iter().map(CapturedCopy::instruction)
+            .chain(self.writables.iter().map(CapturedWritable::instruction))
+            .chain(self.owners.iter().flat_map(CapturedOwners::instructions))
+            .chain(self.stores.iter().flat_map(CapturedStores::instructions))
+    }
+}
+
+#[derive(Default)]
+struct OutlinedBindings {
+    reads: Vec<super::checked_entry::production_reads::ObservedRead>,
+    retirements: Vec<Retirement<OwnerObservation>>,
+    spans: Vec<ObservedSpan>,
+    writables: Vec<WritableSpan<ObservedWritable>>,
+    scalar_owners: Vec<SpanOwners<OwnerObservations>>,
+    scalar_stores: Vec<ScalarStores<StoreObservations>>,
+}
+
+impl OutlinedBindings {
+    fn selected(&self) -> SelectedBindings<'_> {
+        SelectedBindings {
+            reads: &self.reads,
+            retirements: &self.retirements,
+            spans: &self.spans,
+            writables: &self.writables,
+            scalar_owners: &self.scalar_owners,
+            scalar_stores: &self.scalar_stores,
+            ..SelectedBindings::default()
+        }
+    }
+}
+
 pub(super) struct ContinuationEffects<'a> {
+    pub writes: &'a ContinuationWrites,
     pub reads: &'a [CapturedRead],
     pub retirements: &'a [CapturedRetirement],
     pub calls: &'a mut Vec<ContinuationCall>,
@@ -1483,6 +1570,16 @@ fn prepare_bodies<M: Module>(
             };
             Some(captures.get(&word).copied().unwrap_or(word))
         };
+        let remap_block = |block| {
+            if !traversal.blocks.contains(&block) {
+                return None;
+            }
+            match &region_map {
+                Some(map) => map.blocks.get(&block).copied(),
+                None => Some(block),
+            }
+        };
+        let projection = OutlineProjection { instruction: &remap_instruction, block: &remap_block, word: &remap_word };
         let reads = effects.into_iter().flat_map(|effects| effects.reads)
             .filter(|read| remap_instruction(read.original_load()).is_some())
             .collect::<Vec<_>>();
@@ -1491,23 +1588,29 @@ fn prepare_bodies<M: Module>(
             .collect::<Vec<_>>();
         let moved = reads.iter().map(|read| read.original_load())
             .chain(retirements.iter().map(|retirement| retirement.original_call()))
+            .chain(effects.into_iter().flat_map(|effects| effects.writes.instructions())
+                .filter(|&at| remap_instruction(at).is_some()))
             .collect::<Vec<_>>();
-        let observed = if moved.is_empty() {
-            Ok((Vec::new(), Vec::new()))
-        } else if !traversal.register_outputs || traversal.packed_inputs && !traversal.register_inputs || !traversal.slots.is_empty() {
-            Err(invalid("outlined effects require their verified direct register captures"))
-        } else {
+        let observed = (|| {
+            let mut bindings = OutlinedBindings::default();
+            if moved.is_empty() {
+                return Ok(bindings);
+            }
+            if !traversal.register_outputs || traversal.packed_inputs && !traversal.register_inputs || !traversal.slots.is_empty() {
+                return Err(invalid("outlined effects require their verified direct register captures"));
+            }
+            if let Some(effects) = effects {
+                effects.writes.observe(&mut context, &projection, &mut bindings)?;
+            }
             let control = ReadControl::new(&context.func);
-            let read_bindings = reads.iter()
+            bindings.reads = reads.iter()
                 .map(|read| read.transfer(&mut context, &control, remap_instruction, remap_word))
-                .collect::<Result<Vec<_>, _>>();
-            read_bindings.and_then(|read_bindings| {
-                let retirements = retirements.iter()
-                    .map(|retirement| retirement.transfer(&mut context, remap_instruction, remap_word))
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok((read_bindings, retirements))
-            })
-        };
+                .collect::<Result<_, _>>()?;
+            bindings.retirements = retirements.iter()
+                .map(|retirement| retirement.transfer(&mut context, remap_instruction, remap_word))
+                .collect::<Result<_, _>>()?;
+            Ok(bindings)
+        })();
         if region_kind == RegionKind::Phase {
             // Local IR preparation deliberately starts with a fresh Function.
             // Keep the enclosing checked function's backend policies when a
@@ -1629,11 +1732,9 @@ fn prepare_bodies<M: Module>(
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &context.func, function))
             .collect::<Vec<_>>();
         let selected = (!moved.is_empty()).then(|| SelectedContinuation {
-            facts: observed.and_then(|(reads, retirements)| {
+            facts: observed.and_then(|bindings| {
                 resources::summarize_with_bindings(
-                    &context, function, &relocs,
-                    SelectedBindings { reads: &reads, retirements: &retirements, ..SelectedBindings::default() },
-                    Some(module.declarations()),
+                    &context, function, &relocs, bindings.selected(), Some(module.declarations()),
                 )
             }),
             moved,

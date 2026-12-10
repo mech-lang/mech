@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 // pointer, initialized length, capacity, rows, columns, concrete owner
 pub(super) const ARRAY_WORDS: usize = 6;
+pub(super) const ARRAY_ROWS: usize = 3;
 pub(super) const ARRAY_OWNER: usize = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]

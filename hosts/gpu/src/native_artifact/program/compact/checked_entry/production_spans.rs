@@ -2,7 +2,7 @@
 
 #[path = "production_span_owners.rs"]
 mod owners;
-pub(in crate::native_artifact::program::compact) use owners::{OwnerObservations, SpanOwners};
+pub(in crate::native_artifact::program::compact) use owners::{CapturedOwners, OwnerObservations, SpanOwners};
 pub(super) use owners::OwnerTransfer;
 pub(super) use owners::bind_retirement;
 
@@ -15,6 +15,7 @@ use super::{
     resources::production::Helper,
 };
 use crate::native_artifact::program::compact::{
+    checked_traversals::OutlineProjection,
     array_growth::{RegisterBacking, SharedAcquisition},
     release_stubs::{BoundWritable, FrameRelays},
 };
@@ -254,7 +255,70 @@ pub(in crate::native_artifact::program::compact) struct ObservedSpan {
     pub(super) owners: Option<SpanOwners<OwnerObservations>>,
 }
 
+pub(in crate::native_artifact::program::compact) struct CapturedCopy {
+    marker: u32,
+    width: u8,
+    copy: ir::Inst,
+    args: [ir::Value; 3],
+    operands: [Operand; 3],
+}
+
+impl CapturedCopy {
+    pub fn instruction(&self) -> ir::Inst {
+        self.copy
+    }
+
+    pub fn transfer(&self, context: &mut Context, map: &OutlineProjection<'_>) -> Option<ObservedSpan> {
+        let copy = (map.instruction)(self.copy)?;
+        let [Some(destination), Some(input), Some(count)] = self.args.map(map.word) else { return None };
+        let args = [destination, input, count];
+        let f = &context.func;
+        if f.srcloc(copy).bits() != self.marker || !same_arguments(f, f.dfg.inst_args(copy), &args) {
+            return None;
+        }
+        let observations = core::array::from_fn(|lane| context.observe_operand(copy, lane, args[lane]));
+        Some(ObservedSpan {
+            marker: self.marker,
+            width: self.width,
+            copy,
+            operands: self.operands.clone(),
+            observations,
+            writable: None,
+            owners: None,
+        })
+    }
+}
+
+fn same_arguments(f: &ir::Function, actual: &[ir::Value], expected: &[ir::Value]) -> bool {
+    actual.len() == expected.len() && actual.iter().zip(expected).all(|(&actual, &expected)| {
+        f.dfg.try_resolve_aliases(expected).is_some_and(|word| f.dfg.try_resolve_aliases(actual) == Some(word))
+    })
+}
+
 impl ObservedSpan {
+    pub fn instruction(&self) -> ir::Inst {
+        self.copy
+    }
+
+    pub fn capture_copy(&self, context: &Context) -> Option<CapturedCopy> {
+        context.func.layout.inst_block(self.copy)?;
+        Some(CapturedCopy {
+            marker: self.marker,
+            width: self.width,
+            copy: self.copy,
+            args: context.func.dfg.inst_args(self.copy).try_into().ok()?,
+            operands: self.bind(context, self.copy)?,
+        })
+    }
+
+    pub fn capture_writable(&self, context: &Context) -> Option<CapturedWritable> {
+        self.writable.as_ref()?.capture_outline(context)
+    }
+
+    pub(in crate::native_artifact::program::compact) fn owner_transfer(&self) -> Option<&SpanOwners<OwnerObservations>> {
+        self.owners.as_ref()
+    }
+
     pub(super) fn writable(&self) -> Option<&WritableSpan<ObservedWritable>> {
         self.writable.as_ref()
     }
@@ -298,6 +362,54 @@ pub(in crate::native_artifact::program::compact) struct ObservedWritable {
     helper: Helper,
     lanes: [Option<ObservedLane>; 7],
     uniqueness_owner: Option<usize>,
+    captured_heap: Option<usize>,
+}
+
+pub(in crate::native_artifact::program::compact) struct CapturedWritable {
+    layout: WritableSpan<()>,
+    helper: Helper,
+    heap: ir::Value,
+    lanes: [Option<(ObservedLane, ir::Value)>; 7],
+    unique: Option<ir::Value>,
+}
+
+impl CapturedWritable {
+    pub fn instruction(&self) -> ir::Inst {
+        self.layout.call
+    }
+
+    pub fn transfer(
+        &self,
+        context: &mut Context,
+        map: &OutlineProjection<'_>,
+    ) -> Option<WritableSpan<ObservedWritable>> {
+        let mut layout = self.layout;
+        layout.call = (map.instruction)(layout.call)?;
+        let heap = (map.word)(self.heap)?;
+        let mut lanes = [None; 7];
+        for (target, captured) in lanes.iter_mut().zip(self.lanes) {
+            let Some((mut lane, word)) = captured else { continue };
+            lane.instruction = (map.instruction)(lane.instruction)?;
+            let word = (map.word)(word)?;
+            lane.observed = context.observe_operand(lane.instruction, lane.operand, word);
+            *target = Some(lane);
+        }
+        let mut uniqueness_owner = None;
+        if let Some(original) = layout.uniqueness {
+            let load = (map.instruction)(original)?;
+            layout.uniqueness = Some(load);
+            let owner = (map.word)(self.unique?)?;
+            context.observe_pruning(load);
+            uniqueness_owner = Some(context.observe_operand(load, 0, owner));
+        }
+        context.observe_pruning(layout.call);
+        let captured_heap = Some(context.observe_operand(layout.call, 0, heap));
+        let row = layout.map(|()| Some(ObservedWritable {
+            helper: self.helper, lanes, uniqueness_owner, captured_heap,
+        }))?;
+        row.bind(context, row.call, None)?;
+        Some(row)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -324,6 +436,7 @@ impl<W> WritableSpan<W> {
         &self,
         f: &ir::Function,
         frame_heap: Option<ir::Value>,
+        captured_heap: Option<ir::Value>,
     ) -> Option<(Helper, [Option<WordUse>; 7])> {
         let args = f.dfg.inst_args(self.call);
         let (heap, args, first) = match frame_heap {
@@ -334,7 +447,11 @@ impl<W> WritableSpan<W> {
             }
         };
         let operand = |value| Operand::selected(f, value);
-        if operand(heap) != Some(Operand::Parameter(0)) {
+        let heap_matches = match captured_heap {
+            Some(expected) => f.dfg.try_resolve_aliases(heap) == Some(expected),
+            None => operand(heap) == Some(Operand::Parameter(0)),
+        };
+        if !heap_matches {
             return None;
         }
         let literal = |value, expected| operand(value) == Some(Operand::Constant(expected));
@@ -447,7 +564,7 @@ impl WritableSpan<[ir::Value; 7]> {
     }
 
     fn observe(self, context: &mut Context) -> Option<WritableSpan<ObservedWritable>> {
-        let (helper, uses) = self.uses(&context.func, None)?;
+        let (helper, uses) = self.uses(&context.func, None, None)?;
         context.observe_pruning(self.call);
         let mut words = [None; 7];
         for (word, (expected, at)) in self.words.into_iter().zip(uses).enumerate() {
@@ -469,7 +586,7 @@ impl WritableSpan<[ir::Value; 7]> {
             context.observe_pruning(load);
             context.observe_operand(load, 0, self.words[5])
         });
-        self.map(|_| Some(ObservedWritable { helper, lanes: words, uniqueness_owner }))
+        self.map(|_| Some(ObservedWritable { helper, lanes: words, uniqueness_owner, captured_heap: None }))
     }
 }
 
@@ -485,6 +602,40 @@ impl WritableSpan<Words<7>> {
 }
 
 impl WritableSpan<ObservedWritable> {
+    pub fn instruction(&self) -> ir::Inst {
+        self.call
+    }
+
+    pub fn capture_outline(&self, context: &Context) -> Option<CapturedWritable> {
+        let f = &context.func;
+        f.layout.inst_block(self.call)?;
+        self.bind(context, self.call, None)?;
+        let heap = *f.dfg.inst_args(self.call).first()?;
+        let mut lanes = [None; 7];
+        for (target, observed) in lanes.iter_mut().zip(self.words.lanes) {
+            if let Some(lane) = observed {
+                let &actual = f.dfg.inst_args(lane.instruction).get(lane.operand)?;
+                *target = Some((lane, f.dfg.try_resolve_aliases(actual)?));
+            }
+        }
+        let mut layout = WritableSpan {
+            marker: self.marker, call: self.call, width: self.width, consume: self.consume,
+            alignment: self.alignment, uniqueness: self.uniqueness, shared: self.shared, words: (),
+        };
+        let unique = if self.verify_uniqueness(context)?.is_some() {
+            Some(context.observed_value(self.words.uniqueness_owner?)?)
+        } else {
+            layout.uniqueness = None;
+            None
+        };
+        Some(CapturedWritable { layout, helper: self.words.helper, heap, lanes, unique })
+    }
+
+    pub(super) fn remains_in(&self, context: &Context) -> bool {
+        context.func.layout.inst_block(self.call).is_some()
+            || self.uniqueness.is_some_and(|inst| context.func.layout.inst_block(inst).is_some())
+    }
+
     pub(super) fn describe(&self, context: &Context) -> String {
         let f = &context.func;
         format!("{} in {:?} with {:?}", self.call, f.layout.inst_block(self.call), self.shared)
@@ -564,7 +715,11 @@ impl WritableSpan<ObservedWritable> {
             return None;
         }
         let f = &context.func;
-        let (helper, uses) = self.uses(f, frame_heap)?;
+        let captured_heap = match self.words.captured_heap {
+            Some(index) => Some(context.observed_value(index)?),
+            None => None,
+        };
+        let (helper, uses) = self.uses(f, frame_heap, captured_heap)?;
         if helper != self.words.helper {
             return None;
         }

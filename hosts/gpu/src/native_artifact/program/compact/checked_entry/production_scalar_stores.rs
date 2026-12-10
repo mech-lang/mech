@@ -6,7 +6,7 @@ use super::{
     production_values::Words,
 };
 use crate::native_artifact::{
-    NativeCompileError, program::codegen::cfg_cleanup::exact_integer,
+    NativeCompileError, program::{codegen::cfg_cleanup::exact_integer, compact::checked_traversals::OutlineProjection},
 };
 use cranelift_codegen::{
     Context,
@@ -21,7 +21,7 @@ mod paths;
 
 pub(in crate::native_artifact::program::compact) struct ScalarStores<W> {
     pub site: u32,
-    stores: Vec<ir::Inst>,
+    stores: Vec<(usize, ir::Inst)>,
     finish: ir::Block,
     range: Option<(ir::Block, ir::Inst)>,
     words: W,
@@ -57,7 +57,7 @@ impl ScalarStores<[ir::Value; 4]> {
                 let marker = production_marks::scalar_store(site, stores.len())
                     .ok_or_else(|| invalid("scalar append store identity is out of range"))?;
                 function.set_srcloc(inst, marker);
-                stores.push(inst);
+                stores.push((stores.len(), inst));
             }
         }
         Ok(Self { site, stores, finish, range, words })
@@ -79,7 +79,7 @@ impl ScalarStores<Words<4>> {
         self.map(|words| {
             let [data, prefix, word, count] = words.after_compaction(&context.func)?;
             let count = context.observe_value(count);
-            let words = stores.into_iter().map(|store| {
+            let words = stores.into_iter().map(|(_, store)| {
                 context.observe_pruning(store);
                 [data, prefix, word].map(|value| context.observe_scoped_value(store, value))
             }).collect();
@@ -88,13 +88,66 @@ impl ScalarStores<Words<4>> {
     }
 }
 
+pub(in crate::native_artifact::program::compact) struct CapturedStores {
+    site: u32,
+    stores: Vec<(usize, ir::Inst, [ir::Value; 3])>,
+    finish: ir::Block,
+    range: Option<(ir::Block, ir::Inst)>,
+    count: ir::Value,
+}
+
+impl CapturedStores {
+    pub fn instructions(&self) -> impl Iterator<Item = ir::Inst> + '_ {
+        self.stores.iter().map(|&(_, inst, _)| inst)
+    }
+
+    pub fn transfer(&self, context: &mut Context, map: &OutlineProjection<'_>) -> Option<ScalarStores<StoreObservations>> {
+        let finish = (map.block)(self.finish)?;
+        let range = match self.range {
+            Some((block, guard)) if constant_count(&context.func, (map.word)(self.count)?).is_none() => {
+                Some(((map.block)(block)?, (map.instruction)(guard)?))
+            }
+            _ => None,
+        };
+        let count = context.observe_value((map.word)(self.count)?);
+        let mut stores = Vec::with_capacity(self.stores.len());
+        let mut words = Vec::with_capacity(self.stores.len());
+        for &(ordinal, original, arguments) in &self.stores {
+            let at = (map.instruction)(original)?;
+            let [Some(data), Some(prefix), Some(word)] = arguments.map(map.word) else { return None };
+            context.observe_pruning(at);
+            stores.push((ordinal, at));
+            words.push([data, prefix, word].map(|word| context.observe_scoped_value(at, word)));
+        }
+        Some(ScalarStores { site: self.site, stores, finish, range, words: StoreObservations { words, count } })
+    }
+}
+
 impl ScalarStores<StoreObservations> {
+    pub fn instructions(&self) -> impl Iterator<Item = ir::Inst> + '_ {
+        self.stores.iter().map(|&(_, inst)| inst)
+    }
+
+    pub fn capture_outline(&self, context: &Context) -> Option<CapturedStores> {
+        let mut stores = Vec::new();
+        for (&(ordinal, at), origins) in self.stores.iter().zip(&self.words.words) {
+            if context.was_pruned_unreachable(at) {
+                continue;
+            }
+            context.func.layout.inst_block(at)?;
+            let [Some(data), Some(prefix), Some(word)] = origins.map(|index| context.observed_value(index)) else { return None };
+            stores.push((ordinal, at, [data, prefix, word]));
+        }
+        let count = context.observed_value(self.words.count)?;
+        Some(CapturedStores { site: self.site, stores, finish: self.finish, range: self.range, count })
+    }
+
     pub(super) fn bind(&self, context: &Context) -> Option<Vec<u32>> {
         if !context.domtree.is_reachable(self.finish) {
             if context.want_disasm {
                 eprintln!("compact-stage: scalar store {} finish {} is unreachable, stores {:?}", self.site, self.finish, self.stores);
             }
-            return self.stores.iter().all(|&store| context.was_pruned_unreachable(store))
+            return self.instructions().all(|store| context.was_pruned_unreachable(store))
                 .then(Vec::new);
         }
         let count_word = context.observed_value(self.words.count)?;
@@ -104,7 +157,7 @@ impl ScalarStores<StoreObservations> {
         };
         let mut written = 0_u16;
         let mut retained = Vec::new();
-        for (lane, (&store, observations)) in self.stores.iter().zip(&self.words.words).enumerate() {
+        for (&(lane, store), observations) in self.stores.iter().zip(&self.words.words) {
             if context.was_pruned_unreachable(store) {
                 continue;
             }
@@ -188,7 +241,7 @@ fn verify_store(
     let mut roots = inherited.clone();
     let base = Operand::add(
         current_word(f, data, &mut roots)?,
-        current_word(f, prefix, &mut roots)?,
+        offset_word(f, prefix, &mut roots, 8)?,
     );
     let source = scalar_word(f, word, &mut roots, 8)?;
     roots.insert(f.dfg.try_resolve_aliases(word)?, source.clone());
@@ -268,6 +321,44 @@ fn current_word(
     Some(operand)
 }
 
+fn offset_word(
+    f: &ir::Function,
+    value: ir::Value,
+    roots: &mut BTreeMap<ir::Value, Operand>,
+    depth: u8,
+) -> Option<Operand> {
+    let value = f.dfg.try_resolve_aliases(value)?;
+    if let Some(word) = roots.get(&value) {
+        return Some(word.clone());
+    }
+    if depth != 0
+        && f.dfg.value_type(value) == ir::types::I64
+        && let ValueDef::Result(at, 0) = f.dfg.value_def(value)
+    {
+        let result = match f.dfg.insts[at] {
+            InstructionData::Binary { opcode: Opcode::Iadd | Opcode::Isub, args } => {
+                let [left, right] = args;
+                let left = offset_word(f, left, roots, depth - 1)?;
+                let right = offset_word(f, right, roots, depth - 1)?;
+                Some(if f.dfg.insts[at].opcode() == Opcode::Iadd {
+                    Operand::add(left, right)
+                } else {
+                    Operand::difference(left, right)
+                })
+            }
+            InstructionData::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm } => {
+                Some(Operand::add(offset_word(f, arg, roots, depth - 1)?, Operand::Constant(imm.bits())))
+            }
+            _ => None,
+        };
+        if let Some(word) = result {
+            roots.insert(value, word.clone());
+            return Some(word);
+        }
+    }
+    current_word(f, value, roots)
+}
+
 fn scalar_word(
     f: &ir::Function,
     value: ir::Value,
@@ -343,6 +434,34 @@ mod tests {
     }
 
     #[test]
+    fn retained_low_bits_and_canceled_offsets_keep_the_same_store() {
+        let mut f = ir::Function::new();
+        f.signature.params.extend([AbiParam::new(types::I64); 5]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut f, &mut frontend);
+        let at = b.create_block();
+        b.switch_to_block(at);
+        b.append_block_params_for_function_params(at);
+        let [data, prefix, source, shift, unrelated]: [_; 5] = b.block_params(at).try_into().unwrap();
+        let original = b.ins().ishl(source, shift);
+        let low = b.ins().band_imm(source, 255);
+        let selected = b.ins().ishl(low, shift);
+        let selected = b.ins().ireduce(types::I8, selected);
+        let after = b.ins().iadd_imm(prefix, 1);
+        let before = b.ins().iadd_imm(after, -1);
+        let address = b.ins().iadd(data, prefix);
+        let write = b.ins().store(MemFlags::new(), selected, address, 0);
+        let wrong = b.ins().ishl(source, unrelated);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let roots = BTreeMap::new();
+        assert_eq!(verify_store(&f, write, [data, before, original], &roots), Some((0, 1)));
+        assert_eq!(verify_store(&f, write, [data, before, wrong], &roots), None);
+        assert_eq!(verify_store(&f, write, [data, after, original], &roots), None);
+    }
+
+    #[test]
     fn variable_store_paths_require_the_current_count_and_every_byte() {
         for (mode, mutation) in [
             (Packing::Ends, 0), (Packing::Widths, 0), (Packing::Ends, 1), (Packing::Ends, 2),
@@ -377,7 +496,7 @@ mod tests {
                 finish, Some((begin, guard)),
             ).unwrap();
             if mutation == 2 {
-                let InstructionData::Store { offset, .. } = &mut context.func.dfg.insts[stores.stores[0]]
+                let InstructionData::Store { offset, .. } = &mut context.func.dfg.insts[stores.stores[0].1]
                 else { unreachable!() };
                 *offset = 1.into();
             }

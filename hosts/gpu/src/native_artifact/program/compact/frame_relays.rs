@@ -1,7 +1,7 @@
 //! Validate the checked heap carried by ordinary private call stubs.
 
 use super::{CallConv, ReleaseStubs};
-use crate::native_artifact::program::compact::inlining::module_callee;
+use crate::native_artifact::program::compact::{checked_entry::resources::AllocationCount, inlining::module_callee};
 use cranelift_codegen::{
     Context,
     ir::{self, AbiParam, InstructionData as Data, Opcode, ValueDef, types},
@@ -111,9 +111,9 @@ impl FrameRelays {
     pub fn observe_counts(
         &self,
         context: &mut Context,
-        counts: &mut BTreeMap<ir::Inst, usize>,
+        counts: &mut BTreeMap<ir::Inst, AllocationCount>,
     ) -> Option<()> {
-        for (&call, index) in counts {
+        for (&call, count) in counts {
             let f = &context.func;
             let Data::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[call]
             else { continue };
@@ -121,11 +121,11 @@ impl FrameRelays {
                 continue;
             }
             let &[capacity] = f.dfg.inst_args(call) else { return None };
-            if f.dfg.try_resolve_aliases(capacity)? != context.observed_value(*index)? {
+            if f.dfg.try_resolve_aliases(capacity)? != context.observed_value(count.observation)? {
                 return None;
             }
             // Follow this same value at its physical position in the stub.
-            *index = context.observe_operand(call, 0, capacity);
+            count.observation = context.observe_operand(call, 0, capacity);
         }
         Some(())
     }

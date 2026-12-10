@@ -16,7 +16,7 @@ enum Bit {
     Word(Value, u8),
     Not(Box<Bit>),
     Combine(Logic, Box<Bit>, Box<Bit>),
-    VariableShift { left: bool, width: u8, output: u8, word: Value, count: Vec<Bit> },
+    VariableShift { left: bool, width: u8, output: u8, input: Vec<Bit>, count: Vec<Bit> },
 }
 
 impl Bit {
@@ -52,8 +52,8 @@ pub(super) fn equal(
     width: u8,
 ) -> bool {
     let same = |index| {
-        let mut actual_budget = 32;
-        let mut expected_budget = 32;
+        let mut actual_budget = 96;
+        let mut expected_budget = 96;
         let actual = bit(f, roots, actual, index, &mut actual_budget);
         actual.is_some() && actual == bit(f, roots, word, offset + index, &mut expected_budget)
     };
@@ -129,13 +129,11 @@ fn bit(
             let count = (0..width.trailing_zeros() as u8)
                 .map(|index| bit(f, roots, amount, index, budget))
                 .collect::<Option<Vec<_>>>()?;
-            Some(Bit::VariableShift {
-                left: opcode == Opcode::Ishl,
-                width,
-                output: index,
-                word: f.dfg.try_resolve_aliases(word)?,
-                count,
-            })
+            let left = opcode == Opcode::Ishl;
+            let bits = if left { 0..index + 1 } else { index..width };
+            let input = bits.map(|index| bit(f, roots, word, index, budget))
+                .collect::<Option<Vec<_>>>()?;
+            Some(Bit::VariableShift { left, width, output: index, input, count })
         }
         _ => Some(Bit::Word(value, index)),
     }

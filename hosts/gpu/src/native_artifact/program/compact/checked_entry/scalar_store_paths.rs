@@ -1,6 +1,6 @@
 //! Validate all selected paths through the guarded scalar append region.
 
-use super::{Operand, ScalarStores, StoreObservations, current_word, scalar_word, verify_store};
+use super::{Operand, ScalarStores, StoreObservations, current_word, offset_word, scalar_word, verify_store};
 use crate::native_artifact::program::codegen::cfg_cleanup::masked_integer_comparison;
 use cranelift_codegen::{
     Context,
@@ -53,11 +53,11 @@ pub(super) fn bind(
         return None;
     }
 
-    let expected = stores.stores.iter().copied().enumerate()
-        .filter(|(_, store)| !context.was_pruned_unreachable(*store))
-        .map(|(lane, store)| Some((store, (
+    let expected = stores.stores.iter().zip(&stores.words.words)
+        .filter(|&(&(_, store), _)| !context.was_pruned_unreachable(store))
+        .map(|(&(lane, store), words)| Some((store, (
             crate::native_artifact::program::compact::checked_entry::production_marks::scalar_store(stores.site, lane)?,
-            stores.words.words[lane].map(|word| context.observed_value(word)),
+            words.map(|word| context.observed_value(word)),
         ))))
         .collect::<Option<BTreeMap<_, _>>>()?;
     let mut observed = BTreeSet::new();
@@ -66,7 +66,7 @@ pub(super) fn bind(
         for (_, words) in expected.values() {
             let [Some(data), Some(prefix), Some(word)] = *words else { return None };
             current_word(f, data, &mut roots)?;
-            current_word(f, prefix, &mut roots)?;
+            offset_word(f, prefix, &mut roots, 8)?;
             scalar_word(f, word, &mut roots, 8)?;
         }
         let mut seen = BTreeSet::new();

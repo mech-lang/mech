@@ -143,9 +143,7 @@ impl Ledger {
         facts: &FunctionFacts,
         entry: FuncId,
         declarations: &ModuleDeclarations,
-        definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
         source: &SourceSpan,
-        zero: Expr,
     ) -> Result<(), Error> {
         let marker = production_marks::span_copy(source.site)
             .ok_or_else(|| invalid("append span has no selected identity"))?.bits();
@@ -169,10 +167,6 @@ impl Ledger {
             return Err(invalid("duplicate production span effect"));
         }
         self.copies.insert((entry, op), actual.clone());
-        self.writable(facts, declarations, definitions, source.site, source.scope, source.width, source.maximum_prefix_bytes)?;
-        if let Some(&helper) = facts.production.span_owner_moves.get(&source.site) {
-            self.append_owner_move(facts, declarations, source.site, source.scope, helper, zero)?;
-        }
         Ok(())
     }
 
@@ -224,6 +218,13 @@ impl Ledger {
             .ok_or_else(|| invalid("writable uniqueness has no source identity"))?.bits();
         if facts.production.span_unique_reads.contains(&unique) {
             self.memory_access(facts, scope, unique)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn scalar_writes(&mut self, facts: &FunctionFacts, site: u32, scope: Option<u32>) -> Result<(), Error> {
+        for &marker in &facts.production.scalar_stores[&site] {
+            self.memory_access(facts, scope, marker)?;
         }
         Ok(())
     }
@@ -406,6 +407,7 @@ impl Ledger {
         &mut self,
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
+        scope: Option<u32>,
         row: RowFact,
         dag: &WorkDag,
         zero: Expr,
@@ -418,13 +420,12 @@ impl Ledger {
             .filter(|width| matches!(width, 1 | 2 | 4 | 8))
             .ok_or_else(|| invalid("empty source allocation has unsupported element width"))?;
         let capacity = row.extent.reservation
-            .and_then(|extent| dag.constant_value(extent))
-            .and_then(|capacity| i64::try_from(capacity).ok())
-            .ok_or_else(|| invalid("empty source allocation lacks a constant capacity request"))?;
+            .and_then(|extent| count_operand(dag, extent))
+            .ok_or_else(|| invalid("empty source allocation lacks a checked capacity request"))?;
         if row.extent.minimum != 0 || row.extent.exact != Some(zero) {
             return Err(invalid("source allocation does not start with zero initialized elements"));
         }
-        self.allocation(facts, declarations, marker, None, Operand::Constant(capacity), width, zero, None)
+        self.allocation(facts, declarations, marker, scope, capacity, width, zero, None)
     }
 
     fn allocation(

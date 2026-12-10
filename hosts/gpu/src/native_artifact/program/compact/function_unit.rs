@@ -25,7 +25,7 @@ pub(super) struct ReadyFunction {
     moved_effects: BTreeSet<ir::Inst>,
     reads: Vec<ObservedRead>,
     packed_reads: Vec<ObservedPackRead>,
-    allocation_counts: BTreeMap<ir::Inst, usize>,
+    allocation_counts: BTreeMap<ir::Inst, resources::AllocationCount>,
     publication: Option<Publication>,
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
     frame_relays: Option<FrameRelays>,
@@ -125,7 +125,7 @@ impl ReadyFunction {
         self
     }
 
-    pub(super) fn with_allocation_counts(mut self, counts: BTreeMap<ir::Inst, usize>) -> Self {
+    pub(super) fn with_allocation_counts(mut self, counts: BTreeMap<ir::Inst, resources::AllocationCount>) -> Self {
         self.allocation_counts = counts;
         self
     }

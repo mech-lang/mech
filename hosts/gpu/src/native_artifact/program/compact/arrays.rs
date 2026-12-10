@@ -1029,6 +1029,7 @@ impl Arrays {
         checked_reads: &mut Vec<ReadAnchor>,
         checked_stores: &mut Vec<ScalarStores<[Value; 4]>>,
         checked_writables: &mut Vec<WritableSpan<[Value; 7]>>,
+        allocation_counts: &mut Vec<(Inst, Value)>,
         error: Block,
     ) -> Result<(), NativeCompileError> {
         let ty = layout.ty(output.get());
@@ -1055,7 +1056,10 @@ impl Arrays {
             same_elements(element, layout.ty(operands[0].get()))?;
             let capacity = words.read(b, layout.slot(operands[1].get()));
             let mark = bounded.and_then(|proof| proof.allocation(site));
-            let (out, _) = self.allocate_marked(b, capacity, element, false, error, mark)?;
+            let (out, call) = self.allocate_marked(b, capacity, element, false, error, mark)?;
+            if mark.is_some() {
+                allocation_counts.push((call, capacity));
+            }
             write(words, b, base, &out);
             return Ok(());
         }

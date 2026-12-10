@@ -112,6 +112,7 @@ impl BlockOrder {
 }
 
 pub(super) struct RegionMap {
+    pub(super) blocks: BTreeMap<Block, Block>,
     pub(super) instructions: BTreeMap<Inst, Inst>,
     pub(super) words: BTreeMap<Value, Value>,
 }
@@ -278,5 +279,5 @@ pub(super) fn prepare(
             })
             .collect(),
     };
-    Some((seed, local, RegionMap { instructions, words: values }))
+    Some((seed, local, RegionMap { blocks, instructions, words: values }))
 }

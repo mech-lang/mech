@@ -233,8 +233,13 @@ pub(super) fn constant_integer(
             opcode: Opcode::Select,
             args,
         } => {
-            let selected = if get(args[0])? == 0 { args[2] } else { args[1] };
-            get(selected)?
+            match get(args[0]) {
+                Some(condition) => get(if condition == 0 { args[2] } else { args[1] })?,
+                None => {
+                    let [yes, no] = [get(args[1])?, get(args[2])?];
+                    (yes == no).then_some(yes)?
+                }
+            }
         }
         _ => return None,
     };
