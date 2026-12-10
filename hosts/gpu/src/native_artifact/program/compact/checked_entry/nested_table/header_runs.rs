@@ -69,9 +69,15 @@ pub(super) struct CodeRow {
     normal_width_bound: u64,
     #[serde(skip)]
     precode_width_bound: u64,
+    #[serde(skip)]
+    codebook_lane: usize,
 }
 
 impl Proof {
+    pub(super) fn codebook_domain(&self) -> (u32, usize, u64) {
+        (self.codes.canonical, self.codes.codebook_lane, self.codes.physical_length)
+    }
+
     pub(super) fn assembled_codebook(&self) -> (Site, u64) {
         (self.codes.append, self.codes.physical_length)
     }
@@ -502,6 +508,7 @@ fn assembled_codes(
         suffix_copy_bytes: (COMBINED_END - LITERAL_END) * 4,
         normal_width_bound: normal_proof.maximum_width,
         precode_width_bound: normal_proof.final_phase_width,
+        codebook_lane: lane,
     })
 }
 
@@ -871,7 +878,7 @@ pub(super) fn tuple_projection(shape: &Shape<'_, '_>, value: Value) -> Option<(V
     (*output == value).then_some((*source, *ordinal as usize, at))
 }
 
-fn tuple_source(shape: &Shape<'_, '_>, mut value: Value, mut use_site: Site) -> Value {
+pub(super) fn tuple_source(shape: &Shape<'_, '_>, mut value: Value, mut use_site: Site) -> Value {
     loop {
         value = shape.packed_source(value, use_site);
         let Some((frame, ordinal, at)) = tuple_projection(shape, value) else {

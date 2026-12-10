@@ -12,6 +12,8 @@ use serde::Serialize;
 pub(super) struct Proof {
     backedge: [Site; 2],
     run_producer: u32,
+    #[serde(skip)]
+    pass: u32,
     items: Value,
     count: Value,
     words: Value,
@@ -29,6 +31,24 @@ pub(super) struct Proof {
     maximum_append_bytes: u64,
     maximum_growth: u64,
     payload: Payload,
+}
+
+impl Proof {
+    pub(super) fn parse_plan(&self) -> u32 {
+        self.pass
+    }
+
+    pub(super) fn payload_iteration(&self) -> u32 {
+        self.payload.iteration
+    }
+
+    pub(super) fn run_producer(&self) -> u32 {
+        self.run_producer
+    }
+
+    pub(super) fn payload_selection(&self) -> Site {
+        self.payload.header_selection
+    }
 }
 
 #[derive(Serialize)]
@@ -133,6 +153,7 @@ pub(super) fn derive(
     Some(Proof {
         backedge: [tail.latch(), tail.header()],
         run_producer,
+        pass: precode.pass,
         items,
         count: number,
         words,

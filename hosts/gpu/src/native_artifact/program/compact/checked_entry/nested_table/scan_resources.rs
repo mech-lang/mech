@@ -26,6 +26,14 @@ mod path_lengths;
 mod scan_header;
 #[path = "scan_header_items.rs"]
 mod scan_header_items;
+#[path = "scan_payload.rs"]
+mod scan_payload;
+#[path = "scan_payload_output.rs"]
+mod scan_payload_output;
+#[path = "scan_payload_width.rs"]
+mod scan_payload_width;
+#[path = "scan_payload_tail.rs"]
+mod scan_payload_tail;
 #[path = "scan_stored_block.rs"]
 mod scan_stored_block;
 
@@ -92,7 +100,8 @@ struct Bounds {
     cache_reads: [Site; 3],
     path_cache_reads: BTreeMap<Site, IndexWitness>,
     path_node_reads: BTreeMap<Site, NodeRead>,
-    precode_reads: BTreeMap<Site, (CompactPortKind, u64, IndexWitness)>,
+    certified_reads: BTreeMap<Site, (CompactPortKind, u64, IndexWitness)>,
+    payload_input_reads: BTreeSet<Site>,
     cache_replacements: [Site; 4],
     cache_collection: u32,
     rebase_collection: u32,
@@ -303,7 +312,8 @@ impl Bounds {
             ],
             path_cache_reads: BTreeMap::new(),
             path_node_reads: BTreeMap::new(),
-            precode_reads: BTreeMap::new(),
+            certified_reads: BTreeMap::new(),
+            payload_input_reads: BTreeSet::new(),
             cache_replacements: [
                 appends.short,
                 appends.long,
@@ -1191,7 +1201,21 @@ impl Bounds {
                     value: index,
                     at: site,
                 };
-                if let Some(&(expected, elements, witness)) = self.precode_reads.get(&site) {
+                if self.payload_input_reads.contains(&site) && kind == CompactPortKind::U8 {
+                    let length = self.extents.input_elements;
+                    let mut row = upper_row(row, site, kind, length);
+                    row.extent.exact = Some(length);
+                    return Some(Effect::KnownIndex(KnownIndex {
+                        row,
+                        selector,
+                        result: None,
+                        returned: None,
+                        maximum_selector: None,
+                        copied: self.graph.constant(0),
+                        witness: IndexWitness::PayloadInput,
+                    }));
+                }
+                if let Some(&(expected, elements, witness)) = self.certified_reads.get(&site) {
                     if expected != kind {
                         return None;
                     }
@@ -2288,6 +2312,8 @@ pub(super) fn derive_inventory(
     let mut stored_blocks = BTreeMap::new();
     let mut precode_lengths = BTreeMap::new();
     let mut precode_items = BTreeMap::new();
+    let mut payloads = BTreeMap::new();
+    let mut partial_literals = BTreeMap::<u32, scan_payload_tail::Proof>::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2455,7 +2481,7 @@ pub(super) fn derive_inventory(
                         let bounds = bounds.as_mut()?;
                         let [order, words] = proof.width_reads;
                         let elements = proof.explicit_maximum();
-                        bounds.precode_reads.extend([
+                        bounds.certified_reads.extend([
                             (order, (CompactPortKind::U8, elements, IndexWitness::PrecodeWidth)),
                             (words, (CompactPortKind::U32Row, elements, IndexWitness::PrecodeWidth)),
                         ]);
@@ -2470,7 +2496,7 @@ pub(super) fn derive_inventory(
                         let proof = scan_header_items::derive(&shape, id, tail, scan, production, members, pass, precode)?;
                         let bounds = bounds.as_mut()?;
                         let [items, words, extras] = proof.reads;
-                        bounds.precode_reads.extend([
+                        bounds.certified_reads.extend([
                             (items, (CompactPortKind::U32Row, proof.initialized_items, IndexWitness::PrecodeItem)),
                             (words, (CompactPortKind::U32Row, proof.initialized_codes, IndexWitness::PrecodeCodeword)),
                             (extras, (CompactPortKind::U8, proof.initialized_codes, IndexWitness::PrecodeExtra)),
@@ -2478,6 +2504,47 @@ pub(super) fn derive_inventory(
                         let maximum = proof.maximum_visits;
                         precode_items.insert(id, proof);
                         Some(Visits::PerActivation { maximum })
+                    })
+                    .or_else(|| {
+                        let Loop::Tail(tail) = cycle else { return None };
+                        if let Some(partial) = partial_literals.get(&id) {
+                            let bounds = bounds.as_mut()?;
+                            let input = bounds.extents.input_elements;
+                            // The partial branch exhausts the block. It can
+                            // enter once per nonempty collected block.
+                            let factor = bounds.graph.constant(partial.maximum_visits);
+                            let expression = bounds.graph.binary(WorkOp::Multiply, input, factor)?;
+                            return Some(Visits::WholeCall { expression });
+                        }
+                        let header = precode_items.values().find(|header| header.payload_iteration() == id)?;
+                        let pass_id = header.parse_plan();
+                        let pass = parse_passes.get(&pass_id)?;
+                        let path = parse_paths.get(&pass.path_scope())?;
+                        let tally = path_tallies.get(&pass.rows.count_scope)?;
+                        let stored = stored_blocks.values().find(|proof| shape.scope(proof.output_join().1) == tail.parent())?;
+                        let (payload, partial) = scan_payload::derive(&shape, id, tail, header, pass_id, pass, path, tally, stored, members, production.caller.as_ref()?.public_edge[0])?;
+                        let bounds = bounds.as_mut()?;
+                        let input = bounds.extents.input_elements;
+                        let cap = bounds.graph.constant(payload.block_cap);
+                        let prefix = bounds.graph.constant(payload.minimum_nodes);
+                        let block = bounds.graph.binary(WorkOp::Minimum, input, cap)?;
+                        let upper = bounds.graph.binary(WorkOp::Add, block, prefix)?;
+                        bounds.path_node_reads.insert(payload.node_read, NodeRead {
+                            minimum: payload.minimum_nodes,
+                            maximum_selector: payload.block_cap.checked_add(payload.minimum_nodes)?,
+                            upper: Some(upper),
+                        });
+                        let [input_read, code_read] = partial.reads;
+                        bounds.payload_input_reads.extend(payload.quad_reads().into_iter().chain([input_read]));
+                        bounds.certified_reads.extend(payload.table_reads.iter().copied().map(|(site, kind, elements)| {
+                            (site, (kind, elements, IndexWitness::PayloadTable))
+                        }).chain([code_read, payload.output.end_read].map(|site| {
+                            (site, (CompactPortKind::U32Row, payload.widths.codebook_elements, IndexWitness::PayloadTable))
+                        })));
+                        let expression = bounds.graph.binary(WorkOp::Add, input, input)?;
+                        payloads.insert(id, payload);
+                        partial_literals.insert(partial.iteration, partial);
+                        Some(Visits::WholeCall { expression })
                     })
                     .or_else(|| match cycle {
                         Loop::Tail(tail) => counted(&shape, id, tail, scan, step)
@@ -2529,6 +2596,8 @@ pub(super) fn derive_inventory(
                 stored_block: stored_blocks.remove(&id),
                 precode_lengths: precode_lengths.remove(&id),
                 precode_items: precode_items.remove(&id),
+                payload: payloads.remove(&id),
+                partial_literals: partial_literals.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)

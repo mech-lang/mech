@@ -167,6 +167,10 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Scope {
     pub(super) precode_lengths: Option<super::scan_header::Proof>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) precode_items: Option<super::scan_header_items::Proof>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) payload: Option<super::scan_payload::Proof>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) partial_literals: Option<super::scan_payload_tail::Proof>,
 }
 
 #[derive(Serialize)]

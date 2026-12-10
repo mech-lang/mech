@@ -54,6 +54,8 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum IndexWitnes
     PrecodeItem,
     PrecodeCodeword,
     PrecodeExtra,
+    PayloadInput,
+    PayloadTable,
     ShortMatch,
     LongMatch,
     MatchTable,

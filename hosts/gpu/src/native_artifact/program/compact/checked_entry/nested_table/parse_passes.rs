@@ -27,6 +27,38 @@ impl Proof {
         self.rows.nodes
     }
 
+    /// The stream flag chooses the solved path exactly when the planner
+    /// used the branch that builds fresh nodes for this block.
+    pub(super) fn path_for_writer(&self, shape: &Shape<'_, '_>, tail: &Tail) -> Option<()> {
+        let resolver = Resolver::new(shape);
+        let returned = resolver.resolve(Place::value(tail.returned(), tail.finish()));
+        let kept = binary(shape, self.rows.keeps_path, Op::BoolOr, returned.at)?;
+        let (_, arms) = super::super::branches(shape, shape.scope(returned.at)).find_map(|(site, test, _, _)| {
+            (binary(shape, test, Op::BoolOr, site) == Some(kept))
+                .then(|| shape.values_selected_by(returned.value, test, returned.at))?
+        })?;
+        if !returned.fields.is_empty() {
+            return None;
+        }
+        for ((arm, at), flag) in arms.into_iter().zip([0, 1]) {
+            let selected = *shape.pack(arm, at)?.first()?;
+            let &[nodes, _, _, use_items, _] = shape.pack(selected, at)? else { return None };
+            if shape.frame_projection(nodes) != Some((self.rows.path_frame, self.rows.path_field))
+                || shape.u64(use_items) != Some(flag)
+            {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    pub(super) fn codebook_source(&self, shape: &Shape<'_, '_>) -> Option<Place> {
+        let row = self.rows.tallied;
+        let (frame, field) = shape.frame_projection(row)?;
+        let (_, [_, (built, at)]) = choose(shape, frame, shape.site(row)?)?;
+        Some(Place { value: built, at, fields: vec![field, 1] })
+    }
+
     pub(super) fn precode_member(
         &self,
         shape: &Shape<'_, '_>,
@@ -310,6 +342,12 @@ pub(super) struct Rows {
     pub(super) tallied: Value,
     #[serde(skip)]
     pub(super) precode: Value,
+    #[serde(skip)]
+    path_frame: Value,
+    #[serde(skip)]
+    path_field: usize,
+    #[serde(skip)]
+    keeps_path: Value,
 }
 
 fn rows(
@@ -609,6 +647,9 @@ fn rows(
         current_model,
         tallied,
         precode,
+        path_frame: path,
+        path_field: ord,
+        keeps_path: path_kept,
     })
 }
 

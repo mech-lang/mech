@@ -26,6 +26,12 @@ pub(super) struct Proof {
     output: Output,
 }
 
+impl Proof {
+    pub(super) fn output_join(&self) -> (Value, Site) {
+        (self.output.carried_join, self.output.stored_arm)
+    }
+}
+
 #[derive(Serialize)]
 struct Output {
     lanes: [u32; 3],
