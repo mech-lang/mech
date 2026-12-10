@@ -537,6 +537,24 @@ impl Ledger {
         Ok(())
     }
 
+    pub(super) fn indexed_reads(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
+        for access in facts.memory.values().flatten() {
+            let Some(source) = facts.production.indexed_reads.get(&access.marker) else {
+                continue;
+            };
+            let site = MemorySite { scope: source.scope, marker: access.marker };
+            let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
+            if let Some(existing) = self.memory.get(&site) {
+                if existing.shape != effect.shape || existing.max_per_visit != effect.max_per_visit {
+                    return Err(invalid("outlined variants changed an indexed read effect"));
+                }
+            } else {
+                self.memory.insert(site, effect);
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn publication_packet(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
         verify_publication_packet(facts)?;
         if !facts.production.public_values_verified {

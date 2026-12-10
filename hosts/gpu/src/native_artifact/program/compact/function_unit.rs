@@ -1,5 +1,5 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule}};
+use super::checked_entry::{production_reads::ObservedRead, production_spans::ObservedSpan, production_values::Publication, resources::{self, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
 use super::owner_counts::FoldedAdoption;
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
@@ -11,6 +11,7 @@ pub(super) struct ReadyFunction {
     context: Context,
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
+    reads: Vec<ObservedRead>,
     publication: Option<Publication>,
     folded_adoptions: BTreeMap<ir::Inst, FoldedAdoption>,
     // Field drop order releases the context before disconnecting the witness.
@@ -38,6 +39,7 @@ impl ReadyFunction {
             context,
             loops: Vec::new(),
             spans: Vec::new(),
+            reads: Vec::new(),
             publication: None,
             folded_adoptions: BTreeMap::new(),
             #[cfg(test)]
@@ -57,6 +59,21 @@ impl ReadyFunction {
     pub(super) fn with_spans(mut self, spans: Vec<ObservedSpan>) -> Self {
         self.spans = spans;
         self
+    }
+
+    pub(super) fn with_reads(mut self, reads: Vec<ObservedRead>) -> Self {
+        self.reads = reads;
+        self
+    }
+
+    fn bindings(&self) -> SelectedBindings<'_> {
+        SelectedBindings {
+            outlines: &self.loops,
+            spans: &self.spans,
+            reads: &self.reads,
+            publication: self.publication.as_ref(),
+            folded_adoptions: Some(&self.folded_adoptions),
+        }
     }
 
     pub(super) fn with_publication(mut self, publication: Option<Publication>) -> Self {
@@ -95,7 +112,7 @@ impl ReadyFunction {
             .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
             .collect::<Vec<_>>();
         let summary = checked.then(|| {
-            resources::summarize_with_bindings(&self.context, self.function, &relocs, &self.loops, &self.spans, self.publication.as_ref(), &self.folded_adoptions, None)
+            resources::summarize_with_bindings(&self.context, self.function, &relocs, self.bindings(), None)
         });
         let signature = &mut self.context.func.signature;
         let call_conv = signature.call_conv;
@@ -134,8 +151,8 @@ impl ReadyFunction {
         for countdown in countdowns {
             countdown.verify(&self.context.func)?;
         }
-        if (!self.loops.is_empty() || !self.spans.is_empty() || self.publication.is_some()
-            || !self.folded_adoptions.is_empty()) && module.checked_resources()
+        if (!self.loops.is_empty() || !self.spans.is_empty() || !self.reads.is_empty()
+            || self.publication.is_some() || !self.folded_adoptions.is_empty()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;
@@ -143,8 +160,7 @@ impl ReadyFunction {
                 .map(|reloc| ModuleReloc::from_mach_reloc(reloc, &self.context.func, self.function))
                 .collect::<Vec<_>>();
             let summary = resources::summarize_with_bindings(
-                &self.context, self.function, &relocs, &self.loops, &self.spans, self.publication.as_ref(),
-                &self.folded_adoptions, Some(module.declarations()),
+                &self.context, self.function, &relocs, self.bindings(), Some(module.declarations()),
             );
             module.published_summary(self.function, summary);
         }

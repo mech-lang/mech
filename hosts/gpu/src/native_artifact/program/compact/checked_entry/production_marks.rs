@@ -9,6 +9,7 @@ const OUTLINE_CALL: u32 = 1 << 26;
 const ALLOCATION_OWNER: u32 = 1 << 25;
 const SPAN_COPY: u32 = 1 << 24;
 const SPAN_WRITABLE: u32 = 1 << 23;
+const INDEXED_READ: u32 = 1 << 22;
 
 pub(in crate::native_artifact::program::compact) fn outline_call(
     header: usize,
@@ -22,6 +23,10 @@ pub(in crate::native_artifact::program::compact) fn outline_call(
 pub(super) fn outline_header(marker: u32) -> Option<u32> {
     (marker & !(OUTLINE_CALL - 1) == (MASK | OUTLINE_CALL))
         .then_some((marker & (OUTLINE_CALL - 1)) >> 3)
+}
+
+pub(in crate::native_artifact::program::compact) fn indexed_read(site: u32) -> Option<SourceLoc> {
+    (site < INDEXED_READ).then(|| SourceLoc::new(MASK | INDEXED_READ | site))
 }
 
 pub(super) fn span_copy(site: u32) -> Option<SourceLoc> {

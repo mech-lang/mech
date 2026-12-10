@@ -13,6 +13,7 @@ pub(in crate::native_artifact::program) mod nested_table;
 mod prefix;
 pub(super) mod production_entry;
 pub(super) mod production_marks;
+pub(super) mod production_reads;
 mod production_operands;
 mod production_scan;
 pub(super) mod production_spans;
@@ -236,7 +237,7 @@ impl CheckedDefinition {
                         return Err(invalid("prepared production return changed the certified row"));
                     }
                     let mut sites = match &entry.source {
-                        production_entry::Source::Scan(scan) => Some(scan.sites(actions, prepared.plan().blocks().len())?),
+                        production_entry::Source::Scan(scan) => Some(scan.sites(actions, plan)?),
                         production_entry::Source::Writer(writer) => Some(writer.sites(actions, prepared.plan().blocks().len())?),
                         production_entry::Source::Join(..) => None,
                     };

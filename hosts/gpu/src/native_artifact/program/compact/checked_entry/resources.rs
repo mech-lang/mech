@@ -1,4 +1,5 @@
 use super::super::inlining::module_callee;
+use super::production_reads::{ObservedRead, ReadControl, SourceRead};
 use super::{
     invalid,
     production_operands::Operand,
@@ -55,6 +56,8 @@ struct BlockFacts {
 }
 const MEMORY_MARK: u32 = super::production_marks::MASK;
 
+
+
 #[derive(Clone, Default)]
 struct ProductionOperands {
     calls: BTreeMap<u32, Vec<(FuncId, Vec<Option<Operand>>)>>,
@@ -66,6 +69,7 @@ struct ProductionOperands {
     spans: BTreeMap<u32, (u8, [Operand; 3])>,
     span_writables: BTreeMap<u32, (production::Helper, u8, bool)>,
     public_values_verified: bool,
+    indexed_reads: BTreeMap<u32, SourceRead>,
 }
 
 impl ProductionOperands {
@@ -218,7 +222,7 @@ pub(in crate::native_artifact) fn summarize(
     id: FuncId,
     relocs: &[ModuleReloc],
 ) -> Result<FunctionFacts, Error> {
-    summarize_with_bindings(context, id, relocs, &[], &[], None, &BTreeMap::new(), None)
+    summarize_with_bindings(context, id, relocs, SelectedBindings::default(), None)
 }
 
 /// Physical control anchors from the ordinary outlined emitter. They belong to
@@ -230,16 +234,23 @@ pub(in crate::native_artifact) struct LoopAnchor {
     pub latch: ir::Inst,
 }
 
+#[derive(Default)]
+pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
+    pub outlines: &'a [LoopAnchor],
+    pub spans: &'a [ObservedSpan],
+    pub reads: &'a [ObservedRead],
+    pub publication: Option<&'a Publication>,
+    pub folded_adoptions: Option<&'a BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>>,
+}
+
 pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     context: &Context,
     id: FuncId,
     relocs: &[ModuleReloc],
-    outlines: &[LoopAnchor],
-    span_bindings: &[ObservedSpan],
-    publication: Option<&Publication>,
-    folded_adoptions: &BTreeMap<ir::Inst, super::super::owner_counts::FoldedAdoption>,
+    bindings: SelectedBindings<'_>,
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
+    let SelectedBindings { outlines, spans: span_bindings, reads, publication, folded_adoptions } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
         return Err(invalid("dynamic generated stack"));
@@ -268,6 +279,11 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     let mut published = [false; 6];
     let owner_cfg = std::cell::OnceCell::new();
     let owner_counts = std::cell::OnceCell::new();
+    let read_control = std::cell::OnceCell::new();
+    let expected_reads: BTreeMap<_, _> = reads.iter().map(|read| (read.marker(), read)).collect();
+    if expected_reads.len() != reads.len() {
+        return Err(invalid("source lowering duplicated an indexed read"));
+    }
     let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
     let expected_writables = span_bindings.iter()
         .filter_map(|span| Some((span.writable_marker()?, span))).collect::<BTreeMap<_, _>>();
@@ -355,6 +371,14 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         let fact = (marker & !super::provenance::SITE_MASK == MEMORY_MARK)
                             .then(|| MemoryFact::selected(f, inst, marker)).flatten();
                         if let Some(fact) = fact {
+                            if let Some(read) = expected_reads.get(&marker) {
+                                let control = read_control.get_or_init(|| ReadControl::new(f));
+                                let read = read.bind(context, control, inst)
+                                    .ok_or_else(|| invalid("selected indexed read changed its current row, width or bound"))?;
+                                if production.indexed_reads.insert(marker, read).is_some() {
+                                    return Err(invalid("selected indexed read was duplicated"));
+                                }
+                            }
                             if let Some(publication) = publication
                                 && let Some(lane) = (0..published.len()).find(|&lane| {
                                     marker == super::production_marks::Role::Publish.marker(lane)
@@ -372,7 +396,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 let store = data.opcode().can_store();
                                 let owner = f.dfg.inst_args(inst)[usize::from(store)];
                                 let count = declarations.and_then(|declarations| {
-                                    folded_adoptions.get(&inst)
+                                    folded_adoptions.and_then(|proofs| proofs.get(&inst))
                                         .and_then(|proof| proof.before(declarations, context, inst))
                                         .or_else(|| owner_counts.get_or_init(|| {
                                             super::super::owner_counts::SelectedCounts::new(declarations, context)
@@ -390,6 +414,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             }
                             memory.entry(blocks.len()).or_default().push(fact);
                         } else {
+                            if traced && unmodeled_effect.is_none() {
+                                eprintln!("compact-stage: unmatched selected memory {marker:#x}: {}", f.dfg.display_inst(inst));
+                            }
                             unmodeled_effect.get_or_insert((marker, opcode));
                         }
                     } else if data.stack_slot().is_none() && (opcode.can_trap() || opcode.other_side_effects()) {
@@ -410,6 +437,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             calls,
             successors,
         });
+    }
+    if !production.indexed_reads.keys().eq(expected_reads.keys()) {
+        return Err(invalid("selected body lost a certified indexed read"));
     }
     if !production.spans.keys().eq(expected_spans.keys()) {
         return Err(invalid("selected body omitted a certified append span"));
@@ -958,6 +988,11 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 .as_ref().map_err(Clone::clone)?;
             ledger.loan_packet(facts)?;
             ledger.publication_packet(facts)?;
+            if matches!(looped, Source::Scan(..)) {
+                for body in definitions.values().filter_map(|facts| facts.as_ref().ok()) {
+                    ledger.indexed_reads(body)?;
+                }
+            }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_publication_packet"] = serde_json::json!(source.publication());
             }

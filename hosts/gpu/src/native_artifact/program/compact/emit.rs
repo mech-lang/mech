@@ -1,6 +1,7 @@
 //! Native typed CFG using the shared scalar, aggregate and branch emitters.
 use super::checked_entry::{CheckedDefinition, Root, resources::ResourceModule};
 use super::checked_entry::production_marks::{Role as ProductionRole, RowJoinMarks};
+use super::checked_entry::production_reads::{ReadAnchor, ReadControl, ReadOperands};
 use super::profile_inputs::SelectedProfiles;
 use super::{
     arrays::{self, Arrays},
@@ -984,6 +985,7 @@ fn define_entry<M: ResourceModule>(
         let mut output_words = 0;
         let mut outline_packets = BTreeMap::new();
         let mut checked_spans = Vec::new();
+        let mut checked_reads = Vec::new();
         let mut publication_values = None;
         let mut omitted_copy_owners = Vec::new();
         let mut countdown_values = vec![(None, None); countdowns.len()];
@@ -1442,10 +1444,11 @@ fn define_entry<M: ResourceModule>(
                         output,
                     } => {
                         let base = layout.slot(source.get());
-                        let index = words.read(b, layout.slot(index.get()));
-                        let index = b.ins().iadd_imm(index, -1);
+                        let selector = words.read(b, layout.slot(index.get()));
+                        let index = b.ins().iadd_imm(selector, -1);
                         let length = words.read(b, base + 1);
                         let valid = b.ins().icmp(IntCC::UnsignedLessThan, index, length);
+                        let guard_block = b.current_block().unwrap();
                         guard(b, valid, error, BOUNDS);
                         let element = layout.ty(source.get()).element()?;
                         let stride = element
@@ -1461,9 +1464,27 @@ fn define_entry<M: ResourceModule>(
                             plan.values()[source.get() as usize].definition().body(),
                         );
                         let bytes = b.ins().imul_imm(physical, stride as i64);
-                        let pointer = words.read(b, base);
-                        let pointer = b.ins().iadd(pointer, bytes);
-                        let values = packed::load(b, pointer, element)?;
+                        let data = words.read(b, base);
+                        let address = b.ins().iadd(data, bytes);
+                        let values = packed::load(b, address, element)?;
+                        if let Some(source) = shared.bounded.as_ref().and_then(|proof| proof.read(site)) {
+                            let bad = || super::checked_entry::invalid("indexed read lost its physical width, load or guard");
+                            let marker = super::checked_entry::production_marks::indexed_read(source.site)
+                                .ok_or_else(bad)?;
+                            let [value] = values.as_slice() else { return Err(bad()); };
+                            let ValueDef::Result(load, 0) = b.func.dfg.value_def(*value) else {
+                                return Err(bad());
+                            };
+                            let guard = b.func.layout.last_inst(guard_block).ok_or_else(bad)?;
+                            if stride != usize::from(source.width) {
+                                return Err(bad());
+                            }
+                            b.func.set_srcloc(load, marker);
+                            checked_reads.push(ReadAnchor::capture(
+                                source, marker, load, guard,
+                                ReadOperands { data, selector, length, rows, columns, physical },
+                            ));
+                        }
                         arrays::write(&words, b, layout.slot(output.get()), &values);
                     }
                     Recipe::Buffer {
@@ -2375,6 +2396,8 @@ fn define_entry<M: ResourceModule>(
             "compact-stage: compact values before={}",
             context.func.dfg.num_values()
         );
+        let checked_reads = checked_reads.into_iter().map(|read| read.before_compaction(&context.func))
+            .collect::<Result<Vec<_>, _>>()?;
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
         let publication_values = publication_values.map(|(stores, values)| {
@@ -2385,6 +2408,13 @@ fn define_entry<M: ResourceModule>(
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
+        let checked_reads = if checked_reads.is_empty() {
+            Vec::new()
+        } else {
+            let control = ReadControl::new(&context.func);
+            checked_reads.into_iter().map(|read| read.observe(&mut context, &control))
+                .collect::<Result<Vec<_>, _>>()?
+        };
         let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let publication = publication_values.map(|(stores, words)| {
@@ -2991,6 +3021,7 @@ fn define_entry<M: ResourceModule>(
             }).collect::<Result<Vec<_>, _>>()?;
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_spans(checked_spans)
+            .with_reads(checked_reads)
             .with_publication(publication)
             .with_folded_adoptions(folded_adoptions)
             .define_with_countdowns(module, selected_countdowns)?;

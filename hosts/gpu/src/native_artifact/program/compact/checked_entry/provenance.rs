@@ -38,6 +38,7 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     pub(super) composition: Option<CompositionSites>,
     fixed: Option<FixedSites>,
     allocations: BTreeSet<u32>,
+    pub(super) reads: BTreeMap<u32, super::production_reads::SourceRead>,
 }
 #[derive(Clone, Debug, serde::Serialize)]
 pub(super) struct FixedCycle {
@@ -100,6 +101,7 @@ impl LoopSites {
             composition: None,
             fixed: None,
             allocations: BTreeSet::new(),
+            reads: BTreeMap::new(),
         })
     }
     pub(super) fn composition(
@@ -272,6 +274,12 @@ impl LoopSites {
         } else {
             None
         }
+    }
+    pub(in crate::native_artifact::program::compact) fn read(
+        &self,
+        site: usize,
+    ) -> Option<super::production_reads::SourceRead> {
+        self.reads.get(&u32::try_from(site).ok()?).copied()
     }
     pub(in crate::native_artifact::program::compact) fn span(
         &self,

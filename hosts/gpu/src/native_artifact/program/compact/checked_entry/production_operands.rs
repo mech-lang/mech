@@ -201,6 +201,14 @@ impl Operand {
                 arg,
                 imm,
             } => Self::product(scalar(arg)?, Self::Constant(imm.bits())),
+            InstructionData::Binary {
+                opcode: Opcode::Ishl,
+                args: [value, amount],
+            } => {
+                let Self::Constant(amount) = scalar(amount)? else { return None };
+                let width = 1_u8.checked_shl(u32::try_from(amount).ok()?)?;
+                Self::bytes(scalar(value)?, width)?
+            }
             InstructionData::BinaryImm64 {
                 opcode: Opcode::IshlImm,
                 arg,

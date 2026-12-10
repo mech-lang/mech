@@ -11,6 +11,7 @@ use super::{
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::compact::recipes::Recipe;
 use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+use mech_engine::native_artifact::NativeProgramArtifactPlan;
 use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) struct ScanCertificate {
@@ -52,7 +53,7 @@ impl ScanCertificate {
     pub fn sites(
         &self,
         actions: &[Recipe],
-        blocks: usize,
+        plan: &NativeProgramArtifactPlan,
     ) -> Result<LoopSites, NativeCompileError> {
         for obligation in &self.inventory.ownership.buffer_calls {
             verify_buffer_recipe(actions, obligation.site, obligation.source, obligation.payload, obligation.result)?;
@@ -61,7 +62,16 @@ impl ScanCertificate {
             (scope.id, (scope.header as usize, scope.latch as usize, scope.parent))
         }).collect();
         let allocations = self.materialized_collections().map(|(_, header, _, _)| header).collect();
-        LoopSites::production(cycles, blocks, allocations)
+        let mut sites = LoopSites::production(cycles, plan.blocks().len(), allocations)?;
+        for read in self.inventory.indexed_reads(plan) {
+            read.verify_recipe(actions)?;
+            if super::production_marks::indexed_read(read.site).is_none()
+                || sites.reads.insert(read.site, read).is_some()
+            {
+                return Err(invalid("indexed read lacks one production site identity"));
+            }
+        }
+        Ok(sites)
     }
 
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {

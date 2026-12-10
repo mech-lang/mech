@@ -6,7 +6,8 @@ use super::{
     WorkDag, member_scopes, scan_effects::{Change, Collection, Effect, Stage}, scan_ownership::Ownership,
 };
 use crate::native_artifact::program::compact::checked_entry::{production_entry::{RowFact, RowVersion as ProductionRow}, production_spans::SourceSpan};
-use mech_engine::native_artifact::NativeMatchOrigin;
+use crate::native_artifact::program::compact::checked_entry::production_reads::SourceRead;
+use mech_engine::native_artifact::{NativeMatchOrigin, NativeProgramArtifactPlan};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -213,6 +214,49 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Inventory
 }
 
 impl Inventory {
+    pub fn indexed_reads<'a>(
+        &'a self,
+        plan: &'a NativeProgramArtifactPlan,
+    ) -> impl Iterator<Item = SourceRead> + 'a {
+        use crate::native_artifact::program::codegen::numeric_words::has_linear_order;
+        self.effects.iter().filter_map(|effect| {
+            let ActionRef::Library { operation: Primitive::MatrixScalarAccess, operands, .. } =
+                &effect.action
+            else {
+                return None;
+            };
+            let &[source, index] = operands.as_slice() else { return None; };
+            let (row, selector, kind) = match effect.bound.as_ref()? {
+                Effect::Indexed(proof) if proof.result.is_none() => {
+                    (proof.initialized.row.row, proof.selector, proof.initialized.row.kind)
+                }
+                Effect::KnownIndex(proof) if proof.result.is_none() => {
+                    (proof.row.row, proof.selector, proof.row.kind)
+                }
+                Effect::GuardedRead { row, selector, kind, .. } => (*row, *selector, *kind),
+                _ => return None,
+            };
+            if [row.value, selector.value] != [source, index] {
+                return None;
+            }
+            let Action::LibraryCall { output, .. } =
+                plan.blocks().get(effect.site as usize)?.action()
+            else {
+                return None;
+            };
+            let schema = plan.values().get(source.get() as usize)?.definition().body();
+            Some(SourceRead {
+                site: effect.site,
+                scope: effect.parent,
+                row: ProductionRow { value: source, at: effect.site },
+                selector: ProductionRow { value: index, at: effect.site },
+                output: *output,
+                width: u8::try_from(kind.element_bytes()?).ok()?,
+                linear: has_linear_order(schema),
+            })
+        })
+    }
+
     pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
         self.effects.iter().filter_map(|effect| {
             let Some(Effect::Buffer(change)) = &effect.bound else { return None };
