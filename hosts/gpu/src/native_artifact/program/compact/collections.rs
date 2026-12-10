@@ -856,8 +856,15 @@ impl Collections {
                 }
                 let view = self.view(b, *collection);
                 let values = arrays::read(words, b, layout, *value);
-                let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|_| {
-                    matches!(element.kind, LayoutKind::Scalar { bytes: 8, .. })
+                let dense_scalar = self.dense_scalar_cursors[*collection as usize].filter(|iteration| {
+                    match element.kind {
+                        // Retain the compact replay code when a complete map
+                        // already places the integer result on the usual path.
+                        LayoutKind::Scalar { bytes: 8, float, .. } => {
+                            float || !self.linear_maps.contains(iteration)
+                        }
+                        _ => false,
+                    }
                 });
                 let Some(iteration) = dense_scalar else {
                     let next = arrays.append_collection(b, &view, &values, element, None, error)?;
