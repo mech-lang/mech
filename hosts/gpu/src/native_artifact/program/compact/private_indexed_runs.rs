@@ -155,6 +155,7 @@ enum Pattern {
     Mirrored { first: usize, width: usize },
     GroupedAdd,
     SegmentedPrefix,
+    Histogram,
     Scatter { counts: usize },
     Row { row: usize, directions: usize },
     Selection { signed: bool },
@@ -429,7 +430,9 @@ impl Trace<'_> {
                     Pattern::GroupedAdd => Word::Added(self.group?),
                     Pattern::SegmentedPrefix => Word::PrefixSum,
                     Pattern::Selection { .. } => self.selection.as_mut()?.selected(cell)?,
-                    Pattern::Scatter { .. } => unreachable!("scatter handles both replacements"),
+                    Pattern::Scatter { .. } | Pattern::Histogram => {
+                        unreachable!("bucket updates handle their own replacements")
+                    }
                     Pattern::Row { .. } => unreachable!("row handles both replacements"),
                     Pattern::FloatFold => return None,
                 };
@@ -695,6 +698,7 @@ impl Analysis<'_> {
             group: None,
             scatter: match state.pattern {
                 Pattern::Scatter { counts } => Some(scatter::Visit::new(counts)),
+                Pattern::Histogram => Some(scatter::Visit::new(state.buffers?.destination)),
                 _ => None,
             },
             row: match state.pattern {
@@ -843,6 +847,7 @@ impl Analysis<'_> {
                 Work::SegmentedPrefix(segments)
             }
             Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
+            Pattern::Histogram => Work::Histogram(forward.scatter?.at_base(base)),
             Pattern::Row { .. } | Pattern::Selection { .. } | Pattern::FloatFold => return None,
         };
         let paths = std::iter::once(&forward)
@@ -1279,6 +1284,7 @@ enum Work {
     Mirrored { first: usize, width: usize },
     GroupedAdd(grouped_add::Grouping),
     SegmentedPrefix(segmented_prefix::Segments),
+    Histogram(scatter::Proof),
     Scatter(scatter::Proof),
     Row(row_recurrence::Kernel),
     Selection(ordered_selection::Kernel),
@@ -1307,6 +1313,15 @@ impl Run {
                 serde_json::json!({
                     "entry":self.entry,"guard":self.guard,"update":self.copy,"tag":tag,
                     "last":segments.last,"segment_width":segments.width
+                }),
+            ),
+            Work::Histogram(histogram) => (
+                "indexed_histogram_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"counter_update":self.copy,
+                    "tag":tag,"last":histogram.last,"last_bucket":histogram.last_bucket(),
+                    "mask":histogram.index.digit.mask,"bucket_stride":histogram.index.stride,
+                    "rows_per_group":histogram.index.group
                 }),
             ),
             Work::Scatter(scatter) => (
@@ -1347,7 +1362,7 @@ impl Run {
             &Work::Mirrored { first, width } => self.emit_copy(b, words, first, width),
             Work::GroupedAdd(group) => group.emit(self, b, words),
             Work::SegmentedPrefix(segments) => segments.emit(self, b, words),
-            Work::Scatter(scatter) => scatter.emit(self, b, words),
+            Work::Scatter(scatter) | Work::Histogram(scatter) => scatter.emit(self, b, words),
             Work::Row(row) => row.emit(self, b, words),
             Work::Selection(selection) => selection.emit(self, b, words),
             Work::FloatFold(fold) => fold.emit(self, b, words),
