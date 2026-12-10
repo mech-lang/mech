@@ -2511,7 +2511,7 @@ fn define_entry<M: ResourceModule>(
                 .collect::<Result<Vec<_>, _>>()?;
             (scalar, packed)
         };
-        let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
+        let mut checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
             let [count] = count.after_compaction(&context.func).ok_or_else(|| {
@@ -3153,15 +3153,19 @@ fn define_entry<M: ResourceModule>(
                 };
                 Ok(CountdownValues { iteration: proof.iteration, rank, seed })
             }).collect::<Result<Vec<_>, _>>()?;
-        let frame_allocations = release_stubs.as_ref()
-            .filter(|_| production_entry).and_then(|stubs| stubs.literal_allocations());
+        let frame_relays = release_stubs.as_ref()
+            .filter(|_| production_entry).and_then(|stubs| stubs.checked_relays(module.declarations()));
         let mut allocation_counts = allocation_counts;
-        if let Some(relays) = &frame_allocations {
+        if let Some(relays) = &frame_relays {
             relays.observe_counts(&mut context, &mut allocation_counts)
                 .ok_or_else(|| super::checked_entry::invalid("selected allocation relay changed its current count"))?;
+            for span in &mut checked_spans {
+                span.observe_writable_relay(&mut context, relays)
+                    .ok_or_else(|| super::checked_entry::invalid("writable relay changed its current view"))?;
+            }
         }
         let defined = super::function_unit::ReadyFunction::new(function, context)
-            .with_frame_allocations(frame_allocations)
+            .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)

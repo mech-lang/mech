@@ -198,8 +198,8 @@ impl Ledger {
         if facts.production.span_unique_reads.contains(&unique) {
             self.span_owner_access(facts, source.scope, unique)?;
         }
-        if facts.production.span_owner_moves.contains(&source.site) {
-            self.span_owner_move(facts, declarations, source, zero)?;
+        if let Some(&helper) = facts.production.span_owner_moves.get(&source.site) {
+            self.span_owner_move(facts, declarations, source, helper, zero)?;
         }
         Ok(())
     }
@@ -209,21 +209,35 @@ impl Ledger {
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
         source: &SourceSpan,
+        helper: Helper,
         zero: Expr,
     ) -> Result<(), Error> {
         let [load_new, store_new, load_old, store_old, free] = production_marks::span_owner(source.site)
             .ok_or_else(|| invalid("source span owner effect exceeds its marker range"))?
             .map(|location| location.bits());
-        for marker in [load_new, store_new, load_old, store_old] {
+        let effects = [load_new, store_new, load_old, store_old];
+        let present = if helper == Helper::Free { 4 } else { 2 };
+        for &marker in &effects[..present] {
             self.span_owner_access(facts, source.scope, marker)?;
+        }
+        if effects[present..].iter().any(|&marker| {
+            facts.memory.values().flatten().any(|access| access.marker == marker)
+        }) {
+            return Err(invalid("shared span retirement retained a second inline owner effect"));
         }
         let Some([(callee, _)]) = facts.production.calls.get(&free).map(Vec::as_slice) else {
             return Err(invalid("selected span has no unique owner release"));
         };
-        if declarations.get_function_decl(*callee).name.as_deref() != Some("mech_compact_free") {
+        let name = match helper {
+            Helper::Free => "mech_compact_free",
+            Helper::ReleaseOwner => "mech_compact_release_owner",
+            Helper::ReleaseNullable => "mech_compact_release_nullable",
+            _ => return Err(invalid("selected span has an unsupported owner release")),
+        };
+        if declarations.get_function_decl(*callee).name.as_deref() != Some(name) {
             return Err(invalid("selected span changed its owner release helper"));
         }
-        let op = Operation { scope: source.scope, marker: free, helper: Helper::Free };
+        let op = Operation { scope: source.scope, marker: free, helper };
         let effect = Effect { width: 0, consume: false, max_per_visit: 1, copied_bytes: zero, initialized_bytes: None };
         if self.effects.insert(op, effect).is_some() {
             return Err(invalid("duplicate production span owner release"));

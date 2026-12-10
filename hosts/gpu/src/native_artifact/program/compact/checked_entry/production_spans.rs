@@ -12,6 +12,7 @@ use super::{
     production_values::Words,
     resources::production::Helper,
 };
+use crate::native_artifact::program::compact::release_stubs::{BoundWritable, FrameRelays};
 use crate::native_artifact::{
     NativeCompileError,
     program::{compact::recipes::Recipe, compact_invocation::production_work::Expr},
@@ -272,12 +273,26 @@ impl ObservedSpan {
             .ok_or_else(|| invalid("selected writable span changed its current uniqueness read"))
     }
 
+    pub fn observe_writable_relay(
+        &mut self,
+        context: &mut Context,
+        relays: &FrameRelays,
+    ) -> Option<()> {
+        if let Some(writable) = &mut self.writable
+            && relays.uses_writable(&context.func, writable.call)
+        {
+            writable.observe_relay(context)?;
+        }
+        Some(())
+    }
+
     pub(super) fn bind_writable(
         &self,
         context: &Context,
         call: ir::Inst,
+        relay: Option<&BoundWritable>,
     ) -> Option<(Helper, u8, bool)> {
-        self.writable.as_ref()?.bind(context, call, self.width)
+        self.writable.as_ref()?.bind(context, call, self.width, relay.map(|relay| relay.heap))
     }
 
     pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
@@ -311,12 +326,22 @@ struct ObservedWritable {
 }
 
 impl<W> WritableSpan<W> {
-    fn uses(&self, f: &ir::Function, width: u8) -> Option<(Helper, [Option<WordUse>; 7])> {
-        let [heap, args @ ..] = f.dfg.inst_args(self.call) else {
-            return None;
+    fn uses(
+        &self,
+        f: &ir::Function,
+        width: u8,
+        frame_heap: Option<ir::Value>,
+    ) -> Option<(Helper, [Option<WordUse>; 7])> {
+        let args = f.dfg.inst_args(self.call);
+        let (heap, args, first) = match frame_heap {
+            Some(heap) => (heap, args, 0),
+            None => {
+                let (&heap, args) = args.split_first()?;
+                (heap, args, 1)
+            }
         };
         let operand = |value| Operand::selected(f, value);
-        if operand(*heap) != Some(Operand::Parameter(0)) {
+        if operand(heap) != Some(Operand::Parameter(0)) {
             return None;
         }
         let literal = |value, expected| operand(value) == Some(Operand::Constant(expected));
@@ -330,7 +355,8 @@ impl<W> WritableSpan<W> {
         let stride_bytes = i64::from(width);
         let consume = i64::from(self.consume);
         let mut words = [None; 7];
-        if let [input, flag, _, stride, alignment, output] = args
+        if frame_heap.is_none()
+            && let [input, flag, _, stride, alignment, output] = args
             && literal(*flag, consume)
             && literal(*stride, stride_bytes)
             && literal(*alignment, i64::from(self.alignment))
@@ -353,12 +379,12 @@ impl<W> WritableSpan<W> {
         if self.alignment != width || !literal(*layout, stride_bytes * 2 + consume) {
             return None;
         }
-        for (lane, argument) in [(0, 1), (1, 2), (2, 3), (5, 4), (6, 5)] {
-            words[lane] = Some((self.call, argument));
+        for (lane, argument) in [(0, 0), (1, 1), (2, 2), (5, 3), (6, 4)] {
+            words[lane] = Some((self.call, first + argument));
         }
         let helper = match output {
             [] => Helper::WritableScalarBacking,
-            [output] if view(*output).is_some() => Helper::WritableScalar,
+            [output] if frame_heap.is_none() && view(*output).is_some() => Helper::WritableScalar,
             _ => return None,
         };
         Some((helper, words))
@@ -367,7 +393,7 @@ impl<W> WritableSpan<W> {
 
 impl WritableSpan<[ir::Value; 7]> {
     fn observe(self, context: &mut Context, width: u8) -> Option<WritableSpan<ObservedWritable>> {
-        let (helper, uses) = self.uses(&context.func, width)?;
+        let (helper, uses) = self.uses(&context.func, width, None)?;
         let mut words = [None; 7];
         for (word, (expected, at)) in self.words.into_iter().zip(uses).enumerate() {
             if let Some((inst, operand)) = at {
@@ -386,6 +412,23 @@ impl WritableSpan<[ir::Value; 7]> {
 }
 
 impl WritableSpan<ObservedWritable> {
+    fn observe_relay(&mut self, context: &mut Context) -> Option<()> {
+        if self.words.helper != Helper::WritableScalarBacking {
+            return None;
+        }
+        for ((inst, lane), observed) in self.words.lanes.iter_mut().flatten() {
+            let physical = lane.checked_sub(1)?;
+            let actual = *context.func.dfg.inst_args(*inst).get(physical)?;
+            let expected = context.observed_value(*observed)?;
+            if *inst != self.call || context.func.dfg.try_resolve_aliases(actual)? != expected {
+                return None;
+            }
+            *lane = physical;
+            *observed = context.observe_operand(*inst, physical, expected);
+        }
+        Some(())
+    }
+
     fn verify_uniqueness(&self, context: &Context) -> Option<Option<u32>> {
         use super::resources::production_owner_operands::publication_guard;
         use ir::{MemFlags, Opcode};
@@ -409,12 +452,18 @@ impl WritableSpan<ObservedWritable> {
         Some(Some(marker.bits()))
     }
 
-    fn bind(&self, context: &Context, call: ir::Inst, width: u8) -> Option<(Helper, u8, bool)> {
+    fn bind(
+        &self,
+        context: &Context,
+        call: ir::Inst,
+        width: u8,
+        frame_heap: Option<ir::Value>,
+    ) -> Option<(Helper, u8, bool)> {
         if call != self.call {
             return None;
         }
         let f = &context.func;
-        let (helper, uses) = self.uses(f, width)?;
+        let (helper, uses) = self.uses(f, width, frame_heap)?;
         if helper != self.words.helper {
             return None;
         }
@@ -473,7 +522,7 @@ mod tests {
     use cranelift_codegen::{
         ir::{
             AbiParam, ExtFuncData, ExternalName, InstBuilder, Signature, StackSlotData,
-            StackSlotKind, types,
+            StackSlotKind, ValueDef, types,
         },
         isa::CallConv,
     };
@@ -538,6 +587,71 @@ mod tests {
                 assert!(selected.bind(&context, call).is_none());
             }
         }
+    }
+
+    #[test]
+    fn writable_relay_retains_the_exact_row_and_capacity_arguments() {
+        let mut function = ir::Function::new();
+        let word = AbiParam::new(types::I64);
+        function.signature.params.extend([word; 8]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [heap, data, length, capacity, rows, columns, owner, minimum]: [_; 8] =
+            b.block_params(entry).try_into().unwrap();
+        let mut signature = Signature::new(CallConv::SystemV);
+        signature.params.extend([word; 7]);
+        let direct_signature = b.import_signature(signature.clone());
+        signature.params.remove(0);
+        let relay_signature = b.import_signature(signature);
+        let direct = b.import_function(ExtFuncData {
+            name: ExternalName::testcase("writable"),
+            signature: direct_signature,
+            colocated: false,
+            patchable: false,
+        });
+        let relay = b.import_function(ExtFuncData {
+            name: ExternalName::testcase("writable_relay"),
+            signature: relay_signature,
+            colocated: true,
+            patchable: false,
+        });
+        let layout = b.ins().iconst(types::I64, 3);
+        let args = [data, length, capacity, owner, minimum, layout];
+        let call = b.ins().call(direct, &[heap, data, length, capacity, owner, minimum, layout]);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let mut context = Context::for_function(function);
+        let mut selected = WritableSpan {
+            marker: production_marks::span_writable(17).unwrap().bits(),
+            call,
+            alignment: 1,
+            consume: true,
+            uniqueness: None,
+            words: [data, length, capacity, rows, columns, owner, minimum],
+        }.observe(&mut context, 1).unwrap();
+
+        context.func.dfg.replace(call).call(relay, &args);
+        selected.observe_relay(&mut context).unwrap();
+        assert_eq!(
+            selected.bind(&context, call, 1, Some(heap)),
+            Some((Helper::WritableScalarBacking, 1, true)),
+        );
+        assert!(selected.bind(&context, call, 1, Some(owner)).is_none());
+
+        for lane in 0..5 {
+            context.func.dfg.inst_args_mut(call)[lane] = rows;
+            assert!(selected.bind(&context, call, 1, Some(heap)).is_none());
+            context.func.dfg.inst_args_mut(call)[lane] = args[lane];
+        }
+        let ValueDef::Result(layout_value, 0) = context.func.dfg.value_def(layout) else {
+            unreachable!()
+        };
+        context.func.dfg.replace(layout_value).iconst(types::I64, 2);
+        assert!(selected.bind(&context, call, 1, Some(heap)).is_none());
     }
 
     #[test]
@@ -606,9 +720,9 @@ mod tests {
             }.observe(&mut context, 1);
             assert_eq!(selected.is_some(), mutation == 0);
             if let Some(selected) = selected {
-                assert_eq!(selected.bind(&context, call, 1), Some((Helper::Writable, 1, true)));
+                assert_eq!(selected.bind(&context, call, 1, None), Some((Helper::Writable, 1, true)));
                 context.func.dfg.inst_args_mut(call)[3] = length;
-                assert!(selected.bind(&context, call, 1).is_none());
+                assert!(selected.bind(&context, call, 1, None).is_none());
             }
         }
     }

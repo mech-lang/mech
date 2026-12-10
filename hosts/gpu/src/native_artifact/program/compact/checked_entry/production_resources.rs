@@ -40,6 +40,8 @@ pub(in crate::native_artifact::program::compact) enum Helper {
     Memcpy,
     Memmove,
     Free,
+    ReleaseOwner,
+    ReleaseNullable,
     ReleaseTwo,
     ReleaseFour,
 }
@@ -56,6 +58,8 @@ impl Helper {
             "memcpy" => (Self::Memcpy, 3, 1),
             "memmove" => (Self::Memmove, 3, 1),
             "mech_compact_free" => (Self::Free, 2, 1),
+            "mech_compact_release_owner" => (Self::ReleaseOwner, 2, 1),
+            "mech_compact_release_nullable" => (Self::ReleaseNullable, 2, 1),
             "mech_compact_release_two" => (Self::ReleaseTwo, 3, 1),
             "mech_compact_release_four" => (Self::ReleaseFour, 5, 1),
             _ => return None,
@@ -311,7 +315,7 @@ struct Graph<'a> {
     selected_activations: BTreeSet<ActivationEdge>,
     selected_effects: BTreeSet<SelectedEffect>,
     used_matrix_words: BTreeSet<FuncId>,
-    used_frame_allocations: BTreeSet<FuncId>,
+    used_frame_relays: BTreeSet<FuncId>,
 }
 
 impl Graph<'_> {
@@ -404,7 +408,8 @@ impl Graph<'_> {
                                     .all(|(actual, expected)| actual.as_ref() == Some(expected)))
                     })
             }
-            Helper::Free | Helper::ReleaseTwo | Helper::ReleaseFour => {
+            Helper::Free | Helper::ReleaseOwner | Helper::ReleaseNullable
+            | Helper::ReleaseTwo | Helper::ReleaseFour => {
                 width == 0
                     && !effect.consume
                     && self.dag.constant_value(effect.copied_bytes) == Some(0)
@@ -614,12 +619,9 @@ impl Graph<'_> {
                     .copied()
                     .ok_or_else(|| invalid("selected production call lacks a declaration"))?;
                 if decl.linkage == Linkage::Import {
-                    if let Some(&stub) = f.production.frame_allocations.get(&call.source) {
-                        self.used_frame_allocations.insert(stub);
-                        path.work.fixed = add(
-                            path.work.fixed,
-                            super::super::super::release_stubs::FRAME_ALLOCATION_INSTRUCTIONS,
-                        )?;
+                    if let Some(&(stub, instructions)) = f.production.frame_relays.get(&call.source) {
+                        self.used_frame_relays.insert(stub);
+                        path.work.fixed = add(path.work.fixed, instructions)?;
                     }
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {
@@ -745,7 +747,7 @@ pub(super) fn compose(
         selected_activations: BTreeSet::new(),
         selected_effects: BTreeSet::new(),
         used_matrix_words: BTreeSet::new(),
-        used_frame_allocations: BTreeSet::new(),
+        used_frame_relays: BTreeSet::new(),
     };
     let result = graph.visit(root, None, u32::MAX)?;
     graph.check_effects(&result.path)?;
@@ -771,7 +773,7 @@ pub(super) fn compose(
     let mut code = 0;
     let bodies: BTreeSet<_> = graph.completed.keys().map(|&(id, _, _)| id)
         .chain(graph.used_matrix_words.iter().copied())
-        .chain(graph.used_frame_allocations.iter().copied()).collect();
+        .chain(graph.used_frame_relays.iter().copied()).collect();
     for id in bodies {
         code = add(
             code,

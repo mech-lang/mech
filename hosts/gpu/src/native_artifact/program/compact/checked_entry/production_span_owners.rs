@@ -4,12 +4,19 @@ use super::super::{
     production_marks::span_owner,
     production_operands::Operand,
     production_values::Words,
-    resources::production_owner_operands::{guarded_by, publication_guard, uninterrupted},
+    resources::{
+        production::Helper,
+        production_owner_operands::{guarded_by, publication_guard, uninterrupted},
+    },
+};
+use crate::native_artifact::program::compact::{
+    inlining::module_callee, release_stubs::BoundRelease,
 };
 use cranelift_codegen::{
     Context,
     ir::{self, InstructionData, MemFlags, Opcode, ValueDef, condcodes::IntCC, types},
 };
+use cranelift_module::{Linkage, ModuleDeclarations};
 use std::collections::BTreeMap;
 
 pub(in crate::native_artifact::program::compact) struct SpanOwners<W> {
@@ -49,38 +56,58 @@ impl SpanOwners<[usize; 2]> {
     pub(in crate::native_artifact::program::compact::checked_entry) fn bind(
         &self,
         context: &Context,
-    ) -> Option<u32> {
+        declarations: Option<&ModuleDeclarations>,
+        frame_releases: &BTreeMap<ir::Inst, BoundRelease>,
+    ) -> Option<(u32, Helper)> {
         let f = &context.func;
         let [Some(old), Some(new)] = self.words.map(|word| context.observed_value(word)) else {
             return None;
         };
         let [retain_load, retain_store] = self.retain;
         let [retire_load, retire_store, free] = self.retire;
-        let locations = span_owner(self.site)?;
-        let instructions = [retain_load, retain_store, retire_load, retire_store, free];
-        if instructions.iter().zip(locations).any(|(&inst, location)| {
-            f.layout.inst_block(inst).is_none() || f.srcloc(inst) != location
-        }) {
+        let [acquire_read, acquire_write, release_read, release_write, release_call] = span_owner(self.site)?;
+        if [retain_load, retain_store, free].into_iter().zip([acquire_read, acquire_write, release_call])
+            .any(|(inst, location)| f.layout.inst_block(inst).is_none() || f.srcloc(inst) != location)
+        {
             return None;
         }
 
         let acquired = |value| selected_owner(f, value, new, old);
         let released = |value| selected_owner(f, value, old, new);
         check_count(context, self.retain, 1, acquired)?;
-        let count = check_count(context, [retire_load, retire_store], -1, released)?;
-
-        let [heap, owner] = f.dfg.inst_args(free) else {
-            return None;
+        let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[free] else { return None };
+        let block = f.layout.inst_block(free)?;
+        let (target, heap, owner) = if let Some(relay) = frame_releases.get(&free) {
+            (relay.provider, relay.heap, relay.owner)
+        } else {
+            let &[heap, owner] = f.dfg.inst_args(free) else { return None };
+            let callee = module_callee(f, func_ref);
+            // An inline free may use a test-only declaration in the focused verifier.
+            if f.layout.inst_block(retire_load).is_some() && f.layout.inst_block(retire_store).is_some() {
+                if Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
+                    || f.srcloc(retire_load) != release_read || f.srcloc(retire_store) != release_write
+                {
+                    return None;
+                }
+                let count = check_count(context, [retire_load, retire_store], -1, released)?;
+                let zero = publication_guard(f, &context.cfg, block, count, false)?;
+                return context.domtree.dominates(retire_store, zero, &f.layout).then_some((self.site, Helper::Free));
+            }
+            (callee?, heap, owner)
         };
-        if f.dfg.insts[free].opcode() != Opcode::Call
-            || Operand::selected(f, *heap) != Some(Operand::Parameter(0))
-            || !released(*owner)
+        if f.layout.inst_block(retire_load).is_some() || f.layout.inst_block(retire_store).is_some()
+            || Operand::selected(f, heap) != Some(Operand::Parameter(0)) || !released(owner)
         {
             return None;
         }
-        let block = f.layout.inst_block(free)?;
-        let zero = publication_guard(f, &context.cfg, block, count, false)?;
-        context.domtree.dominates(retire_store, zero, &f.layout).then_some(self.site)
+        let provider = declarations?.get_function_decl(target);
+        let helper = match (provider.linkage, provider.name.as_deref()) {
+            (Linkage::Import, Some("mech_compact_release_owner")) => Helper::ReleaseOwner,
+            (Linkage::Import, Some("mech_compact_release_nullable")) => Helper::ReleaseNullable,
+            _ => return None,
+        };
+        guarded_by(f, &context.cfg, block, true, released)?;
+        Some((self.site, helper))
     }
 }
 
@@ -203,12 +230,12 @@ mod tests {
             retain: [acquire_load, acquire_store],
             retire: [release_load, release_store, release_call],
         };
-        assert_eq!(owners.bind(&context), Some(17));
+        assert_eq!(owners.bind(&context, None, &BTreeMap::new()), Some((17, Helper::Free)));
         let different = SpanOwners { words: [context.observe_value(stale), owners.words[1]], ..owners };
-        assert!(different.bind(&context).is_none());
+        assert!(different.bind(&context, None, &BTreeMap::new()).is_none());
 
         let original = SpanOwners { words: [context.observe_value(old), different.words[1]], ..different };
         context.func.dfg.replace(decrement).iadd_imm(refs, -2);
-        assert!(original.bind(&context).is_none());
+        assert!(original.bind(&context, None, &BTreeMap::new()).is_none());
     }
 }

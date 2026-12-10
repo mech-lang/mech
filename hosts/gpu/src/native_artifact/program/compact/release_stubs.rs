@@ -34,9 +34,14 @@ pub(super) struct ReleaseStubs {
     stubs: Vec<Stub>,
 }
 
-#[path = "frame_allocations.rs"]
-mod frame_allocations;
-pub(super) use frame_allocations::{BoundAllocation, FrameAllocations, INSTRUCTIONS as FRAME_ALLOCATION_INSTRUCTIONS};
+#[path = "frame_relays.rs"]
+mod frame_relays;
+pub(super) use frame_relays::{
+    ALLOCATION_INSTRUCTIONS as FRAME_ALLOCATION_INSTRUCTIONS,
+    RELEASE_INSTRUCTIONS as FRAME_RELEASE_INSTRUCTIONS,
+    WRITABLE_INSTRUCTIONS as FRAME_WRITABLE_INSTRUCTIONS,
+    BoundAllocation, BoundRelease, BoundWritable, FrameRelays,
+};
 
 impl ReleaseStubs {
     pub(super) fn prepare<M: Module>(
@@ -337,10 +342,17 @@ impl ReleaseStubs {
             code.extend(load_heap.to_le_bytes());
             let branch_offset = code.len() as u32;
             code.extend(0x1400_0000_u32.to_le_bytes());
-            if stub.allocation_geometry.is_some()
-                && code.len() as u64 != FRAME_ALLOCATION_INSTRUCTIONS * 4
-            {
-                return Err(backend("literal allocation setup changed its native instruction count"));
+            let instructions = if stub.allocation_geometry.is_some() {
+                FRAME_ALLOCATION_INSTRUCTIONS
+            } else if stub.operands == 1 {
+                FRAME_RELEASE_INSTRUCTIONS
+            } else if stub.operands == 6 {
+                FRAME_WRITABLE_INSTRUCTIONS
+            } else {
+                u64::from(stub.operands) + 2
+            };
+            if code.len() as u64 != instructions * 4 {
+                return Err(backend("frame setup changed its native instruction count"));
             }
             module
                 .define_function_bytes(

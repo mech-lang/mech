@@ -21,6 +21,10 @@ pub(in crate::native_artifact::program::compact) fn span_owner(
     })
 }
 
+pub(super) fn is_span_retirement(marker: u32) -> bool {
+    marker & !(SPAN_OWNER - 1) == MASK | SPAN_OWNER && marker & 7 == 4
+}
+
 pub(in crate::native_artifact::program::compact) fn outline_call(
     header: usize,
     ordinal: u32,

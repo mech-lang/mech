@@ -1,5 +1,4 @@
-//! The ordinary literal allocation stubs restore the checked heap from their
-//! caller's private frame and supply the unchanged three literal arguments.
+//! Validate the checked heap carried by ordinary private call stubs.
 
 use super::{CallConv, ReleaseStubs};
 use crate::native_artifact::program::compact::inlining::module_callee;
@@ -10,10 +9,12 @@ use cranelift_codegen::{
 use cranelift_module::{FuncId, Linkage, ModuleDeclarations};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(in crate::native_artifact::program::compact) struct FrameAllocations {
+pub(in crate::native_artifact::program::compact) struct FrameRelays {
     slot: ir::StackSlot,
     store: ir::Inst,
     stubs: BTreeMap<FuncId, Geometry>,
+    releases: BTreeMap<FuncId, FuncId>,
+    writables: BTreeMap<FuncId, FuncId>,
 }
 
 #[derive(Clone, Copy)]
@@ -33,23 +34,64 @@ pub(in crate::native_artifact::program::compact) struct BoundAllocation {
     pub zeroed: bool,
 }
 
-pub(in crate::native_artifact::program::compact) const INSTRUCTIONS: u64 = 6;
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program::compact) struct BoundRelease {
+    pub stub: FuncId,
+    pub provider: FuncId,
+    pub heap: ir::Value,
+    pub owner: ir::Value,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program::compact) struct BoundWritable {
+    pub stub: FuncId,
+    pub provider: FuncId,
+    pub heap: ir::Value,
+}
+
+#[derive(Default)]
+pub(in crate::native_artifact::program::compact) struct BoundRelays {
+    pub allocations: BTreeMap<ir::Inst, BoundAllocation>,
+    pub releases: BTreeMap<ir::Inst, BoundRelease>,
+    pub writables: BTreeMap<ir::Inst, BoundWritable>,
+}
+
+pub(in crate::native_artifact::program::compact) const ALLOCATION_INSTRUCTIONS: u64 = 6;
+pub(in crate::native_artifact::program::compact) const RELEASE_INSTRUCTIONS: u64 = 3;
+pub(in crate::native_artifact::program::compact) const WRITABLE_INSTRUCTIONS: u64 = 8;
 
 impl ReleaseStubs {
-    pub fn literal_allocations(&self) -> Option<FrameAllocations> {
+    pub fn checked_relays(&self, declarations: &ModuleDeclarations) -> Option<FrameRelays> {
         let stubs: BTreeMap<_,_> = self.stubs.iter().filter_map(|stub| {
             let (stride, zeroed) = stub.allocation_geometry?;
             Some((stub.function, Geometry { provider: stub.target, stride: stride as i64, zeroed }))
         }).collect();
-        (!stubs.is_empty()).then_some(FrameAllocations {
+        let releases: BTreeMap<_,_> = self.stubs.iter().filter_map(|stub| {
+            let name = declarations.get_function_decl(stub.target).name.as_deref()?;
+            (stub.operands == 1 && release_provider(name)).then_some((stub.function, stub.target))
+        }).collect();
+        let writables: BTreeMap<_, _> = self.stubs.iter().filter_map(|stub| {
+            let name = declarations.get_function_decl(stub.target).name.as_deref()?;
+            (stub.operands == 6 && name == "mech_compact_writable_scalar_backing")
+                .then_some((stub.function, stub.target))
+        }).collect();
+        (!stubs.is_empty() || !releases.is_empty() || !writables.is_empty()).then_some(FrameRelays {
             slot: self.heap_slot,
             store: self.heap_store,
             stubs,
+            releases,
+            writables,
         })
     }
 }
 
-impl FrameAllocations {
+impl FrameRelays {
+    pub fn uses_writable(&self, function: &ir::Function, call: ir::Inst) -> bool {
+        let Data::Call { opcode: Opcode::Call, func_ref, .. } = function.dfg.insts[call]
+        else { return false };
+        module_callee(function, func_ref).is_some_and(|callee| self.writables.contains_key(&callee))
+    }
+
     pub fn observe_counts(
         &self,
         context: &mut Context,
@@ -76,7 +118,7 @@ impl FrameAllocations {
         &self,
         context: &Context,
         declarations: &ModuleDeclarations,
-    ) -> Option<BTreeMap<ir::Inst, BoundAllocation>> {
+    ) -> Option<BoundRelays> {
         let f = &context.func;
         let frame = context.compiled_code()?.buffer.frame_layout()?;
         let offset = frame.stackslots.get(self.slot)?.offset;
@@ -87,36 +129,63 @@ impl FrameAllocations {
             return None;
         }
         let heap = self.heap_word(context)?;
-        let mut calls = BTreeMap::new();
+        let mut calls = BoundRelays::default();
         let word = AbiParam::new(types::I64);
         for inst in f.layout.blocks().flat_map(|block| f.layout.block_insts(block)) {
             let Data::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[inst]
             else { continue };
             let Some(stub) = module_callee(f, func_ref) else { continue };
-            let Some(geometry) = self.stubs.get(&stub) else { continue };
-            let [capacity] = f.dfg.inst_args(inst) else { return None };
+            let allocation = self.stubs.get(&stub);
+            let release = self.releases.get(&stub);
+            let writable = self.writables.get(&stub);
+            let (provider, forwarded, params, results) = match (allocation, release, writable) {
+                (Some(geometry), None, None) => (geometry.provider, 1, 5, 2),
+                (None, Some(&provider), None) => (provider, 1, 2, 1),
+                (None, None, Some(&provider)) => (provider, 6, 7, 2),
+                (None, None, None) => continue,
+                _ => return None,
+            };
+            let arguments = f.dfg.inst_args(inst);
+            if arguments.len() != forwarded {
+                return None;
+            }
             let declaration = declarations.get_function_decl(stub);
-            let provider = declarations.get_function_decl(geometry.provider);
+            let runtime = declarations.get_function_decl(provider);
             let imported = &f.dfg.ext_funcs[func_ref];
             if declaration.linkage != Linkage::Local || !imported.colocated || imported.patchable
                 || f.dfg.signatures[imported.signature] != declaration.signature
                 || declaration.signature.call_conv != CallConv::AppleAarch64
-                || declaration.signature.params.as_slice() != [word]
-                || declaration.signature.returns.as_slice() != [word; 2]
-                || provider.linkage != Linkage::Import
-                || provider.name.as_deref() != Some("mech_compact_allocate_backing")
-                || provider.signature.call_conv != CallConv::AppleAarch64
-                || provider.signature.params.as_slice() != [word; 5]
-                || provider.signature.returns.as_slice() != [word; 2]
-                || !matches!(geometry.stride, 1 | 2 | 4 | 8)
+                || declaration.signature.params.len() != forwarded
+                || declaration.signature.params.iter().any(|&abi| abi != word)
+                || declaration.signature.returns.len() != results
+                || declaration.signature.returns.iter().any(|&abi| abi != word)
+                || runtime.linkage != Linkage::Import
+                || runtime.signature.call_conv != CallConv::AppleAarch64
+                || runtime.signature.params.len() != params
+                || runtime.signature.returns != declaration.signature.returns
+                || runtime.signature.params.iter().any(|&abi| abi != word)
                 || !context.domtree.dominates(self.store, inst, &f.layout)
             {
                 return None;
             }
-            calls.insert(inst, BoundAllocation {
-                stub, provider: geometry.provider, heap, capacity: *capacity,
-                stride: geometry.stride, zeroed: geometry.zeroed,
-            });
+            let name = runtime.name.as_deref()?;
+            if let Some(geometry) = allocation {
+                if name != "mech_compact_allocate_backing" || !matches!(geometry.stride, 1 | 2 | 4 | 8) {
+                    return None;
+                }
+                calls.allocations.insert(inst, BoundAllocation {
+                    stub, provider, heap, capacity: arguments[0],
+                    stride: geometry.stride, zeroed: geometry.zeroed,
+                });
+            } else if release.is_some() && release_provider(name) {
+                calls.releases.insert(inst, BoundRelease {
+                    stub, provider, heap, owner: arguments[0],
+                });
+            } else if writable.is_some() && name == "mech_compact_writable_scalar_backing" {
+                calls.writables.insert(inst, BoundWritable { stub, provider, heap });
+            } else {
+                return None;
+            }
         }
         Some(calls)
     }
@@ -159,6 +228,10 @@ impl FrameAllocations {
     }
 }
 
+fn release_provider(name: &str) -> bool {
+    matches!(name, "mech_compact_release_owner" | "mech_compact_release_nullable")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,7 +256,9 @@ mod tests {
         b.seal_all_blocks();
         b.finalize();
 
-        let proof = FrameAllocations { slot, store, stubs: BTreeMap::new() };
+        let proof = FrameRelays {
+            slot, store, stubs: BTreeMap::new(), releases: BTreeMap::new(), writables: BTreeMap::new(),
+        };
         assert_eq!(proof.heap_word(&context), Some(heap));
         context.func.dfg.inst_args_mut(store)[0] = other;
         assert!(proof.heap_word(&context).is_none());
