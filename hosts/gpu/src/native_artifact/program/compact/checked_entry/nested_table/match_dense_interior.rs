@@ -44,6 +44,12 @@ pub(in super::super) struct Certificate {
     pub(in super::super) backing: BTreeMap<Site, Backing>,
 }
 
+impl Certificate {
+    pub(super) fn clipped_return(&self) -> Option<RowVersion> {
+        self.predecessors.map(|_| self.result.result)
+    }
+}
+
 #[derive(Serialize)]
 struct ProbeProof {
     position: Value,

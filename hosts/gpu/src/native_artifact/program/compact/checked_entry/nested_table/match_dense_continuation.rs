@@ -37,6 +37,12 @@ pub(in super::super) struct Certificate {
     pub(in super::super) backing: BTreeMap<Site, Backing>,
 }
 
+impl Certificate {
+    pub(super) fn returned(&self) -> RowVersion {
+        self.result.result
+    }
+}
+
 pub(in super::super) fn derive(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,

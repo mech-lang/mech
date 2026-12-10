@@ -24,7 +24,7 @@ const REINDEX: &str = "dense continuation must reindex the last two positions of
 
 #[derive(Serialize)]
 pub(super) struct Closed {
-    result: RowVersion,
+    pub(super) result: RowVersion,
     token: RowFact,
     appended: RowFact,
     recipe: Recipe,

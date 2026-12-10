@@ -30,6 +30,8 @@ pub(super) mod match_entry_samples;
 mod match_history_keys;
 #[path = "match_history_seed.rs"]
 pub(super) mod match_history_seed;
+#[path = "match_parser_dispatch.rs"]
+pub(super) mod match_parser_dispatch;
 #[path = "match_refill.rs"]
 pub(super) mod match_refill;
 #[path = "match_sampled_bounds.rs"]
