@@ -28,6 +28,7 @@ pub(super) enum Operand {
     Bytes(Box<Operand>, u8),
     Mask(Box<Operand>, i64),
     ShiftRight(Box<Operand>, u8),
+    ShiftLeft(Box<Operand>, Box<Operand>),
 }
 
 impl Operand {
@@ -101,6 +102,15 @@ impl Operand {
             }
             _ if left <= right => Self::Minimum(Box::new(left), Box::new(right)),
             _ => Self::Minimum(Box::new(right), Box::new(left)),
+        }
+    }
+
+    pub fn shift_left(word: Self, amount: Self) -> Self {
+        // CLIF shifts use the low bits of the count for the operand width.
+        // Explicit I64 masks can therefore disappear during selection.
+        match Self::mask(amount, 63) {
+            Self::Constant(amount) => Self::product(word, Self::Constant(1_i64.wrapping_shl(amount as u32))),
+            amount => Self::ShiftLeft(Box::new(word), Box::new(amount)),
         }
     }
 
@@ -279,19 +289,12 @@ impl Operand {
             InstructionData::Binary {
                 opcode: Opcode::Ishl,
                 args: [value, amount],
-            } => {
-                let Self::Constant(amount) = scalar(amount)? else { return None };
-                let width = 1_u8.checked_shl(u32::try_from(amount).ok()?)?;
-                Self::bytes(scalar(value)?, width)?
-            }
+            } => Self::shift_left(scalar(value)?, scalar(amount)?),
             InstructionData::BinaryImm64 {
                 opcode: Opcode::IshlImm,
                 arg,
                 imm,
-            } => {
-                let width = 1u8.checked_shl(u32::try_from(imm.bits()).ok()?)?;
-                Self::bytes(scalar(arg)?, width)?
-            }
+            } => Self::shift_left(scalar(arg)?, Self::Constant(imm.bits())),
             _ => return None,
         })
     }

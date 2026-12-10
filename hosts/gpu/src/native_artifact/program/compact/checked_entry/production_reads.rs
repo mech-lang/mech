@@ -323,6 +323,9 @@ fn map_index_words(
         Operand::ShiftRight(value, amount) => {
             Operand::shift_right(map_index_words(value, word)?, i64::from(*amount))
         }
+        Operand::ShiftLeft(value, amount) => {
+            Operand::shift_left(map_index_words(value, word)?, map_index_words(amount, word)?)
+        }
         Operand::Bytes(value, width) => {
             Operand::product(map_index_words(value, word)?, Operand::Constant(i64::from(*width)))
         }
@@ -625,8 +628,25 @@ fn verify(
         {
             return Ok((address, Some(guard), selector));
         }
-        block = control.dom.idom(block).ok_or("lost the current initialized-length check")?;
+        let Some(parent) = control.dom.idom(block) else { break };
+        block = parent;
     }
+    if selected.is_some_and(|(context, _)| context.want_disasm) {
+        eprintln!("compact-stage: read {} requires ordinal {zero_based:?} below {length:?}", access.source.site);
+        for edge in cfg.pred_iter(load_block) {
+            if let Some((condition, destinations)) = branch(f, edge.inst) {
+                let comparison = operands.bound_comparison(condition);
+                let values = comparison_word(f, condition).and_then(|condition| producer(f, condition))
+                    .map(|compare| f.dfg.inst_args(compare).iter().map(|&word| {
+                        let producer = producer(f, word).map(|inst| f.dfg.display_inst(inst).to_string());
+                        (word, producer)
+                    }).collect::<Vec<_>>());
+                eprintln!("compact-stage: immediate read guard {} targets {destinations:?}, comparison {comparison:?}, operands {values:?}",
+                    f.dfg.display_inst(edge.inst));
+            }
+        }
+    }
+    Err("lost the current initialized-length check")
 }
 
 fn proves_bound(
@@ -806,10 +826,11 @@ impl Operands<'_> {
             Some(InstructionData::BinaryImm64 { opcode: Opcode::ImulImm, arg, imm }) => {
                 Operand::product(self.index_word(arg, remaining)?, Operand::Constant(imm.bits()))
             }
-            Some(InstructionData::BinaryImm64 { opcode: Opcode::IshlImm, arg, imm })
-                if (0..=3).contains(&imm.bits()) =>
-            {
-                Operand::product(self.index_word(arg, remaining)?, Operand::Constant(1 << imm.bits()))
+            Some(InstructionData::Binary { opcode: Opcode::Ishl, args: [value, amount] }) => {
+                Operand::shift_left(self.index_word(value, remaining)?, self.index_word(amount, remaining)?)
+            }
+            Some(InstructionData::BinaryImm64 { opcode: Opcode::IshlImm, arg, imm }) => {
+                Operand::shift_left(self.index_word(arg, remaining)?, Operand::Constant(imm.bits()))
             }
             Some(InstructionData::Binary { opcode: Opcode::Ushr, args: [value, amount] }) => {
                 let Operand::Constant(amount) = self.index_word(amount, remaining)?
@@ -1005,6 +1026,7 @@ mod tests {
         AffineLength,
         Masked(bool),
         LoadedByte,
+        ShiftedLength,
     }
 
     fn value(ordinal: u32) -> NativeMatchValue {
@@ -1087,6 +1109,11 @@ mod tests {
             Change::LoadedByte => {
                 let byte = b.ins().uload8(types::I64, MemFlags::new(), other_data, 0);
                 (b.ins().iadd_imm(byte, 1), b.ins().iconst(types::I64, 256))
+            }
+            Change::ShiftedLength => {
+                let one = b.ins().iconst(types::I64, 1);
+                let count = b.ins().band_imm(length, 63);
+                (selector, b.ins().ishl(one, count))
             }
             Change::Masked(_) => {
                 let narrowed = b.ins().band_imm(selector, 0xffff_ffff);
@@ -1386,6 +1413,27 @@ mod tests {
         for insufficient in [None, Some(131_071), Some(u64::MAX)] {
             witness.access.source.fixed_initialized = insufficient;
             assert!(witness.bind(&context, &control, load).is_none());
+        }
+    }
+
+    #[test]
+    fn rematerialized_shifted_length_keeps_the_current_count() {
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+        let (context, anchor, entry) = fixture(
+            true, 8, Change::ShiftedLength, cranelift_codegen::isa::CallConv::SystemV,
+        );
+        let (context, witness) = observe(context, anchor).unwrap();
+        let f = &context.func;
+        let (test, _) = branch(f, witness.access.guard).unwrap();
+        let compare = producer(f, test).unwrap();
+        let [_, _, _, _, current, other, _, _]: [_; 8] = f.dfg.block_params(entry).try_into().unwrap();
+        for (amount, matches) in [(current, true), (other, false)] {
+            let mut body = context.clone_for_recompile();
+            let mut cursor = FuncCursor::new(&mut body.func).at_inst(compare);
+            let one = cursor.ins().iconst(types::I64, 1);
+            let length = cursor.ins().ishl(one, amount);
+            body.func.dfg.inst_args_mut(compare)[1] = length;
+            assert_eq!(witness.bind(&body, &ReadControl::new(&body.func), witness.access.load).is_some(), matches);
         }
     }
 

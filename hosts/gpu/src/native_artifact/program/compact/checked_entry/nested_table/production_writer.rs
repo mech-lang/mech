@@ -394,6 +394,9 @@ impl Certificate {
             }));
         }
         sites.direct_writables.extend(self.direct_writables().map(|(site, ..)| site));
+        sites.retirements.extend(self.spans().map(|span| span.site));
+        sites.retirements.extend(sites.reads.keys().copied());
+        sites.retirements.extend(sites.replacements.keys().copied());
         sites.retirements.extend(self.actions().iter().filter_map(|(&site, action)| {
             (!matches!(action, ActionProof::Inactive { .. })).then_some(site)
         }));
