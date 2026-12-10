@@ -3,7 +3,8 @@ use super::super::{production_marks, production_values::Words, provenance::LoopS
 use super::{Error, invalid};
 use cranelift_codegen::{
     Context,
-    ir::{self, InstructionData, MemFlags, Opcode, types},
+    flowgraph::ControlFlowGraph,
+    ir::{self, InstructionData, MemFlags, Opcode, ValueDef, condcodes::IntCC, types},
 };
 use mech_engine::native_artifact::{
     NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
@@ -33,6 +34,53 @@ pub(in crate::native_artifact::program) struct PhaseAccess {
     value: Option<usize>,
     division: Option<(ir::Inst, [usize; 2])>,
     moved_from: Option<u32>,
+    seed_guard: Option<SeedGuard>,
+}
+
+#[derive(Clone, Copy)]
+struct SeedGuard {
+    branch: ir::Inst,
+    length: usize,
+}
+
+impl SeedGuard {
+    fn admits(self, context: &Context, load: ir::Inst) -> bool {
+        let f = &context.func;
+        let Some(block) = f.layout.inst_block(load) else { return false };
+        let Some(guard) = f.layout.inst_block(self.branch) else { return false };
+        let InstructionData::Brif { arg, blocks, .. } = f.dfg.insts[self.branch] else {
+            return false;
+        };
+        let Some(condition) = f.dfg.try_resolve_aliases(arg) else { return false };
+        let ValueDef::Result(compare, 0) = f.dfg.value_def(condition) else { return false };
+        let Some(length) = context.observed_value(self.length) else { return false };
+        let nonempty = match f.dfg.insts[compare] {
+            InstructionData::IntCompareImm { cond, arg, imm, .. }
+                if f.dfg.try_resolve_aliases(arg) == Some(length) && imm.bits() == 0 => cond,
+            InstructionData::IntCompare { cond, args, .. }
+                if [args, [args[1], args[0]]].into_iter().any(|[arg, zero]| {
+                    f.dfg.try_resolve_aliases(arg) == Some(length)
+                        && matches!(f.dfg.try_resolve_aliases(zero).map(|v| f.dfg.value_def(v)),
+                            Some(ValueDef::Result(at, 0)) if matches!(f.dfg.insts[at],
+                                InstructionData::UnaryImm { opcode: Opcode::Iconst, imm, .. } if imm.bits() == 0))
+                }) => cond,
+            _ => return false,
+        };
+        let lane = match nonempty {
+            IntCC::NotEqual => 0,
+            IntCC::Equal => 1,
+            _ => return false,
+        };
+        if f.layout.last_inst(guard) != Some(self.branch)
+            || blocks[lane].block(&f.dfg.value_lists) != block
+            || blocks[1 - lane].block(&f.dfg.value_lists) == block
+        {
+            return false;
+        }
+        let cfg = ControlFlowGraph::with_function(f);
+        let mut preds = cfg.pred_iter(block);
+        preds.next().is_some_and(|edge| edge.inst == self.branch) && preds.next().is_none()
+    }
 }
 
 impl PhaseAccessAnchor {
@@ -185,6 +233,7 @@ impl PhaseAccessAnchor {
             value,
             division,
             moved_from: None,
+            seed_guard: None,
         }
     }
 }
@@ -273,6 +322,28 @@ impl PhaseAccess {
             selected.group_parent = original.group_parent;
             *effect = selected.observe(context);
         }
+        Ok(())
+    }
+
+    pub(in crate::native_artifact::program::compact) fn seeded_previous(
+        context: &mut Context,
+        effects: &mut [Self],
+        site: u32,
+        seed: crate::native_artifact::program::codegen::append_run::SeededRead,
+    ) -> Result<(), Error> {
+        let effect = effects.iter_mut().find(|effect| effect.anchor.instruction == seed.original)
+            .ok_or_else(|| invalid("entry previous word lacks its certified recurring read"))?;
+        let original = effect.anchor;
+        let mut selected = PhaseAccessAnchor::grouped(&context.func, site, original.scope, 240, seed.load)?;
+        if original.write || selected.write || selected.width != original.width
+            || context.func.layout.inst_block(seed.original).is_some()
+        {
+            return Err(invalid("previous-word forwarding changed the certified element width"));
+        }
+        selected.group_parent = original.group_parent;
+        *effect = selected.observe(context);
+        let length = context.observe_operand(seed.compare, 0, seed.length);
+        effect.seed_guard = Some(SeedGuard { branch: seed.guard, length });
         Ok(())
     }
 
@@ -463,6 +534,9 @@ impl PhaseAccess {
         }
         if f.layout.inst_block(at).is_none() {
             return Err(missing());
+        }
+        if self.seed_guard.is_some_and(|guard| !guard.admits(context, at)) {
+            return Err(invalid("selected previous-word seed lost its current nonempty guard"));
         }
         let (width, flags, offset) = match f.dfg.insts[at] {
             InstructionData::Load {

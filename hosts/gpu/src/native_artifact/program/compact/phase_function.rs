@@ -1936,6 +1936,13 @@ fn prepare_impl<M: ResourceModule>(
                         output_word,
                         length_word,
                     );
+                    if *production
+                        && let Ok((_, Some(seed))) = forwarded
+                    {
+                        super::super::checked_entry::resources::PhaseAccess::seeded_previous(
+                            &mut candidate, &mut selected_accesses, site, seed,
+                        )?;
+                    }
                     if forwarded.is_ok()
                         && compiler_inputs
                             .var_os("MECH_FORWARD_PREVIOUS_CLEANUP")
@@ -3633,7 +3640,7 @@ fn optimize_phase(
             )
         };
         if let (Some(sites), Some(run)) = (production_sites, selected_run) {
-            use super::super::checked_entry::resources::{LoopAnchor, PhaseAccessAnchor};
+            use super::super::checked_entry::resources::{LoopAnchor, PhaseAccessAnchor, PhasePacket};
             let header = word_loops.machine_header;
             let source = word_loops.loop_anchors.iter().find(|anchor| anchor.header == header)
                 .ok_or_else(|| backend("append run lacks its certified source loop"))?.source;
@@ -3650,6 +3657,11 @@ fn optimize_phase(
                 word_loops.loop_anchors.push(LoopAnchor { source, header, latch, segment: false, fixed_visits: None });
             }
             for (lane, instruction) in (128..).zip(run.accesses) {
+                // The current input packet has its own selected lane ledger.
+                // An eliminated descriptor reload is not a row effect.
+                if PhasePacket::reads_input(&context.func, instruction) {
+                    continue;
+                }
                 let access = PhaseAccessAnchor::grouped(&context.func, site, Some(source), lane, instruction)?;
                 accesses.push(access.with_group_parent(parent).observe(context));
             }

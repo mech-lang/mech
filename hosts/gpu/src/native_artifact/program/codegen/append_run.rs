@@ -13,7 +13,7 @@ mod packet_reloads;
 mod pairs;
 #[path = "append_previous.rs"]
 mod previous;
-pub(in crate::native_artifact) use previous::Hint as Previous;
+pub(in crate::native_artifact) use previous::{Hint as Previous, SeededRead};
 #[path = "append_run_trace.rs"]
 mod trace;
 
@@ -412,7 +412,9 @@ fn optimize_inner(
     let accesses = f.layout.blocks().flat_map(|block| f.layout.block_insts(block))
         .filter(|&at| {
             let op = f.dfg.insts[at].opcode();
-            issued(at) && (op.can_load() || op.can_store())
+            // Keep the original checked append on the fallback route as
+            // well as the accesses issued by the paired and scalar runs.
+            issued(at) && (op.can_load() || op.can_store()) || stores.contains(&at)
         }).collect();
     record(Selection { loops, returns, accesses });
     if let Some(hint) = forward_previous {

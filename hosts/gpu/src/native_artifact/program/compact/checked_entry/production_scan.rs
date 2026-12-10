@@ -137,6 +137,10 @@ impl ScanCertificate {
     pub fn budgets(&self, dag: &mut WorkDag) -> Result<BTreeMap<u32, Loop>, NativeCompileError> {
         let scopes: BTreeMap<_, _> = self.inventory.loops.iter().map(|scope| (scope.id, scope)).collect();
         self.inventory.loops.iter().map(|scope| {
+            let parent = self.source_parents[&scope.id];
+            let phase_visits = |ancestor, visits| {
+                self.charge_lexical_phase(parent, ancestor, visits)
+            };
             let visits = match scope.visits.ok_or_else(|| invalid("scan scope lost its visit bound"))? {
                 ScanVisits::PerActivation { maximum } => {
                     let phase = scope.phase_certificate.as_ref().filter(|phase| phase.maximum == maximum);
@@ -159,17 +163,34 @@ impl ScanCertificate {
                         }
                         let total = phases.iter().try_fold(0_u64, |sum, &visits| sum.checked_add(visits))
                             .ok_or_else(|| invalid("scan phase visit counts overflow"))?;
-                        Visits::PerAncestorActivation { scope: parent.id, visits: dag.constant(total) }
+                        phase_visits(parent.id, dag.constant(total))?
                     } else if let Some(parent) = shared {
-                        Visits::PerAncestorActivation { scope: parent, visits: dag.constant(maximum) }
+                        phase_visits(parent, dag.constant(maximum))?
                     } else {
                         Visits::PerActivation(dag.constant(maximum))
                     }
                 }
                 ScanVisits::WholeCall { expression } => Visits::WholeCall(expression),
             };
-            Ok((scope.id, Loop { parent: self.source_parents[&scope.id], visits }))
+            Ok((scope.id, Loop { parent, visits }))
         }).collect()
+    }
+
+    fn charge_lexical_phase(
+        &self, parent: Option<u32>, phase: u32, visits: Expr,
+    ) -> Result<Visits, NativeCompileError> {
+        let ancestors = std::iter::successors(parent, |id| self.source_parents.get(id).copied().flatten());
+        if ancestors.take(self.source_parents.len()).any(|id| id == phase) {
+            return Ok(Visits::PerAncestorActivation { scope: phase, visits });
+        }
+        // The phase certificate names a lexical ancestor. The source CFG
+        // proves dominance for a lexical parent dropped from the natural
+        // regions. Its terminal sibling uses only part of the same local
+        // phase allowance, bounded anew on each enclosing activation.
+        if self.source_parents.get(&phase).copied() == Some(parent) {
+            return Ok(Visits::PerActivation(visits));
+        }
+        Err(invalid("scan phase lost its source activation"))
     }
 
     pub fn report(&self) -> serde_json::Value {

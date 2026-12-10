@@ -19,6 +19,17 @@ mod store_pairs;
 #[path = "append_previous_tests.rs"]
 mod tests;
 
+#[derive(Clone, Copy, Debug)]
+pub(in crate::native_artifact) struct SeededRead {
+    pub original: Inst,
+    pub load: Inst,
+    pub guard: Inst,
+    pub compare: Inst,
+    pub length: Value,
+}
+
+type Forwarding = ((usize, usize), Option<SeededRead>);
+
 #[derive(Clone)]
 pub(in crate::native_artifact) struct Hint {
     read: Inst,
@@ -36,7 +47,7 @@ impl Hint {
         loads: &BTreeMap<Value, (Inst, usize)>,
         output_word: usize,
         length_word: usize,
-    ) -> Result<(usize, usize), &'static str> {
+    ) -> Result<Forwarding, &'static str> {
         // Address/CFG rewrites can duplicate a source store after recording.
         // Rebuild the complete set from the admitted current packet identity.
         let f = &context.func;
@@ -269,7 +280,7 @@ pub(super) fn forward(
     stores: &[Inst],
     seed: Option<(Value, Value)>,
     narrow: bool,
-) -> Result<(usize, usize), &'static str> {
+) -> Result<Forwarding, &'static str> {
     let f = &mut context.func;
     let mut blocks = f.layout.blocks().collect::<Vec<_>>();
     if blocks.len() > 1024 || stores.is_empty() {
@@ -371,7 +382,7 @@ pub(super) fn forward(
     } else {
         zero
     };
-    let initial = if let Some((pointer, length)) = seed {
+    let (initial, selected) = if let Some((pointer, length)) = seed {
         // The sealed NoGrowth caller owns an initialized U64 view and admits
         // its unchanged geometry. A nonempty entry view therefore permits one
         // pure read here, even when the source loop has zero iterations. Empty
@@ -386,8 +397,8 @@ pub(super) fn forward(
         let value = c.func.dfg.append_block_param(join, carry_ty);
         c.goto_bottom(entry);
         let nonempty = c.ins().icmp_imm(IntCC::NotEqual, length, 0);
-        c.ins()
-            .brif(nonempty, load, &[], join, &[value_zero.into()]);
+        let compare = c.func.dfg.value_def(nonempty).inst().expect("nonempty comparison");
+        let guard = c.ins().brif(nonempty, load, &[], join, &[value_zero.into()]);
         c.goto_bottom(load);
         let last = c.ins().iadd_imm(length, -1);
         let displacement = c.ins().ishl_imm(last, 3);
@@ -402,9 +413,10 @@ pub(super) fn forward(
         c.ins().jump(resume, &[]);
         entry = resume;
         blocks = c.func.layout.blocks().collect();
-        value
+        let load = c.func.dfg.value_def(loaded).inst().expect("initial previous word load");
+        (value, Some(SeededRead { original: read, load, guard, compare, length }))
     } else {
-        value_zero
+        (value_zero, None)
     };
     context.compute_cfg();
     context.compute_domtree();
@@ -452,7 +464,7 @@ pub(super) fn forward(
         c.func.dfg.change_to_alias(old, cached);
         context.compute_cfg();
         context.compute_domtree();
-        return Ok((count, stores.len()));
+        return Ok(((count, stores.len()), selected));
     }
     let join = c.func.dfg.make_block();
     c.func.layout.split_block(join, after);
@@ -495,5 +507,5 @@ pub(super) fn forward(
     }
     context.compute_cfg();
     context.compute_domtree();
-    Ok((count, stores.len()))
+    Ok(((count, stores.len()), None))
 }

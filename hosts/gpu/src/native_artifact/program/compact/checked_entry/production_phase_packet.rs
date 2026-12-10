@@ -45,6 +45,10 @@ impl Lane {
 }
 
 impl PhasePacket {
+    pub fn reads_input(f: &ir::Function, at: ir::Inst) -> bool {
+        Lane::selected(f, at).is_some_and(|lane| lane.packet == 1 && !lane.write)
+    }
+
     pub fn capture(context: &mut Context) -> Option<Self> {
         let f = &context.func;
         let accesses = f.layout.blocks().flat_map(|block| f.layout.block_insts(block))
