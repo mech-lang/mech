@@ -380,6 +380,10 @@ impl ObservedRead {
             Some(physical),
         ] = self.operands.map(|index| context.observed_value(index))
         else {
+            if context.want_disasm {
+                eprintln!("compact-stage: indexed read {} lost one of its scoped operands: {:?}",
+                    self.access.source.site, self.operands.map(|index| context.observed_value(index)));
+            }
             return None;
         };
         let words = ReadOperands { data, selector, length, rows, columns, physical };
@@ -402,6 +406,10 @@ impl ObservedRead {
             && context.observed_value(observed).and_then(|value| comparison_word(f, value))
                 != comparison_word(f, selected.condition)
         {
+            if context.want_disasm {
+                eprintln!("compact-stage: indexed read {} changed the bound witness from {:?} to {}",
+                    self.access.source.site, context.observed_value(observed), selected.condition);
+            }
             return None;
         }
         if context.observed_value(self.address_use) != f.dfg.try_resolve_aliases(address) {
@@ -456,7 +464,8 @@ fn verify(
         roots: BTreeMap::new(),
     };
     let data = operands.root(words.data).ok_or("lost its current row data")?;
-    let length = operands.root(words.length).ok_or("lost its current initialized length")?;
+    let length = operands.index_word(words.length, 12)
+        .ok_or("lost its current initialized length")?;
     let rows = operands.root(words.rows).ok_or("lost its current row count")?;
     let columns = operands.root(words.columns).ok_or("lost its current column count")?;
     let selector = match selected {
@@ -539,13 +548,25 @@ fn proves_bound(
 ) -> Option<Guard> {
     let f = operands.f;
     let (condition, destinations) = branch(f, candidate)?;
-    let (test, lhs, rhs) = operands.compare(condition)?;
-    let success = match test {
-        IntCC::UnsignedLessThan if equivalent(&lhs, index) && &rhs == length => 0,
-        IntCC::UnsignedGreaterThanOrEqual if equivalent(&lhs, index) && &rhs == length => 1,
-        IntCC::UnsignedGreaterThan if &lhs == length && equivalent(&rhs, index) => 0,
-        IntCC::UnsignedLessThanOrEqual if &lhs == length && equivalent(&rhs, index) => 1,
-        _ => return None,
+    let zero = Operand::Constant(0);
+    let starts_at_zero = equivalent(index, &zero);
+    let success = if let Some((test, lhs, rhs)) = operands.compare(condition) {
+        let exactly_nonempty = starts_at_zero
+            && (equivalent(&lhs, length) && equivalent(&rhs, &zero)
+                || equivalent(&rhs, length) && equivalent(&lhs, &zero));
+        match test {
+            IntCC::UnsignedLessThan if equivalent(&lhs, index) && equivalent(&rhs, length) => 0,
+            IntCC::UnsignedGreaterThanOrEqual if equivalent(&lhs, index) && equivalent(&rhs, length) => 1,
+            IntCC::UnsignedGreaterThan if equivalent(&lhs, length) && equivalent(&rhs, index) => 0,
+            IntCC::UnsignedLessThanOrEqual if equivalent(&lhs, length) && equivalent(&rhs, index) => 1,
+            IntCC::NotEqual if exactly_nonempty => 0,
+            IntCC::Equal if exactly_nonempty => 1,
+            _ => return None,
+        }
+    } else if starts_at_zero && equivalent(&operands.selected(condition)?, length) {
+        0
+    } else {
+        return None;
     };
     let good = destinations[success];
     (good != destinations[1 - success]
@@ -630,6 +651,9 @@ struct Operands<'a> {
 impl Operands<'_> {
     fn root(&mut self, value: ir::Value) -> Option<Operand> {
         let value = self.f.dfg.try_resolve_aliases(value)?;
+        if let Some(operand) = self.roots.get(&value) {
+            return Some(operand.clone());
+        }
         let operand = match Operand::selected(self.f, value) {
             Some(literal @ (Operand::Constant(_) | Operand::StaticAddress(_))) => literal,
             _ => Operand::CurrentWord(value),
@@ -865,6 +889,8 @@ mod tests {
         UnitRows,
         Static(i64, i64),
         Reused,
+        Nonempty(u64),
+        AffineLength,
         Masked(bool),
     }
 
@@ -941,6 +967,8 @@ mod tests {
                 b.switch_to_block(checked);
                 (b.ins().iadd_imm(selector, 1), length)
             }
+            Change::Nonempty(ordinal) => (b.ins().iconst(types::I64, ordinal as i64), length),
+            Change::AffineLength => (selector, b.ins().iadd_imm(length, 2)),
             Change::Masked(_) => {
                 let narrowed = b.ins().band_imm(selector, 0xffff_ffff);
                 let ordinal = b.ins().band_imm(narrowed, 65535);
@@ -955,7 +983,11 @@ mod tests {
         } else {
             length
         };
-        let valid = b.ins().icmp(IntCC::UnsignedLessThan, index, limit);
+        let valid = if matches!(change, Change::Nonempty(_)) {
+            b.ins().icmp_imm(IntCC::NotEqual, limit, 0)
+        } else {
+            b.ins().icmp(IntCC::UnsignedLessThan, index, limit)
+        };
         let guard = if matches!(change, Change::LostBound) {
             b.ins().jump(good, &[])
         } else {
@@ -1216,6 +1248,65 @@ mod tests {
             assert!(
                 witness.bind(&context, &ReadControl::new(&context.func), witness.access.load).is_none(),
             );
+        }
+    }
+
+    #[test]
+    fn a_nonempty_current_row_only_bounds_its_first_element() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        for ordinal in [1, 2] {
+            let (context, anchor, _) = fixture(true, 4, Change::Nonempty(ordinal), cc);
+            assert_eq!(observe(context, anchor).is_ok(), ordinal == 1);
+        }
+    }
+
+    #[test]
+    fn rematerialized_length_must_come_from_the_same_current_row() {
+        use cranelift_codegen::cursor::{Cursor, FuncCursor};
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        let (context, anchor, entry) = fixture(true, 1, Change::AffineLength, cc);
+        let (parent, witness) = observe(context, anchor).unwrap();
+        let guard = witness.access.guard;
+        let (condition, _) = branch(&parent.func, guard).unwrap();
+        let comparison = producer(&parent.func, condition).unwrap();
+        let &[_, _, _, _, current, stale, ..] = parent.func.dfg.block_params(entry) else {
+            unreachable!();
+        };
+        for (base, accepted) in [(current, true), (stale, false)] {
+            let mut body = parent.clone_for_recompile();
+            let mut cursor = FuncCursor::new(&mut body.func).at_inst(comparison);
+            let one = cursor.ins().iadd_imm(base, 1);
+            let length = cursor.ins().iadd_imm(one, 1);
+            let InstructionData::IntCompare { args, .. } = &mut body.func.dfg.insts[comparison]
+            else {
+                unreachable!();
+            };
+            args[1] = length;
+            let control = ReadControl::new(&body.func);
+            assert_eq!(witness.bind(&body, &control, witness.selected_load()).is_some(), accepted);
+        }
+    }
+
+    #[test]
+    fn outlined_read_requires_the_same_captured_row_and_index() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        let (context, anchor, entry) = fixture(true, 4, Change::None, cc);
+        let (parent, witness) = observe(context, anchor).unwrap();
+        let captured = witness.capture_for_outline(&parent).unwrap();
+        let controls = ReadControl::new(&parent.func);
+
+        let mut body = Context::for_function(parent.func.clone());
+        let transferred = captured.transfer(&mut body, &controls, Some, Some).unwrap();
+        assert_eq!(transferred.selected_load(), witness.selected_load());
+        assert!(transferred.bind(&body, &controls, transferred.selected_load()).is_some());
+
+        let [data, other_data, selector, other_selector, length, other_length, ..] =
+            parent.func.dfg.block_params(entry)
+        else { unreachable!() };
+        for (&from, &to) in [(data, other_data), (selector, other_selector), (length, other_length)] {
+            let mut body = Context::for_function(parent.func.clone());
+            let changed = |value| Some(if value == from { to } else { value });
+            assert!(captured.transfer(&mut body, &controls, Some, changed).is_err());
         }
     }
 
