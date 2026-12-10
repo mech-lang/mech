@@ -99,6 +99,7 @@ struct ProductionOperands {
     packed_reads: BTreeMap<u32, PackedReadFact>,
     allocation_counts: BTreeMap<u32, Operand>,
     frame_relays: BTreeMap<u32, (FuncId, u64)>,
+    fixed_replays: BTreeMap<u32, (FuncId, u8)>,
     scope_origins: BTreeMap<u32, u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
 }
@@ -245,6 +246,9 @@ pub(in crate::native_artifact::program::compact) fn append_location(
         .ok_or_else(|| invalid("append site cannot be represented"))?;
     Ok(ir::SourceLoc::new(APPEND_MARK | site))
 }
+#[path = "production_fixed_replay.rs"]
+mod fixed_replay;
+
 fn literal(f: &ir::Function, v: ir::Value) -> Option<i64> {
     let ir::ValueDef::Result(inst, 0) = f.dfg.value_def(f.dfg.resolve_aliases(v)) else {
         return None;
@@ -353,6 +357,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         .collect();
     let mut blocks = Vec::with_capacity(order.len());
     let mut targets = BTreeSet::new();
+    let mut function_addresses = BTreeSet::new();
+    let mut replay_addresses = BTreeSet::new();
     let mut instructions = 0u64;
     let mut unmodeled_effect = None;
     let mut memory = BTreeMap::<_, Vec<_>>::new();
@@ -414,6 +420,20 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         .ok_or_else(|| invalid("unknown generated callable"))?;
                     let args = f.dfg.inst_args(inst);
                     let marker = f.srcloc(inst).bits();
+                    let replay = declarations.filter(|declarations| {
+                        fixed_replay::is_provider(declarations.get_function_decl(callee))
+                    }).map(|declarations| {
+                        fixed_replay::bind(f, declarations, callee, inst)
+                            .ok_or_else(|| invalid("fixed phase replay changed its exact callback or ABI"))
+                    }).transpose()?;
+                    if let Some(replay) = replay {
+                        if !replay_addresses.insert(replay.address)
+                            || production.fixed_replays.insert(marker, (replay.target, replay.scalars)).is_some()
+                        {
+                            return Err(invalid("selected fixed phase replay duplicated an activation"));
+                        }
+                        targets.insert(replay.target);
+                    }
                     if let Some(read) = expected_packs.get(&marker)
                         && (read.access.matrix.is_none_or(|arm| {
                             arm.call != inst || arm.target != callee.as_u32()
@@ -430,6 +450,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     let provider = relay.map(|relay| relay.provider)
                         .or_else(|| release.map(|relay| relay.provider))
                         .or_else(|| writable_relay.map(|relay| relay.provider))
+                        .or_else(|| replay.map(|replay| replay.target))
                         .unwrap_or(callee);
                     let constant = |i: usize| match relay {
                         Some(relay) => match i {
@@ -475,6 +496,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             ]
                         } else if let Some(relay) = release {
                             vec![Some(Operand::Parameter(0)), Operand::selected(f, relay.owner)]
+                        } else if replay.is_some() {
+                            args[..3].iter().map(|&value| Operand::selected(f, value)).collect()
                         } else if writable_relay.is_some() {
                             std::iter::once(Some(Operand::Parameter(0)))
                                 .chain(args.iter().map(|&value| Operand::selected(f, value)))
@@ -504,7 +527,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     targets.insert(callee);
                 }
                 InstructionData::FuncAddr { .. } => {
-                    return Err(invalid("generated function address escapes call inventory"));
+                    function_addresses.insert(inst);
                 }
                 _ if data.opcode().is_call() => {
                     return Err(invalid("indirect or exceptional generated call"));
@@ -626,6 +649,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             calls,
             successors,
         });
+    }
+    if function_addresses != replay_addresses {
+        return Err(invalid("generated function address escapes call inventory"));
     }
     if !matched_pack_loads.iter().eq(expected_packs.keys())
         || !matched_pack_calls.iter().copied().eq(
@@ -1140,6 +1166,7 @@ pub(in crate::native_artifact::program::compact) struct OutlinePackets {
     pub output: ir::StackSlot,
     pub input_bytes: u32,
     pub output_bytes: u32,
+    pub fixed_replay: Option<(FuncId, u8)>,
 }
 
 impl OutlinePackets {
@@ -1168,7 +1195,8 @@ fn production_outlines(
         for call in &block.calls {
             let Some(header) = outline_header(call.source) else { continue };
             let Some(Ok(body)) = definitions.get(&call.callee) else { continue };
-            if body.cycles.is_empty() {
+            let replay = facts.production.fixed_replays.get(&call.source);
+            if body.cycles.is_empty() && replay.is_none() {
                 continue;
             }
             let scope = source.scope_at(header)
@@ -1176,7 +1204,7 @@ fn production_outlines(
             let roots: BTreeSet<_> = body.cycles.iter().filter(|cycle| cycle.parent.is_none())
                 .map(|cycle| body.source_scope(cycle.id)).collect();
             let caller = block.scope.map(|id| facts.source_scope(id));
-            if roots != BTreeSet::from([scope])
+            if (!roots.is_empty() && roots != BTreeSet::from([scope]))
                 || loops.get(&scope).is_none_or(|budget| budget.parent != caller)
             {
                 return Err(invalid("retained outlined activation changes the certified source scope"));
@@ -1185,7 +1213,8 @@ fn production_outlines(
                 return Err(invalid("outlined activation lacks a unique selected call"));
             };
             if *target != call.callee || packets.get(&header)
-                .is_none_or(|packet| !packet.matches(args, &facts.production.stack_slots))
+                .is_none_or(|packet| !packet.matches(args, &facts.production.stack_slots)
+                    || replay.is_some_and(|&replay| packet.fixed_replay != Some(replay)))
             {
                 return Err(invalid("outlined activation changed its native context or packet addresses"));
             }

@@ -546,17 +546,19 @@ impl Graph<'_> {
                 "selected production function has an unmatched inline effect",
             ));
         }
-        let mut outline = None;
+        let edge = ActivationEdge { caller: scope, marker: inherited };
+        let outline = if let Some(roots) = self.outlines.get(&edge) {
+            let actual: BTreeSet<_> = f.cycles.iter().filter(|cycle| cycle.parent.is_none())
+                .map(|cycle| f.source_scope(cycle.id)).collect();
+            if &actual != roots || !self.selected_activations.insert(edge) {
+                return Err(invalid("selected outlined loops differ from the source activation"));
+            }
+            Some(edge)
+        } else {
+            None
+        };
         if !f.cycles.is_empty() {
-            let edge = ActivationEdge { caller: scope, marker: inherited };
-            if let Some(roots) = self.outlines.get(&edge) {
-                let actual: BTreeSet<_> = f.cycles.iter().filter(|cycle| cycle.parent.is_none())
-                    .map(|cycle| f.source_scope(cycle.id)).collect();
-                if &actual != roots || !self.selected_activations.insert(edge) {
-                    return Err(invalid("selected outlined loops differ from the source activation"));
-                }
-                outline = Some(edge);
-            } else {
+            if outline.is_none() {
                 if scope.is_some() || inherited != u32::MAX || self.cyclic.is_some() {
                     return Err(invalid("selected loop function lacks a certified activation edge"));
                 }
@@ -618,6 +620,12 @@ impl Graph<'_> {
                     .get(&call.callee)
                     .copied()
                     .ok_or_else(|| invalid("selected production call lacks a declaration"))?;
+                if f.production.fixed_replays.contains_key(&call.source) {
+                    if !self.outlines.contains_key(&ActivationEdge { caller: scope, marker }) {
+                        return Err(invalid("fixed phase replay has no certified source activation"));
+                    }
+                    path.work.fixed = add(path.work.fixed, crate::native_artifact::compact_runtime::CHECKED_FIXED_REPLAY_WORK)?;
+                }
                 if decl.linkage == Linkage::Import {
                     if let Some(&(stub, instructions)) = f.production.frame_relays.get(&call.source) {
                         self.used_frame_relays.insert(stub);

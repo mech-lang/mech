@@ -776,7 +776,7 @@ fn outlined_call_requires_its_exact_private_packet_ranges() {
     use super::super::OutlinePackets;
     let input = ir::StackSlot::from_u32(0);
     let output = ir::StackSlot::from_u32(1);
-    let packets = OutlinePackets { input, output, input_bytes: 32, output_bytes: 40 };
+    let packets = OutlinePackets { input, output, input_bytes: 32, output_bytes: 40, fixed_replay: None };
     let slots = BTreeMap::from([(input, (48, 3)), (output, (48, 3))]);
     let args = [Operand::Parameter(0), Operand::LocalAddress(input, 0), Operand::LocalAddress(output, 0)].map(Some);
     assert!(packets.matches(&args, &slots));

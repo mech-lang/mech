@@ -1895,7 +1895,8 @@ fn define_entry<M: ResourceModule>(
                     })?;
                     if production_entry && !is_helper {
                         let (input, output) = phase.packet_words();
-                        if let Some(packet) = packets.local_packets(input, output) {
+                        if let Some(mut packet) = packets.local_packets(input, output) {
+                            packet.fixed_replay = phase.fixed_replay();
                             let header = u32::try_from(phase.header)
                                 .map_err(|_| super::checked_entry::invalid("production phase header exceeds source range"))?;
                             outline_packets.insert(header, packet);

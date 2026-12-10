@@ -10,6 +10,11 @@ const MIN_WORDS: usize = 64;
 const MAX_WORDS: usize = 512;
 const SCALARS: usize = 4;
 
+/// Includes private cache initialization and the maximum snapshot comparisons
+/// and copies. The selected compiler accounts the callback body separately.
+pub(in crate::native_artifact) const CHECKED_FIXED_REPLAY_WORK: u64 =
+    512 + size_of::<FixedTransforms>() as u64 + 6 * (MAX_WORDS * size_of::<u32>()) as u64;
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 struct Key {
     phase: usize,

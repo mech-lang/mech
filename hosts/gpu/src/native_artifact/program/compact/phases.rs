@@ -441,6 +441,10 @@ impl Phase {
         b.ins().band(geometry, ready)
     }
 
+    pub(super) fn fixed_replay(&self) -> Option<(FuncId, u8)> {
+        Some((self.function, u8::try_from(self.fixed_transform_scalars?).ok()?))
+    }
+
     pub fn emit<M: Module>(
         &self,
         module: &mut M,
@@ -674,8 +678,9 @@ impl Phase {
                 let replay = module.declare_func_in_func(replay, b.func);
                 let address = b.ins().func_addr(types::I64, function);
                 let scalars = b.ins().iconst(types::I64, scalars as i64);
-                b.ins()
-                    .call(replay, &[storage.heap, input, out, address, scalars])
+                let call = b.ins().call(replay, &[storage.heap, input, out, address, scalars]);
+                mark_call(b, call)?;
+                call
             } else {
                 let call = b.ins().call(function, &[storage.heap, input, out]);
                 mark_call(b, call)?;
