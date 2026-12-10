@@ -77,6 +77,87 @@ impl WorkDag {
         self.nodes[expression.0]
     }
 
+    fn live_nodes(&self, root: Expr) -> Option<Vec<bool>> {
+        let mut live = vec![false; root.0 + 1];
+        live[root.0] = true;
+        for i in (0..=root.0).rev() {
+            if live[i] {
+                let [op, left, right] = self.nodes[i];
+                for &reference in &[left, right][..Op::decode(op)?.references()] {
+                    live[reference as usize] = true;
+                }
+            }
+        }
+        Some(live)
+    }
+
+    // Every maximum and sum on this path evaluates both nonnegative inputs
+    // before evaluating itself. Removing a maximum with an existing ancestor
+    // preserves both its value and overflow refusal.
+    fn includes_work(&self, total: Expr, part: Expr, depth: u8) -> bool {
+        if total == part {
+            return true;
+        }
+        if depth == 0 || total < part {
+            return false;
+        }
+        let [op, left, right] = self.record(total);
+        matches!(Op::decode(op), Some(Op::Add | Op::Maximum))
+            && [right, left].into_iter().any(|at| self.includes_work(Expr(at as usize), part, depth - 1))
+    }
+
+    fn lower_bound(&self, value: Expr, bounds: &[u64]) -> Option<u64> {
+        let [code, left, right] = self.record(value);
+        let op = Op::decode(code)?;
+        let bound = |index: u64| bounds[index as usize];
+        Some(match op {
+            Op::Constant => left,
+            Op::RowLength => 0,
+            Op::Add => bound(left).saturating_add(bound(right)),
+            Op::Multiply => bound(left).saturating_mul(bound(right)),
+            Op::Minimum => bound(left).min(bound(right)),
+            Op::Maximum => bound(left).max(bound(right)),
+            Op::FloorDivide => bound(left).checked_div(right)?,
+            Op::SaturatingSubtract => bound(left).saturating_sub(right),
+        })
+    }
+
+    fn compact(&self, root: Expr, live: &[bool]) -> Option<(Self, Expr)> {
+        const MAX_ANCESTOR_DEPTH: u8 = 8;
+        let mut result = Self::default();
+        let mut mapped = vec![Expr(0); live.len()];
+        let mut bounds = Vec::new();
+        for (i, &needed) in live.iter().enumerate() {
+            if !needed {
+                continue;
+            }
+            let [code, left, right] = self.nodes[i];
+            let op = Op::decode(code)?;
+            let mut args = [left, right];
+            for arg in &mut args[..op.references()] {
+                *arg = mapped[*arg as usize].0 as u64;
+            }
+            if op.references() == 2 {
+                args.sort_unstable();
+            }
+            let [a, b] = args.map(|id| Expr(id as usize));
+            let selected = if op == Op::Maximum {
+                [a, b].into_iter().zip([b, a]).find_map(|(part, total)| {
+                    (result.constant_value(part).is_some_and(|value| value <= bounds[total.0])
+                        || result.includes_work(total, part, MAX_ANCESTOR_DEPTH)).then_some(total)
+                })
+            } else {
+                None
+            };
+            let selected = selected.unwrap_or_else(|| result.intern([code, args[0], args[1]]));
+            if selected.0 == bounds.len() {
+                bounds.push(result.lower_bound(selected, &bounds)?);
+            }
+            mapped[i] = selected;
+        }
+        Some((result, mapped[root.0]))
+    }
+
     pub fn encode(
         &self,
         root: Expr,
@@ -87,17 +168,14 @@ impl WorkDag {
         if selected_fixed == 0 {
             return None;
         }
-        let mut live = vec![false; root.0 + 1];
-        live[root.0] = true;
-        for i in (0..=root.0).rev() {
-            if !live[i] {
-                continue;
-            }
-            let [op, left, right] = self.nodes[i];
-            for &reference in &[left, right][..Op::decode(op)?.references()] {
-                live[reference as usize] = true;
-            }
-        }
+        let live = self.live_nodes(root)?;
+        let compacted;
+        let (dag, live) = if live.iter().filter(|&&needed| needed).count() > MAX_NODES {
+            compacted = self.compact(root, &live)?;
+            (&compacted.0, compacted.0.live_nodes(compacted.1)?)
+        } else {
+            (self, live)
+        };
         let count = live.iter().filter(|&&needed| needed).count();
         if count > MAX_NODES {
             return None;
@@ -113,7 +191,7 @@ impl WorkDag {
             if !needed {
                 continue;
             }
-            let [op, left, right] = self.nodes[i];
+            let [op, left, right] = dag.nodes[i];
             let mut args = [left, right];
             for arg in &mut args[..Op::decode(op)?.references()] {
                 *arg = mapped[*arg as usize];

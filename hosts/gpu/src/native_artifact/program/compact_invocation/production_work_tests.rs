@@ -99,6 +99,33 @@ fn typed_lengths_minimum_and_slide_bound_evaluate_without_allocation() {
 }
 
 #[test]
+fn dominated_work_branches_fit_the_node_limit_and_preserve_overflow_refusal() {
+    let mut dag = WorkDag::default();
+    let length = dag.row_length(0, CompactPortKind::U8).unwrap();
+    let surcharge = MAX_NODES as u64 + 1;
+    let charge = dag.constant(surcharge);
+    let total = dag.binary(Op::Add, length, charge).unwrap();
+    let mut root = dag.binary(Op::Maximum, total, length).unwrap();
+    for bound in 1..=MAX_NODES {
+        let smaller = dag.constant(bound as u64);
+        root = dag.binary(Op::Maximum, root, smaller).unwrap();
+    }
+    let bytes = encoding(&dag, root, 17, &[ROW], ROW);
+    let contract = CompactContract::parse(&bytes).unwrap();
+    assert_eq!(word(&bytes, HEADER), 3);
+    let work = contract.production_work().unwrap();
+    assert_eq!(work.evaluate(|_| 0), Some(surcharge));
+    assert_eq!(work.evaluate(|_| u64::MAX - surcharge), Some(u64::MAX));
+    assert_eq!(work.evaluate(|_| u64::MAX - surcharge + 1), None);
+
+    let mut irreducible = length;
+    for _ in 0..MAX_NODES {
+        irreducible = dag.with_constant(Op::FloorDivide, irreducible, 2).unwrap();
+    }
+    assert!(dag.encode(irreducible, 17, 1, true).is_none());
+}
+
+#[test]
 fn malformed_nodes_and_metadata_fail_parsing() {
     let mut dag = WorkDag::default();
     let len = dag.row_length(0, CompactPortKind::U8).unwrap();
