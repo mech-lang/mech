@@ -542,6 +542,7 @@ impl Arrays {
         error: Block,
     ) -> Result<Vec<Value>, NativeCompileError> {
         self.writable_backing(b, view, consume, minimum, element, error, None, None)
+            .map(|(view, _)| view)
     }
 
     fn writable_backing(
@@ -554,7 +555,7 @@ impl Arrays {
         error: Block,
         indexed: Option<IndexedStore>,
         mark: Option<cranelift_codegen::ir::SourceLoc>,
-    ) -> Result<Vec<Value>, NativeCompileError> {
+    ) -> Result<(Vec<Value>, cranelift_codegen::ir::Inst), NativeCompileError> {
         let source_block = b.current_block().unwrap();
         let done = b.create_block();
         for _ in 0..6 {
@@ -683,7 +684,7 @@ impl Arrays {
             &result.iter().copied().map(Into::into).collect::<Vec<_>>(),
         );
         b.switch_to_block(done);
-        Ok(b.block_params(done).to_vec())
+        Ok((b.block_params(done).to_vec(), call))
     }
     pub(in crate::native_artifact) fn grow_numeric(
         &self,
@@ -1059,7 +1060,7 @@ impl Arrays {
                     .as_ref()
                     .filter(|_| consume)
                     .and_then(|stores| stores.store(element, bytes, &values, done));
-                let out =
+                let (out, _) =
                     self.writable_backing(b, &view, consume, view[2], element, error, indexed, None)?;
                 // A shared fallback stores after acquiring its backing and
                 // jumps to the original result. Only the inline reuse reaches
@@ -1143,15 +1144,20 @@ impl Arrays {
                     out
                 } else {
                     let capacity = self.grown_capacity(b, view[2], length, width, error);
-                    if bounded.is_some_and(|proof| proof.is_production() && proof.span(site).is_some()) {
+                    let mark = if bounded.is_some_and(|proof| proof.is_production() && proof.span(site).is_some()) {
                         let site = u32::try_from(site).map_err(|_| backend("production copy source exceeds checked range"))?;
-                        let marker = super::checked_entry::production_marks::span_writable(site)
-                            .ok_or_else(|| backend("production writable span has no source identity"))?;
+                        Some(super::checked_entry::production_marks::span_writable(site)
+                            .ok_or_else(|| backend("production writable span has no source identity"))?)
+                    } else {
+                        None
+                    };
+                    let (out, call) = self.writable_backing(b, &view, consume, capacity, element, error, None, mark)?;
+                    if let Some(marker) = mark {
                         let row: [Value; 6] = view.as_slice().try_into()
                             .map_err(|_| backend("production writable span requires a row view"))?;
-                        writable = Some((marker, row, capacity));
+                        writable = Some((marker, call, row, capacity));
                     }
-                    self.writable_backing(b, &view, consume, capacity, element, error, None, writable.map(|(marker, ..)| marker))?
+                    out
                 };
                 let at = b.ins().imul_imm(view[1], width as i64);
                 let dest = b.ins().iadd(out[0], at);
@@ -1164,11 +1170,11 @@ impl Arrays {
                 } else if let Some(location) = bounded.and_then(|proof| proof.span(site)) {
                     b.func.set_srcloc(copy, location);
                     if let Some((begin, request)) = span
-                        && let Some((marker, row, capacity)) = writable
+                        && let Some((marker, call, row, capacity)) = writable
                     {
                         checked_spans.push(super::checked_entry::production_spans::SpanAnchor::capture(
                             location, copy, width, [out[0], view[1], other[0], other[1], begin, request],
-                        )?.with_writable(marker, row, capacity, consume, element.packed_align)?);
+                        )?.with_writable(marker, call, row, capacity, consume, element.packed_align)?);
                     }
                 }
                 out[1] = length;

@@ -66,6 +66,7 @@ pub(in crate::native_artifact::program::compact) struct SpanAnchor {
 #[derive(Clone, Copy)]
 struct WritableSpan<W> {
     marker: u32,
+    call: ir::Inst,
     consume: bool,
     alignment: u8,
     words: W,
@@ -75,6 +76,7 @@ impl<W> WritableSpan<W> {
     fn map<T>(self, pass: impl FnOnce(W) -> Option<T>) -> Option<WritableSpan<T>> {
         Some(WritableSpan {
             marker: self.marker,
+            call: self.call,
             consume: self.consume,
             alignment: self.alignment,
             words: pass(self.words)?,
@@ -105,6 +107,7 @@ impl SpanAnchor {
     pub fn with_writable(
         mut self,
         marker: ir::SourceLoc,
+        call: ir::Inst,
         row: [ir::Value; 6],
         minimum: ir::Value,
         consume: bool,
@@ -117,6 +120,7 @@ impl SpanAnchor {
             .ok_or_else(|| invalid("writable span lacks its native alignment"))?;
         self.writable = Some(WritableSpan {
             marker: marker.bits(),
+            call,
             consume,
             alignment,
             words: [data, length, capacity, rows, columns, owner, minimum],
@@ -169,18 +173,17 @@ impl CompactedSpan {
             })
             .transpose()?;
         let observations = core::array::from_fn(|lane| context.observe_operand(self.copy, lane, args[lane]));
+        let writable = writable.map(|writable| {
+            writable.observe(context, self.width)
+                .ok_or_else(|| invalid("lowered writable span changes its source row, capacity or owner mode"))
+        }).transpose()?;
         Ok(ObservedSpan {
             marker: self.marker,
             copy: self.copy,
             width: self.width,
             operands,
             observations,
-            writable: writable.map(|writable| WritableSpan {
-                marker: writable.marker,
-                consume: writable.consume,
-                alignment: writable.alignment,
-                words: writable.words.map(|value| context.observe_value(value)),
-            }),
+            writable,
         })
     }
 }
@@ -225,12 +228,12 @@ pub(in crate::native_artifact::program::compact) struct ObservedSpan {
     copy: ir::Inst,
     operands: [Operand; 3],
     observations: [usize; 3],
-    writable: Option<WritableSpan<[usize; 7]>>,
+    writable: Option<WritableSpan<ObservedWritable>>,
 }
 
 impl ObservedSpan {
     pub(super) fn writable_marker(&self) -> Option<u32> {
-        self.writable.map(|writable| writable.marker)
+        self.writable.as_ref().map(|writable| writable.marker)
     }
 
     pub(super) fn bind_writable(
@@ -238,7 +241,7 @@ impl ObservedSpan {
         context: &Context,
         call: ir::Inst,
     ) -> Option<(Helper, u8, bool)> {
-        self.writable?.bind(context, call, self.width)
+        self.writable.as_ref()?.bind(context, call, self.width)
     }
 
     pub(super) fn bind(&self, context: &Context, call: ir::Inst) -> Option<[Operand; 3]> {
@@ -261,21 +264,24 @@ impl ObservedSpan {
     }
 }
 
-impl WritableSpan<[usize; 7]> {
-    fn bind(self, context: &Context, call: ir::Inst, width: u8) -> Option<(Helper, u8, bool)> {
-        let f = &context.func;
-        let [heap, args @ ..] = f.dfg.inst_args(call) else {
+/// A row lane binds to a scalar helper operand or the reaching store in
+/// the exact private input packet.
+type WordUse = (ir::Inst, usize);
+
+struct ObservedWritable {
+    helper: Helper,
+    lanes: [Option<(WordUse, usize)>; 7],
+}
+
+impl<W> WritableSpan<W> {
+    fn uses(&self, f: &ir::Function, width: u8) -> Option<(Helper, [Option<WordUse>; 7])> {
+        let [heap, args @ ..] = f.dfg.inst_args(self.call) else {
             return None;
         };
         let operand = |value| Operand::selected(f, value);
         if operand(*heap) != Some(Operand::Parameter(0)) {
             return None;
         }
-        let same = |actual, lane| {
-            context
-                .observed_value(self.words[lane])
-                .is_some_and(|expected| f.dfg.try_resolve_aliases(actual) == Some(expected))
-        };
         let literal = |value, expected| operand(value) == Some(Operand::Constant(expected));
         let view = |value| {
             let Operand::LocalAddress(slot, 0) = operand(value)? else {
@@ -286,77 +292,101 @@ impl WritableSpan<[usize; 7]> {
         };
         let stride_bytes = i64::from(width);
         let consume = i64::from(self.consume);
-        let helper = if let [input, flag, minimum, stride, alignment, output] = args
+        let mut words = [None; 7];
+        if let [input, flag, _, stride, alignment, output] = args
             && literal(*flag, consume)
             && literal(*stride, stride_bytes)
             && literal(*alignment, i64::from(self.alignment))
         {
             let input = view(*input)?;
             let output = view(*output)?;
-            if input == output || !same(*minimum, 6) || !check_packet_writes(f, call, input, same) {
+            if input == output {
                 return None;
             }
-            Helper::Writable
-        } else {
-            let [data, length, capacity, owner, minimum, layout, output @ ..] = args else {
-                return None;
-            };
-            if self.alignment != width
-                || !literal(*layout, stride_bytes * 2 + consume)
-                || ![
-                    (*data, 0),
-                    (*length, 1),
-                    (*capacity, 2),
-                    (*owner, 5),
-                    (*minimum, 6),
-                ]
-                .into_iter()
-                .all(|(value, lane)| same(value, lane))
-            {
-                return None;
+            for (lane, store) in packet_writes(f, self.call, input)?.into_iter().enumerate() {
+                words[lane] = Some((store, 0));
             }
-            match output {
-                [] => Helper::WritableScalarBacking,
-                [output] if view(*output).is_some() => Helper::WritableScalar,
+            words[6] = Some((self.call, 3));
+            return Some((Helper::Writable, words));
+        }
+
+        let [_, _, _, _, _, layout, output @ ..] = args else {
+            return None;
+        };
+        if self.alignment != width || !literal(*layout, stride_bytes * 2 + consume) {
+            return None;
+        }
+        for (lane, argument) in [(0, 1), (1, 2), (2, 3), (5, 4), (6, 5)] {
+            words[lane] = Some((self.call, argument));
+        }
+        let helper = match output {
+            [] => Helper::WritableScalarBacking,
+            [output] if view(*output).is_some() => Helper::WritableScalar,
+            _ => return None,
+        };
+        Some((helper, words))
+    }
+}
+
+impl WritableSpan<[ir::Value; 7]> {
+    fn observe(self, context: &mut Context, width: u8) -> Option<WritableSpan<ObservedWritable>> {
+        let (helper, uses) = self.uses(&context.func, width)?;
+        let mut words = [None; 7];
+        for (word, (expected, at)) in self.words.into_iter().zip(uses).enumerate() {
+            if let Some((inst, operand)) = at {
+                let f = &context.func;
+                let actual = *f.dfg.inst_args(inst).get(operand)?;
+                if f.dfg.try_resolve_aliases(actual)? != f.dfg.try_resolve_aliases(expected)? {
+                    return None;
+                }
+                let observed = context.observe_operand(inst, operand, expected);
+                words[word] = Some(((inst, operand), observed));
+            }
+        }
+        self.map(|_| Some(ObservedWritable { helper, lanes: words }))
+    }
+}
+
+impl WritableSpan<ObservedWritable> {
+    fn bind(&self, context: &Context, call: ir::Inst, width: u8) -> Option<(Helper, u8, bool)> {
+        if call != self.call {
+            return None;
+        }
+        let f = &context.func;
+        let (helper, uses) = self.uses(f, width)?;
+        if helper != self.words.helper {
+            return None;
+        }
+        for (observed, at) in self.words.lanes.into_iter().zip(uses) {
+            match (observed, at) {
+                (None, None) => (),
+                (Some((expected, observation)), Some((inst, operand)))
+                    if expected == (inst, operand)
+                        && context.observed_value(observation)?
+                            == f.dfg.try_resolve_aliases(*f.dfg.inst_args(inst).get(operand)?)? => (),
                 _ => return None,
             }
-        };
+        }
         Some((helper, width, self.consume))
     }
 }
 
-fn check_packet_writes(
-    f: &ir::Function,
-    call: ir::Inst,
-    packet: ir::StackSlot,
-    same: impl Fn(ir::Value, usize) -> bool,
-) -> bool {
-    let mut lanes = [false; 6];
+fn packet_writes(f: &ir::Function, call: ir::Inst, packet: ir::StackSlot) -> Option<[ir::Inst; 6]> {
+    let mut lanes = [None; 6];
     let mut previous = f.layout.prev_inst(call);
     while let Some(inst) = previous {
         let data = f.dfg.insts[inst];
         let (slot, offset, value) = match data {
-            InstructionData::StackStore {
-                stack_slot,
-                offset,
-                arg,
-                ..
-            } => (stack_slot, i32::from(offset), arg),
-            InstructionData::Store {
-                opcode: Opcode::Store,
-                offset,
-                args: [value, address],
-                ..
-            } => {
-                let Some(Operand::LocalAddress(slot, base)) = Operand::selected(f, address) else {
-                    return false;
-                };
-                let Some(offset) = base.checked_add(offset.into()) else {
-                    return false;
-                };
-                (slot, offset, value)
+            InstructionData::StackStore { stack_slot, offset, arg, .. } => {
+                (stack_slot, i32::from(offset), arg)
             }
-            _ if data.opcode().is_call() || data.opcode().can_store() => return false,
+            InstructionData::Store { offset, args: [value, address], .. } => {
+                let Operand::LocalAddress(slot, base) = Operand::selected(f, address)? else {
+                    return None;
+                };
+                (slot, base.checked_add(offset.into())?, value)
+            }
+            _ if data.opcode().is_call() || data.opcode().can_store() => return None,
             _ => {
                 previous = f.layout.prev_inst(inst);
                 continue;
@@ -364,23 +394,16 @@ fn check_packet_writes(
         };
         if slot == packet {
             if offset < 0 || offset % 8 != 0 || f.dfg.value_type(value) != types::I64 {
-                return false;
+                return None;
             }
-            let lane = offset as usize / 8;
-            let Some(verified) = lanes.get_mut(lane) else {
-                return false;
-            };
-            if !*verified && !same(value, lane) {
-                return false;
-            }
-            *verified = true;
-            if lanes.into_iter().all(|verified| verified) {
-                return true;
+            lanes.get_mut(offset as usize / 8)?.get_or_insert(inst);
+            if lanes.iter().all(Option::is_some) {
+                return Some(lanes.map(Option::unwrap));
             }
         }
         previous = f.layout.prev_inst(inst);
     }
-    false
+    None
 }
 
 #[cfg(test)]
@@ -514,14 +537,17 @@ mod tests {
             let words = [data, length, capacity, rows, columns, owner, minimum];
             let selected = WritableSpan {
                 marker: production_marks::span_writable(17).unwrap().bits(),
+                call,
                 alignment: 1,
                 consume: true,
-                words: words.map(|value| context.observe_value(value)),
-            };
-            assert_eq!(
-                selected.bind(&context, call, 1),
-                (mutation == 0).then_some((Helper::Writable, 1, true))
-            );
+                words,
+            }.observe(&mut context, 1);
+            assert_eq!(selected.is_some(), mutation == 0);
+            if let Some(selected) = selected {
+                assert_eq!(selected.bind(&context, call, 1), Some((Helper::Writable, 1, true)));
+                context.func.dfg.inst_args_mut(call)[3] = length;
+                assert!(selected.bind(&context, call, 1).is_none());
+            }
         }
     }
 }
