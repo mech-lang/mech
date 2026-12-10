@@ -57,13 +57,13 @@ impl Range {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct ProvenLimit {
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) struct ProvenLimit {
     pub value: Value,
     pub definition: Site,
     pub maximum: u64,
 }
 
-pub(super) fn range(
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn range(
     values: &Transport<'_, '_>,
     value: Value,
     at: Site,

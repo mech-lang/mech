@@ -5,8 +5,7 @@ use super::{
     latest_write::Place,
     level6_scopes,
     reduced_literal_entry::{ActionProof, cover_initializer, frame_or_scalar, loop_action},
-    scan_rows, scan_selectors,
-    scan_values::Transport,
+    scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
     shapes::Site,
     writer_resources::{JoinedPublication, ReadBound, WriterEffect, current_length_guard},
 };

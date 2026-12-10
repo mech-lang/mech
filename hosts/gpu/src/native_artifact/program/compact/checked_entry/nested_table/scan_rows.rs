@@ -21,7 +21,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Proof {
     pub replacements: Vec<RowVersion>,
 }
 
-pub(super) fn kind(shape: &Shape<'_, '_>, value: Value) -> Option<CompactPortKind> {
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn kind(shape: &Shape<'_, '_>, value: Value) -> Option<CompactPortKind> {
     admission::LayoutDomain::UnsignedRows.row(
         shape
             .plan()
@@ -32,7 +32,7 @@ pub(super) fn kind(shape: &Shape<'_, '_>, value: Value) -> Option<CompactPortKin
     )
 }
 
-pub(super) fn derive(
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn derive(
     graph: &mut WorkDag,
     transport: &Transport<'_, '_>,
     row: RowVersion,
