@@ -2879,7 +2879,7 @@ pub(super) fn derive_inventory(
             }
         })
         .collect();
-    let effects: Vec<_> = plan
+    let mut effects: Vec<_> = plan
         .blocks()
         .iter()
         .enumerate()
@@ -2969,6 +2969,15 @@ pub(super) fn derive_inventory(
         })
         .collect();
     let ownership = scan_ownership::derive(&shape, &effects, bounds.as_mut());
+    for effect in &mut effects {
+        if effect.bound.is_none()
+            && matches!(effect.action, ActionRef::Library { operation: Primitive::RecordFieldAccess, .. })
+            && let Action::LibraryCall { output, .. } = shape.action(effect.site)
+        {
+            effect.bound = ownership.frames.projection(&shape, effect.site, *output)
+                .map(Effect::FrameProjection);
+        }
+    }
     let (graph, extents) = bounds
         .map(|bounds| (Some(bounds.graph), Some(bounds.extents)))
         .unwrap_or_default();

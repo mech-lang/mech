@@ -7,7 +7,8 @@ use super::{
 };
 use mech_core::SchemaBody;
 use mech_engine::native_artifact::{
-    NativeBufferFrameLane as Lane, NativeMatchOrigin, NativeStructuralStep,
+    NativeBufferFrameField as LayoutField, NativeBufferFrameLane as Lane, NativeBufferFrames,
+    NativeMatchOrigin, NativeStructuralStep,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +29,14 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Transfer {
 pub(in crate::native_artifact::program::compact::checked_entry) struct Ledger {
     pub transfers: Vec<At>,
     pub retirements: Vec<Retirement>,
+}
+
+#[derive(Serialize)]
+pub(in crate::native_artifact::program::compact::checked_entry) struct Projection {
+    source: RowVersion,
+    ordinal: usize,
+    result: RowVersion,
+    rows: usize,
 }
 
 #[derive(Serialize)]
@@ -265,11 +274,63 @@ pub(super) fn derive(
 }
 
 impl Ledger {
+    pub(super) fn projection(
+        &self,
+        shape: &Shape<'_, '_>,
+        site: Site,
+        output: Value,
+    ) -> Option<Projection> {
+        let (frame, ordinal) = shape.frame_projection(output)?;
+        let source = RowVersion { value: frame, at: site };
+        let result = RowVersion { value: output, at: site };
+        let rows = if scan_rows::kind(shape, output).is_some() {
+            1
+        } else {
+            let frames = shape.frames?;
+            managed_fields(frames, frames.fields(output)?)?
+        };
+        if rows == 0 {
+            return None;
+        }
+        let transfers = self.transfers.iter().filter(|entry| {
+            entry.site == site && matches!(entry.role, Transfer::Projection)
+        });
+        let mut paths = BTreeSet::new();
+        for transfer in transfers {
+            let requested = transfer.requested_source.as_ref()?;
+            let (&prefix, rest) = requested.path.split_first()?;
+            if transfer.destination.current != result
+                || requested.current != source
+                || requested.element_bytes != transfer.destination.element_bytes
+                || prefix != ordinal
+                || rest != transfer.destination.path
+                || transfer.unresolved.is_some()
+                || transfer.from.is_none()
+                || !paths.insert(rest)
+            {
+                return None;
+            }
+        }
+        (paths.len() == rows).then_some(Projection { source, ordinal, result, rows })
+    }
+
     pub(super) fn unresolved_sites(&self) -> impl Iterator<Item = Site> + '_ {
         self.transfers
             .iter()
             .filter_map(|entry| entry.unresolved.as_ref().map(|_| entry.site))
     }
+}
+
+fn managed_fields(frames: &NativeBufferFrames, fields: &[LayoutField]) -> Option<usize> {
+    fields.iter().try_fold(0_usize, |total, &field| {
+        let count = match field.lane() {
+            Lane::Scalar { .. } => 0,
+            Lane::Managed { .. } => 1,
+            Lane::Composite { .. } => managed_fields(frames, frames.children(field)?)?,
+            Lane::Tagged { .. } => return None,
+        };
+        total.checked_add(count)
+    })
 }
 
 fn place(value: Value, fields: &[usize], at: Site) -> Place {

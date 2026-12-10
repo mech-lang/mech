@@ -2,7 +2,8 @@
 //! the admitted row, selector, cursor, and work facts.
 
 use super::{
-    CompactPortKind, Expr, IndexedEffect, RowFact, RowVersion, Site, scan_output, scan_rows,
+    CompactPortKind, Expr, IndexedEffect, RowFact, RowVersion, Site, scan_frame_owners, scan_output,
+    scan_rows,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -132,6 +133,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Effect {
         sources: Vec<RowVersion>,
         trace: Option<scan_rows::Proof>,
     },
+    FrameProjection(scan_frame_owners::Projection),
     Buffer(BufferChange),
     Collection(Lifecycle),
     CollectionRead {
@@ -196,6 +198,9 @@ impl Effect {
                 "source_rows":sources, "maximum_initialized_extent":row.extent.upper,
                 "element_bytes":row.kind.element_bytes(), "copied_extent":0,
                 "result_fact":row, "proof":trace,
+            }),
+            Self::FrameProjection(proof) => json!({
+                "access":"frame-projection", "proof":proof, "copied_extent":0,
             }),
             Self::Buffer(bound) => bound.report(),
             Self::Collection(effect) => {
