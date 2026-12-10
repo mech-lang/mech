@@ -437,14 +437,15 @@ fn identity_routes_keep_both_edges_to_one_join_and_parallel_payload_order() {
         .map(|inst| (inst, c.func.dfg.inst_args(inst)[0]))
         .collect::<std::collections::BTreeMap<_, _>>();
     let observed = stores.iter().map(|(&inst, &word)| {
-        (inst, c.observe_scoped_value(inst, word))
+        (inst, (c.observe_scoped_value(inst, word), c.observe_operand(inst, 0, word)))
     }).collect::<std::collections::BTreeMap<_, _>>();
     let report = RouteSequence::new(&on, &mut c, module.isa(), RouteCleanup::Ordered)
         .forward_identity(IdentityRouteOptions::default()).unwrap();
     assert_eq!(report.threaded_edges, 2);
     assert!(report.repair_parameters >= 4);
     assert_eq!(report.witness_repairs.len(), stores.len());
-    for (inst, observation) in observed {
+    for (inst, (observation, physical)) in observed {
+        assert_eq!(c.observed_value(physical), c.observed_value(observation));
         assert_eq!(
             c.func.dfg.try_resolve_aliases(c.func.dfg.inst_args(inst)[0]),
             c.observed_value(observation),

@@ -138,7 +138,7 @@ impl Context {
     /// Observe an independently known value at one side-effecting instruction's operand.
     /// The egraph follows its scoped rewrites at that use without keeping any value live.
     pub fn observe_operand(&mut self, inst: Inst, operand: usize, expected: Value) -> usize {
-        let index = self.observe_value(expected);
+        let index = self.observe_scoped_value(inst, expected);
         self.observed_uses.entry(inst).or_default().push((operand, index));
         index
     }
