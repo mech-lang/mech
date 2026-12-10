@@ -68,17 +68,25 @@ impl Chain {
             b,
             layout.slot(self.source.get()) + super::layout::ARRAY_OWNER,
         );
-        let present = b.ins().icmp_imm(IntCC::NotEqual, owner, 0);
-        let inspect = b.create_block();
-        let private = b.create_block();
-        b.ins().brif(present, inspect, &[], fallback, &[]);
-        b.switch_to_block(inspect);
-        let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
-        let unique = b.ins().icmp_imm(IntCC::Equal, refs, 1);
-        b.ins().brif(unique, private, &[], fallback, &[]);
-        b.switch_to_block(private);
+        guard_sole_owner(b, owner, fallback);
         Admitted { chain: self }
     }
+}
+
+pub(super) fn guard_sole_owner(
+    b: &mut FunctionBuilder<'_>,
+    owner: cranelift_codegen::ir::Value,
+    fallback: Block,
+) {
+    let inspect = b.create_block();
+    let private = b.create_block();
+    let present = b.ins().icmp_imm(IntCC::NotEqual, owner, 0);
+    b.ins().brif(present, inspect, &[], fallback, &[]);
+    b.switch_to_block(inspect);
+    let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+    let unique = b.ins().icmp_imm(IntCC::Equal, refs, 1);
+    b.ins().brif(unique, private, &[], fallback, &[]);
+    b.switch_to_block(private);
 }
 
 fn replacement(
