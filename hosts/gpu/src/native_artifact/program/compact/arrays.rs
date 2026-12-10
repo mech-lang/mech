@@ -300,14 +300,28 @@ impl Arrays {
         self.retain_with_locations(b, owner, load.zip(store).map(|(load, store)| [load, store]));
     }
 
-    fn retain_with_locations(&self, b: &mut FunctionBuilder<'_>, owner: Value, locations: Option<[cranelift_codegen::ir::SourceLoc; 2]>) {
+    pub(super) fn retain_publication(&self, b: &mut FunctionBuilder<'_>, owner: Value) -> [Inst; 2] {
+        self.retain_with_locations(
+            b, owner, Some([ProductionRole::Retain.location(0), ProductionRole::Retain.location(1)]),
+        )
+    }
+
+    fn retain_with_locations(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        owner: Value,
+        locations: Option<[cranelift_codegen::ir::SourceLoc; 2]>,
+    ) -> [Inst; 2] {
         let yes = b.create_block();
         let done = b.create_block();
         b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
-        if let Some([load, _]) = locations {
-            mark_value(b, refs, load);
+        let ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
+            unreachable!("reference count load must have a result");
+        };
+        if let Some([location, _]) = locations {
+            b.func.set_srcloc(load, location);
         }
         let refs = b.ins().iadd_imm(refs, 1);
         let store = b.ins().store(MemFlags::new(), refs, owner, 0);
@@ -316,6 +330,7 @@ impl Arrays {
         }
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
+        [load, store]
     }
     /// Private scratch has no language-value reference. Its concrete heap
     /// registration owns it until this explicit release or invocation cleanup.

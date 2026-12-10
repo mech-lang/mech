@@ -562,6 +562,7 @@ impl Ledger {
         }
         for access in facts.memory.values().flatten().filter(|access| {
             (0..6).any(|lane| access.marker == Role::Publish.marker(lane))
+                || (0..2).any(|event| access.marker == Role::Retain.marker(event))
         }) {
             let site = MemorySite { scope: None, marker: access.marker };
             let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };

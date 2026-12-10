@@ -151,6 +151,26 @@ pub(super) fn guarded(f: &ir::Function, cfg: &ControlFlowGraph, access: ir::Inst
     false
 }
 
+/// Follow the exact nonzero edge into the load. Only jumps may intervene
+/// between that edge and the retain block.
+pub(in crate::native_artifact::program::compact::checked_entry) fn publication_guard(
+    f: &ir::Function,
+    cfg: &ControlFlowGraph,
+    mut block: ir::Block,
+    owner: ir::Value,
+) -> Option<ir::Inst> {
+    let mut visited = BTreeSet::new();
+    while visited.insert(block) {
+        let (previous, edge) = predecessor(cfg, block)?;
+        if f.dfg.insts[edge].opcode() == Opcode::Jump {
+            block = previous;
+        } else {
+            return (test(f, edge, block) == Some((owner, true))).then_some(edge);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

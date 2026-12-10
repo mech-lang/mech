@@ -2030,11 +2030,19 @@ fn define_entry<M: ResourceModule>(
                     }
                     let observe_publication = production_entry && !is_helper
                         && shared.production_publication == Some(site);
+                    let mut retained_output = None;
                     if let Some(arrays) = &arrays {
                         for &value in &flow.outputs {
                             for &lane in &layout.ty(value).owners {
                                 let owner = words.read(&mut b, layout.slot(value) + lane);
-                                arrays.retain_marked(&mut b, owner, production.then_some(ProductionRole::Retain));
+                                if observe_publication {
+                                    if lane != super::layout::ARRAY_OWNER || retained_output.is_some() {
+                                        return Err(super::checked_entry::invalid("public row has an unexpected owner shape"));
+                                    }
+                                    retained_output = Some(arrays.retain_publication(&mut b, owner));
+                                } else {
+                                    arrays.retain_marked(&mut b, owner, production.then_some(ProductionRole::Retain));
+                                }
                             }
                         }
                         arrays.retire_at_publication(&mut b, &words, &owner_flow.retire_after(site), error, production);
@@ -2053,7 +2061,10 @@ fn define_entry<M: ResourceModule>(
                         let no_view = || super::checked_entry::invalid("production publication has no complete view");
                         let words: [Value; 6] = results.as_slice().try_into().map_err(|_| no_view())?;
                         let stores = publication_stores.try_into().map_err(|_| no_view())?;
-                        if publication_values.replace((stores, words)).is_some() {
+                        let retained = retained_output.ok_or_else(|| super::checked_entry::invalid(
+                            "public row has no current owner retention",
+                        ))?;
+                        if publication_values.replace((stores, words, retained)).is_some() {
                             return Err(super::checked_entry::invalid("production publication has more than one physical packet"));
                         }
                     }
@@ -2400,9 +2411,9 @@ fn define_entry<M: ResourceModule>(
             .collect::<Result<Vec<_>, _>>()?;
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
-        let publication_values = publication_values.map(|(stores, values)| {
+        let publication_values = publication_values.map(|(stores, values, retained)| {
             super::checked_entry::production_values::Words::before_compaction(&context.func, values)
-                .map(|words| (stores, words))
+                .map(|words| (stores, words, retained))
                 .ok_or_else(|| super::checked_entry::invalid("public row lost a current word definition"))
         }).transpose()?;
         if countdowns.is_empty() {
@@ -2417,11 +2428,12 @@ fn define_entry<M: ResourceModule>(
         };
         let checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
-        let publication = publication_values.map(|(stores, words)| {
+        let publication = publication_values.map(|(stores, words, retained)| {
             use super::checked_entry::production_values::Publication;
             let words = words.after_compaction(&context.func)
                 .ok_or_else(|| super::checked_entry::invalid("public row lost a word during value compaction"))?;
-            Ok::<_, NativeCompileError>(Publication::observe(&mut context, stores, words))
+            Publication::observe(&mut context, stores, words)
+                .with_retention(&mut context, retained, words[super::layout::ARRAY_OWNER])
         }).transpose()?;
         eprintln!("compact-values: retained={}", context.func.dfg.num_values());
         eprintln!("compact-stage: CFG cleanup");

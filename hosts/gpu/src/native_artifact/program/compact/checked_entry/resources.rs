@@ -102,7 +102,7 @@ impl ProductionOperands {
 }
 
 #[path = "production_owner_operands.rs"]
-mod production_owner_operands;
+pub(super) mod production_owner_operands;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::native_artifact::program::compact) struct MemoryShape {
@@ -447,9 +447,16 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     if !production.span_writables.keys().eq(expected_writables.keys()) {
         return Err(invalid("selected body omitted a writable span"));
     }
-    if publication.is_some() {
+    if let Some(publication) = publication {
         if !published.into_iter().all(|lane| lane) {
             return Err(invalid("selected publication omitted a current row word"));
+        }
+        let [load, store] = publication.retained(context)
+            .ok_or_else(|| invalid("selected publication lost its guarded current owner retention"))?;
+        let retentions = [load, store].map(|inst| f.srcloc(inst).bits());
+        let retained = memory.values().flatten().filter(|fact| retentions.contains(&fact.marker));
+        if retained.count() != 2 {
+            return Err(invalid("selected publication did not retain the two exact owner effects"));
         }
         production.public_values_verified = true;
     }
