@@ -394,10 +394,15 @@ impl Kernel {
     pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
         let cursor = words.read(b, run.cursor);
         let end = self.limit.emit(b, words, self);
-        let last = b.ins().iadd_imm(end, -1);
         let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, cursor, end);
-        let starts_at_one = b.ins().icmp_imm(IntCC::NotEqual, cursor, 0);
-        let mut valid = b.ins().band(nonempty, starts_at_one);
+        let check = b.create_block();
+        let ordinary = b.create_block();
+        // Empty visits take the original exit, before inspecting any input.
+        b.ins().brif(nonempty, check, &[], ordinary, &[]);
+        b.switch_to_block(check);
+        b.seal_block(check);
+        let last = b.ins().iadd_imm(end, -1);
+        let mut valid = b.ins().icmp_imm(IntCC::NotEqual, cursor, 0);
         let zero = b.ins().iconst(types::I64, 0);
         let mut source_ptrs = BTreeMap::new();
         let fixed: Vec<_> = self
@@ -439,7 +444,6 @@ impl Kernel {
             valid = b.ins().band(valid, matches);
         }
         let load_fixed = b.create_block();
-        let ordinary = b.create_block();
         b.ins().brif(valid, load_fixed, &[], ordinary, &[]);
         b.switch_to_block(load_fixed);
         b.seal_block(load_fixed);
