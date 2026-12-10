@@ -84,17 +84,14 @@ fn follows_identity_jumps(f: &Function, mut from: Block, to: Block, mark: Block)
 }
 
 fn retained_header(f: &Function, anchor: Block, latch: Block) -> Option<Block> {
-    let mut targets = f.block_successors(latch);
+    // Jump forwarding can leave the anchor on a conditional edge or
+    // an old forwarding block. Require exactly one matching successor.
+    let mut targets = f.block_successors(latch).filter(|&target| {
+        follows_identity_jumps(f, anchor, target, anchor)
+            || follows_identity_jumps(f, target, anchor, anchor)
+    });
     let target = targets.next()?;
-    if targets.next().is_some() {
-        return None;
-    }
-    // Jump threading can leave the marker on an old forwarding block or
-    // add a forwarding block on the retained backedge. Only identity
-    // transport can relate either block to the actual natural-loop header.
-    (follows_identity_jumps(f, anchor, target, anchor)
-        || follows_identity_jumps(f, target, anchor, anchor))
-        .then_some(target)
+    targets.next().is_none().then_some(target)
 }
 
 pub(super) fn selected(
@@ -167,13 +164,23 @@ pub(super) fn selected_with_anchors(
     for anchor in outlines {
         let Some(latch) = f.layout.inst_block(anchor.latch)
             .filter(|&latch| all.contains(&latch) && f.layout.last_inst(latch) == Some(anchor.latch))
-            .filter(|_| f.dfg.insts[anchor.latch].opcode() == Opcode::Jump)
+            .filter(|_| matches!(f.dfg.insts[anchor.latch].opcode(), Opcode::Jump | Opcode::Brif))
         else {
+            eprintln!(
+                "compact-stage: outlined scope {} header {} has latch {} in {:?}: {}",
+                anchor.source, anchor.header, anchor.latch, f.layout.inst_block(anchor.latch),
+                f.dfg.display_inst(anchor.latch),
+            );
             return Err(invalid("selected outlined loop lost its marked backedge"));
         };
         if !all.contains(&anchor.header)
             || headers.contains_key(&anchor.source) || latches.contains_key(&anchor.source)
         {
+            eprintln!(
+                "compact-stage: outlined source scope {} header {} present={}, retained latch {} targets {:?}, markers {:?}/{:?}",
+                anchor.source, anchor.header, all.contains(&anchor.header), latch, graph.get(&latch),
+                headers.get(&anchor.source), latches.get(&anchor.source),
+            );
             return Err(invalid("selected outlined loop lost its source header"));
         }
         headers.insert(anchor.source, vec![anchor.header]);

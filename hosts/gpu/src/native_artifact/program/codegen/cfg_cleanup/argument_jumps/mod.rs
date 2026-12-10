@@ -1,6 +1,6 @@
 //! Bypass jump-only argument transport without evaluating or cloning code.
 use cranelift_codegen::ir::{
-    Block, BlockArg, BlockCall, Function, InstructionData, Value, ValueDef,
+    Block, BlockArg, BlockCall, Function, Inst, InstructionData, Value, ValueDef,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,6 +48,13 @@ fn compose(
 }
 
 pub(in crate::native_artifact) fn forward(function: &mut Function) -> usize {
+    forward_with(function, |_, _, _, _| {})
+}
+
+pub(in crate::native_artifact) fn forward_with(
+    function: &mut Function,
+    mut redirected_edge: impl FnMut(Inst, Inst, Block, Block),
+) -> usize {
     if function.preferred_fallthrough.is_some()
         || function.dfg.values_labels.is_some()
         || !function.debug_tags.is_empty()
@@ -133,6 +140,7 @@ pub(in crate::native_artifact) fn forward(function: &mut Function) -> usize {
                     args.into_iter().map(BlockArg::Value),
                     &mut function.dfg.value_lists,
                 );
+                redirected_edge(inst, jumps[&old], old, next.target);
                 redirected += 1;
             }
         }

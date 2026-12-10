@@ -441,8 +441,14 @@ impl Phase {
         b.ins().band(geometry, ready)
     }
 
-    pub(super) fn fixed_replay(&self) -> Option<(FuncId, u8)> {
-        Some((self.function, u8::try_from(self.fixed_transform_scalars?).ok()?))
+    pub(super) fn fixed_replay(&self) -> Option<([Option<FuncId>; 2], u8)> {
+        // Match the emission order and the call identities. A vector
+        // callback cannot replace the fallback selected by its guard.
+        let bodies = match &self.vector {
+            Some(vector) => [Some(vector.function), Some(self.function)],
+            None => [Some(self.function), None],
+        };
+        Some((bodies, u8::try_from(self.fixed_transform_scalars?).ok()?))
     }
 
     pub fn emit<M: Module>(

@@ -2218,13 +2218,9 @@ fn prepare_impl<M: ResourceModule>(
             .var_os("MECH_COMPACT_SKIP_EMPTY_JUMPS")
             .is_some_and(|scope| scope == "vector" || scope == "all")
     {
-        let count = cfg_cleanup::empty_jumps::forward(&mut context.func);
-        if count != 0 {
-            let isa = module.isa();
-            context.flowgraph();
-            context.eliminate_unreachable_code(isa).map_err(backend)?;
-            context.verify(isa).map_err(backend)?;
-        }
+        let count = forward_phase_jumps(context, module.isa(), &mut report.loop_anchors, |f, record| {
+            cfg_cleanup::empty_jumps::forward_with(f, record)
+        })?;
         eprintln!("{symbol} forwarded empty jumps: {count}");
     }
     if !observe
@@ -2234,13 +2230,9 @@ fn prepare_impl<M: ResourceModule>(
             .var_os("MECH_COMPACT_FORWARD_ARGUMENT_JUMPS")
             .is_some_and(|scope| scope == "vector" || scope == "all")
     {
-        let count = cfg_cleanup::argument_jumps::forward(&mut context.func);
-        if count != 0 {
-            let isa = module.isa();
-            context.flowgraph();
-            context.eliminate_unreachable_code(isa).map_err(backend)?;
-            context.verify(isa).map_err(backend)?;
-        }
+        let count = forward_phase_jumps(context, module.isa(), &mut report.loop_anchors, |f, record| {
+            cfg_cleanup::argument_jumps::forward_with(f, record)
+        })?;
         eprintln!("{symbol} forwarded argument jumps: {count}");
     }
     if !observe
@@ -2258,14 +2250,9 @@ fn prepare_impl<M: ResourceModule>(
         {
             let mut jumps = 0;
             if matches!(mode.as_str(), "transport" | "all") {
-                jumps = cfg_cleanup::argument_jumps::forward(&mut context.func);
-                if jumps != 0 {
-                    context.flowgraph();
-                    context
-                        .eliminate_unreachable_code(module.isa())
-                        .map_err(backend)?;
-                    context.verify(module.isa()).map_err(backend)?;
-                }
+                jumps = forward_phase_jumps(context, module.isa(), &mut report.loop_anchors, |f, record| {
+                    cfg_cleanup::argument_jumps::forward_with(f, record)
+                })?;
             }
             let predicates = if matches!(mode.as_str(), "predicates" | "all") {
                 cfg_cleanup::refine_current_predicates(&controls, context, module.isa())?
@@ -3072,6 +3059,62 @@ pub(super) struct PhaseCleanup {
     width_guards: usize,
     window_bounds: usize,
     append_previous: Option<crate::native_artifact::program::codegen::append_run::Previous>,
+}
+
+fn forward_phase_jumps(
+    context: &mut Context,
+    isa: &dyn TargetIsa,
+    anchors: &mut [super::super::checked_entry::resources::LoopAnchor],
+    forward: impl FnOnce(&mut ir::Function, &mut dyn FnMut(ir::Inst, ir::Inst, ir::Block, ir::Block)) -> usize,
+) -> Result<usize, NativeCompileError> {
+    let mut replacements = std::collections::BTreeMap::<ir::Inst, Vec<(ir::Inst, ir::Block)>>::new();
+    let changed = forward(&mut context.func, &mut |edge, through, from, to| {
+        for anchor in anchors.iter_mut() {
+            if anchor.latch == edge && anchor.header == from {
+                anchor.header = to;
+            }
+        }
+        if !anchors.is_empty() {
+            replacements.entry(through).or_default().push((edge, to));
+        }
+    });
+    if changed == 0 {
+        return Ok(0);
+    }
+    context.flowgraph();
+    context.eliminate_unreachable_code(isa).map_err(backend)?;
+    context.verify(isa).map_err(backend)?;
+
+    let f = &context.func;
+    for anchor in anchors {
+        if f.layout.inst_block(anchor.latch).is_some() {
+            continue;
+        }
+        // When a jump-only latch is bypassed, follow only edges recorded
+        // by the actual forwarding pass, including removed intermediates.
+        let mut pending = vec![anchor.latch];
+        let mut visited = std::collections::BTreeSet::new();
+        let mut retained = std::collections::BTreeSet::new();
+        while let Some(moved) = pending.pop() {
+            if !visited.insert(moved) {
+                continue;
+            }
+            for &(edge, header) in replacements.get(&moved).into_iter().flatten() {
+                if let Some(block) = f.layout.inst_block(edge) {
+                    if f.layout.last_inst(block) == Some(edge) && f.block_successors(block).any(|to| to == header) {
+                        retained.insert((edge, header));
+                    }
+                } else {
+                    pending.push(edge);
+                }
+            }
+        }
+        if retained.len() == 1 && let Some((latch, header)) = retained.pop_first() {
+            anchor.latch = latch;
+            anchor.header = header;
+        }
+    }
+    Ok(changed)
 }
 
 fn optimize_phase(

@@ -571,7 +571,9 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     };
                     calls.push(Call::from_literals(provider, marker, constant));
                     let frame = relay.map(|relay| (relay.stub, FRAME_ALLOCATION_INSTRUCTIONS))
-                        .or_else(|| release.map(|relay| (relay.stub, FRAME_RELEASE_INSTRUCTIONS)))
+                        .or_else(|| release.map(|relay| {
+                            (relay.stub, FRAME_RELEASE_INSTRUCTIONS + args.len() as u64 - 1)
+                        }))
                         .or_else(|| writable_relay.map(|relay| {
                             let instructions = if args.len() == 6 {
                                 FRAME_WRITABLE_INSTRUCTIONS
@@ -1422,7 +1424,7 @@ pub(in crate::native_artifact::program::compact) struct OutlinePackets {
     pub output: ir::StackSlot,
     pub input_bytes: u32,
     pub output_bytes: u32,
-    pub fixed_replay: Option<(FuncId, u8)>,
+    pub fixed_replay: Option<([Option<FuncId>; 2], u8)>,
 }
 
 impl OutlinePackets {
@@ -1503,7 +1505,11 @@ fn production_outlines(
             };
             if *target != call.callee || packets.get(&header)
                 .is_none_or(|packet| !packet.matches(args, &facts.production.stack_slots)
-                    || replay.is_some_and(|&replay| packet.fixed_replay != Some(replay))
+                    || replay.is_some_and(|&(target, scalars)| {
+                        !packet.fixed_replay.is_some_and(|(bodies, words)| {
+                            bodies.get((call.source & 7) as usize) == Some(&Some(target)) && words == scalars
+                        })
+                    })
                     || body.production.phase_packet.is_some_and(|[input, output]| {
                         input > packet.input_bytes || output > packet.output_bytes
                     }))

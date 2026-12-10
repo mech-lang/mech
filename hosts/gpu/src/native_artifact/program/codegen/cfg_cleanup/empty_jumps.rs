@@ -1,8 +1,15 @@
 //! Bypass forward argument-free jumps before native register allocation.
-use cranelift_codegen::ir::{Function, InstructionData};
+use cranelift_codegen::ir::{Block, Function, Inst, InstructionData};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(in crate::native_artifact) fn forward(function: &mut Function) -> usize {
+    forward_with(function, |_, _, _, _| {})
+}
+
+pub(in crate::native_artifact) fn forward_with(
+    function: &mut Function,
+    mut redirected_edge: impl FnMut(Inst, Inst, Block, Block),
+) -> usize {
     if function.preferred_fallthrough.is_some()
         || function.dfg.values_labels.is_some()
         || !function.debug_tags.is_empty()
@@ -44,6 +51,8 @@ pub(in crate::native_artifact) fn forward(function: &mut Function) -> usize {
             let old = target.block(&function.dfg.value_lists);
             if let Some(&new) = forward.get(&old) {
                 function.rewrite_branch_destination(inst, old, new);
+                let through = function.layout.first_inst(old).expect("forwarded block has one jump");
+                redirected_edge(inst, through, old, new);
                 redirected += 1;
             }
         }
