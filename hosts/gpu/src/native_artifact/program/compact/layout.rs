@@ -278,9 +278,9 @@ impl Type {
     fn contains_layout(&self, target: &Self) -> bool {
         self == target
             || match &self.kind {
-                LayoutKind::Product(fields) => fields
-                    .iter()
-                    .any(|field| field.ty.contains_layout(target)),
+                LayoutKind::Product(fields) => {
+                    fields.iter().any(|field| field.ty.contains_layout(target))
+                }
                 LayoutKind::Tagged(variants) => variants
                     .iter()
                     .filter_map(|variant| variant.ty.as_ref())
@@ -385,7 +385,9 @@ impl Layout {
             .iter()
             .map(|port| port.value())
             .chain(plan.outputs().iter().map(|port| port.value()));
-        let mut protected = ports.map(|value| layout.ty(value.get())).collect::<Vec<_>>();
+        let mut protected = ports
+            .map(|value| layout.ty(value.get()))
+            .collect::<Vec<_>>();
         // The ordinary state uses the compact representation throughout. A
         // prepared numeric phase can share the carrier with another emitter.
         protected.extend(
@@ -610,7 +612,10 @@ mod tests {
             .shared_tagged_payload()
             .unwrap();
         assert_eq!(shared.words, 1 + 2 * ARRAY_WORDS);
-        assert_eq!(shared.owners, [1 + ARRAY_OWNER, 1 + ARRAY_WORDS + ARRAY_OWNER]);
+        assert_eq!(
+            shared.owners,
+            [1 + ARRAY_OWNER, 1 + ARRAY_WORDS + ARRAY_OWNER]
+        );
         let LayoutKind::Tagged(variants) = shared.kind else {
             panic!("expected tagged layout");
         };
