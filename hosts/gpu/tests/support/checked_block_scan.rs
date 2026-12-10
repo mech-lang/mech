@@ -288,7 +288,10 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                     tables["regions"][0]["proof"]["downstream"]["consuming_read_sites"],
                     serde_json::json!([435])
                 );
-                assert_eq!(tables["reductions"][0]["consumed"], true);
+                let reduction = &tables["reductions"][0]["proof"];
+                assert_eq!(reduction["read"], 435, "{form}");
+                assert_eq!(reduction["known_row_length"], 256, "{form}");
+                assert_eq!(reduction["work"]["maximum_reads"], 256, "{form}");
                 assert_eq!(scan["header_write"]["site"], 2094);
                 let latest = &scan["latest_write"];
                 assert_eq!(latest["cache_lane"], 1);
