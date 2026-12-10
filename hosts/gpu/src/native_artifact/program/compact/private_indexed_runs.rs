@@ -1,6 +1,7 @@
 //! Close indexed updates over a private carrier with invariant owner slots.
 //! The ordinary state resumes at the same entry with only its cursor advanced.
 mod grouped_add;
+mod row_recurrence;
 mod scatter;
 
 use super::{
@@ -63,11 +64,24 @@ enum Word {
     Bucket(scatter::Index),
     Count(scatter::Index),
     CountNext(scatter::Index),
+    Row,
+    RowMinusOne,
+    RowMinusTwo,
+    RowBase(row_recurrence::RowBase),
+    RowCell(row_recurrence::Address),
+    RowThrough { last: u64, active_when_true: bool },
+    Input(u32, usize),
+    Byte(row_recurrence::Axis),
+    Score(row_recurrence::Neighbor),
+    AdjustedScore(row_recurrence::Neighbor),
 }
 
-fn ascending(op: Op, operands: &[Word]) -> Option<Word> {
+fn upper_bound(op: Op, operands: &[Word], axis: Word) -> Option<(u64, bool)> {
     use Word::*;
-    let (last, active_when_true) = match (op, operands) {
+    let [left, right] = operands else { return None };
+    operands.contains(&axis).then_some(())?;
+    let linear = [left, right].map(|&word| if word == axis { Cursor } else { word });
+    Some(match (op, &linear[..]) {
         (Op::U64Gt, [Cursor, Bits(last)]) | (Op::U64Lt, [Bits(last), Cursor]) => (*last, false),
         (Op::U64Le, [Cursor, Bits(last)]) | (Op::U64Ge, [Bits(last), Cursor]) => (*last, true),
         (Op::U64Ge, [Cursor, Bits(end)]) | (Op::U64Le, [Bits(end), Cursor]) => {
@@ -76,13 +90,22 @@ fn ascending(op: Op, operands: &[Word]) -> Option<Word> {
         (Op::U64Lt, [Cursor, Bits(end)]) | (Op::U64Gt, [Bits(end), Cursor]) => {
             (end.checked_sub(1)?, true)
         }
-        (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) => return Some(Next),
-        (Op::U64Sub, [Cursor, Bits(1)]) => return Some(Ordinal),
         _ => return None,
-    };
-    Some(Through {
-        last,
-        active_when_true,
+    })
+}
+
+fn ascending(op: Op, operands: &[Word]) -> Option<Word> {
+    use Word::*;
+    Some(match (op, operands) {
+        (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) => Next,
+        (Op::U64Sub, [Cursor, Bits(1)]) => Ordinal,
+        _ => {
+            let (last, active_when_true) = upper_bound(op, operands, Cursor)?;
+            Through {
+                last,
+                active_when_true,
+            }
+        }
     })
 }
 
@@ -97,6 +120,7 @@ enum Pattern {
     Mirrored { first: usize, width: usize },
     GroupedAdd,
     Scatter { counts: usize },
+    Row { row: usize, directions: usize },
 }
 
 struct Trace<'a> {
@@ -114,6 +138,7 @@ struct Trace<'a> {
     last: Option<u64>,
     group: Option<u64>,
     scatter: Option<scatter::Visit>,
+    row: Option<row_recurrence::Visit>,
 }
 
 fn carrier_array(base: usize) -> [Word; ARRAY_WORDS] {
@@ -139,6 +164,9 @@ impl Trace<'_> {
     }
 
     fn primitive(&mut self, op: Op, operands: &[Word]) -> Option<Word> {
+        if let Some(row) = &mut self.row {
+            return row.primitive(op, operands);
+        }
         if let Some(scatter) = &mut self.scatter {
             return scatter.primitive(op, operands, self.last, self.split.map(|_| self.take_split));
         }
@@ -223,6 +251,13 @@ impl Trace<'_> {
                 if self.guard.is_none() {
                     return None;
                 }
+                if let Some(row) = &mut self.row {
+                    let result = row.read(&view, index, self.source)?;
+                    self.read.get_or_insert(site);
+                    (self.layout.ty(output.get()).words == 1).then_some(())?;
+                    self.values.insert(output.get(), vec![result]);
+                    return Some(());
+                }
                 if let Some(scatter) = &mut self.scatter {
                     let result = scatter.read(&view, index, self.source)?;
                     if result == Word::Cell {
@@ -270,6 +305,22 @@ impl Trace<'_> {
                 if self.layout.ty(source.get()) != self.layout.ty(output.get()) {
                     return None;
                 }
+                if self.row.is_some() {
+                    let index = self.word(cursor)?;
+                    let cell = self.word(cell)?;
+                    if self.row.as_mut()?.replace(
+                        site,
+                        &view,
+                        index,
+                        cell,
+                        self.destination,
+                        self.copy.is_some(),
+                    )? {
+                        self.copy = Some(site);
+                    }
+                    self.values.insert(output.get(), view);
+                    return Some(());
+                }
                 if self.scatter.is_some() {
                     let index = self.word(cursor)?;
                     let cell = self.word(cell)?;
@@ -290,6 +341,7 @@ impl Trace<'_> {
                     Pattern::Mirrored { .. } => Word::Cell,
                     Pattern::GroupedAdd => Word::Added(self.group?),
                     Pattern::Scatter { .. } => unreachable!("scatter handles both replacements"),
+                    Pattern::Row { .. } => unreachable!("row handles both replacements"),
                 };
                 if self.copy.replace(site).is_some()
                     || view != carrier_array(self.destination)
@@ -352,6 +404,13 @@ impl Trace<'_> {
                         self.last = Some(last);
                         active_when_true
                     }
+                    Word::RowThrough {
+                        last,
+                        active_when_true,
+                    } => {
+                        self.row.as_mut()?.set_row_bound(last)?;
+                        active_when_true
+                    }
                     Word::BeforeMiddle | Word::NegativeCell => self.split(site)?,
                     _ => return None,
                 };
@@ -412,6 +471,9 @@ impl State {
             current[first] = Word::First;
             current[width] = Word::Width;
         }
+        if let Pattern::Row { row, .. } = self.pattern {
+            current[row] = Word::Row;
+        }
         current[self.cursor] = Word::Cursor;
         current
     }
@@ -439,20 +501,40 @@ struct Path {
     copy: usize,
     grouping: Option<grouped_add::Grouping>,
     scatter: Option<scatter::Proof>,
+    row: Option<row_recurrence::Facts>,
     split: bool,
 }
 
 impl Analysis<'_> {
-    fn trace(&self, tail: &Tail, state: State, take_split: bool) -> Option<Path> {
+    fn trace(
+        &self,
+        tail: &Tail,
+        state: State,
+        take_split: bool,
+        case: Option<row_recurrence::Case>,
+    ) -> Option<Path> {
         let header = tail.header() as usize;
         let latch = tail.latch() as usize;
         let carrier = tail.carrier().get();
         let mut next = state.basis(self.layout.ty(carrier).words);
+        let mut values = BTreeMap::from([(carrier, next.clone())]);
+        if case.is_some() {
+            for &input in &self.flow.inputs {
+                if let LayoutKind::Array { element } = &self.layout.ty(input).kind
+                    && element.kind == row_recurrence::BYTE
+                {
+                    let view = (0..ARRAY_WORDS)
+                        .map(|lane| Word::Input(input, lane))
+                        .collect();
+                    values.insert(input, view);
+                }
+            }
+        }
         let mut trace = Trace {
             layout: self.layout,
             initial: self.initial,
             take_split,
-            values: BTreeMap::from([(carrier, next.clone())]),
+            values,
             guard: None,
             split: None,
             read: None,
@@ -466,6 +548,12 @@ impl Analysis<'_> {
                 Pattern::Scatter { counts } => Some(scatter::Visit::new(counts)),
                 _ => None,
             },
+            row: match state.pattern {
+                Pattern::Row { directions, .. } => {
+                    Some(row_recurrence::Visit::new(case?, directions))
+                }
+                _ => None,
+            },
         };
         let mut sites = Vec::new();
         let mut cursor_entry = None;
@@ -477,6 +565,10 @@ impl Analysis<'_> {
                 || self.flow.skip_action[site]
                 || self.flow.complete[site]
                 || self.flow.defs[site].contains(&carrier)
+                || (case.is_some()
+                    && self.flow.defs[site]
+                        .iter()
+                        .any(|v| self.flow.inputs.contains(v)))
             {
                 return None;
             }
@@ -511,6 +603,10 @@ impl Analysis<'_> {
             Some(visit) => Some(visit.finish(trace.last?, trace.split.is_some(), take_split)?),
             None => None,
         };
+        let row = match &trace.row {
+            Some(visit) => Some(visit.finish(trace.last?)?),
+            None => None,
+        };
         let entry = cursor_entry?;
         next[state.cursor] = Word::Next;
         if trace.words(tail.next())? != next || sites[..entry].contains(&guard) {
@@ -526,53 +622,86 @@ impl Analysis<'_> {
             copy,
             grouping,
             scatter,
+            row,
             split: trace.split.is_some(),
         })
     }
 
     fn prove(&self, tail: &Tail, state: State, ty: &Type) -> Option<Run> {
-        let forward = self.trace(tail, state, true)?;
+        let forward = self.trace(tail, state, true, None)?;
         let alternate = if forward.split {
-            Some(self.trace(tail, state, false)?)
+            Some(self.trace(tail, state, false, None)?)
         } else {
             None
         };
-        let entry = forward.cursor_entry;
-        let guard = forward.guard;
-        let copy = forward.copy;
+        if let (Some(scatter), Some(alternate)) = (&forward.scatter, &alternate) {
+            scatter
+                .matches_nonnegative(alternate.scatter.as_ref()?)
+                .then_some(())?;
+        }
+        let base = self.layout.slot(tail.carrier().get());
+        let work = match state.pattern {
+            Pattern::Mirrored { first, width } => Work::Mirrored {
+                first: base + first,
+                width: base + width,
+            },
+            Pattern::GroupedAdd => Work::GroupedAdd(forward.grouping?),
+            Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
+            Pattern::Row { .. } => return None,
+        };
+        let paths = std::iter::once(&forward)
+            .chain(alternate.as_ref())
+            .collect::<Vec<_>>();
+        self.finish(tail, state, ty, &paths, work)
+    }
+
+    fn finish(
+        &self,
+        tail: &Tail,
+        state: State,
+        ty: &Type,
+        paths: &[&Path],
+        work: Work,
+    ) -> Option<Run> {
+        let primary = paths.first()?;
+        let entry = primary.cursor_entry;
+        let guard = primary.guard;
+        let copy = primary.copy;
         let carrier = tail.carrier().get();
         let base = self.layout.slot(carrier);
         let mut replacements = vec![(copy, base + state.destination + ARRAY_OWNER)];
-        if let Some(scatter) = &forward.scatter {
-            replacements.push((scatter.count_write, base + scatter.counts + ARRAY_OWNER));
+        let mut extra_owners = Vec::new();
+        match &work {
+            Work::Scatter(scatter) => {
+                replacements.push((scatter.count_write, scatter.counts + ARRAY_OWNER));
+            }
+            Work::Row(row) => {
+                replacements.push((row.direction_write, row.direction_slot + ARRAY_OWNER));
+                extra_owners.extend(row.input_slots.map(|slot| slot + ARRAY_OWNER));
+            }
+            _ => {}
         }
-        let forward_guard = forward.sites.iter().position(|&site| site == guard)?;
-        if let Some(alternate) = &alternate {
+        let forward_guard = primary.sites.iter().position(|&site| site == guard)?;
+        for alternate in paths.iter().skip(1) {
             let alternate_guard = alternate.sites.iter().position(|&site| site == guard)?;
-            if (entry, guard, forward.read, copy)
+            if (entry, guard, primary.read, copy)
                 != (
                     alternate.cursor_entry,
                     alternate.guard,
                     alternate.read,
                     alternate.copy,
                 )
-                || forward.sites[..forward_guard] != alternate.sites[..alternate_guard]
+                || primary.sites[..forward_guard] != alternate.sites[..alternate_guard]
             {
                 return None;
             }
-            if let Some(scatter) = &forward.scatter {
-                if !scatter.matches_nonnegative(alternate.scatter.as_ref()?) {
-                    return None;
-                }
-            }
         }
-        let paths = std::iter::once(&forward).chain(alternate.as_ref());
         let seen = paths
-            .clone()
+            .iter()
             .flat_map(|path| &path.sites)
             .copied()
             .collect::<BTreeSet<_>>();
-        let replayed = forward.sites[..=forward_guard]
+        let replayed = primary.sites[..=forward_guard]
             .iter()
             .copied()
             .collect::<BTreeSet<_>>();
@@ -595,14 +724,14 @@ impl Analysis<'_> {
         {
             return None;
         }
-        let carried_owners = self
+        let mut carried_owners = self
             .layout
             .ty(carrier)
             .owners
             .iter()
             .map(|lane| base + lane)
             .collect::<BTreeSet<_>>();
-        let active = ty
+        let mut active = ty
             .owners
             .iter()
             .map(|lane| base + state.payload + lane)
@@ -611,6 +740,11 @@ impl Analysis<'_> {
             })
             .map(|slot| (slot, slot))
             .collect::<BTreeMap<_, _>>();
+        for slot in extra_owners {
+            self.owners.live_at_entry(entry, slot).then_some(())?;
+            carried_owners.insert(slot);
+            active.insert(slot, slot);
+        }
         for path in paths {
             self.prove_owners(
                 path,
@@ -620,14 +754,6 @@ impl Analysis<'_> {
                 &active,
             )?;
         }
-        let work = match state.pattern {
-            Pattern::Mirrored { first, width } => Work::Mirrored {
-                first: base + first,
-                width: base + width,
-            },
-            Pattern::GroupedAdd => Work::GroupedAdd(forward.grouping?),
-            Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
-        };
         Some(Run {
             entry,
             guard,
@@ -837,6 +963,9 @@ impl Analysis<'_> {
         if let Some(scatter) = scatter::derive(self, tail, tag, offset, ty) {
             return Some(scatter);
         }
+        if let Some(row) = row_recurrence::derive(self, tail, tag, offset, ty) {
+            return Some(row);
+        }
         if fields.len() != 5 {
             return None;
         }
@@ -927,6 +1056,7 @@ enum Work {
     Mirrored { first: usize, width: usize },
     GroupedAdd(grouped_add::Grouping),
     Scatter(scatter::Proof),
+    Row(row_recurrence::Kernel),
 }
 
 impl Run {
@@ -955,6 +1085,14 @@ impl Run {
                     "bucket_stride":scatter.index.stride,"rows_per_group":scatter.index.group
                 }),
             ),
+            Work::Row(row) => (
+                "score_row_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"score_update":self.copy,
+                    "direction_update":row.direction_write,"tag":tag,
+                    "rows":row.last_row,"columns":row.last_column,"stride":row.stride
+                }),
+            ),
         }
     }
 
@@ -963,6 +1101,7 @@ impl Run {
             &Work::Mirrored { first, width } => self.emit_copy(b, words, first, width),
             Work::GroupedAdd(group) => group.emit(self, b, words),
             Work::Scatter(scatter) => scatter.emit(self, b, words),
+            Work::Row(row) => row.emit(self, b, words),
         }
     }
 
