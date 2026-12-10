@@ -7,6 +7,7 @@ use super::{
     flow::Flow,
     guards::Guards,
     layout::{Layout, LayoutKind},
+    mirrored_copies,
     owner_flow::OwnerFlow,
     ordered_square_folds, packed, phase_storage, phases,
     recipes::{self, Recipe},
@@ -1103,6 +1104,7 @@ fn define_entry<M: Module>(
         let mut direct_shadow_returns = Vec::new();
         let mut omitted_copy_owners = Vec::new();
         let first_rectangle_sites;
+        let mirrored_runs;
         let inverse_sites;
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
@@ -1679,6 +1681,15 @@ fn define_entry<M: Module>(
             if !projected_owners.deferred.is_empty() {
                 eprintln!("compact array projections deferred to live edges: {:?}", projected_owners.deferred);
             }
+            mirrored_runs = if ordinary_source && memory && read_borrows.iter().all(Vec::is_empty) {
+                mirrored_copies::Analysis {
+                    plan, layout, flow: &flow, recipes: actions, initial, owners: &owner_flow,
+                    projected: &projected_owners, transfers: &transfers, consuming: &consuming,
+                    buffer_results: &buffer_results, prechange: &retire_before_change,
+                }.derive()
+            } else {
+                BTreeMap::new()
+            };
             first_rectangle_sites = first_rectangles.iter().map(|proof| proof.header).collect::<Vec<_>>();
             let mut last_layout = None;
             b.ins().jump(blocks[cfg_entry].unwrap(), &[]);
@@ -2433,6 +2444,9 @@ fn define_entry<M: Module>(
                 }
                 if let Some(fold) = square_folds.get(&site) {
                     fold.emit(module, &mut b, &words, square_fold_function.expect("declared square fold"));
+                }
+                if let Some(run) = mirrored_runs.get(&site) {
+                    run.emit(&mut b, &words);
                 }
                 emit_action(&mut b, site, error, None)?;
                 if flow.complete[site] {
@@ -3725,6 +3739,10 @@ fn define_entry<M: Module>(
             }
             if !square_folds.is_empty() {
                 report["ordered_square_folds"] = serde_json::json!(square_folds.keys().collect::<Vec<_>>());
+            }
+            if !mirrored_runs.is_empty() {
+                report["mirrored_copy_runs"] =
+                    serde_json::json!(mirrored_runs.values().map(mirrored_copies::Run::summary).collect::<Vec<_>>());
             }
             report
         })

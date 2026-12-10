@@ -23,6 +23,7 @@ mod owner_reads;
 mod projected_owners;
 mod read_borrows;
 mod transfers;
+pub(super) use projected_owners::ProjectedOwners;
 
 pub(super) struct OwnerFlow {
     slots: Vec<usize>,
@@ -61,7 +62,6 @@ fn insert(words: &mut [u64], id: usize) {
     words[id / 64] |= 1u64 << (id % 64);
 }
 impl OwnerFlow {
-    #[cfg(feature = "early-region-emission")]
     pub(super) fn copy_lanes(&self, site: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.copies[site]
             .iter()
