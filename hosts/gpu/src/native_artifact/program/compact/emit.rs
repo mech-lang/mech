@@ -22,7 +22,7 @@ use crate::native_artifact::codegen::{
     },
     compilation_inputs::CompilationInputs,
     control::plan::CodePlan,
-    options::{CompilationControls, OptimizationOptions},
+    options::{CompilationControls, OptimizationOptions, OptimizationPass},
 };
 use crate::native_artifact::program::{codegen::cfg_cleanup, prepare::PreparedNativeProgram};
 use crate::native_artifact::{
@@ -2944,25 +2944,46 @@ fn define_entry<M: Module>(
             }
             eprintln!("compact root proved carries: {folded}");
         }
-        if outline_allowed && let Ok(proofs) = compiler_inputs.var("MECH_COMPACT_ROOT_PROOFS") {
-            let isa = module.isa();
-            if proofs == "ranges" || proofs == "all" {
-                let extrema = compiler_inputs
+        let root_proofs = compiler_inputs.var("MECH_COMPACT_ROOT_PROOFS").ok();
+        let diagnostic_ranges = matches!(root_proofs.as_deref(), Some("ranges" | "all"));
+        // A sealed loop exposes dominating bounds and intrinsic index ranges.
+        // Use those facts to remove impossible checked failures.
+        let loop_ranges = root_proofs.is_none()
+            && memory
+            && !is_helper
+            && !observe
+            && !plan.iterations().is_empty()
+            && controls.enabled(OptimizationPass::UnsignedGuardFacts);
+        let unsigned = if outline_allowed && (diagnostic_ranges || loop_ranges) {
+            let extrema = loop_ranges
+                || compiler_inputs
                     .var_os("MECH_COMPACT_PROVE_UNSIGNED_EXTREMA")
                     .is_some();
-                let unsigned =
+            let modular =
+                diagnostic_ranges || controls.enabled(OptimizationPass::ModularUnsignedRanges);
+            let removed =
                 crate::native_artifact::codegen::common::unsigned_guard_facts::optimize_with_ranges(
                     &mut context,
                     &[],
-                    true,
+                    modular,
                     extrema,
                 );
-                if unsigned != 0 {
-                    context
-                        .prune_unreachable_and_remove_constant_phis(isa)
-                        .map_err(backend)?;
-                    context.verify(isa).map_err(backend)?;
+            if removed != 0 {
+                context
+                    .prune_unreachable_and_remove_constant_phis(module.isa())
+                    .map_err(backend)?;
+                context.verify(module.isa()).map_err(backend)?;
+                if loop_ranges {
+                    eprintln!("compact root proved unsigned guards: {removed}");
                 }
+            }
+            removed
+        } else {
+            0
+        };
+        if outline_allowed && let Some(proofs) = root_proofs {
+            let isa = module.isa();
+            if diagnostic_ranges {
                 let repeated = cfg_cleanup::share_repeated_bounds(&controls, &mut context, isa)?;
                 let windows =
                     cfg_cleanup::reuse_dominating_window_facts(&controls, &mut context, isa)?;
