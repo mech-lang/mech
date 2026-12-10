@@ -436,17 +436,18 @@ fn identity_routes_keep_both_edges_to_one_join_and_parallel_payload_order() {
         .filter(|&inst| c.func.dfg.insts[inst].opcode().can_store())
         .map(|inst| (inst, c.func.dfg.inst_args(inst)[0]))
         .collect::<std::collections::BTreeMap<_, _>>();
-    let observed = stores.keys().copied().collect();
+    let observed = stores.iter().map(|(&inst, &word)| {
+        (inst, c.observe_scoped_value(inst, word))
+    }).collect::<std::collections::BTreeMap<_, _>>();
     let report = RouteSequence::new(&on, &mut c, module.isa(), RouteCleanup::Ordered)
-        .forward_identity(IdentityRouteOptions::default().observing(&observed)).unwrap();
+        .forward_identity(IdentityRouteOptions::default()).unwrap();
     assert_eq!(report.threaded_edges, 2);
     assert!(report.repair_parameters >= 4);
     assert_eq!(report.witness_repairs.len(), stores.len());
-    for (inst, old) in stores {
-        let replacement = report.witness_repairs[&inst][&old];
+    for (inst, observation) in observed {
         assert_eq!(
             c.func.dfg.try_resolve_aliases(c.func.dfg.inst_args(inst)[0]),
-            c.func.dfg.try_resolve_aliases(replacement),
+            c.observed_value(observation),
         );
     }
     let after = define(&mut module, &mut c, "same_join_after");

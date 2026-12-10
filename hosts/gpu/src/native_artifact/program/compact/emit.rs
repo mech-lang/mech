@@ -2513,7 +2513,7 @@ fn define_entry<M: ResourceModule>(
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
-        let (mut checked_reads, mut packed_reads) = if checked_reads.is_empty() && packed_reads.is_empty() {
+        let (checked_reads, packed_reads) = if checked_reads.is_empty() && packed_reads.is_empty() {
             (Vec::new(), Vec::new())
         } else {
             let control = ReadControl::new(&context.func);
@@ -2572,33 +2572,11 @@ fn define_entry<M: ResourceModule>(
             .is_some()
             .then(|| cfg_cleanup::refine_current_predicates(&controls, &mut context, module.isa()))
             .transpose()?;
-        let observed_reads = checked_reads.iter().map(|read| read.selected_load())
-            .chain(packed_reads.iter().map(|read| read.selected_load())).collect::<BTreeSet<_>>();
-        let transport_read_words = |context: &mut cranelift_codegen::Context,
-                                    repairs: &BTreeMap<cranelift_codegen::ir::Inst, BTreeMap<Value, Value>>,
-                                    indexed: &mut [super::checked_entry::production_reads::ObservedRead],
-                                    packed: &mut [super::checked_entry::production_reads::ObservedPackRead]| {
-            for read in indexed {
-                if let Some(repair) = repairs.get(&read.selected_load()) {
-                    read.transport(context, repair);
-                }
-            }
-            for read in packed {
-                if let Some(repair) = repairs.get(&read.selected_load()) {
-                    read.transport(context, repair);
-                }
-            }
-        };
-        let options = cfg_cleanup::IdentityRouteOptions::default().observing(&observed_reads);
-        let identity_routes = if compiler_inputs.var_os("MECH_IDENTITY_ROUTE_FORWARDING").is_some() {
-            let report = cfg_cleanup::RouteSequence::new(
-                &controls, &mut context, module.isa(), cfg_cleanup::RouteCleanup::Ordered,
-            ).forward_identity(options)?;
-            transport_read_words(&mut context, &report.witness_repairs, &mut checked_reads, &mut packed_reads);
-            Some(report)
-        } else {
-            None
-        };
+        let identity_routes = compiler_inputs
+            .var_os("MECH_IDENTITY_ROUTE_FORWARDING")
+            .is_some()
+            .then(|| cfg_cleanup::forward_identity_routes(&controls, &mut context, module.isa()))
+            .transpose()?;
         bit_counts +=
             crate::native_artifact::codegen::common::bit_counts::optimize(&mut context.func);
         if let (Some(mode), Some(guards)) = (vector_facts, vector_guards)
@@ -2820,14 +2798,12 @@ fn define_entry<M: ResourceModule>(
                     0
                 };
                 let identity = if enabled("identity") {
-                    Some(routes.forward_identity(options)?)
+                    routes
+                        .forward_identity(cfg_cleanup::IdentityRouteOptions::default())?
+                        .threaded_edges
                 } else {
-                    None
+                    0
                 };
-                if let Some(report) = &identity {
-                    transport_read_words(&mut context, &report.witness_repairs, &mut checked_reads, &mut packed_reads);
-                }
-                let identity = identity.map_or(0, |report| report.threaded_edges);
                 let predicates = if enabled("predicates") {
                     cfg_cleanup::refine_current_predicates(&controls, &mut context, isa)?
                         .removed_branches

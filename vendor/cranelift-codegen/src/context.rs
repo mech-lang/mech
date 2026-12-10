@@ -64,6 +64,7 @@ pub struct Context {
     observed_values: Vec<Value>,
     observed_uses: ObservedUses,
     observed_pruning: BTreeMap<Inst, bool>,
+    observed_scopes: BTreeMap<Inst, Vec<usize>>,
 }
 
 impl Context {
@@ -90,6 +91,7 @@ impl Context {
             observed_values: Vec::new(),
             observed_uses: ObservedUses::default(),
             observed_pruning: BTreeMap::new(),
+            observed_scopes: BTreeMap::new(),
         }
     }
 
@@ -104,6 +106,7 @@ impl Context {
         self.observed_values.clear();
         self.observed_uses.clear();
         self.observed_pruning.clear();
+        self.observed_scopes.clear();
     }
 
     /// Returns the compilation result for this function, available after any `compile` function
@@ -145,6 +148,33 @@ impl Context {
         self.func.dfg.try_resolve_aliases(*self.observed_values.get(index)?)
     }
 
+    /// Observe a current SSA word at an effect without adding a physical use.
+    /// Scoped control rewrites can replace the word at this effect only.
+    pub fn observe_scoped_value(&mut self, inst: Inst, value: Value) -> usize {
+        let index = self.observe_value(value);
+        self.observed_scopes.entry(inst).or_default().push(index);
+        index
+    }
+
+    /// Instructions carrying one or more scoped observations.
+    pub fn scoped_observation_sites(&self) -> impl Iterator<Item = Inst> + '_ {
+        self.observed_scopes.keys().copied()
+    }
+
+    /// Apply independently verified SSA replacements at their original effects.
+    pub fn repair_scoped_observations(&mut self, repairs: &BTreeMap<Inst, BTreeMap<Value, Value>>) {
+        for (inst, words) in repairs {
+            let Some(indices) = self.observed_scopes.get(inst) else { continue };
+            for &index in indices {
+                if let Some(value) = self.func.dfg.try_resolve_aliases(self.observed_values[index])
+                    && let Some(&replacement) = words.get(&value)
+                {
+                    self.observed_values[index] = replacement;
+                }
+            }
+        }
+    }
+
     /// Observe whether a particular instruction is pruned by CFG reachability.
     /// Register after caller-controlled instruction numbering is complete.
     pub fn observe_pruning(&mut self, inst: Inst) {
@@ -176,6 +206,7 @@ impl Context {
         context.observed_values.clone_from(&self.observed_values);
         context.observed_uses.clone_from(&self.observed_uses);
         context.observed_pruning.clone_from(&self.observed_pruning);
+        context.observed_scopes.clone_from(&self.observed_scopes);
         context
     }
 
@@ -185,6 +216,7 @@ impl Context {
         context.observed_values = self.observed_values;
         context.observed_uses = self.observed_uses;
         context.observed_pruning = self.observed_pruning;
+        context.observed_scopes = self.observed_scopes;
         context
     }
 

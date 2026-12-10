@@ -215,8 +215,8 @@ impl CompactedRead {
         let bound_use = guard.map(|guard| {
             (guard.inst, context.observe_operand(guard.inst, 0, guard.condition))
         });
-        let operands = words.map(|value| context.observe_value(value));
-        let index = IndexFormula::observe(context, selector)
+        let operands = words.map(|value| context.observe_scoped_value(self.access.load, value));
+        let index = IndexFormula::observe(context, self.access.load, selector)
             .ok_or_else(|| invalid("lowered read could not retain its current ordinal"))?;
         Ok(ObservedRead {
             access: self.access,
@@ -236,10 +236,10 @@ struct IndexFormula {
 }
 
 impl IndexFormula {
-    fn observe(context: &mut Context, expression: Operand) -> Option<Self> {
+    fn observe(context: &mut Context, load: ir::Inst, expression: Operand) -> Option<Self> {
         let mut words = BTreeMap::new();
         map_index_words(&expression, &mut |word| {
-            words.entry(word).or_insert_with(|| context.observe_value(word));
+            words.entry(word).or_insert_with(|| context.observe_scoped_value(load, word));
             Some(Operand::CurrentWord(word))
         })?;
         Some(Self { expression, words })
@@ -284,27 +284,10 @@ pub(in crate::native_artifact::program::compact) struct ObservedRead {
     index: IndexFormula,
 }
 
-fn transport_words<'a>(
-    context: &mut Context,
-    repair: &BTreeMap<ir::Value, ir::Value>,
-    observations: impl IntoIterator<Item = &'a mut usize>,
-) {
-    for observed in observations {
-        if let Some(current) = context.observed_value(*observed)
-            && let Some(&replacement) = repair.get(&current)
-        {
-            *observed = context.observe_value(replacement);
-        }
-    }
-}
 
 impl ObservedRead {
     pub fn selected_load(&self) -> ir::Inst {
         self.access.load
-    }
-
-    pub fn transport(&mut self, context: &mut Context, repairs: &BTreeMap<ir::Value, ir::Value>) {
-        transport_words(context, repairs, self.operands.iter_mut().chain(self.index.words.values_mut()));
     }
 
     pub(super) fn pruned(&self, context: &Context) -> bool {

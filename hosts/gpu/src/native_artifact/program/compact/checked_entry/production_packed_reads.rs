@@ -1,7 +1,7 @@
 //! Verify the selected alternatives of one confined source word pack.
 use super::{
     Operand, Operands, ReadControl, SourceRead, Words, branch, invalid, linear_address,
-    only_predecessor, producer, transport_words,
+    only_predecessor, producer,
 };
 use crate::native_artifact::{
     NativeCompileError,
@@ -132,7 +132,7 @@ impl CompactedPackRead {
         self.access
             .bind(&context.func, control, operands)
             .map_err(invalid)?;
-        let words = words.map(|value| context.observe_value(value));
+        let words = words.map(|value| context.observe_scoped_value(self.access.load, value));
         Ok(ObservedPackRead {
             source: self.source,
             access: self.access,
@@ -142,14 +142,6 @@ impl CompactedPackRead {
 }
 
 impl ObservedPackRead {
-    pub fn selected_load(&self) -> ir::Inst {
-        self.access.load
-    }
-
-    pub fn transport(&mut self, context: &mut Context, repairs: &BTreeMap<ir::Value, ir::Value>) {
-        transport_words(context, repairs, &mut self.words);
-    }
-
     pub fn bind(&self, context: &Context, control: &ReadControl) -> Option<()> {
         let mut access = self.access;
         let [

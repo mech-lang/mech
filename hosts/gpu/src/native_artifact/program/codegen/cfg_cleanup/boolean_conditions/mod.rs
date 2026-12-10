@@ -20,18 +20,21 @@ pub(in crate::native_artifact::program) fn masked_integer_comparison(
     instruction: &D,
     mut resolve: impl FnMut(Value) -> Option<Value>,
 ) -> Option<Value> {
-    let D::BinaryImm64 {
-        opcode: O::BandImm,
-        arg,
-        imm,
-    } = *instruction
-    else {
-        return None;
+    let mut value = match *instruction {
+        D::BinaryImm64 { opcode: O::BandImm, arg, imm } if imm.bits() == 1 => arg,
+        D::Binary { opcode: O::Band, args: [left, right] } => {
+            let left = resolve(left)?;
+            let right = resolve(right)?;
+            if literal(f, left) == Some(1) {
+                right
+            } else if literal(f, right) == Some(1) {
+                left
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
     };
-    if imm.bits() != 1 {
-        return None;
-    }
-    let mut value = arg;
     for _ in 0..8 {
         value = resolve(value)?;
         let ValueDef::Result(definition, 0) = f.dfg.value_def(value) else {

@@ -5,7 +5,7 @@ use crate::native_artifact::{
     codegen::options::{CompilationControls, OptimizationPass},
     compiler::backend,
 };
-use cranelift_codegen::{Context, ir::{Block, Inst}, isa::TargetIsa};
+use cranelift_codegen::{Context, ir::Block, isa::TargetIsa};
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy)]
@@ -18,7 +18,6 @@ pub(in crate::native_artifact) enum RouteCleanup {
 pub(in crate::native_artifact) struct IdentityRouteOptions<'a> {
     origins: Option<&'a [Block]>,
     equate_transports: bool,
-    witnesses: Option<&'a BTreeSet<Inst>>,
 }
 
 impl<'a> IdentityRouteOptions<'a> {
@@ -26,14 +25,10 @@ impl<'a> IdentityRouteOptions<'a> {
         Self {
             origins,
             equate_transports,
-            witnesses: None,
         }
     }
 
-    pub fn observing(mut self, witnesses: &'a BTreeSet<Inst>) -> Self {
-        self.witnesses = (!witnesses.is_empty()).then_some(witnesses);
-        self
-    }
+
 }
 
 pub(in crate::native_artifact) struct RouteSequence<'a> {
@@ -108,13 +103,14 @@ impl<'a> RouteSequence<'a> {
             self.build_graphs();
         }
         // Identity forwarding still derives its own use inventory.
-        let mut report = identity_routes::optimize(
+        let observed = self.context.scoped_observation_sites().collect::<BTreeSet<_>>();
+        let report = identity_routes::optimize(
             &mut self.context.func,
             &self.context.cfg,
             &self.context.domtree,
             options.origins,
             options.equate_transports,
-            options.witnesses,
+            (!observed.is_empty()).then_some(&observed),
         );
         self.controls.record_route_work(|work| {
             work.identity_searches += 1;
@@ -126,18 +122,10 @@ impl<'a> RouteSequence<'a> {
             work.identity_edges_rewritten += report.threaded_edges;
         });
         if report.threaded_edges != 0 {
-            // The standard cleanup can collapse these repair parameters.
-            // Observe the proven replacements before aliases are resolved.
-            let observations = report.witness_repairs.values_mut()
-                .flat_map(|words| words.values_mut())
-                .map(|word| (self.context.observe_value(*word), word))
-                .collect::<Vec<_>>();
+            // Record the scoped substitutions before normal cleanup can
+            // collapse the temporary transport parameters.
+            self.context.repair_scoped_observations(&report.witness_repairs);
             self.finish_route()?;
-            for (observed, word) in observations {
-                if let Some(current) = self.context.observed_value(observed) {
-                    *word = current;
-                }
-            }
         }
         Ok(report)
     }
