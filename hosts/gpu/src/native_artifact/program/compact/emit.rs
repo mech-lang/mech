@@ -1315,6 +1315,13 @@ fn define_entry<M: Module>(
             let literals = (direct_literals && outline_allowed)
                 .then(|| scalar_literal_slots(plan, layout, &flow, &inputs, initial))
                 .filter(|literals| !literals.is_empty());
+            let f64_homes = (outline_allowed
+                && memory
+                && !partitioned
+                && !is_helper
+                && plan.iterations().iter().any(|iteration| matches!(iteration, Loop::Tail(_))))
+                .then(|| layout.f64_slots())
+                .filter(|homes| !homes.is_empty());
             let mut words = if let Some(literals) = &literals {
                 eprintln!("compact-stage: direct scalar literals={}", literals.len());
                 Words::new_with_entry_literals(
@@ -1324,6 +1331,17 @@ fn define_entry<M: Module>(
                     slots,
                     initialize,
                     literals,
+                )?
+            } else if let Some(homes) = &f64_homes {
+                // Keep scalar recurrence values in floating SSA. The words
+                // facade preserves raw bits at the input and result boundaries.
+                Words::new_with_f64_homes(
+                    &mut b,
+                    zero,
+                    CodePlan::Program(prepared),
+                    slots,
+                    homes,
+                    initialize,
                 )?
             } else {
                 Words::new_with_regions_and_initial(
