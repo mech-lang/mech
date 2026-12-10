@@ -82,6 +82,9 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn owner_when_ch
 ) -> bool {
     let Some(owner) = f.dfg.try_resolve_aliases(owner) else { return false };
     let Some(other) = f.dfg.try_resolve_aliases(other) else { return false };
+    if Operand::selected(f, other) == Some(Operand::Constant(0)) && same_owner(f, owner, actual) {
+        return true;
+    }
     let mut compared = [owner, other];
     compared.sort_unstable();
     conditional_owner(f, actual) == Some(ConditionalOwner {
