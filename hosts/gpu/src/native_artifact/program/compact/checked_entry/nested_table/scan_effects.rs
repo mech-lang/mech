@@ -99,6 +99,10 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Lifecycle
 }
 
 pub(in crate::native_artifact::program::compact::checked_entry) enum Effect {
+    ScalarEnum {
+        result: RowVersion,
+        words: usize,
+    },
     Indexed(IndexedEffect),
     KnownIndex(KnownIndex),
     GuardedRead {
@@ -139,6 +143,9 @@ impl Effect {
 
     pub fn report(&self) -> Value {
         match self {
+            Self::ScalarEnum { result, words } => json!({
+                "access":"scalar-enum-pack", "result":result, "scalar_words":words,
+            }),
             Self::Indexed(proof) => proof.report(),
             Self::KnownIndex(proof) => json!({
                 "access": if proof.result.is_some() { "certified-replacement" } else { "certified-read" },

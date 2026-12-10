@@ -1,7 +1,7 @@
 //! Count one backward step and one node append per byte of a collected block.
 use super::{
-    Action, CollectedBlock, CompactPortKind, Kind, Loop, Op, Place, Primitive, Production, Scalar,
-    Shape, Site, SourceValue as Value, Step, Tail, binary, binds, parse_passes, scan_rows,
+    Action, CollectedBlock, CompactPortKind, Kind, Loop, Op, Place, Primitive, Production, Resolver,
+    RowVersion, Scalar, Shape, Site, SourceValue as Value, Step, Tail, binary, binds, parse_passes, scan_rows,
     scan_values::Transport,
 };
 use serde::Serialize;
@@ -18,6 +18,16 @@ pub(super) struct Proof {
     pub(super) passes_per_block: u64,
     pub(super) cache: Cache,
     pub(super) nodes: Nodes,
+    outer_nodes: OuterNodes,
+}
+
+#[derive(Serialize)]
+struct OuterNodes {
+    backedge: [Site; 2],
+    lane: u32,
+    initial: RowVersion,
+    planner_result: RowVersion,
+    carried: RowVersion,
 }
 
 #[derive(Serialize)]
@@ -172,6 +182,7 @@ pub(super) fn derive(
         block_cap,
         prefix_elements,
     )?;
+    let outer_nodes = outer_nodes(shape, parent, pass, capacity, caller.outer_backedge)?;
     let [row_field, end_field] = carry.cache_fields();
     let cache = cache_transport(
         shape,
@@ -207,6 +218,51 @@ pub(super) fn derive(
             returned: tail.exit(),
             current: old_nodes,
         },
+        outer_nodes,
+    })
+}
+
+fn outer_nodes(
+    shape: &Shape<'_, '_>,
+    planner: &Tail,
+    pass: &parse_passes::Proof,
+    capacity: Site,
+    backedge: [Site; 2],
+) -> Option<OuterNodes> {
+    let id = planner.parent()?;
+    let Loop::Tail(outer) = shape.plan().iterations().get(id as usize)? else {
+        return None;
+    };
+    shape.tail_geometry(id, outer)?;
+    if backedge != [outer.latch(), outer.header()] {
+        return None;
+    }
+    let input = *shape
+        .pack(planner.seed(), planner.initialize())?
+        .get(pass.node_lane() as usize)?;
+    let lane = shape.lane(outer.carrier(), input)?;
+    let seed = *shape.pack(outer.seed(), outer.initialize())?.get(lane as usize)?;
+    let initial = shape.packed_source(seed, outer.initialize());
+    if shape.site(initial) != Some(capacity) {
+        return None;
+    }
+
+    // The pass checks both returned arms use the current node row at
+    // selected.nodes. The enclosing block must carry that exact projection.
+    let carried = *shape.pack(outer.next(), outer.latch())?.get(lane as usize)?;
+    let source = Resolver::new(shape).resolve(Place::value(carried, outer.latch()));
+    if source.value != planner.result()
+        || source.fields != [0, 0]
+        || !shape.definition_precedes(planner.exit(), source.at)
+    {
+        return None;
+    }
+    Some(OuterNodes {
+        backedge,
+        lane,
+        initial: RowVersion { value: initial, at: capacity },
+        planner_result: RowVersion { value: source.value, at: planner.exit() },
+        carried: RowVersion { value: carried, at: shape.site(carried)? },
     })
 }
 

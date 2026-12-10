@@ -71,7 +71,9 @@ use crate::native_artifact::program::prepare::{
     numeric_phase::clipped_progress::ClippedProgress,
 };
 use mech_core::{DimensionExpr, SchemaBody};
-use mech_engine::native_artifact::{NativeBufferFrames, NativeCollectionSource};
+use mech_engine::native_artifact::{
+    NativeBufferFrames, NativeCollectionSource, NativeScalarAggregateAction as Aggregate,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,6 +104,7 @@ struct Bounds {
     cache_reads: [Site; 3],
     path_cache_reads: BTreeMap<Site, IndexWitness>,
     path_node_reads: BTreeMap<Site, NodeRead>,
+    path_node_origins: BTreeSet<u32>,
     certified_reads: BTreeMap<Site, (CompactPortKind, u64, IndexWitness)>,
     payload_input_reads: BTreeSet<Site>,
     cache_replacements: [Site; 4],
@@ -314,6 +317,7 @@ impl Bounds {
             ],
             path_cache_reads: BTreeMap::new(),
             path_node_reads: BTreeMap::new(),
+            path_node_origins: BTreeSet::new(),
             certified_reads: BTreeMap::new(),
             payload_input_reads: BTreeSet::new(),
             cache_replacements: [
@@ -554,6 +558,8 @@ impl Bounds {
             value: *output,
             at: nodes.returned,
         };
+        self.path_node_origins
+            .extend([initial.get(), prefix.row.value.get(), appended.get()]);
         self.known_rows.extend([
             (initial.get(), known(initial, nodes.capacity, initialized)),
             (prefix.row.value.get(), prefix),
@@ -957,9 +963,10 @@ impl Bounds {
         output: SourceValue,
         site: Site,
     ) -> Option<(usize, scan_rows::Proof)> {
+        let kind = scan_rows::kind(shape, output)?;
         if !matches!(
-            scan_rows::kind(shape, output)?,
-            CompactPortKind::U16Row | CompactPortKind::U32Row
+            kind,
+            CompactPortKind::U16Row | CompactPortKind::U32Row | CompactPortKind::U64Row
         ) {
             return None;
         }
@@ -972,7 +979,19 @@ impl Bounds {
             },
             Place::field(frame, ordinal, site),
         )?;
+        if kind == CompactPortKind::U64Row && !self.parser_nodes(&proof) {
+            return None;
+        }
         Some((ordinal, proof))
+    }
+
+    fn parser_nodes(&self, proof: &scan_rows::Proof) -> bool {
+        proof.row.kind == CompactPortKind::U64Row
+            && proof.replacements.is_empty()
+            && proof
+                .alternatives
+                .iter()
+                .all(|source| self.path_node_origins.contains(&source.value.get()))
     }
 
     fn row_transport(
@@ -1056,6 +1075,17 @@ impl Bounds {
             at: site,
         };
         match (operation, operands.as_ref()) {
+            (Primitive::EnumPack, _) => {
+                let layout = shape.facts.scalar_aggregates();
+                let Aggregate::Pack { output: value, words } = layout.action(site as usize)? else {
+                    return None;
+                };
+                let (_, width) = layout.slot(*value)?;
+                (*value == *output && width == words.len()).then_some(Effect::ScalarEnum {
+                    result,
+                    words: width,
+                })
+            }
             (Primitive::RecordFieldAccess, _) => {
                 if let Some((field, proof)) = self.projection_transport(shape, *output, site) {
                     let sources = proof.alternatives.clone();
@@ -1275,6 +1305,25 @@ impl Bounds {
                     return self
                         .cache_index(kind, row, selector, None, witness)
                         .map(Effect::KnownIndex);
+                }
+                if kind == CompactPortKind::U64Row
+                    && let Some(guard) = nonempty_row_guard(shape, site, row, index)
+                {
+                    let proof = self.length_transport(shape, row, site)?;
+                    if !self.parser_nodes(&proof) {
+                        return None;
+                    }
+                    return Some(Effect::GuardedRead {
+                        row: proof.row.row,
+                        kind,
+                        selector,
+                        guard,
+                        length: RowVersion {
+                            value: index,
+                            at: shape.site(index)?,
+                        },
+                        initialized_upper: Some(proof.row.extent.upper),
+                    });
                 }
                 let (guard, length) = guarded_read(shape, site, row, index)?;
                 let initialized_upper = self
@@ -1589,6 +1638,28 @@ fn guarded_read(
                     && shape.true_edge_precedes(size_guard, subtract)
             });
         fits.then_some((guard, length))
+    })
+}
+
+// For a one-based access, the initialized length selects the last element.
+fn nonempty_row_guard(
+    shape: &Shape<'_, '_>,
+    site: Site,
+    row: SourceValue,
+    length: SourceValue,
+) -> Option<Site> {
+    let definition = shape.site(row)?;
+    let measure = shape.site(length)?;
+    if !shape.definition_precedes(definition, measure) {
+        return None;
+    }
+    super::branches(shape, shape.scope(site)).find_map(|(guard, test, _, _)| {
+        let [measured, zero] = binary(shape, test, Op::U64Ne, guard)?;
+        (measured == length
+            && shape.u64(zero) == Some(0)
+            && row_length_at(shape, row, length, guard)
+            && shape.true_edge_precedes(guard, site))
+        .then_some(guard)
     })
 }
 
