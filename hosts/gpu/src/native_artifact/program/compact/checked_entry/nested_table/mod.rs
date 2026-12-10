@@ -360,7 +360,7 @@ impl Planning {
                             &shape, &mut dag, outer, token, prefix.token_terminal, quad.terminal_guard,
                         )
                     {
-                        scope_coverage.include_empty_tokens(&empty);
+                        scope_coverage.include_empty_tokens(&shape, &empty);
                     }
                 }
             }

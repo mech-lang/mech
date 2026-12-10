@@ -80,6 +80,9 @@ impl Certificate {
     }
 
     fn physical_scope(&self, scope: Option<u32>) -> Option<u32> {
+        if let Self::Full(writer) = self {
+            return scope.and_then(|id| writer.collapsed_scopes.get(&id).copied().unwrap_or(Some(id)));
+        }
         match self.collapsed_scope() {
             Some(collapsed) if scope == Some(collapsed.source) => collapsed.parent,
             _ => scope,
@@ -314,6 +317,7 @@ impl Certificate {
         }
         if let Self::Full(writer) = self {
             sites.inactive_branches = writer.inactive_branches.clone();
+            sites.collapsed_scopes = writer.collapsed_scopes.clone();
             for &(read, incoming) in &writer.indexed {
                 if let Some(incoming) = incoming {
                     read.verify_replacement(actions, incoming)?;

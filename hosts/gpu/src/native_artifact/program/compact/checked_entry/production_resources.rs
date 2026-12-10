@@ -214,6 +214,8 @@ struct Path {
     effects: BTreeMap<SelectedEffect, u64>,
     cyclic_invocations: u64,
     activations: BTreeMap<u32, u64>,
+    continued_visits: BTreeMap<u32, Work>,
+    tail_calls: BTreeMap<u32, u64>,
 }
 
 impl Path {
@@ -225,12 +227,15 @@ impl Path {
             effects: BTreeMap::new(),
             cyclic_invocations: 0,
             activations: BTreeMap::new(),
+            continued_visits: BTreeMap::new(),
+            tail_calls: BTreeMap::new(),
         }
     }
 
     fn sum(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
         self.work = self.work.sum(other.work, dag)?;
         self.include_aggregate_work(other, dag)?;
+        self.include_continued_visits(other, dag, false)?;
         self.cyclic_invocations = add(self.cyclic_invocations, other.cyclic_invocations)?;
         for (&edge, &count) in &other.activations {
             let total = self.activations.entry(edge).or_default();
@@ -246,6 +251,7 @@ impl Path {
     fn greatest(&mut self, other: &Self, dag: &mut WorkDag) -> Result<(), Error> {
         self.work = self.work.greatest(other.work, dag)?;
         self.include_aggregate_work(other, dag)?;
+        self.include_continued_visits(other, dag, true)?;
         self.cyclic_invocations = self.cyclic_invocations.max(other.cyclic_invocations);
         for (&edge, &count) in &other.activations {
             let total = self.activations.entry(edge).or_default();
@@ -254,6 +260,36 @@ impl Path {
         for (&op, &count) in &other.effects {
             let total = self.effects.entry(op).or_default();
             *total = (*total).max(count);
+        }
+        Ok(())
+    }
+
+    fn include_continued_visits(&mut self, other: &Self, dag: &mut WorkDag, alternative: bool) -> Result<(), Error> {
+        for (&scope, &work) in &other.continued_visits {
+            if let Some(cost) = self.continued_visits.get_mut(&scope) {
+                *cost = if alternative { cost.greatest(work, dag)? } else { cost.sum(work, dag)? };
+            } else {
+                self.continued_visits.insert(scope, work);
+            }
+        }
+        for (&scope, &count) in &other.tail_calls {
+            let total = self.tail_calls.entry(scope).or_default();
+            *total = if alternative { (*total).max(count) } else { add(*total, count)? };
+        }
+        Ok(())
+    }
+
+    fn charge_continued_visits(
+        &mut self, parent: Option<u32>, loops: &BTreeMap<u32, Loop>, dag: &mut WorkDag,
+    ) -> Result<(), Error> {
+        let scopes = self.continued_visits.keys().copied().filter(|scope| loops[scope].parent == parent).collect::<Vec<_>>();
+        for scope in scopes {
+            let Visits::PerActivation(visits) = loops[&scope].visits else {
+                return Err(invalid("outlined continuation lacks a local source visit budget"));
+            };
+            let work = self.continued_visits.remove(&scope).expect("known continued visits");
+            self.work = self.work.sum(work.scale(visits, dag)?, dag)?;
+            self.tail_calls.remove(&scope);
         }
         Ok(())
     }
@@ -304,6 +340,8 @@ struct Graph<'a> {
     declarations: BTreeMap<FuncId, &'a FunctionDeclaration>,
     loops: &'a BTreeMap<u32, Loop>,
     outlines: &'a BTreeMap<ActivationEdge, BTreeSet<u32>>,
+    outline_tails: &'a BTreeMap<ActivationEdge, u32>,
+    continued_scopes: BTreeSet<u32>,
     effects: &'a BTreeMap<Operation, Effect>,
     memory: &'a BTreeMap<MemorySite, MemoryEffect>,
     copies: &'a CopyBindings,
@@ -469,11 +507,17 @@ impl Graph<'_> {
             effects: BTreeMap::from([(op, 1)]),
             cyclic_invocations: 0,
             activations: BTreeMap::new(),
+            continued_visits: BTreeMap::new(),
+            tail_calls: BTreeMap::new(),
         })
     }
 
     fn check_effects(&self, path: &Path) -> Result<(), Error> {
-        if path.activations.values().any(|&count| count > 1) {
+        if path.tail_calls.values().any(|&count| count > 1) {
+            return Err(invalid("outlined tail is selected more than once per source activation"));
+        }
+        if let Some((&scope, &count)) = path.activations.iter().find(|(_, count)| **count > 1) {
+            eprintln!("compact-stage: source scope {scope} has {count} selected activations in one path");
             return Err(invalid("outlined production scope is invoked more than once per source activation"));
         }
         for (op, &count) in &path.effects {
@@ -674,6 +718,7 @@ impl Graph<'_> {
             cost.effects.clear();
             cost.activations.clear();
             let scope_id = f.source_scope(cycle.id);
+            cost.charge_continued_visits(Some(scope_id), self.loops, self.dag)?;
             let source = &self.loops[&scope_id];
             let pending_here = cost.ancestor_work.range((scope_id, 0)..=(scope_id, u32::MAX)).next().is_some();
             if pending_here && !matches!(source.visits, Visits::PerActivation(_)) {
@@ -681,7 +726,14 @@ impl Graph<'_> {
             }
             match source.visits {
                 Visits::PerActivation(visits) => {
-                    cost.work = cost.work.scale(visits, self.dag)?;
+                    if self.continued_scopes.contains(&scope_id) {
+                        if cost.continued_visits.insert(scope_id, cost.work).is_some() {
+                            return Err(invalid("outlined continuation duplicated its source visit cost"));
+                        }
+                        cost.work = Work::fixed(0, self.dag);
+                    } else {
+                        cost.work = cost.work.scale(visits, self.dag)?;
+                    }
                     cost.charge_ancestor(scope_id, self.dag)?;
                 }
                 Visits::WholeCall(visits) if source.parent.is_none() => {
@@ -720,6 +772,11 @@ impl Graph<'_> {
             if self.outlines[&edge].iter().any(|scope| path.activations.get(scope) != Some(&1)) {
                 return Err(invalid("outlined production scope lost its selected entry"));
             }
+            if let Some(&scope) = self.outline_tails.get(&edge) {
+                if path.activations.remove(&scope) != Some(1) || path.tail_calls.insert(scope, 1).is_some() {
+                    return Err(invalid("outlined tail changed its single continuation"));
+                }
+            }
         } else if !f.cycles.is_empty() {
             path.cyclic_invocations = 1;
         }
@@ -741,6 +798,7 @@ pub(super) fn compose(
     declarations: &ModuleDeclarations,
     loops: &BTreeMap<u32, Loop>,
     outlines: &BTreeMap<ActivationEdge, BTreeSet<u32>>,
+    outline_tails: &BTreeMap<ActivationEdge, u32>,
     effects: &BTreeMap<Operation, Effect>,
     memory: &BTreeMap<MemorySite, MemoryEffect>,
     copies: &CopyBindings,
@@ -756,6 +814,8 @@ pub(super) fn compose(
         declarations: declarations.get_functions().collect(),
         loops,
         outlines,
+        outline_tails,
+        continued_scopes: outline_tails.values().copied().collect(),
         effects,
         memory,
         copies,
@@ -771,8 +831,12 @@ pub(super) fn compose(
         used_matrix_words: BTreeSet::new(),
         used_frame_relays: BTreeSet::new(),
     };
-    let result = graph.visit(root, None, u32::MAX)?;
+    let mut result = graph.visit(root, None, u32::MAX)?;
     graph.check_effects(&result.path)?;
+    result.path.charge_continued_visits(None, loops, graph.dag)?;
+    if !result.path.continued_visits.is_empty() || !result.path.tail_calls.is_empty() {
+        return Err(invalid("outlined continuation work lost its source activation"));
+    }
     if !result.path.ancestor_work.is_empty() {
         return Err(invalid("selected phase work did not reach its source activation"));
     }

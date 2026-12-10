@@ -14,6 +14,7 @@ pub(super) struct Coverage {
     conflicts: BTreeSet<u32>,
     inactive: BTreeMap<u32, u32>,
     empty_token_edges: BTreeSet<u32>,
+    pub(super) terminal_scopes: BTreeMap<u32, Option<u32>>,
 }
 
 impl Coverage {
@@ -207,8 +208,10 @@ impl Coverage {
         }
     }
 
-    pub(super) fn include_empty_tokens(&mut self, proof: &super::reduced_literal_entry::EmptyTokens) {
+    pub(super) fn include_empty_tokens(&mut self, shape: &Shape<'_, '_>, proof: &super::reduced_literal_entry::EmptyTokens) {
         self.empty_token_edges.extend(proof.inactive_edges.iter().copied());
+        let scope = shape.plan().iterations()[proof.iteration as usize].as_ref();
+        self.terminal_scopes.insert(proof.iteration, scope.parent());
     }
 
     fn record(&mut self, id: u32, value: Option<Loop>) {

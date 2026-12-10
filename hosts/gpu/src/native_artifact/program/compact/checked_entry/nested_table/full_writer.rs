@@ -3,7 +3,7 @@ use super::super::super::{
     production_entry::RowVersion,
     production_reads::{InitializedSelector, SourceRead},
     production_spans::SourceSpan,
-    resources::production::Loop,
+    resources::production::{Loop, Visits},
 };
 use super::super::{
     Missing, Shape,
@@ -30,6 +30,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Full {
     pub(super) backing: BTreeMap<u32, Backing>,
     pub(super) indexed: Vec<(SourceRead, Option<Value>)>,
     pub(super) assembled: Vec<SourceSpan>,
+    pub(super) collapsed_scopes: BTreeMap<u32, Option<u32>>,
     pub(super) inactive_branches: BTreeMap<u32, (u32, u32)>,
     pub(super) publication: JoinedPublication,
 }
@@ -61,20 +62,26 @@ impl Full {
         {
             return Err((returned.at, "full writer lacks an exact joined publication"));
         }
-        let budgets = coverage.active_budgets().collect::<BTreeMap<_, _>>();
+        let collapsed_scopes = coverage.terminal_scopes.clone();
+        let physical = |scope: Option<u32>| {
+            scope.and_then(|id| collapsed_scopes.get(&id).copied().unwrap_or(Some(id)))
+        };
+        let mut budgets = BTreeMap::new();
         let mut scopes = BTreeMap::new();
-        for (&id, &budget) in &budgets {
+        for (id, mut budget) in coverage.active_budgets() {
+            if collapsed_scopes.contains_key(&id) {
+                continue;
+            }
             let source = plan.iterations()[id as usize].as_ref();
             if source.parent() != budget.parent
-                || budget
-                    .parent
-                    .is_some_and(|parent| !budgets.contains_key(&parent))
+                || matches!(budget.visits, Visits::PerAncestorActivation { scope, .. } if collapsed_scopes.contains_key(&scope))
             {
                 return Err((
                     source.header(),
                     "full writer scope changed its activation parent",
                 ));
             }
+            budget.parent = physical(budget.parent);
             scopes.insert(
                 id,
                 (
@@ -83,6 +90,14 @@ impl Full {
                     budget.parent,
                 ),
             );
+            budgets.insert(id, budget);
+        }
+        if budgets.values().any(|budget| {
+            budget
+                .parent
+                .is_some_and(|parent| !budgets.contains_key(&parent))
+        }) {
+            return Err((plan.entry(), "full writer scope lost its physical parent"));
         }
 
         let mut actions = assessment.actions;
@@ -152,7 +167,7 @@ impl Full {
             indexed.push((
                 SourceRead {
                     site,
-                    scope: shape.scope(site),
+                    scope: physical(shape.scope(site)),
                     row: row.row,
                     selector: RowVersion {
                         value: selector,
@@ -171,9 +186,11 @@ impl Full {
                     SelectorBound::PhaseReplacement { maximum_copy_bytes } => {
                         dag.constant(maximum_copy_bytes)
                     }
-                    _ => dag
-                        .with_constant(Op::Multiply, row.extent.upper, u64::from(width))
-                        .ok_or((site, "full writer replacement copy bounds overflow"))?,
+                    _ => {
+                        let width = dag.constant(u64::from(width));
+                        dag.binary(Op::Multiply, row.extent.upper, width)
+                            .ok_or((site, "full writer replacement copy bounds overflow"))?
+                    }
                 };
                 actions.insert(
                     site,
@@ -222,6 +239,7 @@ impl Full {
             backing,
             indexed,
             assembled,
+            collapsed_scopes,
             inactive_branches,
             publication,
         })
@@ -233,6 +251,7 @@ impl Full {
                 "source_certificate": "closed_joined_writer",
                 "selected_code": "pending",
                 "scopes": self.scopes.len(),
+                "terminal_scopes": self.collapsed_scopes,
                 "row_actions": self.actions.len(),
                 "writer_effects": self.effects.len(),
                 "indexed_actions": self.indexed.len(),

@@ -1426,17 +1426,50 @@ impl OutlinePackets {
     }
 }
 
+fn continues_selected_scope(facts: &FunctionFacts, position: usize, source: u32) -> bool {
+    let mut headers = facts.loop_headers.iter()
+        .filter_map(|(&id, &header)| (facts.source_scope(id) == source).then_some(header));
+    let (Some(header), None) = (headers.next(), headers.next()) else { return false };
+    let mut paths = vec![false; facts.blocks.len()];
+    paths[position] = true;
+    for current in position + 1..facts.blocks.len() {
+        paths[current] = current != header && facts.blocks[current].successors.iter().any(|&next| paths[next]);
+    }
+    if facts.blocks.get(header).is_none_or(|block| !block.successors.iter().any(|&next| paths[next]))
+        || paths.last() == Some(&true)
+    {
+        return false;
+    }
+
+    // The matched call is on the exit corridor from the certified dispatcher.
+    // Its successful and failure exits cannot return to the same source visit.
+    let mut todo = facts.blocks[position].successors.clone();
+    let mut seen = BTreeSet::new();
+    while let Some(next) = todo.pop() {
+        if !seen.insert(next) {
+            continue;
+        }
+        let block = &facts.blocks[next];
+        if block.scope.is_some_and(|scope| facts.source_scope(scope) == source) {
+            return false;
+        }
+        todo.extend(block.successors.iter().copied());
+    }
+    true
+}
+
 fn production_outlines(
     facts: &FunctionFacts,
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     source: &super::production_entry::ProductionEntry,
     loops: &BTreeMap<u32, production::Loop>,
     packets: &BTreeMap<u32, OutlinePackets>,
-) -> Result<BTreeMap<production::ActivationEdge, BTreeSet<u32>>, Error> {
-    use production::ActivationEdge;
+) -> Result<(BTreeMap<production::ActivationEdge, BTreeSet<u32>>, BTreeMap<production::ActivationEdge, u32>), Error> {
+    use production::{ActivationEdge, Visits};
     use super::production_marks::outline_header;
     let mut edges = BTreeMap::new();
-    for block in &facts.blocks {
+    let mut tails = BTreeMap::new();
+    for (position, block) in facts.blocks.iter().enumerate() {
         for call in &block.calls {
             let Some(header) = outline_header(call.source) else { continue };
             let Some(Ok(body)) = definitions.get(&call.callee) else { continue };
@@ -1467,12 +1500,18 @@ fn production_outlines(
                 return Err(invalid("outlined activation changed its native context or packet addresses"));
             }
             let edge = ActivationEdge { caller, marker: call.source };
+            if roots == BTreeSet::from([scope])
+                && matches!(loops[&scope].visits, Visits::PerActivation(_))
+                && continues_selected_scope(facts, position, scope)
+            {
+                tails.insert(edge, scope);
+            }
             if edges.insert(edge, roots).is_some() {
                 return Err(invalid("selected outlined activation was duplicated"));
             }
         }
     }
-    Ok(edges)
+    Ok((edges, tails))
 }
 
 fn selected_source_body<'a>(
@@ -1529,9 +1568,9 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
 ) -> Result<production::SelectedWork, Error> {
     let zero = source.dag.constant(0);
     use super::production_entry::Source;
-    let (loops, outlines, ledger) = match &source.source {
+    let (loops, outlines, outline_tails, ledger) = match &source.source {
         Source::Join(join, _) => (
-            BTreeMap::new(), BTreeMap::new(), production_join::bind(adapter, root.function, definitions, declarations, join, capacity_aware, zero)?,
+            BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), production_join::bind(adapter, root.function, definitions, declarations, join, capacity_aware, zero)?,
         ),
         looped => {
             let mut ledger = production_join::Ledger::default();
@@ -1648,15 +1687,15 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 report["production_bound_spans"] = serde_json::json!(spans.len());
                 report["production_bound_span_owners"] = serde_json::json!(facts.production.span_owner_moves.keys().copied().collect::<Vec<_>>());
             }
-            let outlines = production_outlines(facts, definitions, source, &loops, &root.outline_packets)?;
+            let (outlines, tails) = production_outlines(facts, definitions, source, &loops, &root.outline_packets)?;
             if let Some(report) = observation.as_deref_mut() {
                 report["production_outline_calls"] = serde_json::json!(outlines.len());
             }
-            (loops, outlines, ledger)
+            (loops, outlines, tails, ledger)
         }
     };
     let selected = production::compose(
-        adapter, definitions, &root.continuation_bodies, declarations, &loops, &outlines, &ledger.effects,
+        adapter, definitions, &root.continuation_bodies, declarations, &loops, &outlines, &outline_tails, &ledger.effects,
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
     if matches!(source.source, Source::Scan(..)) {
