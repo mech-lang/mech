@@ -1149,12 +1149,33 @@ impl Collections {
         }
         let element = layout.ty(plan.collections()[window.collection as usize].output().get()).element()?;
         let mut result = arrays.allocate(b, count, element, false, declined)?;
+        let scratch = if window.packed_bytes == 0 {
+            None
+        } else {
+            let words = b.ins().iconst(types::I64, (window.packed_bytes / 8) as i64);
+            let unavailable = b.create_block();
+            b.append_block_param(unavailable, types::I64);
+            b.set_cold_block(unavailable);
+            let scratch = arrays.allocate_aligned(b, words, element, 16, false, unavailable)?;
+            let ready = b.create_block();
+            b.ins().jump(ready, &[]);
+            b.switch_to_block(unavailable);
+            b.ins().jump(failed, &[]);
+            b.switch_to_block(ready);
+            Some(scratch)
+        };
         let leaf = integer_windows::define(module, window)?;
         let leaf = module.declare_func_in_func(leaf, b.func);
         let mut arguments = vec![result[0]];
         arguments.extend(inputs);
+        if let Some(scratch) = &scratch {
+            arguments.push(scratch[0]);
+        }
         let call = b.ins().call(leaf, &arguments);
         let status = b.inst_results(call)[0];
+        if let Some(scratch) = scratch {
+            arrays.free_private(b, scratch[5], error);
+        }
         let complete = b.create_block();
         b.ins().brif(status, failed, &[], complete, &[]);
         b.switch_to_block(complete);

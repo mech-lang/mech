@@ -21,52 +21,73 @@ fn address(b: &mut FunctionBuilder<'_>, pointer: Value, ordinal: Value) -> Value
     b.ins().iadd(pointer, bytes)
 }
 
-fn scan(b: &mut FunctionBuilder<'_>, pointer: Value, span: Range<u64>, magnitude: i64) -> Value {
+fn scan(
+    b: &mut FunctionBuilder<'_>,
+    pointer: Value,
+    span: Range<u64>,
+    magnitude: i64,
+    scratch: Option<Value>,
+) -> Value {
     let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
     let count = span.end - span.start;
+    let step = if scratch.is_some() { LANES } else { 2 };
     let flags = MemFlags::new().with_readonly();
     let bound = b.ins().iconst(types::I64, magnitude);
     let limit = b.ins().iconst(types::I64, magnitude * 2);
     let mut exceeded = b.ins().iconst(types::I8, 0);
-    if count >= 2 {
+    if count >= step {
         // Adding the magnitude maps the signed interval onto an unsigned
         // prefix. Wrapping this test is valid even at both I64 extrema.
         let bias = b.ins().splat(types::I64X2, bound);
         let cap = b.ins().splat(types::I64X2, limit);
         let zero = b.ins().iconst(types::I64, 0);
         let clean = b.ins().splat(types::I64X2, zero);
-        let pairs = b.ins().iconst(types::I64, (count / 2) as i64);
+        let iterations = b.ins().iconst(types::I64, (count / step) as i64);
         let body = b.create_block();
         let done = b.create_block();
         let at = b.append_block_param(body, types::I64);
         let remaining = b.append_block_param(body, types::I64);
         let prior = b.append_block_param(body, types::I64X2);
         let found = b.append_block_param(done, types::I64X2);
-        b.ins()
-            .jump(body, &[base.into(), pairs.into(), clean.into()]);
+        let destination = scratch.map(|_| b.append_block_param(body, types::I64));
+        let mut arguments = vec![base.into(), iterations.into(), clean.into()];
+        arguments.extend(scratch.map(cranelift_codegen::ir::BlockArg::Value));
+        b.ins().jump(body, &arguments);
         b.switch_to_block(body);
-        let words = b.ins().load(types::I64X2, flags, at, 0);
-        let biased = b.ins().iadd(words, bias);
-        let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, biased, cap);
-        let any = b.ins().bor(prior, bad);
-        let next = b.ins().iadd_imm(at, 16);
+        let low = b.ins().load(types::I64X2, flags, at, 0);
+        let high = destination.map(|to| {
+            let word = b.ins().load(types::I64X2, flags, at, 16);
+            let narrow = b.ins().snarrow(low, word);
+            b.ins().store(MemFlags::new(), narrow, to, 0);
+            word
+        });
+        let mut any = prior;
+        for pair in std::iter::once(low).chain(high) {
+            let biased = b.ins().iadd(pair, bias);
+            let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, biased, cap);
+            any = b.ins().bor(any, bad);
+        }
+        let next = b.ins().iadd_imm(at, (step * 8) as i64);
         let left = b.ins().iadd_imm(remaining, -1);
-        b.ins().brif(
-            left,
-            body,
-            &[next.into(), left.into(), any.into()],
-            done,
-            &[any.into()],
-        );
+        let mut arguments = vec![next.into(), left.into(), any.into()];
+        if let Some(to) = destination {
+            arguments.push(b.ins().iadd_imm(to, 16).into());
+        }
+        b.ins().brif(left, body, &arguments, done, &[any.into()]);
         b.switch_to_block(done);
         exceeded = b.ins().vany_true(found);
     }
-    if count % 2 != 0 {
-        let (at, displacement) = offset(b, base, ((count - 1) * 8) as i64);
+    for ordinal in (count / step * step)..count {
+        let (at, displacement) = offset(b, base, (ordinal * 8) as i64);
         let word = b.ins().load(types::I64, flags, at, displacement);
         let biased = b.ins().iadd(word, bound);
         let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, biased, limit);
         exceeded = b.ins().bor(exceeded, bad);
+        if let Some(to) = scratch {
+            let narrow = b.ins().ireduce(types::I32, word);
+            b.ins()
+                .store(MemFlags::new(), narrow, to, (ordinal * 4) as i32);
+        }
     }
     exceeded
 }
@@ -105,6 +126,7 @@ fn chunks(
 struct Bank<'a> {
     output: Value,
     pointers: BTreeMap<u32, Value>,
+    packed: BTreeMap<u32, (Value, u64)>,
     invariants: Vec<Option<[Value; 2]>>,
     expression: &'a Expression,
     edge: Cell,
@@ -119,27 +141,44 @@ impl Bank<'_> {
         }
     }
 
+    fn narrow(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        input: u32,
+        index: Index,
+        at: Value,
+        vector: bool,
+    ) -> Value {
+        if let (Index::Offset(delta), Some(&(base, start))) = (index, self.packed.get(&input)) {
+            let bytes = b.ins().ishl_imm(at, 2);
+            let at = b.ins().iadd(base, bytes);
+            let (pointer, displacement) = offset(b, at, (delta - start as i64) * 4);
+            let ty = if vector { types::I32X4 } else { types::I32 };
+            // The preceding scan initialized this private bank.
+            return b.ins().load(ty, MemFlags::new(), pointer, displacement);
+        }
+        let flags = MemFlags::new().with_readonly();
+        let (base, bytes) = self.load(b, input, index, at);
+        let (pointer, displacement) = offset(b, base, bytes);
+        if vector {
+            let lo = b.ins().load(types::I64X2, flags, pointer, displacement);
+            let (pointer, displacement) = offset(b, base, bytes + 16);
+            let hi = b.ins().load(types::I64X2, flags, pointer, displacement);
+            b.ins().snarrow(lo, hi)
+        } else {
+            let value = b.ins().load(types::I64, flags, pointer, displacement);
+            b.ins().ireduce(types::I32, value)
+        }
+    }
+
     fn evaluate(&self, b: &mut FunctionBuilder<'_>, at: Value, packed: bool) -> Value {
         let mut results: Vec<Value> = Vec::with_capacity(self.expression.cells.len());
-        let flags = MemFlags::new().with_readonly();
         for (i, cell) in self.expression.cells.iter().enumerate() {
             let result = if let Some([word, lanes]) = self.invariants[i] {
                 if packed { lanes } else { word }
             } else {
                 match *cell {
-                    Cell::Load(input, index) => {
-                        let (base, bytes) = self.load(b, input.get(), index, at);
-                        let (pointer, displacement) = offset(b, base, bytes);
-                        if packed {
-                            let lo = b.ins().load(types::I64X2, flags, pointer, displacement);
-                            let (pointer, displacement) = offset(b, base, bytes + 16);
-                            let hi = b.ins().load(types::I64X2, flags, pointer, displacement);
-                            b.ins().snarrow(lo, hi)
-                        } else {
-                            let value = b.ins().load(types::I64, flags, pointer, displacement);
-                            b.ins().ireduce(types::I32, value)
-                        }
-                    }
+                    Cell::Load(input, index) => self.narrow(b, input.get(), index, at, packed),
                     Cell::Add(a, c) => b.ins().iadd(results[a], results[c]),
                     Cell::Sub(a, c) => b.ins().isub(results[a], results[c]),
                     Cell::Mul(a, c) => b.ins().imul(results[a], results[c]),
@@ -264,7 +303,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     window: &Window,
 ) -> Result<FuncId, NativeCompileError> {
     let mut signature = module.make_signature();
-    signature.params = vec![AbiParam::new(types::I64); 1 + window.inputs.len()];
+    let input_words = 1 + window.inputs.len();
+    signature.params =
+        vec![AbiParam::new(types::I64); input_words + usize::from(window.packed_bytes != 0)];
     signature.returns.push(AbiParam::new(types::I64));
     let function = module
         .declare_anonymous_function(&signature)
@@ -282,16 +323,27 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let pointers: BTreeMap<_, _> = window
         .inputs
         .iter()
-        .zip(&b.block_params(entry)[1..])
+        .zip(&b.block_params(entry)[1..input_words])
         .map(|(input, &pointer)| (input.value.get(), pointer))
         .collect();
+    let scratch = b.block_params(entry).get(input_words).copied();
+    let mut packed = BTreeMap::new();
     for input in &window.inputs {
         if let Some(span) = &input.scan {
+            let id = input.value.get();
+            let destination = input.packed_offset.map(|offset| {
+                let base = b
+                    .ins()
+                    .iadd_imm(scratch.expect("planned narrow bank"), offset as i64);
+                packed.insert(id, (base, span.start));
+                base
+            });
             let bad = scan(
                 &mut b,
-                pointers[&input.value.get()],
+                pointers[&id],
                 span.clone(),
                 window.magnitude,
+                destination,
             );
             let next = b.create_block();
             b.ins().brif(bad, miss, &[], next, &[]);
@@ -321,6 +373,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let bank = Bank {
         output,
         pointers,
+        packed,
         invariants,
         expression: &window.interior,
         edge: window.edge,
@@ -350,35 +403,52 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
         JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
     let mut module = JITModule::new(builder);
     let mut signature = module.make_signature();
-    signature.params.push(AbiParam::new(types::I64));
+    signature.params = vec![AbiParam::new(types::I64); 2];
     signature.returns.push(AbiParam::new(types::I8));
-    let function = module.declare_anonymous_function(&signature).unwrap();
-    let mut context = module.make_context();
-    context.func.signature = signature;
-    let mut frontend = FunctionBuilderContext::new();
-    let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
-    let entry = b.create_block();
-    b.append_block_params_for_function_params(entry);
-    b.switch_to_block(entry);
-    let data = b.block_params(entry)[0];
-    let declined = scan(&mut b, data, 1..8, 19_000);
-    b.ins().return_(&[declined]);
-    b.seal_all_blocks();
-    b.finalize();
-    module.define_function(function, &mut context).unwrap();
+    let variants = [false, true].map(|pack| {
+        let function = module.declare_anonymous_function(&signature).unwrap();
+        let mut context = module.make_context();
+        context.func.signature = signature.clone();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let data = b.block_params(entry)[0];
+        let scratch = pack.then(|| b.block_params(entry)[1]);
+        let declined = scan(&mut b, data, 1..8, 19_000, scratch);
+        b.ins().return_(&[declined]);
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(function, &mut context).unwrap();
+        (pack, function)
+    });
     module.finalize_definitions().unwrap();
-    let check: unsafe extern "C" fn(*const i64) -> u8 =
-        unsafe { std::mem::transmute(module.get_finalized_function(function)) };
-    for index in 0..9 {
-        for value in [i64::MIN, -19_001, -19_000, 0, 19_000, 19_001, i64::MAX] {
-            let mut buffer = [0i64; 9];
-            buffer[index] = value;
-            // The checked span is fully initialized and lives for the call.
-            let denied = unsafe { check(buffer.as_ptr()) } != 0;
-            assert_eq!(
-                denied,
-                (1..8).contains(&index) && !(-19_000..=19_000).contains(&value)
-            );
+    for (pack, function) in variants {
+        let check: unsafe extern "C" fn(*const i64, *mut i32) -> u8 =
+            unsafe { std::mem::transmute(module.get_finalized_function(function)) };
+        for index in 0..9 {
+            for value in [i64::MIN, -19_001, -19_000, 0, 19_000, 19_001, i64::MAX] {
+                let mut buffer = [0i64; 9];
+                buffer[index] = value;
+                let mut packed = [i32::MAX; 8];
+                // Both spans live for the call. Only the seven planned
+                // cells of the exclusive scratch may be written.
+                let denied = unsafe { check(buffer.as_ptr(), packed.as_mut_ptr()) } != 0;
+                assert_eq!(
+                    denied,
+                    (1..8).contains(&index) && !(-19_000..=19_000).contains(&value)
+                );
+                assert_eq!(packed[7], i32::MAX);
+                if pack && !denied {
+                    assert!(
+                        packed[..7]
+                            .iter()
+                            .map(|&v| i64::from(v))
+                            .eq(buffer[1..8].iter().copied())
+                    );
+                }
+            }
         }
     }
 }
