@@ -24,6 +24,8 @@ mod path_lengths;
 
 #[path = "scan_header.rs"]
 mod scan_header;
+#[path = "scan_header_items.rs"]
+mod scan_header_items;
 #[path = "scan_stored_block.rs"]
 mod scan_stored_block;
 
@@ -90,7 +92,7 @@ struct Bounds {
     cache_reads: [Site; 3],
     path_cache_reads: BTreeMap<Site, IndexWitness>,
     path_node_reads: BTreeMap<Site, NodeRead>,
-    precode_width_reads: BTreeMap<Site, (CompactPortKind, u64)>,
+    precode_reads: BTreeMap<Site, (CompactPortKind, u64, IndexWitness)>,
     cache_replacements: [Site; 4],
     cache_collection: u32,
     rebase_collection: u32,
@@ -301,7 +303,7 @@ impl Bounds {
             ],
             path_cache_reads: BTreeMap::new(),
             path_node_reads: BTreeMap::new(),
-            precode_width_reads: BTreeMap::new(),
+            precode_reads: BTreeMap::new(),
             cache_replacements: [
                 appends.short,
                 appends.long,
@@ -1189,7 +1191,7 @@ impl Bounds {
                     value: index,
                     at: site,
                 };
-                if let Some(&(expected, elements)) = self.precode_width_reads.get(&site) {
+                if let Some(&(expected, elements, witness)) = self.precode_reads.get(&site) {
                     if expected != kind {
                         return None;
                     }
@@ -1204,7 +1206,7 @@ impl Bounds {
                         returned: None,
                         maximum_selector: Some(elements),
                         copied: self.graph.constant(0),
-                        witness: IndexWitness::PrecodeWidth,
+                        witness,
                     }));
                 }
                 if let Some(&read) = self.path_node_reads.get(&site) {
@@ -2285,6 +2287,7 @@ pub(super) fn derive_inventory(
     let mut path_tallies = BTreeMap::new();
     let mut stored_blocks = BTreeMap::new();
     let mut precode_lengths = BTreeMap::new();
+    let mut precode_items = BTreeMap::new();
     let scopes: BTreeMap<_, _> =
         plan.iterations()
             .iter()
@@ -2451,12 +2454,29 @@ pub(super) fn derive_inventory(
                         let proof = scan_header::derive(&shape, id, tail, scan, production, &parse_passes, members)?;
                         let bounds = bounds.as_mut()?;
                         let [order, words] = proof.width_reads;
-                        bounds.precode_width_reads.extend([
-                            (order, (CompactPortKind::U8, proof.explicit_maximum())),
-                            (words, (CompactPortKind::U32Row, proof.explicit_maximum())),
+                        let elements = proof.explicit_maximum();
+                        bounds.precode_reads.extend([
+                            (order, (CompactPortKind::U8, elements, IndexWitness::PrecodeWidth)),
+                            (words, (CompactPortKind::U32Row, elements, IndexWitness::PrecodeWidth)),
                         ]);
                         let maximum = proof.maximum_visits;
                         precode_lengths.insert(id, proof);
+                        Some(Visits::PerActivation { maximum })
+                    })
+                    .or_else(|| {
+                        let Loop::Tail(tail) = cycle else { return None };
+                        let precode = precode_lengths.values().find(|lengths| lengths.header_items == id)?;
+                        let pass = parse_passes.get(&precode.pass)?;
+                        let proof = scan_header_items::derive(&shape, id, tail, scan, production, members, pass, precode)?;
+                        let bounds = bounds.as_mut()?;
+                        let [items, words, extras] = proof.reads;
+                        bounds.precode_reads.extend([
+                            (items, (CompactPortKind::U32Row, proof.initialized_items, IndexWitness::PrecodeItem)),
+                            (words, (CompactPortKind::U32Row, proof.initialized_codes, IndexWitness::PrecodeCodeword)),
+                            (extras, (CompactPortKind::U8, proof.initialized_codes, IndexWitness::PrecodeExtra)),
+                        ]);
+                        let maximum = proof.maximum_visits;
+                        precode_items.insert(id, proof);
                         Some(Visits::PerActivation { maximum })
                     })
                     .or_else(|| match cycle {
@@ -2508,6 +2528,7 @@ pub(super) fn derive_inventory(
                 path_tally: path_tallies.remove(&id),
                 stored_block: stored_blocks.remove(&id),
                 precode_lengths: precode_lengths.remove(&id),
+                precode_items: precode_items.remove(&id),
                 phase_certificate: members
                     .phase_scopes
                     .get(&id)

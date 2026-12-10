@@ -165,7 +165,17 @@ fn producer(
     seeds: [Value; 3],
     init: Site,
 ) -> Option<[u32; 2]> {
-    let [items, count, words] = seeds.map(|arg| resolver.resolve(Place::value(arg, init)));
+    let sources = seeds.map(|arg| resolver.resolve(Place::value(arg, init)));
+    producer_from_build(shape, resolver, phases, headers, sources)
+}
+
+pub(in super::super) fn producer_from_build(
+    shape: &Shape<'_, '_>,
+    resolver: &Resolver<'_, '_>,
+    phases: &BTreeMap<u32, Result<phases::Proof, Missing>>,
+    headers: &BTreeMap<u32, Result<super::Proof, Missing>>,
+    [items, count, words]: [Place; 3],
+) -> Option<[u32; 2]> {
     let &(alphabet, traversal) = resolver.tails.get(&items.value.get())?;
     let phase = phases.get(&alphabet)?.as_ref().ok()?;
     if phase.body_visits != 3
@@ -270,7 +280,7 @@ pub(in super::super) fn visit_source(
     }
 }
 
-fn body(
+pub(in super::super) fn body(
     shape: &Shape<'_, '_>,
     id: u32,
     tail: &Tail,
@@ -440,7 +450,7 @@ fn widened_read(
     ))
 }
 
-fn verify_extras(shape: &Shape<'_, '_>, row: Value) -> Option<()> {
+pub(in super::super) fn verify_extras(shape: &Shape<'_, '_>, row: Value) -> Option<()> {
     let constant = shape
         .plan()
         .constants()

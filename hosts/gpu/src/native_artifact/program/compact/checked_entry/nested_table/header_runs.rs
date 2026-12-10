@@ -33,7 +33,7 @@ pub(super) struct Proof {
     trims: [u32; 2],
     literal_bounds: [u64; 2],
     distance_bounds: [u64; 2],
-    logical_width_bounds: [u64; 2],
+    pub(super) logical_width_bounds: [u64; 2],
     maximum_width: u64,
     first_width_read: Site,
     maximum_first_width_reads: u64,

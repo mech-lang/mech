@@ -116,6 +116,7 @@ struct ResourceMembers<'a> {
     canonical_words: &'a BTreeMap<u32, huffman_codes::Canonical>,
     phases: &'a BTreeMap<u32, Result<phases::Proof, Missing>>,
     precode: &'a BTreeMap<u32, header_runs::precode::Proof>,
+    header_runs: &'a BTreeMap<u32, Result<header_runs::Proof, Missing>>,
 }
 
 /// The same decisions drive refusal and the attached compiler report. They
@@ -177,6 +178,7 @@ impl Planning {
             canonical_words: &self.huffman_canonical,
             phases: &self.phases,
             precode: &self.header_precode,
+            header_runs: &self.header_runs,
         };
         let frames = super::buffer_frames(facts, frames).as_ref().ok()?;
         let inventory = step.resource_facts(facts, Some(frames), id, &members)?;
@@ -675,6 +677,7 @@ impl Planning {
                 canonical_words: &self.huffman_canonical,
                 phases: &self.phases,
                 precode: &self.header_precode,
+                header_runs: &self.header_runs,
             };
             let buffer_frames = super::buffer_frames(facts, frames).as_ref().ok();
             let resource_inventory: BTreeMap<_, _> = self.scanned_cursors.iter()

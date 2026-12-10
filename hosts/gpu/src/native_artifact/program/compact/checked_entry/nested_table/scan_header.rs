@@ -16,26 +16,26 @@ use std::collections::BTreeMap;
 #[derive(Serialize)]
 pub(super) struct Proof {
     backedge: [Site; 2],
-    pass: u32,
-    alphabet: u32,
+    pub(super) pass: u32,
+    pub(super) alphabet: u32,
     trim: u32,
     codewords: Value,
     permutation: Value,
     explicit_count: Value,
     explicit_bounds: [u64; 2],
-    maximum_code_width: u64,
+    pub(super) maximum_code_width: u64,
     maximum_active_visits: u64,
     pub(super) maximum_visits: u64,
     pub(super) width_reads: [Site; 2],
     maximum_row_reads: u64,
-    initial_prefix: Value,
+    pub(super) initial_prefix: Value,
     output_lane: u32,
     first_append: Site,
     second_append: Site,
-    second_output: Value,
+    pub(super) second_output: Value,
     maximum_added_bits: u64,
     maximum_second_flush_bytes: u64,
-    header_items: u32,
+    pub(super) header_items: u32,
 }
 
 impl Proof {
