@@ -1,5 +1,5 @@
 //! Bound compact units compile to machine information before publication.
-use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_retirement::Retirement, production_spans::ObservedSpan, production_values::Publication, resources::{self, ContinuationArguments, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
+use super::checked_entry::{production_reads::{ObservedPackRead, ObservedRead}, production_retirement::Retirement, production_spans::{ObservedSpan, SpanOwners}, production_values::Publication, resources::{self, ContinuationArguments, FunctionFacts, LoopAnchor, ResourceModule, SelectedBindings}};
 use super::{owner_counts::FoldedAdoption, release_stubs::FrameRelays};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::{CompiledCode, Context, control::ControlPlane, ir, isa::TargetIsa};
@@ -12,6 +12,7 @@ pub(super) struct ReadyFunction {
     loops: Vec<LoopAnchor>,
     spans: Vec<ObservedSpan>,
     retirements: Vec<Retirement<(usize, bool)>>,
+    scalar_owners: Vec<SpanOwners<[usize; 2]>>,
     continuation_arguments: ContinuationArguments,
     moved_reads: BTreeSet<ir::Inst>,
     reads: Vec<ObservedRead>,
@@ -46,6 +47,7 @@ impl ReadyFunction {
             loops: Vec::new(),
             spans: Vec::new(),
             retirements: Vec::new(),
+            scalar_owners: Vec::new(),
             continuation_arguments: BTreeMap::new(),
             moved_reads: BTreeSet::new(),
             reads: Vec::new(),
@@ -75,6 +77,11 @@ impl ReadyFunction {
 
     pub(super) fn with_retirements(mut self, retirements: Vec<Retirement<(usize, bool)>>) -> Self {
         self.retirements = retirements;
+        self
+    }
+
+    pub(super) fn with_scalar_owners(mut self, owners: Vec<SpanOwners<[usize; 2]>>) -> Self {
+        self.scalar_owners = owners;
         self
     }
 
@@ -108,6 +115,7 @@ impl ReadyFunction {
             outlines: &self.loops,
             spans: &self.spans,
             retirements: &self.retirements,
+            scalar_owners: &self.scalar_owners,
             continuation_arguments: Some(&self.continuation_arguments),
             moved_reads: Some(&self.moved_reads),
             reads: &self.reads,
@@ -202,7 +210,7 @@ impl ReadyFunction {
         }
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty() || !self.reads.is_empty()
             || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
-            || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some()) && module.checked_resources()
+            || !self.scalar_owners.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

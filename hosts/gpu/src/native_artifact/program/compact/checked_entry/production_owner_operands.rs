@@ -1,12 +1,95 @@
 //! Check the selected edges from allocation to the loaded and retained owner.
 
 use super::Operand;
-use crate::native_artifact::program::compact::layout::ARRAY_OWNER;
+use crate::native_artifact::program::{
+    codegen::cfg_cleanup::masked_integer_comparison, compact::layout::ARRAY_OWNER,
+};
 use cranelift_codegen::{
     flowgraph::ControlFlowGraph,
     ir::{self, InstructionData, Opcode, ValueDef, condcodes::IntCC, types},
 };
 use std::collections::BTreeSet;
+
+#[derive(Eq, PartialEq)]
+struct ConditionalOwner {
+    owner: ir::Value,
+    compared: [ir::Value; 2],
+    present_when_equal: bool,
+}
+
+fn conditional_owner(f: &ir::Function, value: ir::Value) -> Option<ConditionalOwner> {
+    let resolve = |word| f.dfg.try_resolve_aliases(word);
+    let value = resolve(value)?;
+    if f.dfg.value_type(value) != types::I64 {
+        return None;
+    }
+    let ValueDef::Result(select, 0) = f.dfg.value_def(value) else {
+        return None;
+    };
+    let InstructionData::Ternary { opcode: Opcode::Select, args: [test, yes, no] } =
+        f.dfg.insts[select]
+    else {
+        return None;
+    };
+    let ValueDef::Result(compare, 0) = f.dfg.value_def(resolve(test)?) else {
+        return None;
+    };
+    let compare = masked_integer_comparison(f, &f.dfg.insts[compare], resolve).unwrap_or(test);
+    let ValueDef::Result(compare, 0) = f.dfg.value_def(resolve(compare)?) else {
+        return None;
+    };
+    let InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args: [lhs, rhs] } =
+        f.dfg.insts[compare]
+    else {
+        return None;
+    };
+    let equal = match cond {
+        IntCC::Equal => true,
+        IntCC::NotEqual => false,
+        _ => return None,
+    };
+    let (owner, present_when_equal) =
+        if Operand::selected(f, yes) == Some(Operand::Constant(0)) {
+            (resolve(no)?, !equal)
+        } else if Operand::selected(f, no) == Some(Operand::Constant(0)) {
+            (resolve(yes)?, equal)
+        } else {
+            return None;
+        };
+    let mut compared = [resolve(lhs)?, resolve(rhs)?];
+    compared.sort_unstable();
+    Some(ConditionalOwner { owner, compared, present_when_equal })
+}
+
+/// A rematerialized nullable owner must use the same current backing and
+/// the same predicate. Matching the data pointer or refcount width alone
+/// cannot substitute for this identity.
+pub(in crate::native_artifact::program::compact::checked_entry) fn same_owner(f: &ir::Function, expected: ir::Value, actual: ir::Value) -> bool {
+    let Some(expected) = f.dfg.try_resolve_aliases(expected) else { return false };
+    if f.dfg.try_resolve_aliases(actual) == Some(expected) {
+        return true;
+    }
+    conditional_owner(f, expected).is_some_and(|owner| {
+        conditional_owner(f, actual) == Some(owner)
+    })
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry) fn owner_when_changed(
+    f: &ir::Function,
+    actual: ir::Value,
+    owner: ir::Value,
+    other: ir::Value,
+) -> bool {
+    let Some(owner) = f.dfg.try_resolve_aliases(owner) else { return false };
+    let Some(other) = f.dfg.try_resolve_aliases(other) else { return false };
+    let mut compared = [owner, other];
+    compared.sort_unstable();
+    conditional_owner(f, actual) == Some(ConditionalOwner {
+        owner,
+        compared,
+        present_when_equal: false,
+    })
+}
 
 fn predecessor(cfg: &ControlFlowGraph, block: ir::Block) -> Option<(ir::Block, ir::Inst)> {
     let mut edges = cfg.pred_iter(block);
@@ -227,6 +310,33 @@ mod tests {
     };
     use cranelift_codegen::isa::CallConv;
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn rematerialized_owner_preserves_its_backing_and_nullable_predicate() {
+        let mut function = ir::Function::new();
+        function.signature.params.extend([AbiParam::new(types::I64); 3]);
+        let mut builder = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut builder);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [old, current, stale] = b.block_params(entry).try_into().unwrap();
+        let zero = b.ins().iconst(types::I64, 0);
+        let equal = b.ins().icmp(IntCC::Equal, old, current);
+        let different = b.ins().icmp(IntCC::NotEqual, current, old);
+        let expected = b.ins().select(equal, zero, old);
+        let selected = b.ins().select(different, old, zero);
+        let wrong_backing = b.ins().select(different, stale, zero);
+        let wrong_guard = b.ins().select(equal, old, zero);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+
+        assert!(same_owner(&function, expected, selected));
+        assert!(owner_when_changed(&function, selected, old, current));
+        assert!(!same_owner(&function, expected, wrong_backing));
+        assert!(!same_owner(&function, expected, wrong_guard));
+    }
 
     #[test]
     fn allocation_requires_its_success_edge_current_packet_and_owner_guard() {

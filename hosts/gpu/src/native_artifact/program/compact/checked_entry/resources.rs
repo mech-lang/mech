@@ -12,7 +12,7 @@ use super::{
     invalid,
     production_operands::Operand,
     production_retirement::Retirement,
-    production_spans::ObservedSpan,
+    production_spans::{ObservedSpan, SpanOwners},
     production_values::{Publication, RetirementLoad},
     provenance::{FixedCycle, LoopSites, Origin},
     selected_loop,
@@ -316,6 +316,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub outlines: &'a [LoopAnchor],
     pub spans: &'a [ObservedSpan],
     pub retirements: &'a [Retirement<(usize, bool)>],
+    pub scalar_owners: &'a [SpanOwners<[usize; 2]>],
     pub continuation_arguments: Option<&'a ContinuationArguments>,
     pub moved_reads: Option<&'a BTreeSet<ir::Inst>>,
     pub reads: &'a [ObservedRead],
@@ -335,7 +336,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, spans: span_bindings, retirements, continuation_arguments, moved_reads, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
+        outlines, spans: span_bindings, retirements, scalar_owners, continuation_arguments, moved_reads, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays,
     } = bindings;
     let f = &context.func;
     if !f.dynamic_stack_slots.is_empty() {
@@ -713,13 +714,16 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             return Err(invalid("selected append span duplicated a uniqueness read"));
         }
     }
-    for owners in span_bindings.iter().filter_map(|span| span.owners.as_ref()) {
+    for owners in span_bindings.iter().filter_map(|span| span.owners.as_ref()).chain(scalar_owners) {
+        if owners.eliminated(context) {
+            continue;
+        }
         let (site, helper) = owners.bind(context, declarations, &frame_relays.releases).ok_or_else(|| {
-            eprintln!("compact-stage: append span at source site {} changed its selected owner transfer", owners.site);
-            invalid("selected append span changed its current owner transfer")
+            eprintln!("compact-stage: append at source site {} changed its selected owner transfer", owners.site);
+            invalid("selected append changed its current owner transfer")
         })?;
         if production.span_owner_moves.insert(site, helper).is_some() {
-            return Err(invalid("selected append span duplicated an owner transfer"));
+            return Err(invalid("selected append duplicated an owner transfer"));
         }
     }
     for retirement in retirements {
@@ -1325,6 +1329,11 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                         ledger.empty_allocation(facts, declarations, row, &source.dag, zero)?;
                         if let Some(report) = observation.as_deref_mut() {
                             report["production_selected_allocation"] = serde_json::json!(row);
+                        }
+                    }
+                    for (site, scope) in writer.scalar_owner_sites() {
+                        if let Some(&helper) = facts.production.span_owner_moves.get(&site) {
+                            ledger.append_owner_move(facts, declarations, site, scope, helper, zero)?;
                         }
                     }
                     let collections = writer.materialized_collections()

@@ -1737,12 +1737,10 @@ fn define_entry<M: ResourceModule>(
                                     // backing needs no extra uniqueness condition.
                                     let same = b.ins().icmp(IntCC::Equal, source_owner, owner);
                                     let acquire = b.ins().select(same, zero, owner);
-                                    let observe_span = private.is_none() && !flow.complete[site]
-                                        && shared.bounded.as_ref().is_some_and(|proof| {
-                                            proof.is_production() && proof.span(site).is_some()
-                                        })
+                                    let observe_append = private.is_none() && !flow.complete[site]
+                                        && shared.bounded.as_ref().is_some_and(|proof| proof.moves_append_owner(site))
                                         && owner_flow.retire_after(site).as_slice() == [source_slot];
-                                    if observe_span {
+                                    if observe_append {
                                         let [load, store, ..] = super::checked_entry::production_marks::span_owner(site as u32)
                                             .ok_or_else(|| super::checked_entry::invalid("append owner site exceeds its marker range"))?;
                                         let retain = arrays.retain_with_locations(b, acquire, Some([load, store]));
@@ -2487,8 +2485,15 @@ fn define_entry<M: ResourceModule>(
         let checked_reads = checked_reads.into_iter().filter(|read| !fused_reads.contains(&read.inst()))
             .map(|read| read.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let mut checked_scalar_owners = Vec::new();
         for owners in span_owner_moves {
-            super::checked_entry::production_spans::SpanAnchor::bind_owners(&mut checked_spans, owners)?;
+            if shared.bounded.as_ref().is_some_and(|proof| proof.span(owners.site as usize).is_some()) {
+                super::checked_entry::production_spans::SpanAnchor::bind_owners(&mut checked_spans, owners)?;
+            } else {
+                let owners = owners.before_compaction(&context.func)
+                    .ok_or_else(|| super::checked_entry::invalid("scalar append lost the two current owner words"))?;
+                checked_scalar_owners.push(owners);
+            }
         }
         let checked_spans = checked_spans.into_iter().map(|span| span.before_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
@@ -2529,6 +2534,9 @@ fn define_entry<M: ResourceModule>(
         let checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
+        let checked_scalar_owners = checked_scalar_owners.into_iter().map(|owners| {
+            owners.observe(&mut context).ok_or_else(|| super::checked_entry::invalid("scalar append lost its compacted owners"))
+        }).collect::<Result<Vec<_>, _>>()?;
         let allocation_counts = allocation_counts.into_iter().map(|(call, count)| {
             let [count] = count.after_compaction(&context.func).ok_or_else(|| {
                 super::checked_entry::invalid("initialized collection lost its count during value compaction")
@@ -3179,10 +3187,19 @@ fn define_entry<M: ResourceModule>(
                     .ok_or_else(|| super::checked_entry::invalid("writable relay changed its current view"))?;
             }
         }
+        let mut pruned_retirement = false;
+        for retirement in &checked_retirements {
+            pruned_retirement |= retirement.prune_null_guard(&mut context);
+        }
+        if pruned_retirement {
+            context.flowgraph();
+            context.eliminate_unreachable_code(module.isa()).map_err(backend)?;
+        }
         let defined = super::function_unit::ReadyFunction::new(function, context)
             .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
             .with_retirements(checked_retirements)
+            .with_scalar_owners(checked_scalar_owners)
             .with_continuations(continuation_arguments, moved_reads)
             .with_reads(checked_reads)
             .with_packed_reads(packed_reads)

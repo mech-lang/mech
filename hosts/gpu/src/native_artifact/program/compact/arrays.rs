@@ -354,11 +354,11 @@ impl Arrays {
         owner: Value,
         error: Block,
         locations: Option<[cranelift_codegen::ir::SourceLoc; 3]>,
-    ) -> [Inst; 3] {
+    ) -> ([Inst; 3], Inst) {
         let yes = b.create_block();
         let deallocate = b.create_block();
         let done = b.create_block();
-        b.ins().brif(owner, yes, &[], done, &[]);
+        let guard = b.ins().brif(owner, yes, &[], done, &[]);
         b.switch_to_block(yes);
         let refs = b.ins().load(types::I64, MemFlags::new(), owner, 0);
         let ValueDef::Result(load, 0) = b.func.dfg.value_def(refs) else {
@@ -382,7 +382,7 @@ impl Arrays {
         success(b, status, error);
         b.ins().jump(done, &[]);
         b.switch_to_block(done);
-        [load, store, call]
+        ([load, store, call], guard)
     }
     pub(super) fn retire_span_owner(
         &self,
@@ -395,7 +395,7 @@ impl Arrays {
         let zero = b.ins().iconst(types::I64, 0);
         let owner = words.read(b, slot);
         words.write(b, slot, zero);
-        self.release_owner(b, owner, error, Some(locations))
+        self.release_owner(b, owner, error, Some(locations)).0
     }
 
     pub(super) fn retire_checked(
@@ -418,8 +418,8 @@ impl Arrays {
         let zero = b.ins().iconst(types::I64, 0);
         let owner = words.read(b, slot);
         words.write(b, slot, zero);
-        let instructions = self.release_owner(b, owner, error, Some(markers));
-        ledger.push(Retirement { id, source, scope, word: owner, instructions });
+        let (instructions, guard) = self.release_owner(b, owner, error, Some(markers));
+        ledger.push(Retirement { id, source, scope, word: owner, instructions, guard });
         Ok(())
     }
 
@@ -474,7 +474,7 @@ impl Arrays {
                 let locations = mark.then(|| {
                     core::array::from_fn(|event| ProductionRole::Release.location(ordinal * 3 + event))
                 });
-                let instructions = self.release_owner(b, owners[0], error, locations);
+                let (instructions, _) = self.release_owner(b, owners[0], error, locations);
                 if mark && slots.len() == 1 {
                     selected = Some((owners[0], instructions));
                 }

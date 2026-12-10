@@ -199,25 +199,26 @@ impl Ledger {
             self.owner_access(facts, source.scope, unique)?;
         }
         if let Some(&helper) = facts.production.span_owner_moves.get(&source.site) {
-            self.span_owner_move(facts, declarations, source, helper, zero)?;
+            self.append_owner_move(facts, declarations, source.site, source.scope, helper, zero)?;
         }
         Ok(())
     }
 
-    fn span_owner_move(
+    pub(super) fn append_owner_move(
         &mut self,
         facts: &FunctionFacts,
         declarations: &ModuleDeclarations,
-        source: &SourceSpan,
+        site: u32,
+        scope: Option<u32>,
         helper: Helper,
         zero: Expr,
     ) -> Result<(), Error> {
-        let [load_new, store_new, load_old, store_old, free] = production_marks::span_owner(source.site)
-            .ok_or_else(|| invalid("source span owner effect exceeds its marker range"))?
+        let [load_new, store_new, load_old, store_old, free] = production_marks::span_owner(site)
+            .ok_or_else(|| invalid("source append owner effect exceeds its marker range"))?
             .map(|location| location.bits());
-        self.owner_access(facts, source.scope, load_new)?;
-        self.owner_access(facts, source.scope, store_new)?;
-        self.retirement(facts, declarations, source.scope, [load_old, store_old, free], helper, zero)
+        self.owner_access(facts, scope, load_new)?;
+        self.owner_access(facts, scope, store_new)?;
+        self.retirement(facts, declarations, scope, [load_old, store_old, free], helper, zero)
     }
 
     pub(super) fn last_use_retirements(

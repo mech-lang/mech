@@ -10,7 +10,7 @@ use super::super::{
 use super::{
     Planning, Shape,
     reduced_literal_entry::{self as literal, ActionProof, Backing, Stage, stored},
-    writer_resources::{EffectKind, WriterScope},
+    writer_resources::{EffectKind, WriterEffect, WriterScope},
 };
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::program::compact::recipes::Recipe;
@@ -73,12 +73,22 @@ impl Certificate {
         }
     }
 
-    pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
-        let effects = match self {
+    fn effects(&self) -> &[WriterEffect] {
+        match self {
             Self::Literal(writer) => &writer.writer.effects,
             Self::Stored(writer) => &writer.writer.effects,
-        };
-        effects.iter().filter_map(|effect| {
+        }
+    }
+
+    pub fn scalar_owner_sites(&self) -> impl Iterator<Item = (u32, Option<u32>)> + '_ {
+        self.effects().iter().filter_map(|effect| {
+            matches!(effect.kind, EffectKind::AppendByte { .. } | EffectKind::AppendLe { .. })
+                .then_some((effect.site, effect.scope))
+        })
+    }
+
+    pub fn spans(&self) -> impl Iterator<Item = SourceSpan> + '_ {
+        self.effects().iter().filter_map(|effect| {
             let EffectKind::AppendSpan { source, start, count } = effect.kind else { return None };
             Some(SourceSpan {
                 site: effect.site,
@@ -139,6 +149,7 @@ impl Certificate {
         let allocations = self.empty_allocation().map(|row| row.row.at).into_iter()
             .chain(self.materialized_collections().map(|(_, header, _, _)| header)).collect();
         let mut sites = LoopSites::production(cycles, blocks, allocations)?;
+        sites.scalar_appends.extend(self.scalar_owner_sites().map(|(site, _)| site));
         sites.retirements.extend(self.actions().iter().filter_map(|(&site, action)| {
             (!matches!(action, ActionProof::Inactive { .. })).then_some(site)
         }));

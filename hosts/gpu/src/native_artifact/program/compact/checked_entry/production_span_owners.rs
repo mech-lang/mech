@@ -6,7 +6,7 @@ use super::super::{
     production_values::Words,
     resources::{
         production::Helper,
-        production_owner_operands::{guarded_by, publication_guard, uninterrupted},
+        production_owner_operands::{guarded_by, owner_when_changed, publication_guard, uninterrupted},
     },
 };
 use crate::native_artifact::program::compact::{
@@ -14,7 +14,7 @@ use crate::native_artifact::program::compact::{
 };
 use cranelift_codegen::{
     Context,
-    ir::{self, InstructionData, MemFlags, Opcode, ValueDef, condcodes::IntCC, types},
+    ir::{self, InstructionData, MemFlags, Opcode, types},
 };
 use cranelift_module::{Linkage, ModuleDeclarations};
 use std::collections::BTreeMap;
@@ -27,16 +27,20 @@ pub(in crate::native_artifact::program::compact) struct SpanOwners<W> {
 }
 
 impl SpanOwners<[ir::Value; 2]> {
-    pub(super) fn before_compaction(self, f: &ir::Function) -> Option<SpanOwners<Words<2>>> {
+    pub(in crate::native_artifact::program::compact) fn before_compaction(self, f: &ir::Function) -> Option<SpanOwners<Words<2>>> {
         self.map(|words| Words::before_compaction(f, words))
     }
 }
 
 impl SpanOwners<Words<2>> {
-    pub(super) fn observe(self, context: &mut Context) -> Option<SpanOwners<[usize; 2]>> {
+    pub(in crate::native_artifact::program::compact) fn observe(self, context: &mut Context) -> Option<SpanOwners<[usize; 2]>> {
+        for at in self.retain.into_iter().chain(self.retire) {
+            context.observe_pruning(at);
+        }
+        let effect = self.retire[2];
         self.map(|words| {
             let words = words.after_compaction(&context.func)?;
-            Some(words.map(|word| context.observe_value(word)))
+            Some(words.map(|word| context.observe_scoped_value(effect, word)))
         })
     }
 }
@@ -53,6 +57,16 @@ impl<W> SpanOwners<W> {
 }
 
 impl SpanOwners<[usize; 2]> {
+    pub(in crate::native_artifact::program::compact::checked_entry) fn eliminated(&self, context: &Context) -> bool {
+        let instructions = self.retain.into_iter().chain(self.retire);
+        if instructions.clone().any(|inst| context.func.layout.inst_block(inst).is_some()) {
+            return false;
+        }
+        let [old, new] = self.words.map(|word| context.observed_value(word));
+        (old.is_some() && old == new)
+            || instructions.into_iter().all(|inst| context.was_pruned_unreachable(inst))
+    }
+
     pub(in crate::native_artifact::program::compact::checked_entry) fn bind(
         &self,
         context: &Context,
@@ -71,8 +85,8 @@ impl SpanOwners<[usize; 2]> {
             return None;
         }
 
-        let acquired = |value| selected_owner(f, value, new, old);
-        let released = |value| selected_owner(f, value, old, new);
+        let acquired = |value| owner_when_changed(f, value, new, old);
+        let released = |value| owner_when_changed(f, value, old, new);
         check_count(context, self.retain, 1, acquired)?;
         let helper = bind_retirement(
             context, self.retire, [release_read, release_write, release_call],
@@ -160,29 +174,10 @@ fn check_count(
         .then_some(count)
 }
 
-fn selected_owner(f: &ir::Function, value: ir::Value, owner: ir::Value, other: ir::Value) -> bool {
-    let resolve = |word| f.dfg.resolve_aliases(word);
-    let ValueDef::Result(select, 0) = f.dfg.value_def(resolve(value)) else { return false };
-    let InstructionData::Ternary { opcode: Opcode::Select, args: [test, yes, no] } =
-        f.dfg.insts[select] else { return false };
-    let ValueDef::Result(compare, 0) = f.dfg.value_def(resolve(test)) else { return false };
-    let InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args } = f.dfg.insts[compare]
-    else { return false };
-    let operands = args.map(resolve);
-    let (skip, changed) = match cond {
-        IntCC::Equal => (yes, no),
-        IntCC::NotEqual => (no, yes),
-        _ => return false,
-    };
-    (operands == [owner, other] || operands == [other, owner])
-        && resolve(changed) == owner
-        && Operand::selected(f, skip) == Some(Operand::Constant(0))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cranelift_codegen::ir::{AbiParam, ExtFuncData, ExternalName, InstBuilder, Signature};
+    use cranelift_codegen::ir::{AbiParam, ExtFuncData, ExternalName, InstBuilder, Signature, ValueDef, condcodes::IntCC};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 
     #[test]

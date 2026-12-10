@@ -39,6 +39,7 @@ pub(in crate::native_artifact::program::compact) struct LoopSites {
     fixed: Option<FixedSites>,
     allocations: BTreeSet<u32>,
     pub(super) retirements: BTreeSet<u32>,
+    pub(super) scalar_appends: BTreeSet<u32>,
     pub(super) reads: BTreeMap<u32, super::production_reads::SourceRead>,
 }
 #[derive(Clone, Debug, serde::Serialize)]
@@ -103,6 +104,7 @@ impl LoopSites {
             fixed: None,
             allocations: BTreeSet::new(),
             retirements: BTreeSet::new(),
+            scalar_appends: BTreeSet::new(),
             reads: BTreeMap::new(),
         })
     }
@@ -193,6 +195,13 @@ impl LoopSites {
         let site = u32::try_from(site).ok()?;
         self.allocations.contains(&site).then_some(())?;
         super::production_marks::allocation(site)
+    }
+
+
+
+    pub(in crate::native_artifact::program::compact) fn moves_append_owner(&self, site: usize) -> bool {
+        let Ok(site) = u32::try_from(site) else { return false };
+        self.is_production() && (self.spans.contains(&site) || self.scalar_appends.contains(&site))
     }
 
     pub(in crate::native_artifact::program::compact) fn retires_at(&self, site: u32) -> bool {
