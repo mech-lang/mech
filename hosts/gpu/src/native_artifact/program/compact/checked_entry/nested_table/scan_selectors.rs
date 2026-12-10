@@ -1,8 +1,11 @@
 //! Unsigned selector ranges. Wrapping arithmetic is admitted here only when
 //! the ordinary mathematical range fits in U64 at every operation.
 
-use super::{Kind, Op, Site, SourceValue as Value, scan_values::Transport};
+use super::{
+    CompactPortKind, Kind, Op, Site, SourceValue as Value, scan_rows, scan_values::Transport,
+};
 use super::{Place, scan_values::available};
+use mech_core::{ValueData, snapshot::SequenceView};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -157,6 +160,37 @@ impl Solver<'_, '_, '_> {
             .map(Range::up_to)
     }
 
+    fn guarded_byte_maximum(&self, value: Value, at: Site) -> Option<u64> {
+        let shape = self.values.shape;
+        let (row, _, _) = shape.guarded_integer(value, at, Kind::U8)?;
+        let mut maximum = 0;
+        for source in self.values.sources(Place::value(row, at))? {
+            if !source.fields.is_empty()
+                || scan_rows::kind(shape, source.value) != Some(CompactPortKind::U8)
+            {
+                return None;
+            }
+            let constant = shape
+                .plan()
+                .constants()
+                .iter()
+                .find(|constant| constant.value() == source.value)?;
+            let ValueData::Matrix(matrix) = constant.constant().data() else {
+                return None;
+            };
+            let bound = match matrix.elements() {
+                SequenceView::U8(values) => values.iter().copied().max().unwrap_or(0),
+                SequenceView::Values(values) => values.iter().try_fold(0, |bound, value| {
+                    let ValueData::U8(word) = value else { return None };
+                    Some(bound.max(*word))
+                })?,
+                _ => return None,
+            };
+            maximum = maximum.max(bound);
+        }
+        Some(u64::from(maximum))
+    }
+
     fn leaf(&mut self, value: Value, at: Site) -> Option<Range> {
         let shape = self.values.shape;
         if let Some(value) = shape.u64(value) {
@@ -190,7 +224,15 @@ impl Solver<'_, '_, '_> {
             (Op::U32ToU64, Kind::U32, u64::from(u32::MAX)),
         ] {
             if let Some((_, &[arg])) = shape.primitive(value, op) {
-                return (shape.kind(arg) == Some(kind)).then_some(Range::up_to(maximum));
+                if shape.kind(arg) != Some(kind) {
+                    return None;
+                }
+                let maximum = if kind == Kind::U8 {
+                    self.guarded_byte_maximum(arg, site).unwrap_or(maximum)
+                } else {
+                    maximum
+                };
+                return Some(Range::up_to(maximum));
             }
         }
         if let Some([a, b]) = operands(Op::U64Add).or_else(|| operands(Op::U64WrappingAdd)) {
@@ -205,6 +247,19 @@ impl Solver<'_, '_, '_> {
             return Some(Range {
                 minimum: base.minimum.checked_shr(shift)?,
                 maximum: base.maximum.checked_shr(shift)?,
+            });
+        }
+        if let Some([base, shift]) = operands(Op::U64ShlWrap) {
+            let shift = self.at(shift, site)?;
+            let high = u32::try_from(shift.maximum).ok()?;
+            let low = u32::try_from(shift.minimum).ok()?;
+            let base = self.at(base, site)?;
+            if base.maximum > u64::MAX.checked_shr(high)? {
+                return None;
+            }
+            return Some(Range {
+                minimum: base.minimum.checked_shl(low)?,
+                maximum: base.maximum.checked_shl(high)?,
             });
         }
         if let Some([a, b]) = operands(Op::U64BitOr) {
