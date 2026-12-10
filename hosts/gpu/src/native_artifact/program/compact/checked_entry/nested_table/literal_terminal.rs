@@ -33,7 +33,7 @@ pub(super) struct Prefix {
     pub(super) input_port: usize,
     pub(super) stored_writer: u32,
     pub(super) token_terminal: u32,
-    inactive_coded_branch: Option<Site>,
+    pub(super) inactive_coded_branch: Option<Site>,
     pub(super) fixed_header_append: Option<Site>,
     pub(super) dynamic_header_writer: Option<u32>,
     compressed_state: Value,
@@ -285,7 +285,7 @@ fn prefix(
             if size != count || shape.u64(cutoff)? == 0 {
                 return None;
             }
-            let (site, [_, (empty, used)]) =
+            let (_, [_, (empty, used)]) =
                 shape.values_selected_by(compressed, test, use_site)?;
             (empty == token.result() && shape.definition_precedes(token.exit(), used))
                 .then_some(site)

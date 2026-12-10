@@ -17,7 +17,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[path = "match_consumers.rs"]
-mod consumers;
+pub(super) mod consumers;
 #[path = "match_output.rs"]
 pub(super) mod output;
 #[path = "match_packing.rs"]

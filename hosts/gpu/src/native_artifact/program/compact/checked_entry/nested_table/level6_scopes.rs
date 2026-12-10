@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) struct Coverage {
     scopes: BTreeMap<u32, Loop>,
     conflicts: BTreeSet<u32>,
+    inactive: BTreeMap<u32, u32>,
 }
 
 impl Coverage {
@@ -175,6 +176,36 @@ impl Coverage {
         }
     }
 
+    /// The checked literal caller's token count is zero for the current carried
+    /// row. Only scopes entirely behind its positive coded-token test are dead.
+    pub(super) fn include_inactive_literal(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        parent: u32,
+        proof: &super::literal_terminal::Prefix,
+    ) {
+        let Some(guard) = proof.inactive_coded_branch else { return };
+        if shape.scope(guard) != Some(parent) {
+            return;
+        }
+        for (id, source) in shape.plan().iterations().iter().enumerate() {
+            let source = source.as_ref();
+            // A child header is in its own activation. Verify the parent's
+            // entry edge and the child's only ways into the header separately.
+            let inactive_parent = source.parent()
+                .is_some_and(|parent| self.inactive.get(&parent) == Some(&guard));
+            let starts_under_guard = source.parent() == Some(parent)
+                && shape.true_edge_precedes(guard, source.initialize());
+            if (inactive_parent || starts_under_guard)
+                && shape.facts.predecessors(source.header()).is_ok_and(|edges| {
+                    edges.len() == 2 && edges.contains(&source.initialize()) && edges.contains(&source.latch())
+                })
+            {
+                self.inactive.insert(id as u32, guard);
+            }
+        }
+    }
+
     fn record(&mut self, id: u32, value: Option<Loop>) {
         match value {
             Some(value) if self.scopes.get(&id).is_none_or(|previous| previous == &value) => {
@@ -191,6 +222,7 @@ impl Coverage {
             let id = id as u32;
             let header = loop_.as_ref().header();
             (shape.facts.is_reachable(header) != Ok(false)
+                && !self.inactive.contains_key(&id)
                 && (!self.scopes.contains_key(&id) || self.conflicts.contains(&id)))
                 .then_some((id, header))
         }).collect()

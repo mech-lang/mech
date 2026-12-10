@@ -4,7 +4,7 @@ use super::super::{
     Initializer, Kind, Loop, Tail, collection,
     huffman_tree::{add_is, add_left, scalar},
     latest_write::{Place, Resolver},
-    match_blocks::{Geometry, project},
+    match_blocks::{Geometry, consumers::token_value, project},
 };
 use super::{
     Action, ActionProof, Backing, CompactPortKind, Missing, Op, Primitive, Region, RowExtent,
@@ -329,6 +329,101 @@ pub(in super::super) fn derive_parsed_seed(
         scopes,
         actions,
     })
+}
+
+/// Bound both traversals over the same disjoint parsed token intervals.
+pub(in super::super) fn parsed_visits(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    seed: &ParsedSeed,
+) -> Option<[WriterScope; 2]> {
+    let tokens = blocks.token_budget.as_ref()?;
+    let id = seed.consumer;
+    let consumer = tail(shape, id)?;
+    let latch = consumer.latch();
+    let finish = consumer.finish();
+    shape.tail_geometry(id, consumer)?;
+    let (rank, count) = shape.rank_guard(id, consumer)?;
+    let next = shape.pack(consumer.next(), latch)?;
+    let &[input, row, _, next_position, begin, end, advanced, _] = next else {
+        return None;
+    };
+    let lane = |value| shape.lane(consumer.carrier(), value);
+    if consumer.parent() != Some(blocks.iteration)
+        || lane(rank) != Some(6) || lane(count) != Some(7)
+        || ![0, 1, 4, 5, 7].into_iter().all(|lane| shape.invariant_lane(consumer, lane))
+        || !add_is(shape, advanced, rank, 1, latch)
+    {
+        return None;
+    }
+    let (loaded, more, _, _) = token_value(shape, id, consumer, rank, count, row, 1)?;
+    for (taken, site) in [(true, latch), (false, finish)] {
+        if !branches(shape, id).any(|(guard, test)| test == more
+            && shape.branch_edge_precedes(guard, taken, site))
+        {
+            return None;
+        }
+    }
+
+    let mut children = shape.plan().iterations().iter().enumerate()
+        .filter_map(|(child, _)| {
+            let child = u32::try_from(child).ok()?;
+            let loop_ = tail(shape, child)?;
+            (loop_.parent() == Some(id)).then_some((child, loop_))
+        });
+    let (child, run) = children.next()?;
+    if children.next().is_some() {
+        return None;
+    }
+    let init = run.initialize();
+    let &[source, from, extent, zero, _] = shape.pack(run.seed(), init)? else {
+        return None;
+    };
+    let [stop, subtract] = binary(shape, extent, Op::U64Sub, init)?;
+    let (guard, [(matched, match_at), (terminal, _)]) = shape.values_selected_by(stop, more, init)?;
+    let [base, offset] = binary(shape, matched, Op::U64Add, match_at)?;
+    let [shifted, offset_mask] = binary(shape, offset, Op::U64BitAnd, match_at)?;
+    let [token, shift] = binary(shape, shifted, Op::U64ShrWrap, match_at)?;
+    let [position, length] = binary(shape, next_position, Op::U64Add, latch)?;
+    let [length_token, length_mask] = binary(shape, length, Op::U64BitAnd, latch)?;
+    if source != input || lane(source) != Some(0)
+        || from != subtract || lane(from) != Some(3)
+        || base != begin || terminal != end
+        || token != loaded || length_token != loaded
+        || shape.u64(shift) != Some(25) || shape.u64(offset_mask) != Some(131_071)
+        || shape.u64(length_mask) != Some(511) || shape.u64(zero) != Some(0)
+        || shape.packed_source(position, latch) != shape.packed_source(stop, init)
+        || shape.scope(guard) != Some(id)
+    {
+        return None;
+    }
+    // Check the actual unit traversal and current carried counter row. The
+    // ordered parser intervals then bound the total active child visits by K.
+    let mut scopes = Vec::new();
+    let mut actions = BTreeMap::new();
+    tally_literals(shape, dag, child, run, blocks, seed.initial, &mut scopes, &mut actions).ok()?;
+    let terminal = dag.constant(1);
+    Some([
+        WriterScope {
+            source: id,
+            header: consumer.header(),
+            latch,
+            parent: Some(blocks.iteration),
+            active: tokens.per_block_tokens,
+            terminal,
+            domain: VisitDomain::PerActivation,
+        },
+        WriterScope {
+            source: child,
+            header: run.header(),
+            latch: run.latch(),
+            parent: Some(id),
+            active: blocks.block_bytes,
+            terminal: tokens.per_block_literal_runs,
+            domain: VisitDomain::PerAncestorActivation(blocks.iteration),
+        },
+    ])
 }
 
 fn sentinel_initializer(

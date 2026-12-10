@@ -898,6 +898,13 @@ impl Planning {
                     .flat_map(|proof| proof.scopes.iter().copied());
                 let stored_scopes = standalone.iter().filter_map(|result| result.as_ref().ok()).map(|proof| proof.scope);
                 scope_coverage.include(&shape, &mut dag, literal_scopes.chain(stored_scopes));
+                for (&id, literal) in &literals {
+                    if literal.is_ok()
+                        && let Some(prefix) = self.literal_prefixes.get(&id)
+                    {
+                        scope_coverage.include_inactive_literal(&shape, id, prefix);
+                    }
+                }
 
                 let screening_scopes = screening.values().flat_map(|proof| proof.scopes.iter().copied())
                     .chain(short_samples.values().flat_map(|proof| proof.scopes.iter().copied()))
@@ -949,6 +956,14 @@ impl Planning {
                         .chain(parsed.as_ref().ok().into_iter().flat_map(|proof| proof.scopes.iter().copied()))
                 });
                 scope_coverage.include(&shape, &mut dag, histograms);
+                for (&id, (_, seed)) in &match_histograms {
+                    if let Some(geometry) = matches.get(&id).and_then(|result| result.as_ref().ok())
+                        && let Ok(seed) = seed
+                        && let Some(scopes) = match_histogram::parsed_visits(&shape, &mut dag, geometry, seed)
+                    {
+                        scope_coverage.include(&shape, &mut dag, scopes);
+                    }
+                }
                 let writer_scopes = match_stored.values().filter_map(|result| result.as_ref().ok())
                     .flat_map(|proof| proof.scopes.iter().copied())
                     .chain(parser_pricing.values().filter_map(|result| result.as_ref().ok())

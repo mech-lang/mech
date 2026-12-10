@@ -114,7 +114,7 @@ fn prove(
     {
         return None;
     }
-    let (loaded, more, token_read, tokens) = token_value(shape, id, tail, rank, count, next[7])?;
+    let (loaded, more, token_read, tokens) = token_value(shape, id, tail, rank, count, next[7], 7)?;
     if !edge(shape, id, more, true, latch) || !edge(shape, id, more, false, finish) {
         return None;
     }
@@ -250,15 +250,16 @@ fn prove(
     })
 }
 
-fn token_value(
+pub(in super::super) fn token_value(
     shape: &Shape<'_, '_>,
     id: u32,
     tail: &super::Tail,
     rank: Value,
     count: Value,
     expected: Value,
+    lane: u32,
 ) -> Option<(Value, Value, Site, Value)> {
-    if shape.lane(tail.carrier(), expected) != Some(7) {
+    if shape.lane(tail.carrier(), expected) != Some(lane) {
         return None;
     }
     let more = branches(shape, id).find_map(|(site, test)| {
