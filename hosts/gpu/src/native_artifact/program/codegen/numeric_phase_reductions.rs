@@ -673,15 +673,21 @@ fn emit_from_views_inner(
 pub(in crate::native_artifact) struct MapSquares {
     pub sum: cranelift_frontend::Variable,
     pub valid: cranelift_frontend::Variable,
+    pub(super) check_completed_sum: bool,
 }
 
 impl MapSquares {
     pub fn declare(b: &mut FunctionBuilder<'_>) -> Self {
         let sum = b.declare_var(types::F64);
         let valid = b.declare_var(types::I8);
-        let state = Self { sum, valid };
+        let state = Self { sum, valid, check_completed_sum: false };
         state.reset(b);
         state
+    }
+
+    pub fn check_sum_at_exit(mut self) -> Self {
+        self.check_completed_sum = true;
+        self
     }
 
     pub fn reset(self, b: &mut FunctionBuilder<'_>) {

@@ -329,7 +329,9 @@ fn square_prefix(
     let first = evaluate(b, context.captures, path, true, |_, i| inputs[i][0])?;
     let second = evaluate(b, context.captures, path, true, |_, i| inputs[i][1])?;
     debug_assert!(masks.high_words);
-    masks.push_high_words(b, first, second);
+    if !squares.check_completed_sum {
+        masks.push_high_words(b, first, second);
+    }
     let address = b.ins().iadd(destination, at);
     b.ins().store_f64x2_pair(flags, first, second, address, 0);
     let sum = super::paired_terms::add_pair(b, sum, first, first);
@@ -478,7 +480,9 @@ fn window(
             Some(value) => value,
             None => prepared[at].cell(b, at_x, at_y, vector),
         })?;
-        masks.push(b, result, vector);
+        if !squares.is_some_and(|squares| squares.check_completed_sum) {
+            masks.push(b, result, vector);
+        }
         if let Some(squares) = squares {
             let sum = b.use_var(squares.sum);
             let next = if vector {
@@ -1092,7 +1096,15 @@ fn emit_inner(
             }
         }
     }
-    masks.validate(b, slow);
+    if let Some(squares) = squares.filter(|squares| squares.check_completed_sum) {
+        // No nonfinite cell can contribute a finite square. All terms
+        // are nonnegative and the ordered sum starts at +0. Overflow from
+        // finite cells declines as well, preserving the ordinary FP path.
+        let sum = b.use_var(squares.sum);
+        super::super::numeric_product_epilogues::finite(b, sum, false, slow);
+    } else {
+        masks.validate(b, slow);
+    }
     if let Some(squares) = squares {
         let ready = b.ins().iconst(types::I8, 1);
         b.def_var(squares.valid, ready);

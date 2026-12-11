@@ -56,7 +56,11 @@ fn define<M: Module>(
         CompactMapInput::Values { data: source, count }
     };
     let bytes = capacity.unwrap_or_else(|| b.ins().imul_imm(count, 8));
-    let squares = fold_squares.then(|| MapSquares::declare(&mut b));
+    // The outlined producer owns a fresh +0 sum and visits the complete
+    // rectangular result before it can publish either value.
+    let squares = fold_squares.then(|| {
+        MapSquares::declare(&mut b).check_sum_at_exit()
+    });
     emit_compact_map(
         &mut b, region, plan, input, &matrices, &captures,
         Some(CompactMapOutput {
