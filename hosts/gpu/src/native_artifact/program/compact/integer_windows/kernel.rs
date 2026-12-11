@@ -221,6 +221,40 @@ pub(super) fn chunks(
     stop
 }
 
+// For an immutable window, read (input, delta + stride) of row r
+// is exactly read (input, delta) of row r+1. Bind the latter to its
+// earlier SSA value. Each row still evaluates its own expression tree.
+struct RowPair {
+    stride: i64,
+    from_first: Vec<Option<usize>>,
+}
+
+impl RowPair {
+    fn plan(stride: i64, offsets: &[Option<(u32, i64)>], invariants: usize) -> Option<Self> {
+        let mut reads = BTreeMap::new();
+        for (index, &key) in offsets.iter().enumerate() {
+            if let Some(key) = key {
+                reads.entry(key).or_insert(index);
+            }
+        }
+        let mut shared = 0;
+        let mut from_first = vec![None; offsets.len()];
+        for (&(input, delta), &index) in &reads {
+            let next = delta.checked_add(stride)?;
+            if let Some(&earlier) = reads.get(&(input, next)) {
+                from_first[index] = Some(earlier);
+                shared += 1;
+            }
+        }
+        // Amortize the second set of stores and address calculations.
+        // Reserve eight of the 32 SIMD registers for intermediate values.
+        if shared < 2 || shared * 2 < reads.len() || 2 * reads.len() - shared + invariants > 24 {
+            return None;
+        }
+        Some(Self { stride, from_first })
+    }
+}
+
 struct Bank<'a> {
     output: Value,
     pointers: BTreeMap<u32, Value>,
@@ -281,11 +315,21 @@ impl Bank<'_> {
         }
     }
 
-    fn evaluate(&self, b: &mut FunctionBuilder<'_>, at: Value, packed: bool) -> Value {
+    fn evaluate(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        at: Value,
+        packed: bool,
+        previous: Option<(&RowPair, &[Value])>,
+    ) -> Vec<Value> {
         let mut results: Vec<Value> = Vec::with_capacity(self.expression.cells.len());
         let mut origins = BTreeMap::new();
         for (i, cell) in self.expression.cells.iter().enumerate() {
-            let result = if let Some([word, lanes]) = self.invariants[i] {
+            let result = if let Some((pair, values)) = previous
+                && let Some(index) = pair.from_first[i]
+            {
+                values[index]
+            } else if let Some([word, lanes]) = self.invariants[i] {
                 if packed { lanes } else { word }
             } else {
                 match *cell {
@@ -300,24 +344,46 @@ impl Bank<'_> {
             };
             results.push(result);
         }
-        results[self.expression.result]
+        results
     }
 
-    fn interior(&self, b: &mut FunctionBuilder<'_>, start: Value, count: u64) {
-        let tail = chunks(b, start, count, LANES, |b, at| {
-            let value = self.evaluate(b, at, true);
+    fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value, vector: bool) {
+        if vector {
             let lo = b.ins().swiden_low(value);
             let hi = b.ins().swiden_high(value);
             let destination = address(b, self.output, at);
             b.ins().store(MemFlags::new(), lo, destination, 0);
             b.ins().store(MemFlags::new(), hi, destination, 16);
-        });
-        for i in 0..count % LANES {
-            let at = b.ins().iadd_imm(tail, i as i64);
-            let value = self.evaluate(b, at, false);
+        } else {
             let word = b.ins().sextend(types::I64, value);
             let destination = address(b, self.output, at);
             b.ins().store(MemFlags::new(), word, destination, 0);
+        }
+    }
+
+    fn group(&self, b: &mut FunctionBuilder<'_>, at: Value, vector: bool, pair: Option<&RowPair>) {
+        let first = self.evaluate(b, at, vector, None);
+        self.store(b, at, first[self.expression.result], vector);
+        if let Some(pair) = pair {
+            let next = b.ins().iadd_imm(at, pair.stride);
+            let second = self.evaluate(b, next, vector, Some((pair, &first)));
+            self.store(b, next, second[self.expression.result], vector);
+        }
+    }
+
+    fn interior(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        start: Value,
+        count: u64,
+        pair: Option<&RowPair>,
+    ) {
+        let tail = chunks(b, start, count, LANES, |b, at| {
+            self.group(b, at, true, pair);
+        });
+        for i in 0..count % LANES {
+            let at = b.ins().iadd_imm(tail, i as i64);
+            self.group(b, at, false, pair);
         }
     }
 
@@ -366,12 +432,82 @@ impl Bank<'_> {
         let columns = &window.axes[0];
         self.edge(b, start, columns.valid.start);
         let inside = b.ins().iadd_imm(start, columns.valid.start as i64);
-        self.interior(b, inside, columns.valid.end - columns.valid.start);
+        self.interior(b, inside, columns.valid.end - columns.valid.start, None);
         let after = b.ins().iadd_imm(start, columns.valid.end as i64);
         self.edge(b, after, columns.size - columns.valid.end);
     }
 
+    fn pairing(&self, window: &Window) -> Option<RowPair> {
+        let [columns, rows] = window.axes.as_slice() else {
+            return None;
+        };
+        if !cfg!(target_arch = "aarch64")
+            || rows.valid.end - rows.valid.start < 2
+            || columns.size != rows.stride
+            || self.expression.cells.len() > 48
+        {
+            return None;
+        }
+        let offsets = self
+            .expression
+            .cells
+            .iter()
+            .map(|cell| match *cell {
+                Cell::Load(input, Index::Offset(delta)) => Some((input.get(), delta)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        RowPair::plan(
+            rows.stride as i64,
+            &offsets,
+            self.invariants.iter().flatten().count(),
+        )
+    }
+
+    fn paired_rows(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        window: &Window,
+        start: Value,
+        pair: &RowPair,
+    ) {
+        let columns = &window.axes[0];
+        let rows = &window.axes[1].valid;
+        let width = columns.size;
+        let first = rows.start * width;
+        let height = rows.end - rows.start;
+        // Both complete rows belong to the same proved interior box.
+        // Edge accesses use their original wide words, even for copies
+        // whose sources are outside the narrowed interior span.
+        self.edge(b, start, first);
+        let base = b.ins().iadd_imm(start, first as i64);
+        let tail = chunks(b, base, height * width, 2 * width, |b, row| {
+            let next = b.ins().iadd_imm(row, pair.stride);
+            for at in [row, next] {
+                self.edge(b, at, columns.valid.start);
+                let after = b.ins().iadd_imm(at, columns.valid.end as i64);
+                self.edge(b, after, width - columns.valid.end);
+            }
+            let inside = b.ins().iadd_imm(row, columns.valid.start as i64);
+            self.interior(
+                b,
+                inside,
+                columns.valid.end - columns.valid.start,
+                Some(pair),
+            );
+        });
+        if height % 2 != 0 {
+            self.row(b, tail, window);
+        }
+        let after = rows.end * width;
+        let rest = b.ins().iadd_imm(start, after as i64);
+        self.edge(b, rest, window.count - after);
+    }
+
     fn rows(&self, b: &mut FunctionBuilder<'_>, window: &Window, start: Value) {
+        if let Some(pair) = self.pairing(window) {
+            return self.paired_rows(b, window, start, &pair);
+        }
         let width = window.axes[0].size;
         let outer = &window.axes[1..];
         chunks(b, start, window.count, width, |b, at| {
@@ -514,6 +650,29 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .define_function(function, &mut context)
         .map_err(backend)?;
     Ok(function)
+}
+
+#[test]
+fn adjacent_rows_share_only_equal_locations_within_the_same_input() {
+    let offsets = [
+        Some((2, 10)),
+        Some((3, -1)),
+        Some((2, -1)),
+        None,
+        Some((2, 21)),
+        Some((3, 21)),
+        Some((2, -12)),
+    ];
+    let pair = RowPair::plan(11, &offsets, 4).unwrap();
+    assert_eq!(
+        pair.from_first,
+        [Some(4), None, Some(0), None, None, None, Some(2)]
+    );
+    assert!(RowPair::plan(12, &offsets, 4).is_none());
+    assert!(RowPair::plan(11, &offsets, 16).is_none());
+    let mut at_limit = offsets;
+    at_limit[5] = Some((3, i64::MAX));
+    assert!(RowPair::plan(11, &at_limit, 4).is_none());
 }
 
 #[cfg(all(test, target_arch = "aarch64"))]
