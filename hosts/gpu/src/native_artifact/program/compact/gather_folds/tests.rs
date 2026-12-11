@@ -171,8 +171,9 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
 
 #[test]
 fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
-    for width in [1usize, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17] {
-        let size = width * 3;
+    for (width, rows) in (1usize..=17).flat_map(|width| [3usize, 4].map(move |rows| (width, rows)))
+    {
+        let size = width * rows;
         let capacity = size + 3;
         let source = format!(
             r#"#Block(data<[f64]:{size},1>, keys<[u64]:{capacity},1>, samples<[f64]:3,1>, first<u64>) => <f64>
@@ -186,13 +187,16 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
     | * -> :Done(sum)
   :Done(sum) => sum.
 
-[#Block(data<[f64]:{size},1>, keys<[u64]:{capacity},1>, samples<[f64]:3,1>, (i - 1u64) * {width}u64 + 1u64) | i <- 1u64..=3u64]
+[#Block(data<[f64]:{size},1>, keys<[u64]:{capacity},1>, samples<[f64]:3,1>, (i - 1u64) * {width}u64 + 1u64) | i <- 1u64..={rows}u64]
 "#
         );
         for form in forms(&source) {
             let fold = derive(&form).expect("ordered fixed segments");
             assert!(matches!(fold.segments,Segments::Fixed(w) if w==width as u64));
-            assert_eq!((fold.count, fold.terms, fold.length), (3, size as u64, 3));
+            assert_eq!(
+                (fold.count, fold.terms, fold.length),
+                (rows as u64, size as u64, 3)
+            );
             let mut module = JITModule::new(
                 JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
             );
@@ -208,8 +212,8 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
             // Invalid spare keys must never be included in the checked prefix.
             keys.resize(capacity, u64::MAX);
             let samples = [1.0, 2.0, 1.0];
-            let mut out = [f64::NAN; 3];
-            let run = |out: &mut [f64; 3], keys: &[u64]| {
+            let mut out = vec![f64::NAN; rows];
+            let run = |out: &mut [f64], keys: &[u64]| {
                 // The generated call sees only the proved spans, including the
                 // invalid-key check before any indirect dereference.
                 assert_eq!(keys.len(), capacity);
@@ -223,7 +227,7 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                 }
             };
             assert_eq!(run(&mut out, &keys), 0);
-            for (row, actual) in out.into_iter().enumerate() {
+            for (row, actual) in out.iter().copied().enumerate() {
                 let expected = (row * width..(row + 1) * width)
                     .fold(0.5f64, |sum, i| sum + data[i] * samples[keys[i] as usize]);
                 assert_eq!(actual.to_bits(), expected.to_bits());
@@ -264,7 +268,7 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                     )
                 };
                 assert_eq!(status, 0);
-                for (row, actual) in out.into_iter().enumerate() {
+                for (row, actual) in out.iter().copied().enumerate() {
                     let expected = (row * width..(row + 1) * width)
                         .fold(0.5f64, |sum, i| sum + weight[i] * values[keys[i] as usize]);
                     assert_eq!(

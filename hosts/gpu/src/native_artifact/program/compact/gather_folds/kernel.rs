@@ -35,15 +35,7 @@ impl Streams {
     // Validate a short group in flags before the first indirect access.
     // A miss discards the private bank and replays the original cursor,
     // even when the failing key was the last in this group.
-    fn terms(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-        weights: Value,
-        keys: &[Value],
-        offset: i32,
-        mut sum: Value,
-    ) -> Value {
-        let flags = MemFlags::new().with_readonly();
+    fn admit(&self, b: &mut FunctionBuilder<'_>, keys: &[Value]) {
         let in_range = |b: &mut FunctionBuilder<'_>, key| {
             b.ins()
                 .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64)
@@ -56,31 +48,60 @@ impl Streams {
         let load = b.create_block();
         b.ins().brif(valid, load, &[], self.decline, &[]);
         b.switch_to_block(load);
-        // Each consecutive pair of weights is already in source order.
-        // Only the products are independent. Extract both before adding
-        // them to the scalar carry in the original order.
-        if cfg!(all(target_arch = "aarch64", target_endian = "little"))
-            && matches!(keys.len(), 2 | 4)
-        {
-            let (first, second) = if keys.len() == 4 {
-                let (low, high) = b
-                    .ins()
-                    .load_f64x2_pair(types::F64X2, flags, weights, offset);
-                (low, Some(high))
-            } else {
-                (b.ins().load(types::F64X2, flags, weights, offset), None)
-            };
-            for (left, pair) in std::iter::once(first)
-                .chain(second)
-                .zip(keys.chunks_exact(2))
-            {
+    }
+
+    // Consecutive weights are already in source order. A group has one
+    // or two complete pairs and each indirect key has been checked.
+    fn paired_products(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        keys: &[Value],
+        offset: i32,
+    ) -> [Option<Value>; 2] {
+        debug_assert!(matches!(keys.len(), 2 | 4));
+        self.admit(b, keys);
+        let flags = MemFlags::new().with_readonly();
+        let (first, second) = if keys.len() == 4 {
+            let (low, high) = b
+                .ins()
+                .load_f64x2_pair(types::F64X2, flags, weights, offset);
+            (low, Some(high))
+        } else {
+            (b.ins().load(types::F64X2, flags, weights, offset), None)
+        };
+        let mut positions = keys.chunks_exact(2);
+        [Some(first), second].map(|source| {
+            source.map(|left| {
+                let pair = positions.next().unwrap();
                 let a = address(b, self.values, pair[0]);
                 let c = address(b, self.values, pair[1]);
                 let low = b.ins().load(types::F64, flags, a, 0);
                 let high = b.ins().load(types::F64, flags, c, 0);
                 let right = b.ins().scalar_to_vector(types::F64X2, low);
                 let right = b.ins().insertlane(right, high, 1);
-                let products = f64_arithmetic(b, Op::F64Mul, left, right);
+                f64_arithmetic(b, Op::F64Mul, left, right)
+            })
+        })
+    }
+
+    fn terms(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        keys: &[Value],
+        offset: i32,
+        mut sum: Value,
+    ) -> Value {
+        // The scalar cursor consumes both rounded products in order.
+        if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && matches!(keys.len(), 2 | 4)
+        {
+            for products in self
+                .paired_products(b, weights, keys, offset)
+                .into_iter()
+                .flatten()
+            {
                 for lane in 0..2 {
                     let product = b.ins().extractlane(products, lane);
                     sum = f64_arithmetic(b, Op::F64Add, sum, product);
@@ -88,6 +109,8 @@ impl Streams {
             }
             return sum;
         }
+        self.admit(b, keys);
+        let flags = MemFlags::new().with_readonly();
         for (lane, &key) in keys.iter().enumerate() {
             let ptr = address(b, self.values, key);
             let right = b.ins().load(types::F64, flags, ptr, 0);
@@ -100,25 +123,14 @@ impl Streams {
         sum
     }
 
-    // Carry the two linear bases rather than reconstructing a shifted
-    // address for every lane. The count and byte stride are proved together.
-    fn fixed(
+    fn one_row(
         &self,
         b: &mut FunctionBuilder<'_>,
-        output: Value,
+        weights: Value,
+        keys: Value,
         seed: Value,
         width: u64,
-        count: u64,
-    ) {
-        let row = b.create_block();
-        let done = b.create_block();
-        let weights = b.append_block_param(row, types::I64);
-        let keys = b.append_block_param(row, types::I64);
-        let out = b.append_block_param(row, types::I64);
-        let stop = b.ins().iadd_imm(output, (count * 8) as i64);
-        b.ins()
-            .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
-        b.switch_to_block(row);
+    ) -> Value {
         let mut sum = seed;
         let flags = MemFlags::new().with_readonly();
         let mut lane = 0;
@@ -148,11 +160,86 @@ impl Streams {
             let key = b.ins().load(types::I64, flags, keys, offset);
             sum = self.terms(b, weights, &[key], offset, sum);
         }
+        sum
+    }
+
+    fn two_rows(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        keys: Value,
+        seed: Value,
+        width: u64,
+    ) -> Value {
+        // Each accumulator lane is an independent source row. Check only
+        // complete groups of two or four live keys, using the same bounds
+        // and decline path as the scalar carry. An odd row stays separate.
+        let flags = MemFlags::new().with_readonly();
+        let rows = crate::native_artifact::program::codegen::ordered_rows::OrderedRows::new(b);
+        let mut sum = b.ins().splat(types::F64X2, seed);
+        for start in (0..width).step_by(4) {
+            let block = (width - start).min(4);
+            let [first, second] = [start, start + width].map(|index| {
+                let pos = (index * 8) as i32;
+                let raw = b.ins().load(types::I128, flags, keys, pos);
+                let (a, c) = b.ins().isplit(raw);
+                if block == 4 {
+                    let raw = b.ins().load(types::I128, flags, keys, pos + 16);
+                    let (d, e) = b.ins().isplit(raw);
+                    self.paired_products(b, weights, &[a, c, d, e], pos)
+                } else {
+                    debug_assert_eq!(block, 2);
+                    self.paired_products(b, weights, &[a, c], pos)
+                }
+            });
+            for (a, c) in first
+                .into_iter()
+                .flatten()
+                .zip(second.into_iter().flatten())
+            {
+                sum = rows.add(b, sum, [a, c]);
+            }
+            // Avoid keeping the operands of every checked group live at
+            // the last branch in the unrolled row body.
+            b.func.preserve_value_placement(sum);
+        }
+        sum
+    }
+
+    // Carry the two linear bases rather than reconstructing a shifted
+    // address for every lane. The count and byte stride are proved together.
+    fn fixed(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        output: Value,
+        seed: Value,
+        width: u64,
+        count: u64,
+    ) {
+        let row = b.create_block();
+        let done = b.create_block();
+        let weights = b.append_block_param(row, types::I64);
+        let keys = b.append_block_param(row, types::I64);
+        let out = b.append_block_param(row, types::I64);
+        let paired = cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && count >= 2
+            && width.is_multiple_of(2);
+        let step = if paired { 2 } else { 1 };
+        let bulk = count / step * step;
+        let stop = b.ins().iadd_imm(output, (bulk * 8) as i64);
+        b.ins()
+            .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
+        b.switch_to_block(row);
+        let sum = if paired {
+            self.two_rows(b, weights, keys, seed, width)
+        } else {
+            self.one_row(b, weights, keys, seed, width)
+        };
         b.ins().store(MemFlags::new(), sum, out, 0);
-        let stride = (width * 8) as i64;
+        let stride = (width * step * 8) as i64;
         let weights = b.ins().iadd_imm(weights, stride);
         let keys = b.ins().iadd_imm(keys, stride);
-        let next = b.ins().iadd_imm(out, 8);
+        let next = b.ins().iadd_imm(out, (step * 8) as i64);
         let more = b.ins().icmp(IntCC::NotEqual, next, stop);
         b.ins().brif(
             more,
@@ -162,6 +249,13 @@ impl Streams {
             &[],
         );
         b.switch_to_block(done);
+        if bulk != count {
+            let offset = (bulk * width * 8) as i64;
+            let last_weights = b.ins().iadd_imm(self.weights, offset);
+            let last_keys = b.ins().iadd_imm(self.keys, offset);
+            let result = self.one_row(b, last_weights, last_keys, seed, width);
+            b.ins().store(MemFlags::new(), result, stop, 0);
+        }
     }
 
     fn ordered(
