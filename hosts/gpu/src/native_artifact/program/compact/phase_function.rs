@@ -2978,6 +2978,11 @@ fn prepare_impl<M: ResourceModule>(
     }
     if !observe && vectors.is_some() && module.isa().name() == "aarch64" {
         if *production && cleanup.enabled && module.isa().endianness() == ir::Endianness::Little {
+            let masks = cfg_cleanup::prefix_masks::fold(&mut context.func);
+            if masks != 0 {
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("{symbol} complemented prefix masks: {masks}");
+            }
             let groups = cfg_cleanup::sliding_products::fold(context);
             if groups != 0 {
                 context.verify(module.isa()).map_err(backend)?;

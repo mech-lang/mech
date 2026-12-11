@@ -30,6 +30,7 @@ mod known_widths;
 mod local_phis;
 pub(in crate::native_artifact) mod narrow_bits;
 pub(in crate::native_artifact) mod packed_halfword_reads;
+pub(in crate::native_artifact) mod prefix_masks;
 mod preheaders;
 pub(in crate::native_artifact) mod reduction_bound;
 pub(in crate::native_artifact) mod reduction_rotation;

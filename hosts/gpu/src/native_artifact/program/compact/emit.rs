@@ -3200,6 +3200,13 @@ fn define_entry<M: ResourceModule>(
                 std::fs::write(path, report).map_err(backend)?;
             }
         }
+        if production_entry && outline_allowed && module.isa().name() == "aarch64" {
+            let masks = cfg_cleanup::prefix_masks::fold(&mut context.func);
+            if masks != 0 {
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("compact root complemented prefix masks: {masks}");
+            }
+        }
         let stack_pairs = compiler_inputs
             .var_os("MECH_COMPACT_PAIR_STACK_WORDS")
             .is_some();
