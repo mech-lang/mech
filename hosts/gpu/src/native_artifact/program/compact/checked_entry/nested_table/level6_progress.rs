@@ -14,6 +14,8 @@ use serde::Serialize;
 
 #[path = "level6_grid_interval.rs"]
 pub(super) mod interval;
+#[path = "level6_adaptive_cursor.rs"]
+pub(super) mod adaptive;
 #[path = "level6_attempts.rs"]
 pub(super) mod attempts;
 #[path = "level6_extension_bounds.rs"]

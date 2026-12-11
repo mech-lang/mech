@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, attempts, extensions, index, lengths, suffix, windows},
+    level6_progress::{Guards, Stride, Window, adaptive, attempts, extensions, index, lengths, suffix, windows},
     level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -131,10 +131,20 @@ impl<'a> Coverage<'a> {
         for (&id, proof) in &attempts {
             // At most A-1 decrements, followed by one terminal visit.
             // Each nested probe starts at the current, nonincreasing A.
-            for search in std::iter::once(id).chain(proof.nested.keys().copied()) {
-                scopes.include_counted(shape, dag, search, proof.initial - 1);
+            scopes.include_counted(shape, dag, id, proof.initial - 1);
+            for (&child, walk) in &proof.nested {
+                // A tagged walk must first enter its terminal state.
+                // It takes at most one or two transitions per attempt.
+                let active = if walk.transitions == 0 {
+                    proof.initial - 1
+                } else {
+                    proof.initial * walk.transitions
+                };
+                scopes.include_counted(shape, dag, child, active);
             }
         }
+        let cursors = adaptive::derive(&rows, &guards, dag, scopes);
+        scopes.include(shape, dag, cursors.values().map(|proof| proof.scope));
         let suffixes = suffix::derive(&rows, &guards, dag, scopes);
         for proof in suffixes.values() {
             proof.include(shape, dag, scopes);
@@ -213,6 +223,7 @@ impl<'a> Coverage<'a> {
                 dag, &rows, &guards, &known, site, phase_reads, phase_writes,
                 self.token_selectors.get(&site).or_else(|| alphabets.selectors.get(&site)).copied(),
                 block.iteration().and_then(|id| indexes.get(&id)),
+                block.iteration().and_then(|id| cursors.get(&id)),
             ) {
                 current_rows.insert(site, proof);
             } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
@@ -228,7 +239,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, attempts, suffixes, indexes, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, mapped_actions, attempts, cursors, suffixes, indexes, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -244,6 +255,7 @@ pub(super) struct Assessment {
     bisections: BTreeMap<u32, NativeMatchValue>,
     tiles: BTreeMap<u32, windows::Tile>,
     attempts: BTreeMap<u32, attempts::Countdown>,
+    cursors: BTreeMap<u32, adaptive::Cursor>,
     strides: BTreeMap<u32, Stride>,
     pub(super) actions: BTreeMap<Site, ActionProof>,
     pub(super) current_rows: BTreeMap<Site, RowAction>,
@@ -283,7 +295,7 @@ impl Assessment {
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
             "alphabets": self.alphabets,
             "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "bit_groups": self.groups, "bisections": self.bisections,
-            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
+            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
     }
@@ -384,6 +396,7 @@ pub(super) enum SelectorBound {
     Remaining(windows::Remaining),
     Trailing(windows::Trailing),
     Leading(windows::Minimum),
+    Adaptive(adaptive::Access),
     ForwardIndex(index::Access),
     PhaseRead,
     PhaseReplacement { maximum_copy_bytes: u64 },
@@ -395,6 +408,7 @@ impl RowAction {
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
         proved_maximum: Option<u64>,
         index: Option<&index::Scan>,
+        cursor: Option<&adaptive::Cursor>,
     ) -> Option<Self> {
         let shape = rows.shape;
         let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
@@ -423,6 +437,7 @@ impl RowAction {
                 current_length_guard(shape, site, row, selector).map(SelectorBound::CurrentLength)
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
+                    .or_else(|| cursor?.access(shape, guards, row, selector, site).map(SelectorBound::Adaptive))
                     .or_else(|| windows::remaining(rows, guards, row, selector, site).map(SelectorBound::Remaining))
                     .or_else(|| windows::trailing(shape, guards, row, selector, site).map(SelectorBound::Trailing))
                     .or_else(|| windows::leading(shape, guards, row, selector, site).map(SelectorBound::Leading))

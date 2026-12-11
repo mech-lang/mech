@@ -6,6 +6,9 @@ use super::{Guard, Guards, Loop, Op, Place, Site, Tail, Transport, Value, binary
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "level6_tagged_attempts.rs"]
+mod tagged;
+
 #[derive(Serialize)]
 pub(in super::super) struct Countdown {
     pub(in super::super) initial: u64,
@@ -21,6 +24,10 @@ pub(in super::super) struct Walk {
     decrement: Site,
     guard: Guard,
     returns: Vec<Site>,
+    // Zero denotes an untagged Tail with an immediate terminal exit.
+    pub(in super::super) transitions: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    middle: Option<Guard>,
 }
 
 struct Search<'a, 'p> {
@@ -62,11 +69,15 @@ impl Search<'_, '_> {
             return None;
         }
         let at = shape.site(value)?;
-        let gate = self.guards.within(Some(id)).find(|g| {
-            g.minimum(shape, before).is_some_and(|m| m >= 2)
-                && g.reaches(shape, at)
-                && g.reaches(shape, tail.latch())
-        })?;
+        let gate = self
+            .guards
+            .within(Some(id))
+            .find(|g| {
+                g.minimum(shape, before).is_some_and(|m| m >= 2)
+                    && g.reaches(shape, at)
+                    && g.reaches(shape, tail.latch())
+            })
+            .or_else(|| self.forwarded(id, tail, before, at))?;
         Some((before, at, gate))
     }
 
@@ -108,7 +119,12 @@ impl Search<'_, '_> {
                     {
                         return None;
                     }
-                    let (counter, walk) = self.inner(child, body, masked)?;
+                    let (counter, walk) = self.inner(child, body, masked).or_else(|| {
+                        if masked {
+                            return None;
+                        }
+                        self.tagged(child, body)
+                    })?;
                     if shape.lane(tail.carrier(), counter) != Some(lane as u32)
                         || rank.replace(counter).is_some_and(|known| known != counter)
                         || nested.insert(child, walk).is_some()
@@ -174,6 +190,8 @@ impl Search<'_, '_> {
                 decrement,
                 guard,
                 returns,
+                transitions: 0,
+                middle: None,
             },
         ))
     }

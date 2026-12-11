@@ -16,7 +16,7 @@ mod parse_path;
 #[path = "parse_model.rs"]
 mod parse_model;
 #[path = "path_matches.rs"]
-mod path_matches;
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) mod path_matches;
 #[path = "path_tally.rs"]
 mod path_tally;
 #[path = "path_lengths.rs"]

@@ -347,7 +347,7 @@ fn variant_branch(shape: &Shape<'_, '_>, id: u32, carrier: Value, ordinal: u32) 
     })
 }
 
-pub(super) fn payload_field(
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn payload_field(
     shape: &Shape<'_, '_>,
     carrier: Value,
     variant: u32,
