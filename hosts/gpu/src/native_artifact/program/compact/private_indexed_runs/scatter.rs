@@ -38,6 +38,24 @@ fn counter_group_width(group: u64, last: u64) -> u64 {
 }
 
 impl Index {
+    // On the unadjusted path the shift bound proves every selected bit
+    // comes from the original word. A rotation can place those bits directly
+    // in the byte offset, provided the stride is a power of two and no
+    // selected bit falls off the high end. Constant shifts already fold.
+    fn rotated_offset(self) -> Option<(u32, u64)> {
+        let stride = self.stride.checked_mul(8)?;
+        if !stride.is_power_of_two()
+            || !matches!(self.digit.shift, Shift::Carrier(_))
+            || self.digit.mask == 0
+        {
+            return None;
+        }
+        Some((
+            stride.trailing_zeros(),
+            self.digit.mask.checked_mul(stride)?,
+        ))
+    }
+
     fn maximum(self, last: u64) -> Option<u64> {
         self.digit
             .mask
@@ -466,6 +484,16 @@ impl Proof {
             }
             _ => None,
         };
+        let rotation = if cfg!(target_arch = "aarch64") && direct_floor.is_some() {
+            self.index.rotated_offset().map(|(bits, mask)| {
+                // Rotation counts wrap, including shifts below the stride.
+                let amount = b.ins().iadd_imm(shift, -i64::from(bits));
+                b.func.preserve_value_placement(amount);
+                (amount, mask)
+            })
+        } else {
+            None
+        };
         let run_loop = b.create_block();
         b.append_block_param(run_loop, types::I64);
         b.ins().jump(run_loop, &[ordinal.into()]);
@@ -506,13 +534,16 @@ impl Proof {
                 b.switch_to_block(body);
                 b.seal_block(body);
             }
-            let digit = b.ins().ushr(key, shift);
-            let digit = b.ins().band_imm(digit, self.index.digit.mask as i64);
-            // The maximum slot proof bounds every reachable byte offset,
-            // including the zero-mask case with an arbitrary stride.
-            let offset = b
-                .ins()
-                .imul_imm(digit, self.index.stride.wrapping_mul(8) as i64);
+            let offset = if let Some((amount, mask)) = rotation {
+                let aligned = b.ins().rotr(key, amount);
+                b.ins().band_imm(aligned, mask as i64)
+            } else {
+                let digit = b.ins().ushr(key, shift);
+                let digit = b.ins().band_imm(digit, self.index.digit.mask as i64);
+                // The maximum slot proof also covers a zero mask and arbitrary stride.
+                b.ins()
+                    .imul_imm(digit, self.index.stride.wrapping_mul(8) as i64)
+            };
             let counter = b.ins().iadd(row_base, offset);
             let position = b.ins().load(types::I64, flags, counter, 0);
             let put = b.create_block();
@@ -684,6 +715,41 @@ mod tests {
             digit.unadjusted_shift_limit(Key::AdjustNegative(12)),
             Some((0, -12))
         );
+    }
+
+    #[test]
+    fn rotated_offsets_respect_the_source_field_and_byte_stride() {
+        let index = |stride, mask, shift| super::Index {
+            digit: Digit { mask, shift },
+            stride,
+            group: 1,
+            origin: 1,
+        };
+        let variable = Shift::Carrier(0);
+        assert_eq!(index(1, 7, Shift::Constant(1)).rotated_offset(), None);
+        assert_eq!(index(3, 7, variable).rotated_offset(), None);
+        assert_eq!(index(2, 0, variable).rotated_offset(), None);
+        assert_eq!(index(1 << 61, 1, variable).rotated_offset(), None);
+        assert_eq!(index(1 << 60, 3, variable).rotated_offset(), None);
+        for stride in [1, 2, 4, 128, 1 << 32] {
+            for mask in [1, 3, 7, 0b1010, 0xffff] {
+                let field = index(stride, mask, variable);
+                let (bits, placed) = field.rotated_offset().unwrap();
+                let (limit, _) = field
+                    .digit
+                    .unadjusted_shift_limit(Key::AdjustNegative(1 << 60))
+                    .unwrap();
+                for shift in 0..=limit {
+                    for key in (0..64).map(|bit| 1u64 << bit).chain([0, u64::MAX]) {
+                        let expected = ((key >> shift) & mask) * stride * 8;
+                        assert_eq!(
+                            key.rotate_right(shift.wrapping_sub(bits)) & placed,
+                            expected
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
