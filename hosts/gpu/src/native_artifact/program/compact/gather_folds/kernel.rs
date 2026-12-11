@@ -17,6 +17,22 @@ use mech_engine::native_artifact::NativeScalarOp as Op;
 // Bound code growth. Longer fixed segments use the same ordered scalar
 // loop as dynamically delimited segments.
 const MAX_UNROLLED_TERMS: u64 = 16;
+const PADDING_PREFIX: u64 = 4;
+// Keep space for row cursors, bounds and transient weight words.
+const MAX_INTEGER_PADDING_KEYS: u64 = 8;
+
+fn streamed_keys(width: u64, count: u64, length: u64) -> bool {
+    // Reserve the integer probe for pairs of linear streams plus their
+    // indexed source that exceed the large Apple Silicon L1 data cache.
+    // For smaller loops keep the narrower vector predicate and fewer
+    // live integer registers. This is a scheduling cost, not admission.
+    const L1_DATA_BYTES: u64 = 128 * 1024;
+    let row = width * 16 + 8;
+    let bytes = count
+        .saturating_mul(row)
+        .saturating_add(length.saturating_mul(8));
+    bytes > L1_DATA_BYTES
+}
 
 // Leave short streams alone. For longer ones issue both hints about four
 // cache lines ahead, rounded up to the next row boundary. The fixed fold
@@ -36,6 +52,52 @@ pub(super) fn read_ahead(width: u64, count: u64) -> Option<(u64, u64)> {
 fn address(b: &mut FunctionBuilder<'_>, base: Value, index: Value) -> Value {
     let bytes = b.ins().ishl_imm(index, 3);
     b.ins().iadd(base, bytes)
+}
+
+fn load_pair(b: &mut FunctionBuilder<'_>, base: Value, displacement: i32) -> [Value; 2] {
+    let raw = b.ins().load(
+        types::I128,
+        MemFlags::new().with_readonly(),
+        base,
+        displacement,
+    );
+    let (low, high) = b.ins().isplit(raw);
+    [low, high]
+}
+
+// Short suffixes can keep their decoded keys in integer registers. The
+// branch then uses those same registers as the gathered path, without a
+// scalar reduction out of SIMD. Leave larger suffixes in the vector bank.
+fn integer_padding(
+    b: &mut FunctionBuilder<'_>,
+    [weights, keys]: [Value; 2],
+    span: std::ops::Range<u64>,
+) -> (Value, Vec<Value>) {
+    let mut loaded = Vec::with_capacity((span.end - span.start) as usize);
+    let flags = MemFlags::new().with_readonly();
+    let mut bits = None;
+    for at in span.clone().step_by(2) {
+        let offset = (at * 8) as i32;
+        let pair = if at + 1 < span.end {
+            let [low, high] = load_pair(b, keys, offset);
+            loaded.extend([low, high]);
+            let [first, second] = load_pair(b, weights, offset);
+            let key_bits = b.ins().bor(low, high);
+            let weight_bits = b.ins().bor(first, second);
+            b.ins().bor(key_bits, weight_bits)
+        } else {
+            let key = b.ins().load(types::I64, flags, keys, offset);
+            loaded.push(key);
+            let weight = b.ins().load(types::I64, flags, weights, offset);
+            b.ins().bor(key, weight)
+        };
+        bits = Some(match bits {
+            Some(previous) => b.ins().bor(previous, pair),
+            None => pair,
+        });
+    }
+    // The branch accepts the raw nonzero word. Avoid a separate compare.
+    (bits.expect("nonempty tail"), loaded)
 }
 
 struct Streams {
@@ -143,16 +205,11 @@ impl Streams {
     // The fixed-width proof covers all records in this row and the
     // values bank is nonempty. Test the raw bits of BOTH streams. This
     // excludes negative zero weights and any nonzero (even invalid) key.
-    fn zero_tail(
-        &self,
+    fn vector_padding(
         b: &mut FunctionBuilder<'_>,
         streams: [Value; 2],
         span: std::ops::Range<u64>,
-        sum: Value,
-        term: Value,
-    ) -> (Block, Value) {
-        use cranelift_codegen::ir::condcodes::FloatCC;
-
+    ) -> Value {
         let flags = MemFlags::new().with_readonly();
         debug_assert!(span.end - span.start >= 4);
         let mut at = span.start;
@@ -190,11 +247,21 @@ impl Streams {
             bits = b.ins().bor(bits, pair);
             at += 2;
         }
+        b.ins().vany_true(bits)
+    }
+
+    fn zero_tail(
+        b: &mut FunctionBuilder<'_>,
+        any: Value,
+        sum: Value,
+        term: Value,
+    ) -> (Block, Value) {
+        use cranelift_codegen::ir::condcodes::FloatCC;
+
         let ordinary = b.create_block();
         let padding = b.create_block();
         let finish = b.create_block();
         let result = b.append_block_param(finish, types::F64);
-        let any = b.ins().vany_true(bits);
         b.ins().brif(any, ordinary, &[], padding, &[]);
         b.switch_to_block(padding);
         // Keep the first addition, including its effect on a -0 carry.
@@ -267,33 +334,35 @@ impl Streams {
         }
         let mut sum = seed;
         let mut padded = None;
+        let mut tail_keys = Vec::new();
         let flags = MemFlags::new().with_readonly();
         let mut lane = 0;
         if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
             // The admitted weights span permits one load of both packs.
             // Start the first pair's gathers as soon as its keys are
             // checked. Later groups share one check for two pairs.
-            let pair = |b: &mut FunctionBuilder<'_>, offset| {
-                let raw = b.ins().load(types::I128, flags, keys, offset);
-                b.ins().isplit(raw)
+            let pair = |b: &mut FunctionBuilder<'_>, lane: u64, cached: &[Value]| {
+                let cache = lane.saturating_sub(PADDING_PREFIX) as usize;
+                if let Some(&[low, high]) = cached.get(cache..cache + 2) {
+                    [low, high]
+                } else {
+                    load_pair(b, keys, (lane * 8) as i32)
+                }
             };
             while lane + 3 < width {
                 let offset = (lane * 8) as i32;
                 let (first, second) = b
                     .ins()
                     .load_f64x2_pair(types::F64X2, flags, weights, offset);
-                let (lo, hi) = pair(b, offset);
-                let first_keys = [lo, hi];
+                let first_keys = pair(b, lane, &tail_keys);
                 let second_keys = if lane == 0 {
                     self.check_keys(b, &first_keys, bound);
                     sum = self.add_pair(b, first, &first_keys, sum);
-                    let (lo, hi) = pair(b, offset + 16);
-                    let keys = [lo, hi];
+                    let keys = pair(b, lane + 2, &tail_keys);
                     self.check_keys(b, &keys, bound);
                     keys
                 } else {
-                    let (lo, hi) = pair(b, offset + 16);
-                    let keys = [lo, hi];
+                    let keys = pair(b, lane + 2, &tail_keys);
                     self.check_keys(b, [first_keys, keys].as_flattened(), bound);
                     sum = self.add_pair(b, first, &first_keys, sum);
                     keys
@@ -302,16 +371,26 @@ impl Streams {
                 lane += 4;
                 // Probe once after the first group. Amortize the test
                 // only when at least one complete group remains.
-                if lane == 4
+                if lane == PADDING_PREFIX
                     && let Some(term) = zero_product
                 {
-                    padded = Some(self.zero_tail(b, [weights, keys], lane..width, sum, term));
+                    let streams = [weights, keys];
+                    let any = if cfg!(target_os = "macos")
+                        && width - lane <= MAX_INTEGER_PADDING_KEYS
+                        && streamed_keys(width, count, self.length)
+                    {
+                        let (any, keys) = integer_padding(b, streams, lane..width);
+                        tail_keys = keys;
+                        any
+                    } else {
+                        Self::vector_padding(b, streams, lane..width)
+                    };
+                    padded = Some(Self::zero_tail(b, any, sum, term));
                 }
             }
             if lane + 1 < width {
                 let offset = (lane * 8) as i32;
-                let (first, second) = pair(b, offset);
-                let keys = [first, second];
+                let keys = pair(b, lane, &tail_keys);
                 self.check_keys(b, &keys, bound);
                 let values = b.ins().load(types::F64X2, flags, weights, offset);
                 sum = self.add_pair(b, values, &keys, sum);
@@ -320,7 +399,10 @@ impl Streams {
         }
         for at in lane..width {
             let offset = (at * 8) as i32;
-            let key = b.ins().load(types::I64, flags, keys, offset);
+            let key = tail_keys
+                .get(at.saturating_sub(PADDING_PREFIX) as usize)
+                .copied()
+                .unwrap_or_else(|| b.ins().load(types::I64, flags, keys, offset));
             sum = self.terms(b, weights, &[key], offset, sum);
         }
         if let Some((finish, result)) = padded {
