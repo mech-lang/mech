@@ -291,9 +291,7 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
     }
 }
 
-#[test]
-fn compact_range_producers_must_round_trip_every_cursor_and_accumulator() {
-    let source = r#"#ReduceRanges(xs<[f64]:1,8>, ys<[f64]:1,8>, lengths<[u64]:1,4>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>) => <(f64, f64, u64)>
+const REDUCE_RANGES: &str = r#"#ReduceRanges(xs<[f64]:1,8>, ys<[f64]:1,8>, lengths<[u64]:1,4>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>) => <(f64, f64, u64)>
   | :Group(g<u64>, a<f64>, b<f64>)
   | :Items(g<u64>, k<u64>, stop<u64>, a<f64>, b<f64>)
   | :Done(a<f64>, b<f64>, g<u64>).
@@ -325,6 +323,10 @@ fn compact_range_producers_must_round_trip_every_cursor_and_accumulator() {
   :Done(a, b, g, payload) => (a, b, g, payload).
 #WithPayload(xs<[f64]:1,8>, ys<[f64]:1,8>, lengths<[u64]:1,4>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>)
 "#;
+
+#[test]
+fn compact_range_producers_must_round_trip_every_cursor_and_accumulator() {
+    let source = REDUCE_RANGES;
     let config = NativeCompilerConfiguration::capture([]);
     let catalog = mech_stdlib::source_catalog();
     for (program, expected) in [
@@ -372,6 +374,36 @@ fn compact_range_producers_must_round_trip_every_cursor_and_accumulator() {
                 assert_eq!(composed[0]["accumulators"], 2);
                 assert_eq!(composed[0]["streams"], 2);
             }
+        }
+    }
+}
+
+#[test]
+fn compact_fold_branches_require_a_pure_comparison_tree() {
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    for (guard, count) in [
+        ("xs[k] == xs[point] && ys[k] == ys[point]", 2),
+        ("xs[k] != xs[point] || ys[k] < ys[point]", 2),
+        ("xs[k] >= xs[point] && ys[k] <= ys[point] && a > sx", 3),
+        ("xs[k] == xs[point] && ys[k] == ys[point] || a < sx", 0),
+        ("xs[k] + xs[point] > a && ys[k] == ys[point]", 0),
+    ] {
+        let program = REDUCE_RANGES.replace("xs[k] == xs[point]", guard);
+        for artifact in super::artifacts(&program) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            let [fold] = meta["ordered_float_range_folds"]
+                .as_array()
+                .unwrap()
+                .as_slice()
+            else {
+                panic!("expected one ordered fold for {guard}");
+            };
+            assert_eq!(fold["outer_trip_limit"], 4);
+            assert_eq!(fold["direct_comparisons"], count, "{guard}");
         }
     }
 }

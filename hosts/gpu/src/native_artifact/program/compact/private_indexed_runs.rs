@@ -1388,7 +1388,8 @@ impl Run {
                     "entry":self.entry,"guard":self.guard,"tag":tag,
                     "streams":fold.array_slots().count(),"accumulators":fold.accumulators(),
                     "indexed_stride":fold.indexed_stride(),
-                    "outer_trip_limit":fold.outer_trip_limit()
+                    "outer_trip_limit":fold.outer_trip_limit(),
+                    "direct_comparisons":fold.direct_comparisons()
                 }),
             ),
         }

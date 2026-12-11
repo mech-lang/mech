@@ -6,7 +6,8 @@ use super::{
     Tail, Type, Word, Words, Work, cell_pointer, span, upper_bound,
 };
 use crate::native_artifact::{
-    compiler::primitive, program::prepare::numeric_maps::immutable_before,
+    compiler::{f64_comparison, primitive},
+    program::prepare::numeric_maps::immutable_before,
 };
 use cranelift_codegen::ir::{
     Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
@@ -406,6 +407,55 @@ struct Arm {
     outputs: Vec<Word>,
 }
 
+/// A tree of just comparisons joined by a single boolean connective can
+/// branch at the first decisive leaf. Inputs are loaded and checked before
+/// this point. Never discard arithmetic, a shared result or a partial read.
+fn comparison_chain(prefix: &[Expression], branch: Option<Branch>, arms: &[Arm]) -> Option<Op> {
+    let root = branch?.expression;
+    let join = prefix.get(root)?.op;
+    if !matches!(join, Op::BoolAnd | Op::BoolOr) {
+        return None;
+    }
+    let mut needed = vec![false; prefix.len()];
+    needed[root] = true;
+    for (index, term) in prefix.iter().enumerate().rev() {
+        if !needed[index] {
+            return None;
+        }
+        if term.op == join {
+            for &arg in &term.inputs {
+                let Word::FoldExpression(child) = arg else {
+                    return None;
+                };
+                if child >= index || needed[child] {
+                    return None;
+                }
+                needed[child] = true;
+            }
+        } else if !comparison(term.op)
+            || term
+                .inputs
+                .iter()
+                .any(|w| matches!(w, Word::FoldExpression(_)))
+        {
+            return None;
+        }
+    }
+    for arm in arms {
+        let uses = arm
+            .ops
+            .iter()
+            .flat_map(|term| &term.inputs)
+            .chain(&arm.outputs);
+        for &word in uses {
+            if matches!(word, Word::FoldExpression(index) if index < prefix.len()) {
+                return None;
+            }
+        }
+    }
+    Some(join)
+}
+
 pub(super) struct Kernel {
     base: usize,
     outer: Option<Box<ranges::Plan>>,
@@ -417,6 +467,7 @@ pub(super) struct Kernel {
     reads: Vec<Read>,
     branch: Option<Branch>,
     prefix: Vec<Expression>,
+    comparison_join: Option<Op>,
     arms: Vec<Arm>,
 }
 
@@ -512,6 +563,7 @@ impl Kernel {
             reads,
             branch: first.branch,
             prefix: first.ops[..prefix].to_vec(),
+            comparison_join: comparison_chain(&first.ops[..prefix], first.branch, &arms),
             arms,
         })
     }
@@ -526,6 +578,15 @@ impl Kernel {
 
     pub(super) fn indexed_stride(&self) -> Option<u64> {
         self.gather.map(|gather| gather.stride)
+    }
+
+    pub(super) fn direct_comparisons(&self) -> usize {
+        self.comparison_join.map_or(0, |_| {
+            self.prefix
+                .iter()
+                .filter(|term| comparison(term.op))
+                .count()
+        })
     }
 
     pub(super) fn outer_trip_limit(&self) -> Option<u64> {
@@ -722,12 +783,10 @@ impl Kernel {
                         Address::Cursor => cell_pointer(b, base, cursor),
                         Address::Fixed(_) => unreachable!("loaded before the loop"),
                     };
-                    if read.address == Address::Indirect {
-                        let value = b.ins().load(types::F64, flags, ptr, 0);
-                        b.ins().bitcast(types::I64, flags, value)
-                    } else {
-                        b.ins().load(types::I64, flags, ptr, 0)
-                    }
+                    // The span proof admits only F64 data. Keep the memory
+                    // operation typed even when the ABI transports raw words.
+                    let value = b.ins().load(types::F64, flags, ptr, 0);
+                    b.ins().bitcast(types::I64, flags, value)
                 })
             })
             .collect::<Vec<_>>();
@@ -742,14 +801,25 @@ impl Kernel {
             reads: &self.reads,
             carry,
             external: &inputs.external,
+            first_expression: if self.comparison_join.is_some() {
+                self.prefix.len()
+            } else {
+                0
+            },
         };
         let mut prefix = Vec::new();
-        operands.emit(b, &self.prefix, &mut prefix, ordinary);
+        if self.comparison_join.is_none() {
+            operands.emit(b, &self.prefix, &mut prefix, ordinary);
+        }
         let next = b.ins().iadd_imm(cursor, 1);
         if let Some(branch) = self.branch {
             let no = b.create_block();
             let yes = b.create_block();
-            b.ins().brif(prefix[branch.expression], yes, &[], no, &[]);
+            if let Some(join) = self.comparison_join {
+                operands.branch_on_comparisons(b, &self.prefix, join, yes, no);
+            } else {
+                b.ins().brif(prefix[branch.expression], yes, &[], no, &[]);
+            }
             for (block, arm) in [no, yes].into_iter().zip(&self.arms) {
                 b.switch_to_block(block);
                 b.seal_block(block);
@@ -781,6 +851,8 @@ struct Inputs {
 }
 
 struct Operands<'a> {
+    // Branch-only prefix expressions have no values in the arm.
+    first_expression: usize,
     cells: &'a [Value],
     reads: &'a [Read],
     carry: BTreeMap<usize, Value>,
@@ -792,7 +864,7 @@ impl Operands<'_> {
             Word::Bits(bits) => b.ins().iconst(types::I64, bits as i64),
             Word::Carrier(lane) => self.carry[&lane],
             Word::FoldExternal(input) => self.external[&input.get()],
-            Word::FoldExpression(expression) => values[expression],
+            Word::FoldExpression(expression) => values[expression - self.first_expression],
             Word::FoldCell(read) => {
                 self.cells[self
                     .reads
@@ -819,6 +891,35 @@ impl Operands<'_> {
                 .collect::<Vec<_>>();
             values.push(primitive(b, operation.op, &input, ordinary));
         }
+    }
+
+    fn branch_on_comparisons(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        prefix: &[Expression],
+        join: Op,
+        yes: Block,
+        no: Block,
+    ) {
+        let all = join == Op::BoolAnd;
+        let mut tests = prefix.iter().filter(|term| comparison(term.op)).peekable();
+        while let Some(term) = tests.next() {
+            let [left, right] = [term.inputs[0], term.inputs[1]].map(|word| {
+                let bits = self.get(b, word, &[]);
+                b.ins().bitcast(types::F64, MemFlags::new(), bits)
+            });
+            let condition = f64_comparison(b, term.op, left, right);
+            if tests.peek().is_none() {
+                b.ins().brif(condition, yes, &[], no, &[]);
+                return;
+            }
+            let next = b.create_block();
+            let (pass, fail) = if all { (next, no) } else { (yes, next) };
+            b.ins().brif(condition, pass, &[], fail, &[]);
+            b.switch_to_block(next);
+            b.seal_block(next);
+        }
+        unreachable!("proved comparison leaves")
     }
 
     fn emit_arm(
