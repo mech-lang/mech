@@ -154,32 +154,41 @@ impl Streams {
         f64_arithmetic(b, Op::F64Add, sum, second)
     }
 
-    fn terms(
+    fn add_scalar_pair(
         &self,
         b: &mut FunctionBuilder<'_>,
         weights: Value,
-        keys: &[Value],
+        keys: [Value; 2],
         offset: i32,
-        mut sum: Value,
+        seed: Value,
     ) -> Value {
         let flags = MemFlags::new().with_readonly();
-        self.check_keys(b, keys, None);
-        // The two products are independent. The additions retain
-        // their source order even when the weights are paired.
-        if cfg!(all(target_arch = "aarch64", target_endian = "little")) && keys.len() == 2 {
-            let weights = b.ins().load(types::F64X2, flags, weights, offset);
-            return self.add_pair(b, weights, keys, sum);
-        }
-        for (lane, &key) in keys.iter().enumerate() {
-            let ptr = address(b, self.values, key);
-            let right = b.ins().load(types::F64, flags, ptr, 0);
-            let left = b
-                .ins()
-                .load(types::F64, flags, weights, offset + lane as i32 * 8);
-            let product = f64_arithmetic(b, Op::F64Mul, left, right);
-            sum = f64_arithmetic(b, Op::F64Add, sum, product);
-        }
-        sum
+        let (low, high) = b.ins().load_f64_pair(flags, weights, offset);
+        keys.into_iter()
+            .zip([low, high])
+            .fold(seed, |sum, (key, weight)| {
+                let pointer = address(b, self.values, key);
+                let value = b.ins().load(types::F64, flags, pointer, 0);
+                let product = f64_arithmetic(b, Op::F64Mul, weight, value);
+                f64_arithmetic(b, Op::F64Add, sum, product)
+            })
+    }
+
+    fn scalar_term(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        key: Value,
+        offset: i32,
+        seed: Value,
+    ) -> Value {
+        self.check_keys(b, &[key], None);
+        let flags = MemFlags::new().with_readonly();
+        let pointer = address(b, self.values, key);
+        let value = b.ins().load(types::F64, flags, pointer, 0);
+        let weight = b.ins().load(types::F64, flags, weights, offset);
+        let product = f64_arithmetic(b, Op::F64Mul, weight, value);
+        f64_arithmetic(b, Op::F64Add, seed, product)
     }
 
     // Every admitted values bank is initialized, nonempty and immutable.
@@ -403,7 +412,7 @@ impl Streams {
                 .get(at.saturating_sub(PADDING_PREFIX) as usize)
                 .copied()
                 .unwrap_or_else(|| b.ins().load(types::I64, flags, keys, offset));
-            sum = self.terms(b, weights, &[key], offset, sum);
+            sum = self.scalar_term(b, weights, key, offset, sum);
         }
         if let Some((finish, result)) = padded {
             b.ins().jump(finish, &[sum.into()]);
@@ -436,6 +445,7 @@ impl Streams {
         seed: Value,
         limit: u64,
         single: Block,
+        bound: Option<Value>,
     ) -> [Value; 2] {
         let [first, middle, end] = bounds;
         // For 4 <= limit <= isize::MAX / 8, the unsigned subtractions
@@ -460,7 +470,7 @@ impl Streams {
             let (a, c) = b.ins().isplit(raw);
             [a, c]
         });
-        self.check_keys(b, keys.as_flattened(), None);
+        self.check_keys(b, keys.as_flattened(), bound);
         let products = [(first, keys[0]), (middle, keys[1])].map(|(start, keys)| {
             let ptr = address(b, self.weights, start);
             let weights = b.ins().load(types::F64X2, flags, ptr, 0);
@@ -480,11 +490,78 @@ impl Streams {
             let sum = b.append_block_param(finish, types::F64);
             b.ins().brif(more, tail, &[], finish, &[partial.into()]);
             b.switch_to_block(tail);
-            let finished = self.ordered(b, at, stop, partial, None);
+            let finished = self.paired_span(b, at, stop, partial, false, bound);
             b.ins().jump(finish, &[finished.into()]);
             b.switch_to_block(finish);
             sum
         })
+    }
+
+    // The caller proved an active span with a bounded exclusive end.
+    // Once two records fit, every continuing pair shares a key check.
+    // A single remaining term takes the ordinary checked scalar path.
+    fn paired_span(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        first: Value,
+        end: Value,
+        seed: Value,
+        starts_with_pair: bool,
+        bound: Option<Value>,
+    ) -> Value {
+        let pair = b.create_block();
+        let tail = b.create_block();
+        let finish = b.create_block();
+        let done = b.create_block();
+        for block in [pair, tail] {
+            b.append_block_param(block, types::I64);
+            b.append_block_param(block, types::F64);
+        }
+        let result = b.append_block_param(done, types::F64);
+        let last_pair = b.ins().iadd_imm(end, -2);
+        let initial = [first.into(), seed.into()];
+        if starts_with_pair {
+            b.ins().jump(pair, &initial);
+        } else {
+            let second = b.ins().iadd_imm(first, 1);
+            let both = b.ins().icmp(IntCC::UnsignedLessThan, second, end);
+            b.ins().brif(both, pair, &initial, tail, &initial);
+        }
+
+        b.switch_to_block(pair);
+        let [at, total] = b.block_params(pair).try_into().expect("pair state");
+        let key_address = address(b, self.keys, at);
+        let keys = load_pair(b, key_address, 0);
+        self.check_keys(b, &keys, bound);
+        let weights = address(b, self.weights, at);
+        let updated = self.add_scalar_pair(b, weights, keys, 0, total);
+        let after = b.ins().iadd_imm(at, 2);
+        let more = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, after, last_pair);
+        b.ins()
+            .brif(more, pair, &[after.into(), updated.into()], finish, &[]);
+
+        b.switch_to_block(finish);
+        let one = b.ins().icmp(IntCC::UnsignedLessThan, after, end);
+        b.ins().brif(
+            one,
+            tail,
+            &[after.into(), updated.into()],
+            done,
+            &[updated.into()],
+        );
+        b.switch_to_block(tail);
+        let [at, total] = b.block_params(tail).try_into().expect("tail state");
+        let key_address = address(b, self.keys, at);
+        let key = b
+            .ins()
+            .load(types::I64, MemFlags::new().with_readonly(), key_address, 0);
+        let weights = address(b, self.weights, at);
+        let result_one = self.scalar_term(b, weights, key, 0, total);
+        b.ins().jump(done, &[result_one.into()]);
+        b.switch_to_block(done);
+        result
     }
 
     fn ordered(
@@ -494,7 +571,11 @@ impl Streams {
         end: Value,
         seed: Value,
         capacity: Option<u64>,
+        bound: Option<Value>,
     ) -> Value {
+        if cfg!(all(target_arch = "aarch64", target_endian = "little")) && capacity.is_none() {
+            return self.paired_span(b, first, end, seed, false, bound);
+        }
         let body = b.create_block();
         let done = b.create_block();
         let index = b.append_block_param(body, types::I64);
@@ -520,22 +601,8 @@ impl Streams {
                 let check = b.create_block();
                 b.ins().brif(admitted, pair, &[], check, &[]);
                 b.switch_to_block(pair);
-                let keys = address(b, self.keys, first);
-                let raw = b
-                    .ins()
-                    .load(types::I128, MemFlags::new().with_readonly(), keys, 0);
-                let (lo, hi) = b.ins().isplit(raw);
-                let weights = address(b, self.weights, first);
-                let updated = self.terms(b, weights, &[lo, hi], 0, seed);
-                let next = b.ins().iadd_imm(first, 2);
-                let more = b.ins().icmp(IntCC::NotEqual, next, end);
-                b.ins().brif(
-                    more,
-                    body,
-                    &[next.into(), updated.into()],
-                    done,
-                    &[updated.into()],
-                );
+                let sum = self.paired_span(b, first, end, seed, true, bound);
+                b.ins().jump(done, &[sum.into()]);
                 b.switch_to_block(check);
             }
             // Descending or empty segments do not access either stream,
@@ -558,7 +625,7 @@ impl Streams {
         let key = b
             .ins()
             .load(types::I64, MemFlags::new().with_readonly(), keys, 0);
-        let updated = self.terms(b, weights, &[key], 0, sum);
+        let updated = self.scalar_term(b, weights, key, 0, sum);
         let next = b.ins().iadd_imm(index, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
         b.ins().brif(
@@ -638,6 +705,13 @@ impl Fold {
         {
             streams.fixed(b, out, seed, width, self.count, prefetch);
         } else {
+            let bound = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
+                && streams.length > 31)
+                .then(|| {
+                    let length = b.ins().iconst(types::I64, streams.length as i64);
+                    b.func.preserve_value_placement(length);
+                    length
+                });
             let start = match offsets {
                 Some(table) => b.ins().load(types::I64, flags, table, 0),
                 None => zero,
@@ -666,7 +740,8 @@ impl Fold {
                 let ptr = address(b, table, next);
                 let ends = b.ins().load(types::I128, flags, ptr, 0);
                 let (middle, end) = b.ins().isplit(ends);
-                let [a, c] = streams.adjacent(b, [first, middle, end], seed, self.terms, single);
+                let [a, c] =
+                    streams.adjacent(b, [first, middle, end], seed, self.terms, single, bound);
                 let dest = address(b, out, ordinal);
                 b.ins().store(MemFlags::new(), a, dest, 0);
                 b.ins().store(MemFlags::new(), c, dest, 8);
@@ -685,7 +760,7 @@ impl Fold {
                     (b.ins().load(types::I64, flags, ptr, 0), Some(self.terms))
                 }
             };
-            let sum = streams.ordered(b, first, end, seed, capacity);
+            let sum = streams.ordered(b, first, end, seed, capacity, bound);
             b.ins().jump(store, &[sum.into()]);
             b.switch_to_block(store);
             let ptr = address(b, out, ordinal);
