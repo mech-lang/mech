@@ -48,21 +48,26 @@ pub(super) fn derive(
             let Loop::Tail(tail) = cycle else { return None };
             let phase = phases.get(&tail.parent()?)?.as_ref().ok()?;
             let id = id as u32;
-            proof(shape, &resolve, id, tail, phase, counts).map(|proof| (id, proof))
+            proof(shape, &resolve, id, tail, Destination::Phase(phase), counts).map(|proof| (id, proof))
         })
         .collect()
 }
 
-fn proof(
+pub(super) enum Destination<'a> {
+    Phase(&'a phases::Proof),
+    Direct { initialized: u64 },
+}
+
+pub(super) fn proof(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
     id: u32,
     tail: &Tail,
-    phase: &phases::Proof,
+    destination: Destination<'_>,
     counts: &BTreeMap<u32, huffman_lengths::Proof>,
 ) -> Option<Proof> {
     let init = tail.initialize();
-    let &[sorted, entries, lengths, maximum, position] = shape.pack(tail.seed(), init)? else {
+    let &[sorted, entries, lengths, maximum, position, ref base @ ..] = shape.pack(tail.seed(), init)? else {
         return None;
     };
     let source = resolve.resolve(Place::value(sorted, init));
@@ -70,17 +75,32 @@ fn proof(
     let &(count_walk, counter) = resolve.tails.get(&source.value.get())?;
     let count = counts.get(&count_walk)?;
     let counter_seed = shape.pack(counter.seed(), counter.initialize())?;
-    let blank_row = phase.rows.iter().find(|row| {
-        let builder = &shape.plan().collections()[row.initializer.collection as usize];
-        builder.output() == entries && shape.definition_precedes(builder.finish(), init)
-    })?;
+    let copy_bytes = match (destination, base) {
+        (Destination::Phase(phase), []) => {
+            let blank_row = phase.rows.iter().find(|row| {
+                let builder = &shape.plan().collections()[row.initializer.collection as usize];
+                builder.output() == entries && shape.definition_precedes(builder.finish(), init)
+            })?;
+            if blank_row.lengths != count.maximum_slots {
+                return None;
+            }
+            blank_row.initializer.maximum_copy_bytes_per_push
+        }
+        (Destination::Direct { initialized }, &[offset]) => {
+            let &[symbols] = count.maximum_slots.as_slice() else { return None };
+            if shape.u64(offset)?.checked_add(symbols)? > initialized || !shape.invariant_lane(tail, 5) {
+                return None;
+            }
+            initialized.checked_mul(4)?
+        }
+        _ => return None,
+    };
     if source.value != histogram.value
         || source.fields != [0]
         || histogram.fields != [1]
         || counter.parent() != tail.parent()
         || counter_seed.get(3) != Some(&maximum)
         || shape.u64(position) != Some(0)
-        || blank_row.lengths != count.maximum_slots
         || !shape.definition_precedes(counter.exit(), source.at)
         || !shape.definition_precedes(counter.exit(), histogram.at)
     {
@@ -94,12 +114,14 @@ fn proof(
         next_lengths,
         next_width,
         next_position,
+        ref next_base @ ..
     ] = shape.pack(tail.next(), tail.latch())?
     else {
         return None;
     };
     let (predicate, width) = positive_guard(shape, id, tail, Op::U64Ge, 3, 1)?;
-    if shape.lane(tail.carrier(), next_sorted) != Some(0)
+    if next_base.len() != base.len()
+        || shape.lane(tail.carrier(), next_sorted) != Some(0)
         || shape.lane(tail.carrier(), next_lengths) != Some(2)
         || !subtract_one(shape, next_width, width, tail.latch())
         || shape.packed_source(tail.returned(), tail.finish()) != next_entries
@@ -129,12 +151,13 @@ fn proof(
         return None;
     }
     let child_seed = shape.pack(symbols.seed(), symbols.initialize())?;
-    let &[seed_sorted, seed_entries, seed_width, seed_position, left] = child_seed else {
+    let &[seed_sorted, seed_entries, seed_width, seed_position, left, ref seed_base @ ..] = child_seed else {
         return None;
     };
     let (counts, count_width, count_read) =
         shape.guarded_integer(left, symbols.initialize(), Kind::U64)?;
-    if seed_sorted != next_sorted
+    if seed_base != next_base
+        || seed_sorted != next_sorted
         || seed_entries != idle_entries
         || seed_width != width
         || seed_position != idle_position
@@ -160,7 +183,8 @@ fn proof(
         symbol_id,
         symbols,
         maximum_symbols,
-        blank_row.initializer.maximum_copy_bytes_per_push,
+        copy_bytes,
+        !base.is_empty(),
     )?;
     Some(Proof {
         header: tail.header(),
@@ -179,10 +203,11 @@ fn symbol_loop(
     tail: &Tail,
     maximum: u64,
     copy_bytes: u64,
+    shifted: bool,
 ) -> Option<Symbols> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
-    let &[sorted, updated, width, next_position, next_left] = shape.pack(tail.next(), latch)?
+    let &[sorted, updated, width, next_position, next_left, ref base @ ..] = shape.pack(tail.next(), latch)?
     else {
         return None;
     };
@@ -192,7 +217,18 @@ fn symbol_loop(
     let (test, left) = positive_guard(shape, id, tail, Op::U64Gt, 4, 0)?;
     let (write, from, packed, selector) = replacement(shape, updated, latch)?;
     let [width_to_encode, shift] = binary(shape, packed, Op::U64ShlWrap, write)?;
-    let symbol = add_left(shape, selector, 1, write)?;
+    let slot = add_left(shape, selector, 1, write)?;
+    let symbol = match (shifted, base) {
+        (false, []) => slot,
+        (true, &[offset]) => {
+            let [actual, symbol] = binary(shape, slot, Op::U64WrappingAdd, write)?;
+            if actual != offset || shape.lane(tail.carrier(), offset)? != 5 {
+                return None;
+            }
+            symbol
+        }
+        _ => return None,
+    };
     let (read_row, read_position, read) = masked_read(shape, symbol, 1023, write)?;
     let active = branches(shape, id).find_map(|(site, predicate)| {
         (predicate == test && shape.true_edge_precedes(site, write)).then_some(site)

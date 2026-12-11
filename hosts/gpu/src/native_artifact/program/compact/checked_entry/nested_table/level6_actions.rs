@@ -132,7 +132,6 @@ impl<'a> Coverage<'a> {
             proof.include(shape, dag, scopes);
         }
         let indexes = index::derive(&rows, &guards, dag, scopes);
-        let alphabets = level6_alphabets::derive(shape, dag, scopes);
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
             scopes.include_counted(shape, dag, id, proof.active);
@@ -163,6 +162,8 @@ impl<'a> Coverage<'a> {
         }
         let mut known = known.into_iter().filter_map(|(value, fact)| Some((value, fact?))).collect();
         let mapped_actions = level6_maps::derive(dag, &rows, &mut known, scopes);
+        let mut alphabets = level6_alphabets::derive(shape, dag, scopes);
+        alphabets.widths(&rows, dag, scopes, &known);
         for (site, block) in shape.plan().blocks().iter().enumerate() {
             let site = site as Site;
             match shape.facts.is_reachable(site) {

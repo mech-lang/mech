@@ -55,7 +55,7 @@ pub(super) fn derive(
         .filter_map(|(id, cycle)| {
             let Loop::Tail(tail) = cycle else { return None };
             let phase = phases.get(&tail.parent()?)?.as_ref().ok()?;
-            prove(shape, &resolver, id as u32, tail, phase, trees).map(|proof| (id as u32, proof))
+            prove(shape, &resolver, id as u32, tail, Some(phase), trees).map(|proof| (id as u32, proof))
         })
         .collect()
 }
@@ -97,12 +97,12 @@ fn initialized_counts(
         .then_some((initializer, first_write))
 }
 
-fn prove(
+pub(super) fn prove(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
     id: u32,
     tail: &Tail,
-    phase: &phases::Proof,
+    phase: Option<&phases::Proof>,
     trees: &BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
 ) -> Option<Proof> {
     let init = tail.initialize();
@@ -127,7 +127,10 @@ fn prove(
         return None;
     }
 
-    let depths = phase.constants(shape, maximum, init)?;
+    let depths = match phase {
+        Some(phase) => phase.constants(shape, maximum, init)?,
+        None => vec![shape.u64(maximum)?],
+    };
     let largest = depths.iter().copied().max()?;
     if depths.len() != tree_proof.initialized_lengths.len()
         || depths

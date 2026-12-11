@@ -45,7 +45,7 @@ pub(super) fn derive(
         .collect()
 }
 
-fn prove(
+pub(super) fn prove(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
     id: u32,

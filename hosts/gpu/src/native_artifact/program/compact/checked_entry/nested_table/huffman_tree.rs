@@ -161,8 +161,6 @@ fn prove(
 ) -> Result<Proof, Missing> {
     let header = tail.header();
     let entry = (header, ENTRY);
-    let queues = (header, QUEUES);
-    let row_error = (header, ROW);
     let (sort, gather) = sorted_input(shape, resolve, tail, seed_row, used, sorts).ok_or(entry)?;
     let gathered = gathers
         .get(&gather)
@@ -173,6 +171,28 @@ fn prove(
     {
         return Err(entry);
     }
+    queues(shape, id, tail, QueueInput {
+        sort, gather, used, lengths: gathered.symbols.clone(), copy_bytes: gathered.copy_bytes,
+    })
+}
+
+/// A sorted row can have additional initialized workspace after the
+/// active alphabet. Only the logical prefix may enter the merge queues.
+pub(super) struct QueueInput {
+    pub(super) sort: u32,
+    pub(super) gather: u32,
+    pub(super) used: Value,
+    pub(super) lengths: Vec<u64>,
+    pub(super) copy_bytes: u64,
+}
+
+pub(super) fn queues(
+    shape: &Shape<'_, '_>, id: u32, tail: &Tail, input: QueueInput,
+) -> Result<Proof, Missing> {
+    let header = tail.header();
+    let queues = (header, QUEUES);
+    let row_error = (header, ROW);
+    let QueueInput { sort, gather, used, lengths, copy_bytes } = input;
     shape.tail_geometry(id, tail).ok_or(queues)?;
     if shape
         .plan()
@@ -410,9 +430,13 @@ fn prove(
     // holds. If l=k, the two-branch guard holds. Excluding both thus
     // gives the two mixed-case selectors. Branch writes are below b;
     // the root write at b preserves that slot's symbol bits as well.
-    let initialized_lengths = gathered.symbols.clone();
+    let initialized_lengths = lengths;
     let maximum_active_merges: Vec<_> = initialized_lengths.iter().map(|n| n - 1).collect();
-    let copy_bytes_by_phase = initialized_lengths.iter().map(|n| n * 4).collect();
+    let copy_bytes_by_phase = if initialized_lengths.len() == 1 {
+        vec![copy_bytes]
+    } else {
+        initialized_lengths.iter().map(|n| n * 4).collect()
+    };
     // The final active rank is k-2, even though the terminal cursor is k-1.
     Ok(Proof {
         header,
@@ -434,7 +458,7 @@ fn prove(
         writes,
         read_sites: reads,
         copy_bytes_by_phase,
-        copy_bytes: gathered.copy_bytes,
+        copy_bytes,
     })
 }
 

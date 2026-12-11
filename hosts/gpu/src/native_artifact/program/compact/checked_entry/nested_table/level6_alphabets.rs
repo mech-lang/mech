@@ -10,6 +10,11 @@ use crate::native_artifact::program::compact_invocation::production_work::WorkDa
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_bucket_sort.rs"]
+mod buckets;
+#[path = "level6_fixed_trees.rs"]
+mod trees;
+
 #[derive(Serialize)]
 pub(super) struct Gather {
     symbols: u64,
@@ -23,6 +28,9 @@ pub(super) struct Gather {
 #[derive(Default, Serialize)]
 pub(super) struct Alphabets {
     gathers: BTreeMap<u32, Gather>,
+    partitions: BTreeMap<u32, buckets::Partition>,
+    sorted: BTreeMap<u32, buckets::Sorted>,
+    tables: trees::Tables,
     pub(super) selectors: BTreeMap<Site, u64>,
 }
 
@@ -42,6 +50,32 @@ pub(super) fn derive(shape: &Shape<'_, '_>, dag: &mut WorkDag, scopes: &mut Cove
         result.selectors.extend(&gather.selectors);
         result.gathers.insert(id, gather);
     }
+    for (id, cycle) in shape.plan().iterations().iter().enumerate() {
+        let Loop::Tail(tail) = cycle else { continue };
+        let id = id as u32;
+        if let Some(part) = buckets::partition(shape, &result, id, tail) {
+            scopes.include_counted(shape, dag, id, part.symbols);
+            scopes.include_counted(shape, dag, part.insertion, part.symbols - 1);
+            result.selectors.extend(&part.selectors);
+            result.partitions.insert(id, part);
+        }
+        if let Some(sorted) = buckets::sorted(shape, &result, id, tail) {
+            scopes.include_counted(shape, dag, id, sorted.symbols);
+            scopes.include_counted(shape, dag, sorted.buckets, 64);
+            // Across all occupied buckets at most one node per symbol
+            // is visited, plus one terminal visit for each bucket.
+            scopes.include_terminal(
+                shape,
+                dag,
+                sorted.links,
+                sorted.buckets,
+                sorted.symbols + 64,
+            );
+            result.selectors.extend(&sorted.selectors);
+            result.sorted.insert(id, sorted);
+        }
+    }
+    trees::derive(shape, dag, scopes, &mut result);
     result
 }
 
