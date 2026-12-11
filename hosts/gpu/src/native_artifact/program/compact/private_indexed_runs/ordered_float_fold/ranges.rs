@@ -586,7 +586,7 @@ impl Plan {
             keys: None,
             key_limit: None,
         };
-        let sums = fold.reduce(b, start, end, carried, &inputs, ordinary);
+        let sums = fold.reduce_range(b, start, end, carried, &inputs, ordinary);
         let sums = sums.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(advance, &sums);
         b.switch_to_block(advance);
