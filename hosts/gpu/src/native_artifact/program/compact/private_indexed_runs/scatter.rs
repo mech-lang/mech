@@ -385,11 +385,19 @@ impl Proof {
         }
         guard_sole_owner(b, counters.owner, ordinary);
 
-        let shift = match self.index.digit.shift {
-            Shift::Constant(bits) => b.ins().iconst(types::I64, (bits & 63) as i64),
+        let (shift, residue) = match self.index.digit.shift {
+            Shift::Constant(bits) => {
+                let bits = b.ins().iconst(types::I64, (bits & 63) as i64);
+                (bits, bits)
+            }
             Shift::Carrier(lane) => {
-                let shift = words.read(b, lane);
-                b.ins().band_imm(shift, 63)
+                let raw = words.read(b, lane);
+                let residue = b.ins().band_imm(raw, 63);
+                // A U64 shift consumes only the low six bits. Reuse the
+                // carrier directly for counts. In a scatter the extra live
+                // output span favors a separate, short-lived shift value.
+                let amount = if output.is_some() { residue } else { raw };
+                (amount, residue)
             }
         };
         let resume = b.create_block();
@@ -414,9 +422,9 @@ impl Proof {
                 // once and preserve full normalization for all other shifts.
                 let direct = b.create_block();
                 let adjusted = b.create_block();
-                let low = b
-                    .ins()
-                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, shift, i64::from(limit));
+                let low =
+                    b.ins()
+                        .icmp_imm(IntCC::UnsignedLessThanOrEqual, residue, i64::from(limit));
                 b.ins().brif(low, direct, &[], adjusted, &[]);
                 b.switch_to_block(direct);
                 b.seal_block(direct);
