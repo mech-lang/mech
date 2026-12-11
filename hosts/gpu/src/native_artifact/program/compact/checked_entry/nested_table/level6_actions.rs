@@ -75,7 +75,7 @@ impl<'a> Coverage<'a> {
     }
 
     pub(super) fn assess(
-        &self, shape: &Shape<'_, '_>, scopes: &mut level6_scopes::Coverage, dag: &mut WorkDag,
+        &self, shape: &Shape<'_, '_>, mut guards: Guards, scopes: &mut level6_scopes::Coverage, dag: &mut WorkDag,
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
     ) -> Assessment {
         let mut actions = BTreeMap::new();
@@ -84,7 +84,6 @@ impl<'a> Coverage<'a> {
         let mut current_rows = BTreeMap::new();
         let mut capacity_actions = BTreeMap::new();
         let rows = Transport::new(shape);
-        let mut guards = Guards::new(shape);
         let zero_actions = zero_initializers(dag, &rows, &self.actions, scopes);
         let mut computed_actions = BTreeMap::new();
         let mut computed_rows = Vec::new();
@@ -250,6 +249,10 @@ struct Uncovered {
 }
 
 impl Assessment {
+    pub(super) fn first_uncovered(&self) -> Option<(Site, &str)> {
+        self.missing.first().map(|item| (item.site, item.operation.as_str()))
+    }
+
     pub(super) fn complete(&self) -> bool {
         self.missing.is_empty()
     }

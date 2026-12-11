@@ -53,6 +53,7 @@ struct Table {
 
 pub(in super::super) fn derive(
     shape: &Shape<'_, '_>,
+    guards: &super::super::level6_progress::Guards,
     dag: &mut WorkDag,
     id: u32,
 ) -> Result<Certificate, Missing> {
@@ -64,14 +65,14 @@ pub(in super::super) fn derive(
     ))?;
     let entry = (
         tail.initialize(),
-        "anchor screening needs a zero start and an aligned span inside the public row",
+        "anchor screening needs an aligned span inside the public row",
     );
     let &[input, seed_table, begin, end, _, pending] =
         shape.pack(tail.seed(), tail.initialize()).ok_or(entry)?
     else {
         return Err(entry);
     };
-    if [begin, pending].map(|value| shape.u64(value)) != [Some(0); 2] {
+    if shape.u64(pending) != Some(0) {
         return Err(entry);
     }
     let loan = shape.borrowed_row(input, tail.initialize()).ok_or(entry)?;
@@ -81,13 +82,19 @@ pub(in super::super) fn derive(
         .iter()
         .position(|input| input.value() == loan)
         .ok_or(entry)?;
-    let (length, reserve) = span(shape, begin, end, tail.initialize()).ok_or(entry)?;
-    let (measure, [source]) =
-        operands_for(shape, length, Primitive::SequenceLength, tail.initialize()).ok_or(entry)?;
-    if shape.borrowed_row(source, measure) != Some(loan) {
-        return Err(entry);
-    }
-
+    let (length, reserve, subtraction) = span(shape, begin, end, tail.initialize()).ok_or(entry)?;
+    let (measured, measure, guard) = if shape.u64(begin) == Some(0) {
+        let (measure, [source]) =
+            operands_for(shape, length, Primitive::SequenceLength, tail.initialize()).ok_or(entry)?;
+        if shape.borrowed_row(source, measure) != Some(loan) {
+            return Err(entry);
+        }
+        (length, measure, None)
+    } else {
+        let (measured, at, branch) = guards.interior(shape, loan, begin, length, reserve, subtraction)
+            .ok_or(entry)?;
+        (measured, at, Some(branch))
+    };
     let n = dag.row_length(port, CompactPortKind::U8).ok_or(entry)?;
     let loan = row_fact(loan, measure, CompactPortKind::U8, exact(n, 0, None));
     certify(
@@ -98,10 +105,10 @@ pub(in super::super) fn derive(
         seed_table,
         AnchorInput {
             loan,
-            length: version(length, measure),
+            length: version(measured, measure),
             maximum_bytes: n,
             reserve,
-            guard: None,
+            guard,
         },
     )
 }
@@ -133,7 +140,7 @@ pub(in super::super) fn derive_in_block(
     else {
         return Err(entry);
     };
-    let (limit, reserve) = span(shape, begin, end, init).ok_or(entry)?;
+    let (limit, reserve, _) = span(shape, begin, end, init).ok_or(entry)?;
     if reserve > minimum_bytes
         || begin != block.begin
         || limit != block.end
@@ -270,7 +277,7 @@ fn certify(
     })
 }
 
-fn span(shape: &Shape<'_, '_>, begin: Value, end: Value, at: Site) -> Option<(Value, u64)> {
+fn span(shape: &Shape<'_, '_>, begin: Value, end: Value, at: Site) -> Option<(Value, u64, Site)> {
     let [start, rounded] = binary(shape, end, Op::U64Add, at)?;
     let [slack, mask] = binary(shape, rounded, Op::U64BitAnd, shape.site(end)?)?;
     let [available, reserve] = binary(shape, slack, Op::U64Sub, shape.site(rounded)?)?;
@@ -280,7 +287,7 @@ fn span(shape: &Shape<'_, '_>, begin: Value, end: Value, at: Site) -> Option<(Va
         && lower == begin
         && reserve >= WIDTH - 1
         && shape.u64(mask) == Some(!(WIDTH - 1)))
-    .then_some((length, reserve))
+    .then_some((length, reserve, shape.site(slack)?))
 }
 
 struct Progress {

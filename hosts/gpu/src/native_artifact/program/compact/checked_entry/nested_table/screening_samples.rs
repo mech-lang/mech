@@ -36,6 +36,7 @@ pub(in super::super) struct Certificate {
 
 pub(in super::super) fn derive(
     shape: &Shape<'_, '_>,
+    guards: &super::super::level6_progress::Guards,
     dag: &mut WorkDag,
     plan: &Planning,
     root: u32,
@@ -52,15 +53,12 @@ pub(in super::super) fn derive(
     let init = outer.initialize();
     let missing = (
         init,
-        "screening requires a zero start and length minus the exact sample width",
+        "screening requires a checked interval and its full sample width",
     );
     let &[seed_input, seed_position, seed_last] = shape.pack(outer.seed(), init).ok_or(missing)?
     else {
         return Err(missing);
     };
-    if shape.u64(seed_position) != Some(0) {
-        return Err(missing);
-    }
     let input = shape.borrowed_row(seed_input, init).ok_or(missing)?;
     let port = shape
         .plan()
@@ -74,21 +72,26 @@ pub(in super::super) fn derive(
         .filter(|&width| width != 0)
         .ok_or(missing)?;
     let subtraction = shape.site(seed_last).ok_or(missing)?;
-    let (measure, [row]) =
-        operands_for(shape, length, Primitive::SequenceLength, subtraction).ok_or(missing)?;
-    if shape.borrowed_row(row, measure) != Some(input) {
-        return Err(missing);
-    }
-    let entry_guard = (0..shape.plan().blocks().len() as Site)
-        .find(|&site| {
-            shape.scope(site).is_none()
-                && shape.branch(site).is_some_and(|(test, _, _)| {
-                    binary(shape, test, Op::U64Ge, site) == Some([length, width])
-                })
-                && shape.true_edge_precedes(site, subtraction)
-        })
-        .ok_or(missing)?;
-
+    let (measured, measure, entry_guard) = if shape.u64(seed_position) == Some(0) {
+        let (measure, [row]) =
+            operands_for(shape, length, Primitive::SequenceLength, subtraction).ok_or(missing)?;
+        if shape.borrowed_row(row, measure) != Some(input) {
+            return Err(missing);
+        }
+        let entry_guard = (0..shape.plan().blocks().len() as Site)
+            .find(|&site| {
+                shape.scope(site).is_none()
+                    && shape.branch(site).is_some_and(|(test, _, _)| {
+                        binary(shape, test, Op::U64Ge, site) == Some([length, width])
+                    })
+                    && shape.true_edge_precedes(site, subtraction)
+            })
+            .ok_or(missing)?;
+        (length, measure, entry_guard)
+    } else {
+        guards.interior(shape, input, seed_position, length, sample_bytes, subtraction)
+            .ok_or(missing)?
+    };
     let n = dag.row_length(port, CompactPortKind::U8).ok_or(missing)?;
     let input = row_fact(input, measure, CompactPortKind::U8, exact(n, 0, None));
     certify(
@@ -99,7 +102,7 @@ pub(in super::super) fn derive(
         outer,
         SampleInput {
             input,
-            length: version(length, measure),
+            length: version(measured, measure),
             guard: entry_guard,
             maximum_bytes: n,
             sample_bytes,
@@ -340,7 +343,10 @@ pub(in super::super) fn derive_short(
         .ok_or(missing)?;
     let (start, count) = sampler_seed_limits(shape, sampler, proof).ok_or(missing)?;
     let (test, _, _) = shape.branch(long.entry_guard).ok_or(missing)?;
-    if proof.input != long.input.row.value
+    let [length, width] = binary(shape, test, Op::U64Ge, long.entry_guard).ok_or(missing)?;
+    if length != long.length.value
+        || shape.u64(width) != Some(long.sample_bytes)
+        || proof.input != long.input.row.value
         || proof.cap >= long.sample_bytes
         || shape.u64(start) != Some(0)
         || count != long.length.value

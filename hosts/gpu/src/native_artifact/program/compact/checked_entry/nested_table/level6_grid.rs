@@ -133,3 +133,74 @@ pub(super) fn prove(
     remaining(rows, guards, &loan, begin, width, span)?;
     Some(loan)
 }
+
+/// A second search starts at the first search's returned endpoint. All
+/// alternatives must be checked, including the two bypass values. The
+/// returned guard establishes enough bytes for the new scan, independently
+/// of the width used to find its endpoint.
+impl Guards {
+    pub(in super::super::super) fn interior(
+        &self,
+        shape: &Shape<'_, '_>,
+        public: Value,
+        begin: Value,
+        end: Value,
+        needed: u64,
+        at: Site,
+    ) -> Option<(Value, Site, Site)> {
+        if shape.scope(at).is_some() || needed == 0 {
+            return None;
+        }
+        let guard = self.within(None).find(|test| {
+            test.taken
+                && test.minimum(shape, test.upper).is_some_and(|n| n >= needed)
+                && binary(shape, test.upper, Op::U64Sub, test.comparison) == Some([end, begin])
+                && test.reaches(shape, at)
+        })?;
+        let loan = minimum(shape, self, public, at, needed)?;
+        let rows = Transport::new(shape);
+        let sources = rows.sources_until(
+            Place::value(end, guard.comparison),
+            |p| p.fields.is_empty() && p.value == begin,
+            |_| Some(()),
+        )?;
+        let mut checked_origin = false;
+        for source in sources {
+            if !source.fields.is_empty() {
+                return None;
+            }
+            if source.value == begin || source.value == loan.length {
+                continue;
+            }
+            let [origin, delta] = binary(shape, source.value, Op::U64Add, source.at)?;
+            let [index, multiplier] = binary(shape, delta, Op::U64Mul, source.at)?;
+            if origin != begin {
+                return None;
+            }
+            let step = shape.u64(multiplier)?;
+            let product = shape.site(delta)?;
+            let (span, width) = self.within(None).find_map(|test| {
+                if !test.strict || test.lower != index || !test.reaches(shape, product) {
+                    return None;
+                }
+                let [quotient, _] = binary(shape, test.upper, Op::U64Add, test.comparison)?;
+                let [available, _] = binary(shape, quotient, Op::U64Div, test.comparison)?;
+                let [_, width] = binary(shape, available, Op::U64Sub, test.comparison)?;
+                let width = shape.u64(width)?;
+                let span = upper(
+                    shape,
+                    test.upper,
+                    test.comparison,
+                    &loan,
+                    begin,
+                    step,
+                    width,
+                )?;
+                Some((span, width))
+            })?;
+            remaining(&rows, self, &loan, begin, width, span)?;
+            checked_origin = true;
+        }
+        checked_origin.then_some((loan.length, loan.measure, guard.branch))
+    }
+}

@@ -313,9 +313,10 @@ impl Planning {
             }
         }
         let scopes = 0..facts.plan().iterations().len() as u32;
+        let guards = level6_progress::Guards::new(&shape);
         let screening: BTreeMap<_, _> = scopes.clone()
             .filter_map(|id| {
-                Some((id, screening_samples::derive(&shape, &mut dag, self, id).ok()?))
+                Some((id, screening_samples::derive(&shape, &guards, &mut dag, self, id).ok()?))
             })
             .collect();
         let word_scans: BTreeMap<_, _> = scopes.clone().filter_map(|id| {
@@ -328,7 +329,7 @@ impl Planning {
             Some((id, proof))
         }).collect();
         let anchors: BTreeMap<_, _> = scopes.filter_map(|id| {
-            Some((id, screening_anchors::derive(&shape, &mut dag, id).ok()?))
+            Some((id, screening_anchors::derive(&shape, &guards, &mut dag, id).ok()?))
         }).collect();
         let stored_controllers: BTreeMap<_, _> = publications.iter().filter_map(|(&id, joined)| {
             let joined = joined.as_ref().ok()?;
@@ -513,9 +514,17 @@ impl Planning {
                 actions.publication(publication);
             }
             let assessment = actions.assess(
-                &shape, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
+                &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
             );
             if let Some(report) = &mut report {
+                // The fixed-entry refusal may describe a loop this writer
+                // already covers. Report its own first missing obligation.
+                if let Some((site, operation)) = assessment.first_uncovered() {
+                    report["writer_source_refusal"] = json!({
+                        "site": site, "operation": operation,
+                        "reason": "production writer lacks a proof for this action",
+                    });
+                }
                 report["writer_action_coverage"] = assessment.report();
                 report["writer_scope_coverage"] = json!({
                     "budgets": scope_coverage,
