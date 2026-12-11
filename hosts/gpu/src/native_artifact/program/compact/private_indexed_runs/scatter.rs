@@ -27,6 +27,16 @@ pub(super) struct Index {
     origin: u64,
 }
 
+// Keep the duplicated checked body small. Complete groups let all lanes
+// share a row without an additional tail loop.
+fn counter_group_width(group: u64, last: u64) -> u64 {
+    if (2..=4).contains(&group) && last.is_multiple_of(group) {
+        group
+    } else {
+        1
+    }
+}
+
 impl Index {
     fn maximum(self, last: u64) -> Option<u64> {
         self.digit
@@ -277,6 +287,14 @@ impl Proof {
         let mut valid = b
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, ordinal, self.last as i64);
+        let width = counter_group_width(self.index.group, self.last);
+        if width > 1 {
+            // Re-entry can start in the middle of a group. Leave that prefix
+            // to ordinary execution until a whole row is available.
+            let offset = b.ins().urem_imm(ordinal, width as i64);
+            let aligned = b.ins().icmp_imm(IntCC::Equal, offset, 0);
+            valid = b.ins().band(valid, aligned);
+        }
         if let Some((slot, tag)) = run.tag {
             let current = words.read(b, slot);
             let same = b.ins().icmp_imm(IntCC::Equal, current, tag as i64);
@@ -360,53 +378,64 @@ impl Proof {
         let byte = b.ins().ishl_imm(ordinal, 3);
         let address = b.ins().iadd(src.data, byte);
         let flags = MemFlags::new();
-        let item = b.ins().load(types::I64, flags, address, 0);
-        let key = if let Some(adjust) = adjust {
-            // The checked source addition is reached only for negative cells.
-            // Adding a positive signed constant is representable on that arm.
-            let negative = b.ins().icmp_imm(IntCC::SignedLessThan, item, 0);
-            let shifted = b.ins().iadd(item, adjust);
-            b.ins().select(negative, shifted, item)
-        } else {
-            item
-        };
-        if self.key != Key::Unsigned {
-            let usable = b.ins().icmp_imm(IntCC::SignedGreaterThanOrEqual, key, 0);
-            let body = b.create_block();
-            b.ins().brif(usable, body, &[], resume, &[ordinal.into()]);
-            b.switch_to_block(body);
-            b.seal_block(body);
-        }
-        let digit = b.ins().ushr(key, shift);
-        let digit = b.ins().band_imm(digit, self.index.digit.mask as i64);
         let row = b.ins().udiv_imm(ordinal, self.index.group as i64);
-        let scaled = b.ins().imul_imm(digit, self.index.stride as i64);
-        let bucket = b.ins().iadd(scaled, row);
-        let slot = b.ins().iadd_imm(bucket, (self.index.origin - 1) as i64);
-        let bytes = b.ins().ishl_imm(slot, 3);
-        let counter = b.ins().iadd(counters.data, bytes);
-        let position = b.ins().load(types::I64, flags, counter, 0);
-        // An in-bounds scatter position also proves the increment fits.
-        // A standalone counter needs its own checked increment.
-        let fits = if let Some((_, length, _)) = &output {
-            b.ins().icmp(IntCC::UnsignedLessThan, position, *length)
-        } else {
-            b.ins().icmp_imm(IntCC::NotEqual, position, -1)
-        };
-        let put = b.create_block();
-        b.ins().brif(fits, put, &[], resume, &[ordinal.into()]);
-        b.switch_to_block(put);
-        b.seal_block(put);
-        let target = output.as_ref().map(|(dst, _, _)| {
-            let bytes = b.ins().ishl_imm(position, 3);
-            b.ins().iadd(dst.data, bytes)
-        });
-        let next_count = b.ins().iadd_imm(position, 1);
-        if let Some(target) = target {
-            b.ins().store(flags, item, target, 0);
+        let first = b.ins().iadd_imm(row, (self.index.origin - 1) as i64);
+        let bytes = b.ins().ishl_imm(first, 3);
+        let row_base = b.ins().iadd(counters.data, bytes);
+        let mut failures = Vec::new();
+        for lane in 0..width {
+            // A previous lane can have selected the same bucket. Read its
+            // counter only after completing all preceding stores.
+            let failed = b.create_block();
+            failures.push((lane, failed));
+            let item = b.ins().load(types::I64, flags, address, (lane * 8) as i32);
+            let key = if let Some(adjust) = adjust {
+                // The checked source addition is reached only for negative cells.
+                // Adding a positive signed constant is representable on that arm.
+                let negative = b.ins().icmp_imm(IntCC::SignedLessThan, item, 0);
+                let shifted = b.ins().iadd(item, adjust);
+                b.ins().select(negative, shifted, item)
+            } else {
+                item
+            };
+            if self.key != Key::Unsigned {
+                let usable = b.ins().icmp_imm(IntCC::SignedGreaterThanOrEqual, key, 0);
+                let body = b.create_block();
+                b.ins().brif(usable, body, &[], failed, &[]);
+                b.switch_to_block(body);
+                b.seal_block(body);
+            }
+            let digit = b.ins().ushr(key, shift);
+            let digit = b.ins().band_imm(digit, self.index.digit.mask as i64);
+            // The maximum slot proof bounds every reachable byte offset,
+            // including the zero-mask case with an arbitrary stride.
+            let offset = b
+                .ins()
+                .imul_imm(digit, self.index.stride.wrapping_mul(8) as i64);
+            let counter = b.ins().iadd(row_base, offset);
+            let position = b.ins().load(types::I64, flags, counter, 0);
+            // An in-bounds scatter position also proves the increment fits.
+            // A standalone counter needs its own checked increment.
+            let fits = if let Some((_, length, _)) = &output {
+                b.ins().icmp(IntCC::UnsignedLessThan, position, *length)
+            } else {
+                b.ins().icmp_imm(IntCC::NotEqual, position, -1)
+            };
+            let put = b.create_block();
+            b.ins().brif(fits, put, &[], failed, &[]);
+            b.switch_to_block(put);
+            b.seal_block(put);
+            let target = output.as_ref().map(|(dst, _, _)| {
+                let bytes = b.ins().ishl_imm(position, 3);
+                b.ins().iadd(dst.data, bytes)
+            });
+            let next_count = b.ins().iadd_imm(position, 1);
+            if let Some(target) = target {
+                b.ins().store(flags, item, target, 0);
+            }
+            b.ins().store(flags, next_count, counter, 0);
         }
-        b.ins().store(flags, next_count, counter, 0);
-        let next = b.ins().iadd_imm(ordinal, 1);
+        let next = b.ins().iadd_imm(ordinal, width as i64);
         let more = b
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, next, self.last as i64);
@@ -414,6 +443,14 @@ impl Proof {
             .brif(more, run_loop, &[next.into()], resume, &[next.into()]);
         b.seal_block(run_loop);
 
+        // Only a failed lane needs its exact cursor. Earlier lanes already
+        // committed. Retry the first unfinished item in the ordinary path.
+        for (lane, failed) in failures {
+            b.switch_to_block(failed);
+            b.seal_block(failed);
+            let unfinished = b.ins().iadd_imm(ordinal, lane as i64);
+            b.ins().jump(resume, &[unfinished.into()]);
+        }
         b.switch_to_block(resume);
         b.seal_block(resume);
         let ordinal = b.block_params(resume)[0];
@@ -490,4 +527,30 @@ pub(super) fn derive(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::counter_group_width;
+
+    #[test]
+    fn grouped_counters_only_share_rows_for_complete_aligned_spans() {
+        for group in 1..=9 {
+            for last in 1..=80 {
+                let width = counter_group_width(group, last);
+                assert!((1..=4).contains(&width));
+                assert_eq!(last % width, 0);
+                for start in (0..last).step_by(width as usize) {
+                    let end = start + width - 1;
+                    assert!(end < last);
+                    assert_eq!(start / group, end / group);
+                }
+            }
+        }
+        assert_eq!(counter_group_width(2, 8), 2);
+        assert_eq!(counter_group_width(3, 9), 3);
+        assert_eq!(counter_group_width(4, 12), 4);
+        assert_eq!(counter_group_width(4, 11), 1);
+        assert_eq!(counter_group_width(5, 15), 1);
+    }
 }
