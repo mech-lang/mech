@@ -12,6 +12,7 @@ mod stencil_pair;
 pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
 pub(in crate::native_artifact::program::codegen) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
+use cranelift_codegen::ir::{ConstantData, Endianness};
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{
     CellPath, CellProgram, CellValue, Grouping,
@@ -137,27 +138,61 @@ impl<'p> SameCell<'p> {
 pub(in crate::native_artifact::program::codegen) struct ResultMasks {
     scalar: cranelift_frontend::Variable,
     packed: cranelift_frontend::Variable,
+    high_words: bool,
 }
 impl ResultMasks {
     pub(in crate::native_artifact::program::codegen) fn new(b: &mut FunctionBuilder<'_>) -> Self {
+        Self::with_high_words(b, false)
+    }
+
+    fn with_high_words(b: &mut FunctionBuilder<'_>, high_words: bool) -> Self {
         let scalar = b.declare_var(types::I8);
-        let packed = b.declare_var(types::I64.by(2).unwrap());
+        let kind = if high_words { types::I32X4 } else { types::I64X2 };
+        let packed = b.declare_var(kind);
         let zero = b.ins().iconst(types::I8, 0);
         b.def_var(scalar, zero);
-        let zero = b.ins().iconst(types::I64, 0);
-        let zero = b.ins().splat(types::I64.by(2).unwrap(), zero);
+        let zero = b.ins().iconst(kind.lane_type(), 0);
+        let zero = b.ins().splat(kind, zero);
         b.def_var(packed, zero);
-        Self { scalar, packed }
+        Self { scalar, packed, high_words }
     }
+
     pub(in crate::native_artifact::program::codegen) fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
+        if vector && self.high_words {
+            self.push_high_words(b, value, value);
+            return;
+        }
         let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, vector);
         let variable = if vector { self.packed } else { self.scalar };
         let previous = b.use_var(variable);
         let combined = b.ins().bor(previous, bad);
         b.def_var(variable, combined);
     }
+    fn push_high_words(self, b: &mut FunctionBuilder<'_>, first: Value, second: Value) {
+        use super::super::numeric_phase_magnitude::HIGH_WORDS;
+        let lanes = MemFlags::new().with_endianness(Endianness::Little);
+        let high = b.func.dfg.immediates.push(ConstantData::from(HIGH_WORDS.as_slice()));
+        let first = b.ins().bitcast(types::I8X16, lanes, first);
+        let second = b.ins().bitcast(types::I8X16, lanes, second);
+        let words = b.ins().shuffle(first, second, high);
+        let words = b.ins().bitcast(types::I32X4, lanes, words);
+        // The left shift drops the sign. All exponent bits remain, so
+        // an unsigned maximum detects either sign of Infinity and every NaN.
+        let magnitudes = b.ins().ishl_imm(words, 1);
+        let previous = b.use_var(self.packed);
+        let maximum = b.ins().umax(previous, magnitudes);
+        b.def_var(self.packed, maximum);
+    }
+
     pub(in crate::native_artifact::program::codegen) fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
         let packed = b.use_var(self.packed);
+        let packed = if self.high_words {
+            let inf = b.ins().iconst(types::I32, i64::from(0xffe0_0000u32));
+            let limit = b.ins().splat(types::I32X4, inf);
+            b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, packed, limit)
+        } else {
+            packed
+        };
         let packed = b.ins().vany_true(packed);
         let scalar = b.use_var(self.scalar);
         let bad = b.ins().bor(scalar, packed);
@@ -291,13 +326,10 @@ fn square_prefix(
             }
         })
         .collect::<Vec<_>>();
-    let mut pack = |half: usize| {
-        let result = evaluate(b, context.captures, path, true, |_, i| inputs[i][half])?;
-        masks.push(b, result, true);
-        Ok::<_, NativeCompileError>(result)
-    };
-    let first = pack(0)?;
-    let second = pack(1)?;
+    let first = evaluate(b, context.captures, path, true, |_, i| inputs[i][0])?;
+    let second = evaluate(b, context.captures, path, true, |_, i| inputs[i][1])?;
+    debug_assert!(masks.high_words);
+    masks.push_high_words(b, first, second);
     let address = b.ins().iadd(destination, at);
     b.ins().store_f64x2_pair(flags, first, second, address, 0);
     let sum = super::paired_terms::add_pair(b, sum, first, first);
@@ -1001,7 +1033,8 @@ fn emit_inner(
         },
         |s| s.windows(b),
     );
-    let masks = ResultMasks::new(b);
+    let high_words = squares.is_some() && cfg!(all(target_arch = "aarch64", target_endian = "little"));
+    let masks = ResultMasks::with_high_words(b, high_words);
     let mut loop_bounds = Vec::new();
     for path in paths {
         if skip_identity && transaction.is_some_and(|(proof, _)| proof.identity(path)) {
@@ -1277,9 +1310,17 @@ mod tests {
                 a[cols - 1] = 134_217_728.0;
                 let mut dst = vec![sentinel; a.len() + 2];
                 let mut frame = Frame::default();
-                for exceptional in [false, true, false] {
+                for value in [
+                    -0.0,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::from_bits(0x7ff0_0000_0000_0001),
+                    -f64::MAX,
+                    -0.0,
+                ] {
                     let last = a.len() - 1;
-                    a[last] = if exceptional { f64::INFINITY } else { -0.0 };
+                    a[last] = value;
+                    let exceptional = !value.is_finite();
                     frame.next = 0;
                     // SAFETY: all input spans and the disjoint output have
                     // the exact extents passed to this generated function.
