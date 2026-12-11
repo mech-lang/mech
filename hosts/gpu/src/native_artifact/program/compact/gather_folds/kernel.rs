@@ -49,12 +49,13 @@ struct Streams {
 impl Streams {
     // The initialized key span is proved before the leaf is entered.
     // Validate a short group in flags before the first indirect access.
-    // A miss discards the private bank and replays the original cursor,
-    // even when the failing key was the last in this group.
-    fn check_keys(&self, b: &mut FunctionBuilder<'_>, keys: &[Value]) {
-        let in_range = |b: &mut FunctionBuilder<'_>, key| {
-            b.ins()
-                .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64)
+    // A miss discards the private bank and replays the original cursor.
+    fn check_keys(&self, b: &mut FunctionBuilder<'_>, keys: &[Value], bound: Option<Value>) {
+        let in_range = |b: &mut FunctionBuilder<'_>, key| match bound {
+            Some(bound) => b.ins().icmp(IntCC::UnsignedLessThan, key, bound),
+            None => b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64),
         };
         let mut valid = in_range(b, keys[0]);
         for &key in &keys[1..] {
@@ -77,6 +78,20 @@ impl Streams {
         f64_arithmetic(b, Op::F64Mul, left, right)
     }
 
+    fn add_pair(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        keys: &[Value],
+        seed: Value,
+    ) -> Value {
+        let products = self.pair_products(b, weights, keys);
+        let first = b.ins().extractlane(products, 0);
+        let second = b.ins().extractlane(products, 1);
+        let sum = f64_arithmetic(b, Op::F64Add, seed, first);
+        f64_arithmetic(b, Op::F64Add, sum, second)
+    }
+
     fn terms(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -86,32 +101,12 @@ impl Streams {
         mut sum: Value,
     ) -> Value {
         let flags = MemFlags::new().with_readonly();
-        self.check_keys(b, keys);
-        // Each consecutive pair of weights is already in source order.
-        // Only the products are independent. Extract both before adding
-        // them to the scalar carry in the original order.
-        if cfg!(all(target_arch = "aarch64", target_endian = "little"))
-            && matches!(keys.len(), 2 | 4)
-        {
-            let (first, second) = if keys.len() == 4 {
-                let (low, high) = b
-                    .ins()
-                    .load_f64x2_pair(types::F64X2, flags, weights, offset);
-                (low, Some(high))
-            } else {
-                (b.ins().load(types::F64X2, flags, weights, offset), None)
-            };
-            for (left, pair) in std::iter::once(first)
-                .chain(second)
-                .zip(keys.chunks_exact(2))
-            {
-                let products = self.pair_products(b, left, pair);
-                for lane in 0..2 {
-                    let product = b.ins().extractlane(products, lane);
-                    sum = f64_arithmetic(b, Op::F64Add, sum, product);
-                }
-            }
-            return sum;
+        self.check_keys(b, keys, None);
+        // The two products are independent. The additions retain
+        // their source order even when the weights are paired.
+        if cfg!(all(target_arch = "aarch64", target_endian = "little")) && keys.len() == 2 {
+            let weights = b.ins().load(types::F64X2, flags, weights, offset);
+            return self.add_pair(b, weights, keys, sum);
         }
         for (lane, &key) in keys.iter().enumerate() {
             let ptr = address(b, self.values, key);
@@ -237,6 +232,15 @@ impl Streams {
         let zero_product = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
             && width >= 8)
             .then(|| self.zero_product(b));
+        let bound = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && width >= 4
+            && self.length > 31)
+            .then(|| {
+                let bound = b.ins().iconst(types::I64, self.length as i64);
+                // Large immediates need a register in a conditional compare.
+                b.func.preserve_value_placement(bound);
+                bound
+            });
         b.ins()
             .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
         b.switch_to_block(row);
@@ -258,17 +262,23 @@ impl Streams {
         let flags = MemFlags::new().with_readonly();
         let mut lane = 0;
         if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
-            // Limit the live gathers and the dependent comparison chain
-            // to two pairs. Neither paired read needs stronger alignment.
+            // Each pair can start gathering after its own checks.
+            // The admitted weights span permits one load of both packs.
             let pair = |b: &mut FunctionBuilder<'_>, offset| {
                 let raw = b.ins().load(types::I128, flags, keys, offset);
                 b.ins().isplit(raw)
             };
             while lane + 3 < width {
                 let offset = (lane * 8) as i32;
-                let (first, second) = pair(b, offset);
-                let (third, fourth) = pair(b, offset + 16);
-                sum = self.terms(b, weights, &[first, second, third, fourth], offset, sum);
+                let (first, second) = b
+                    .ins()
+                    .load_f64x2_pair(types::F64X2, flags, weights, offset);
+                for (data, at) in [(first, offset), (second, offset + 16)] {
+                    let (lo, hi) = pair(b, at);
+                    let keys = [lo, hi];
+                    self.check_keys(b, &keys, bound);
+                    sum = self.add_pair(b, data, &keys, sum);
+                }
                 lane += 4;
                 // Probe once after the first group. Amortize the test
                 // only when at least one complete group remains.
@@ -281,7 +291,10 @@ impl Streams {
             if lane + 1 < width {
                 let offset = (lane * 8) as i32;
                 let (first, second) = pair(b, offset);
-                sum = self.terms(b, weights, &[first, second], offset, sum);
+                let keys = [first, second];
+                self.check_keys(b, &keys, bound);
+                let values = b.ins().load(types::F64X2, flags, weights, offset);
+                sum = self.add_pair(b, values, &keys, sum);
                 lane += 2;
             }
         }
@@ -345,7 +358,7 @@ impl Streams {
             let (a, c) = b.ins().isplit(raw);
             [a, c]
         });
-        self.check_keys(b, keys.as_flattened());
+        self.check_keys(b, keys.as_flattened(), None);
         let products = [(first, keys[0]), (middle, keys[1])].map(|(start, keys)| {
             let ptr = address(b, self.weights, start);
             let weights = b.ins().load(types::F64X2, flags, ptr, 0);
