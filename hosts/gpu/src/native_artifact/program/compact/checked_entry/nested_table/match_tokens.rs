@@ -17,6 +17,7 @@ pub(super) mod dense;
 pub(super) mod handoff;
 #[path = "match_lengths.rs"]
 mod lengths;
+pub(in super::super) use lengths::extend_words;
 #[path = "match_wide.rs"]
 pub(super) mod wide;
 

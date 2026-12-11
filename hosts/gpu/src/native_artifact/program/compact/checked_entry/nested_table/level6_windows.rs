@@ -105,6 +105,64 @@ pub(in super::super) fn read(
     })
 }
 
+/// A positive lower bound on max(length - position, 0) excludes
+/// the zero alternative. Check the exact one-based offset against it.
+#[derive(Serialize)]
+pub(in super::super) struct Remaining {
+    public: Value,
+    measures: Vec<Site>,
+    position: Value,
+    subtraction: Site,
+    guard: Guard,
+    offset: u64,
+}
+
+pub(in super::super) fn remaining(
+    rows: &Transport<'_, '_>,
+    guards: &Guards,
+    row: Value,
+    selector: Value,
+    at: Site,
+) -> Option<Remaining> {
+    let shape = rows.shape;
+    let public = shape.borrowed_row(row, at)?;
+    guards.within(shape.scope(at)).find_map(|guard| {
+        let width = guard.minimum(shape, guard.upper)?;
+        let (branch, test, [zero, difference]) =
+            shape.boolean_selection(guard.upper, guard.comparison)?;
+        let [limit, position] = binary(shape, test, Op::U64Lt, branch)?;
+        let offset = repeat_scan::offset(shape, selector, position, at)?;
+        if offset == 0 || offset > width || shape.u64(zero) != Some(0) || !guard.reaches(shape, at)
+        {
+            return None;
+        }
+        let subtraction = shape.site(difference)?;
+        let (_, [_, (_, used)]) = shape.values_selected_by(guard.upper, test, guard.comparison)?;
+        if binary(shape, difference, Op::U64Sub, used)? != [limit, position]
+            || !shape.branch_edge_precedes(branch, false, subtraction)
+        {
+            return None;
+        }
+        let mut measures = Vec::new();
+        for source in rows.sources(super::Place::value(limit, branch))? {
+            let (measure, [input]) =
+                operands_for(shape, source.value, Primitive::SequenceLength, source.at)?;
+            if !source.fields.is_empty() || shape.borrowed_row(input, measure) != Some(public) {
+                return None;
+            }
+            measures.push(measure);
+        }
+        Some(Remaining {
+            public,
+            measures,
+            position,
+            subtraction,
+            guard,
+            offset,
+        })
+    })
+}
+
 #[derive(Serialize)]
 pub(in super::super) struct Tile {
     loan: Minimum,

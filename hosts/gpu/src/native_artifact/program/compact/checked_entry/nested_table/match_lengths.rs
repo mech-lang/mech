@@ -1,7 +1,7 @@
 //! Length-range proof for the wide and sampled match probe's low-word test
 //! followed by the exact full-word and byte extension recurrences.
 use super::super::super::{
-    Action, Op, Scalar, Tail, Value,
+    Action, Branch, Op, Scalar, Tail, Term, Value,
     header_runs::branches,
     huffman_tree::{binary, scalar},
     latest_write::{Place, Resolver},
@@ -130,7 +130,7 @@ pub(super) fn wide_on(
     ))
 }
 
-pub(super) fn extend_words(
+pub(in super::super::super) fn extend_words(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
     id: u32,
@@ -156,20 +156,25 @@ pub(super) fn extend_words(
     let (_, enough, [(difference, difference_at), (remainder, remainder_at)]) =
         selection(shape, id, returned, finish, |test, at| {
             let [prospective, maximum] = binary(shape, test, Op::U64Le, at)?;
-            (maximum == max && binary(shape, prospective, Op::U64WrappingAdd, at)? == [rank, eight])
+            let sum = binary(shape, prospective, Op::U64WrappingAdd, at)
+                .or_else(|| binary(shape, prospective, Op::U64Add, at))?;
+            (maximum == max && sum == [rank, eight])
                 .then_some(())
         })?;
     let actual_difference = shape.packed_source(difference, difference_at);
-    let [same_rank, exchanged] = binary(shape, actual_difference, Op::U64Add, difference_at)?;
+    let [same_rank, exchanged] = binary(shape, actual_difference, Op::U64Add, difference_at)
+        .or_else(|| binary(shape, actual_difference, Op::U64WrappingAdd, difference_at))?;
     let delta = trailing_bytes(shape, exchanged, difference_at)?;
-    let uneven = branches(shape, id).find_map(|(site, test)| {
-        let [word, zero] = binary(shape, test, Op::U64Eq, site)?;
-        (word == delta && shape.u64(zero) == Some(0) && shape.true_edge_precedes(site, latch))
-            .then_some(test)
-    })?;
-    if same_rank != rank
-        || !on_edge(shape, id, enough, true, latch)
-        || !on_edge(shape, id, uneven, false, shape.site(actual_difference)?)
+    let mismatch = shape.site(actual_difference)?;
+    let compared = branches(shape, id).any(|(site, test)| {
+        binary(shape, test, Op::U64Eq, site).is_some_and(|[word, zero]| {
+            word == delta && shape.u64(zero) == Some(0)
+                && shape.true_edge_precedes(site, latch)
+                && on_edge(shape, id, test, false, mismatch)
+        })
+    });
+    if same_rank != rank || !on_edge(shape, id, enough, true, latch)
+        || !(compared || literal_difference(shape, id, delta, latch, mismatch))
     {
         return None;
     }
@@ -185,6 +190,28 @@ pub(super) fn extend_words(
     }
     extend_byte(shape, byte_id, byte_tail)?;
     Some(byte_id)
+}
+
+/// Pattern matching may test the difference directly against zero.
+/// Both successors must be private to this test in the current visit.
+fn literal_difference(
+    shape: &Shape<'_, '_>, id: u32, delta: Value, latch: Site, mismatch: Site,
+) -> bool {
+    let Some(definition) = shape.site(delta) else { return false };
+    shape.plan().blocks().iter().enumerate().any(|(index, block)| {
+        if block.iteration() != Some(id) { return false; }
+        let site = index as Site;
+        let Term::Scalar(Branch::LiteralBranch { left, right, yes, no }) = shape.term(site)
+            else { return false };
+        let reaches = |edge, target| {
+            shape.scope(edge) == Some(id) && !shape.is_backedge(site, edge)
+                && shape.facts.predecessors(edge).ok() == Some(&[site])
+                && shape.current_precedes(&[edge], target, Some(id))
+        };
+        left == delta && shape.u64(right) == Some(0) && yes != no
+            && shape.definition_precedes(definition, site)
+            && reaches(yes, latch) && reaches(no, mismatch)
+    })
 }
 
 pub(super) fn extend_byte(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<()> {

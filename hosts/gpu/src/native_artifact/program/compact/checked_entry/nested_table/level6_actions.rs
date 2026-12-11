@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, index, lengths, suffix, windows},
+    level6_progress::{Guards, Stride, Window, extensions, index, lengths, suffix, windows},
     level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -368,9 +368,11 @@ pub(super) struct RowAction {
 #[derive(Serialize)]
 pub(super) enum SelectorBound {
     Initialized(scan_selectors::Range),
+    Extension(extensions::Bound),
     CurrentLength(ReadBound),
     Window(Window),
     BorrowedWindow(windows::Read),
+    Remaining(windows::Remaining),
     Trailing(windows::Trailing),
     Leading(windows::Minimum),
     ForwardIndex(index::Access),
@@ -412,8 +414,20 @@ impl RowAction {
                 current_length_guard(shape, site, row, selector).map(SelectorBound::CurrentLength)
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
+                    .or_else(|| windows::remaining(rows, guards, row, selector, site).map(SelectorBound::Remaining))
                     .or_else(|| windows::trailing(shape, guards, row, selector, site).map(SelectorBound::Trailing))
                     .or_else(|| windows::leading(shape, guards, row, selector, site).map(SelectorBound::Leading))
+                    .or_else(|| {
+                        if current.row.kind != CompactPortKind::U16Row
+                            || current.row.extent.minimum == 0
+                            || template.primitive() != Primitive::MatrixScalarAccess
+                        {
+                            return None;
+                        }
+                        extensions::selector(rows, guards, selector, site)
+                            .filter(|bound| bound.maximum <= current.row.extent.minimum)
+                            .map(SelectorBound::Extension)
+                    })
                     .or_else(|| {
                         let length = current.row.extent.exact?;
                         index?.access(shape, guards, length, selector, site).map(SelectorBound::ForwardIndex)

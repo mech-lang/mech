@@ -305,22 +305,25 @@ pub(super) fn codebook(
     words: Value,
 ) -> Option<[u64; 2]> {
     let init = token.initialize();
-    let Loop::Tail(outer) = &shape.plan().iterations()[token.parent()? as usize] else {
-        return None;
-    };
     let fixed = |value, at| {
-        let lane = shape.lane(outer.carrier(), value)?;
-        if !shape.invariant_lane(outer, lane) || !shape.definition_precedes(shape.site(value)?, at)
-        {
-            return None;
-        }
-        let seed = shape.pack(outer.seed(), outer.initialize())?;
-        let (_, [constant, _]) = operation_value(
-            shape,
-            *seed.get(lane as usize)?,
-            Primitive::SequenceReserve,
-            outer.initialize(),
-        )?;
+        // A one-shot writer reserves the fixed codebook in its own
+        // activation. A repeated writer must preserve the outer lane.
+        let (reserved, before) = if let Some(id) = token.parent() {
+            let Loop::Tail(outer) = &shape.plan().iterations()[id as usize] else {
+                return None;
+            };
+            let lane = shape.lane(outer.carrier(), value)?;
+            if !shape.invariant_lane(outer, lane) || !shape.definition_precedes(shape.site(value)?, at)
+            {
+                return None;
+            }
+            let seed = shape.pack(outer.seed(), outer.initialize())?;
+            (*seed.get(lane as usize)?, outer.initialize())
+        } else {
+            (value, at)
+        };
+        let (_, [constant, _]) =
+            operation_value(shape, reserved, Primitive::SequenceReserve, before)?;
         let table = shape
             .plan()
             .constants()
