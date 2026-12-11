@@ -4,7 +4,7 @@ use super::{
     Analysis, Buffers, INDEX, LayoutKind, Op, Pattern, Run, State, Tail, Type, Word, Words,
     ascending, carrier_array, guard_sole_owner, span,
 };
-use cranelift_codegen::ir::{InstBuilder, MemFlags, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,6 +52,36 @@ enum Key {
     Unsigned,
     Signed,
     AdjustNegative(u64),
+}
+
+impl Digit {
+    // Return the largest safe shift and the minimum accepted item.
+    // Adding a multiple of 2^k preserves every bit below k. The signed
+    // conversion still fails for inputs below -add, even if all the bits
+    // needed by the bucket come directly from the unadjusted input.
+    fn unadjusted_shift_limit(self, key: Key) -> Option<(u32, i64)> {
+        let Key::AdjustNegative(add) = key else {
+            return None;
+        };
+        let bits = u64::BITS - self.mask.leading_zeros();
+        let limit = if bits == 0 {
+            63
+        } else {
+            add.trailing_zeros().checked_sub(bits)?
+        };
+        Some((limit, -(add as i64)))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct CounterLoop {
+    width: u64,
+    ordinal: Value,
+    shift: Value,
+    source: Value,
+    counters: Value,
+    output: Option<(Value, Value)>,
+    resume: Block,
 }
 
 pub(super) struct Visit {
@@ -362,26 +392,85 @@ impl Proof {
                 b.ins().band_imm(shift, 63)
             }
         };
+        let resume = b.create_block();
+        b.append_block_param(resume, types::I64);
+        let batch = CounterLoop {
+            width,
+            ordinal,
+            shift,
+            source: src.data,
+            counters: counters.data,
+            output: output.map(|(dst, length, _)| (dst.data, length)),
+            resume,
+        };
+        let digit = self.index.digit;
+        match (digit.shift, digit.unadjusted_shift_limit(self.key)) {
+            (_, Some((63, floor))) => self.emit_counters(b, batch, Some(floor)),
+            (Shift::Constant(n), Some((limit, floor))) if (n & 63) <= u64::from(limit) => {
+                self.emit_counters(b, batch, Some(floor));
+            }
+            (Shift::Carrier(_), Some((limit, floor))) => {
+                // The shift is invariant for the run. Choose the extraction
+                // once and preserve full normalization for all other shifts.
+                let direct = b.create_block();
+                let adjusted = b.create_block();
+                let low = b
+                    .ins()
+                    .icmp_imm(IntCC::UnsignedLessThanOrEqual, shift, i64::from(limit));
+                b.ins().brif(low, direct, &[], adjusted, &[]);
+                b.switch_to_block(direct);
+                b.seal_block(direct);
+                self.emit_counters(b, batch, Some(floor));
+                b.switch_to_block(adjusted);
+                b.seal_block(adjusted);
+                self.emit_counters(b, batch, None);
+            }
+            _ => self.emit_counters(b, batch, None),
+        }
+        b.switch_to_block(resume);
+        b.seal_block(resume);
+        let ordinal = b.block_params(resume)[0];
+        let cursor = b.ins().iadd_imm(ordinal, 1);
+        words.write(b, run.cursor, cursor);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        b.seal_block(ordinary);
+    }
+
+    fn emit_counters(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        batch: CounterLoop,
+        direct_floor: Option<i64>,
+    ) {
+        let CounterLoop {
+            width,
+            ordinal,
+            shift,
+            source,
+            counters,
+            output,
+            resume,
+        } = batch;
         let adjust = match self.key {
-            Key::AdjustNegative(add) => Some(b.ins().iconst(types::I64, add as i64)),
+            Key::AdjustNegative(add) if direct_floor.is_none() => {
+                Some(b.ins().iconst(types::I64, add as i64))
+            }
             _ => None,
         };
         let run_loop = b.create_block();
-        let resume = b.create_block();
-        for block in [run_loop, resume] {
-            b.append_block_param(block, types::I64);
-        }
+        b.append_block_param(run_loop, types::I64);
         b.ins().jump(run_loop, &[ordinal.into()]);
 
         b.switch_to_block(run_loop);
         let ordinal = b.block_params(run_loop)[0];
         let byte = b.ins().ishl_imm(ordinal, 3);
-        let address = b.ins().iadd(src.data, byte);
+        let address = b.ins().iadd(source, byte);
         let flags = MemFlags::new();
         let row = b.ins().udiv_imm(ordinal, self.index.group as i64);
         let first = b.ins().iadd_imm(row, (self.index.origin - 1) as i64);
         let bytes = b.ins().ishl_imm(first, 3);
-        let row_base = b.ins().iadd(counters.data, bytes);
+        let row_base = b.ins().iadd(counters, bytes);
         let mut failures = Vec::new();
         for lane in 0..width {
             // A previous lane can have selected the same bucket. Read its
@@ -399,7 +488,11 @@ impl Proof {
                 item
             };
             if self.key != Key::Unsigned {
-                let usable = b.ins().icmp_imm(IntCC::SignedGreaterThanOrEqual, key, 0);
+                let usable = b.ins().icmp_imm(
+                    IntCC::SignedGreaterThanOrEqual,
+                    key,
+                    direct_floor.unwrap_or(0),
+                );
                 let body = b.create_block();
                 b.ins().brif(usable, body, &[], failed, &[]);
                 b.switch_to_block(body);
@@ -416,8 +509,8 @@ impl Proof {
             let position = b.ins().load(types::I64, flags, counter, 0);
             // An in-bounds scatter position also proves the increment fits.
             // A standalone counter needs its own checked increment.
-            let fits = if let Some((_, length, _)) = &output {
-                b.ins().icmp(IntCC::UnsignedLessThan, position, *length)
+            let fits = if let Some((_, length)) = output {
+                b.ins().icmp(IntCC::UnsignedLessThan, position, length)
             } else {
                 b.ins().icmp_imm(IntCC::NotEqual, position, -1)
             };
@@ -425,9 +518,9 @@ impl Proof {
             b.ins().brif(fits, put, &[], failed, &[]);
             b.switch_to_block(put);
             b.seal_block(put);
-            let target = output.as_ref().map(|(dst, _, _)| {
+            let target = output.map(|(dst, _)| {
                 let bytes = b.ins().ishl_imm(position, 3);
-                b.ins().iadd(dst.data, bytes)
+                b.ins().iadd(dst, bytes)
             });
             let next_count = b.ins().iadd_imm(position, 1);
             if let Some(target) = target {
@@ -451,14 +544,6 @@ impl Proof {
             let unfinished = b.ins().iadd_imm(ordinal, lane as i64);
             b.ins().jump(resume, &[unfinished.into()]);
         }
-        b.switch_to_block(resume);
-        b.seal_block(resume);
-        let ordinal = b.block_params(resume)[0];
-        let cursor = b.ins().iadd_imm(ordinal, 1);
-        words.write(b, run.cursor, cursor);
-        b.ins().jump(ordinary, &[]);
-        b.switch_to_block(ordinary);
-        b.seal_block(ordinary);
     }
 }
 
@@ -531,7 +616,57 @@ pub(super) fn derive(
 
 #[cfg(test)]
 mod tests {
-    use super::counter_group_width;
+    use super::{Digit, Key, Shift, counter_group_width};
+
+    #[test]
+    fn unadjusted_counter_bits_require_an_invariant_mask_and_checked_floor() {
+        for add in [1, 2, 4, 12, 64, 256, 1 << 32, 1 << 62, i64::MAX as u64] {
+            for mask in [0, 1, 3, 7, 0b1010, 0xff, u32::MAX as u64, u64::MAX] {
+                let digit = Digit {
+                    mask,
+                    shift: Shift::Carrier(0),
+                };
+                assert!(digit.unadjusted_shift_limit(Key::Unsigned).is_none());
+                assert!(digit.unadjusted_shift_limit(Key::Signed).is_none());
+                let proof = digit.unadjusted_shift_limit(Key::AdjustNegative(add));
+                for shift in 0..64 {
+                    let low =
+                        mask == 0 || (64 - mask.leading_zeros()) + shift <= add.trailing_zeros();
+                    assert_eq!(proof.is_some_and(|(limit, _)| shift <= limit), low);
+                    if !low {
+                        continue;
+                    }
+                    let floor = proof.unwrap().1;
+                    for item in [
+                        i64::MIN,
+                        -(add as i64) - 1,
+                        -(add as i64),
+                        -1,
+                        0,
+                        1,
+                        i64::MAX,
+                    ] {
+                        let adjusted = if item < 0 { item + add as i64 } else { item };
+                        assert_eq!(item >= floor, adjusted >= 0);
+                        if adjusted >= 0 {
+                            assert_eq!(
+                                ((item as u64) >> shift) & mask,
+                                ((adjusted as u64) >> shift) & mask
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        let digit = Digit {
+            mask: 3,
+            shift: Shift::Constant(0),
+        };
+        assert_eq!(
+            digit.unadjusted_shift_limit(Key::AdjustNegative(12)),
+            Some((0, -12))
+        );
+    }
 
     #[test]
     fn grouped_counters_only_share_rows_for_complete_aligned_spans() {
