@@ -1913,11 +1913,6 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 .collect::<Vec<_>>();
             let write_bodies = std::iter::once((selected_entry, facts))
                 .chain(continued_bodies.iter().copied()).collect::<Vec<_>>();
-            for body in definitions.values().filter_map(|facts| facts.as_ref().ok())
-                .chain(continued_bodies.iter().map(|&(_, facts)| facts))
-            {
-                ledger.indexed_reads(body)?;
-            }
             if let Some(report) = observation.as_deref_mut() {
                 report["production_selected_packed_reads"] = serde_json::json!(
                     definitions.values().filter_map(|result| result.as_ref().ok())
@@ -1979,6 +1974,18 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 Source::Join(..) => unreachable!(),
             };
             let parents = loops.iter().map(|(&id, scope)| (id, scope.parent)).collect();
+            for body in definitions.values().filter_map(|facts| facts.as_ref().ok())
+                .chain(continued_bodies.iter().map(|&(_, facts)| facts))
+            {
+                ledger.indexed_reads(body, &parents)?;
+            }
+            if !ledger.exit_reads.is_empty() && let Some(report) = observation.as_deref_mut() {
+                report["production_exit_reads"] = serde_json::json!(
+                    ledger.exit_reads.iter().map(|&(marker, source, selected)| serde_json::json!({
+                        "marker": marker, "source_scope": source, "selected_scope": selected,
+                    })).collect::<Vec<_>>()
+                );
+            }
             for (site, scope, width, copied) in writables {
                 bind_source_mutation(&mut ledger, &write_bodies, declarations, definitions,
                     &parents, site, scope, width, copied, zero)?;

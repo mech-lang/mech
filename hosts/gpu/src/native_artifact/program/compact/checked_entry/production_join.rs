@@ -25,12 +25,13 @@ pub(super) struct Ledger {
     pub copies: super::production::CopyBindings,
     pub terminal_writes: super::production::TerminalWrites,
     pub forwarded_owner_loads: Vec<u32>,
+    pub exit_reads: Vec<(u32, u32, Option<u32>)>,
 }
 
 /// Exit corridors can lie outside the selected natural loop, even when the
 /// source statement is part of its terminal visit. Charge the retained
 /// operation once on that corridor, after validating the ancestry.
-fn owner_scope(
+fn effect_scope(
     facts: &FunctionFacts, parents: &BTreeMap<u32, Option<u32>>,
     expected: Option<u32>, physical: Option<u32>,
 ) -> Result<Option<u32>, Error> {
@@ -38,7 +39,7 @@ fn owner_scope(
         Some(facts.source_scope(physical))
     } else if let Some(root) = facts.cycles.iter().find(|cycle| cycle.parent.is_none()) {
         parents.get(&facts.source_scope(root.id)).copied()
-            .ok_or_else(|| invalid("selected owner update has no enclosing activation"))?
+            .ok_or_else(|| invalid("selected effect has no enclosing activation"))?
     } else {
         // An acyclic outlined body inherits the call's validated source scope.
         expected
@@ -46,7 +47,7 @@ fn owner_scope(
     let mut scope = expected;
     while selected != scope {
         scope = scope.and_then(|inner| parents.get(&inner).copied())
-            .ok_or_else(|| invalid("selected owner update left its source scope ancestry"))?;
+            .ok_or_else(|| invalid("selected effect left its source scope ancestry"))?;
     }
     Ok(selected)
 }
@@ -61,7 +62,7 @@ fn selected_call_scope(
     if blocks.next().is_some() {
         return Err(invalid("selected effect retained more than one call block"));
     }
-    owner_scope(facts, parents, source, block.scope)
+    effect_scope(facts, parents, source, block.scope)
 }
 
 fn call(
@@ -334,7 +335,7 @@ impl Ledger {
         if positions.next().is_some() {
             return Err(invalid("owner update retained more than one access block"));
         }
-        let selected = owner_scope(facts, parents, scope, facts.blocks[at].scope)?;
+        let selected = effect_scope(facts, parents, scope, facts.blocks[at].scope)?;
         self.memory_access(facts, selected, marker)
     }
 
@@ -778,32 +779,57 @@ impl Ledger {
         Ok(())
     }
 
-    pub(super) fn indexed_reads(&mut self, facts: &FunctionFacts) -> Result<(), Error> {
-        for access in facts.memory.values().flatten() {
-            let scope = facts.production.indexed_reads.get(&access.marker).map(|read| read.scope)
-                .or_else(|| facts.production.packed_reads.get(&access.marker).map(|read| read.scope))
-                .or(access.phase_scope);
-            let Some(scope) = scope else { continue };
-            let site = MemorySite { scope, marker: access.marker };
-            let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
-            if let Some(sources) = facts.production.fused_phase_stores.get(&access.marker) {
-                if !access.shape.opcode.can_store() || access.shape.bytes != 4 {
-                    return Err(invalid("fused halfword write changed its selected geometry"));
-                }
-                for &marker in sources {
-                    let key = MemorySite { scope, marker };
-                    if self.fused_phase_stores.insert(key, 2).is_some_and(|width| width != 2) {
-                        return Err(invalid("fused halfword write has inconsistent source geometry"));
-                    }
+    pub(super) fn indexed_reads(
+        &mut self, facts: &FunctionFacts, parents: &BTreeMap<u32, Option<u32>>,
+    ) -> Result<(), Error> {
+        for (&position, accesses) in &facts.memory {
+            for access in accesses {
+                self.indexed_access(facts, parents, position, access)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn indexed_access(
+        &mut self, facts: &FunctionFacts, parents: &BTreeMap<u32, Option<u32>>,
+        position: usize, access: &MemoryFact,
+    ) -> Result<(), Error> {
+        let scope = if let Some(read) = facts.production.indexed_reads.get(&access.marker) {
+            // A final replacement can read the previous element after
+            // leaving its loop. Charge the block that performs the read.
+            let physical = facts.blocks.get(position)
+                .ok_or_else(|| invalid("indexed read lost its selected block"))?.scope;
+            let selected = effect_scope(facts, parents, read.scope, physical)?;
+            if let Some(source) = read.scope && selected != read.scope {
+                self.exit_reads.push((access.marker, source, selected));
+            }
+            selected
+        } else if let Some(pack) = facts.production.packed_reads.get(&access.marker) {
+            pack.scope
+        } else if let Some(scope) = access.phase_scope {
+            scope
+        } else {
+            return Ok(());
+        };
+        let site = MemorySite { scope, marker: access.marker };
+        let effect = MemoryEffect { shape: access.shape, max_per_visit: 1 };
+        if let Some(sources) = facts.production.fused_phase_stores.get(&access.marker) {
+            if !access.shape.opcode.can_store() || access.shape.bytes != 4 {
+                return Err(invalid("fused halfword write changed its selected geometry"));
+            }
+            for &marker in sources {
+                let key = MemorySite { scope, marker };
+                if self.fused_phase_stores.insert(key, 2).is_some_and(|width| width != 2) {
+                    return Err(invalid("fused halfword write has inconsistent source geometry"));
                 }
             }
-            if let Some(existing) = self.memory.get(&site) {
-                if existing.shape != effect.shape || existing.max_per_visit != effect.max_per_visit {
-                    return Err(invalid("outlined variants changed an indexed read effect"));
-                }
-            } else {
-                self.memory.insert(site, effect);
+        }
+        if let Some(existing) = self.memory.get(&site) {
+            if existing.shape != effect.shape || existing.max_per_visit != effect.max_per_visit {
+                return Err(invalid("outlined variants changed an indexed read effect"));
             }
+        } else {
+            self.memory.insert(site, effect);
         }
         Ok(())
     }
@@ -1043,6 +1069,29 @@ pub(super) fn bind(
 mod tests {
     use super::*;
     use crate::native_artifact::program::compact::checked_entry::resources::MemoryShape;
+
+    #[test]
+    fn terminal_effects_can_exit_to_an_ancestor_but_not_a_sibling_or_child() {
+        let mut facts = FunctionFacts {
+            cycles: Vec::new(),
+            loop_headers: BTreeMap::new(),
+            frame: 0,
+            instructions: 0,
+            blocks: Vec::new(),
+            unmodeled_effect: None,
+            memory: BTreeMap::new(),
+            production: Default::default(),
+        };
+        facts.production.scope_origins.insert(10, 1);
+        let parents = BTreeMap::from([(1, None), (2, Some(1)), (3, Some(1)), (4, Some(2))]);
+        let scope = |source, physical| effect_scope(&facts, &parents, Some(source), Some(physical));
+        assert_eq!(scope(2, 2).unwrap(), Some(2));
+        assert_eq!(scope(2, 10).unwrap(), Some(1));
+        assert_eq!(scope(4, 1).unwrap(), Some(1));
+        assert!(scope(2, 3).is_err());
+        assert!(scope(2, 4).is_err());
+        assert!(scope(4, 9).is_err());
+    }
 
     #[test]
     fn publication_packet_requires_every_exact_output_lane() {
