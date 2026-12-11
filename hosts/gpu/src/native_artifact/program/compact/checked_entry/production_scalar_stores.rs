@@ -2,7 +2,7 @@
 use super::{
     invalid, production_marks,
     production_operands::Operand,
-    production_reads::linear_address,
+    production_reads::{IndexFormula, linear_address},
     production_values::Words,
 };
 use crate::native_artifact::{
@@ -95,6 +95,7 @@ pub(in crate::native_artifact::program::compact) struct StoreObservations {
     words: Vec<[usize; 3]>,
     count: usize,
     native: Option<(i32, [usize; 2])>,
+    byte_offset: Option<IndexFormula>,
     exact_bytes: BTreeMap<ir::Inst, ByteStore<usize>>,
 }
 
@@ -125,6 +126,8 @@ impl ScalarStores<Words<4>> {
             } else {
                 None
             };
+            let byte_offset = native_width.filter(|&width| width > 1)
+                .and_then(|_| IndexFormula::byte_offset(context, stores[0].1, prefix));
             let mut exact_bytes = BTreeMap::new();
             let words = stores.into_iter().map(|(_, store)| {
                 context.observe_pruning(store);
@@ -137,7 +140,7 @@ impl ScalarStores<Words<4>> {
                 }
                 [data, prefix, word].map(|value| context.observe_scoped_value(store, value))
             }).collect();
-            Some(StoreObservations { words, count, native, exact_bytes })
+            Some(StoreObservations { words, count, native, byte_offset, exact_bytes })
         })
     }
 }
@@ -184,13 +187,23 @@ impl CapturedStores {
         } else {
             None
         };
+        // The outlined body has its own SSA numbering and scope. Derive
+        // its formula only from the mapped, current offset word.
+        let byte_offset = self.native_width.filter(|&width| width > 1).and_then(|_| {
+            let &[(_, at)] = stores.as_slice() else { return None };
+            let bytes = context.observed_value(words.first()?[1])?;
+            if !context.cfg.is_valid() {
+                context.compute_cfg();
+            }
+            IndexFormula::byte_offset(context, at, bytes)
+        });
         let exact_bytes = self.exact_bytes.iter().filter_map(|(&original, stamp)| {
             let at = (map.instruction)(original)?;
             let [Some(word), Some(address)] = stamp.words.map(map.word) else { return None };
             let words = observe_store(context, at, [word, address]);
             Some((at, ByteStore { footprint: stamp.footprint, displacement: stamp.displacement, flags: stamp.flags, words }))
         }).collect();
-        Some(ScalarStores { site: self.site, stores, finish, range, native_width: self.native_width, private: self.private, words: StoreObservations { words, count, native, exact_bytes } })
+        Some(ScalarStores { site: self.site, stores, finish, range, native_width: self.native_width, private: self.private, words: StoreObservations { words, count, native, byte_offset, exact_bytes } })
     }
 }
 
@@ -266,7 +279,9 @@ impl ScalarStores<StoreObservations> {
             let [Some(data), Some(bytes), Some(word)] = observations.map(|index| context.observed_value(index))
             else { return None };
             if same_value && offset.abs_diff(expected_offset) == u32::from(width)
-                && super::production_reads::same_indexed_address(context, data, bytes, args[1], offset).is_some()
+                && super::production_reads::same_indexed_address(
+                    context, data, bytes, self.words.byte_offset.as_ref(), args[1], offset,
+                ).is_some()
             {
                 return Some(vec![marker.bits()]);
             }
@@ -695,6 +710,11 @@ mod tests {
         context.func.dfg.compact_values();
         context.flowgraph();
         let stores = stores.observe(&mut context).unwrap();
+        // The original scale is dead once the store uses the previous
+        // address. Its certified formula must survive that loss.
+        let ValueDef::Result(scale, 0) = context.func.dfg.value_def(bytes) else { unreachable!() };
+        context.func.dfg.replace(scale).iconst(types::I64, 0);
+        assert!(stores.words.byte_offset.is_some());
         for (row, value, offset, valid) in [
             (adjacent, source, 2, true), (wrong_row, source, 2, false),
             (adjacent, source, 0, false), (adjacent, source, 4, false),

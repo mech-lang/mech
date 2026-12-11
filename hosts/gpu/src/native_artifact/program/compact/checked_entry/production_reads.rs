@@ -294,12 +294,24 @@ impl CompactedRead {
 
 /// Keep the original selector arithmetic independently of removed SSA
 /// definitions. Only its exact input words need to survive value selection.
-struct IndexFormula {
+pub(super) struct IndexFormula {
     expression: Operand,
     words: BTreeMap<ir::Value, usize>,
 }
 
 impl IndexFormula {
+    /// Capture the verified byte offset before adjacent-address selection
+    /// can discard intermediate additions and multiplications.
+    pub(super) fn byte_offset(context: &mut Context, store: ir::Inst, bytes: ir::Value) -> Option<Self> {
+        let mut operands = Operands {
+            f: &context.func,
+            cfg: &context.cfg,
+            roots: BTreeMap::new(),
+        };
+        let expression = operands.index_word(bytes, 12)?;
+        Self::observe(context, store, expression)
+    }
+
     fn observe(context: &mut Context, load: ir::Inst, expression: Operand) -> Option<Self> {
         let mut words = BTreeMap::new();
         map_index_words(&expression, &mut |word| {
@@ -782,6 +794,7 @@ pub(super) fn same_indexed_address(
     context: &Context,
     data: ir::Value,
     bytes: ir::Value,
+    formula: Option<&IndexFormula>,
     address: ir::Value,
     displacement: i32,
 ) -> Option<()> {
@@ -791,12 +804,22 @@ pub(super) fn same_indexed_address(
         roots: BTreeMap::new(),
     };
     let pointer = operands.root(data)?;
-    let expected = Operand::add(pointer, operands.index_word(bytes, 12)?);
+    let offset = match formula {
+        Some(formula) => formula.selected(context, &mut operands)?,
+        None => operands.index_word(bytes, 12)?,
+    };
+    let expected = Operand::add(pointer, offset);
     let actual = Operand::add(
         operands.index_word(address, 12)?,
         Operand::Constant(i64::from(displacement)),
     );
-    (linear_address(actual) == linear_address(expected)).then_some(())
+    let expected = linear_address(expected);
+    let actual = linear_address(actual);
+    if actual != expected {
+        eprintln!("compact-stage: selected indexed address {actual:?} differs from {expected:?}");
+        return None;
+    }
+    Some(())
 }
 
 fn unsigned_ordinal_range(f: &ir::Function, ordinal: &Operand) -> Option<(u64, u64)> {
