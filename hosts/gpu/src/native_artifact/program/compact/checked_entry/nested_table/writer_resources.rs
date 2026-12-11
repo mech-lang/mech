@@ -402,6 +402,7 @@ pub(super) fn derive_literal(
         .full_input_reads
         .iter()
         .chain(&quad.partial_input_reads)
+        .chain(quad.split.iter().map(|arms| &arms.input_read))
     {
         let (value, selector) = read_operands(shape, site)?;
         let span = input(value, site);
@@ -424,6 +425,7 @@ pub(super) fn derive_literal(
         .full_code_reads
         .iter()
         .chain(&quad.partial_code_reads)
+        .chain(quad.split.iter().map(|arms| &arms.code_read))
         .map(|&site| (site, 256))
         .chain([(terminal.end_symbol, 257)])
     {
@@ -446,14 +448,14 @@ pub(super) fn derive_literal(
         extent,
         quad.maximum_bytes_per_visit,
     )?;
-    append(
-        shape,
-        dag,
-        &mut effects,
-        terminal.end_symbol_append,
-        extent,
-        8,
-    )?;
+    // The three continuations are mutually exclusive. Each writes at
+    // most one accumulator word before the common terminal flush.
+    if let Some(arms) = &quad.split {
+        for site in [arms.single_append, arms.empty_append] {
+            append(shape, dag, &mut effects, site, extent, 8)?;
+        }
+    }
+    append(shape, dag, &mut effects, terminal.end_symbol_append, extent, 8)?;
     append(
         shape,
         dag,
@@ -476,6 +478,11 @@ pub(super) fn derive_literal(
             "literal writer output must reach the exact returned public prefix",
         )
     })?;
+    if let LiteralPublication::SharedFlush { other_streams, final_append, .. } = &publication
+        && other_streams.is_empty()
+    {
+        effects.push(*final_append);
+    }
     effects.sort_unstable_by_key(|effect| effect.site);
     if effects.windows(2).any(|pair| pair[0].site == pair[1].site) {
         return Err(missing);
@@ -845,13 +852,17 @@ fn literal_publication(
             result: row(output, at, CompactPortKind::U8, extent),
         });
     }
-    let alternatives = resolver
-        .copies(&output_place)
-        .unwrap_or_else(|| vec![output_place]);
+    // Independently flushed writers may be nested under several public
+    // choices. Retain every sibling for the final publication join.
+    let mut pending = vec![output_place];
+    let mut visited = std::collections::BTreeSet::new();
     let mut final_flush = None;
     let mut other_returns = Vec::new();
-    for alternative in alternatives {
+    while let Some(alternative) = pending.pop() {
         let stream = resolver.resolve(alternative);
+        if !visited.insert((stream.value.get(), stream.at, stream.fields.clone())) {
+            return Err(stream.at);
+        }
         if let Some(flush) = public_flush(
             shape,
             resolver,
@@ -865,6 +876,11 @@ fn literal_publication(
             if final_flush.replace(flush).is_some() {
                 return Err(stream.at);
             }
+        } else if stream.fields.is_empty()
+            && shape.scope(stream.at).is_none()
+            && let Some(arms) = resolver.copies(&stream)
+        {
+            pending.extend(arms.into_iter().rev());
         } else {
             other_returns.push(ReturnAlternative {
                 source: RowVersion {

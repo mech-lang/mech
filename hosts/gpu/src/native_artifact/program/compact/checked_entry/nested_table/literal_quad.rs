@@ -12,6 +12,9 @@ use mech_engine::native_artifact::{NativeStructuralObservation, NativeStructural
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "literal_split.rs"]
+pub(super) mod split;
+
 #[derive(Serialize)]
 pub(super) struct Proof {
     pub(super) header: Site,
@@ -36,6 +39,8 @@ pub(super) struct Proof {
     appended_prefix: Value,
     returned_state: Value,
     pub(super) next_prefix_append: Site,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) split: Option<split::Split>,
     pub(super) maximum_bytes_per_visit: u64,
     maximum_byte_growth: u64,
     #[serde(skip)]
@@ -109,6 +114,7 @@ pub(super) fn derive(
                     appended_prefix: output,
                     returned_state: tail.result(),
                     next_prefix_append: caller.next_prefix_append,
+                    split: caller.split,
                     maximum_bytes_per_visit: 8,
                     maximum_byte_growth: maximum_visits.checked_mul(8)?,
                     terminal_guard: caller.terminal_guard,
@@ -121,6 +127,7 @@ pub(super) fn derive(
 struct Caller {
     words: Value,
     next_prefix_append: Site,
+    split: Option<split::Split>,
     terminal_guard: Value,
 }
 
@@ -256,7 +263,14 @@ fn caller(
                     return None;
                 }
                 Some(site)
-            })?;
+            });
+    let (next_prefix_append, split) = match next_prefix_append {
+        Some(append) => (append, None),
+        None => {
+            let split = split::derive(shape, token_id, token, child, enter)?;
+            (split.run_append, Some(split))
+        }
+    };
     // The three initial fields must refer to a single header result or to
     // the explicit carried row and bit state of the reduced caller.
     let all_from_header = shape
@@ -277,6 +291,7 @@ fn caller(
     Some(Caller {
         words,
         next_prefix_append,
+        split,
         terminal_guard: more,
     })
 }

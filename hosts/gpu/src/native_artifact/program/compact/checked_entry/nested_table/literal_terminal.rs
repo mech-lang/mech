@@ -110,13 +110,12 @@ fn terminal(
         shape,
         [final_flush.prefix, final_flush.word, final_flush.count],
     )?;
-    let writing = literal_quad::accumulation(
-        shape,
-        id,
-        quad.next_prefix_append,
-        accumulated,
-        shape.site(final_flush.prefix)?,
-    )?;
+    let (frame, use_site) = match &quad.split {
+        Some(split) if split.result == accumulated => (split.run_frame, split.run_use),
+        Some(_) => return None,
+        None => (accumulated, shape.site(final_flush.prefix)?),
+    };
+    let writing = literal_quad::accumulation(shape, id, quad.next_prefix_append, frame, use_site)?;
     state_frame(shape, [writing.prefix, writing.bits, writing.count])?;
     let word = end_symbol(shape, token, writing.code, writing.width, id, guard)?;
     if !terminal_effects(
@@ -126,6 +125,7 @@ fn terminal(
         quad_id,
         word,
         [quad.next_prefix_append, final_flush.site],
+        quad.split.as_ref(),
     ) {
         return None;
     }
@@ -191,6 +191,7 @@ fn terminal_effects(
     quad: u32,
     word: Site,
     appends: [Site; 2],
+    split: Option<&literal_quad::split::Split>,
 ) -> bool {
     shape
         .plan()
@@ -226,8 +227,12 @@ fn terminal_effects(
                     Primitive::CompositePack(7) => {
                         tail(shape, quad).is_some_and(|child| child.seed() == *output)
                     }
-                    Primitive::MatrixScalarAccess => site == word,
-                    Primitive::SequenceAppendLeBytes => appends.contains(&site),
+                    Primitive::MatrixScalarAccess => site == word || split.is_some_and(|arms| {
+                        [arms.input_read, arms.code_read].contains(&site)
+                    }),
+                    Primitive::SequenceAppendLeBytes => appends.contains(&site) || split.is_some_and(|arms| {
+                        [arms.single_append, arms.empty_append].contains(&site)
+                    }),
                     _ => false,
                 },
                 _ => false,
