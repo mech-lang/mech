@@ -10,6 +10,7 @@ mod literal_quad;
 mod literal_terminal;
 mod level6_actions;
 mod level6_scopes;
+mod level6_progress;
 mod match_blocks;
 mod member_scopes;
 mod writer_resources;

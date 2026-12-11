@@ -1,0 +1,316 @@
+//! Check inequalities on the actual branch edges that reach a use in the
+//! current activation. A Boolean join only contributes facts which follow
+//! from the selected edge (e.g. both operands of a true conjunction).
+use super::{
+    Action, Kind, Loop, Op, Primitive, Scalar, Shape, Site, Tail, Value,
+    huffman_tree::binary,
+    level6_scopes::Coverage,
+    repeat_scan,
+    scanned_cursor::induction::resources::{scan_selectors, scan_values::Transport},
+    stored_writer::operands_for,
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy, Serialize)]
+struct Guard {
+    branch: Site,
+    taken: bool,
+    comparison: Site,
+    // lower + strict <= upper, over mathematical unsigned values.
+    lower: Value,
+    upper: Value,
+    strict: bool,
+}
+
+impl Guard {
+    fn reaches(self, shape: &Shape<'_, '_>, at: Site) -> bool {
+        shape.branch_edge_precedes(self.branch, self.taken, at)
+    }
+
+    fn minimum(self, shape: &Shape<'_, '_>, value: Value) -> Option<u64> {
+        (self.upper == value).then_some(())?;
+        shape.u64(self.lower)?.checked_add(u64::from(self.strict))
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Guards(BTreeMap<Option<u32>, Vec<Guard>>);
+
+impl Guards {
+    pub(super) fn new(shape: &Shape<'_, '_>) -> Self {
+        let mut result = Self::default();
+        for (site, block) in shape.plan().blocks().iter().enumerate() {
+            let branch = site as Site;
+            let Some((condition, _, _)) = shape.branch(branch) else {
+                continue;
+            };
+            let guards = result.0.entry(block.iteration()).or_default();
+            for taken in [true, false] {
+                let mut pending = vec![(condition, branch, taken)];
+                let mut visited = BTreeSet::new();
+                while let Some((test, at, truth)) = pending.pop() {
+                    let Some(comparison) = shape.site(test) else {
+                        continue;
+                    };
+                    let Action::Scalar(Scalar::Primitive {
+                        op,
+                        operands,
+                        output,
+                    }) = shape.action(comparison)
+                    else {
+                        continue;
+                    };
+                    if *output != test
+                        || !shape.definition_precedes(comparison, at)
+                        || !visited.insert((test.get(), truth))
+                    {
+                        continue;
+                    }
+                    let (lower, upper, strict) = match (*op, operands.as_ref(), truth) {
+                        (Op::BoolAnd, &[a, b], true) | (Op::BoolOr, &[a, b], false) => {
+                            pending.extend([(a, comparison, truth), (b, comparison, truth)]);
+                            continue;
+                        }
+                        (Op::BoolNot, &[arg], _) => {
+                            pending.push((arg, comparison, !truth));
+                            continue;
+                        }
+                        (Op::U64Lt, &[a, b], true) | (Op::U64Ge, &[a, b], false) => (a, b, true),
+                        (Op::U64Le, &[a, b], true) | (Op::U64Gt, &[a, b], false) => (a, b, false),
+                        (Op::U64Gt, &[a, b], true) | (Op::U64Le, &[a, b], false) => (b, a, true),
+                        (Op::U64Ge, &[a, b], true) | (Op::U64Lt, &[a, b], false) => (b, a, false),
+                        (Op::U64Ne, &[a, b], true) | (Op::U64Eq, &[a, b], false)
+                            if shape.u64(b) == Some(0) =>
+                        {
+                            (b, a, true)
+                        }
+                        _ => continue,
+                    };
+                    guards.push(Guard {
+                        branch,
+                        taken,
+                        comparison,
+                        lower,
+                        upper,
+                        strict,
+                    });
+                }
+            }
+        }
+        result
+    }
+
+    fn within(&self, scope: Option<u32>) -> impl Iterator<Item = Guard> + '_ {
+        self.0.get(&scope).into_iter().flatten().copied()
+    }
+
+    /// Prove 1 <= selector <= length(row). A guarded subtraction must
+    /// have its own width check before the subtraction executes.
+    pub(super) fn window(
+        &self,
+        shape: &Shape<'_, '_>,
+        read: Site,
+        row: Value,
+        selector: Value,
+    ) -> Option<Window> {
+        let scope = shape.scope(read);
+        let fixed = constant_offset(shape, selector, read);
+        self.within(scope).find_map(|guard| {
+            let (length, width_guard, offset) = if let Some(offset) = fixed {
+                let minimum = guard.minimum(shape, guard.upper)?;
+                if offset == 0 || minimum < offset {
+                    return None;
+                }
+                (guard.upper, None, offset)
+            } else {
+                let offset = repeat_scan::offset(shape, selector, guard.lower, read)?;
+                if offset == 0 {
+                    return None;
+                }
+                if guard.strict && offset == 1 {
+                    (guard.upper, None, offset)
+                } else {
+                    let [length, width] = binary(shape, guard.upper, Op::U64Sub, guard.comparison)?;
+                    let width = shape.u64(width)?;
+                    if offset > width.checked_add(u64::from(guard.strict))? {
+                        return None;
+                    }
+                    let subtraction = shape.site(guard.upper)?;
+                    let before = self.within(scope).find(|check| {
+                        check.minimum(shape, length).is_some_and(|n| n >= width)
+                            && check.reaches(shape, subtraction)
+                    })?;
+                    (length, Some(before), offset)
+                }
+            };
+            let (measure, [measured]) =
+                operands_for(shape, length, Primitive::SequenceLength, guard.comparison)?;
+            (measured == row && guard.reaches(shape, read)).then_some(Window {
+                measure,
+                guard,
+                width_guard,
+                offset,
+            })
+        })
+    }
+
+    /// Only fill missing budgets. In particular a local rank cannot replace
+    /// an existing whole-call or phase-correlated visit certificate.
+    pub(super) fn strides(
+        &self,
+        rows: &Transport<'_, '_>,
+        coverage: &Coverage,
+    ) -> BTreeMap<u32, Stride> {
+        let shape = rows.shape;
+        coverage
+            .uncovered(shape)
+            .into_iter()
+            .filter_map(|(id, _)| {
+                let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
+                    return None;
+                };
+                shape.tail_geometry(id, tail)?;
+                let seed = shape.pack(tail.seed(), tail.initialize())?;
+                let next = shape.pack(tail.next(), tail.latch())?;
+                next.iter().enumerate().find_map(|(lane, &value)| {
+                    let step = Step::derive(shape, tail, lane, value, *seed.get(lane)?)?;
+                    self.within(Some(id)).find_map(|guard| {
+                        let active = step.bound(rows, tail, guard)?;
+                        if active.checked_add(1).is_none()
+                            || !guard.reaches(shape, tail.latch())
+                            || !guard.reaches(shape, step.update)
+                        {
+                            return None;
+                        }
+                        Some((
+                            id,
+                            Stride {
+                                step,
+                                guard,
+                                active,
+                            },
+                        ))
+                    })
+                })
+            })
+            .collect()
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct Window {
+    measure: Site,
+    guard: Guard,
+    width_guard: Option<Guard>,
+    offset: u64,
+}
+
+fn constant_offset(shape: &Shape<'_, '_>, mut value: Value, mut at: Site) -> Option<u64> {
+    let mut sum = 0_u64;
+    loop {
+        if let Some(n) = shape.u64(value) {
+            return sum.checked_add(n);
+        }
+        let [base, delta] = binary(shape, value, Op::U64Add, at)
+            .or_else(|| binary(shape, value, Op::U64WrappingAdd, at))?;
+        sum = sum.checked_add(shape.u64(delta)?)?;
+        at = shape.site(value)?;
+        value = base;
+    }
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct Stride {
+    step: Step,
+    guard: Guard,
+    pub(super) active: u64,
+}
+
+#[derive(Clone, Copy, Serialize)]
+struct Step {
+    cursor: Value,
+    initial: Value,
+    update: Site,
+    decreasing: bool,
+    stride: u64,
+}
+
+impl Step {
+    fn derive(
+        shape: &Shape<'_, '_>,
+        tail: &Tail,
+        lane: usize,
+        value: Value,
+        initial: Value,
+    ) -> Option<Self> {
+        let update = shape.site(value)?;
+        let Action::Scalar(Scalar::Primitive {
+            op,
+            operands,
+            output,
+        }) = shape.action(update)
+        else {
+            return None;
+        };
+        let decreasing = match op {
+            Op::U64Add | Op::U64WrappingAdd => false,
+            Op::U64Sub | Op::U64WrappingSub => true,
+            _ => return None,
+        };
+        let &[cursor, amount] = operands.as_ref() else {
+            return None;
+        };
+        let stride = shape.u64(amount)?;
+        if *output != value
+            || stride == 0
+            || shape.kind(initial) != Some(Kind::U64)
+            || shape.lane(tail.carrier(), cursor)? as usize != lane
+            || !shape.definition_precedes(shape.site(cursor)?, update)
+            || !shape.definition_precedes(update, tail.latch())
+        {
+            return None;
+        }
+        Some(Self {
+            cursor,
+            initial,
+            update,
+            decreasing,
+            stride,
+        })
+    }
+
+    fn bound(self, rows: &Transport<'_, '_>, tail: &Tail, guard: Guard) -> Option<u64> {
+        let shape = rows.shape;
+        let bound = |value, site| {
+            shape
+                .u64(value)
+                .or_else(|| scan_selectors::range(rows, value, site, None).map(|r| r.maximum))
+        };
+        let initial = || bound(self.initial, tail.initialize());
+        if self.decreasing {
+            let minimum = guard.minimum(shape, self.cursor)?;
+            if minimum < self.stride {
+                return None;
+            }
+            return Some(initial()?.saturating_sub(minimum - self.stride) / self.stride);
+        }
+        let start = shape.u64(self.initial).unwrap_or(0);
+        if guard.lower == self.cursor {
+            let maximum = bound(guard.upper, guard.comparison)?;
+            let end = maximum.checked_add(u64::from(!guard.strict))?;
+            end.saturating_sub(1).checked_add(self.stride)?;
+            return Some(end.saturating_sub(start).div_ceil(self.stride));
+        }
+        // The step itself is compared with the bound. Its computation
+        // fits on the first visit and on every visit following a latch.
+        let [cursor, amount] = binary(shape, guard.lower, Op::U64Add, guard.comparison)
+            .or_else(|| binary(shape, guard.lower, Op::U64WrappingAdd, guard.comparison))?;
+        if cursor != self.cursor || shape.u64(amount) != Some(self.stride) {
+            return None;
+        }
+        let limit = bound(guard.upper, guard.comparison)?;
+        initial()?.max(limit).checked_add(self.stride)?;
+        Some(limit.saturating_sub(start) / self.stride)
+    }
+}
