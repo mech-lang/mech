@@ -237,6 +237,33 @@ pub(super) fn emit_band(
     let columns_header = b.create_block();
     let columns_body = b.create_block();
     let next_rows = b.create_block();
+    if step == PRODUCT_TILE_ROWS && !transposed_left && epilogue.is_none()
+        && nan_cancelled.is_none() && !wide_dense_tiles
+    {
+        // A single output column makes the entire RHS a unit-stride
+        // stream. The enclosing band proves four complete, adjacent LHS
+        // rows. SIMD lanes carry separate ordered sums.
+        let single = b.create_block();
+        let ordinary = b.create_block();
+        let one = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+        b.ins().brif(one, single, &[], ordinary, &[]);
+        b.switch_to_block(single);
+        let first = b.ins().imul(at_row, inner);
+        let pitch = b.ins().ishl_imm(inner, 3);
+        let row0 = address(b, left, first);
+        let row1 = b.ins().iadd(row0, pitch);
+        let row2 = b.ins().iadd(row1, pitch);
+        let row3 = b.ins().iadd(row2, pitch);
+        let sums = paired_terms::emit_four_contiguous_streams(
+            b, [row0, row1, row2, row3], right, inner,
+        );
+        let destination = address(b, output, at_row);
+        for (row, value) in sums.into_iter().enumerate() {
+            b.ins().store(MemFlags::new(), value, destination, (row * 8) as i32);
+        }
+        b.ins().jump(next_rows, &[]);
+        b.switch_to_block(ordinary);
+    }
     b.ins().jump(columns_header, &[]);
     b.switch_to_block(columns_header);
     let at_column = b.use_var(column);
@@ -821,6 +848,25 @@ mod tests {
                         return false;
                     }
                     assert!(args.iter().all(|&v| v == args[0]));
+                    // The contiguous-column schedule holds pairs of terms
+                    // from four rows, then shuffles them into independent
+                    // accumulators. The other two schedules stride by pitch.
+                    let shuffles = f
+                        .layout
+                        .block_insts(block)
+                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Shuffle)
+                        .count();
+                    if shuffles != 0 {
+                        assert_eq!(shuffles, 4);
+                        assert_eq!(f.dfg.value_type(args[0]), types::F64X2);
+                        assert_eq!(
+                            f.layout.block_insts(block)
+                                .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
+                                .count(),
+                            5,
+                        );
+                        return true;
+                    }
                     // The first load is the shared RHS. Each successive LHS
                     // address derives from the preceding LHS by the same pitch.
                     let addresses = f
@@ -841,7 +887,7 @@ mod tests {
                     true
                 })
                 .count();
-            assert_eq!(shared, if paired { 2 } else { 0 }, "{}", f.display());
+            assert_eq!(shared, 3, "{}", f.display());
             let mut module = cranelift_jit::JITModule::new(
                 cranelift_jit::JITBuilder::with_flags(
                     &[("opt_level", "speed")],
