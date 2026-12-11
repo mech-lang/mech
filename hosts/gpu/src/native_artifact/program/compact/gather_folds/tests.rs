@@ -197,6 +197,30 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
 }
 
 #[test]
+fn fixed_fold_read_ahead_stays_inside_both_linear_spans() {
+    for width in 0..=17 {
+        for count in 0..=65 {
+            let plan = kernel::read_ahead(width, count);
+            if !(4..=16).contains(&width) {
+                assert_eq!(plan, None);
+                continue;
+            }
+            let stride = width * 8;
+            let lead = 512_u64.div_ceil(stride);
+            if count < 2 * lead {
+                assert_eq!(plan, None);
+                continue;
+            }
+            let (limit, bytes) = plan.expect("long fixed stream");
+            assert!(limit >= count / 2 && limit < count);
+            assert!((512..512 + stride).contains(&bytes));
+            assert_eq!((limit - 1) * stride + bytes, (count - 1) * stride);
+            assert_eq!(limit * stride + bytes, count * stride);
+        }
+    }
+}
+
+#[test]
 fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
     for width in [1usize, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17] {
         let size = width * 3;
