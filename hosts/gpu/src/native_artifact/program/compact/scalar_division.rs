@@ -67,46 +67,46 @@ pub(in crate::native_artifact::program::compact) fn declare<M: Module>(
 }
 
 // The caller has admitted the full byte spans, either disjoint or exactly
-// in place. Two paired loads feed four independent SIMD divisions. Keep
-// the divisor in a vector register across groups and leave incomplete
-// groups to the usual flat loop. No reciprocal or reassociation is used.
+// in place. Complete wide groups share address generation and a single
+// backedge. Keep only four independent divisions live at a time, then
+// consume narrower groups and the usual flat tail with the same divisor.
 fn divide_prefix(
     b: &mut FunctionBuilder<'_>,
     data: Value,
-    bits: Value,
+    divisor: Value,
     output: Value,
     count: Value,
+    group_cells: i64,
 ) -> (Value, Value, Value) {
     let rest = b.create_block();
     let body = b.create_block();
     let at = b.append_block_param(body, types::I64);
-    let cells = b.ins().band_imm(count, -8);
+    let cells = b.ins().band_imm(count, -group_cells);
     let limit = b.ins().ishl_imm(cells, 3);
     let zero = b.ins().iconst(types::I64, 0);
     let full = b.ins().icmp_imm(IntCC::NotEqual, cells, 0);
     let flags = MemFlags::new();
-    let scalar = b.ins().bitcast(types::F64, flags, bits);
-    let divisor = b.ins().splat(types::F64X2, scalar);
-    b.func.preserve_value_placement(divisor);
     b.ins().brif(full, body, &[zero.into()], rest, &[]);
     b.switch_to_block(body);
     let src = b.ins().iadd(data, at);
     let dst = b.ins().iadd(output, at);
-    let groups = [0, 32].map(|offset| {
-        let (a, c) = b.ins().load_f64x2_pair(types::F64X2, flags, src, offset);
-        let values = [a, c].map(|v| f64_arithmetic(b, NativeScalarOp::F64Div, v, divisor));
-        (offset, values)
-    });
-    for (offset, [a, c]) in groups {
-        b.ins().store_f64x2_pair(flags, a, c, dst, offset);
+    for tile in (0..group_cells * 8).step_by(64) {
+        let groups = [tile as i32, tile as i32 + 32].map(|offset| {
+            let (a, c) = b.ins().load_f64x2_pair(types::F64X2, flags, src, offset);
+            let values = [a, c].map(|v| f64_arithmetic(b, NativeScalarOp::F64Div, v, divisor));
+            (offset, values)
+        });
+        for (offset, [a, c]) in groups {
+            b.ins().store_f64x2_pair(flags, a, c, dst, offset);
+        }
     }
-    let next = b.ins().iadd_imm(at, 64);
+    let next = b.ins().iadd_imm(at, group_cells * 8);
     let more = b.ins().icmp(IntCC::NotEqual, next, limit);
     b.ins().brif(more, body, &[next.into()], rest, &[]);
     b.switch_to_block(rest);
     let data = b.ins().iadd(data, limit);
     let output = b.ins().iadd(output, limit);
-    let remainder = b.ins().band_imm(count, 7);
+    let remainder = b.ins().band_imm(count, group_cells - 1);
     (data, output, remainder)
 }
 
@@ -128,7 +128,11 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let (data, output, count) = if cfg!(all(target_arch = "aarch64", target_endian = "little"))
         && module.isa().name() == "aarch64"
     {
-        divide_prefix(&mut b, data, bits, output, count)
+        let scalar = b.ins().bitcast(types::F64, MemFlags::new(), bits);
+        let divisor = b.ins().splat(types::F64X2, scalar);
+        b.func.preserve_value_placement(divisor);
+        let (data, output, count) = divide_prefix(&mut b, data, divisor, output, count, 64);
+        divide_prefix(&mut b, data, divisor, output, count, 8)
     } else {
         (data, output, count)
     };
@@ -183,7 +187,7 @@ fn packed_division_respects_each_tail_and_in_place_result() {
         f64::NEG_INFINITY,
         f64::from_bits(0x7ff8_0000_0000_0147),
     ];
-    for count in 0..=35 {
+    for count in 0..=143 {
         for &denominator in &samples {
             for reuse in [false, true] {
                 let mut src = (0..count + 2)
