@@ -58,10 +58,12 @@ fn noise(length: usize) -> Vec<u8> {
 
 fn policy() -> NativeProgramExecutionLimits {
     let mut policy = limits();
-    // Match the finite work allowance used by the real Huffman component tests.
-    let work = 1_000_000_000_000;
+    // The general JIT charges each possible full history-row copy on
+    // every indexed replacement. Keep a finite budget for the 128 KiB cases.
+    let work = 1_u64 << 48;
     policy.execution.max_work = work;
-    policy.execution.max_transport_bytes = 2 * 1024 * 1024;
+    // The instrumented JIT needs 5,387,632 bytes before the first input.
+    policy.execution.max_transport_bytes = 8 * 1024 * 1024;
     policy.library.max_output_elements = Some(200_000);
     policy.library.max_compute_work = Some(work);
     policy.library.max_comparison_work = Some(work);
