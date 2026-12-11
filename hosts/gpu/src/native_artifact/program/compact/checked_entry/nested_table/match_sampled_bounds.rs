@@ -337,6 +337,41 @@ fn first_pair(shape: &Shape<'_, '_>, id: u32, into: Site) -> Option<(Site, [Valu
     })
 }
 
+/// Validate the little-endian packing tree once. The caller binds each
+/// one-based lane to its own initialized read and branch evidence.
+pub(in super::super) fn packed_lanes(
+    shape: &Shape<'_, '_>,
+    word: Value,
+    at: Site,
+    mask: u8,
+    mut byte: impl FnMut(Value, u64) -> Result<(), Missing>,
+) -> Result<(), Missing> {
+    let mut loaded = 0_u8;
+    let mut pending = vec![(word, 0_u64)];
+    while let Some((value, lane)) = pending.pop() {
+        let bad = (shape.site(value).unwrap_or(at), READ);
+        if let Some([a, b]) = binary(shape, value, Op::U64BitOr, at) {
+            pending.extend([(a, lane), (b, lane)]);
+        } else if let Some([data, shift]) = binary(shape, value, Op::U64ShlWrap, at) {
+            let by = shape
+                .u64(shift)
+                .filter(|bits| bits % 8 == 0 && *bits < 64)
+                .ok_or(bad)?;
+            pending.push((data, lane + by / 8));
+        } else {
+            let flag = 1_u8
+                .checked_shl(u32::try_from(lane).map_err(|_| bad)?)
+                .ok_or(bad)?;
+            if loaded & flag != 0 {
+                return Err(bad);
+            }
+            byte(value, lane + 1)?;
+            loaded |= flag;
+        }
+    }
+    (loaded == mask).then_some(()).ok_or((at, READ))
+}
+
 pub(super) struct Reads<'a, 'p, 'o> {
     pub(super) shape: &'a Shape<'a, 'p>,
     pub(super) input: RowFact,
@@ -420,31 +455,10 @@ impl Reads<'_, '_, '_> {
         edge: (Site, bool),
         mask: u8,
     ) -> Result<(), Missing> {
-        let mut loaded = 0_u8;
-        let mut pending = vec![(word, 0_u64)];
-        while let Some((value, lane)) = pending.pop() {
-            let bad = (self.shape.site(value).unwrap_or(at), READ);
-            if let Some([a, b]) = binary(self.shape, value, Op::U64BitOr, at) {
-                pending.extend([(a, lane), (b, lane)]);
-            } else if let Some([data, shift]) = binary(self.shape, value, Op::U64ShlWrap, at) {
-                let by = self
-                    .shape
-                    .u64(shift)
-                    .filter(|bits| bits % 8 == 0 && *bits < 64)
-                    .ok_or(bad)?;
-                pending.push((data, lane + by / 8));
-            } else {
-                let flag = 1_u8
-                    .checked_shl(u32::try_from(lane).map_err(|_| bad)?)
-                    .ok_or(bad)?;
-                if loaded & flag != 0 {
-                    return Err(bad);
-                }
-                self.byte_on(value, at, input, base, lane + 1, edge)?;
-                loaded |= flag;
-            }
-        }
-        (loaded == mask).then_some(()).ok_or((at, READ))
+        let shape = self.shape;
+        packed_lanes(shape, word, at, mask, |value, one| {
+            self.byte_on(value, at, input, base, one, edge)
+        })
     }
 
     fn byte(

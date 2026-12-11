@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(in super::super) struct Fill {
-    port: usize,
+    pub(super) port: usize,
     public: Value,
     length: Value,
     begin: Value,

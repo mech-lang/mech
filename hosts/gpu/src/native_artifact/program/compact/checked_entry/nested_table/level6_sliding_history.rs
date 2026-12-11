@@ -8,6 +8,8 @@ use super::*;
 use super::{blocks::Blocks, phase::Phase, probe::Probe};
 use std::collections::BTreeSet;
 
+#[path = "level6_sliding_epoch.rs"]
+mod epoch;
 #[path = "level6_sliding_links.rs"]
 pub(in super::super::super) mod links;
 #[path = "level6_sliding_updates.rs"]
@@ -21,6 +23,32 @@ pub(in super::super::super) struct History {
     seed: [Site; 2],
     pub(in super::super::super) fills: BTreeSet<u32>,
     links: BTreeMap<u32, Value>,
+    #[serde(skip)]
+    pub(in super::super::super) epoch: Option<EpochHistory>,
+}
+
+// All participating fills must implement the same insertion and rebase.
+// A partial match still has the existing serial history proof.
+#[derive(Serialize)]
+pub(in super::super::super) struct EpochHistory {
+    port: usize,
+    seed_writes: [Site; 2],
+    fills: BTreeMap<u32, epoch::FillProof>,
+}
+
+impl History {
+    fn include(&mut self, update: Update) {
+        self.fills.insert(update.id);
+        self.epoch = self
+            .epoch
+            .take()
+            .zip(update.replay)
+            .filter(|(history, fill)| history.port == fill.port)
+            .map(|(mut history, fill)| {
+                history.fills.insert(update.id, fill);
+                history
+            });
+    }
 }
 
 fn fields(shape: &Shape<'_, '_>, values: &[Value], frame: Value) -> bool {
@@ -77,7 +105,7 @@ impl Check<'_, '_> {
         let outer = self.tail(id).ok_or(bad)?;
         let block = self.tail(b.block).ok_or(bad)?;
         let initial = shape.pack(outer.seed(), outer.initialize()).ok_or(bad)?;
-        let seed = updates::seed(shape, outer, initial).ok_or((
+        let (seed, slots) = updates::seed(shape, outer, initial).ok_or((
             outer.initialize(),
             "expected seeded heads, zero links and the first live frontier",
         ))?;
@@ -98,10 +126,15 @@ impl Check<'_, '_> {
             seed,
             fills: BTreeSet::new(),
             links: BTreeMap::new(),
+            epoch: slots.map(|seed_writes| EpochHistory {
+                port: b.port,
+                seed_writes,
+                fills: BTreeMap::new(),
+            }),
         };
         let first = self.tail(b.full).ok_or(bad)?;
         let update = self.preparation(fills, block, b.ready, first.initialize(), None)?;
-        proof.fills.insert(update.id);
+        proof.include(update);
         for phase in [b.full, b.tail] {
             let p = phases
                 .get(&phase)
@@ -199,7 +232,7 @@ impl Check<'_, '_> {
                         shape.site(good[0]).ok_or(bad)?,
                         Some(probe.position),
                     )?;
-                    proof.fills.insert(update.id);
+                    proof.include(update);
                     good[1]
                 };
                 proof.links.insert(scope.source, link);

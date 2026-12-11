@@ -7,6 +7,7 @@ use mech_core::ValueData;
 
 #[derive(Serialize)]
 pub(super) struct Update {
+    pub(super) replay: Option<epoch::FillProof>,
     pub(super) id: u32,
     pub(super) through: Value,
     pub(super) seed: [Value; 3],
@@ -15,7 +16,7 @@ pub(super) struct Update {
     single: [Site; 3],
 }
 
-fn narrow(shape: &Shape<'_, '_>, word: Value, at: Site) -> Option<Value> {
+pub(super) fn narrow(shape: &Shape<'_, '_>, word: Value, at: Site) -> Option<Value> {
     let &[masked] = scalar(shape, word, Op::U64ToU16, at)? else {
         return None;
     };
@@ -35,7 +36,11 @@ pub(super) fn slot(
     (shape.u64(start)? == base && shape.u64(keep)? == mask).then_some(position)
 }
 
-pub(super) fn seed(shape: &Shape<'_, '_>, outer: &Tail, initial: &[Value]) -> Option<[Site; 2]> {
+pub(super) fn seed(
+    shape: &Shape<'_, '_>,
+    outer: &Tail,
+    initial: &[Value],
+) -> Option<([Site; 2], Option<[Site; 2]>)> {
     let at = outer.initialize();
     let (record, 0) = project(shape, initial[4])? else {
         return None;
@@ -51,8 +56,9 @@ pub(super) fn seed(shape: &Shape<'_, '_>, outer: &Tail, initial: &[Value]) -> Op
     if length != initial[10] || [room, one, zero].map(|v| shape.u64(v)) != [5, 1, 0].map(Some) {
         return None;
     }
-    let (put, [previous, b, _]) = operands_for(shape, heads, Primitive::MatrixIndexedReplace, at)?;
-    let (first, [blank, a, _]) =
+    let (put, [previous, b, short]) =
+        operands_for(shape, heads, Primitive::MatrixIndexedReplace, at)?;
+    let (first, [blank, a, long]) =
         operands_for(shape, previous, Primitive::MatrixIndexedReplace, put)?;
     let (_, test, [bias, empty]) = shape.boolean_selection(a, first)?;
     let halfword = |value, n| {
@@ -73,7 +79,11 @@ pub(super) fn seed(shape: &Shape<'_, '_>, outer: &Tail, initial: &[Value]) -> Op
         && h.yields == 98304
         && l.yields == 98304
         && shape.definition_precedes(h.finish, first))
-    .then_some([h.finish, l.finish])
+    .then(|| {
+        let slots =
+            (shape.u64(long) == Some(1) && shape.u64(short) == Some(65537)).then_some([first, put]);
+        ([h.finish, l.finish], slots)
+    })
 }
 
 fn writes(
@@ -83,17 +93,18 @@ fn writes(
     mut used: Site,
     cursor: Value,
     count: u64,
-) -> Option<Vec<[Site; 3]>> {
+) -> Option<(Vec<[Site; 3]>, Option<Vec<epoch::Insertion>>)> {
+    let mut replay = Some(Vec::new());
     let mut writes = Vec::new();
     for delta in (0..count).rev() {
         let &[heads, links] = shape.pack(record, used)? else {
             return None;
         };
-        let (h3, [long_head, short_word, _]) =
+        let (h3, [long_head, short_word, short_bucket]) =
             operands_for(shape, heads, Primitive::MatrixIndexedReplace, used)?;
         let (h4, [old_heads, long_word, bucket]) =
             operands_for(shape, long_head, Primitive::MatrixIndexedReplace, h3)?;
-        let (l3, [long_links, _, short_at]) =
+        let (l3, [long_links, short_gap, short_at]) =
             operands_for(shape, links, Primitive::MatrixIndexedReplace, used)?;
         let (l4, [old_links, gap, long_at]) =
             operands_for(shape, long_links, Primitive::MatrixIndexedReplace, l3)?;
@@ -120,6 +131,19 @@ fn writes(
         {
             return None;
         }
+        replay = replay.and_then(|mut lanes| {
+            lanes.push(epoch::insertion(
+                shape,
+                old_heads,
+                ordinal,
+                [bucket, short_bucket],
+                short_gap,
+                load,
+                [h4, h3],
+                [l4, l3],
+            )?);
+            Some(lanes)
+        });
         writes.push([load, h4, l4]);
         if delta == 0 {
             if shape.lane(group.carrier(), old_heads) != Some(0)
@@ -140,7 +164,7 @@ fn writes(
             used = shape.site(old_heads)?;
         }
     }
-    Some(writes)
+    Some((writes, replay))
 }
 
 impl Check<'_, '_> {
@@ -159,7 +183,7 @@ impl Check<'_, '_> {
         let next = shape.pack(outer.next(), outer.latch()).ok_or(bad)?;
         let ready = shape.packed_source(outer.returned(), outer.finish());
         let result = shape.pack(ready, outer.finish()).ok_or(bad)?;
-        let (rebase, predicate, [_, (heads, _)]) =
+        let (rebase, predicate, [rebased, (heads, _)]) =
             shape.conditional_copies(args[0], entry).ok_or(bad)?;
         let [offset, zero] = binary(shape, predicate, Op::U64Eq, rebase).ok_or(bad)?;
         let [start, mask] = binary(shape, offset, Op::U64BitAnd, rebase).ok_or(bad)?;
@@ -227,14 +251,18 @@ impl Check<'_, '_> {
         {
             return Err(bad);
         }
-        let grouped = writes(shape, group, many, yes, cursor, 4).ok_or((
+        let (grouped, lanes) = writes(shape, group, many, yes, cursor, 4).ok_or((
             yes,
             "the four distance slots must use their own ordinal and previous head",
         ))?;
-        let single = writes(shape, group, one, arm, cursor, 1)
-            .and_then(|mut v| v.pop())
+        let (single, tail) = writes(shape, group, one, arm, cursor, 1)
+            .and_then(|(mut v, proof)| Some((v.pop()?, proof)))
             .ok_or((arm, "the scalar distance slot lost its current head"))?;
+        let replay = lanes.zip(tail).and_then(|(lanes, mut tail)| {
+            epoch::certify(shape, fill, cursor, heads, rebased, lanes, tail.pop()?)
+        });
         Ok(Update {
+            replay,
             id,
             through: ready,
             seed: seed[..3].try_into().map_err(|_| bad)?,

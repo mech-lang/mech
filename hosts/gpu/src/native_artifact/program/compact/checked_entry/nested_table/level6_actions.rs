@@ -398,6 +398,12 @@ impl Assessment {
         self.missing.first().map(|item| (item.site, item.operation.as_str()))
     }
 
+    pub(super) fn take_epoch_histories(&mut self) -> BTreeMap<u32, sliding::history::EpochHistory> {
+        self.sliding_history.iter_mut().filter_map(|(&scope, proof)| {
+            Some((scope, proof.as_mut().ok()?.epoch.take()?))
+        }).collect()
+    }
+
     pub(super) fn complete(&self) -> bool {
         self.missing.is_empty()
     }

@@ -8,6 +8,7 @@ use super::super::super::{
 use super::super::{
     Missing, Shape,
     level6_actions::{Assessment, SelectorBound},
+    level6_progress::sliding::history::EpochHistory,
     level6_scopes,
     reduced_literal_entry::{ActionProof, Backing, backing_requests_with},
     writer_resources::{WriterEffect, publication::Publication},
@@ -32,6 +33,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Full {
     pub(super) assembled: Vec<SourceSpan>,
     pub(super) collapsed_scopes: BTreeMap<u32, Option<u32>>,
     pub(super) inactive_branches: BTreeMap<u32, (u32, u32)>,
+    epoch_histories: BTreeMap<u32, EpochHistory>,
     pub(super) publication: Publication,
 }
 
@@ -40,7 +42,7 @@ impl Full {
         shape: &Shape<'_, '_>,
         dag: &mut WorkDag,
         coverage: &level6_scopes::Coverage,
-        assessment: Assessment,
+        mut assessment: Assessment,
         publication: Publication,
     ) -> Result<Self, Missing> {
         let plan = shape.plan();
@@ -127,6 +129,7 @@ impl Full {
             return Err((plan.entry(), "full writer scope lost its physical parent"));
         }
 
+        let epoch_histories = assessment.take_epoch_histories();
         let mut actions = assessment.actions;
         actions.extend(assessment.capacity_actions);
         let mut inactive_branches = BTreeMap::new();
@@ -277,6 +280,7 @@ impl Full {
             assembled,
             collapsed_scopes,
             inactive_branches,
+            epoch_histories,
             publication,
         })
     }
@@ -292,6 +296,7 @@ impl Full {
                 "writer_effects": self.effects.len(),
                 "indexed_actions": self.indexed.len(),
             },
+            "epoch_histories": self.epoch_histories,
             "publication": self.publication,
         })
     }
