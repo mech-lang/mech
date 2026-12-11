@@ -3,8 +3,8 @@
 //! A partial final span, a width change and the first copy-on-write stay checked.
 use super::{
     ARRAY_OWNER, Analysis, BTreeSet, Buffers, Direction, FunctionBuilder, INDEX, InstBuilder,
-    IntCC, LayoutKind, Op, Pattern, Run, State, Tail, Word, Words, Work, cell_pointer, emit_span,
-    guard_sole_owner, ordered_selection, span, types, upper_bound,
+    IntCC, LayoutKind, MemFlags, Op, Pattern, Run, State, Tail, Value, Word, Words, Work,
+    cell_pointer, emit_span, guard_sole_owner, ordered_selection, span, types, upper_bound,
 };
 
 pub(super) fn primitive(op: Op, operands: &[Word]) -> Option<Word> {
@@ -317,6 +317,25 @@ impl Kernel {
         guard_sole_owner(b, input.owner, ordinary);
         guard_sole_owner(b, scratch.owner, ordinary);
 
+        if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            let single = b.create_block();
+            let general = b.create_block();
+            let unit = b.ins().icmp_imm(IntCC::Equal, width, 1);
+            b.ins().brif(unit, single, &[], general, &[]);
+            b.switch_to_block(single);
+            let end = emit_unit_pairs(
+                b,
+                self.comparison,
+                input.lower,
+                scratch.lower,
+                first,
+                final_start,
+            );
+            words.write(b, run.cursor, end);
+            b.ins().jump(ordinary, &[]);
+            b.switch_to_block(general);
+        }
+
         let group = b.create_block();
         let done = b.create_block();
         b.append_block_param(group, types::I64);
@@ -343,5 +362,125 @@ impl Kernel {
         words.write(b, run.cursor, end);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
+    }
+}
+
+// When each side has a single cell the reflection is the identity.
+// Selection consumes one endpoint, then reads the remaining value
+// from both sides. The outer edge discards the final inward cursors.
+// Keep the scratch writes since that buffer can be observed on exit.
+fn emit_unit_pairs(
+    b: &mut FunctionBuilder<'_>,
+    comparison: IntCC,
+    input: Value,
+    scratch: Value,
+    first: Value,
+    final_start: Value,
+) -> Value {
+    let group = b.create_block();
+    let done = b.create_block();
+    let data = b.append_block_param(group, types::I64);
+    let out = b.append_block_param(group, types::I64);
+    let start = b.append_block_param(group, types::I64);
+    b.ins()
+        .jump(group, &[input.into(), scratch.into(), first.into()]);
+    b.switch_to_block(group);
+    let flags = MemFlags::new();
+    let pair = b.ins().load(types::I128, flags, data, 0);
+    b.ins().store(flags, pair, out, 0);
+    let (low, high) = b.ins().isplit(pair);
+    let reverse = b.ins().icmp(comparison, high, low);
+    let left = b.ins().select(reverse, high, low);
+    let right = b.ins().select(reverse, low, high);
+    let ordered = b.ins().iconcat(left, right);
+    b.ins().store(flags, ordered, data, 0);
+    let next = b.ins().iadd_imm(start, 2);
+    let data = b.ins().iadd_imm(data, 16);
+    let out = b.ins().iadd_imm(out, 16);
+    let more = b
+        .ins()
+        .icmp(IntCC::UnsignedLessThanOrEqual, next, final_start);
+    b.ins().brif(
+        more,
+        group,
+        &[data.into(), out.into(), next.into()],
+        done,
+        &[],
+    );
+    b.seal_block(group);
+    b.switch_to_block(done);
+    b.seal_block(done);
+    next
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn unit_pairs_preserve_both_views_and_stop_before_an_incomplete_pair() {
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Module, default_libcall_names};
+
+    let builder =
+        JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
+    let mut module = JITModule::new(builder);
+    let mut signature = module.make_signature();
+    signature.params = vec![AbiParam::new(types::I64); 4];
+    signature.returns.push(AbiParam::new(types::I64));
+    let variants = [IntCC::SignedLessThan, IntCC::UnsignedGreaterThanOrEqual].map(|cmp| {
+        let function = module.declare_anonymous_function(&signature).unwrap();
+        let mut context = module.make_context();
+        context.func.signature = signature.clone();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [data, scratch, first, last] = b.block_params(entry).try_into().unwrap();
+        let end = emit_unit_pairs(&mut b, cmp, data, scratch, first, last);
+        b.ins().return_(&[end]);
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(function, &mut context).unwrap();
+        (function, cmp)
+    });
+    module.finalize_definitions().unwrap();
+    for (function, cmp) in variants {
+        let apply: unsafe extern "C" fn(*mut i64, *mut i64, u64, u64) -> u64 =
+            unsafe { std::mem::transmute(module.get_finalized_function(function)) };
+        let original = [41, 2, -1, i64::MIN, i64::MAX, 0, 0, 9, -10, 3, 1, 50];
+        for offset in [1, 2] {
+            for length in 2..original.len() - offset {
+                let mut data = original;
+                let mut scratch = [123; 12];
+                let mut expected = original;
+                let mut copied = scratch;
+                let stop = offset + length / 2 * 2;
+                copied[offset..stop].copy_from_slice(&original[offset..stop]);
+                for pair in expected[offset..stop].chunks_exact_mut(2) {
+                    let swap = if cmp == IntCC::SignedLessThan {
+                        pair[1] < pair[0]
+                    } else {
+                        pair[1] as u64 >= pair[0] as u64
+                    };
+                    if swap {
+                        pair.swap(0, 1)
+                    }
+                }
+                // One-based starts with at least one complete pair. Both
+                // spans have an untouched sentinel on either side.
+                let next = unsafe {
+                    apply(
+                        data.as_mut_ptr().add(offset),
+                        scratch.as_mut_ptr().add(offset),
+                        offset as u64 + 1,
+                        (offset + length - 1) as u64,
+                    )
+                };
+                assert_eq!(next, stop as u64 + 1);
+                assert_eq!(data, expected);
+                assert_eq!(scratch, copied);
+            }
+        }
     }
 }
