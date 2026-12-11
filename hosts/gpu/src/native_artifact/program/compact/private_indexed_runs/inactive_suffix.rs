@@ -6,15 +6,15 @@ use super::*;
 pub(super) fn primitive(op: Op, operands: &[Word]) -> Option<Word> {
     use Word::*;
     match (op, operands) {
-        (Op::U64Rem, [Ordinal, Bits(w)]) if *w >= 2 => Some(PrefixRemainder(*w)),
-        (Op::U64Ge | Op::U64Gt, [PrefixRemainder(w), GroupCount(d)])
-        | (Op::U64Le | Op::U64Lt, [GroupCount(d), PrefixRemainder(w)])
+        (Op::U64Rem, [Ordinal, Bits(w)]) if *w >= 2 => Some(GroupRemainder(*w)),
+        (Op::U64Ge | Op::U64Gt, [GroupRemainder(w), GroupCount(d)])
+        | (Op::U64Le | Op::U64Lt, [GroupCount(d), GroupRemainder(w)])
             if w == d =>
         {
             Some(Inactive(true))
         }
-        (Op::U64Lt | Op::U64Le, [PrefixRemainder(w), GroupCount(d)])
-        | (Op::U64Gt | Op::U64Ge, [GroupCount(d), PrefixRemainder(w)])
+        (Op::U64Lt | Op::U64Le, [GroupRemainder(w), GroupCount(d)])
+        | (Op::U64Gt | Op::U64Ge, [GroupCount(d), GroupRemainder(w)])
             if w == d =>
         {
             Some(Inactive(false))
@@ -240,7 +240,9 @@ mod tests {
     #[test]
     fn require_same_divisor_and_increasing_inactive_region() {
         use Word::*;
-        let args = [PrefixRemainder(9), GroupCount(9)];
+        let args = [GroupRemainder(9), GroupCount(9)];
+        assert_eq!(primitive(Op::U64Rem, &[Ordinal, Bits(9)]), Some(args[0]));
+        assert_eq!(primitive(Op::U64Ge, &[PrefixRemainder(9), args[1]]), None);
         assert_eq!(primitive(Op::U64Ge, &args), Some(Inactive(true)));
         assert_eq!(primitive(Op::U64Lt, &args), Some(Inactive(false)));
         assert_eq!(

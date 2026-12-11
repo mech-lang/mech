@@ -56,6 +56,9 @@ enum Word {
     Ordinal,
     GroupNumber(u64),
     GroupIndex(u64),
+    // Keep the remainder from a group-count test distinct from the one
+    // that permits a segmented prefix reset on a literal zero match.
+    GroupRemainder(u64),
     GroupCount(u64),
     Inactive(bool),
     Offset(u64),
