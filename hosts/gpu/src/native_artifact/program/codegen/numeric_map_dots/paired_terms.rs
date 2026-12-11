@@ -148,10 +148,20 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     right: Value,
     count: Value,
 ) -> Value {
+    emit_groups::<false>(b, left, right, count, None)
+}
+
+fn emit_groups<const SAME_STREAM: bool>(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    count: Value,
+    seed: Option<Value>,
+) -> Value {
     const TERMS: i64 = 8;
     let groups = b.ins().ushr_imm(count, 3);
     let remaining = b.ins().band_imm(count, TERMS - 1);
-    let zero = b.ins().f64const(0.0);
+    let initial = seed.unwrap_or_else(|| b.ins().f64const(0.0));
     let body = b.create_block();
     let tail = b.create_block();
     for ty in [types::I64, types::I64, types::I64, types::F64] {
@@ -163,19 +173,23 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     b.ins().brif(
         groups,
         body,
-        &[left, right, groups, zero].map(Into::into),
+        &[left, right, groups, initial].map(Into::into),
         tail,
-        &[left, right, zero].map(Into::into),
+        &[left, right, initial].map(Into::into),
     );
     b.switch_to_block(body);
     let [left, right, groups, mut sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     for offset in (0..TERMS as i32 * 8).step_by(16) {
         let a = b.ins().load(types::F64X2, MemFlags::new(), left, offset);
-        let c = b.ins().load(types::F64X2, MemFlags::new(), right, offset);
+        let c = if SAME_STREAM {
+            a
+        } else {
+            b.ins().load(types::F64X2, MemFlags::new(), right, offset)
+        };
         sum = add_pair(b, sum, a, c);
     }
     let left = b.ins().iadd_imm(left, TERMS * 8);
-    let right = b.ins().iadd_imm(right, TERMS * 8);
+    let right = if SAME_STREAM { left } else { b.ins().iadd_imm(right, TERMS * 8) };
     let groups = b.ins().iadd_imm(groups, -1);
     b.ins().brif(
         groups,
@@ -186,7 +200,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     );
     b.switch_to_block(tail);
     let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
-    emit_loop::<false>(
+    emit_loop::<SAME_STREAM>(
         b,
         [(left, Direction::Forward), (right, Direction::Forward)],
         remaining,
@@ -485,7 +499,9 @@ pub(super) fn emit_square_from(
     count: Value,
     sum: Value,
 ) -> Value {
-    emit_loop::<true>(b, [(data, Direction::Forward); 2], count, true, Some(sum)).0
+    // Four independent pair loads and multiplies share a backedge. Each
+    // pair still feeds its low and high lanes to the one ordered running sum.
+    emit_groups::<true>(b, data, data, count, Some(sum))
 }
 
 fn emit_loop<const SAME_STREAM: bool>(
