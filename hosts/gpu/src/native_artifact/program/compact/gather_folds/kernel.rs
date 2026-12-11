@@ -154,6 +154,26 @@ impl Streams {
         f64_arithmetic(b, Op::F64Add, sum, second)
     }
 
+    fn add_scalar_pair(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        keys: [Value; 2],
+        offset: i32,
+        seed: Value,
+    ) -> Value {
+        let flags = MemFlags::new().with_readonly();
+        let (low, high) = b.ins().load_f64_pair(flags, weights, offset);
+        keys.into_iter()
+            .zip([low, high])
+            .fold(seed, |sum, (key, weight)| {
+                let pointer = address(b, self.values, key);
+                let value = b.ins().load(types::F64, flags, pointer, 0);
+                let product = f64_arithmetic(b, Op::F64Mul, weight, value);
+                f64_arithmetic(b, Op::F64Add, sum, product)
+            })
+    }
+
     fn terms(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -338,9 +358,32 @@ impl Streams {
         let flags = MemFlags::new().with_readonly();
         let mut lane = 0;
         if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
-            // The admitted weights span permits one load of both packs.
-            // Start the first pair's gathers as soon as its keys are
-            // checked. Later groups share one check for two pairs.
+            if width >= PADDING_PREFIX {
+                // Each leading pair issues its indirect scalar loads after
+                // its own check. Read both contiguous weights into scalar
+                // registers to keep those products and their sums there.
+                for at in (0..PADDING_PREFIX).step_by(2) {
+                    let offset = (at * 8) as i32;
+                    let selected = load_pair(b, keys, offset);
+                    self.check_keys(b, &selected, bound);
+                    sum = self.add_scalar_pair(b, weights, selected, offset, sum);
+                }
+                lane = PADDING_PREFIX;
+                if let Some(term) = zero_product {
+                    let streams = [weights, keys];
+                    let any = if cfg!(target_os = "macos")
+                        && width - lane <= MAX_INTEGER_PADDING_KEYS
+                        && streamed_keys(width, count, self.length)
+                    {
+                        let (any, keys) = integer_padding(b, streams, lane..width);
+                        tail_keys = keys;
+                        any
+                    } else {
+                        Self::vector_padding(b, streams, lane..width)
+                    };
+                    padded = Some(Self::zero_tail(b, any, sum, term));
+                }
+            }
             let pair = |b: &mut FunctionBuilder<'_>, lane: u64, cached: &[Value]| {
                 let cache = lane.saturating_sub(PADDING_PREFIX) as usize;
                 if let Some(&[low, high]) = cached.get(cache..cache + 2) {
@@ -355,38 +398,11 @@ impl Streams {
                     .ins()
                     .load_f64x2_pair(types::F64X2, flags, weights, offset);
                 let first_keys = pair(b, lane, &tail_keys);
-                let second_keys = if lane == 0 {
-                    self.check_keys(b, &first_keys, bound);
-                    sum = self.add_pair(b, first, &first_keys, sum);
-                    let keys = pair(b, lane + 2, &tail_keys);
-                    self.check_keys(b, &keys, bound);
-                    keys
-                } else {
-                    let keys = pair(b, lane + 2, &tail_keys);
-                    self.check_keys(b, [first_keys, keys].as_flattened(), bound);
-                    sum = self.add_pair(b, first, &first_keys, sum);
-                    keys
-                };
+                let second_keys = pair(b, lane + 2, &tail_keys);
+                self.check_keys(b, [first_keys, second_keys].as_flattened(), bound);
+                sum = self.add_pair(b, first, &first_keys, sum);
                 sum = self.add_pair(b, second, &second_keys, sum);
                 lane += 4;
-                // Probe once after the first group. Amortize the test
-                // only when at least one complete group remains.
-                if lane == PADDING_PREFIX
-                    && let Some(term) = zero_product
-                {
-                    let streams = [weights, keys];
-                    let any = if cfg!(target_os = "macos")
-                        && width - lane <= MAX_INTEGER_PADDING_KEYS
-                        && streamed_keys(width, count, self.length)
-                    {
-                        let (any, keys) = integer_padding(b, streams, lane..width);
-                        tail_keys = keys;
-                        any
-                    } else {
-                        Self::vector_padding(b, streams, lane..width)
-                    };
-                    padded = Some(Self::zero_tail(b, any, sum, term));
-                }
             }
             if lane + 1 < width {
                 let offset = (lane * 8) as i32;

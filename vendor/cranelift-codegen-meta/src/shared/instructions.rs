@@ -4008,4 +4008,23 @@ pub(crate) fn define(
         .operands_in(vec![Operand::new("addr", iAddr)])
         .other_side_effects(),
     );
+
+    ig.push(
+        Inst::new(
+            "load_f64_pair",
+            r#"
+        Load consecutive F64 scalars at ``p + Offset`` and ``p + Offset + 8``.
+        Both spans must permit the supplied flags. The lower address supplies
+        the first result. This instruction is used by AArch64.
+        "#,
+            &formats.load,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .operands_out(vec![Operand::new("lo", f64_), Operand::new("hi", f64_)])
+        .can_load(),
+    );
 }
