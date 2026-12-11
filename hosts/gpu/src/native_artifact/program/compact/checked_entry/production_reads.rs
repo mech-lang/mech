@@ -775,6 +775,30 @@ pub(super) fn linear_address(operand: Operand) -> (i64, BTreeMap<Operand, i64>) 
     (constant, terms)
 }
 
+/// Adjacent stores can reuse a preceding address and move the distance
+/// between elements into the instruction displacement. Normalize both
+/// byte addresses against the same current row and scalar inputs.
+pub(super) fn same_indexed_address(
+    context: &Context,
+    data: ir::Value,
+    bytes: ir::Value,
+    address: ir::Value,
+    displacement: i32,
+) -> Option<()> {
+    let mut operands = Operands {
+        f: &context.func,
+        cfg: &context.cfg,
+        roots: BTreeMap::new(),
+    };
+    let pointer = operands.root(data)?;
+    let expected = Operand::add(pointer, operands.index_word(bytes, 12)?);
+    let actual = Operand::add(
+        operands.index_word(address, 12)?,
+        Operand::Constant(i64::from(displacement)),
+    );
+    (linear_address(actual) == linear_address(expected)).then_some(())
+}
+
 fn unsigned_ordinal_range(f: &ir::Function, ordinal: &Operand) -> Option<(u64, u64)> {
     let (constant, terms) = linear_address(ordinal.clone());
     let mut low = i128::from(constant);

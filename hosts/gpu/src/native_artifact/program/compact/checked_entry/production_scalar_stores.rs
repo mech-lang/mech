@@ -255,17 +255,28 @@ impl ScalarStores<StoreObservations> {
             }
             let (offset, args) = native_store(f, store, width)?;
             let (expected_offset, observed) = self.words.native?;
-            let matches = offset == expected_offset && observed.into_iter().zip(args).all(|(index, value)| {
+            let same = |index, value| {
                 context.observed_value(index).is_some_and(|expected| f.dfg.try_resolve_aliases(value) == Some(expected))
-            });
-            if matches {
+            };
+            let same_value = same(observed[0], args[0]);
+            if same_value && offset == expected_offset && same(observed[1], args[1]) {
                 return Some(vec![marker.bits()]);
             }
             let &[observations] = self.words.words.as_slice() else { return None };
-            let [Some(data), Some(offset), Some(word)] = observations.map(|index| context.observed_value(index))
+            let [Some(data), Some(bytes), Some(word)] = observations.map(|index| context.observed_value(index))
             else { return None };
-            let exact = verify_store_order(f, &context.cfg, store, [data, offset, word], &BTreeMap::new(), Some(width))?;
-            return (exact == (0, width)).then(|| vec![marker.bits()]);
+            if same_value && offset.abs_diff(expected_offset) == u32::from(width)
+                && super::production_reads::same_indexed_address(context, data, bytes, args[1], offset).is_some()
+            {
+                return Some(vec![marker.bits()]);
+            }
+            let exact = verify_store_order(f, &context.cfg, store, [data, bytes, word], &BTreeMap::new(), Some(width));
+            if exact != Some((0, width)) {
+                eprintln!("compact-stage: indexed replacement {} (private {}) expected {data} + {bytes}, {word}, width {width}; selected {} with value match {same_value}",
+                    self.site, self.private, f.dfg.display_inst(store));
+                return None;
+            }
+            return Some(vec![marker.bits()]);
         }
         let count_word = context.observed_value(self.words.count)?;
         let fixed = constant_count(context, count_word);
@@ -650,6 +661,48 @@ mod tests {
         assert_eq!(verify_store(&f, &cfg, write, [data, before, original], &roots), Some((0, 1)));
         assert_eq!(verify_store(&f, &cfg, write, [data, before, wrong], &roots), None);
         assert_eq!(verify_store(&f, &cfg, write, [data, after, original], &roots), None);
+    }
+
+    #[test]
+    fn adjacent_halfword_store_retains_its_exact_row_lane_and_value() {
+        let mut context = Context::new();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 4]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [data, cursor, word, other]: [_; 4] = b.block_params(entry).try_into().unwrap();
+        let index = b.ins().band_imm(cursor, 65535);
+        let next = b.ins().iadd_imm(index, 2);
+        let bytes = b.ins().imul_imm(next, 2);
+        let address = b.ins().iadd(data, bytes);
+        let one = b.ins().iconst(types::I64, 1);
+        let prior = b.ins().iadd(index, next);
+        let adjacent = b.ins().iadd(data, prior);
+        let wrong_row = b.ins().iadd(other, prior);
+        let source = b.ins().ireduce(types::I16, word);
+        let wrong_word = b.ins().ireduce(types::I16, cursor);
+        let first = b.func.dfg.num_insts();
+        let at = b.ins().store(MemFlags::new(), source, address, 0);
+        let end = b.func.dfg.num_insts();
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let stores = ScalarStores::capture_replacement(
+            &mut context.func, 0, [data, bytes, word, one], first..end, entry, 2, true,
+        ).unwrap().before_compaction(&context.func).unwrap();
+        context.func.dfg.compact_values();
+        context.flowgraph();
+        let stores = stores.observe(&mut context).unwrap();
+        for (row, value, offset, valid) in [
+            (adjacent, source, 2, true), (wrong_row, source, 2, false),
+            (adjacent, source, 0, false), (adjacent, source, 4, false),
+            (adjacent, wrong_word, 2, false),
+        ] {
+            context.func.dfg.replace(at).store(MemFlags::new(), value, row, offset);
+            assert_eq!(stores.bind(&context, &BTreeMap::new()).is_some(), valid);
+        }
     }
 
     #[test]
