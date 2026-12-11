@@ -172,6 +172,8 @@ enum Pattern {
     Row { row: usize, directions: usize },
     Selection { signed: bool },
     FloatFold,
+    // Link a completed inner fold to the next row's initial state.
+    FoldBridge { term: Option<usize> },
 }
 
 #[derive(Clone, Copy)]
@@ -197,6 +199,7 @@ struct Trace<'a> {
     row: Option<row_recurrence::Visit>,
     selection: Option<ordered_selection::Visit>,
     fold: Option<ordered_float_fold::Visit>,
+    row_stores: Vec<(usize, usize, usize)>,
 }
 
 fn carrier_array(base: usize) -> [Word; ARRAY_WORDS] {
@@ -224,6 +227,18 @@ impl Trace<'_> {
     }
 
     fn primitive(&mut self, op: Op, operands: &[Word]) -> Option<Word> {
+        if let Pattern::FoldBridge { term } = self.pattern {
+            // Only the exit from the inner loop can advance the row.
+            if term.is_some() && self.guard.is_some() {
+                return (ascending(op, operands)? == Word::Next).then_some(Word::Next);
+            }
+            let axis = term.map_or(Word::Cursor, Word::Carrier);
+            let (last, active_when_true) = upper_bound(op, operands, axis)?;
+            return Some(Word::Through {
+                last,
+                active_when_true,
+            });
+        }
         if matches!(self.pattern, Pattern::SpanLink { .. }) {
             return span_cycle::primitive(op, operands);
         }
@@ -402,6 +417,24 @@ impl Trace<'_> {
                     return None;
                 };
                 let view = self.words(source)?;
+                if let Pattern::FoldBridge { term: Some(_) } = self.pattern {
+                    self.guard?;
+                    let Word::Carrier(slot) = *view.first()? else {
+                        return None;
+                    };
+                    let Word::Carrier(total) = self.word(cell)? else {
+                        return None;
+                    };
+                    if self.word(cursor)? != Word::Cursor
+                        || view != carrier_array(slot)
+                        || self.layout.ty(source.get()) != self.layout.ty(output.get())
+                    {
+                        return None;
+                    }
+                    self.row_stores.push((site, slot, total));
+                    self.values.insert(output.get(), view);
+                    return Some(());
+                }
                 let destination = self.buffers?.destination;
                 if self.layout.ty(source.get()) != self.layout.ty(output.get()) {
                     return None;
@@ -448,7 +481,9 @@ impl Trace<'_> {
                         unreachable!("bucket updates handle their own replacements")
                     }
                     Pattern::Row { .. } => unreachable!("row handles both replacements"),
-                    Pattern::FloatFold | Pattern::SpanLink { .. } => return None,
+                    Pattern::FloatFold | Pattern::FoldBridge { .. } | Pattern::SpanLink { .. } => {
+                        return None;
+                    }
                 };
                 if self.copy.replace(site).is_some()
                     || view != carrier_array(destination)
@@ -524,7 +559,11 @@ impl Trace<'_> {
                         active_when_true,
                     } if self.guard.replace(site).is_none() => {
                         self.last = Some(last);
-                        active_when_true
+                        if matches!(self.pattern, Pattern::FoldBridge { term: Some(_) }) {
+                            !active_when_true
+                        } else {
+                            active_when_true
+                        }
                     }
                     Word::RowThrough {
                         last,
@@ -744,6 +783,7 @@ impl Analysis<'_> {
                 _ => None,
             },
             fold,
+            row_stores: Vec::new(),
         };
         let mut sites = Vec::new();
         let mut cursor_entry = None;
@@ -904,6 +944,7 @@ impl Analysis<'_> {
             Pattern::Row { .. }
             | Pattern::Selection { .. }
             | Pattern::FloatFold
+            | Pattern::FoldBridge { .. }
             | Pattern::SpanLink { .. } => return None,
         };
         let paths = std::iter::once(&forward)
@@ -1425,6 +1466,7 @@ impl Run {
                     "indexed_stride":fold.indexed_stride(),
                     "key_extent":fold.key_extent,
                     "entry_checked_rows":fold.admitted_rows(),
+                    "private_row_cycle":fold.private_row_cycle(),
                     "outer_trip_limit":fold.outer_trip_limit(),
                     "clipped_rank":fold.clipped_rank(),
                     "direct_comparisons":fold.direct_comparisons()
