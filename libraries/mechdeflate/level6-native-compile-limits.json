@@ -1,6 +1,6 @@
 {
-  "max_definition_table_bytes": 67108864,
-  "max_nodes": 32768,
+  "max_definition_table_bytes": 536870912,
+  "max_nodes": 81920,
   "max_inputs": 4096,
   "max_outputs": 4096,
   "max_code_bytes": 16777216,

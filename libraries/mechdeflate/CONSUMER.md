@@ -40,28 +40,18 @@ The public call covers argument checks, work debit, private heap setup and clean
 
 ## Level 6 development entry
 
-Level 6 hashes four-byte keys into a table of recent positions. Each 64-bit
-bucket packs the key and its 32-bit position. The parser checks the key and
-the 32 KiB distance limit before verifying the candidate bytes. Short
-streams can look ahead one byte. Longer streams scan unsuccessful probes
-separately from token writes. The parser keeps a nearby key from short
-matches and up to two keys at the end of long matches. Compressed spans can
-cover up to 128 KiB. Each eight-byte token covers at least four input bytes,
-so the token buffer holds up to 256 KiB.
+Level 6 selects a parser using the input length, byte distribution and
+repetition checks. It uses stored blocks for inputs of at most 31 bytes and
+has dedicated paths for repeated bytes, periodic data and literal spans.
+The short-input parser can defer a match by one byte. The medium and indexed
+parsers maintain halfword history links. The large-input parser tracks
+three-byte and four-byte keys in a sliding 32 KiB window and uses lazy
+match selection.
 
-Inputs of up to 31 bytes use a stored block. The encoder can also choose
-stored spans after sampling byte distributions and checking for repeated
-words. Long inputs with broad byte alphabets use compressed spans of up to
-32 KiB. Spans with few recurrent keys can use literal-only encoding or
-probe selected positions. When matching resumes after a literal or stored
-span, the encoder refills the preceding part of the 32 KiB history window.
-Sampled spans refill selected positions. The match parser records literal
-runs implicitly between match tokens. The frequency tally and bit writer
-reuse the length recipe and distance class from each token. For short
-blocks, an upper bound on fixed-Huffman size can skip building a new tree.
-Other blocks use the shared Huffman and stored block selection. The bit
-writer batches literals and emits complete 64-bit words. The adaptive
-block writer precomputes codewords when a block has at least 1,024 matches.
+The block writer prices stored, fixed and dynamic Huffman encodings. The
+entry preserves the initialized output prefix and appends a raw DEFLATE
+stream. The Level 6 compilation policy allows 81,920 control blocks and
+512 MiB for the compiler’s current-visit definition table.
 
 Assemble the standalone source with the shared encoder declarations, then
 compile to canonical bytecode.

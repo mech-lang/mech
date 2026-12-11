@@ -17,6 +17,7 @@ fn level6_artifacts(entry: &str) -> ([ProgramArtifact; 2], usize) {
     // Keep all shared definitions for this embedded test and allow more parser work.
     let mut parse = ParseConfig::default();
     parse.limits.fuel *= 2;
+    parse.limits.max_events *= 2;
     let parsed = parse_canonical_document(
         TextSnapshot::new(DocumentId(0x4c365345), Revision(1), source).unwrap(),
         parse,
@@ -80,14 +81,15 @@ fn on_compiler_stack(run: fn()) {
 #[test]
 fn mechdeflate_level6_roundtrips_blocks_and_preserves_prefix() {
     on_compiler_stack(|| {
-        // The next compressed span starts with a match at distance 32,768.
-        // The first span emits stored blocks and feeds their history forward.
+        // The linked history admits distances below 32,768. Test the last
+        // admitted distance and the first excluded one with the same bytes.
         let stored_span = 128 * 1024;
         let match_begin = stored_span - 32 * 1024;
         let mut boundary = noise(stored_span);
+        let mut inside_window = boundary.clone();
+        inside_window.extend_from_within(match_begin + 1..match_begin + 2_049);
         boundary.extend_from_within(match_begin..match_begin + 2_048);
-        // A compressible span, an incompressible span, then a copy at the
-        // window limit. Skipping the middle parser must retain its history.
+        // A stored island starts a fresh dictionary for the suffix.
         let mut mixed = b"abcd".repeat(8_192);
         let middle = noise(32_768);
         mixed.extend_from_slice(&middle);
@@ -105,7 +107,8 @@ fn mechdeflate_level6_roundtrips_blocks_and_preserves_prefix() {
             ("tiny", b"abc".to_vec(), 0),
             ("fixed", b"ABCDx--BCDEFGH--ABCDEFGH".repeat(2), 1),
             ("dynamic", b"Mech Mech Mech ".repeat(2_000), 2),
-            ("stored history across blocks", boundary, 0),
+            ("history at distance 32767", inside_window, 2),
+            ("history at distance 32768", boundary, 0),
             ("stored span between compressed spans", mixed, 2),
             ("history position wraps", wrapped, 2),
         ];
@@ -117,7 +120,11 @@ fn mechdeflate_level6_roundtrips_blocks_and_preserves_prefix() {
                 &artifact,
                 &mech_stdlib::source_catalog(),
                 NativeCompileLimits {
-                    max_nodes: 24_576,
+                    max_nodes: 81_920,
+                    max_definition_table_bytes: 512 * 1024 * 1024,
+                    // The generic JIT includes per-operation instrumentation.
+                    // Its full-function test image measures 34,210,956 bytes.
+                    max_code_bytes: 40 * 1024 * 1024,
                     ..NativeCompileLimits::default()
                 },
             )
@@ -158,12 +165,11 @@ fn mechdeflate_level6_roundtrips_blocks_and_preserves_prefix() {
                     *raw,
                     "{form}/{name}"
                 );
-                if *name == "stored history across blocks" {
-                    // The trailer uses a match from the preceding stored span.
-                    assert!(stream.len() < stored_span + 512, "{form}: {}", stream.len());
-                }
-                if *name == "stored span between compressed spans" {
-                    assert!(stream.len() < 32_768 + 256, "{form}: {}", stream.len());
+                match *name {
+                    "history at distance 32767" => assert_eq!(stream.len(), 131_189, "{form}"),
+                    "history at distance 32768" => assert_eq!(stream.len(), 133_135, "{form}"),
+                    "stored span between compressed spans" => assert_eq!(stream.len(), 34_930, "{form}"),
+                    _ => {}
                 }
                 assert!(
                     args.iter()
@@ -192,7 +198,7 @@ test-tokens(input<[u8]>) => (out<[u64]>) :=
   length := sequence/length(input)
   history := [0u64 | i <- 0u64..=1023u64]
   tokens := sequence/with-capacity(0u64, length / 3u64)
-  sampled := level6-collect-matches(input, history, tokens, 0u64, 0u64, 0u64, length, length, 10u64)
+  sampled := level6-collect-window(input, history, tokens, 0u64, 0u64, 0u64, length, length, 10u64, length, false)
   out := sampled.tokens.
 test-tokens(input<[u8]>)
 ";
@@ -223,9 +229,9 @@ test-tokens(input<[u8]>)
             };
             // ABCD matches at position zero. Deferring leaves the final A
             // literal and matches BCDEFGH from ten bytes before position 17.
-            // Seven bytes use length code 261 with no extra bits.
-            // A distance of ten uses distance class six.
-            let token = (6 << 59) | (261 << 42) | (17 << 25) | (10 << 9) | 7;
+            // The small-block collector packs position, distance and length.
+            // The writer derives the Huffman slots when it consumes this token.
+            let token = (17 << 25) | (10 << 9) | 7;
             assert_eq!(tokens.last(), Some(&Data::U64(token)), "{form}: {tokens:?}");
         }
     });

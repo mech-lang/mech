@@ -669,7 +669,7 @@ fn repeat_scan_definitions() -> String {
         section(shared, "\nbt-minimum(", "\nbt-saturating-sub("),
         section(shared, "\nhuff-get32(", "\nhuff-get64("),
         section(shared, "\nhuff-set32(", "\nhuff-set64("),
-        section(level6, "\nlevel6-mix-key(", "\nlevel6-history-entry("),
+        section(level6, "\nlevel6-mix-key(", "\nlevel6-repeat-sample("),
         section(level6, "\nlevel6-repeat-sample(", "\nlevel6-sparse-anchors-span("),
     ].concat()
 }
