@@ -75,7 +75,7 @@ use crate::native_artifact::program::prepare::{
 };
 use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
-    NativeBufferFrames, NativeCollectionSource, NativeScalarAggregateAction as Aggregate,
+    NativeBufferFrames, NativeCollectionSource,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -1153,17 +1153,10 @@ impl Bounds {
             at: site,
         };
         match (operation, operands.as_ref()) {
-            (Primitive::EnumPack, _) => {
-                let layout = shape.facts.scalar_aggregates();
-                let Aggregate::Pack { output: value, words } = layout.action(site as usize)? else {
-                    return None;
-                };
-                let (_, width) = layout.slot(*value)?;
-                (*value == *output && width == words.len()).then_some(Effect::ScalarEnum {
-                    result,
-                    words: width,
-                })
-            }
+            (Primitive::EnumPack, _) => Some(Effect::ScalarEnum {
+                result,
+                words: shape.scalar_pack_width(site, *output)?,
+            }),
             (Primitive::RecordFieldAccess, _) => {
                 if let Some((field, proof)) = self.projection_transport(shape, *output, site) {
                     let sources = proof.alternatives.clone();

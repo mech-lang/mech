@@ -120,6 +120,16 @@ impl<'a, 'p> Shape<'a, 'p> {
         };
         def.site()
     }
+    pub(super) fn scalar_pack_width(&self, site: Site, output: Value) -> Option<usize> {
+        use mech_engine::native_artifact::NativeScalarAggregateAction as Aggregate;
+        let layout = self.facts.scalar_aggregates();
+        let Aggregate::Pack { output: value, words } = layout.action(site as usize)? else {
+            return None;
+        };
+        let (_, width) = layout.slot(*value)?;
+        (*value == output && width == words.len()).then_some(width)
+    }
+
     pub(super) fn branch(&self, site: Site) -> Option<(Value, Site, Site)> {
         let predicate = match self.term(site) {
             Term::Scalar(Branch::Branch { condition, .. }) => condition,

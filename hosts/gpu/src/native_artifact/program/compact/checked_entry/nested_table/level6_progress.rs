@@ -4,6 +4,7 @@
 use super::{
     Action, Kind, Loop, Op, Primitive, Scalar, Shape, Site, Tail, Value,
     huffman_tree::binary,
+    latest_write::Place,
     level6_scopes::Coverage,
     repeat_scan,
     scanned_cursor::induction::resources::{scan_selectors, scan_values::Transport},
@@ -155,6 +156,44 @@ impl Guards {
         })
     }
 
+    /// Follow the actual cap through frame projections and both sides of
+    /// joins. Stop at a guarded alternative before looking through its
+    /// incoming copies, which may have a larger range before that edge.
+    fn ceiling(&self, rows: &Transport<'_, '_>, value: Value, at: Site) -> Option<u64> {
+        let shape = rows.shape;
+        let local = |place: &Place| {
+            if !place.fields.is_empty() {
+                return None;
+            }
+            if let Some(n) = shape.u64(place.value) {
+                return Some(n);
+            }
+            self.within(shape.scope(place.at))
+                .filter_map(|edge| {
+                    if edge.lower != place.value {
+                        return None;
+                    }
+                    let n = shape.u64(edge.upper)?.checked_sub(u64::from(edge.strict))?;
+                    edge.reaches(shape, place.at).then_some(n)
+                })
+                .min()
+        };
+        let leaves = rows.sources_until(
+            Place::value(value, at),
+            |p| local(p).is_some(),
+            |_| Some(()),
+        )?;
+        leaves.iter().try_fold(0, |maximum, place| {
+            if !place.fields.is_empty() || shape.kind(place.value) != Some(Kind::U64) {
+                return None;
+            }
+            let bound = local(place).or_else(|| {
+                scan_selectors::range(rows, place.value, place.at, None).map(|r| r.maximum)
+            })?;
+            Some(maximum.max(bound))
+        })
+    }
+
     /// Only fill missing budgets. In particular a local rank cannot replace
     /// an existing whole-call or phase-correlated visit certificate.
     pub(super) fn strides(
@@ -176,7 +215,7 @@ impl Guards {
                 next.iter().enumerate().find_map(|(lane, &value)| {
                     let step = Step::derive(shape, tail, lane, value, *seed.get(lane)?)?;
                     self.within(Some(id)).find_map(|guard| {
-                        let active = step.bound(rows, tail, guard)?;
+                        let active = step.bound(rows, tail, guard, self)?;
                         if active.checked_add(1).is_none()
                             || !guard.reaches(shape, tail.latch())
                             || !guard.reaches(shape, step.update)
@@ -280,16 +319,22 @@ impl Step {
         })
     }
 
-    fn bound(self, rows: &Transport<'_, '_>, tail: &Tail, guard: Guard) -> Option<u64> {
+    fn bound(
+        self,
+        rows: &Transport<'_, '_>,
+        tail: &Tail,
+        guard: Guard,
+        guards: &Guards,
+    ) -> Option<u64> {
         let shape = rows.shape;
-        let bound = |value, site| {
-            shape
-                .u64(value)
-                .or_else(|| scan_selectors::range(rows, value, site, None).map(|r| r.maximum))
-        };
+        let bound = |value, site| guards.ceiling(rows, value, site);
         let initial = || bound(self.initial, tail.initialize());
         if self.decreasing {
-            let minimum = guard.minimum(shape, self.cursor)?;
+            let minimum = guard.minimum(shape, self.cursor).or_else(|| {
+                // Even a variable unsigned floor establishes cursor >= 1
+                // on the strict edge.
+                (guard.upper == self.cursor && guard.strict).then_some(1)
+            })?;
             if minimum < self.stride {
                 return None;
             }

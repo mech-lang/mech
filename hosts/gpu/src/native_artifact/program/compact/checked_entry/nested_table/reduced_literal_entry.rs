@@ -959,6 +959,11 @@ pub(super) fn frame_or_scalar(shape: &Shape<'_, '_>, site: Site) -> Option<Actio
                 into: version(*output, site),
             })
         }
+        Action::LibraryCall { template, output, .. }
+            if template.primitive() == Primitive::EnumPack =>
+        {
+            shape.scalar_pack_width(site, *output).map(|_| ActionProof::ScalarFrame)
+        }
         Action::LibraryCall { template, .. }
             if !matches!(
                 template.primitive(),
