@@ -1,4 +1,6 @@
 //! Close a readonly floating fold over admitted indexed inputs.
+mod ranges;
+
 use super::{
     ARRAY_WORDS, Analysis, INDEX, Layout, LayoutKind, Op, Path, Pattern, Run, SourceValue, State,
     Tail, Type, Word, Words, Work, cell_pointer, span, upper_bound,
@@ -164,6 +166,7 @@ fn float_word(word: Word) -> bool {
 pub(super) struct Visit {
     limit: Option<Limit>,
     gather: GatherTrace,
+    control: Option<ranges::Control>,
     reads: Vec<Read>,
     ops: Vec<Expression>,
     branch: Option<Branch>,
@@ -189,6 +192,11 @@ impl Visit {
 
     pub(super) fn primitive(&mut self, op: Op, inputs: &[Word]) -> Option<Word> {
         use Word::*;
+        if let Some(control) = &mut self.control
+            && self.limit.is_some()
+        {
+            return control.primitive(op, inputs);
+        }
         if let Some((last, active_when_true)) = upper_bound(op, inputs, Cursor) {
             return Some(FoldThrough {
                 limit: Limit::Constant(last.checked_add(1)?),
@@ -196,13 +204,14 @@ impl Visit {
             });
         }
         Some(match (op, inputs) {
-            (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) => Next,
+            (Op::U64Add, [Cursor, Bits(1)] | [Bits(1), Cursor]) if self.control.is_none() => Next,
             (Op::U64Lt | Op::U64Ge, [Cursor, other]) | (Op::U64Gt | Op::U64Le, [other, Cursor]) => {
                 FoldThrough {
                     limit: Limit::from_word(*other)?,
                     active_when_true: matches!(op, Op::U64Lt | Op::U64Gt),
                 }
             }
+            _ if self.control.is_some() => return None,
             _ if boolean(op)
                 || matches!(
                     op,
@@ -229,11 +238,21 @@ impl Visit {
         })
     }
 
-    pub(super) fn set_limit(&mut self, limit: Limit) -> Option<()> {
-        self.limit.replace(limit).is_none().then_some(())
+    pub(super) fn set_limit(&mut self, limit: Limit, active: bool) -> Option<bool> {
+        self.limit.replace(limit).is_none().then_some(())?;
+        Some(
+            active
+                ^ self
+                    .control
+                    .as_ref()
+                    .is_some_and(|control| control.returning),
+        )
     }
 
     pub(super) fn branch(&mut self, expression: usize, choice: bool) -> Option<bool> {
+        if let Some(control) = &mut self.control {
+            return control.branch(expression, choice);
+        }
         if self.limit.is_none() || !boolean(self.ops.get(expression)?.op) {
             return None;
         }
@@ -256,6 +275,10 @@ impl Visit {
         };
         if view != std::array::from_fn::<_, ARRAY_WORDS, _>(|lane| Word::FoldArray(source, lane)) {
             return None;
+        }
+        if let Some(control) = &mut self.control {
+            (*kind == INDEX).then_some(())?;
+            return control.read(source, index);
         }
         if *kind == INDEX && index == Word::FoldKeySlot {
             agree(&mut self.gather.table, source)?;
@@ -365,8 +388,17 @@ fn prove(analysis: &Analysis<'_>, tail: &Tail, state: State, ty: &Type) -> Optio
         None
     };
     let paths = std::iter::once(&no).chain(yes.as_ref()).collect::<Vec<_>>();
-    let kernel = Kernel::prove(analysis, tail, &paths)?;
-    analysis.finish(tail, state, ty, &paths, Work::FloatFold(kernel))
+    let kernel = Kernel::prove(analysis, tail, state, &paths)?;
+    let mut run = analysis.finish(tail, state, ty, &paths, Work::FloatFold(kernel))?;
+    if let Work::FloatFold(kernel) = &run.work
+        && let Some(outer) = &kernel.outer
+    {
+        run.entry = outer.entry;
+        run.guard = outer.guard;
+        run.tag = Some((kernel.base, outer.tag));
+        run.cursor = kernel.base + outer.cursor;
+    }
+    Some(run)
 }
 
 struct Arm {
@@ -376,6 +408,7 @@ struct Arm {
 
 pub(super) struct Kernel {
     base: usize,
+    outer: Option<Box<ranges::Plan>>,
     limit: Limit,
     gather: Option<Gather>,
     accumulators: Vec<usize>,
@@ -388,7 +421,7 @@ pub(super) struct Kernel {
 }
 
 impl Kernel {
-    fn prove(analysis: &Analysis<'_>, tail: &Tail, paths: &[&Path]) -> Option<Self> {
+    fn prove(analysis: &Analysis<'_>, tail: &Tail, state: State, paths: &[&Path]) -> Option<Self> {
         let primary = paths.first()?;
         let first = primary.fold.as_ref()?;
         let limit = first.limit?;
@@ -457,6 +490,11 @@ impl Kernel {
                 return None;
             }
         }
+        let outer = if gather.is_none() {
+            ranges::Plan::prove(analysis, tail, state, paths, &arrays, &captures).map(Box::new)
+        } else {
+            None
+        };
         let slots = |values: Vec<SourceValue>| {
             values
                 .into_iter()
@@ -465,6 +503,7 @@ impl Kernel {
         };
         Some(Self {
             base: analysis.layout.slot(tail.carrier().get()),
+            outer,
             limit,
             gather,
             accumulators: first.accumulators.clone(),
@@ -489,7 +528,14 @@ impl Kernel {
         self.gather.map(|gather| gather.stride)
     }
 
+    pub(super) fn outer_trip_limit(&self) -> Option<u64> {
+        self.outer.as_ref().map(|outer| outer.end)
+    }
+
     pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
+        if let Some(outer) = &self.outer {
+            return outer.emit(self, run, b, words);
+        }
         let cursor = words.read(b, run.cursor);
         let end = self.limit.emit(b, words, self);
         let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, cursor, end);
@@ -595,6 +641,44 @@ impl Kernel {
             let byte_offset = b.ins().ishl_imm(base, 3);
             b.ins().iadd(source_ptrs[&table], byte_offset)
         });
+        let seeds = self
+            .accumulators
+            .iter()
+            .map(|&lane| {
+                let raw = words.read(b, self.base + lane);
+                b.ins().bitcast(types::F64, flags, raw)
+            })
+            .collect::<Vec<_>>();
+        let inputs = Inputs {
+            pointers: source_ptrs,
+            stable,
+            external,
+            keys,
+            key_limit,
+        };
+        let carried = self.reduce(b, cursor, end, &seeds, &inputs, ordinary);
+        for (&lane, value) in self.accumulators.iter().zip(carried) {
+            let raw = b.ins().bitcast(types::I64, flags, value);
+            words.write(b, self.base + lane, raw);
+        }
+        words.write(b, run.cursor, end);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+        b.seal_block(ordinary);
+    }
+
+    /// The caller has proved a nonempty, initialized span. A failed
+    /// indirect read resumes at the untouched source state.
+    fn reduce(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        cursor: Value,
+        end: Value,
+        seeds: &[Value],
+        inputs: &Inputs,
+        ordinary: Block,
+    ) -> Vec<Value> {
+        let flags = MemFlags::new();
         let body = b.create_block();
         let latch = b.create_block();
         let done = b.create_block();
@@ -604,15 +688,12 @@ impl Kernel {
             b.append_block_param(latch, types::F64);
         }
         let mut initial = vec![cursor.into()];
-        for &lane in &self.accumulators {
-            let raw = words.read(b, self.base + lane);
-            initial.push(b.ins().bitcast(types::F64, flags, raw).into());
-        }
+        initial.extend(seeds.iter().copied().map(BlockArg::Value));
         b.ins().jump(body, &initial);
         b.switch_to_block(body);
         let args = b.block_params(body).to_vec();
         let cursor = args[0];
-        let key_bytes = keys.map(|keys| {
+        let key_bytes = inputs.keys.map(|keys| {
             let ptr = cell_pointer(b, keys, cursor);
             let key = b.ins().load(types::I64, flags, ptr, 0);
             // One check covers key + 1 and every gathered stream. The
@@ -621,7 +702,7 @@ impl Kernel {
             let in_bounds = b.ins().icmp(
                 IntCC::UnsignedLessThan,
                 key,
-                key_limit.expect("gathered stream"),
+                inputs.key_limit.expect("gathered stream"),
             );
             let admitted = b.create_block();
             b.ins().brif(in_bounds, admitted, &[], ordinary, &[]);
@@ -632,10 +713,10 @@ impl Kernel {
         let cells = self
             .reads
             .iter()
-            .zip(stable)
+            .zip(inputs.stable.iter().copied())
             .map(|(read, value)| {
                 value.unwrap_or_else(|| {
-                    let base = source_ptrs[&read.source.get()];
+                    let base = inputs.pointers[&read.source.get()];
                     let ptr = match read.address {
                         Address::Indirect => b.ins().iadd(base, key_bytes.expect("proved gather")),
                         Address::Cursor => cell_pointer(b, base, cursor),
@@ -660,7 +741,7 @@ impl Kernel {
             cells: &cells,
             reads: &self.reads,
             carry,
-            external,
+            external: &inputs.external,
         };
         let mut prefix = Vec::new();
         operands.emit(b, &self.prefix, &mut prefix, ordinary);
@@ -687,22 +768,23 @@ impl Kernel {
         b.seal_block(body);
         b.switch_to_block(done);
         b.seal_block(done);
-        for (&lane, value) in self.accumulators.iter().zip(carried) {
-            let raw = b.ins().bitcast(types::I64, flags, value);
-            words.write(b, self.base + lane, raw);
-        }
-        words.write(b, run.cursor, end);
-        b.ins().jump(ordinary, &[]);
-        b.switch_to_block(ordinary);
-        b.seal_block(ordinary);
+        carried
     }
+}
+
+struct Inputs {
+    pointers: BTreeMap<u32, Value>,
+    stable: Vec<Option<Value>>,
+    external: BTreeMap<u32, Value>,
+    keys: Option<Value>,
+    key_limit: Option<Value>,
 }
 
 struct Operands<'a> {
     cells: &'a [Value],
     reads: &'a [Read],
     carry: BTreeMap<usize, Value>,
-    external: BTreeMap<u32, Value>,
+    external: &'a BTreeMap<u32, Value>,
 }
 impl Operands<'_> {
     fn get(&self, b: &mut FunctionBuilder<'_>, word: Word, values: &[Value]) -> Value {

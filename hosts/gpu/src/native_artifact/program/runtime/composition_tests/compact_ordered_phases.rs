@@ -290,3 +290,88 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
         }
     }
 }
+
+#[test]
+fn compact_range_producers_must_round_trip_every_cursor_and_accumulator() {
+    let source = r#"#ReduceRanges(xs<[f64]:1,8>, ys<[f64]:1,8>, lengths<[u64]:1,4>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>) => <(f64, f64, u64)>
+  | :Group(g<u64>, a<f64>, b<f64>)
+  | :Items(g<u64>, k<u64>, stop<u64>, a<f64>, b<f64>)
+  | :Done(a<f64>, b<f64>, g<u64>).
+#ReduceRanges(xs, ys, lengths, point, start, end, sx, sy, scale) -> :Group(start, sx, sy)
+  :Group(g, a, b)
+    | g >= 4u64 -> :Done(a, b, g)
+    | * -> {
+        active := g < end
+        low := g * 2u64 + 1u64
+        high := (active? | true => low + lengths[g + 1u64] | false => low)
+      } -> :Items(g, low, high, a, b)
+  :Items(g, k, stop, a, b)
+    | k >= stop -> :Group(g + 1u64, a, b)
+    | xs[k] == xs[point] -> :Items(g, k + 1u64, stop, a, b)
+    | * -> {
+        dx := xs[point] - xs[k]
+        dy := ys[k] - ys[point]
+        term := scale / (dx * dx + dy * dy)
+      } -> :Items(g, k + 1u64, stop, a + term * dx, b - term * dy)
+  :Done(a, b, g) => (a, b, g).
+#WithPayload(xs<[f64]:1,8>, ys<[f64]:1,8>, lengths<[u64]:1,4>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>) => <(f64, f64, u64, [f64]:1,3)>
+  | :Start
+  | :Done(a<f64>, b<f64>, g<u64>, payload<[f64]:1,3>).
+#WithPayload(xs, ys, lengths, point, start, end, sx, sy, scale) -> :Start
+  :Start -> {
+    (a, b, g) := #ReduceRanges(xs, ys, lengths, point, start, end, sx, sy, scale)
+    payload := [scale | i <- 1u64..=3u64]
+  } -> :Done(a, b, g, payload)
+  :Done(a, b, g, payload) => (a, b, g, payload).
+#WithPayload(xs<[f64]:1,8>, ys<[f64]:1,8>, lengths<[u64]:1,4>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>)
+"#;
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    for (program, expected) in [
+        (source.to_owned(), true),
+        (
+            source.replace("low := g * 2u64 + 1u64", "low := g * 2u64 + point"),
+            true,
+        ),
+        (
+            source.replace("Items(g, low, high, a, b)", "Items(g, low, high, b, a)"),
+            false,
+        ),
+        (
+            source.replace("Group(g + 1u64, a, b)", "Group(g + 1u64, b, a)"),
+            false,
+        ),
+        (
+            source.replace("Group(g + 1u64, a, b)", "Group(g + 2u64, a, b)"),
+            false,
+        ),
+        (
+            source.replace(
+                "Items(g, low, high, a, b)",
+                "Items(g + 1u64, low, high, a, b)",
+            ),
+            false,
+        ),
+        (source.replace("k >= stop", "k > stop"), false),
+    ] {
+        for artifact in super::artifacts(&program) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            let folds = meta["ordered_float_range_folds"]
+                .as_array()
+                .map_or(&[][..], |v| v.as_slice());
+            let composed = folds
+                .iter()
+                .filter(|v| !v["outer_trip_limit"].is_null())
+                .collect::<Vec<_>>();
+            assert_eq!(composed.len(), usize::from(expected), "{program}");
+            if expected {
+                assert_eq!(composed[0]["outer_trip_limit"], 4);
+                assert_eq!(composed[0]["accumulators"], 2);
+                assert_eq!(composed[0]["streams"], 2);
+            }
+        }
+    }
+}
