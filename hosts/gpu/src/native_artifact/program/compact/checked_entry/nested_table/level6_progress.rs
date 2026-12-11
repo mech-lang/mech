@@ -12,6 +12,8 @@ use super::{
 };
 use serde::Serialize;
 
+#[path = "level6_short_window.rs"]
+pub(super) mod short;
 #[path = "level6_grid_interval.rs"]
 pub(super) mod interval;
 #[path = "level6_adaptive_cursor.rs"]
@@ -420,6 +422,38 @@ impl Step {
         (width % self.stride == 0).then_some(width)
     }
 
+    /// Resolve a bounded displacement through all alternatives without
+    /// using that upper bound as the exact width of any fixed tile.
+    fn alternative_width(self, rows: &Transport<'_, '_>, tail: &Tail, upper: Value) -> Option<u64> {
+        let shape = rows.shape;
+        let lane = shape.lane(tail.carrier(), upper)?;
+        if !shape.invariant_lane(tail, lane) {
+            return None;
+        }
+        let init = tail.initialize();
+        let end = *shape.pack(tail.seed(), init)?.get(lane as usize)?;
+        // A nested decision can return several candidate endpoints.
+        // Check the same starting word and divisibility in every arm.
+        let mut maximum = 0;
+        let ends = rows.sources_until(
+            Place::value(end, init), |_| false,
+            |place| (shape.scope(place.at) == tail.parent()).then_some(()),
+        )?;
+        for source in ends {
+            let [start, amount] = binary(shape, source.value, Op::U64WrappingAdd, source.at)
+                .or_else(|| binary(shape, source.value, Op::U64Add, source.at))?;
+            let width = shape.u64(amount)?;
+            if !source.fields.is_empty() || start != self.initial || width % self.stride != 0
+                || shape.u64(start).is_none() && !(shape.definition_precedes(shape.site(start)?, source.at)
+                    && shape.definition_precedes(shape.site(start)?, init))
+            {
+                return None;
+            }
+            maximum = maximum.max(width);
+        }
+        Some(maximum)
+    }
+
     fn bound(
         self,
         rows: &Transport<'_, '_>,
@@ -445,6 +479,7 @@ impl Step {
         if guard.lower == self.cursor {
             if guard.strict
                 && let Some(width) = self.relative_width(shape, tail, guard.upper)
+                    .or_else(|| self.alternative_width(rows, tail, guard.upper))
             {
                 return Some(width / self.stride);
             }

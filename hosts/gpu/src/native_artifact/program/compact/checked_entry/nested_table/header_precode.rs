@@ -101,6 +101,20 @@ fn prove(
         is_permutation(shape, row)
     })?;
 
+    check_trim(shape, id, tail, permutation, &active, header.codes.precode_width_bound.max(1))
+}
+
+pub(in super::super) fn direct(
+    shape: &Shape<'_, '_>, id: u32, tail: &Tail, permutation: Value,
+) -> Option<Proof> {
+    if !is_permutation(shape, permutation) { return None; }
+    check_trim(shape, id, tail, permutation, &[true], 7)
+}
+
+fn check_trim(
+    shape: &Shape<'_, '_>, id: u32, tail: &Tail, permutation: Value,
+    active: &[bool], maximum_code_width: u64,
+) -> Option<Proof> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
     let &[words, carried, next] = shape.pack(tail.next(), latch)? else {
@@ -180,7 +194,7 @@ fn prove(
         permutation_read,
         codeword_read,
         maximum_row_reads: 2 * (FREQUENCIES - 4),
-        maximum_code_width: header.codes.precode_width_bound.max(1),
+        maximum_code_width,
     })
 }
 

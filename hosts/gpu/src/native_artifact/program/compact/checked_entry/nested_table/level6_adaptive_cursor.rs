@@ -81,7 +81,7 @@ pub(in super::super) fn derive(
         .collect()
 }
 
-fn prove(
+pub(super) fn prove(
     rows: &Transport<'_, '_>,
     guards: &Guards,
     dag: &mut WorkDag,

@@ -345,6 +345,22 @@ pub(super) fn headers(
     init: Site,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
 ) -> Option<[Option<(u32, u64)>; 2]> {
+    select_headers(shape, parent, [row, bits, count], prefix, init, |dynamic, dynamic_at| {
+        let (&length_id, length) = lengths.iter().find(|(_, proof)| {
+            proof.entry_prefix == prefix
+                && tail(shape, proof.item_writer).is_some_and(|tail| {
+                    tail.result() == dynamic && shape.definition_precedes(tail.exit(), dynamic_at)
+                })
+        })?;
+        Some((length_id, length.maximum_output_growth))
+    })
+}
+
+pub(super) fn select_headers(
+    shape: &Shape<'_, '_>, parent: Option<u32>, [row, bits, count]: [Value; 3],
+    prefix: Value, init: Site,
+    dynamic_header: impl Fn(Value, Site) -> Option<(u32, u64)>,
+) -> Option<[Option<(u32, u64)>; 2]> {
     if row == prefix {
         return Some([None, None]);
     }
@@ -356,15 +372,6 @@ pub(super) fn headers(
         if first.prefix != prefix {
             return None;
         }
-        let (&length_id, length) = lengths.iter().find(|(_, proof)| {
-            proof.entry_prefix == prefix
-                && tail(shape, proof.item_writer).is_some_and(|tail| {
-                    tail.result() == dynamic && shape.definition_precedes(tail.exit(), dynamic_at)
-                })
-        })?;
-        Some([
-            Some((first.site, 8)),
-            Some((length_id, length.maximum_output_growth)),
-        ])
+        Some([Some((first.site, 8)), Some(dynamic_header(dynamic, dynamic_at)?)])
     })
 }

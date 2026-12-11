@@ -322,6 +322,7 @@ impl Planning {
         let scopes = 0..facts.plan().iterations().len() as u32;
         let guards = level6_progress::Guards::new(&shape);
         let regular = level6_progress::regular::derive(&shape, &guards, &mut dag);
+        let short_windows = level6_progress::short::derive(&shape, &guards, &mut dag);
         let intervals = level6_progress::interval::derive(&shape, &guards, &mut dag);
         let direct = match_dense_interior::direct::derive(&shape, &mut dag, &guards);
         let direct_writers: BTreeMap<_, _> = direct.iter().filter_map(|(&id, result)| {
@@ -364,6 +365,9 @@ impl Planning {
             scope_coverage.include_phases(&shape, &mut dag, self);
             scope_coverage.include(&shape, &mut dag,
                 intervals.values().flat_map(|proof| proof.scopes.iter().copied()));
+            scope_coverage.include(&shape, &mut dag,
+                short_windows.values().filter_map(|result| result.as_ref().ok())
+                    .flat_map(|proof| proof.scopes.iter().copied()));
             for window in direct.values().filter_map(|result| result.as_ref().ok()) {
                 for scope in &window.scopes {
                     if !scope_coverage.covers(scope.source) {
@@ -479,7 +483,22 @@ impl Planning {
                     .flat_map(|proof| proof.scopes));
             scope_coverage.include(&shape, &mut dag, writer_scopes);
             scope_coverage.include_writer_members(&shape, &mut dag, self);
+            let mut alphabets = level6_alphabets::derive(&shape, &mut dag, &mut scope_coverage);
+            let rows = scanned_cursor::induction::resources::scan_values::Transport::new(&shape);
+            alphabets.widths(&rows, &mut dag, &mut scope_coverage, &BTreeMap::new());
+            let short_writers: BTreeMap<_, _> = short_windows.iter().filter_map(|(&id, result)| {
+                Some((id, writer_resources::direct::short_stream(&shape, &mut dag, id,
+                    result.as_ref().ok()?, self, &full_spans, &alphabets)?))
+            }).collect();
+            scope_coverage.include(&shape, &mut dag, short_writers.values()
+                .flat_map(|report| report.scopes.iter().copied()));
             let mut actions = level6_actions::Coverage::default();
+            for joined in short_writers.values().filter_map(|report| report.result.as_ref().ok()) {
+                actions.writer(&joined.effects);
+            }
+            if let Some(report) = &mut report {
+                report["short_writers"] = json!(short_writers);
+            }
             actions.token_selectors(parsed_selectors);
             for matched in matches.values().filter_map(|result| result.as_ref().ok()) {
                 actions.matched_codes(matched);
@@ -515,6 +534,7 @@ impl Planning {
             actions.include_many(parser_dispatch.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
             actions.include_many(parser_pricing.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
             actions.include_many(wide_resources.values().filter_map(|(proof, _)| proof.as_ref().ok().map(|proof| &proof.actions)));
+            actions.include_many(short_windows.values().filter_map(|result| result.as_ref().ok().map(|proof| &proof.actions)));
             actions.include_many(intervals.values().map(|proof| &proof.allocations));
             actions.include_many(regular.values().map(|proof| &proof.actions));
             actions.include_many(direct.values().filter_map(|result| result.as_ref().ok().map(|p| &p.actions)));
@@ -561,7 +581,7 @@ impl Planning {
                 actions.publication(publication);
             }
             let assessment = actions.assess(
-                &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
+                &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(), alphabets,
             );
             if let Some(report) = &mut report {
                 // The fixed-entry refusal may describe a loop this writer
@@ -593,7 +613,7 @@ impl Planning {
         if let Some(report) = report {
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "full_span_stored": full_spans, "match_blocks": matches,
-                "grid_intervals": intervals, "direct_windows": direct, "direct_writers": direct_writers,
+                "short_windows": short_windows, "grid_intervals": intervals, "direct_windows": direct, "direct_writers": direct_writers,
                 "regular_blocks": regular, "regular_writers": regular_writers,
                 "match_entry": match_entry, "match_output": match_outputs,
                 "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,

@@ -99,6 +99,13 @@ pub(super) fn emit(
         ).map(|[minimum, maximum]| {
             let upper = dag.constant(maximum);
             RowExtent { exact: (minimum == maximum).then_some(upper), minimum, upper, reservation: None }
+        }).or_else(|| {
+            // Separate alphabet builders return the final fixed-size
+            // code row directly. Trace both choices through replacements.
+            let at = tail.initialize();
+            let current = scan_rows::derive(dag, &transport, super::RowVersion { value: *words, at },
+                super::Place::value(*words, at), &BTreeMap::new())?;
+            (current.row.kind == CompactPortKind::U32Row).then_some(current.row.extent)
         });
         if let Some(extent) = codebook.filter(|extent| extent.minimum >= 256) {
             for &site in writer.run_effects.codes.iter()
@@ -160,6 +167,12 @@ pub(super) fn emit(
         if let Some(site) = compressed.fixed_header {
             let maximum = fixed.entry(site).or_default();
             *maximum = (*maximum).max(compressed.maximum_header_growth.min(8));
+        }
+        if let Some(writes) = compressed.direct_writes {
+            for (site, bytes) in writes.into_iter().zip([8, 7, 2]) {
+                let maximum = fixed.entry(site).or_default();
+                *maximum = (*maximum).max(bytes);
+            }
         }
         dynamic.extend(compressed.dynamic_header);
     }

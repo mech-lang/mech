@@ -42,6 +42,8 @@ pub(in super::super) struct CompressedOutput {
     pub(in super::super) returned: RowVersion,
     pub(in super::super) fixed_header: Option<Site>,
     pub(in super::super) dynamic_header: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in super::super) direct_writes: Option<[Site; 3]>,
     pub(in super::super) maximum_header_growth: u64,
 }
 
@@ -155,7 +157,7 @@ pub(in super::super) fn compose(
             }
             if let Some(result) = blocks.writers.get(&id) {
                 let certificate = result.as_ref().map_err(|failure| *failure)?;
-                compressed.push(header(shape, writer, certificate, carrier_prefix, lengths)
+                compressed.push(header(shape, writer, certificate, carrier_prefix, lengths, None)
                     .ok_or((writer.initialize(), "compressed match writer must start from its current fixed or dynamic header"))?);
             } else {
                 stored.push(stored_arm(shape, dag, blocks, id, writer, carrier_prefix, loan)
@@ -225,6 +227,7 @@ pub(in super::super) fn header(
     proof: &consumers::Writer,
     prefix: Value,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
+    direct: Option<&super::super::level6_alphabets::Alphabets>,
 ) -> Option<CompressedOutput> {
     let init = writer.initialize();
     let seed = shape.pack(writer.seed(), init)?;
@@ -237,8 +240,12 @@ pub(in super::super) fn header(
             }
             (Some(fixed.site), None, 8)
         } else {
-            let [fixed, dynamic] =
-                literal_terminal::headers(shape, writer.parent(), initial, prefix, init, lengths)?;
+            let [fixed, dynamic] = if let Some(alphabet) = direct {
+                literal_terminal::select_headers(shape, writer.parent(), initial, prefix, init,
+                    |result, at| alphabet.header(shape, prefix, result, at))?
+            } else {
+                literal_terminal::headers(shape, writer.parent(), initial, prefix, init, lengths)?
+            };
             let (fixed, fixed_bytes) = fixed?;
             let (dynamic, dynamic_bytes) = dynamic?;
             (Some(fixed), Some(dynamic), fixed_bytes.max(dynamic_bytes))
@@ -254,7 +261,11 @@ pub(in super::super) fn header(
         },
         returned: proof.output,
         fixed_header,
-        dynamic_header,
+        dynamic_header: dynamic_header.filter(|_| direct.is_none()),
+        direct_writes: match (direct, dynamic_header) {
+            (Some(alphabet), Some(id)) => Some(alphabet.flushes(id)?),
+            _ => None,
+        },
         maximum_header_growth,
     })
 }

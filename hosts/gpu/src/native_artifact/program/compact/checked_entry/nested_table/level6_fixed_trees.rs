@@ -22,6 +22,9 @@ use crate::native_artifact::program::compact_invocation::production_work::WorkDa
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_direct_header.rs"]
+mod direct;
+
 #[derive(Default, Serialize)]
 pub(super) struct Tables {
     pub(super) trees: BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
@@ -29,6 +32,7 @@ pub(super) struct Tables {
     pub(super) starts: BTreeMap<u32, huffman_codes::Proof>,
     pub(super) widths: BTreeMap<u32, huffman_widths::Proof>,
     headers: BTreeMap<u32, header_runs::DirectRuns>,
+    writers: BTreeMap<u32, direct::Direct>,
 }
 
 fn seed(
@@ -155,6 +159,21 @@ pub(super) fn derive(
 }
 
 impl Alphabets {
+    pub(in super::super) fn header(
+        &self, shape: &Shape<'_, '_>, prefix: super::Value, result: super::Value, at: super::Site,
+    ) -> Option<(u32, u64)> {
+        self.tables.writers.iter().find_map(|(&id, writer)| {
+            let Loop::Tail(items) = &shape.plan().iterations()[id as usize] else { return None };
+            (writer.prefix == prefix && items.result() == result
+                && shape.definition_precedes(items.exit(), at))
+                .then_some((id, writer.maximum_growth))
+        })
+    }
+
+    pub(in super::super) fn flushes(&self, id: u32) -> Option<[super::Site; 3]> {
+        Some(self.tables.writers.get(&id)?.writes)
+    }
+
     pub(in super::super) fn widths(
         &mut self,
         rows: &Transport<'_, '_>,
@@ -237,27 +256,6 @@ fn direct_headers(
     resolver: &Resolver<'_, '_>,
 ) {
     let shape = rows.shape;
-    let bounded_word = |site| {
-        if alphabet
-            .assignments
-            .values()
-            .any(|proof| proof.word_write == site && proof.counter_limit <= 16)
-            || alphabet
-                .tables
-                .widths
-                .values()
-                .any(|proof| proof.symbols.write == site && proof.visits[0] <= 16)
-        {
-            return true;
-        }
-        let super::Action::LibraryCall { operands, .. } = shape.action(site) else {
-            return false;
-        };
-        let &[_, value, _] = operands.as_ref() else {
-            return false;
-        };
-        shape.u32(value).is_some_and(|v| v >> 16 <= 15)
-    };
     for (index, cycle) in shape.plan().iterations().iter().enumerate() {
         let Loop::Tail(tail) = cycle else { continue };
         let id = index as u32;
@@ -292,7 +290,10 @@ fn direct_headers(
                     .zero_initializer(source.value, tail, CompactPortKind::U32Row)
                     .is_ok()
             })
-            || !row.replacements.iter().all(|write| bounded_word(write.at))
+            || !row
+                .replacements
+                .iter()
+                .all(|write| bounded_word(shape, alphabet, write.at, 15))
         {
             continue;
         }
@@ -307,4 +308,42 @@ fn direct_headers(
         alphabet.selectors.insert(proof.writes[1], 320);
         alphabet.tables.headers.insert(id, proof);
     }
+    for (site, block) in shape.plan().blocks().iter().enumerate() {
+        let Some(id) = block.iteration() else {
+            continue;
+        };
+        let Loop::Tail(items) = &shape.plan().iterations()[id as usize] else {
+            continue;
+        };
+        if let Some(proof) =
+            direct::derive(rows, dag, known, resolver, alphabet, site as u32, id, items)
+        {
+            scopes.include_counted(shape, dag, id, proof.maximum_items);
+            alphabet.tables.writers.insert(id, proof);
+        }
+    }
+}
+
+fn bounded_word(shape: &Shape<'_, '_>, alphabet: &Alphabets, site: u32, maximum: u64) -> bool {
+    if alphabet
+        .assignments
+        .values()
+        .any(|proof| proof.word_write == site && proof.counter_limit <= maximum + 1)
+        || alphabet
+            .tables
+            .widths
+            .values()
+            .any(|proof| proof.symbols.write == site && proof.visits[0] <= maximum + 1)
+    {
+        return true;
+    }
+    let super::Action::LibraryCall { operands, .. } = shape.action(site) else {
+        return false;
+    };
+    let &[_, value, _] = operands.as_ref() else {
+        return false;
+    };
+    shape
+        .u32(value)
+        .is_some_and(|v| u64::from(v >> 16) <= maximum)
 }

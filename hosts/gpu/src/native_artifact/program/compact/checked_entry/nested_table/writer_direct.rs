@@ -2,6 +2,8 @@
 //! streams must belong to this same invocation of the parser.
 use super::super::{
     Planning,
+    level6_alphabets::Alphabets,
+    level6_progress::short,
     match_blocks::{
         consumers::{Writer, relative},
         output::{self, CompressedOutput},
@@ -65,6 +67,66 @@ pub(in super::super) fn derive(
     {
         return None;
     }
+    let bytes = dag.row_length(port, CompactPortKind::U8)?;
+    let token_limit = dag.with_constant(WorkOp::FloorDivide, bytes, 4)?;
+    consume(
+        shape,
+        dag,
+        planning,
+        spans,
+        body,
+        [begin, end],
+        port,
+        full_span,
+        token_limit,
+        None,
+    )
+}
+
+pub(in super::super) fn short_stream(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    parser: u32,
+    proof: &short::Proof,
+    planning: &Planning,
+    spans: &BTreeMap<u32, FullSpan>,
+    alphabet: &Alphabets,
+) -> Option<Report> {
+    let body = tail(shape, parser)?;
+    if proof.result.value != body.result() || proof.result.at != body.exit() {
+        return None;
+    }
+    let begin = *shape.pack(body.seed(), body.initialize())?.get(3)?;
+    if shape.u64(begin) != Some(0) {
+        return None;
+    }
+    consume(
+        shape,
+        dag,
+        planning,
+        spans,
+        body,
+        [begin, proof.length],
+        proof.port,
+        true,
+        proof.tokens,
+        Some(alphabet),
+    )
+}
+
+fn consume(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    planning: &Planning,
+    spans: &BTreeMap<u32, FullSpan>,
+    body: &super::Tail,
+    [begin, end]: [super::Value; 2],
+    port: usize,
+    full_span: bool,
+    token_limit: super::Expr,
+    direct: Option<&Alphabets>,
+) -> Option<Report> {
+    let public = shape.plan().inputs()[port].value();
     let resolve = Resolver::new(shape);
     let current = |tokens, at| {
         let result = resolve.resolve(Place::value(tokens, at));
@@ -82,25 +144,28 @@ pub(in super::super) fn derive(
         .values()
         .filter(|span| full_span && span.input_port == port)
     {
-        result = join(shape, dag, planning, span, &writers);
+        result = join(shape, dag, planning, span, &writers, token_limit, direct);
         if result.is_ok() {
             break;
         }
     }
     let bytes = dag.row_length(port, CompactPortKind::U8)?;
-    let histogram =
-        match_histogram::direct_visits(shape, dag, public, [begin, end], bytes, current);
+    let histogram = if direct.is_none() {
+        match_histogram::direct_visits(shape, dag, public, [begin, end], bytes, current)
+    } else {
+        None
+    };
     // Traversal counts depend only on the certified parser row and
     // ordered gaps. The carried prefix is a separate write obligation.
     let full = dag.with_constant(WorkOp::FloorDivide, bytes, 4)?;
     let one = dag.constant(1);
-    let runs = dag.binary(WorkOp::Add, full, one)?;
+    let runs = dag.binary(WorkOp::Add, token_limit, one)?;
     let mut scopes = Vec::new();
     for (&id, writer) in &writers {
         let Ok(writer) = writer else { continue };
         let body = tail(shape, id)?;
         let gap = tail(shape, writer.literal_run)?;
-        scopes.push(scope(id, body, full, one, VisitDomain::WholeCall));
+        scopes.push(scope(id, body, token_limit, one, VisitDomain::WholeCall));
         scopes.push(scope(
             writer.literal_run,
             gap,
@@ -154,6 +219,8 @@ fn join(
     planning: &Planning,
     stored: &FullSpan,
     writers: &BTreeMap<u32, Result<Writer, Missing>>,
+    token_limit: super::Expr,
+    direct: Option<&Alphabets>,
 ) -> Result<Joined, Missing> {
     let at = stored.result.frame.at;
     let missing = (
@@ -167,10 +234,11 @@ fn join(
         .row_length(stored.prefix_port, CompactPortKind::U8)
         .ok_or(missing)?;
     let one = dag.constant(1);
-    // Each token replaces at least four bytes. The same literal-gap,
-    // match, terminal and dynamic-header envelope as the block writer
-    // applies once, with a separate bound on the stored alternative.
-    let growth = affine(dag, n, 4, one, 597).ok_or(missing)?;
+    // With L literals and T matches the growth is at most 2L + 14T
+    // + 597. The short parser consumes at least three bytes per match,
+    // so 2N + 8T <= 5N. Four-byte matches keep the tighter 4N bound.
+    let rate = if direct.is_some() { 5 } else { 4 };
+    let growth = affine(dag, n, rate, one, 597).ok_or(missing)?;
     let compressed = dag.binary(WorkOp::Add, p, growth).ok_or(missing)?;
     let initialized = bounded(
         dag.binary(WorkOp::Maximum, compressed, stored.extent.upper)
@@ -187,9 +255,6 @@ fn join(
         return Err(missing);
     };
     joined(shape, &resolve, other_streams, writers).ok_or(missing)?;
-    let full = dag
-        .with_constant(WorkOp::FloorDivide, n, 4)
-        .ok_or(missing)?;
     let mut headers = Vec::new();
     for (&id, writer) in writers {
         let writer = writer.as_ref().map_err(|&err| err)?;
@@ -201,6 +266,7 @@ fn join(
                 writer,
                 stored.prefix,
                 &planning.header_length_writers,
+                direct,
             )
             .ok_or((
                 body.initialize(),
@@ -218,7 +284,7 @@ fn join(
             input: exact(n, 0),
             initialized,
             block_bytes: n,
-            token_limit: full,
+            token_limit,
             at,
         },
     )?;

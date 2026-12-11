@@ -112,7 +112,7 @@ pub(in super::super) struct Remaining {
     public: Value,
     measures: Vec<Site>,
     position: Value,
-    subtraction: Site,
+    subtraction: Option<Site>,
     guard: Guard,
     offset: u64,
 }
@@ -127,20 +127,31 @@ pub(in super::super) fn remaining(
     let shape = rows.shape;
     let public = shape.borrowed_row(row, at)?;
     guards.within(shape.scope(at)).find_map(|guard| {
-        let width = guard.minimum(shape, guard.upper)?;
-        let (branch, test, [zero, difference]) =
-            shape.boolean_selection(guard.upper, guard.comparison)?;
-        let [limit, position] = binary(shape, test, Op::U64Lt, branch)?;
-        let offset = repeat_scan::offset(shape, selector, position, at)?;
-        if offset == 0 || offset > width || shape.u64(zero) != Some(0) || !guard.reaches(shape, at)
-        {
-            return None;
-        }
-        let subtraction = shape.site(difference)?;
-        let (_, [_, (_, used)]) = shape.values_selected_by(guard.upper, test, guard.comparison)?;
-        if binary(shape, difference, Op::U64Sub, used)? != [limit, position]
-            || !shape.branch_edge_precedes(branch, false, subtraction)
-        {
+        // A strict comparison against the captured public length
+        // already supplies a one-byte window, even inside a child.
+        let (position, limit, branch, offset, subtraction) =
+            if guard.strict && repeat_scan::offset(shape, selector, guard.lower, at) == Some(1) {
+                (guard.lower, guard.upper, guard.comparison, 1, None)
+            } else {
+                let width = guard.minimum(shape, guard.upper)?;
+                let (branch, test, [zero, difference]) =
+                    shape.boolean_selection(guard.upper, guard.comparison)?;
+                let [limit, position] = binary(shape, test, Op::U64Lt, branch)?;
+                let offset = repeat_scan::offset(shape, selector, position, at)?;
+                if offset == 0 || offset > width || shape.u64(zero) != Some(0) {
+                    return None;
+                }
+                let subtraction = shape.site(difference)?;
+                let (_, [_, (_, used)]) =
+                    shape.values_selected_by(guard.upper, test, guard.comparison)?;
+                if binary(shape, difference, Op::U64Sub, used)? != [limit, position]
+                    || !shape.branch_edge_precedes(branch, false, subtraction)
+                {
+                    return None;
+                }
+                (position, limit, branch, offset, Some(subtraction))
+            };
+        if !guard.reaches(shape, at) {
             return None;
         }
         let mut measures = Vec::new();

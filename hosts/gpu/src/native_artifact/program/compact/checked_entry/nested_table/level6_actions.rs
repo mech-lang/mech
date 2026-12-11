@@ -77,6 +77,7 @@ impl<'a> Coverage<'a> {
     pub(super) fn assess(
         &self, shape: &Shape<'_, '_>, mut guards: Guards, scopes: &mut level6_scopes::Coverage, dag: &mut WorkDag,
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
+        alphabets: level6_alphabets::Alphabets,
     ) -> Assessment {
         let mut actions = BTreeMap::new();
         let mut missing = Vec::new();
@@ -180,8 +181,6 @@ impl<'a> Coverage<'a> {
         }
         let mut known = known.into_iter().filter_map(|(value, fact)| Some((value, fact?))).collect();
         let mapped_actions = level6_maps::derive(dag, &rows, &mut known, scopes);
-        let mut alphabets = level6_alphabets::derive(shape, dag, scopes);
-        alphabets.widths(&rows, dag, scopes, &known);
         for (site, block) in shape.plan().blocks().iter().enumerate() {
             let site = site as Site;
             match shape.facts.is_reachable(site) {
