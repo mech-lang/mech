@@ -270,9 +270,40 @@ fn evaluate_node(
     Ok(value)
 }
 
-/// Consume two consecutive F64 packs per iteration. A packed inner
-/// stride and the full group bound are checked once per row. Remaining
-/// columns keep their existing pair/scalar path and its ordered carry.
+fn square_tile(
+    b: &mut FunctionBuilder<'_>,
+    context: &Context<'_>,
+    path: &CellPath,
+    masks: ResultMasks,
+    streams: &[(bool, Value)],
+    output: Value,
+    offset: i32,
+    sum: Value,
+) -> Result<Value, NativeCompileError> {
+    let flags = MemFlags::new();
+    let inputs = streams
+        .iter()
+        .map(|&(broadcast, value)| {
+            if broadcast {
+                [value; 2]
+            } else {
+                let (first, second) =
+                    b.ins().load_f64x2_pair(types::F64X2, flags, value, offset);
+                [first, second]
+            }
+        })
+        .collect::<Vec<_>>();
+    let first = evaluate(b, context.captures, path, true, |_, i| inputs[i][0])?;
+    let second = evaluate(b, context.captures, path, true, |_, i| inputs[i][1])?;
+    debug_assert!(masks.high_words);
+    masks.push_high_words(b, first, second);
+    b.ins().store_f64x2_pair(flags, first, second, output, offset);
+    let sum = super::paired_terms::add_pair(b, sum, first, first);
+    Ok(super::paired_terms::add_pair(b, sum, second, second))
+}
+
+/// Consume eight cells per backedge by sharing the addresses of two
+/// consecutive four-cell tiles. Each tile feeds the same ordered carry.
 fn square_prefix(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
@@ -288,10 +319,13 @@ fn square_prefix(
     output: Value,
 ) -> Result<Value, NativeCompileError> {
     let zero = b.ins().iconst(types::I64, 0);
-    let full = b.ins().band_imm(columns, -4);
-    let count = b.ins().select(packed, full, zero);
+    let four_cell_prefix = b.ins().band_imm(columns, -4);
+    let count = b.ins().select(packed, four_cell_prefix, zero);
     let bytes = b.ins().ishl_imm(count, 3);
+    let wide_bytes = b.ins().band_imm(bytes, -64);
     let group = b.create_block();
+    let remainder = b.create_block();
+    let last_tile = b.create_block();
     let done = b.create_block();
     let at = b.append_block_param(group, types::I64);
     let sum = b.append_block_param(group, types::F64);
@@ -310,34 +344,37 @@ fn square_prefix(
     let row_index = b.ins().imul(row, source_columns);
     let displacement = b.ins().ishl_imm(row_index, 3);
     let destination = b.ins().iadd(output, displacement);
-    let active = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
-    b.ins().brif(active, group, &[zero.into(), seed.into()], done, &[]);
+    let addresses = |b: &mut FunctionBuilder<'_>, at| {
+        let streams = bases
+            .iter()
+            .map(|&(broadcast, value)| {
+                let value = if broadcast { value } else { b.ins().iadd(value, at) };
+                (broadcast, value)
+            })
+            .collect::<Vec<_>>();
+        (streams, b.ins().iadd(destination, at))
+    };
+    let active = b.ins().icmp_imm(IntCC::NotEqual, wide_bytes, 0);
+    b.ins().brif(active, group, &[zero.into(), seed.into()], remainder, &[]);
     b.switch_to_block(group);
-    let flags = MemFlags::new();
-    let inputs = bases
-        .iter()
-        .map(|&(broadcast, value)| {
-            if broadcast {
-                [value; 2]
-            } else {
-                let ptr = b.ins().iadd(value, at);
-                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, flags, ptr, 0);
-                [first, second]
-            }
-        })
-        .collect::<Vec<_>>();
-    let first = evaluate(b, context.captures, path, true, |_, i| inputs[i][0])?;
-    let second = evaluate(b, context.captures, path, true, |_, i| inputs[i][1])?;
-    debug_assert!(masks.high_words);
-    masks.push_high_words(b, first, second);
-    let address = b.ins().iadd(destination, at);
-    b.ins().store_f64x2_pair(flags, first, second, address, 0);
-    let sum = super::paired_terms::add_pair(b, sum, first, first);
-    let sum = super::paired_terms::add_pair(b, sum, second, second);
+    let (streams, output) = addresses(b, at);
+    let sum = square_tile(b, context, path, masks, &streams, output, 0, sum)?;
+    let sum = square_tile(b, context, path, masks, &streams, output, 32, sum)?;
     b.def_var(squares.sum, sum);
-    let next = b.ins().iadd_imm(at, 32);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bytes);
-    b.ins().brif(more, group, &[next.into(), sum.into()], done, &[]);
+    let next = b.ins().iadd_imm(at, 64);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, wide_bytes);
+    b.ins().brif(more, group, &[next.into(), sum.into()], remainder, &[]);
+    b.switch_to_block(remainder);
+    // At most one complete four-cell tile remains. The caller handles the
+    // final zero to three cells through its checked pair and scalar paths.
+    let tail = b.ins().icmp(IntCC::NotEqual, wide_bytes, bytes);
+    b.ins().brif(tail, last_tile, &[], done, &[]);
+    b.switch_to_block(last_tile);
+    let (streams, output) = addresses(b, wide_bytes);
+    let sum = b.use_var(squares.sum);
+    let sum = square_tile(b, context, path, masks, &streams, output, 0, sum)?;
+    b.def_var(squares.sum, sum);
+    b.ins().jump(done, &[]);
     b.switch_to_block(done);
     Ok(count)
 }
@@ -444,8 +481,8 @@ fn window(
                 .then(|| stream.cell(b, zero, at_y, false))
         })
         .collect::<Vec<_>>();
-    // Two packs per varying stream leave room for arithmetic and
-    // validation. Only unrecorded, ordered maps use this extra backedge.
+    // Process each pair of packs before loading the next pair. Only
+    // unrecorded, ordered maps use this extra backedge.
     let prefix = if let Some(squares) = squares
         && cfg!(all(target_arch = "aarch64", target_endian = "little"))
         && prepared.len() <= 4
