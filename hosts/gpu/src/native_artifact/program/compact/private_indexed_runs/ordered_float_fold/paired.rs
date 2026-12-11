@@ -141,6 +141,20 @@ impl<'a> Plan<'a> {
         } else {
             &[2]
         };
+        // Stable inputs have already been checked and loaded for this row.
+        // Share each broadcast across the packed groups and both widths.
+        // Scalar reentry still receives the original unmodified input words.
+        let fixed_pairs = inputs
+            .stable
+            .iter()
+            .map(|word| {
+                word.map(|bits| {
+                    let pair = splat(b, bits);
+                    b.func.preserve_value_placement(pair);
+                    pair
+                })
+            })
+            .collect::<Vec<_>>();
         for &width in widths {
             let body = b.create_block();
             let partial = b.create_block();
@@ -163,7 +177,7 @@ impl<'a> Plan<'a> {
             let pairs = checked_pairs(b, width, addr, limit, ordinary);
             for (displacement, keys) in pairs {
                 let mut cells = Vec::with_capacity(k.reads.len());
-                for (read, &fixed) in k.reads.iter().zip(&inputs.stable) {
+                for (read, &fixed) in k.reads.iter().zip(&fixed_pairs) {
                     let base = inputs.pointers[&read.source.get()];
                     let pair = match read.address {
                         Address::Indirect => {
@@ -179,7 +193,7 @@ impl<'a> Plan<'a> {
                             let p = b.ins().iadd(base, offset);
                             b.ins().load(types::F64X2, flags, p, displacement)
                         }
-                        Address::Fixed(_) => splat(b, fixed.expect("fixed cell")),
+                        Address::Fixed(_) => fixed.expect("fixed pair"),
                     };
                     cells.push(pair);
                 }
