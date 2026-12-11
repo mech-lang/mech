@@ -283,8 +283,20 @@ impl<'a, 'p> Resolver<'a, 'p> {
             .iter()
             .map(|def| def.site())
             .collect::<Option<Vec<_>>>()?;
+        // A completed branch join can be consumed in a nested
+        // collection. Check both alternatives in the defining activation
+        // so the inner cursor's entry does not hide the outer definitions.
+        let use_scope = shape.scope(value.at);
+        let owner = shape.scope(sites[0]);
+        let scope = if shape.facts.lexical_ancestor(owner, use_scope)
+            && sites.iter().all(|&site| shape.scope(site) == owner)
+        {
+            owner
+        } else {
+            use_scope
+        };
         if sites.contains(&value.at)
-            || !shape.current_precedes(&sites, value.at, shape.scope(value.at))
+            || !shape.current_precedes(&sites, value.at, scope)
         {
             return None;
         }

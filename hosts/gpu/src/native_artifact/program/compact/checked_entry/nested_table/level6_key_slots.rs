@@ -1,41 +1,45 @@
 //! Selectors formed from the low ten bits of gathered keys. Unused
 //! scratch slots were initialized to zero. A guarded read or a zero
 //! fallback therefore retains the alphabet bound, even for a singleton.
-use super::super::{header_runs::tuple_projection, huffman_tree::add_left};
+use super::super::{
+    huffman_tree::add_left,
+    latest_write::{Place, Resolver},
+};
 use super::{Action, Alphabets, Loop, Op, Primitive, Shape, Site, Value, binary, scalar};
 use std::collections::BTreeSet;
 
-fn alphabet(
-    shape: &Shape<'_, '_>,
-    tables: &Alphabets,
-    mut row: Value,
-    mut at: Site,
-) -> Option<u64> {
+fn alphabet(shape: &Shape<'_, '_>, tables: &Alphabets, read: Site) -> Option<u64> {
+    // Follow the checked read through the call frame, stopping at
+    // its producer. Unpacking past a Tail result loses the identity
+    // of the gather that established the low-bit range.
+    let Action::LibraryCall { operands, .. } = shape.action(read) else {
+        return None;
+    };
+    let resolver = Resolver::new(shape);
+    let mut source = resolver.resolve(Place::value(*operands.first()?, read));
     // Read-only input keys can also be carried unchanged across the
     // code assignment loop. Rebind at its actual entry before looking
     // for the producer.
-    if let Some(id) = shape.scope(at)
+    if let Some(id) = shape.scope(read)
         && let Loop::Tail(tail) = &shape.plan().iterations()[id as usize]
-        && let Some(lane) = shape.lane(tail.carrier(), row)
+        && source.value == tail.carrier()
     {
-        if !shape.invariant_lane(tail, lane) || !shape.definition_precedes(shape.site(row)?, at) {
+        let lane = *source.fields.first()?;
+        if !shape.invariant_lane(tail, lane.try_into().ok()?) {
             return None;
         }
-        at = tail.initialize();
-        row = *shape.pack(tail.seed(), at)?.get(lane as usize)?;
+        source = resolver.resolve(Place {
+            value: tail.seed(),
+            fields: source.fields.clone(),
+            at: tail.initialize(),
+        });
     }
-    let (source, 0, projected) = tuple_projection(shape, row)? else {
-        return None;
-    };
-    let (&id, proof) = tables
-        .gathers
-        .iter()
-        .find(|(_, proof)| proof.active == source)?;
-    let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
-        return None;
-    };
-    (shape.definition_precedes(tail.exit(), projected) && shape.definition_precedes(projected, at))
-        .then_some(proof.symbols)
+    let &(id, tail) = resolver.tails.get(&source.value.get())?;
+    let proof = tables.gathers.get(&id)?;
+    (source.fields == [0]
+        && proof.active == source.value
+        && shape.definition_precedes(tail.exit(), source.at))
+    .then_some(proof.symbols)
 }
 
 fn symbol(shape: &Shape<'_, '_>, tables: &Alphabets, value: Value, at: Site) -> Option<u64> {
@@ -64,12 +68,12 @@ fn symbol(shape: &Shape<'_, '_>, tables: &Alphabets, value: Value, at: Site) -> 
             return None;
         }
         let at = shape.site(wide)?;
-        let (row, _, read) = shape.guarded_u32(key, at).or_else(|| {
+        let (_, _, read) = shape.guarded_u32(key, at).or_else(|| {
             let (_, _, [(loaded, used), (zero, _)]) = shape.conditional_copies(key, at)?;
             shape.is_zero_u32(zero).then_some(())?;
             shape.guarded_u32(loaded, used)
         })?;
-        maximum = maximum.max(alphabet(shape, tables, row, read)?.checked_sub(1)?);
+        maximum = maximum.max(alphabet(shape, tables, read)?.checked_sub(1)?);
     }
     Some(maximum)
 }
