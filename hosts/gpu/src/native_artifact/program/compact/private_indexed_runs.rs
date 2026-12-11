@@ -6,6 +6,7 @@ mod ordered_selection;
 mod row_recurrence;
 mod scatter;
 mod segmented_prefix;
+mod span_cycle;
 
 use super::{
     constants::Initial,
@@ -64,6 +65,10 @@ enum Word {
         reset_when_true: bool,
     },
     Through {
+        last: u64,
+        active_when_true: bool,
+    },
+    WidthThrough {
         last: u64,
         active_when_true: bool,
     },
@@ -159,6 +164,7 @@ enum Direction {
 #[derive(Clone, Copy)]
 enum Pattern {
     Mirrored { first: usize, width: usize },
+    SpanLink { first: usize, width: usize },
     GroupedAdd,
     SegmentedPrefix,
     Histogram,
@@ -218,6 +224,9 @@ impl Trace<'_> {
     }
 
     fn primitive(&mut self, op: Op, operands: &[Word]) -> Option<Word> {
+        if matches!(self.pattern, Pattern::SpanLink { .. }) {
+            return span_cycle::primitive(op, operands);
+        }
         if let Some(fold) = &mut self.fold {
             return fold.primitive(op, operands);
         }
@@ -439,7 +448,7 @@ impl Trace<'_> {
                         unreachable!("bucket updates handle their own replacements")
                     }
                     Pattern::Row { .. } => unreachable!("row handles both replacements"),
-                    Pattern::FloatFold => return None,
+                    Pattern::FloatFold | Pattern::SpanLink { .. } => return None,
                 };
                 if self.copy.replace(site).is_some()
                     || view != carrier_array(destination)
@@ -503,7 +512,13 @@ impl Trace<'_> {
                 let take = match self.word(condition)? {
                     Word::Bits(0) => false,
                     Word::Bits(1) => true,
-                    Word::Active if self.guard.replace(site).is_none() => true,
+                    Word::Active if self.guard.replace(site).is_none() => {
+                        !matches!(self.pattern, Pattern::SpanLink { .. })
+                    }
+                    Word::WidthThrough {
+                        last,
+                        active_when_true,
+                    } if self.group.replace(last).is_none() => active_when_true,
                     Word::Through {
                         last,
                         active_when_true,
@@ -621,14 +636,16 @@ impl State {
         if let Some(tag) = self.tag {
             current[0] = Word::Bits(tag);
         }
-        if let Pattern::Mirrored { first, width } = self.pattern {
+        current[self.cursor] = Word::Cursor;
+        if let Pattern::Mirrored { first, width } | Pattern::SpanLink { first, width } =
+            self.pattern
+        {
             current[first] = Word::First;
             current[width] = Word::Width;
         }
         if let Pattern::Row { row, .. } = self.pattern {
             current[row] = Word::Row;
         }
-        current[self.cursor] = Word::Cursor;
         current
     }
 }
@@ -884,7 +901,10 @@ impl Analysis<'_> {
             }
             Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
             Pattern::Histogram => Work::Histogram(forward.scatter?.at_base(base)),
-            Pattern::Row { .. } | Pattern::Selection { .. } | Pattern::FloatFold => return None,
+            Pattern::Row { .. }
+            | Pattern::Selection { .. }
+            | Pattern::FloatFold
+            | Pattern::SpanLink { .. } => return None,
         };
         let paths = std::iter::once(&forward)
             .chain(alternate.as_ref())
@@ -982,7 +1002,8 @@ impl Analysis<'_> {
                 replacements.as_slice()
             };
             self.prove_owners(
-                path,
+                &path.sites,
+                path.cursor_entry,
                 buffers.map(|buffers| buffers.source + ARRAY_OWNER),
                 writes,
                 &carried_owners,
@@ -1021,7 +1042,8 @@ impl Analysis<'_> {
 
     fn prove_owners(
         &self,
-        path: &Path,
+        sites: &[usize],
+        next_entry: usize,
         source: Option<usize>,
         replacements: &[(usize, usize)],
         carrier: &BTreeSet<usize>,
@@ -1040,7 +1062,7 @@ impl Analysis<'_> {
                 return None;
             }
         }
-        let entry = path.cursor_entry;
+        let entry = *sites.first()?;
         let local_owners = |site: usize| {
             self.flow.defs[site].iter().flat_map(|&value| {
                 self.layout
@@ -1051,7 +1073,7 @@ impl Analysis<'_> {
             })
         };
         let mut known = carrier.clone();
-        known.extend(path.sites.iter().flat_map(|&site| local_owners(site)));
+        known.extend(sites.iter().flat_map(|&site| local_owners(site)));
         if source.is_some_and(|slot| !initial.contains_key(&slot))
             || known
                 .difference(carrier)
@@ -1062,11 +1084,10 @@ impl Analysis<'_> {
         // Track the actual retained owner slots along each emitted source edge.
         // An outside reference cannot authorize reuse or be retired by a bypass.
         let mut held = initial.clone();
-        let edges = path
-            .sites
+        let edges = sites
             .iter()
             .copied()
-            .zip(path.sites.iter().copied().cycle().skip(1));
+            .zip(sites.iter().copied().skip(1).chain([next_entry]));
         for (site, next) in edges {
             let mut acquired = Vec::new();
             for slot in local_owners(site) {
@@ -1156,15 +1177,20 @@ impl Analysis<'_> {
             let ty = self.layout.ty(tail.carrier().get());
             match &ty.kind {
                 LayoutKind::Tagged(variants) => {
+                    let mut tagged = Vec::new();
                     for (tag, variant) in variants.iter().enumerate() {
                         if let Some(ty) = &variant.ty {
                             if let Some(run) =
                                 self.payload(tail, Some(tag as u64), variant.offset, ty)
                             {
-                                runs.insert(run.entry, run);
+                                tagged.push(run);
                             }
                         }
                     }
+                    for cycle in span_cycle::derive(self, tail, &tagged) {
+                        runs.entry(cycle.entry).or_insert(cycle);
+                    }
+                    runs.extend(tagged.into_iter().map(|run| (run.entry, run)));
                 }
                 LayoutKind::Product(_) => {
                     if let Some(run) = self.payload(tail, None, 0, ty) {
@@ -1323,6 +1349,7 @@ enum Work {
     Scatter(scatter::Proof),
     Row(row_recurrence::Kernel),
     Selection(ordered_selection::Kernel),
+    SpanCycle(span_cycle::Kernel),
     FloatFold(ordered_float_fold::Kernel),
 }
 
@@ -1376,6 +1403,14 @@ impl Run {
                     "rows":row.last_row,"columns":row.last_column,"stride":row.stride
                 }),
             ),
+            Work::SpanCycle(cycle) => (
+                "adjacent_span_cycles",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"tag":tag,
+                    "copy_entry":cycle.copy_entry,"selection_entry":cycle.selection_entry,
+                    "last":cycle.last,"maximum_width":cycle.maximum_width
+                }),
+            ),
             Work::Selection(_) => (
                 "ordered_selection_runs",
                 serde_json::json!({
@@ -1405,6 +1440,7 @@ impl Run {
             Work::Scatter(scatter) | Work::Histogram(scatter) => scatter.emit(self, b, words),
             Work::Row(row) => row.emit(self, b, words),
             Work::Selection(selection) => selection.emit(self, b, words),
+            Work::SpanCycle(cycle) => cycle.emit(self, b, words),
             Work::FloatFold(fold) => fold.emit(self, b, words),
         }
     }
