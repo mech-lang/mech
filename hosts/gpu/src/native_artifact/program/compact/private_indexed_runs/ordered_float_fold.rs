@@ -1,4 +1,5 @@
 //! Close a readonly floating fold over admitted indexed inputs.
+mod paired;
 mod ranges;
 
 use super::super::layout::fixed_input_shape;
@@ -744,7 +745,11 @@ impl Kernel {
             keys,
             key_limit,
         };
-        let carried = self.reduce(b, cursor, end, &seeds, &inputs, ordinary);
+        let carried = if let Some(plan) = paired::Plan::prove(self) {
+            plan.reduce(self, b, cursor..end, &seeds, &inputs, ordinary)
+        } else {
+            self.reduce(b, cursor, end, &seeds, &inputs, ordinary)
+        };
         for (&lane, value) in self.accumulators.iter().zip(carried) {
             let raw = b.ins().bitcast(types::I64, flags, value);
             words.write(b, self.base + lane, raw);
