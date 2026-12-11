@@ -1,6 +1,6 @@
 //! Ordered checked prefix sums over contiguous private segments.
 use super::{Op, Run, Word, Words, ascending, cell_pointer, guard_sole_owner, span};
-use cranelift_codegen::ir::{InstBuilder, MemFlags, condcodes::IntCC, types};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
 pub(super) fn primitive(op: Op, operands: &[Word]) -> Option<Word> {
@@ -82,6 +82,12 @@ impl Segments {
 
         b.switch_to_block(segment);
         let [seed, end] = b.block_params(segment).try_into().expect("segment bounds");
+        if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && (3..=MAX_PREFIX_WORDS).contains(&self.width)
+            && self.last >= self.width
+        {
+            try_full_prefix(b, seed, end, self.width, advance);
+        }
         let cell = b.ins().iadd_imm(seed, 8);
         let has_update = b.ins().icmp(IntCC::UnsignedLessThan, cell, end);
         let read_seed = b.create_block();
@@ -136,5 +142,160 @@ impl Segments {
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
         b.seal_block(ordinary);
+    }
+}
+
+// Limit the unrolled body and the number of live words at the range check.
+// A segment has at most eight pairs in registers plus its two endpoints.
+const MAX_PREFIX_WORDS: u64 = 16;
+
+// A fresh segment, or a cursor just past its seed, exposes the full span.
+// Verify all addends before the first store. Their bitwise union is an
+// unsigned upper bound for each one, so every prefix also fits when
+// width * union <= u64::MAX. A failed proof leaves the seed and cursor
+// untouched for the original cell-by-cell checked loop.
+fn try_full_prefix(
+    b: &mut FunctionBuilder<'_>,
+    seed: Value,
+    end: Value,
+    width: u64,
+    advance: Block,
+) {
+    debug_assert!((3..=MAX_PREFIX_WORDS).contains(&width));
+    let read = b.create_block();
+    let scalar = b.create_block();
+    let bytes = b.ins().isub(end, seed);
+    let full = b.ins().icmp_imm(IntCC::Equal, bytes, (width * 8) as i64);
+    b.ins().brif(full, read, &[], scalar, &[]);
+
+    b.switch_to_block(read);
+    b.seal_block(read);
+    let flags = MemFlags::new();
+    let mut values = Vec::with_capacity(width as usize);
+    for pair in 0..width / 2 {
+        let words = b.ins().load(types::I128, flags, seed, (pair * 16) as i32);
+        let (lo, hi) = b.ins().isplit(words);
+        values.extend([lo, hi]);
+    }
+    if width % 2 == 1 {
+        values.push(
+            b.ins()
+                .load(types::I64, flags, seed, ((width - 1) * 8) as i32),
+        );
+    }
+    // Keep the proof off the serial dependency chain of prefix additions.
+    let mut unions = values.clone();
+    let mut stride = 1;
+    while stride < unions.len() {
+        for i in (stride..unions.len()).step_by(2 * stride) {
+            unions[i - stride] = b.ins().bor(unions[i - stride], unions[i]);
+        }
+        stride *= 2;
+    }
+    let fits = b.ins().icmp_imm(
+        IntCC::UnsignedLessThanOrEqual,
+        unions[0],
+        (u64::MAX / width) as i64,
+    );
+    let write = b.create_block();
+    b.ins().brif(fits, write, &[], scalar, &[]);
+
+    b.switch_to_block(write);
+    b.seal_block(write);
+    let mut prefix = values[0];
+    for (pair, chunk) in values[1..].chunks(2).enumerate() {
+        let lo = b.ins().iadd(prefix, chunk[0]);
+        let result = if let Some(&second) = chunk.get(1) {
+            prefix = b.ins().iadd(lo, second);
+            b.ins().iconcat(lo, prefix)
+        } else {
+            lo
+        };
+        b.ins().store(flags, result, seed, (8 + pair * 16) as i32);
+    }
+    b.ins().jump(advance, &[]);
+    b.switch_to_block(scalar);
+    b.seal_block(scalar);
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn complete_prefix_requires_a_safe_bound_before_any_store() {
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Module, default_libcall_names};
+
+    let builder =
+        JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
+    let mut module = JITModule::new(builder);
+    for width in 3..=MAX_PREFIX_WORDS {
+        let mut context = module.make_context();
+        context.func.signature = module.make_signature();
+        context.func.signature.params = vec![AbiParam::new(types::I64); 2];
+        context
+            .func
+            .signature
+            .returns
+            .push(AbiParam::new(types::I64));
+        let function = module
+            .declare_anonymous_function(&context.func.signature)
+            .unwrap();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        let advance = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [seed, end] = b.block_params(entry).try_into().unwrap();
+        try_full_prefix(&mut b, seed, end, width, advance);
+        let no = b.ins().iconst(types::I64, 0);
+        b.ins().return_(&[no]);
+        b.switch_to_block(advance);
+        let yes = b.ins().iconst(types::I64, 1);
+        b.ins().return_(&[yes]);
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(function, &mut context).unwrap();
+        module.finalize_definitions().unwrap();
+        type Apply = unsafe extern "C" fn(*mut u64, *const u64) -> u64;
+        // SAFETY: the signature matches and the module outlives each call.
+        let run: Apply = unsafe { std::mem::transmute(module.get_finalized_function(function)) };
+        let n = width as usize;
+        let bound = u64::MAX / width;
+        for start in [1, 2] {
+            let mut varied = (0..start + n + 1)
+                .map(|i| (i * i + 3) as u64)
+                .collect::<Vec<_>>();
+            let mut expected = varied.clone();
+            for i in start + 1..start + n {
+                expected[i] = expected[i - 1] + expected[i];
+            }
+            let ptr = varied.as_mut_ptr().wrapping_add(start);
+            // SAFETY: the writable range has n words and no aliases.
+            assert_eq!(unsafe { run(ptr, ptr.wrapping_add(n)) }, 1);
+            assert_eq!(varied, expected);
+            for bad in 0..=n {
+                for len in [n - 1, n] {
+                    let mut data = vec![u64::MAX; start + n + 1];
+                    data[start..start + n].fill(bound);
+                    if bad < n {
+                        data[start + bad] = bound + 1;
+                    }
+                    let mut expected = data.clone();
+                    let fits = bad == n && len == n;
+                    if fits {
+                        for i in 1..n {
+                            expected[start + i] = bound * (i + 1) as u64;
+                        }
+                    }
+                    let ptr = data.as_mut_ptr().wrapping_add(start);
+                    // SAFETY: the writable range has n words and no aliases.
+                    let took = unsafe { run(ptr, ptr.wrapping_add(len)) };
+                    assert_eq!(took, u64::from(fits));
+                    assert_eq!(data, expected, "width={width}, bad={bad}, len={len}");
+                }
+            }
+        }
     }
 }
