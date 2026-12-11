@@ -2662,7 +2662,7 @@ fn define_entry<M: ResourceModule>(
             .collect::<Result<Vec<_>, _>>()?;
         let dot_calls = dot_calls.into_iter().map(|call| call.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
-        let checked_retirements = checked_retirements.into_iter()
+        let mut checked_retirements = checked_retirements.into_iter()
             .map(|retirement| retirement.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let checked_scalar_owners = checked_scalar_owners.into_iter().map(|owners| {
@@ -2869,17 +2869,18 @@ fn define_entry<M: ResourceModule>(
         } else {
             None
         };
+        let mut shared_retirements = std::collections::BTreeMap::new();
         if outline_allowed
             && compiler_inputs
                 .var_os("MECH_COMPACT_SHARE_OWNER_RETIREMENT")
                 .is_some_and(|scope| scope != "helpers")
         {
-            let shared = super::owner_retirement::share(module, &mut context.func)?;
-            if shared != 0 {
+            shared_retirements = super::owner_retirement::share(module, &mut context.func)?;
+            if !shared_retirements.is_empty() {
                 context.flowgraph();
                 context.verify(module.isa()).map_err(backend)?;
             }
-            eprintln!("compact owner retirements shared: {shared}");
+            eprintln!("compact owner retirements shared: {}", shared_retirements.len());
         }
         // Close repeated callers after their leaf callees have selected shared
         // targets. Each region re-proves its boundaries on the resulting graph.
@@ -3386,6 +3387,9 @@ fn define_entry<M: ResourceModule>(
             }
         }
         if !checked_retirements.is_empty() {
+            for retirement in &mut checked_retirements {
+                retirement.bind_shared(&shared_retirements)?;
+            }
             context.flowgraph();
             let candidates = checked_retirements.iter().filter_map(|retirement| {
                 retirement.null_guard_owner(&context).map(|(_, owner)| owner)

@@ -1622,7 +1622,7 @@ fn prepare_bodies<M: Module>(
                 .collect::<Result<_, _>>()?;
             Ok(bindings)
         })();
-        let observed = match observed {
+        let mut observed = match observed {
             Ok(bindings) => bindings,
             Err(reason) => {
                 eprintln!("compact checked {kind} {} retained its original path: {reason}", candidate.header);
@@ -1642,10 +1642,13 @@ fn prepare_bodies<M: Module>(
         }
         if share_retirements {
             let shared = super::owner_retirement::share(module, &mut context.func)?;
-            if shared != 0 {
+            if !shared.is_empty() {
+                for retirement in &mut observed.retirements {
+                    retirement.bind_shared(&shared)?;
+                }
                 eprintln!(
-                    "compact checked {kind} {} retirement sites shared: {shared}",
-                    candidate.header
+                    "compact checked {kind} {} retirement sites shared: {}",
+                    candidate.header, shared.len()
                 );
             }
         }

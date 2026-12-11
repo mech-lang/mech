@@ -113,6 +113,18 @@ impl Retirement<Words<1>> {
 }
 
 impl Retirement<OwnerObservation> {
+    /// The validated helper replaces both inline memory effects. Its call
+    /// remains observed, including when a later CFG pass prunes the block.
+    pub fn bind_shared(&mut self, replacements: &BTreeMap<ir::Inst, [ir::Inst; 2]>) -> Result<(), NativeCompileError> {
+        if let Some(&pair) = replacements.get(&self.call) {
+            if self.inline != pair.map(Some) || !self.group.is_empty() {
+                return Err(invalid("shared owner release changed its exact reference-count operations"));
+            }
+            self.inline = [None; 2];
+        }
+        Ok(())
+    }
+
     pub fn capture_for_outline(&self, context: &Context) -> Option<CapturedRetirement> {
         let f = &context.func;
         f.layout.inst_block(self.call)?;
@@ -433,6 +445,52 @@ mod tests {
     use super::*;
     use cranelift_codegen::ir::AbiParam;
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn pruned_shared_retirement_requires_its_exact_fusion_and_unreachable_call() {
+        let mut context = Context::new();
+        context.func.signature.params.push(AbiParam::new(types::I64));
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let [entry, retire, done] = core::array::from_fn(|_| b.create_block());
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let owner = b.block_params(entry)[0];
+        let guard = b.ins().brif(owner, retire, &[], done, &[]);
+        b.switch_to_block(retire);
+        let value = b.ins().load(types::I64, MemFlags::new(), owner, 0);
+        let ir::ValueDef::Result(load, 0) = b.func.dfg.value_def(value) else { unreachable!() };
+        let store = b.ins().store(MemFlags::new(), value, owner, 0);
+        let release = b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let mut retirement = Retirement {
+            id: 0, source: 0, scope: None,
+            word: OwnerObservation { owner: context.observe_value(owner), captured_heap: None, null_at_lowering: false },
+            group: Vec::new(), inline: [Some(load), Some(store)], call: release, guard: Some(guard),
+        };
+        for at in retirement.instructions() {
+            context.observe_pruning(at);
+        }
+        let absent = |proof: &Retirement<OwnerObservation>, context: &Context| {
+            matches!(proof.bind(context, None, &BTreeMap::new(), |_, _| None, |_, _| false, |_| false), Some(None))
+        };
+        context.func.layout.remove_inst(store);
+        context.func.layout.remove_inst(load);
+        let mut omitted = context.clone_for_recompile();
+        omitted.func.layout.remove_inst(release);
+        context.func.dfg.replace(guard).jump(done, &[]);
+        context.flowgraph();
+        let flags = cranelift_codegen::settings::Flags::new(cranelift_codegen::settings::builder());
+        context.eliminate_unreachable_code(&flags).unwrap();
+        assert!(!absent(&retirement, &context));
+        assert!(retirement.bind_shared(&BTreeMap::from([(release, [store, load])])).is_err());
+        retirement.bind_shared(&BTreeMap::from([(release, [load, store])])).unwrap();
+        assert!(absent(&retirement, &context));
+        assert!(!absent(&retirement, &omitted));
+    }
 
     #[test]
     fn grouped_retirement_preserves_owner_order_and_multiplicity() {
