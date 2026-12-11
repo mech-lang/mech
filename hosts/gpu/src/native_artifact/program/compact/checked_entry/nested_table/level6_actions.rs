@@ -3,9 +3,9 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, suffix, windows},
+    level6_progress::{Guards, Stride, Window, lengths, suffix, windows},
     level6_bit_groups, level6_maps, level6_scopes, match_blocks,
-    reduced_literal_entry::{ActionProof, InitializerBudget, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
+    reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
     shapes::Site,
     writer_resources::{JoinedPublication, ReadBound, WriterEffect, current_length_guard},
@@ -84,7 +84,7 @@ impl<'a> Coverage<'a> {
         let mut current_rows = BTreeMap::new();
         let mut capacity_actions = BTreeMap::new();
         let rows = Transport::new(shape);
-        let zero_actions = zero_initializers(dag, &rows, &self.actions, scopes);
+        let zero_actions = zero_initializers(dag, &rows, &guards, &self.actions, scopes);
         let mut computed_actions = BTreeMap::new();
         let mut computed_rows = Vec::new();
         for (index, builder) in shape.plan().collections().iter().enumerate() {
@@ -305,6 +305,7 @@ fn action_result(action: &ActionProof) -> Option<RowFact> {
 fn zero_initializers(
     dag: &mut WorkDag,
     rows: &Transport<'_, '_>,
+    guards: &Guards,
     known: &BTreeMap<Site, &ActionProof>,
     coverage: &mut level6_scopes::Coverage,
 ) -> BTreeMap<Site, ActionProof> {
@@ -321,21 +322,17 @@ fn zero_initializers(
         let Term::Scalar(Branch::Jump(next)) = shape.term(builder.finish()) else { continue };
         let Some(kind) = scan_rows::kind(shape, builder.output()) else { continue };
         let limit = range.operands()[1];
-        let Some(limits) = scan_selectors::range(rows, limit, range.prepare(), None) else { continue };
+        let (limits, count) = match lengths::count(rows, guards, dag, limit, range.prepare()) {
+            Some((limits, count)) => (limits, Some(count)),
+            None => {
+                let Some(limits) = scan_selectors::range(rows, limit, range.prepare(), None) else { continue };
+                (limits, None)
+            }
+        };
         let Some(initializer) = shape.bounded_zero_row(
             id, kind, builder.parent(), next, limit, limits.maximum,
         ) else { continue };
-        let Some(inclusive) = initializer.yields.checked_sub(limits.maximum) else { continue };
-        let Some(minimum) = limits.minimum.checked_add(inclusive) else { continue };
-        let upper = dag.constant(initializer.yields);
-        let budget = InitializerBudget {
-            extent: RowExtent {
-                exact: (minimum == initializer.yields).then_some(upper),
-                minimum, upper, reservation: None,
-            },
-            visits: dag.constant(initializer.visits),
-            copy_bytes: dag.constant(initializer.maximum_copy_bytes_per_push),
-        };
+        let Some(budget) = lengths::budget(dag, kind, &initializer, limits, count) else { continue };
         let mut local = BTreeMap::new();
         if cover_counted_initializer(shape, dag, &mut scopes, &mut local, &initializer, kind, budget).is_ok() {
             actions.extend(local);
@@ -363,6 +360,7 @@ pub(super) enum SelectorBound {
     CurrentLength(ReadBound),
     Window(Window),
     BorrowedWindow(windows::Read),
+    Trailing(windows::Trailing),
     PhaseRead,
     PhaseReplacement { maximum_copy_bytes: u64 },
 }
@@ -400,6 +398,7 @@ impl RowAction {
                 current_length_guard(shape, site, row, selector).map(SelectorBound::CurrentLength)
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
+                    .or_else(|| windows::trailing(shape, guards, row, selector, site).map(SelectorBound::Trailing))
             })?)
         } else {
             None

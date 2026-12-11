@@ -232,3 +232,35 @@ fn tile(
             actions,
         })
 }
+
+#[derive(Serialize)]
+pub(in super::super) struct Trailing {
+    loan: Minimum,
+    reserve: u64,
+    offset: u64,
+}
+
+pub(in super::super) fn trailing(
+    shape: &Shape<'_, '_>,
+    guards: &Guards,
+    row: Value,
+    selector: Value,
+    at: Site,
+) -> Option<Trailing> {
+    let [position, delta] = binary(shape, selector, Op::U64Add, at)?;
+    let addition = shape.site(selector)?;
+    let [length, amount] = binary(shape, position, Op::U64Sub, addition)
+        .or_else(|| binary(shape, position, Op::U64WrappingSub, addition))?;
+    let reserve = shape.u64(amount)?;
+    let offset = shape.u64(delta)?;
+    if offset == 0 || offset > reserve {
+        return None;
+    }
+    let public = shape.borrowed_row(row, at)?;
+    let loan = minimum(shape, guards, public, shape.site(position)?, reserve)?;
+    (length == loan.length).then_some(Trailing {
+        loan,
+        reserve,
+        offset,
+    })
+}
