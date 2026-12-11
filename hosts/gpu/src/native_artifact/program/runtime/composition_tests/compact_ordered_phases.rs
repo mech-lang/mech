@@ -230,6 +230,64 @@ fn compact_projection_stack_map_requires_every_read_to_stay_inside_the_consumer(
 }
 
 #[test]
+fn private_gather_rows_require_the_same_owner_lanes_and_exact_state_reentry() {
+    let source = r#"#RowSums(xs<[f64]:1,7>, keys<[u64]:1,42>) => <[f64]:1,7>
+  | :Start
+  | :Row(out<[f64]:1,7>, i<u64>)
+  | :Term(out<[f64]:1,7>, i<u64>, q<u64>, total<f64>)
+  | :Done(out<[f64]:1,7>).
+#RowSums(xs, keys) -> :Start
+  :Start -> {
+    empty := [0.0 | j <- 1u64..=7u64]
+  } -> :Row(empty, 1u64)
+  :Row(out, i)
+    | i <= 7u64 -> :Term(out, i, 1u64, 1.5)
+    | * -> :Done(out)
+  :Term(out, i, q, total)
+    | q <= 6u64 -> {
+        k := keys[(i - 1u64) * 6u64 + q]
+        term := xs[i] * xs[k + 1u64]
+      } -> :Term(out, i, q + 1u64, total - term)
+    | * -> {
+        ~next := out
+        next[i] = total
+      } -> :Row(next, i + 1u64)
+  :Done(out) => out.
+#RowSums(xs<[f64]:1,7>, keys<[u64]:1,42>)
+"#;
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    for (program, terms) in [
+        (source.to_owned(), Some(6)),
+        (source.replace("q <= 6u64", "q <= 4u64"), Some(4)),
+        (source.replace("next[i]", "next[q]"), None),
+        (source.replace(":Row(next, i + 1u64)", ":Row(next, i + 2u64)"), None),
+        (source.replace("q <= 6u64", "q <= 5u64"), None),
+        (source.replace("1,42", "1,41"), None),
+        (source.replace("i <= 7u64", "i <= 8u64"), None),
+    ] {
+        for artifact in super::artifacts(&program) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            let folds = meta["ordered_float_range_folds"].as_array().unwrap();
+            assert_eq!(folds.len(), 1, "{program}");
+            let cycle = &folds[0]["private_row_cycle"];
+            if let Some(terms) = terms
+                && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            {
+                assert_eq!(cycle["last"], 7, "{program}");
+                assert_eq!(cycle["terms"], terms, "{program}");
+                assert_eq!(cycle["stores"].as_array().unwrap().len(), 1);
+            } else {
+                assert!(cycle.is_null(), "{program}");
+            }
+        }
+    }
+}
+
+#[test]
 fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
     let source = r#"#Accumulate(xs<[f64]:1,8>, ys<[f64]:1,8>, keys<[u64]:1,32>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>) => <(f64, f64, u64, [f64]:1,3)>
   | :Start

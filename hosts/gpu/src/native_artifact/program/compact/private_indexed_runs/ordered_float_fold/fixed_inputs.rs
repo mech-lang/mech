@@ -15,7 +15,7 @@ impl Kernel {
     /// Every active index into the table is ordinal * stride + cursor.
     /// Restrict the ordinal so even the last cursor fits the initialized table.
     /// This simultaneously proves both checked arithmetic operations.
-    fn fixed_rows(&self, plan: &Plan, flow: &Flow) -> Option<(u64, Vec<(usize, u64)>)> {
+    pub(super) fn fixed_rows(&self, plan: &Plan, flow: &Flow) -> Option<(u64, Vec<(usize, u64)>)> {
         let gather = self.gather?;
         let Limit::Constant(end) = self.limit else {
             return None;

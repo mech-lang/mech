@@ -1,5 +1,6 @@
 //! Close a readonly floating fold over admitted indexed inputs.
 mod fixed_inputs;
+mod gather_cycle;
 mod paired;
 mod ranges;
 
@@ -392,7 +393,8 @@ fn prove(analysis: &Analysis<'_>, tail: &Tail, state: State, ty: &Type) -> Optio
         None
     };
     let paths = std::iter::once(&no).chain(yes.as_ref()).collect::<Vec<_>>();
-    let kernel = Kernel::prove(analysis, tail, state, &paths)?;
+    let mut kernel = Kernel::prove(analysis, tail, state, &paths)?;
+    kernel.cycle = gather_cycle::Cycle::derive(analysis, tail, state, &no, &kernel).map(Box::new);
     let mut run = analysis.finish(tail, state, ty, &paths, Work::FloatFold(kernel))?;
     if let Work::FloatFold(kernel) = &run.work
         && let Some(outer) = &kernel.outer
@@ -466,6 +468,7 @@ pub(super) struct Kernel {
     gather: Option<Gather>,
     pub(super) key_extent: Option<u64>,
     admission: Option<fixed_inputs::Admission>,
+    cycle: Option<Box<gather_cycle::Cycle>>,
     accumulators: Vec<usize>,
     streams: BTreeMap<u32, usize>,
     captures: BTreeMap<u32, usize>,
@@ -576,6 +579,7 @@ impl Kernel {
             gather,
             key_extent,
             admission: None,
+            cycle: None,
             accumulators: first.accumulators.clone(),
             streams: slots(arrays),
             captures: slots(captures),
@@ -593,6 +597,10 @@ impl Kernel {
 
     pub(super) fn accumulators(&self) -> usize {
         self.accumulators.len()
+    }
+
+    pub(super) fn private_row_cycle(&self) -> Option<serde_json::Value> {
+        self.cycle.as_ref().map(|cycle| cycle.summary())
     }
 
     pub(super) fn indexed_stride(&self) -> Option<u64> {
@@ -619,6 +627,9 @@ impl Kernel {
     pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
         if let Some(outer) = &self.outer {
             return outer.emit(self, run, b, words);
+        }
+        if let (Some(cycle), Some(admission)) = (&self.cycle, &self.admission) {
+            cycle.emit(self, admission.valid, run, b, words);
         }
         let cursor = words.read(b, run.cursor);
         let end = self.limit.emit(b, words, self);
