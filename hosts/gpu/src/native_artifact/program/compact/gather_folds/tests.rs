@@ -133,7 +133,7 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
 
 #[test]
 fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
-    for width in [1usize, 3, 10, 11, 12, 15, 16, 17] {
+    for width in [1usize, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17] {
         let size = width * 3;
         let capacity = size + 3;
         let source = format!(
