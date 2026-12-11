@@ -1,4 +1,5 @@
 //! Emit packed signed arithmetic after checking the current immutable loans.
+mod streamed_rows;
 use super::proof::{Cell, Expression, Extent, Index, Lane, Packing, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
@@ -373,12 +374,11 @@ impl Bank<'_> {
     fn evaluate<const N: usize>(
         &self,
         b: &mut FunctionBuilder<'_>,
-        at: Value,
         previous: Option<(&RowBatch, &[[Value; N]])>,
+        mut read: impl FnMut(&mut FunctionBuilder<'_>, usize, u32, Index) -> Value,
     ) -> Vec<[Value; N]> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
-        let mut origins = BTreeMap::new();
         for (i, cell) in self.expression.cells.iter().enumerate() {
             if let Some((batch, values)) = previous
                 && let Some(index) = batch.from_previous[i]
@@ -388,7 +388,7 @@ impl Bank<'_> {
             }
             let loaded = match *cell {
                 Cell::Load(input, index @ Index::Offset(_)) => {
-                    Some(self.narrow(b, input.get(), index, at, &mut origins))
+                    Some(read(b, i, input.get(), index))
                 }
                 _ => self.invariants[i],
             };
@@ -441,7 +441,10 @@ impl Bank<'_> {
             } else {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
-            let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
+            let mut origins = BTreeMap::new();
+            let next = self.evaluate::<N>(b, batch.zip(values.as_deref()), |b, _, input, index| {
+                self.narrow(b, input, index, row_at, &mut origins)
+            });
             for (i, value) in next[self.expression.result].into_iter().enumerate() {
                 let cursor = if i == 0 {
                     row_at
@@ -688,7 +691,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .zip(&b.block_params(entry)[1..input_words])
         .map(|(input, &pointer)| (input.value.get(), pointer))
         .collect();
-    let scratch = match window.packing {
+    let stream = streamed_rows::Stream::derive(window);
+    let packing = if stream.is_some() { Packing::None } else { window.packing };
+    let scratch = match packing {
         Packing::None => None,
         // Only the private, unpublished result can hold packed words.
         // output_offset and RowBatch::bulk_rows together bound stores
@@ -708,6 +713,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     for input in &window.inputs {
         if let Some(span) = &input.scan {
             let id = input.value.get();
+            if stream.as_ref().is_some_and(|stream| stream.input == id) {
+                continue;
+            }
             let destination = input.packed_offset.map(|offset| {
                 let base = b
                     .ins()
@@ -757,8 +765,12 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         expression: &window.interior,
         edge: window.edge,
     };
-    let zero = b.ins().iconst(types::I64, 0);
-    bank.rows(&mut b, window, zero);
+    if let Some(stream) = stream {
+        stream.emit(&mut b, &bank, window, miss);
+    } else {
+        let zero = b.ins().iconst(types::I64, 0);
+        bank.rows(&mut b, window, zero);
+    }
     let success = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[success]);
     b.switch_to_block(miss);
