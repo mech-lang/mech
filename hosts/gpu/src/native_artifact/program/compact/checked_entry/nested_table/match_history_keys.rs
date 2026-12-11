@@ -290,7 +290,7 @@ pub(super) fn long_branch(
     })
 }
 
-pub(super) fn conjunct<T>(
+pub(in super::super) fn conjunct<T>(
     shape: &Shape<'_, '_>,
     predicate: Value,
     at: Site,

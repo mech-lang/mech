@@ -326,6 +326,12 @@ impl Certificate {
             sites.inactive_branches = writer.inactive_branches.clone();
             sites.collapsed_scopes = writer.collapsed_scopes.clone();
             for (&site, action) in &writer.actions {
+                if let ActionProof::MappedElement { cursor, input, element } = action {
+                    let width = input.kind.element_bytes().and_then(|width| u8::try_from(width).ok())
+                        .ok_or_else(|| invalid("mapped element has no scalar storage width"))?;
+                    sites.bind_collection_read(plan, site, *cursor, input.row.value, *element, width)?;
+                    continue;
+                }
                 let ActionProof::Collection { cursor, collection, stage: Stage::Push, finished, .. } = action
                 else { continue };
                 let builder = &plan.collections()[*collection as usize];

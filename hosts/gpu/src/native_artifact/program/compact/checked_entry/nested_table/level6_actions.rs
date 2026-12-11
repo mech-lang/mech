@@ -4,7 +4,7 @@ use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
     level6_progress::{Guards, Stride, Window, suffix, windows},
-    level6_bit_groups, level6_scopes, match_blocks,
+    level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, InitializerBudget, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
     shapes::Site,
@@ -160,7 +160,8 @@ impl<'a> Coverage<'a> {
                 *entry = None;
             }
         }
-        let known = known.into_iter().filter_map(|(value, fact)| Some((value, fact?))).collect();
+        let mut known = known.into_iter().filter_map(|(value, fact)| Some((value, fact?))).collect();
+        let mapped_actions = level6_maps::derive(dag, &rows, &mut known, scopes);
         for (site, block) in shape.plan().blocks().iter().enumerate() {
             let site = site as Site;
             match shape.facts.is_reachable(site) {
@@ -183,6 +184,7 @@ impl<'a> Coverage<'a> {
                 self.actions.get(&site).filter(|proof| !matches!(proof, ActionProof::Writer)).map(|&proof| proof)
                     .or_else(|| tile_actions.get(&site).copied())
                     .or_else(|| zero_actions.get(&site))
+                    .or_else(|| mapped_actions.get(&site))
                     .or_else(|| computed_actions.get(&site))
                     .cloned()
                     .or_else(|| match action {
@@ -212,7 +214,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, suffixes, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, mapped_actions, suffixes, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -229,6 +231,7 @@ pub(super) struct Assessment {
     pub(super) actions: BTreeMap<Site, ActionProof>,
     pub(super) current_rows: BTreeMap<Site, RowAction>,
     pub(super) capacity_actions: BTreeMap<Site, ActionProof>,
+    mapped_actions: BTreeMap<Site, ActionProof>,
     zero_actions: BTreeMap<Site, ActionProof>,
     computed_actions: BTreeMap<Site, ActionProof>,
     pub(super) writer: BTreeMap<Site, WriterEffect>,
@@ -257,7 +260,7 @@ impl Assessment {
             .collect::<BTreeSet<_>>().len();
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
-            "suffixes": self.suffixes, "bit_groups": self.groups, "bisections": self.bisections,
+            "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "bit_groups": self.groups, "bisections": self.bisections,
             "tiles": self.tiles, "strides": self.strides, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })

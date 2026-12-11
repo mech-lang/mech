@@ -12,6 +12,7 @@ mod level6_actions;
 mod level6_bit_groups;
 mod level6_scopes;
 mod level6_progress;
+mod level6_maps;
 mod match_blocks;
 mod member_scopes;
 mod writer_resources;

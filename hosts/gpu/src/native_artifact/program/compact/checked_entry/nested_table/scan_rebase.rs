@@ -325,7 +325,7 @@ fn schedule(
     })
 }
 
-fn row_map(shape: &Shape<'_, '_>, id: u32) -> Option<(CollectionProgress, Value)> {
+pub(super) fn row_map(shape: &Shape<'_, '_>, id: u32) -> Option<(CollectionProgress, Value)> {
     let builder = &shape.plan().collections()[id as usize];
     let &[generator] = builder.generators() else {
         return None;

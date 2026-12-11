@@ -30,6 +30,7 @@ pub(super) mod match_entry_samples;
 pub(super) mod match_histogram;
 #[path = "match_history_keys.rs"]
 mod match_history_keys;
+pub(super) use match_history_keys::conjunct;
 #[path = "match_history_seed.rs"]
 pub(super) mod match_history_seed;
 #[path = "match_parser_dispatch.rs"]
@@ -169,6 +170,11 @@ pub(super) enum ActionProof {
     },
     Allocate {
         result: RowFact,
+    },
+    MappedElement {
+        cursor: u32,
+        input: RowFact,
+        element: Value,
     },
     Collection {
         cursor: u32,

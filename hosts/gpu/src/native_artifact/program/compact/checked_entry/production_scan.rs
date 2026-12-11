@@ -110,18 +110,7 @@ impl ScanCertificate {
             }
         }
         for (site, generator, source, element, width) in self.inventory.collection_reads() {
-            use mech_engine::native_artifact::{NativeCollectionSource, NativeControlLoop, NativeIterationAction};
-            let NativeControlLoop::Collection(cursor) = &plan.iterations()[generator as usize] else {
-                return Err(invalid("production selected collection read lost its cursor"));
-            };
-            if !matches!(plan.blocks()[site as usize].action(), NativeIterationAction::CollectionElement { iteration } if *iteration == generator)
-                || !matches!(cursor.source(), NativeCollectionSource::Value(value) if *value == source)
-                || cursor.element() != Some(element)
-                || !matches!(width, 1 | 2 | 4 | 8)
-                || sites.collection_reads.insert(site, (generator, source, element, width)).is_some()
-            {
-                return Err(invalid("production collection read changed its current row or cursor"));
-            }
+            sites.bind_collection_read(plan, site, generator, source, element, width)?;
         }
         for read in self.inventory.indexed_reads(plan) {
             read.verify_recipe(actions)?;

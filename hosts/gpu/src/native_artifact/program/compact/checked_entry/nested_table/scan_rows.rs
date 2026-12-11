@@ -121,6 +121,35 @@ pub(super) fn derive_field(
     start: Place,
     known: &BTreeMap<u32, RowFact>,
 ) -> Option<FieldProof> {
+    trace_field(graph, transport, kind, start, known, None)
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) struct MapSource {
+    pub input: RowVersion,
+    pub finish: Site,
+}
+
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn mapped_input(
+    graph: &mut WorkDag,
+    transport: &Transport<'_, '_>,
+    row: RowVersion,
+    known: &BTreeMap<u32, RowFact>,
+    maps: &BTreeMap<u32, MapSource>,
+) -> Option<RowFact> {
+    let kind = CompactPortKind::U16Row;
+    let proof = trace_field(graph, transport, kind, Place::value(row.value, row.at), known, Some(maps))?;
+    Some(RowFact { row, kind, extent: proof.extent })
+}
+
+fn trace_field(
+    graph: &mut WorkDag,
+    transport: &Transport<'_, '_>,
+    kind: CompactPortKind,
+    start: Place,
+    known: &BTreeMap<u32, RowFact>,
+    maps: Option<&BTreeMap<u32, MapSource>>,
+) -> Option<FieldProof> {
     let shape = transport.shape;
     let mut pending = vec![start];
     let mut seen = BTreeSet::new();
@@ -139,6 +168,16 @@ pub(super) fn derive_field(
                 value: source.value,
                 at: source.at,
             };
+            // Only the extent is carried through a verified, one-for-one
+            // map. Its result is a distinct owner. Following both Tail
+            // edges must still lead to initialized seeds outside the cycle.
+            if let Some(map) = maps.and_then(|maps| maps.get(&source.value.get())) {
+                if !transport.available(map.finish, source.at) {
+                    return None;
+                }
+                pending.push(Place::value(map.input.value, map.input.at));
+                continue;
+            }
             let actual = if let Some(row) = known.get(&source.value.get()) {
                 if row.kind != kind || !transport.available(row.row.at, source.at) {
                     return None;
@@ -313,7 +352,7 @@ fn initialized(
     Some(exact(graph, proof.yields, None))
 }
 
-pub(super) fn exact(
+pub(in crate::native_artifact::program::compact::checked_entry::nested_table) fn exact(
     graph: &mut WorkDag,
     minimum: u64,
     reservation: Option<super::Expr>,

@@ -228,28 +228,23 @@ fn entry_windows(
                 return None;
             }
             let (predicate, _, _) = shape.branch(site)?;
-            let (and, &[a, b]) = shape.primitive(predicate, Op::BoolAnd)? else {
-                return None;
+            // Additional dispatch predicates can only narrow this true
+            // edge. Both bounds must still compare the same measured loan.
+            let range = |term| {
+                let (and, &[a, b]) = shape.primitive(term, Op::BoolAnd)? else { return None };
+                let (lo, &[measured_min, min]) = shape.primitive(a, Op::U64Ge)? else { return None };
+                let (hi, &[measured_max, max]) = shape.primitive(b, Op::U64Le)? else { return None };
+                (measured_min == length && measured_max == length
+                    && shape.definition_precedes(length_at, lo)
+                    && shape.definition_precedes(length_at, hi)
+                    && shape.definition_precedes(lo, and)
+                    && shape.definition_precedes(hi, and)
+                    && shape.definition_precedes(and, site))
+                    .then_some((site, shape.u64(min)?, shape.u64(max)?))
             };
-            let (lo, &[measured_min, min]) = shape.primitive(a, Op::U64Ge)? else {
-                return None;
-            };
-            let (hi, &[measured_max, max]) = shape.primitive(b, Op::U64Le)? else {
-                return None;
-            };
-            if measured_min != length
-                || measured_max != length
-                || !shape.definition_precedes(length_at, lo)
-                || !shape.definition_precedes(length_at, hi)
-                || !shape.definition_precedes(lo, and)
-                || !shape.definition_precedes(hi, and)
-                || !shape.definition_precedes(and, site)
-                || !shape.true_edge_precedes(site, last_at)
-                || !shape.true_edge_precedes(site, parent.initialize())
-            {
-                return None;
-            }
-            Some((site, shape.u64(min)?, shape.u64(max)?))
+            let bounds = reduced_literal_entry::conjunct(shape, predicate, site, &range, 0)?;
+            (shape.true_edge_precedes(site, last_at)
+                && shape.true_edge_precedes(site, parent.initialize())).then_some(bounds)
         })?;
     if min < 4096
         || max > 65_535
