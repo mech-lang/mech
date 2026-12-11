@@ -126,6 +126,38 @@ fn dominated_work_branches_fit_the_node_limit_and_preserve_overflow_refusal() {
 }
 
 #[test]
+fn shared_work_offsets_compact_without_hiding_a_distinct_input_or_overflow() {
+    let mut dag = WorkDag::default();
+    let input = dag.row_length(0, CompactPortKind::U8).unwrap();
+    let prefix = dag.row_length(1, CompactPortKind::U8).unwrap();
+    let one = dag.constant(1);
+    let mut root = input;
+    for _ in 0..MAX_NODES {
+        let next = dag.binary(Op::Add, one, root).unwrap();
+        let longer = dag.binary(Op::Add, next, one).unwrap();
+        root = dag.binary(Op::Maximum, longer, next).unwrap();
+    }
+    let offset = 2 * MAX_NODES as u64;
+    let with_prefix = dag.binary(Op::Maximum, prefix, root).unwrap();
+    let mut prefix_port = ROW;
+    prefix_port[1] = 6;
+    let bytes = encoding(&dag, with_prefix, 17, &[ROW, prefix_port], ROW);
+    assert_eq!(word(&bytes, HEADER), 5);
+    let contract = CompactContract::parse(&bytes).unwrap();
+    let work = contract.production_work().unwrap();
+    assert_eq!(work.evaluate(|i| [7, 11][i]), Some(offset + 7));
+    assert_eq!(work.evaluate(|i| [7, offset + 9][i]), Some(offset + 9));
+    assert_eq!(work.evaluate(|_| u64::MAX - offset), Some(u64::MAX));
+    assert_eq!(work.evaluate(|_| u64::MAX - offset + 1), None);
+
+    let limit = dag.constant(u64::MAX);
+    let excess = dag.binary(Op::Add, root, limit).unwrap();
+    let bytes = encoding(&dag, excess, 17, &[ROW], ROW);
+    let contract = CompactContract::parse(&bytes).unwrap();
+    assert_eq!(contract.production_work().unwrap().evaluate(|_| 0), None);
+}
+
+#[test]
 fn malformed_nodes_and_metadata_fail_parsing() {
     let mut dag = WorkDag::default();
     let len = dag.row_length(0, CompactPortKind::U8).unwrap();

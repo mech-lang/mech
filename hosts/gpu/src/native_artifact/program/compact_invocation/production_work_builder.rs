@@ -106,6 +106,36 @@ impl WorkDag {
             && [right, left].into_iter().any(|at| self.includes_work(Expr(at as usize), part, depth - 1))
     }
 
+    fn split_offset(&self, value: Expr) -> (Expr, u64) {
+        let [op, left, right] = self.record(value);
+        if op == Op::Add as u64 {
+            let (a, b) = (Expr(left as usize), Expr(right as usize));
+            if let Some(offset) = self.constant_value(a) {
+                return (b, offset);
+            }
+            if let Some(offset) = self.constant_value(b) {
+                return (a, offset);
+            }
+        }
+        (value, 0)
+    }
+
+    // With nonnegative terms, (x + c) + d and x + (c + d) overflow
+    // on exactly the same inputs. Keep the original sum if c + d overflows.
+    fn combine_offsets(&mut self, a: Expr, b: Expr) -> Option<Expr> {
+        let (value, extra) = if let Some(extra) = self.constant_value(a) {
+            (b, extra)
+        } else {
+            (a, self.constant_value(b)?)
+        };
+        let (base, offset) = self.split_offset(value);
+        if base == value {
+            return None;
+        }
+        let combined = self.constant(offset.checked_add(extra)?);
+        self.binary(Op::Add, base, combined)
+    }
+
     fn lower_bound(&self, value: Expr, bounds: &[u64]) -> Option<u64> {
         let [code, left, right] = self.record(value);
         let op = Op::decode(code)?;
@@ -141,17 +171,28 @@ impl WorkDag {
                 args.sort_unstable();
             }
             let [a, b] = args.map(|id| Expr(id as usize));
-            let selected = if op == Op::Maximum {
-                [a, b].into_iter().zip([b, a]).find_map(|(part, total)| {
-                    (result.constant_value(part).is_some_and(|value| value <= bounds[total.0])
-                        || result.includes_work(total, part, MAX_ANCESTOR_DEPTH)).then_some(total)
-                })
-            } else {
-                None
+            let selected = match op {
+                Op::Add => result.combine_offsets(a, b),
+                Op::Maximum => {
+                    // For a common base, the larger offset preserves every
+                    // overflow refusal of the smaller branch as well.
+                    let (base_a, offset_a) = result.split_offset(a);
+                    let (base_b, offset_b) = result.split_offset(b);
+                    if base_a == base_b {
+                        Some(if offset_a >= offset_b { a } else { b })
+                    } else {
+                        [(a, b), (b, a)].into_iter().find_map(|(part, total)| {
+                            (result.constant_value(part).is_some_and(|value| value <= bounds[total.0])
+                                || result.includes_work(total, part, MAX_ANCESTOR_DEPTH))
+                            .then_some(total)
+                        })
+                    }
+                }
+                _ => None,
             };
             let selected = selected.unwrap_or_else(|| result.intern([code, args[0], args[1]]));
-            if selected.0 == bounds.len() {
-                bounds.push(result.lower_bound(selected, &bounds)?);
+            while bounds.len() < result.nodes.len() {
+                bounds.push(result.lower_bound(Expr(bounds.len()), &bounds)?);
             }
             mapped[i] = selected;
         }
