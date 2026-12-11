@@ -357,7 +357,16 @@ impl Step {
         let &[cursor, amount] = operands.as_ref() else {
             return None;
         };
-        let stride = shape.u64(amount)?;
+        let stride = shape.u64(amount).or_else(|| {
+            let lane = shape.lane(tail.carrier(), amount)?;
+            if !shape.invariant_lane(tail, lane)
+                || !shape.definition_precedes(shape.site(amount)?, update)
+            {
+                return None;
+            }
+            let seed = shape.pack(tail.seed(), tail.initialize())?;
+            shape.u64(*seed.get(lane as usize)?)
+        })?;
         if *output != value
             || stride == 0
             || shape.kind(initial) != Some(Kind::U64)
@@ -386,7 +395,9 @@ impl Step {
         }
         let init = tail.initialize();
         let end = *shape.pack(tail.seed(), init)?.get(lane as usize)?;
-        let width = if let Some([start, amount]) = binary(shape, end, Op::U64WrappingAdd, init) {
+        let width = if let Some([start, amount]) = binary(shape, end, Op::U64WrappingAdd, init)
+            .or_else(|| binary(shape, end, Op::U64Add, init))
+        {
             (start == self.initial).then_some(())?;
             shape.u64(amount)?
         } else {
