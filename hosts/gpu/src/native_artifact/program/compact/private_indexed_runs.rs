@@ -637,6 +637,7 @@ pub(super) struct Analysis<'a> {
     pub initial: &'a BTreeMap<usize, Initial>,
     pub owners: &'a OwnerFlow,
     pub projected: &'a ProjectedOwners,
+    pub square_folds: &'a BTreeMap<usize, super::ordered_square_folds::Fold>,
     pub transfers: &'a [Vec<(usize, usize)>],
     pub consuming: &'a [bool],
     pub buffer_results: &'a [Option<(usize, usize, bool)>],

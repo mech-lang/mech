@@ -256,11 +256,18 @@ pub(super) fn derive(
     if !carrier.owners.is_empty() || !(1..=MAX_ACCUMULATORS).contains(&float_count) {
         return None;
     }
+    let square = analysis.square_folds.get(&(tail.header() as usize));
+    let base = analysis.layout.slot(tail.carrier().get());
     for cursor in fields
         .iter()
         .filter(|field| field.ty.kind == INDEX)
         .map(|f| offset + f.offset)
     {
+        // The selected square kernel already consumes this whole recurrence
+        // at the header. Its checked decline continues in the source body.
+        if square.is_some_and(|fold| fold.covers_cursor(tag, base + cursor)) {
+            continue;
+        }
         let state = State {
             tag,
             payload: offset,

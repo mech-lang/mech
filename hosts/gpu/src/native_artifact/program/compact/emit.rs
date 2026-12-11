@@ -1684,6 +1684,7 @@ fn define_entry<M: Module>(
             indexed_runs = if ordinary_source && memory && read_borrows.iter().all(Vec::is_empty) {
                 private_indexed_runs::Analysis {
                     plan, layout, flow: &flow, recipes: actions, initial, owners: &owner_flow,
+                    square_folds: &square_folds,
                     projected: &projected_owners, transfers: &transfers, consuming: &consuming,
                     buffer_results: &buffer_results, prechange: &retire_before_change,
                 }.derive()

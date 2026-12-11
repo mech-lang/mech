@@ -379,6 +379,10 @@ pub(super) fn derive(
 }
 
 impl Fold {
+    pub(super) fn covers_cursor(&self, tag: Option<u64>, index: usize) -> bool {
+        self.tag == tag && self.index == index
+    }
+
     pub(super) fn emit<M: Module>(
         &self,
         module: &mut M,
