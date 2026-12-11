@@ -54,6 +54,22 @@ enum Key {
     AdjustNegative(u64),
 }
 
+impl Key {
+    // A signed lower bound applies to the original input words only when
+    // extraction needs no conditional adjustment. A single lane already
+    // checks this at its point of use.
+    fn group_floor(self, width: u64, direct: Option<i64>) -> Option<i64> {
+        if width <= 1 {
+            return None;
+        }
+        match self {
+            Self::Signed => Some(0),
+            Self::AdjustNegative(_) => direct,
+            Self::Unsigned => None,
+        }
+    }
+}
+
 impl Digit {
     // Return the largest safe shift and the minimum accepted item.
     // Adding a multiple of 2^k preserves every bit below k. The signed
@@ -471,13 +487,23 @@ impl Proof {
         let first = b.ins().iadd_imm(row, (self.index.origin - 1) as i64);
         let bytes = b.ins().ishl_imm(first, 3);
         let row_base = b.ins().iadd(counters, bytes);
+        let checked = if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            self.key
+                .group_floor(width, direct_floor)
+                .map(|floor| read_signed_group(b, address, ordinal, width, floor, resume))
+        } else {
+            None
+        };
         let mut failures = Vec::new();
         for lane in 0..width {
             // A previous lane can have selected the same bucket. Read its
             // counter only after completing all preceding stores.
             let failed = b.create_block();
             failures.push((lane, failed));
-            let item = b.ins().load(types::I64, flags, address, (lane * 8) as i32);
+            let item = match &checked {
+                Some(items) => items[lane as usize],
+                None => b.ins().load(types::I64, flags, address, (lane * 8) as i32),
+            };
             let key = if let Some(adjust) = adjust {
                 // The checked source addition is reached only for negative cells.
                 // Adding a positive signed constant is representable on that arm.
@@ -487,7 +513,7 @@ impl Proof {
             } else {
                 item
             };
-            if self.key != Key::Unsigned {
+            if checked.is_none() && self.key != Key::Unsigned {
                 let usable = b.ins().icmp_imm(
                     IntCC::SignedGreaterThanOrEqual,
                     key,
@@ -545,6 +571,46 @@ impl Proof {
             b.ins().jump(resume, &[unfinished.into()]);
         }
     }
+}
+
+// The proved item span is disjoint from both mutable outputs. A complete
+// aligned group is in bounds even on re-entry. A bad key restarts the group
+// before any writes, preserving the precedence of earlier counter failures.
+fn read_signed_group(
+    b: &mut FunctionBuilder<'_>,
+    address: Value,
+    ordinal: Value,
+    width: u64,
+    floor: i64,
+    resume: Block,
+) -> Vec<Value> {
+    let flags = MemFlags::new();
+    let mut items = Vec::with_capacity(width as usize);
+    for i in 0..width / 2 {
+        let pair = b.ins().load(types::I128, flags, address, (i * 16) as i32);
+        let (first, second) = b.ins().isplit(pair);
+        items.extend([first, second]);
+    }
+    if width % 2 != 0 {
+        items.push(
+            b.ins()
+                .load(types::I64, flags, address, ((width - 1) * 8) as i32),
+        );
+    }
+    let mut valid = b
+        .ins()
+        .icmp_imm(IntCC::SignedGreaterThanOrEqual, items[0], floor);
+    for &key in &items[1..] {
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::SignedGreaterThanOrEqual, key, floor);
+        valid = b.ins().band(valid, fits);
+    }
+    let ready = b.create_block();
+    b.ins().brif(valid, ready, &[], resume, &[ordinal.into()]);
+    b.switch_to_block(ready);
+    b.seal_block(ready);
+    items
 }
 
 pub(super) fn derive(
@@ -666,6 +732,20 @@ mod tests {
             digit.unadjusted_shift_limit(Key::AdjustNegative(12)),
             Some((0, -12))
         );
+    }
+
+    #[test]
+    fn group_key_bounds_require_the_original_signed_bits() {
+        for key in [Key::Signed, Key::Unsigned, Key::AdjustNegative(64)] {
+            assert_eq!(key.group_floor(1, Some(-64)), None);
+        }
+        for width in 2..=4 {
+            assert_eq!(Key::Unsigned.group_floor(width, None), None);
+            assert_eq!(Key::Signed.group_floor(width, None), Some(0));
+            let adjusted = Key::AdjustNegative(64);
+            assert_eq!(adjusted.group_floor(width, None), None);
+            assert_eq!(adjusted.group_floor(width, Some(-64)), Some(-64));
+        }
     }
 
     #[test]
