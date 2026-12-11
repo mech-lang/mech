@@ -492,6 +492,10 @@ impl Plan {
             Some(grid) => grid.intervals(b, &params, first, ordinary),
             None => vec![(first, last)],
         };
+        let bound = bound.expect("cursor stream");
+        if let Some(grid) = &self.grid {
+            grid.admit_counts(b, &tables, bound, ordinary);
+        }
         let head = b.create_block();
         let advance = b.create_block();
         let mut seed = Vec::new();
@@ -514,10 +518,8 @@ impl Plan {
             params,
             tables,
         };
-        let [start, end] = if let Some(grid) = &self.grid {
-            let mut values = coordinates.to_vec();
-            env.emit(b, &grid.active.steps, &mut values, failure, ordinary);
-            grid.active.bounds.map(|word| env.value(b, &values, word))
+        let ([start, end], admitted) = if let Some(grid) = &self.grid {
+            grid.produce(b, &env, coordinates, bound, failure, ordinary)
         } else {
             let mut prefix = Vec::new();
             env.emit(b, &self.prefix, &mut prefix, failure, ordinary);
@@ -549,9 +551,10 @@ impl Plan {
             b.seal_block(join);
             let start = b.block_params(join)[0];
             let end = b.block_params(join)[1];
-            [start, end]
+            ([start, end], None)
         };
-        let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, start, end);
+        let nonempty =
+            admitted.unwrap_or_else(|| b.ins().icmp(IntCC::UnsignedLessThan, start, end));
         let check = b.create_block();
         let pass = carried
             .iter()
@@ -561,15 +564,13 @@ impl Plan {
         b.ins().brif(nonempty, check, &[], advance, &pass);
         b.switch_to_block(check);
         b.seal_block(check);
-        let nonzero = b.ins().icmp_imm(IntCC::NotEqual, start, 0);
-        let through = b.ins().iadd_imm(end, -1);
-        let fits = b.ins().icmp(
-            IntCC::UnsignedLessThanOrEqual,
-            through,
-            bound.expect("cursor stream"),
-        );
-        let valid = b.ins().band(nonzero, fits);
-        require(b, valid, ordinary);
+        if admitted.is_none() {
+            let nonzero = b.ins().icmp_imm(IntCC::NotEqual, start, 0);
+            let through = b.ins().iadd_imm(end, -1);
+            let fits = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, through, bound);
+            let valid = b.ins().band(nonzero, fits);
+            require(b, valid, ordinary);
+        }
         let stable = fixed
             .into_iter()
             .map(|address| {
@@ -592,10 +593,11 @@ impl Plan {
         b.switch_to_block(advance);
         b.seal_block(advance);
         let sums = b.block_params(advance).to_vec();
-        // Carry only at the end of a digit. Each exclusive end proves
-        // its increment fits. The rank-one case is the flat ordinal loop.
+        // Every interval is either a unit-step coordinate or an exact
+        // multiple of its proved increment, including the exclusive end.
         for i in (0..spans.len()).rev() {
-            let next = b.ins().iadd_imm(coordinates[i], 1);
+            let increment = self.grid.as_ref().map_or(1, |grid| grid.increment(i));
+            let next = b.ins().iadd_imm(coordinates[i], increment as i64);
             let mut resumed = coordinates[..i]
                 .iter()
                 .copied()
