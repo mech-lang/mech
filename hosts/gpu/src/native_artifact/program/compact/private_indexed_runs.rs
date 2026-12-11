@@ -1,6 +1,7 @@
 //! Close indexed updates over a private carrier with invariant owner slots.
 //! Resume at the same source entry with the checked scalar state advanced.
 mod grouped_add;
+mod inactive_suffix;
 mod ordered_float_fold;
 mod ordered_selection;
 mod row_recurrence;
@@ -55,6 +56,8 @@ enum Word {
     Ordinal,
     GroupNumber(u64),
     GroupIndex(u64),
+    GroupCount(u64),
+    Inactive(bool),
     Offset(u64),
     Added(u64),
     PrefixPrevious,
@@ -166,6 +169,7 @@ enum Pattern {
     Mirrored { first: usize, width: usize },
     SpanLink { first: usize, width: usize },
     GroupedAdd,
+    InactiveSuffix,
     SegmentedPrefix,
     Histogram,
     Scatter { counts: usize },
@@ -254,6 +258,9 @@ impl Trace<'_> {
         if let Some(scatter) = &mut self.scatter {
             return scatter.primitive(op, operands, self.last, self.split.map(|_| self.take_split));
         }
+        if matches!(self.pattern, Pattern::InactiveSuffix) {
+            return inactive_suffix::primitive(op, operands);
+        }
         if matches!(self.pattern, Pattern::GroupedAdd) {
             return grouped_add::primitive(op, operands);
         }
@@ -337,6 +344,24 @@ impl Trace<'_> {
                 let view = self.words(*source)?;
                 if self.guard.is_none() {
                     return None;
+                }
+                if matches!(self.pattern, Pattern::InactiveSuffix) {
+                    let Word::GroupIndex(width) = index else {
+                        return None;
+                    };
+                    if !view
+                        .iter()
+                        .enumerate()
+                        .all(|(lane, &word)| word == Word::Input(source.get(), lane))
+                        || self.read.replace(site).is_some()
+                        || self.layout.ty(output.get()).kind != INDEX
+                    {
+                        return None;
+                    }
+                    self.group = Some(width);
+                    self.values
+                        .insert(output.get(), vec![Word::GroupCount(width)]);
+                    return Some(());
                 }
                 if let Some(fold) = &mut self.fold {
                     let kind = &self.layout.ty(output.get()).kind;
@@ -481,7 +506,10 @@ impl Trace<'_> {
                         unreachable!("bucket updates handle their own replacements")
                     }
                     Pattern::Row { .. } => unreachable!("row handles both replacements"),
-                    Pattern::FloatFold | Pattern::FoldBridge { .. } | Pattern::SpanLink { .. } => {
+                    Pattern::InactiveSuffix
+                    | Pattern::FloatFold
+                    | Pattern::FoldBridge { .. }
+                    | Pattern::SpanLink { .. } => {
                         return None;
                     }
                 };
@@ -589,6 +617,7 @@ impl Trace<'_> {
                         self.guard?;
                         self.fold.as_mut()?.branch(expression, self.take_split)?
                     }
+                    Word::Inactive(take) => self.split(site)? == take,
                     Word::BeforeMiddle | Word::NegativeCell => self.split(site)?,
                     Word::PrefixReset {
                         width,
@@ -716,6 +745,7 @@ struct Path {
     row: Option<row_recurrence::Facts>,
     selection: Option<ordered_selection::Facts>,
     fold: Option<ordered_float_fold::Visit>,
+    suffix: Option<inactive_suffix::Kernel>,
     split: bool,
 }
 
@@ -740,10 +770,11 @@ impl Analysis<'_> {
         let carrier = tail.carrier().get();
         let next = state.basis(self.layout.ty(carrier).words);
         let mut values = BTreeMap::from([(carrier, next.clone())]);
-        if case.is_some() {
+        let suffix = matches!(state.pattern, Pattern::InactiveSuffix);
+        if case.is_some() || suffix {
             for &input in &self.flow.inputs {
                 if let LayoutKind::Array { element } = &self.layout.ty(input).kind
-                    && element.kind == row_recurrence::BYTE
+                    && element.kind == if suffix { INDEX } else { row_recurrence::BYTE }
                 {
                     let view = (0..ARRAY_WORDS)
                         .map(|lane| Word::Input(input, lane))
@@ -795,7 +826,7 @@ impl Analysis<'_> {
                 || self.flow.skip_action[site]
                 || self.flow.complete[site]
                 || self.flow.defs[site].contains(&carrier)
-                || (case.is_some()
+                || ((case.is_some() || suffix)
                     && self.flow.defs[site]
                         .iter()
                         .any(|v| self.flow.inputs.contains(v)))
@@ -897,6 +928,11 @@ impl Analysis<'_> {
         if sites[..entry].contains(&guard) {
             return None;
         }
+        let suffix = if matches!(state.pattern, Pattern::InactiveSuffix) {
+            Some(inactive_suffix::prove(self, tail, state, &trace, &sites)?)
+        } else {
+            None
+        };
         sites.push(latch);
         sites.rotate_left(entry);
         Some(Path {
@@ -911,6 +947,7 @@ impl Analysis<'_> {
             row,
             selection,
             fold: trace.fold,
+            suffix,
             split: trace.split.is_some(),
         })
     }
@@ -942,6 +979,7 @@ impl Analysis<'_> {
             Pattern::Scatter { .. } => Work::Scatter(forward.scatter?.at_base(base)),
             Pattern::Histogram => Work::Histogram(forward.scatter?.at_base(base)),
             Pattern::Row { .. }
+            | Pattern::InactiveSuffix
             | Pattern::Selection { .. }
             | Pattern::FloatFold
             | Pattern::FoldBridge { .. }
@@ -982,6 +1020,7 @@ impl Analysis<'_> {
         }
         let mut extra_owners = Vec::new();
         match &work {
+            Work::InactiveSuffix(suffix) => extra_owners.push(suffix.input + ARRAY_OWNER),
             Work::Scatter(scatter) => {
                 replacements.push((scatter.count_write, scatter.counts + ARRAY_OWNER));
             }
@@ -1295,6 +1334,9 @@ impl Analysis<'_> {
         if let Some(fold) = ordered_float_fold::derive(self, tail, tag, offset, ty) {
             return Some(fold);
         }
+        if let Some(run) = inactive_suffix::derive(self, tail, tag, offset, ty) {
+            return Some(run);
+        }
         if fields.len() != 5 {
             return None;
         }
@@ -1385,6 +1427,7 @@ pub(super) struct Run {
 enum Work {
     Mirrored { first: usize, width: usize },
     GroupedAdd(grouped_add::Grouping),
+    InactiveSuffix(inactive_suffix::Kernel),
     SegmentedPrefix(segmented_prefix::Segments),
     Histogram(scatter::Proof),
     Scatter(scatter::Proof),
@@ -1402,6 +1445,13 @@ impl Run {
                 "mirrored_copy_runs",
                 serde_json::json!({
                     "entry":self.entry,"guard":self.guard,"copy":self.copy,"tag":tag
+                }),
+            ),
+            Work::InactiveSuffix(k) => (
+                "inactive_suffix_runs",
+                serde_json::json!({
+                    "entry":self.entry,"guard":self.guard,"tag":tag,
+                    "last":k.last,"group_width":k.width
                 }),
             ),
             Work::GroupedAdd(group) => (
@@ -1490,6 +1540,7 @@ impl Run {
     pub(super) fn emit(&self, b: &mut FunctionBuilder<'_>, words: &Words) {
         match &self.work {
             &Work::Mirrored { first, width } => self.emit_copy(b, words, first, width),
+            Work::InactiveSuffix(k) => k.emit(b, words),
             Work::GroupedAdd(group) => group.emit(self, b, words),
             Work::SegmentedPrefix(segments) => segments.emit(self, b, words),
             Work::Scatter(scatter) | Work::Histogram(scatter) => scatter.emit(self, b, words),

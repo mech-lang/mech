@@ -75,11 +75,17 @@ impl OwnerFlow {
                     break;
                 }
                 let block = &plan.blocks()[site];
-                // These actions may check tags or compute scalars. They do
-                // not test exclusivity, allocate, or dereference an array.
+                // None of these actions tests exclusivity or acquires storage.
+                // A scalar read keeps its bounds check and failure site. The
+                // checks above exclude reads of the pending destination and
+                // keep the source claim live, even if the arrays alias.
                 let pure = match &recipes[site] {
                     Recipe::Aggregate(Aggregate::Project { .. } | Aggregate::Observe { .. }) => {
                         true
+                    }
+                    Recipe::Read { source, output, .. } => {
+                        matches!(layout.ty(source.get()).kind, LayoutKind::Array { .. })
+                            && matches!(layout.ty(output.get()).kind, LayoutKind::Scalar { .. })
                     }
                     Recipe::None => matches!(
                         block.action(),
