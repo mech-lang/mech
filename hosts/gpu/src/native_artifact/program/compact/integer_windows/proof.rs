@@ -697,6 +697,12 @@ impl Packing {
         if bytes == 0 {
             return Self::None;
         }
+        // When disjoint bands of interior rows are separated by edge-only
+        // rows, keep a large packed input independent of the output sweep.
+        // Reusing the result still removes a local frame for small banks.
+        if bytes > LOCAL_PACKED_BYTES && !contiguous_rows(axes) {
+            return Self::Heap { bytes };
+        }
         if let Some(offset) = output_offset(count, axes, bytes) {
             return Self::Output { offset };
         }
@@ -708,6 +714,23 @@ impl Packing {
             Self::Heap { bytes }
         }
     }
+}
+
+// In a rectangular domain the rows are contiguous exactly when the number
+// of rows equals the distance from the first through the last, inclusive.
+fn contiguous_rows(axes: &[Extent]) -> bool {
+    let Some((columns, outer)) = axes.split_first() else {
+        return false;
+    };
+    let rows: u64 = outer
+        .iter()
+        .map(|axis| axis.valid.end - axis.valid.start)
+        .product();
+    let distance: u64 = outer
+        .iter()
+        .map(|axis| (axis.valid.end - axis.valid.start - 1) * axis.stride)
+        .sum();
+    distance == (rows - 1) * columns.size
 }
 
 // The packed banks are filled before the first result store. At each row
@@ -926,4 +949,39 @@ fn packed_banks_fit_only_above_every_unfinished_row() {
     assert_eq!(Packing::plan(3780, &volume, bytes), Packing::Heap { bytes });
     assert_eq!(output_offset(3780, &volume, bytes - 48), Some(bytes + 48));
     assert_eq!(output_offset(3780, &volume, 2 * bytes + 16), None);
+}
+
+#[test]
+fn separate_long_bands_keep_independent_storage() {
+    let axis = |stride, size, valid| Extent {
+        stride,
+        size,
+        valid,
+    };
+    let mut axes = [
+        axis(1, 20, 1..19),
+        axis(20, 18, 1..17),
+        axis(360, 12, 1..11),
+    ];
+    assert!(!contiguous_rows(&axes));
+    // All three placements are geometrically safe. The plan also considers
+    // the previous storage class and the number of separated row bands.
+    assert!(output_offset(4320, &axes, 12288).is_some());
+    assert_eq!(
+        Packing::plan(4320, &axes, 12288),
+        Packing::Heap { bytes: 12288 }
+    );
+    assert_eq!(
+        Packing::plan(4320, &axes, 8192),
+        Packing::Output { offset: 26368 }
+    );
+    axes[2].valid = 4..5;
+    assert!(contiguous_rows(&axes));
+    axes[2].valid = 1..11;
+    axes[1].valid = 0..18;
+    assert!(contiguous_rows(&axes));
+    assert_eq!(
+        Packing::plan(4320, &axes, 12288),
+        Packing::Output { offset: 22272 }
+    );
 }
