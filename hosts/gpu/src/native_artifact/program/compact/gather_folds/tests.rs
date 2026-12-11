@@ -1,0 +1,194 @@
+use super::super::{flow::Flow, recipes};
+use super::*;
+use crate::native_artifact::program::prepare::PreparedNativeProgram;
+use cranelift_jit::{JITBuilder, JITModule};
+use cranelift_module::default_libcall_names;
+use mech_engine::{CanonicalSourceFrontend, ProgramArtifact};
+use mech_syntax::document::{
+    AstNode, DocumentId, DocumentSyntax, ParseConfig, Revision, TextSnapshot,
+    parse_canonical_document,
+};
+
+const SEGMENTS: &str = r#"#Pieces(data<[f64]:1,9>, keys<[u64]:1,9>, samples<[f64]:1,4>, start<u64>, end<u64>) => <f64>
+  | :Step(at<u64>, sum<f64>)
+  | :Done(sum<f64>).
+#Pieces(data, keys, samples, start, end) -> :Step(start, 0.25)
+  :Step(at, sum)
+    | at < end -> {
+        item := data[at + 1u64] * samples[keys[at + 1u64] + 1u64]
+      } -> :Step(at + 1u64, sum + item)
+    | * -> :Done(sum)
+  :Done(sum) => sum.
+
+reduce-row(data<[f64]:1,9>, keys<[u64]:1,9>, samples<[f64]:1,4>, stops<[u64]:1,6>, i<u64>) => (result<f64>) :=
+  first := stops[i]
+  last := stops[i + 1u64]
+  result := #Pieces(data, keys, samples, first, last).
+
+[reduce-row(data<[f64]:1,9>, keys<[u64]:1,9>, samples<[f64]:1,4>, stops<[u64]:1,6>, i) | i <- 1u64..=5u64]
+"#;
+
+fn forms(source: &str) -> [ProgramArtifact; 2] {
+    let parsed = parse_canonical_document(
+        TextSnapshot::new(DocumentId(284), Revision(1), source).unwrap(),
+        ParseConfig::default(),
+    );
+    assert!(parsed.is_strictly_clean(), "{:?}", parsed.diagnostics);
+    let artifact = CanonicalSourceFrontend
+        .compile_document_with_catalog(
+            &DocumentSyntax::cast(parsed.syntax()).unwrap(),
+            mech_stdlib::source_catalog(),
+        )
+        .unwrap()
+        .compile_artifact()
+        .unwrap();
+    let bytes = mech_engine::encode_program_artifact_bytecode_v1(&artifact).unwrap();
+    let decoded = mech_engine::decode_program_artifact_bytecode_v1(&bytes).unwrap();
+    [artifact, decoded]
+}
+
+fn derive(artifact: &ProgramArtifact) -> Option<Fold> {
+    let catalog = mech_stdlib::source_catalog();
+    let plan =
+        mech_engine::native_artifact::lower_native_program_artifact_with_definition_table_limit(
+            artifact,
+            &catalog,
+            u64::MAX,
+        )
+        .unwrap();
+    let prepared = PreparedNativeProgram::prepare(artifact, &catalog, plan).unwrap();
+    let plan = prepared.plan();
+    let layout = Layout::derive(plan).unwrap();
+    let flow = Flow::derive(plan).unwrap();
+    let recipes = (0..plan.blocks().len())
+        .map(|site| recipes::derive(plan, &layout, site))
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    let owners = OwnerFlow::derive(plan, &layout, &flow, &recipes).unwrap();
+    Fold::derive(plan, &layout, &recipes, &owners, &|_| true, 0)
+}
+
+#[test]
+fn segmented_fold_requires_matching_cursors_guard_and_ordered_update() {
+    for source in [
+        SEGMENTS.replace("at < end", "at <= end"),
+        SEGMENTS.replace("keys[at + 1u64]", "keys[at + 2u64]"),
+        SEGMENTS.replace("sum + item", "item + sum"),
+        SEGMENTS.replace(":Step(at + 1u64,", ":Step(at + 2u64,"),
+        SEGMENTS.replace("stops[i + 1u64]", "stops[i + 2u64]"),
+        SEGMENTS.replace("=> sum.", "=> sum + 1.0."),
+    ] {
+        for form in forms(&source) {
+            assert!(derive(&form).is_none(), "{source}");
+        }
+    }
+}
+
+#[test]
+fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
+    for form in forms(SEGMENTS) {
+        let fold = derive(&form).expect("ordered segmented fold");
+        assert_eq!(fold.seed, 0.25f64.to_bits());
+        let mut module = JITModule::new(
+            JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
+        );
+        let id = fold.define(&mut module).unwrap();
+        module.finalize_definitions().unwrap();
+        type Entry =
+            unsafe extern "C" fn(*mut f64, *const f64, *const u64, *const f64, *const u64) -> u64;
+        // The plan has three immutable stream pointers and a table of segment boundaries.
+        assert!(matches!(fold.segments, Segments::Offsets(_)));
+        assert_eq!((fold.count, fold.terms, fold.length), (5, 9, 4));
+        let call: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+        let data = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+        let samples = [-2.0, 3.0, -1.0, 2.0];
+        let keys = [2, 3, 1, 2, 0, 2, 0, 2, 1];
+        let stops = [0, 2, 2, 5, 4, 9];
+        let run = |keys: &[u64; 9], stops: &[u64; 6]| {
+            let mut out = [f64::NAN; 5];
+            // All spans have the proved lengths and the output is private.
+            let status = unsafe {
+                call(
+                    out.as_mut_ptr(),
+                    data.as_ptr(),
+                    keys.as_ptr(),
+                    samples.as_ptr(),
+                    stops.as_ptr(),
+                )
+            };
+            (status, out)
+        };
+        let (status, out) = run(&keys, &stops);
+        assert_eq!(status, 0);
+        assert_eq!(out, [3.25, 0.25, -4.75, 0.25, -10.75]);
+        for bad in [4, u64::MAX] {
+            let mut broken = keys;
+            broken[8] = bad;
+            assert_ne!(run(&broken, &stops).0, 0);
+        }
+        assert_ne!(run(&keys, &[0, 1, 2, 3, 4, u64::MAX]).0, 0);
+        assert_eq!(run(&keys, &[u64::MAX; 6]), (0, [0.25; 5]));
+    }
+}
+
+#[test]
+fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
+    for width in [1usize, 3, 16, 17] {
+        let size = width * 3;
+        let source = format!(
+            r#"#Block(data<[f64]:{size},1>, keys<[u64]:{size},1>, samples<[f64]:3,1>, first<u64>) => <f64>
+  | :Step(at<u64>, sum<f64>)
+  | :Done(sum<f64>).
+#Block(data, keys, samples, first) -> :Step(first, 0.5)
+  :Step(at, sum)
+    | at < first + {width}u64 -> {{
+        term := data[at] * samples[keys[at] + 1u64]
+      }} -> :Step(at + 1u64, sum + term)
+    | * -> :Done(sum)
+  :Done(sum) => sum.
+
+[#Block(data<[f64]:{size},1>, keys<[u64]:{size},1>, samples<[f64]:3,1>, (i - 1u64) * {width}u64 + 1u64) | i <- 1u64..=3u64]
+"#
+        );
+        for form in forms(&source) {
+            let fold = derive(&form).expect("ordered fixed segments");
+            assert!(matches!(fold.segments,Segments::Fixed(w) if w==width as u64));
+            assert_eq!((fold.count, fold.terms, fold.length), (3, size as u64, 3));
+            let mut module = JITModule::new(
+                JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
+            );
+            let id = fold.define(&mut module).unwrap();
+            module.finalize_definitions().unwrap();
+            type Entry = unsafe extern "C" fn(*mut f64, *const f64, *const u64, *const f64) -> u64;
+            // The fixed segment proof has exactly three immutable inputs.
+            let call: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+            let data = (0..size)
+                .map(|i| [1.0e20, 1.0, -1.0e20, 3.0][i % 4])
+                .collect::<Vec<_>>();
+            let mut keys = (0..size as u64).map(|i| i % 3).collect::<Vec<_>>();
+            let samples = [1.0, 2.0, 1.0];
+            let mut out = [f64::NAN; 3];
+            let run = |out: &mut [f64; 3], keys: &[u64]| {
+                // The generated call sees only the proved spans, including the
+                // invalid-key check before any indirect dereference.
+                assert_eq!(keys.len(), size);
+                unsafe {
+                    call(
+                        out.as_mut_ptr(),
+                        data.as_ptr(),
+                        keys.as_ptr(),
+                        samples.as_ptr(),
+                    )
+                }
+            };
+            assert_eq!(run(&mut out, &keys), 0);
+            for (row, actual) in out.into_iter().enumerate() {
+                let expected = (row * width..(row + 1) * width)
+                    .fold(0.5f64, |sum, i| sum + data[i] * samples[keys[i] as usize]);
+                assert_eq!(actual.to_bits(), expected.to_bits());
+            }
+            keys[size - 1] = u64::MAX;
+            assert_ne!(run(&mut out, &keys), 0);
+        }
+    }
+}

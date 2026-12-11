@@ -1,0 +1,238 @@
+//! Consume independent segments directly into one fresh matrix bank.
+//! Bounds include every reached load. Decline abandons that entire bank,
+//! leaving the caller's original cursor and all immutable inputs intact.
+use super::{Fold, Segments};
+use crate::native_artifact::{
+    NativeCompileError,
+    compiler::{backend, f64_arithmetic},
+};
+use cranelift_codegen::ir::{
+    AbiParam, Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+};
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+use cranelift_module::{FuncId, Module};
+use mech_engine::native_artifact::NativeScalarOp as Op;
+
+// Bound code growth. Longer fixed segments use the same ordered scalar
+// loop as dynamically delimited segments.
+const MAX_UNROLLED_TERMS: u64 = 16;
+
+fn address(b: &mut FunctionBuilder<'_>, base: Value, index: Value) -> Value {
+    let bytes = b.ins().ishl_imm(index, 3);
+    b.ins().iadd(base, bytes)
+}
+
+struct Streams {
+    weights: Value,
+    keys: Value,
+    values: Value,
+    length: u64,
+    decline: Block,
+}
+
+impl Streams {
+    fn term(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        keys: Value,
+        offset: i32,
+        sum: Value,
+    ) -> Value {
+        let flags = MemFlags::new().with_readonly();
+        let key = b.ins().load(types::I64, flags, keys, offset);
+        // key < length also proves key + 1 cannot overflow in the
+        // original one-based subscript. Never issue an unchecked gather.
+        let valid = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64);
+        let load = b.create_block();
+        b.ins().brif(valid, load, &[], self.decline, &[]);
+        b.switch_to_block(load);
+        let ptr = address(b, self.values, key);
+        let right = b.ins().load(types::F64, flags, ptr, 0);
+        let left = b.ins().load(types::F64, flags, weights, offset);
+        let product = f64_arithmetic(b, Op::F64Mul, left, right);
+        f64_arithmetic(b, Op::F64Add, sum, product)
+    }
+
+    // Carry the two linear bases rather than reconstructing a shifted
+    // address for every lane. The count and byte stride are proved together.
+    fn fixed(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        output: Value,
+        seed: Value,
+        width: u64,
+        count: u64,
+    ) {
+        let row = b.create_block();
+        let done = b.create_block();
+        let weights = b.append_block_param(row, types::I64);
+        let keys = b.append_block_param(row, types::I64);
+        let out = b.append_block_param(row, types::I64);
+        let stop = b.ins().iadd_imm(output, (count * 8) as i64);
+        b.ins()
+            .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
+        b.switch_to_block(row);
+        let mut sum = seed;
+        for lane in 0..width {
+            sum = self.term(b, weights, keys, (lane * 8) as i32, sum);
+        }
+        b.ins().store(MemFlags::new(), sum, out, 0);
+        let stride = (width * 8) as i64;
+        let weights = b.ins().iadd_imm(weights, stride);
+        let keys = b.ins().iadd_imm(keys, stride);
+        let next = b.ins().iadd_imm(out, 8);
+        let more = b.ins().icmp(IntCC::NotEqual, next, stop);
+        b.ins().brif(
+            more,
+            row,
+            &[weights.into(), keys.into(), next.into()],
+            done,
+            &[],
+        );
+        b.switch_to_block(done);
+    }
+
+    fn ordered(&self, b: &mut FunctionBuilder<'_>, first: Value, end: Value, seed: Value) -> Value {
+        let body = b.create_block();
+        let done = b.create_block();
+        let index = b.append_block_param(body, types::I64);
+        let sum = b.append_block_param(body, types::F64);
+        let answer = b.append_block_param(done, types::F64);
+        b.ins().jump(body, &[first.into(), seed.into()]);
+        b.switch_to_block(body);
+        let weights = address(b, self.weights, index);
+        let keys = address(b, self.keys, index);
+        let updated = self.term(b, weights, keys, 0, sum);
+        let next = b.ins().iadd_imm(index, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
+        b.ins().brif(
+            more,
+            body,
+            &[next.into(), updated.into()],
+            done,
+            &[updated.into()],
+        );
+        b.switch_to_block(done);
+        answer
+    }
+}
+
+impl Fold {
+    pub(in crate::native_artifact::program::compact) fn summary(
+        &self,
+        site: usize,
+    ) -> serde_json::Value {
+        let width = match self.segments {
+            Segments::Fixed(width) => Some(width),
+            Segments::Offsets(_) => None,
+        };
+        serde_json::json!({"header":site, "rows":self.count, "fixed_width":width,
+            "unrolled":width.is_some_and(|n|n<=MAX_UNROLLED_TERMS),
+            "term_capacity":self.terms, "gather_length":self.length, "seed_bits":self.seed})
+    }
+
+    pub(in crate::native_artifact::program::compact) fn define<M: Module>(
+        &self,
+        module: &mut M,
+    ) -> Result<FuncId, NativeCompileError> {
+        let mut signature = module.make_signature();
+        signature.params = vec![AbiParam::new(types::I64); 1 + self.inputs().len()];
+        signature.returns.push(AbiParam::new(types::I64));
+        let function = module
+            .declare_anonymous_function(&signature)
+            .map_err(backend)?;
+        let mut context = module.make_context();
+        context.func.signature = signature;
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        self.emit(&mut b, entry);
+        b.seal_all_blocks();
+        b.finalize();
+        context.verify(module.isa()).map_err(backend)?;
+        module
+            .define_function(function, &mut context)
+            .map_err(backend)?;
+        Ok(function)
+    }
+
+    fn emit(&self, b: &mut FunctionBuilder<'_>, entry: Block) {
+        let decline = b.create_block();
+        b.set_cold_block(decline);
+        let args = b.block_params(entry);
+        let out = args[0];
+        let streams = Streams {
+            weights: args[1],
+            keys: args[2],
+            values: args[3],
+            length: self.length,
+            decline,
+        };
+        let offsets = args.get(4).copied();
+        let flags = MemFlags::new().with_readonly();
+        let zero = b.ins().iconst(types::I64, 0);
+        let bits = b.ins().iconst(types::I64, self.seed as i64);
+        let seed = b.ins().bitcast(types::F64, MemFlags::new(), bits);
+        if let Segments::Fixed(width) = self.segments
+            && width <= MAX_UNROLLED_TERMS
+        {
+            streams.fixed(b, out, seed, width, self.count);
+        } else {
+            let start = match offsets {
+                Some(table) => b.ins().load(types::I64, flags, table, 0),
+                None => zero,
+            };
+            let row = b.create_block();
+            let store = b.create_block();
+            let done = b.create_block();
+            let ordinal = b.append_block_param(row, types::I64);
+            let first = b.append_block_param(row, types::I64);
+            let answer = b.append_block_param(store, types::F64);
+            b.ins().jump(row, &[zero.into(), start.into()]);
+            b.switch_to_block(row);
+            let next = b.ins().iadd_imm(ordinal, 1);
+            let (end, sum) = match self.segments {
+                Segments::Fixed(width) => {
+                    let end = b.ins().iadd_imm(first, width as i64);
+                    (end, streams.ordered(b, first, end, seed))
+                }
+                Segments::Offsets(_) => {
+                    let ptr = address(b, offsets.expect("proved offsets"), next);
+                    let end = b.ins().load(types::I64, flags, ptr, 0);
+                    // Empty and descending intervals have no subscript checks
+                    // and preserve the exact seed, even for extreme offsets.
+                    let active = b.ins().icmp(IntCC::UnsignedLessThan, first, end);
+                    let check = b.create_block();
+                    b.ins().brif(active, check, &[], store, &[seed.into()]);
+                    b.switch_to_block(check);
+                    let valid =
+                        b.ins()
+                            .icmp_imm(IntCC::UnsignedLessThanOrEqual, end, self.terms as i64);
+                    let run = b.create_block();
+                    b.ins().brif(valid, run, &[], decline, &[]);
+                    b.switch_to_block(run);
+                    (end, streams.ordered(b, first, end, seed))
+                }
+            };
+            b.ins().jump(store, &[sum.into()]);
+            b.switch_to_block(store);
+            let ptr = address(b, out, ordinal);
+            b.ins().store(MemFlags::new(), answer, ptr, 0);
+            let more = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, next, self.count as i64);
+            b.ins()
+                .brif(more, row, &[next.into(), end.into()], done, &[]);
+            b.switch_to_block(done);
+        }
+        b.ins().return_(&[zero]);
+        b.switch_to_block(decline);
+        let miss = b.ins().iconst(types::I64, 1);
+        b.ins().return_(&[miss]);
+    }
+}

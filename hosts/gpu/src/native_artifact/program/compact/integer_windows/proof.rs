@@ -5,11 +5,11 @@ use crate::native_artifact::program::prepare::numeric_maps::immutable_before;
 use mech_core::{DimensionExpr, SchemaBody, ValueData};
 use mech_engine::ComprehensionKind;
 use mech_engine::native_artifact::{
-    NativeAggregateWord as AggregateWord, NativeCollectionPrimitive as Primitive,
+    NativeCollectionPrimitive as Primitive,
     NativeCollectionSource as Source, NativeControlLoop as Control,
     NativeIterationAction as Action, NativeIterationTerminator as Term,
     NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeMatchValue as Value,
-    NativeProgramArtifactPlan as Plan, NativeProgramReadRole as Read,
+    NativeProgramArtifactPlan as Plan,
     NativeScalarAggregateAction as Aggregate, NativeScalarKind as Kind, NativeScalarOp as Op,
     NativeTailLoop,
 };
@@ -94,7 +94,7 @@ pub(in crate::native_artifact::program::compact) struct Window {
     pub(super) magnitude: i64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Word {
     Bits(u64),
     At(i64),
@@ -329,53 +329,11 @@ impl Visit<'_> {
         }
     }
 
-    fn projection(&self, source: Value, guards: &[(usize, u32)]) -> Option<Vec<Word>> {
-        let words = self.words(source)?;
-        for &(at, expected) in guards {
-            if words.get(at)?.bits()? != u64::from(expected) {
-                return None;
-            }
-        }
-        Some(words)
-    }
-
     fn aggregate(&mut self, action: &Aggregate) -> Option<()> {
-        match action {
-            Aggregate::Copy { source, output } => self.copy(*source, *output),
-            Aggregate::Pack { output, words } => {
-                let packed = words
-                    .iter()
-                    .map(|part| match *part {
-                        AggregateWord::Scalar(value) => self.word(value),
-                        AggregateWord::Field(value, at) => self.words(value)?.get(at).copied(),
-                        AggregateWord::Constant(bits) => Some(Word::Bits(bits)),
-                    })
-                    .collect::<Option<Vec<_>>>()?;
-                self.bind(*output, packed)
-            }
-            Aggregate::Project {
-                source,
-                offset,
-                guards,
-                output,
-            } => {
-                let words = self.projection(*source, guards)?;
-                let end = offset.checked_add(self.layout.ty(output.get()).words)?;
-                self.bind(*output, words.get(*offset..end)?.to_vec())
-            }
-            Aggregate::Observe {
-                source,
-                offset,
-                ordinal: Some(expected),
-                guards,
-                output,
-            } => {
-                let words = self.projection(*source, guards)?;
-                let matches = words.get(*offset)?.bits()? == u64::from(*expected);
-                self.bind(*output, vec![Word::Bits(u64::from(matches))])
-            }
-            _ => None,
-        }
+        let (value, words) = super::super::checked_maps::aggregate(
+            self.layout, action, Word::Bits, Word::bits, |value| self.words(value),
+        )?;
+        self.bind(value, words)
     }
 
     fn tail(&self, iteration: u32) -> Option<&NativeTailLoop> {
@@ -793,29 +751,11 @@ impl Window {
             return None;
         }
         let facts = plan.facts();
-        for &value in interior.defined.values().chain(edge.defined.values()) {
-            for role in facts.read_roles(value).ok()? {
-                let site = match *role {
-                    Read::Action(site) | Read::Terminator(site) => site,
-                    Read::LoopSeed(loop_id)
-                    | Read::LoopNext(loop_id)
-                    | Read::LoopReturned(loop_id) => {
-                        let Control::Tail(tail) = plan.iterations().get(loop_id as usize)? else {
-                            return None;
-                        };
-                        match role {
-                            Read::LoopSeed(_) => tail.initialize(),
-                            Read::LoopNext(_) => tail.latch(),
-                            _ => tail.finish(),
-                        }
-                    }
-                    _ => return None,
-                };
-                if !interior.sites.contains(&site) && !edge.sites.contains(&site) {
-                    return None;
-                }
-            }
-        }
+        super::super::checked_maps::closed(
+            plan,
+            interior.defined.values().chain(edge.defined.values()).copied(),
+            |site| interior.sites.contains(&site) || edge.sites.contains(&site),
+        )?;
         let min = axes.iter().map(|a| a.stride * a.valid.start).sum();
         let max = axes.iter().map(|a| a.stride * (a.valid.end - 1)).sum();
         let inside = cell_span(cells, &interior.offsets, min, max)?;
