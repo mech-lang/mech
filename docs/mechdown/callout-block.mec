@@ -13,7 +13,8 @@ Callout blocks are used to emphasize a paragraph, and classifies them into one o
 - *Success*: for success messages and positive outcomes, indicated with a `(+)>`
 - *Idea*: for ideas and suggestions, indicated with a `(*)>`
 
-Multiple paragraphs can be included in the callout block as long as there are no newline characters between them (although a newline is of course required to end a paragraph).
+Write the marker once, at the start of the callout. Wrapped lines form one
+paragraph in HTML. Leave a blank line to return to ordinary prose.
 
 (10.7.1) Examples
 
@@ -32,8 +33,8 @@ Multiple paragraphs can be included in the callout block as long as there are no
 
 (*)> This is an idea block.
 
-(?)> This is a question block with multiple paragraphs.
-This is the second paragraph.
+(?)> Can a question wrap onto a second line
+and still appear as one paragraph?
 ```
 
 When rendered, they look like this:
@@ -52,5 +53,5 @@ When rendered, they look like this:
 
 (*)> This is an idea block.
 
-(?)> This is a question block with multiple paragraphs.
-This is the second paragraph.
+(?)> Can a question wrap onto a second line
+and still appear as one paragraph?

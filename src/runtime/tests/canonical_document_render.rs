@@ -305,6 +305,77 @@ fn renderer_preserves_title_subtitle_and_plain_document_structure() {
 }
 
 #[test]
+fn wrapped_prose_flows_in_documents_and_shim_slots() {
+    let renderer = CanonicalDocumentRenderer;
+    for ending in ["\n", "\r\n"] {
+        let source = [
+            "A **short** line",
+            "and a `second` line",
+            "with A & B.",
+            "  ",
+            "A separate paragraph.",
+            "",
+            "1. Results",
+            "----------",
+            "Before the break",
+            "on two lines.",
+            "",
+            "After the break",
+            "on two more lines.",
+        ]
+        .join(ending);
+        let doc = document(&source);
+        let intro = "<p>A <strong class='mech-strong'>short</strong> line and a <code class='mech-inline-code'>second</code> line with A &amp; B.</p><p>A separate paragraph.</p>";
+        let body = "<p>Before the break on two lines.</p><p>After the break on two more lines.</p>";
+        for html in [
+            renderer.format_html(&doc).unwrap(),
+            renderer.format_html_body(&doc).unwrap(),
+            renderer.format_html_body_live(&doc, &[]).unwrap(),
+            renderer.format_browser_html(&doc).unwrap(),
+            renderer.render_html(&doc, &[]).unwrap(),
+        ] {
+            assert!(html.contains(intro) && html.contains(body), "{html}");
+        }
+        for slots in [
+            renderer.format_static_html_slots(&doc).unwrap(),
+            renderer.format_passive_html_slots(&doc).unwrap(),
+            renderer.format_browser_html_slots(&doc).unwrap(),
+        ] {
+            assert_eq!(slots["INTRO"], intro);
+            for key in ["CONTENTS", "CONTENT", "SECTION1"] {
+                assert!(slots[key].contains(body), "{key}: {}", slots[key]);
+            }
+        }
+        assert_eq!(renderer.format_text(&doc).unwrap(), source);
+    }
+}
+
+#[test]
+fn wrapped_prose_keeps_blocks_and_inline_outputs_in_place() {
+    let doc = streamed_document(
+        "%% A short\nabstract.\n\nRead the\nnext value.\n  answer := 40 + 2\nThe answer\nis {answer}.\n\n(i)> One wrapped\nnotice.\n\nThe last\nparagraph.\n",
+    );
+    let program = CanonicalSourceFrontend.compile_document(&doc).unwrap();
+    let results = [execute(
+        doc.scope_id(),
+        CanonicalRenderScope::Root,
+        &program,
+        827,
+    )];
+    let html = CanonicalDocumentRenderer
+        .render_html(&doc, &results)
+        .unwrap();
+    assert!(
+        html.contains("<aside class='mech-abstract'><p>A short abstract.</p></aside>"),
+        "{html}"
+    );
+    assert!(html.contains("<p>Read the next value.</p><pre"), "{html}");
+    assert!(html.contains("</pre><p>The answer is <span"), "{html}");
+    assert!(html.contains(">42</span>.</p>"), "{html}");
+    assert!(html.contains("<aside class='mech-info-block'><p>One wrapped notice.</p></aside><p>The last paragraph.</p>"), "{html}");
+}
+
+#[test]
 fn text_renderer_preserves_retained_blank_lines() {
     let document = document("first line.\n\nsecond line.\n");
     assert_eq!(
@@ -590,7 +661,7 @@ fn raw_hyperlinks_and_inline_code_use_semantic_html() {
 #[test]
 fn retained_inline_markup_uses_semantic_elements_without_delimiters() {
     let document = document(
-        "1. Overview\n--------\n(1.2) Details\n*emphasis* _underline_ ~strike~ $$x+1$$ [ref] [^note] §1.2\n",
+        "1. Overview\n--------\n(1.2) Details\n*emphasis* _underline_ ~strike~ $$x+1$$ [ref] [^note] §1.2 and §1.2.\n",
     );
     let html = CanonicalDocumentRenderer
         .render_html(&document, &[])
@@ -602,7 +673,7 @@ fn retained_inline_markup_uses_semantic_elements_without_delimiters() {
         "<span class='mech-inline-equation'>x+1</span>",
         "<span class='mech-reference'>[<a class='mech-reference-link' href='#reference-ref'>1</a>]</span>",
         "<a class='mech-footnote-reference' href='#footnote-note'>1</a>",
-        "<a class='mech-section-reference-link' href='#1.2'>§1.2</a>",
+        "<a class='mech-section-reference-link' href='#1.2'>§1.2</a> and <a class='mech-section-reference-link' href='#1.2'>§1.2</a>.",
         "<h3 class='mech-subtitle' id='1.2'>Details</h3>",
     ] {
         assert!(html.contains(expected), "missing {expected:?}: {html}");

@@ -3,7 +3,18 @@ paragraph
 
 %% A paragraph is the default text block in Mechdown. It supports rich inline markup for formatting, references, and inline expressions.
 
-A paragraph starts at a valid paragraph starter and ends at a blank line or a new block element.
+You can wrap a paragraph over several lines in the source. The HTML renderer
+joins consecutive lines of prose with a space. A blank line or a new block,
+such as a heading, a list, or a code block, ends the paragraph.
+
+```
+These two lines
+form one paragraph.
+
+This is a second paragraph.
+```
+
+The text formatter preserves the original line breaks.
 
 1. Inline markup
 -------------------------------------------------------------------------------
