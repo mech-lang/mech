@@ -294,6 +294,7 @@ impl CompactedRead {
 
 /// Keep the original selector arithmetic independently of removed SSA
 /// definitions. Only its exact input words need to survive value selection.
+#[derive(Clone)]
 pub(super) struct IndexFormula {
     expression: Operand,
     words: BTreeMap<ir::Value, usize>,
@@ -310,6 +311,18 @@ impl IndexFormula {
         };
         let expression = operands.index_word(bytes, 12)?;
         Self::observe(context, store, expression)
+    }
+
+    pub(super) fn matches_displaced_address(&self, context: &Context, address: ir::Value, delta: i64) -> bool {
+        let mut operands = Operands {
+            f: &context.func,
+            cfg: &context.cfg,
+            roots: BTreeMap::new(),
+        };
+        let Some(expected) = self.selected(context, &mut operands) else { return false };
+        let Some(current) = operands.index_word(address, 12) else { return false };
+        let actual = Operand::add(current, Operand::Constant(delta));
+        linear_address(actual) == linear_address(expected)
     }
 
     fn observe(context: &mut Context, load: ir::Inst, expression: Operand) -> Option<Self> {

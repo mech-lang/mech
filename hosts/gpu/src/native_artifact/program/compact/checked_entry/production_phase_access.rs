@@ -1,5 +1,5 @@
 //! Selected memory effects of the ordinary checked numeric phase lowerer.
-use super::super::{production_marks, production_values::Words, provenance::LoopSites};
+use super::super::{production_marks, production_reads::IndexFormula, production_values::Words, provenance::LoopSites};
 use super::{Error, invalid};
 use cranelift_codegen::{
     Context,
@@ -31,6 +31,7 @@ pub(in crate::native_artifact::program) struct PhaseAccessAnchor {
 pub(in crate::native_artifact::program) struct PhaseAccess {
     anchor: PhaseAccessAnchor,
     address: usize,
+    indexed_address: Option<IndexFormula>,
     value: Option<usize>,
     division: Option<(ir::Inst, [usize; 2])>,
     moved_from: Option<u32>,
@@ -213,6 +214,19 @@ impl PhaseAccessAnchor {
         if !self.write {
             context.observe_load_forwarding(self.instruction);
         }
+        // A repeated typed access may use a neighboring element's base
+        // and a signed byte displacement. Save the original arithmetic
+        // before the old address definition disappears.
+        let indexed_address = if matches!(self.width, 2 | 4 | 8)
+            && production_marks::phase_access_site(self.marker).is_some()
+        {
+            if !context.cfg.is_valid() {
+                context.compute_cfg();
+            }
+            IndexFormula::byte_offset(context, self.instruction, self.address)
+        } else {
+            None
+        };
         let address =
             context.observe_operand(self.instruction, usize::from(self.write), self.address);
         let value = self
@@ -230,6 +244,7 @@ impl PhaseAccessAnchor {
         PhaseAccess {
             anchor: self,
             address,
+            indexed_address,
             value,
             division,
             moved_from: None,
@@ -573,11 +588,20 @@ impl PhaseAccess {
         };
         let args = f.dfg.inst_args(at);
         let address = args[usize::from(self.anchor.write)];
+        let delta = i64::from(i32::from(offset)) - i64::from(self.anchor.offset);
+        let same_address = if delta == 0 {
+            context.observed_value(self.address)
+                .is_some_and(|known| f.dfg.try_resolve_aliases(address) == Some(known))
+        } else {
+            delta.unsigned_abs() == u64::from(self.anchor.width)
+                && self.indexed_address.as_ref().is_some_and(|formula| {
+                    formula.matches_displaced_address(context, address, delta)
+                })
+        };
         if width != u32::from(self.anchor.width)
             || flags != self.anchor.flags
-            || i32::from(offset) != self.anchor.offset
             || f.dfg.value_type(address) != types::I64
-            || context.observed_value(self.address) != f.dfg.try_resolve_aliases(address)
+            || !same_address
             || self.value.is_some_and(|value| {
                 context.observed_value(value) != f.dfg.try_resolve_aliases(args[0])
             })
@@ -585,5 +609,54 @@ impl PhaseAccess {
             return Err(missing());
         }
         Ok(Some((at, self.anchor.marker, self.anchor.scope)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cranelift_codegen::ir::{AbiParam, InstBuilder};
+    use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn displaced_phase_store_keeps_the_original_byte_address_and_value() {
+        let mut context = Context::new();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 4]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [row, cursor, word, other]: [_; 4] = b.block_params(entry).try_into().unwrap();
+        let index = b.ins().band_imm(cursor, 65535);
+        let next = b.ins().iadd_imm(index, 2);
+        let bytes = b.ins().imul_imm(next, 2);
+        let original = b.ins().iadd(row, bytes);
+        let first = b.ins().iadd_imm(row, 2);
+        let scaled = b.ins().ishl_imm(index, 1);
+        let adjacent = b.ins().iadd(first, scaled);
+        let wrong_row = b.ins().iadd(other, scaled);
+        let value = b.ins().ireduce(types::I16, word);
+        let stale = b.ins().ireduce(types::I16, cursor);
+        let at = b.ins().store(MemFlags::new(), value, original, 0);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let access = PhaseAccessAnchor {
+            instruction: at, marker: production_marks::phase_access(11, true).unwrap(),
+            address: original, value: Some(value), division: None, scope: Some(4),
+            width: 2, write: true, flags: MemFlags::new(), offset: 0,
+            group_parent: None, fused_stores: None,
+        }.observe(&mut context);
+        context.flowgraph();
+        assert!(access.bind_selected(&context).is_ok());
+        for (address, stored, offset, valid) in [
+            (adjacent, value, 2, true), (wrong_row, value, 2, false),
+            (original, value, 2, false), (adjacent, value, -2, false),
+            (adjacent, stale, 2, false), (adjacent, value, 4, false),
+        ] {
+            context.func.dfg.replace(at).store(MemFlags::new(), stored, address, offset);
+            assert_eq!(access.bind_selected(&context).is_ok(), valid);
+        }
     }
 }
