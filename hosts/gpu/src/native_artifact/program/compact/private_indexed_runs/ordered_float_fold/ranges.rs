@@ -498,16 +498,34 @@ impl Plan {
         }
         let head = b.create_block();
         let advance = b.create_block();
+        let packed = paired::PackedRange::prove(b, fold);
         let mut seed = Vec::new();
         for &(start, _) in &spans {
             seed.push(BlockArg::Value(start));
             b.append_block_param(head, types::I64);
         }
-        for &slot in &self.lanes {
-            let bits = words.read(b, fold.base + slot);
-            seed.push(b.ins().bitcast(types::F64, flags, bits).into());
-            b.append_block_param(head, types::F64);
-            b.append_block_param(advance, types::F64);
+        if let Some(packed) = &packed {
+            let scalars = self
+                .lanes
+                .iter()
+                .map(|&slot| {
+                    let bits = words.read(b, fold.base + slot);
+                    b.ins().bitcast(types::F64, flags, bits)
+                })
+                .collect::<Vec<_>>();
+            for value in packed.pack(b, &scalars) {
+                seed.push(value.into());
+                let ty = b.func.dfg.value_type(value);
+                b.append_block_param(head, ty);
+                b.append_block_param(advance, ty);
+            }
+        } else {
+            for &slot in &self.lanes {
+                let bits = words.read(b, fold.base + slot);
+                seed.push(b.ins().bitcast(types::F64, flags, bits).into());
+                b.append_block_param(head, types::F64);
+                b.append_block_param(advance, types::F64);
+            }
         }
         b.ins().jump(head, &seed);
         b.switch_to_block(head);
@@ -587,7 +605,10 @@ impl Plan {
             keys: None,
             key_limit: None,
         };
-        let sums = fold.reduce_range(b, start, end, carried, &inputs, ordinary);
+        let sums = match &packed {
+            Some(packed) => packed.reduce(fold, b, start..end, carried, &inputs),
+            None => fold.reduce_range(b, start, end, carried, &inputs, ordinary),
+        };
         let sums = sums.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(advance, &sums);
         b.switch_to_block(advance);
@@ -617,6 +638,10 @@ impl Plan {
             b.seal_block(carry);
         }
         b.seal_block(head);
+        let sums = match &packed {
+            Some(packed) => packed.unpack(b, &sums),
+            None => sums,
+        };
         for (&slot, sum) in self.lanes.iter().zip(sums) {
             let bits = b.ins().bitcast(types::I64, flags, sum);
             words.write(b, fold.base + slot, bits);
