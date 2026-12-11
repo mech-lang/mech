@@ -10,8 +10,12 @@ use crate::native_artifact::program::compact_invocation::production_work::WorkDa
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_assign.rs"]
+mod assign;
 #[path = "level6_bucket_sort.rs"]
 mod buckets;
+#[path = "level6_key_slots.rs"]
+mod slots;
 #[path = "level6_fixed_trees.rs"]
 mod trees;
 
@@ -31,6 +35,7 @@ pub(super) struct Alphabets {
     partitions: BTreeMap<u32, buckets::Partition>,
     sorted: BTreeMap<u32, buckets::Sorted>,
     tables: trees::Tables,
+    assignments: BTreeMap<u32, assign::Assignment>,
     pub(super) selectors: BTreeMap<Site, u64>,
 }
 
@@ -76,6 +81,7 @@ pub(super) fn derive(shape: &Shape<'_, '_>, dag: &mut WorkDag, scopes: &mut Cove
         }
     }
     trees::derive(shape, dag, scopes, &mut result);
+    slots::bounds(shape, &mut result);
     result
 }
 

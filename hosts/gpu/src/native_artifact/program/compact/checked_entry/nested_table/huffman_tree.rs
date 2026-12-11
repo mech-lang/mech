@@ -21,7 +21,7 @@ pub(super) struct Proof {
     pub(super) header: Site,
     backedge: [Site; 2],
     sort: u32,
-    gather: u32,
+    pub(super) gather: u32,
     minimum_used: u64,
     pub(super) initialized_lengths: Vec<u64>,
     pub(super) used: Value,

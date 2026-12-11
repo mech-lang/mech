@@ -480,7 +480,7 @@ pub(super) fn trim_suffixes(
         .collect()
 }
 
-fn trim_suffix(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Trim> {
+pub(super) fn trim_suffix(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Trim> {
     let init = tail.initialize();
     let &[_, seed, floor] = shape.pack(tail.seed(), init)? else {
         return None;

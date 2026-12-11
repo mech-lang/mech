@@ -1,0 +1,125 @@
+//! Selectors formed from the low ten bits of gathered keys. Unused
+//! scratch slots were initialized to zero. A guarded read or a zero
+//! fallback therefore retains the alphabet bound, even for a singleton.
+use super::super::{header_runs::tuple_projection, huffman_tree::add_left};
+use super::{Action, Alphabets, Loop, Op, Primitive, Shape, Site, Value, binary, scalar};
+use std::collections::BTreeSet;
+
+fn alphabet(
+    shape: &Shape<'_, '_>,
+    tables: &Alphabets,
+    mut row: Value,
+    mut at: Site,
+) -> Option<u64> {
+    // Read-only input keys can also be carried unchanged across the
+    // code assignment loop. Rebind at its actual entry before looking
+    // for the producer.
+    if let Some(id) = shape.scope(at)
+        && let Loop::Tail(tail) = &shape.plan().iterations()[id as usize]
+        && let Some(lane) = shape.lane(tail.carrier(), row)
+    {
+        if !shape.invariant_lane(tail, lane) || !shape.definition_precedes(shape.site(row)?, at) {
+            return None;
+        }
+        at = tail.initialize();
+        row = *shape.pack(tail.seed(), at)?.get(lane as usize)?;
+    }
+    let (source, 0, projected) = tuple_projection(shape, row)? else {
+        return None;
+    };
+    let (&id, proof) = tables
+        .gathers
+        .iter()
+        .find(|(_, proof)| proof.active == source)?;
+    let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
+        return None;
+    };
+    (shape.definition_precedes(tail.exit(), projected) && shape.definition_precedes(projected, at))
+        .then_some(proof.symbols)
+}
+
+fn symbol(shape: &Shape<'_, '_>, tables: &Alphabets, value: Value, at: Site) -> Option<u64> {
+    let mut pending = vec![(value, at)];
+    let mut visited = BTreeSet::new();
+    let mut maximum = 0;
+    // The two conditions of a degenerate table select a single symbol
+    // or its alternate. Check every incoming value independently.
+    while let Some((value, at)) = pending.pop() {
+        if !visited.insert((value.get(), at)) {
+            return None;
+        }
+        if let Some(n) = shape.u64(value) {
+            maximum = maximum.max(n);
+            continue;
+        }
+        if let Some((_, _, arms)) = shape.conditional_copies(value, at) {
+            pending.extend(arms);
+            continue;
+        }
+        let [wide, mask] = binary(shape, value, Op::U64BitAnd, at)?;
+        let &[key] = scalar(shape, wide, Op::U32ToU64, at)? else {
+            return None;
+        };
+        let (_, _, [(loaded, used), (zero, _)]) =
+            shape.conditional_copies(key, shape.site(wide)?)?;
+        if shape.u64(mask)? != 1023 || !shape.is_zero_u32(zero) {
+            return None;
+        }
+        let (row, _, read) = shape.guarded_u32(loaded, used)?;
+        maximum = maximum.max(alphabet(shape, tables, row, read)?.checked_sub(1)?);
+    }
+    Some(maximum)
+}
+
+fn index(shape: &Shape<'_, '_>, tables: &Alphabets, selector: Value, at: Site) -> Option<u64> {
+    let slot = add_left(shape, selector, 1, at)?;
+    let (site, &[base, ordinal]) = shape.primitive(slot, Op::U64WrappingAdd)? else {
+        return None;
+    };
+    if !shape.definition_precedes(site, at) {
+        return None;
+    }
+    let offset = shape.u64(base).or_else(|| {
+        let Loop::Tail(tail) = &shape.plan().iterations()[shape.scope(at)? as usize] else {
+            return None;
+        };
+        let lane = shape.lane(tail.carrier(), base)?;
+        if !shape.invariant_lane(tail, lane) || !shape.definition_precedes(shape.site(base)?, site)
+        {
+            return None;
+        }
+        shape.u64(
+            *shape
+                .pack(tail.seed(), tail.initialize())?
+                .get(lane as usize)?,
+        )
+    })?;
+    let maximum = symbol(shape, tables, ordinal, site)?;
+    offset.checked_add(maximum)?.checked_add(1)
+}
+
+pub(super) fn bounds(shape: &Shape<'_, '_>, tables: &mut Alphabets) {
+    if tables.gathers.is_empty() {
+        return;
+    }
+    for (i, block) in shape.plan().blocks().iter().enumerate() {
+        let Action::LibraryCall {
+            template, operands, ..
+        } = block.action()
+        else {
+            continue;
+        };
+        if !matches!(
+            template.primitive(),
+            Primitive::MatrixIndexedReplace | Primitive::MatrixScalarAccess
+        ) {
+            continue;
+        }
+        let at = i as Site;
+        if let Some(&selector) = operands.last()
+            && let Some(upper) = index(shape, tables, selector, at)
+        {
+            tables.selectors.insert(at, upper);
+        }
+    }
+}

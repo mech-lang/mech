@@ -17,7 +17,7 @@ const SYMBOL: u64 = (1 << PACKED) - 1;
 pub(super) struct Proof {
     pub(super) header: Site,
     backedge: [Site; 2],
-    tree: u32,
+    pub(super) tree: u32,
     pub(super) visits: Vec<u64>,
     pub(super) depth_limits: Vec<u64>,
     maximum_active_visits: Vec<u64>,

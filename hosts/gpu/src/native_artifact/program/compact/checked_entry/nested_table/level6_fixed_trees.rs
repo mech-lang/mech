@@ -1,8 +1,18 @@
 //! Apply the existing two-queue merge and depth walk to direct,
 //! fixed-size alphabet builders, outside a multi-phase table loop.
+use super::super::super::production_entry::{RowFact, RowVersion};
 use super::super::{
-    Missing, header_runs::tuple_projection, huffman_codes, huffman_lengths, huffman_tree,
-    latest_write::Resolver, level6_scopes::Coverage,
+    CompactPortKind, huffman_widths,
+    latest_write::Place,
+    scanned_cursor::induction::resources::{scan_rows, scan_values::Transport},
+};
+
+use super::super::{
+    Missing,
+    header_runs::{self, tuple_projection},
+    huffman_codes, huffman_lengths, huffman_tree,
+    latest_write::Resolver,
+    level6_scopes::Coverage,
 };
 use super::{
     Alphabets, Loop, Op, Shape, Tail, binary,
@@ -14,10 +24,11 @@ use std::collections::BTreeMap;
 
 #[derive(Default, Serialize)]
 pub(super) struct Tables {
-    trees: BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
-    lengths: BTreeMap<u32, huffman_lengths::Proof>,
-    starts: BTreeMap<u32, huffman_codes::Proof>,
-    widths: BTreeMap<u32, huffman_widths::Proof>,
+    pub(super) trees: BTreeMap<u32, Result<huffman_tree::Proof, Missing>>,
+    pub(super) lengths: BTreeMap<u32, huffman_lengths::Proof>,
+    pub(super) starts: BTreeMap<u32, huffman_codes::Proof>,
+    pub(super) widths: BTreeMap<u32, huffman_widths::Proof>,
+    headers: BTreeMap<u32, header_runs::DirectRuns>,
 }
 
 fn seed(
@@ -143,13 +154,6 @@ pub(super) fn derive(
     }
 }
 
-use super::super::super::production_entry::{RowFact, RowVersion};
-use super::super::{
-    CompactPortKind, huffman_widths,
-    latest_write::Place,
-    scanned_cursor::induction::resources::{scan_rows, scan_values::Transport},
-};
-
 impl Alphabets {
     pub(in super::super) fn widths(
         &mut self,
@@ -209,5 +213,98 @@ impl Alphabets {
             self.selectors.insert(proof.symbols.write, offset + symbols);
             self.tables.widths.insert(id, proof);
         }
+        for (i, cycle) in shape.plan().iterations().iter().enumerate() {
+            let Loop::Tail(tail) = cycle else { continue };
+            let id = i as u32;
+            if let Some(proof) = super::assign::derive(shape, &resolve, self, id, tail) {
+                scopes.include_counted(shape, dag, id, proof.symbols);
+                self.selectors.insert(proof.word_write, proof.entry_limit);
+                self.selectors
+                    .insert(proof.counter_write, proof.counter_limit);
+                self.assignments.insert(id, proof);
+            }
+        }
+        direct_headers(self, rows, dag, scopes, known, &resolve);
+    }
+}
+
+fn direct_headers(
+    alphabet: &mut Alphabets,
+    rows: &Transport<'_, '_>,
+    dag: &mut WorkDag,
+    scopes: &mut Coverage,
+    known: &BTreeMap<u32, RowFact>,
+    resolver: &Resolver<'_, '_>,
+) {
+    let shape = rows.shape;
+    let bounded_word = |site| {
+        if alphabet
+            .assignments
+            .values()
+            .any(|proof| proof.word_write == site && proof.counter_limit <= 16)
+            || alphabet
+                .tables
+                .widths
+                .values()
+                .any(|proof| proof.symbols.write == site && proof.visits[0] <= 16)
+        {
+            return true;
+        }
+        let super::Action::LibraryCall { operands, .. } = shape.action(site) else {
+            return false;
+        };
+        let &[_, value, _] = operands.as_ref() else {
+            return false;
+        };
+        shape.u32(value).is_some_and(|v| v >> 16 <= 15)
+    };
+    for (index, cycle) in shape.plan().iterations().iter().enumerate() {
+        let Loop::Tail(tail) = cycle else { continue };
+        let id = index as u32;
+        if scopes.covers(id) {
+            continue;
+        }
+        let init = tail.initialize();
+        let Some(&[codes, _, _, _, _, _, _, _, width]) = shape.pack(tail.seed(), init) else {
+            continue;
+        };
+        if !shape.is_zero_u8(width) {
+            continue;
+        }
+        let Some(row) = scan_rows::derive(
+            dag,
+            rows,
+            RowVersion {
+                value: codes,
+                at: init,
+            },
+            Place::value(codes, init),
+            known,
+        ) else {
+            continue;
+        };
+        // Trace every incoming replacement to a zeroed seed. A width
+        // assignment writes at most 15 and a subsequent code word
+        // retains it. A literal replacement has its own checked bound.
+        if row.alternatives.is_empty()
+            || !row.alternatives.iter().all(|source| {
+                shape
+                    .zero_initializer(source.value, tail, CompactPortKind::U32Row)
+                    .is_ok()
+            })
+            || !row.replacements.iter().all(|write| bounded_word(write.at))
+        {
+            continue;
+        }
+        let Some(proof) = header_runs::direct_runs(shape, resolver, id, tail, row) else {
+            continue;
+        };
+        // Trimmed lengths give H <= 288 + 32. The successive searches
+        // partition 1..=H, including their final comparisons.
+        scopes.include_counted(shape, dag, id, 320);
+        scopes.include_terminal(shape, dag, proof.search, id, 320);
+        alphabet.selectors.insert(proof.writes[0], 19);
+        alphabet.selectors.insert(proof.writes[1], 320);
+        alphabet.tables.headers.insert(id, proof);
     }
 }

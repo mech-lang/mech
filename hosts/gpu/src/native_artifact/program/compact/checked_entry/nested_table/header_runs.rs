@@ -977,3 +977,50 @@ fn effects(
             }
         })
 }
+
+/// Packed, fixed alphabets use the same run body as phased builders.
+/// Only the origin of the assembled code row and its activation differ.
+#[derive(Serialize)]
+pub(super) struct DirectRuns {
+    pub(super) search: u32,
+    pub(super) writes: [Site; 2],
+    trims: [u32; 2],
+    row: super::scanned_cursor::induction::resources::scan_rows::Proof,
+}
+
+pub(super) fn direct_runs(
+    shape: &Shape<'_, '_>,
+    resolver: &Resolver<'_, '_>,
+    id: u32,
+    tail: &Tail,
+    row: super::scanned_cursor::induction::resources::scan_rows::Proof,
+) -> Option<DirectRuns> {
+    let init = tail.initialize();
+    let &[codes, literal, number, freqs, items, tokens, start, end, width] =
+        shape.pack(tail.seed(), init)? else { return None };
+    let [left, distance] = binary(shape, number, Op::U64Add, init)?;
+    let [offset, base] = binary(shape, distance, Op::U64Sub, init)?;
+    let current = row.row;
+    if left != literal || current.row.value != codes || current.row.at != init
+        || current.kind != CompactPortKind::U32Row || current.extent.minimum < COMBINED_END
+        || shape.u64(base)? != LITERAL_END || !shape.is_zero_u8(width)
+        || [tokens, start, end].map(|v| shape.u64(v)) != [Some(0); 3]
+    {
+        return None;
+    }
+    let trim = |value: Value, bounds| {
+        let &(id, child) = resolver.tails.get(&value.get())?;
+        let proof = huffman_codes::trim_suffix(shape, id, child)?;
+        (child.parent() == tail.parent() && shape.definition_precedes(child.exit(), init)
+            && shape.pack(child.seed(), child.initialize())?.first() == Some(&codes)
+            && proof.result_bounds == bounds).then_some(id)
+    };
+    let trims = [trim(literal, [257, LITERAL_END])?, trim(offset, [289, COMBINED_END])?];
+    for (value, expected) in [(freqs, FREQUENCIES), (items, COMBINED_END)] {
+        if shape.zero_initializer(value, tail, CompactPortKind::U32Row).ok()?.yields != expected {
+            return None;
+        }
+    }
+    let body = prove_body(shape, resolver, id, tail)?;
+    Some(DirectRuns { search: body.search_id, writes: body.writes, trims, row })
+}
