@@ -1024,6 +1024,7 @@ impl Collections {
         plan: &Plan,
         region: &Region,
         cursor: &Cursor,
+        affine_fill: Option<&super::integer_windows::Fill>,
         exit: Block,
         error: Block,
     ) -> Result<(), NativeCompileError> {
@@ -1054,6 +1055,16 @@ impl Collections {
         let allocate = b.create_block();
         b.ins().brif(ordered, ordinary, &[], allocate, &[]);
         b.switch_to_block(allocate);
+        let fill = affine_fill.filter(|fill| region.range && fill.collection == region.collection);
+        if let Some(fill) = fill {
+            let first = b.use_var(cursor.start);
+            let start_ok = b.ins().icmp_imm(IntCC::Equal, first, fill.first as i64);
+            let length_ok = b.ins().icmp_imm(IntCC::Equal, count, fill.count as i64);
+            let matches = b.ins().band(start_ok, length_ok);
+            let valid = b.create_block();
+            b.ins().brif(matches, valid, &[], ordinary, &[]);
+            b.switch_to_block(valid);
+        }
         let input = if region.range {
             CompactMapInput::Range { first: b.use_var(cursor.start), count }
         } else {
@@ -1070,10 +1081,23 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let element = layout.ty(region.output).element()?;
         let mut result = arrays.allocate(b, count, element, false, declined)?;
-        linear_map_body::call(
-            module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-            input, &views, &captures, result[0], failed,
-        )?;
+        // Only replace the numerical body. Both paths must share the
+        // original single allocation attempt, replay and publication.
+        if let Some(fill) = fill {
+            eprintln!("compact affine integer fill at header {}", region.header);
+            let id = fill.define(module)?;
+            let function = module.declare_func_in_func(id, b.func);
+            let call = b.ins().call(function, &[result[0]]);
+            let status = b.inst_results(call)[0];
+            let complete = b.create_block();
+            b.ins().brif(status, failed, &[], complete, &[]);
+            b.switch_to_block(complete);
+        } else {
+            linear_map_body::call(
+                module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
+                input, &views, &captures, result[0], failed,
+            )?;
+        }
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;
         result[4] = count;
@@ -1682,6 +1706,7 @@ impl Collections {
         prepared: &PreparedNativeProgram,
         initial: &BTreeMap<usize, Initial>,
         kernels: &[Kernel],
+        affine_fill: Option<&super::integer_windows::Fill>,
         reuse_pointwise_source: bool,
         first_rectangle_emitted: bool,
         iteration: u32,
@@ -1799,7 +1824,10 @@ impl Collections {
                         )?;
                     }
                 } else if self.linear_maps.contains(&iteration) {
-                    self.linear_map(module, b, words, layout, arrays, plan, region, cursor, exit, error)?;
+                    self.linear_map(
+                        module, b, words, layout, arrays, plan, region, cursor,
+                        affine_fill, exit, error,
+                    )?;
                 }
             }
             let index = b.use_var(cursor.index);

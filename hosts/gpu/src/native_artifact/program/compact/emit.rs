@@ -2641,6 +2641,19 @@ fn define_entry<M: Module>(
                                 plan, &map, iteration, target(exit), error,
                             )?;
                         }
+                        let affine_fill = if !observe && worker.is_none()
+                            && module.isa().name() == "aarch64"
+                            && !owns_specialized_map(site)
+                            && prepared.metadata().numeric_maps.at_header(site).is_some_and(|r| {
+                                r.range && r.rectangle.is_none() && r.reduction.is_none()
+                            })
+                        {
+                            super::integer_windows::Fill::derive(
+                                plan, layout, actions, &owner_flow, &owns_source, iteration,
+                            )
+                        } else {
+                            None
+                        };
                         collections.header(
                             module,
                             &mut b,
@@ -2652,6 +2665,7 @@ fn define_entry<M: Module>(
                             prepared,
                             &initial,
                             &word_kernels,
+                            affine_fill.as_ref(),
                             reuse_pointwise_source,
                             first_rectangle_sites.contains(&site),
                             iteration,
