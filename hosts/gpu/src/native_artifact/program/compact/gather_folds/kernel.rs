@@ -224,11 +224,19 @@ impl Streams {
         let weights = b.append_block_param(row, types::I64);
         let keys = b.append_block_param(row, types::I64);
         let out = b.append_block_param(row, types::I64);
-        let stop = b.ins().iadd_imm(output, (count * 8) as i64);
+        let last = b.ins().iadd_imm(output, ((count - 1) * 8) as i64);
         let lookahead = prefetch
             .then(|| read_ahead(width, count))
             .flatten()
-            .map(|(rows, bytes)| (b.ins().iadd_imm(output, (rows * 8) as i64), bytes));
+            .map(|(rows, bytes)| {
+                let cutoff = b.ins().iadd_imm(output, (rows * 8) as i64);
+                b.func.preserve_value_placement(cutoff);
+                (cutoff, bytes)
+            });
+        if lookahead.is_some() {
+            // Both limits are invariant while the output cursor advances.
+            b.func.preserve_value_placement(last);
+        }
         let zero_product = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
             && width >= 8)
             .then(|| self.zero_product(b));
@@ -262,8 +270,9 @@ impl Streams {
         let flags = MemFlags::new().with_readonly();
         let mut lane = 0;
         if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
-            // Each pair can start gathering after its own checks.
             // The admitted weights span permits one load of both packs.
+            // Start the first pair's gathers as soon as its keys are
+            // checked. Later groups share one check for two pairs.
             let pair = |b: &mut FunctionBuilder<'_>, offset| {
                 let raw = b.ins().load(types::I128, flags, keys, offset);
                 b.ins().isplit(raw)
@@ -273,12 +282,23 @@ impl Streams {
                 let (first, second) = b
                     .ins()
                     .load_f64x2_pair(types::F64X2, flags, weights, offset);
-                for (data, at) in [(first, offset), (second, offset + 16)] {
-                    let (lo, hi) = pair(b, at);
+                let (lo, hi) = pair(b, offset);
+                let first_keys = [lo, hi];
+                let second_keys = if lane == 0 {
+                    self.check_keys(b, &first_keys, bound);
+                    sum = self.add_pair(b, first, &first_keys, sum);
+                    let (lo, hi) = pair(b, offset + 16);
                     let keys = [lo, hi];
                     self.check_keys(b, &keys, bound);
-                    sum = self.add_pair(b, data, &keys, sum);
-                }
+                    keys
+                } else {
+                    let (lo, hi) = pair(b, offset + 16);
+                    let keys = [lo, hi];
+                    self.check_keys(b, [first_keys, keys].as_flattened(), bound);
+                    sum = self.add_pair(b, first, &first_keys, sum);
+                    keys
+                };
+                sum = self.add_pair(b, second, &second_keys, sum);
                 lane += 4;
                 // Probe once after the first group. Amortize the test
                 // only when at least one complete group remains.
@@ -313,7 +333,7 @@ impl Streams {
         let weights = b.ins().iadd_imm(weights, stride);
         let keys = b.ins().iadd_imm(keys, stride);
         let next = b.ins().iadd_imm(out, 8);
-        let more = b.ins().icmp(IntCC::NotEqual, next, stop);
+        let more = b.ins().icmp(IntCC::NotEqual, out, last);
         b.ins().brif(
             more,
             row,
