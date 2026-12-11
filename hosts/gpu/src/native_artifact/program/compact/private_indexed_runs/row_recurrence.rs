@@ -615,16 +615,27 @@ impl Kernel {
         b.ins().brif(failed, resume, &[ordinal.into()], put, &[]);
         b.switch_to_block(put);
         b.seal_block(put);
-        let others = b.ins().smax(left, above);
-        let score = b.ins().smax(others, diagonal);
+        // Compare the two lower-priority candidates first. The same
+        // inclusive comparison selects both the score and its direction.
+        // If the carried left score wins ties it feeds only the last
+        // comparison, leaving the other pair independent of the prior cell.
         let candidates = [diagonal, above, left];
-        let [first, second, third] = self.priority.map(|neighbor| neighbor as usize);
-        let first_won = b.ins().icmp(IntCC::Equal, score, candidates[first]);
-        let second_won = b.ins().icmp(IntCC::Equal, score, candidates[second]);
-        let [first, second, third] =
-            [first, second, third].map(|i| b.ins().iconst(types::I8, i64::from(self.codes[i])));
-        let fallback = b.ins().select(second_won, second, third);
-        let direction = b.ins().select(first_won, first, fallback);
+        let [first, second, third] = self.priority.map(|neighbor| {
+            let i = neighbor as usize;
+            (
+                candidates[i],
+                b.ins().iconst(types::I8, i64::from(self.codes[i])),
+            )
+        });
+        let mut prefer = |a: (Value, Value), other: (Value, Value)| {
+            let wins = b.ins().icmp(IntCC::SignedGreaterThanOrEqual, a.0, other.0);
+            (
+                b.ins().select(wins, a.0, other.0),
+                b.ins().select(wins, a.1, other.1),
+            )
+        };
+        let runner_up = prefer(second, third);
+        let (score, direction) = prefer(first, runner_up);
         let output = offset_pointer(b, current_scores, ordinal, 8);
         let direction_address = b.ins().iadd(direction_base, ordinal);
         b.ins().store(flags, score, output, 0);
