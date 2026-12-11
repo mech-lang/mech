@@ -312,9 +312,11 @@ impl ScalarStores<StoreObservations> {
                 }
                 return None;
             };
-            let Some((offset, width)) = verify_store(
-                &context.func, &context.cfg, store, [data, prefix, word], &BTreeMap::new(),
-            ) else {
+            // Follow the exact value and address uses through rematerialization,
+            // as on the variable-count paths. Otherwise re-derive the footprint.
+            let Some((offset, width)) = self.words.exact_footprint(context, store).or_else(|| {
+                verify_store(&context.func, &context.cfg, store, [data, prefix, word], &BTreeMap::new())
+            }) else {
                 if context.want_disasm {
                     let f = &context.func;
                     fn describe(f: &ir::Function, value: ir::Value, depth: u8) -> String {
@@ -648,6 +650,50 @@ mod tests {
         assert_eq!(verify_store(&f, &cfg, write, [data, before, original], &roots), Some((0, 1)));
         assert_eq!(verify_store(&f, &cfg, write, [data, before, wrong], &roots), None);
         assert_eq!(verify_store(&f, &cfg, write, [data, after, original], &roots), None);
+    }
+
+    #[test]
+    fn fixed_store_witness_tracks_both_uses_after_selection() {
+        use cranelift_codegen::settings::{Configurable, Flags};
+
+        let mut context = Context::new();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 5]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [data, prefix, base, shift, extra]: [_; 5] = b.block_params(entry).try_into().unwrap();
+        let shifted = b.ins().ishl(extra, shift);
+        let word = b.ins().bor(base, shifted);
+        let count = b.ins().iconst(types::I64, 1);
+        let address = b.ins().iadd(data, prefix);
+        let first = b.func.dfg.num_insts();
+        let at = b.ins().istore8(MemFlags::new(), word, address, 0);
+        let end = b.func.dfg.num_insts();
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let stores = ScalarStores::capture(
+            &mut context.func, 0, [data, prefix, word, count], first..end, entry, None,
+        ).unwrap().before_compaction(&context.func).unwrap();
+        context.func.dfg.compact_values();
+        context.flowgraph();
+        let stores = stores.observe(&mut context).unwrap();
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+        context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+        assert_eq!(stores.words.exact_footprint(&context, at), Some((0, 1)));
+        assert_eq!(stores.bind(&context, &BTreeMap::new()).unwrap().len(), 1);
+        let other = context.func.dfg.block_params(entry)[4];
+        for index in [0, 1] {
+            let mut changed = context.clone_for_recompile();
+            changed.func.dfg.inst_args_mut(at)[index] = other;
+            changed.flowgraph();
+            assert!(stores.words.exact_footprint(&changed, at).is_none());
+            assert!(stores.bind(&changed, &BTreeMap::new()).is_none());
+        }
     }
 
     #[test]
