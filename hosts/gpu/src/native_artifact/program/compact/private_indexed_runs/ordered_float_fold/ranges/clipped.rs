@@ -357,6 +357,10 @@ impl Grid {
         (capacity <= 32).then_some(capacity as u32)
     }
 
+    pub(super) fn recorded_width(&self) -> Option<u64> {
+        self.counted.as_ref().map(|range| range.width)
+    }
+
     pub(super) fn schedule_key(&self, params: &BTreeMap<u32, Value>) -> Vec<Value> {
         self.axes.iter().map(|axis| params[&axis.base]).collect()
     }

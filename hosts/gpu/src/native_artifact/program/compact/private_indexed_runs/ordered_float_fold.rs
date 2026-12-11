@@ -626,6 +626,10 @@ impl Kernel {
             .and_then(|outer| outer.schedule_capacity())
     }
 
+    pub(super) fn packed_span_bytes(&self) -> Option<u32> {
+        self.outer.as_ref()?.packed_span_bytes()
+    }
+
     pub(super) fn outer_trip_limit(&self) -> Option<u64> {
         self.outer.as_ref().map(|outer| outer.end)
     }
