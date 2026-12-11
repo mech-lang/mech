@@ -30,7 +30,8 @@ pub(super) struct Closed {
     position: Value,
     coverage: RowVersion,
     end: RowVersion,
-    recipe: Recipe,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recipe: Option<Recipe>,
     pub(super) reindex: Reindex,
 }
 
@@ -48,9 +49,15 @@ pub(super) struct Reindex {
     pub(super) inactive: Vec<Site>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Encoding<'a> {
+    Packed(&'a Geometry),
+    Relative(super::super::Expr),
+}
+
 pub(super) struct InteriorResult<'a, 'p> {
     pub(super) shape: &'a Shape<'a, 'p>,
-    pub(super) blocks: &'a Geometry,
+    pub(super) encoding: Encoding<'a>,
     pub(super) window: &'a DenseWindow,
     pub(super) body: &'p Tail,
     pub(super) choice: &'a Choice,
@@ -71,7 +78,7 @@ impl InteriorResult<'_, '_> {
     ) -> Result<Closed, Missing> {
         let Self {
             shape,
-            blocks,
+            encoding,
             window,
             body,
             choice,
@@ -130,18 +137,20 @@ impl InteriorResult<'_, '_> {
         {
             return Err(bad);
         }
-        let budget = blocks.token_budget.as_ref().ok_or((at, CARRY))?;
-        let packing = budget
-            .packing
-            .get(&window.parser)
-            .filter(|pack| pack.site == at)
-            .ok_or((at, CARRY))?;
+        let (count, recipe) = match encoding {
+            Encoding::Packed(blocks) => {
+                let budget = blocks.token_budget.as_ref().ok_or((at, CARRY))?;
+                let packing = budget.packing.get(&window.parser)
+                    .filter(|pack| pack.site == at).ok_or((at, CARRY))?;
+                (budget.per_block_tokens, Some(recipe_row(shape, dag, window.parser, packing, actions)?))
+            }
+            Encoding::Relative(count) => (count, None),
+        };
         // Both starts are at or after the previous token's end. The
         // current probe starts at P; deferring makes that P+1. Each
         // actual append covers at least four previously uncovered bytes.
         let (current, appended, _) =
-            bounded_append(dag, at, budget.per_block_tokens, [old, new, word], actions)?;
-        let recipe = recipe_row(shape, dag, window.parser, packing, actions)?;
+            bounded_append(dag, at, count, [old, new, word], actions)?;
         let reindex = self.reindex(
             used(accepted_history, found.taken.at),
             [input, length, width, end],

@@ -7,7 +7,7 @@ use super::super::super::super::{
     latest_write::{Place, Resolver},
     shapes::{Shape, Site},
 };
-use super::super::super::{Geometry, project};
+use super::super::super::project;
 use super::super::{lengths, minimum};
 use super::{DenseWindow, ProducerArm, add_one, edge};
 use serde::Serialize;
@@ -40,7 +40,7 @@ pub(in super::super::super::super) struct Comparison {
 pub(super) fn prove(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
-    blocks: &Geometry,
+    [begin, block_end]: [Value; 2],
     window: &DenseWindow,
     producer: &ProducerArm,
     deferred: bool,
@@ -62,13 +62,13 @@ pub(super) fn prove(
     if mode {
         let [end, reserve] = binary(shape, seed_stop, Op::U64Sub, init)?;
         let (span, maximum) = minimum(shape, reserve, init)?;
-        if end != blocks.end
-            || binary(shape, span, Op::U64Sub, init)? != [blocks.end, blocks.begin]
+        if end != block_end
+            || binary(shape, span, Op::U64Sub, init)? != [block_end, begin]
             || shape.u64(maximum) != Some(258)
         {
             return None;
         }
-    } else if seed_stop != blocks.end {
+    } else if seed_stop != block_end {
         return None;
     }
     let start = |value, at| {

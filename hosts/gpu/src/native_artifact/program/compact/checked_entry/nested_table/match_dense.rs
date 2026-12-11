@@ -94,12 +94,13 @@ pub(in super::super) fn derive(
                 prove(
                     shape,
                     resolve,
-                    blocks,
+                    [blocks.begin, blocks.end],
                     parser,
                     at,
                     old,
                     *output,
-                    [start, begin, data, classes, predicate],
+                    [start, begin, data, predicate],
+                    Some(classes),
                 ),
             ))
         })
@@ -109,12 +110,13 @@ pub(in super::super) fn derive(
 fn prove(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
-    blocks: &Geometry,
+    interval: [Value; 2],
     parser: u32,
     at: Site,
     old: Value,
     updated: Value,
-    [start, begin, data, classes, defer]: [Value; 5],
+    [start, begin, data, defer]: [Value; 4],
+    classes: Option<Value>,
 ) -> Result<DenseWindow, Missing> {
     let bad = (
         at,
@@ -127,12 +129,18 @@ fn prove(
     let init = tail.initialize();
     let latch = tail.latch();
     let finish = tail.finish();
-    let [length, shifted_distance] = binary(shape, data, Op::U64BitOr, at).ok_or(bad)?;
+    let [a, b] = binary(shape, data, Op::U64BitOr, at).ok_or(bad)?;
+    let [length, shifted_distance] = if classes.is_some() { [a, b] } else { [b, a] };
     let [distance, distance_shift] =
         binary(shape, shifted_distance, Op::U64ShlWrap, at).ok_or(bad)?;
-    let [recipe, slot] = binary(shape, classes, Op::U64BitOr, at).ok_or(bad)?;
-    let [_, recipe_shift] = binary(shape, recipe, Op::U64ShlWrap, at).ok_or(bad)?;
-    let [_, slot_shift] = binary(shape, slot, Op::U64ShlWrap, at).ok_or(bad)?;
+    if let Some(classes) = classes {
+        let [recipe, slot] = binary(shape, classes, Op::U64BitOr, at).ok_or(bad)?;
+        let [_, recipe_shift] = binary(shape, recipe, Op::U64ShlWrap, at).ok_or(bad)?;
+        let [_, slot_shift] = binary(shape, slot, Op::U64ShlWrap, at).ok_or(bad)?;
+        if shape.u64(recipe_shift) != Some(42) || shape.u64(slot_shift) != Some(59) {
+            return Err(bad);
+        }
+    }
     let (chosen, length_field) = project(shape, length).ok_or(bad)?;
     let (distance_frame, distance_field) = project(shape, distance).ok_or(bad)?;
     let (_, [(deferred, deferred_at), (current, current_at)]) =
@@ -140,8 +148,7 @@ fn prove(
     let (guard, [(after, after_at), (cursor, _)]) =
         shape.values_selected_by(start, defer, at).ok_or(bad)?;
     let [deferred_length, current_length] = binary(shape, defer, Op::U64Gt, guard).ok_or(bad)?;
-    if [distance_shift, recipe_shift, slot_shift].map(|value| shape.u64(value))
-        != [Some(9), Some(42), Some(59)]
+    if shape.u64(distance_shift) != Some(9)
         || distance_frame != chosen
         || distance_field == length_field
         || project(shape, deferred_length) != Some((deferred, length_field))
@@ -193,7 +200,7 @@ fn prove(
     let (same, cursor_field) = project(shape, next_cursor).ok_or(bad)?;
     if row != same
         || row != covered_frame
-        || seed.get(begin_lane) != Some(&blocks.begin)
+        || seed.get(begin_lane) != Some(&interval[0])
         || !shape.invariant_lane(tail, begin_lane as u32)
         || shape.packed_source(tail.returned(), finish) != row
         || !matches!(shape.action(tail.exit()), Action::Scalar(Scalar::Copy { source, output }) if *source == tail.returned() && *output == tail.result())
@@ -218,7 +225,7 @@ fn prove(
         .copied()
         .zip(next.iter().copied())
         .find_map(|(origin, carried)| {
-            (origin == blocks.end && shape.invariant_lane(tail, lane(carried)? as u32))
+            (origin == interval[1] && shape.invariant_lane(tail, lane(carried)? as u32))
                 .then_some(carried)
         })
         .ok_or(bad)?;
@@ -296,7 +303,7 @@ fn prove(
         deferred_match: Vec::new(),
     };
     let bounded = |mut arm: ProducerArm, deferred| {
-        arm.limit = limits::prove(shape, resolve, blocks, &window, &arm, deferred);
+        arm.limit = limits::prove(shape, resolve, interval, &window, &arm, deferred);
         arm
     };
     let first: Vec<_> = first_match
@@ -387,4 +394,43 @@ fn edge(shape: &Shape<'_, '_>, id: u32, test: Value, selected: bool, into: Site)
 fn add_one(shape: &Shape<'_, '_>, value: Value, at: Site, cursor: Value) -> bool {
     binary(shape, value, Op::U64Add, at)
         .is_some_and(|[old, one]| old == cursor && shape.u64(one) == Some(1))
+}
+
+/// A single clipped window starts with an empty token buffer. Its
+/// position occupies the high bits directly, without a recipe suffix.
+pub(in super::super::super) fn direct(
+    shape: &Shape<'_, '_>, parser: u32, site: Site,
+) -> Result<DenseWindow, Missing> {
+    let bad = (site, "direct window requires a relative packed match and the same span on both exits");
+    let Loop::Tail(tail) = &shape.plan().iterations()[parser as usize] else { return Err(bad) };
+    let &[_, _, _, zero, cursor, begin, end, length, _, stop, mode] =
+        shape.pack(tail.seed(), tail.initialize()).ok_or(bad)? else { return Err(bad) };
+    if tail.parent().is_some() || shape.u64(zero) != Some(0) || cursor != begin
+        || end != length || stop != end || shape.boolean(mode) != Some(false)
+        || ![0, 5, 6, 7, 8, 9, 10].into_iter().all(|lane| shape.invariant_lane(tail, lane))
+    {
+        return Err(bad);
+    }
+    let Action::LibraryCall {template, operands, output} = shape.action(site) else { return Err(bad) };
+    let &[row, word] = operands.as_ref() else { return Err(bad) };
+    if shape.scope(site) != Some(parser) || template.primitive() != Primitive::SequenceAppend
+        || shape.lane(tail.carrier(), row) != Some(2) || shape.kind(word) != Some(Kind::U64) {
+        return Err(bad);
+    }
+    let [high, low] = binary(shape, word, Op::U64BitOr, site).ok_or(bad)?;
+    let [relative, shift] = binary(shape, high, Op::U64ShlWrap, site).ok_or(bad)?;
+    let [start, origin] = binary(shape, relative, Op::U64Sub, site).ok_or(bad)?;
+    let (_, choice, _) = shape.boolean_selection(start, site).ok_or(bad)?;
+    if shape.u64(shift) != Some(25) || shape.lane(tail.carrier(), origin) != Some(5) {
+        return Err(bad);
+    }
+    let window = prove(shape, &Resolver::new(shape), [begin, end], parser, site,
+        row, *output, [start, origin, low, choice], None)?;
+    if shape.lane(tail.carrier(), window.cursor) != Some(4)
+        || shape.lane(tail.carrier(), window.block_end) != Some(6)
+        || shape.lane(tail.carrier(), window.stop) != Some(9)
+    {
+        return Err(bad);
+    }
+    Ok(window)
 }

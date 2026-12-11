@@ -20,6 +20,9 @@ use std::collections::BTreeMap;
 #[path = "match_dense_interior_finish.rs"]
 mod finish;
 
+#[path = "match_direct_window.rs"]
+pub(in super::super) mod direct;
+
 const ENTRY: &str = "interior dense parsing needs the current clipped block and refilled history";
 const JOIN: &str = "clipped dense parsing must start with the chosen parser's current output";
 const PROBE: &str = "deferred probe must use the next byte and the just-indexed history";
@@ -290,7 +293,7 @@ fn prove<'p>(
     first.extensions(
         shape,
         dag,
-        blocks,
+        blocks.input,
         [8, if clipped { 7 } else { 2 }],
         &mut scopes,
         &mut actions,
@@ -315,7 +318,7 @@ fn prove<'p>(
     )?;
     let second_idle = second.prefix(
         shape,
-        blocks,
+        blocks.input,
         [mode, first.limit.comparison.current],
         choice.probe,
         &mut actions,
@@ -323,7 +326,7 @@ fn prove<'p>(
     second.extensions(
         shape,
         dag,
-        blocks,
+        blocks.input,
         [7, if clipped { 7 } else { 3 }],
         &mut scopes,
         &mut actions,
@@ -331,7 +334,7 @@ fn prove<'p>(
 
     let result = finish::InteriorResult {
         shape,
-        blocks,
+        encoding: finish::Encoding::Packed(blocks),
         window,
         body,
         choice: &choice,
@@ -486,7 +489,7 @@ impl<'a> Probe<'a> {
         &self,
         shape: &Shape<'_, '_>,
         dag: &mut WorkDag,
-        blocks: &Geometry,
+        input: RowFact,
         [width, remainder]: [u64; 2],
         scopes: &mut Vec<WriterScope>,
         actions: &mut BTreeMap<Site, ActionProof>,
@@ -498,7 +501,7 @@ impl<'a> Probe<'a> {
         let direct = tail(shape, limit.byte_walk).ok_or(bad)?;
         let mut reads = Reads {
             shape,
-            input: blocks.input,
+            input,
             actions,
         };
         let words = extension_words(shape, limit.word_walk, word, byte.initialize(), &mut reads)?;
@@ -528,7 +531,7 @@ impl<'a> Probe<'a> {
     fn prefix(
         &self,
         shape: &Shape<'_, '_>,
-        blocks: &Geometry,
+        input: RowFact,
         [mode, preceding_word]: [Value; 2],
         probe: Site,
         actions: &mut BTreeMap<Site, ActionProof>,
@@ -550,7 +553,7 @@ impl<'a> Probe<'a> {
         }
         let mut reads = Reads {
             shape,
-            input: blocks.input,
+            input,
             actions,
         };
         reads.prefix_on(

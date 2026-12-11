@@ -197,7 +197,7 @@ impl Guards {
     /// Follow the actual cap through frame projections and both sides of
     /// joins. Stop at a guarded alternative before looking through its
     /// incoming copies, which may have a larger range before that edge.
-    fn ceiling(&self, rows: &Transport<'_, '_>, value: Value, at: Site) -> Option<u64> {
+    pub(super) fn ceiling(&self, rows: &Transport<'_, '_>, value: Value, at: Site) -> Option<u64> {
         let shape = rows.shape;
         let local = |place: &Place| {
             if !place.fields.is_empty() {

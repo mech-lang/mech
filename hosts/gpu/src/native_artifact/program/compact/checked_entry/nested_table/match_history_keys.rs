@@ -105,11 +105,64 @@ pub(super) fn policy_lookup(
         large_from,
     };
     let bucket = 1_u64 << 32_u32.checked_sub(minimum_width).ok_or(missing)?;
+    let (lineage, writes, query_width) = lineage(
+        shape, dag, read, row, seed.history, &hash, expected_key, bucket,
+        |shift, site| width.check(shift, site),
+    )?;
+    Ok(Certificate {
+        row: lineage,
+        key: expected_key,
+        selector,
+        width: long_guard.map(|_| large_width),
+        factor: hash.factor,
+        long_guard,
+        query_width: if long_guard.is_none() { query_width } else { None },
+        writes,
+    })
+}
+
+pub(super) fn fixed_lookup(
+    shape: &Shape<'_, '_>, dag: &mut WorkDag, history: super::RowFact, bits: u32, probe: Probe,
+) -> Result<Certificate, Missing> {
+    let Probe {parser, read, key, latest} = probe;
+    let missing = (read, BAD);
+    let ([row, selector], _) = operation(shape, read, Primitive::MatrixScalarAccess).ok_or(missing)?;
+    let owner = tail(shape, parser).ok_or(missing)?;
+    if shape.scope(read) != Some(parser)
+        || !latest.map_or_else(|| shape.same_row(owner.carrier(), 1, row, read), |current| row == current)
+        || bits == 0 || bits > 32 || history.extent.minimum < 1_u64 << bits
+    {
+        return Err(missing);
+    }
+    let hash = slot(shape, selector, read).ok_or(missing)?;
+    let transport = Transport::new(shape);
+    let check = |shift, at| {
+        let [total, width] = binary(shape, shift, Op::U64WrappingSub, at)?;
+        let leaves = transport.sources(Place::value(width, at))?;
+        (shape.u64(total)? == 32 && !leaves.is_empty()
+            && leaves.iter().all(|leaf| leaf.fields.is_empty() && shape.u64(leaf.value) == Some(u64::from(bits)))
+        ).then_some((None, None))
+    };
+    let (row, writes, query_width) = lineage(
+        shape, dag, read, row, history, &hash, key, 1_u64 << (32 - bits), check,
+    )?;
+    Ok(Certificate {
+        row, key, selector, width: Some(bits), factor: hash.factor,
+        long_guard: None, query_width, writes,
+    })
+}
+
+fn lineage(
+    shape: &Shape<'_, '_>, dag: &mut WorkDag, read: Site, row: Value,
+    history: super::RowFact, hash: &Slot, expected_key: Value, bucket: u64,
+    check: impl Fn(Value, Site) -> Option<(Option<RowVersion>, Option<Site>)>,
+) -> Result<(scan_rows::Proof, Vec<Write>, Option<RowVersion>), Missing> {
+    let missing = (read, BAD);
     // Subtracting a larger packed position borrows one from the key. For a
     // small positive distance that would make the keys adjacent modulo 2^32.
     // Adjacent keys separate by either factor or its complement and cannot
     // occur in the same bucket. A zero seed has no position to borrow from.
-    let (query_width, _) = width.check(hash.shift, read).ok_or(missing)?;
+    let (query_width, _) = check(hash.shift, read).ok_or(missing)?;
     if hash.key != expected_key
         || hash.factor < bucket
         || WORD_SPACE
@@ -119,7 +172,7 @@ pub(super) fn policy_lookup(
         return Err(missing);
     }
     let lineage =
-        scan_rows::from_seed(dag, shape, super::version(row, read), seed.history).ok_or(missing)?;
+        scan_rows::from_seed(dag, shape, super::version(row, read), history).ok_or(missing)?;
     if lineage.row.kind != CompactPortKind::U64Row {
         return Err(missing);
     }
@@ -137,7 +190,7 @@ pub(super) fn policy_lookup(
                 return Err(bad);
             }
 
-            let (width, long_guard) = width.check(hash_write.shift, site).ok_or(bad)?;
+            let (width, long_guard) = check(hash_write.shift, site).ok_or(bad)?;
             Ok(Write {
                 site,
                 payload_key,
@@ -147,16 +200,7 @@ pub(super) fn policy_lookup(
             })
         })
         .collect::<Result<_, Missing>>()?;
-    Ok(Certificate {
-        row: lineage,
-        key: expected_key,
-        selector,
-        width: long_guard.map(|_| large_width),
-        factor: hash.factor,
-        long_guard,
-        query_width: if long_guard.is_none() { query_width } else { None },
-        writes,
-    })
+    Ok((lineage, writes, query_width))
 }
 
 struct Width<'a, 'p> {
