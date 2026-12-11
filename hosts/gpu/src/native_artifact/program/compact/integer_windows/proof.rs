@@ -88,7 +88,7 @@ pub(in crate::native_artifact::program::compact) struct Window {
     pub count: u64,
     pub(super) axes: Vec<Extent>,
     pub inputs: Vec<Input>,
-    packed_bytes: u64,
+    pub(super) packing: Packing,
     pub(super) interior: Expression,
     pub(super) edge: Cell,
     pub(super) magnitude: i64,
@@ -684,15 +684,68 @@ pub(super) fn fixed_range<'a>(
     Some((cursor, first, count, collection.push()))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Packing {
+    None,
+    Output { offset: u64 },
+    Stack { bytes: u32 },
+    Heap { bytes: u64 },
+}
+
+impl Packing {
+    fn plan(count: u64, axes: &[Extent], bytes: u64) -> Self {
+        if bytes == 0 {
+            return Self::None;
+        }
+        if let Some(offset) = output_offset(count, axes, bytes) {
+            return Self::Output { offset };
+        }
+        if bytes <= LOCAL_PACKED_BYTES {
+            Self::Stack {
+                bytes: bytes as u32,
+            }
+        } else {
+            Self::Heap { bytes }
+        }
+    }
+}
+
+// The packed banks are filled before the first result store. At each row
+// allow *all* its stores, including the edges, to precede any interior read.
+// The two-dimensional emitter may process adjacent rows as a single batch.
+// Edge expressions load the original input directly.
+//
+// A load at a fixed displacement moves forward four packed bytes per cell
+// since the first interior row. Every bank starts at or after the scratch
+// base, and the first such load is within its bank. The output advances
+// eight bytes per cell, so the final batch has the least separation. Bound
+// even a single final row as a pair when pairing is possible.
+fn output_offset(count: u64, axes: &[Extent], bytes: u64) -> Option<u64> {
+    let (columns, outer) = axes.split_first()?;
+    let first: u64 = outer
+        .iter()
+        .map(|axis| axis.stride * axis.valid.start)
+        .sum();
+    let last: u64 = outer
+        .iter()
+        .map(|axis| axis.stride * (axis.valid.end - 1))
+        .sum();
+    let batch_start = match outer {
+        [rows] if rows.valid.end - rows.valid.start >= 2 => last.checked_sub(columns.size)?,
+        _ => last,
+    };
+    let offset = (count * 8).checked_sub(bytes)?;
+    let first_read = offset + 4 * batch_start.checked_sub(first)?;
+    let written_end = (last + columns.size) * 8;
+    (written_end <= first_read).then_some(offset)
+}
+
 impl Window {
     pub(in crate::native_artifact::program::compact) fn heap_scratch_bytes(&self) -> Option<u64> {
-        (self.packed_bytes > LOCAL_PACKED_BYTES).then_some(self.packed_bytes)
-    }
-
-    pub(super) fn stack_scratch_bytes(&self) -> Option<u32> {
-        (1..=LOCAL_PACKED_BYTES)
-            .contains(&self.packed_bytes)
-            .then_some(self.packed_bytes as u32)
+        match self.packing {
+            Packing::Heap { bytes } => Some(bytes),
+            _ => None,
+        }
     }
 
     pub(in crate::native_artifact::program::compact) fn derive(
@@ -829,12 +882,48 @@ impl Window {
             collection: cursor.collection(),
             first,
             count,
+            packing: Packing::plan(count, &axes, packed_bytes),
             axes,
             inputs,
-            packed_bytes,
             interior: interior.expression,
             edge: edge_cell,
             magnitude,
         })
     }
+}
+
+#[test]
+fn packed_banks_fit_only_above_every_unfinished_row() {
+    let axis = |stride, size, valid| Extent {
+        stride,
+        size,
+        valid,
+    };
+    let rows = [axis(1, 8, 0..6), axis(8, 16, 0..14)];
+    assert_eq!(
+        Packing::plan(128, &rows, 512),
+        Packing::Output { offset: 512 }
+    );
+    assert_eq!(
+        Packing::plan(128, &rows, 528),
+        Packing::Stack { bytes: 528 }
+    );
+    assert_eq!(Packing::plan(128, &rows, 0), Packing::None);
+    // At the first interior row the packed banks have not advanced at all.
+    // The low edge is written before that row is read.
+    let inset = [axis(1, 8, 1..7), axis(8, 16, 12..14)];
+    assert_eq!(output_offset(128, &inset, 128), Some(896));
+    assert_eq!(output_offset(128, &inset, 144), None);
+    // With one interior row the pair schedule cannot run.
+    let single = [axis(1, 8, 1..7), axis(8, 16, 13..14)];
+    assert_eq!(output_offset(128, &single, 128), Some(896));
+    let volume = [
+        axis(1, 12, 1..11),
+        axis(12, 15, 1..14),
+        axis(180, 21, 1..20),
+    ];
+    let bytes = 3780 * 4;
+    assert_eq!(Packing::plan(3780, &volume, bytes), Packing::Heap { bytes });
+    assert_eq!(output_offset(3780, &volume, bytes - 48), Some(bytes + 48));
+    assert_eq!(output_offset(3780, &volume, 2 * bytes + 16), None);
 }
