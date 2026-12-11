@@ -12,6 +12,7 @@ pub(super) struct Shape<'a, 'p> {
     pub frames: Option<&'a NativeBufferFrames>,
     literals: BTreeMap<u32, &'p ValueData>,
     backedges: BTreeSet<(Site, Site)>,
+    local_definitions: std::cell::RefCell<BTreeMap<(Site, Site), bool>>,
 }
 pub(super) struct Paths {
     pub rank: (Value, Value),
@@ -40,6 +41,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         Self {
             facts,
             frames,
+            local_definitions: std::cell::RefCell::default(),
             backedges: facts
                 .plan()
                 .iterations()
@@ -217,7 +219,7 @@ impl<'a, 'p> Shape<'a, 'p> {
         let mut seen = BTreeSet::new();
         while seen.insert(value.get()) {
             let site = self.site(value)?;
-            if !self.current_precedes(&[site], frontier, self.scope(frontier)) {
+            if !self.definition_precedes(site, frontier) {
                 return None;
             }
             if let Some(args) = self.pack_at(site, value) {
@@ -258,7 +260,7 @@ impl<'a, 'p> Shape<'a, 'p> {
             let Some(site) = self.site(value) else {
                 break;
             };
-            if !self.current_precedes(&[site], frontier, self.scope(frontier)) {
+            if !self.definition_precedes(site, frontier) {
                 break;
             }
             if let Some(source) = self.facts.unique_identity_copy(value) {
@@ -440,7 +442,16 @@ impl<'a, 'p> Shape<'a, 'p> {
     }
 
     pub(super) fn definition_precedes(&self, definition: Site, use_site: Site) -> bool {
-        self.current_precedes(&[definition], use_site, self.scope(use_site))
+        // A selector often has several possible guards. They ask the
+        // same availability question at each step of the affine address.
+        // Cache only the exact sites in this immutable plan and activation.
+        let key = (definition, use_site);
+        if let Some(&known) = self.local_definitions.borrow().get(&key) {
+            return known;
+        }
+        let available = self.current_precedes(&[definition], use_site, self.scope(use_site));
+        self.local_definitions.borrow_mut().insert(key, available);
+        available
     }
 
     fn parent_branch(&self, mut site: Site, scope: Option<u32>) -> Option<(Site, Site)> {
