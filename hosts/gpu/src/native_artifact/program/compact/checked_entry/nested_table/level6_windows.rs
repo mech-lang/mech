@@ -1,6 +1,7 @@
 //! Bound reads in fixed windows of a borrowed row. Length facts follow
 //! the actual entry edge to a child and are valid only for that loan.
 use super::super::super::production_entry::{RowExtent, RowFact, RowVersion};
+use super::super::scanned_cursor::induction::resources::scan_values::Transport;
 use super::super::{
     CompactPortKind, Kind, Loop, Op, Primitive, Shape, Site, Tail, Value,
     huffman_tree::binary,
@@ -9,6 +10,9 @@ use super::super::{
     stored_writer::operands_for,
 };
 use super::{Guard, Guards, Stride};
+
+#[path = "level6_grid.rs"]
+mod grid;
 use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -109,30 +113,32 @@ pub(in super::super) struct Tile {
 }
 
 pub(in super::super) fn tiles(
-    shape: &Shape<'_, '_>,
+    rows: &Transport<'_, '_>,
     dag: &mut WorkDag,
     guards: &Guards,
     strides: &BTreeMap<u32, Stride>,
 ) -> BTreeMap<u32, Tile> {
+    let shape = rows.shape;
     strides
         .iter()
         .filter_map(|(&id, proof)| {
             let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
                 return None;
             };
-            Some((id, tile(shape, dag, guards, id, tail, *proof)?))
+            Some((id, tile(rows, dag, guards, id, tail, *proof)?))
         })
         .collect()
 }
 
 fn tile(
-    shape: &Shape<'_, '_>,
+    rows: &Transport<'_, '_>,
     dag: &mut WorkDag,
     guards: &Guards,
     id: u32,
     tail: &Tail,
     stride: Stride,
 ) -> Option<Tile> {
+    let shape = rows.shape;
     let step = stride.step;
     let guard = stride.guard;
     if step.decreasing
@@ -168,9 +174,9 @@ fn tile(
             return None;
         }
         minimum(shape, guards, public, init, limit)?
-    } else {
-        let [n, distance] = binary(shape, start, Op::U64Sub, init)
-            .or_else(|| binary(shape, start, Op::U64WrappingSub, init))?;
+    } else if let Some([n, distance]) = binary(shape, start, Op::U64Sub, init)
+        .or_else(|| binary(shape, start, Op::U64WrappingSub, init))
+    {
         let loan = minimum(shape, guards, public, shape.site(start)?, width)?;
         if loan.length != n
             || shape.u64(distance) != Some(width)
@@ -179,6 +185,11 @@ fn tile(
             return None;
         }
         loan
+    } else {
+        if step.relative_width(shape, tail, guard.upper) != Some(width) {
+            return None;
+        }
+        grid::prove(rows, guards, public, tail, start, width)?
     };
     let n = dag.row_length(port, CompactPortKind::U8)?;
     let input = RowFact {

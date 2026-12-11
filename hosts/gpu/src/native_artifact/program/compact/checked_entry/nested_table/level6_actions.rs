@@ -141,7 +141,7 @@ impl<'a> Coverage<'a> {
                 bisections.insert(id, midpoint);
             }
         }
-        let tiles = windows::tiles(shape, dag, &guards, &strides);
+        let tiles = windows::tiles(&rows, dag, &guards, &strides);
         let tile_actions: BTreeMap<_, _> = tiles.values().flat_map(|tile| tile.actions.iter())
             .map(|(&site, proof)| (site, proof)).collect();
         let mut known = BTreeMap::<u32, Option<RowFact>>::new();
