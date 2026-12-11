@@ -1,6 +1,7 @@
 //! Close a readonly floating fold over admitted indexed inputs.
 mod ranges;
 
+use super::super::layout::fixed_input_shape;
 use super::{
     ARRAY_WORDS, Analysis, INDEX, Layout, LayoutKind, Op, Path, Pattern, Run, SourceValue, State,
     Tail, Type, Word, Words, Work, cell_pointer, span, upper_bound,
@@ -461,6 +462,7 @@ pub(super) struct Kernel {
     outer: Option<Box<ranges::Plan>>,
     limit: Limit,
     gather: Option<Gather>,
+    pub(super) key_extent: Option<u64>,
     accumulators: Vec<usize>,
     streams: BTreeMap<u32, usize>,
     captures: BTreeMap<u32, usize>,
@@ -541,6 +543,18 @@ impl Kernel {
                 return None;
             }
         }
+        // A single bound covers every read through the same key. A dynamic
+        // schema keeps the runtime minimum of initialized lengths instead.
+        let key_extent = gather.and_then(|_| {
+            reads
+                .iter()
+                .filter(|read| read.address == Address::Indirect)
+                .try_fold(u64::MAX, |limit, read| {
+                    let [rows, cols] = fixed_input_shape(analysis.plan, read.source.get())?;
+                    Some(limit.min(rows.checked_mul(cols)?))
+                })
+                .filter(|&n| n > 0 && n <= (isize::MAX / 8) as u64)
+        });
         let outer = if gather.is_none() {
             ranges::Plan::prove(analysis, tail, state, paths, &arrays, &captures).map(Box::new)
         } else {
@@ -557,6 +571,7 @@ impl Kernel {
             outer,
             limit,
             gather,
+            key_extent,
             accumulators: first.accumulators.clone(),
             streams: slots(arrays),
             captures: slots(captures),
@@ -628,7 +643,10 @@ impl Kernel {
             valid = b.ins().band(valid, fits);
             (gather.table.get(), base, through)
         });
-        let mut key_limit = None;
+        let fixed_limit = self
+            .key_extent
+            .map(|n| b.ins().iconst(types::I64, n as i64));
+        let mut key_limit = fixed_limit;
         for (&source, &slot) in &self.streams {
             let mut needed = match row {
                 Some((table, _, through)) if table == source => through,
@@ -648,15 +666,19 @@ impl Kernel {
                         index
                     }
                     Address::Cursor => last,
-                    Address::Indirect => {
-                        // Prove the initialized span, never spare capacity.
-                        let length = words.read(b, slot + 1);
-                        key_limit = Some(match key_limit {
-                            None => length,
-                            Some(previous) => b.ins().umin(previous, length),
-                        });
-                        length
-                    }
+                    // span() checks this extent against the actual initialized
+                    // length of each stream before any indirect access.
+                    Address::Indirect => match fixed_limit {
+                        Some(bound) => bound,
+                        None => {
+                            let length = words.read(b, slot + 1);
+                            key_limit = Some(match key_limit {
+                                None => length,
+                                Some(previous) => b.ins().umin(previous, length),
+                            });
+                            length
+                        }
+                    },
                 };
                 needed = b.ins().umax(needed, through);
             }
@@ -689,7 +711,8 @@ impl Kernel {
             .map(|(read, index)| {
                 index.map(|index| {
                     let ptr = cell_pointer(b, source_ptrs[&read.source.get()], index);
-                    b.ins().load(types::I64, flags, ptr, 0)
+                    let value = b.ins().load(types::F64, flags, ptr, 0);
+                    b.ins().bitcast(types::I64, flags, value)
                 })
             })
             .collect::<Vec<_>>();
@@ -748,14 +771,23 @@ impl Kernel {
             b.append_block_param(body, types::F64);
             b.append_block_param(latch, types::F64);
         }
+        // Gather admission proved 0 < cursor < end. Carry the zero-based
+        // ordinal used by the key table and any parallel contiguous reads.
+        // The source cursor is published only on success, by the caller.
+        let (cursor, end) = if inputs.keys.is_some() {
+            (b.ins().iadd_imm(cursor, -1), b.ins().iadd_imm(end, -1))
+        } else {
+            (cursor, end)
+        };
         let mut initial = vec![cursor.into()];
         initial.extend(seeds.iter().copied().map(BlockArg::Value));
         b.ins().jump(body, &initial);
         b.switch_to_block(body);
         let args = b.block_params(body).to_vec();
         let cursor = args[0];
-        let key_bytes = inputs.keys.map(|keys| {
-            let ptr = cell_pointer(b, keys, cursor);
+        let ordinal_bytes = inputs.keys.map(|_| b.ins().ishl_imm(cursor, 3));
+        let key_bytes = inputs.keys.zip(ordinal_bytes).map(|(keys, offset)| {
+            let ptr = b.ins().iadd(keys, offset);
             let key = b.ins().load(types::I64, flags, ptr, 0);
             // One check covers key + 1 and every gathered stream. The
             // original carrier is untouched until the last term succeeds,
@@ -780,7 +812,10 @@ impl Kernel {
                     let base = inputs.pointers[&read.source.get()];
                     let ptr = match read.address {
                         Address::Indirect => b.ins().iadd(base, key_bytes.expect("proved gather")),
-                        Address::Cursor => cell_pointer(b, base, cursor),
+                        Address::Cursor => match ordinal_bytes {
+                            Some(offset) => b.ins().iadd(base, offset),
+                            None => cell_pointer(b, base, cursor),
+                        },
                         Address::Fixed(_) => unreachable!("loaded before the loop"),
                     };
                     // The span proof admits only F64 data. Keep the memory

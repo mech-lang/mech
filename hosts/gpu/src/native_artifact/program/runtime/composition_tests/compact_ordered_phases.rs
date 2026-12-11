@@ -258,6 +258,7 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
             source.replace("keys[(row - 1u64)", "keys[(point - 1u64)"),
             true,
         ),
+        (source.replace("ys<[f64]:1,8>", "ys<[f64]:1,5>"), true),
         (source.replace("ys[k + 1u64]", "ys[k + 2u64]"), false),
         (
             source.replace("ys[k + 1u64]", "ys[keys[(row - 1u64) * 3u64 + q] + 1u64]"),
@@ -284,6 +285,12 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
             assert_eq!(folds.len(), usize::from(expected), "{program}");
             if expected {
                 assert_eq!(folds[0]["indexed_stride"], 4);
+                let shortest = if program.contains("ys<[f64]:1,5>") {
+                    5
+                } else {
+                    8
+                };
+                assert_eq!(folds[0]["key_extent"], shortest);
                 assert_eq!(folds[0]["streams"], 3);
                 assert_eq!(folds[0]["accumulators"], 2);
             }

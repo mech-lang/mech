@@ -2,9 +2,36 @@
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::prepare::PreparedNativeProgram;
-use mech_core::{FloatWidth, IntegerWidth, SchemaBody};
+use mech_core::{DimensionExpr, FloatWidth, IntegerWidth, SchemaBody};
 use mech_engine::native_artifact::{NativeControlLoop, NativeProgramArtifactPlan};
 use std::sync::Arc;
+
+/// Exact source dimensions, including parameters with singleton bounds.
+/// Users still have to admit the corresponding runtime storage.
+pub(super) fn fixed_input_shape(plan: &NativeProgramArtifactPlan, id: u32) -> Option<[u64; 2]> {
+    let schema = plan.values().get(id as usize)?.definition();
+    let SchemaBody::Matrix { dimensions, .. } = schema.body() else {
+        return None;
+    };
+    let [rows, columns] = dimensions.as_ref() else {
+        return None;
+    };
+    let exact = |axis: &DimensionExpr| match axis {
+        DimensionExpr::Constant(value) => Some(*value),
+        DimensionExpr::Parameter(id) => {
+            let parameter = schema.dimension_parameters().get(id.get() as usize)?;
+            let DimensionExpr::Constant(lo) = parameter.lower_bound() else {
+                return None;
+            };
+            let Some(DimensionExpr::Constant(hi)) = parameter.upper_bound() else {
+                return None;
+            };
+            (lo == hi).then_some(*lo)
+        }
+        _ => None,
+    };
+    Some([exact(rows)?, exact(columns)?])
+}
 
 // pointer, initialized length, capacity, rows, columns, concrete owner
 pub(in crate::native_artifact) const ARRAY_WORDS: usize = 6;
