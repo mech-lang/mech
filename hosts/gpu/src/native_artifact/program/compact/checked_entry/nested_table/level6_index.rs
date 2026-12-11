@@ -103,6 +103,21 @@ fn advance(
     })
 }
 
+pub(super) fn aligned_fence(
+    shape: &Shape<'_, '_>, fence: Value, position: Value, branch: Site,
+) -> Option<u64> {
+    let [base, size] = binary(shape, fence, Op::U64WrappingAdd, branch)?;
+    let [old, mask] = binary(shape, base, Op::U64BitAnd, branch)?;
+    let width = shape.u64(size)?;
+    if old != position || !width.is_power_of_two() || shape.u64(mask)? != !(width - 1) {
+        return None;
+    }
+    // Addressable lengths and the initial position fit below this ceiling.
+    // An aligned fence is strictly greater than the cursor, even at a boundary.
+    (isize::MAX as u64).checked_add(width)?;
+    Some(width)
+}
+
 fn epoch(
     shape: &Shape<'_, '_>,
     guards: &Guards,
@@ -122,16 +137,11 @@ fn epoch(
     if binary(shape, condition, Op::U64Lt, branch)? != [fence, stop] {
         return None;
     }
-    let [base, size] = binary(shape, fence, Op::U64WrappingAdd, branch)?;
-    let [old, mask] = binary(shape, base, Op::U64BitAnd, branch)?;
-    let width = shape.u64(size)?;
+    let width = aligned_fence(shape, fence, position, branch)?;
     let lane = shape.lane(tail.carrier(), position)? as usize;
     let end = shape.lane(tail.carrier(), stop)?;
     let seed = shape.pack(tail.seed(), tail.initialize())?;
-    if old != position
-        || !width.is_power_of_two()
-        || shape.u64(mask)? != !(width - 1)
-        || shape.u64(*seed.get(lane)?)? != 1
+    if shape.u64(*seed.get(lane)?)? != 1
         || !shape.invariant_lane(tail, end)
         || shape.pack(tail.next(), tail.latch())?.get(lane) != Some(&limit)
         || !guards.within(Some(id)).any(|g| {
@@ -140,9 +150,6 @@ fn epoch(
     {
         return None;
     }
-    // Addressable lengths and the initial position fit below this ceiling.
-    // An aligned fence is strictly greater than the cursor, even at a boundary.
-    (isize::MAX as u64).checked_add(width)?;
     Some((*seed.get(end as usize)?, tail.initialize(), width))
 }
 

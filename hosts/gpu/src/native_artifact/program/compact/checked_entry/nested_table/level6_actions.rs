@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, adaptive, attempts, extensions, index, lengths, suffix, windows},
+    level6_progress::{Guards, Stride, Window, adaptive, attempts, extensions, index, lengths, seek, suffix, windows},
     level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -144,6 +144,10 @@ impl<'a> Coverage<'a> {
                 scopes.include_counted(shape, dag, child, active);
             }
         }
+        let seeks = seek::derive(&rows, &guards, dag, scopes);
+        scopes.include(shape, dag, seeks.values().map(|proof| proof.scope));
+        let seek_reads: BTreeMap<_, _> = seeks.values().flat_map(|seek| &seek.reads)
+            .map(|(&site, &access)| (site, access)).collect();
         let cursors = adaptive::derive(&rows, &guards, dag, scopes);
         scopes.include(shape, dag, cursors.values().map(|proof| proof.scope));
         let suffixes = suffix::derive(&rows, &guards, dag, scopes);
@@ -223,6 +227,7 @@ impl<'a> Coverage<'a> {
                 self.token_selectors.get(&site).or_else(|| alphabets.selectors.get(&site)).copied(),
                 block.iteration().and_then(|id| indexes.get(&id)),
                 block.iteration().and_then(|id| cursors.get(&id)),
+                seek_reads.get(&site).copied(),
             ) {
                 current_rows.insert(site, proof);
             } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
@@ -238,7 +243,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, attempts, cursors, suffixes, indexes, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexes, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -254,6 +259,7 @@ pub(super) struct Assessment {
     bisections: BTreeMap<u32, NativeMatchValue>,
     tiles: BTreeMap<u32, windows::Tile>,
     attempts: BTreeMap<u32, attempts::Countdown>,
+    seeks: BTreeMap<u32, seek::Seek>,
     cursors: BTreeMap<u32, adaptive::Cursor>,
     strides: BTreeMap<u32, Stride>,
     pub(super) actions: BTreeMap<Site, ActionProof>,
@@ -294,7 +300,7 @@ impl Assessment {
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
             "alphabets": self.alphabets,
             "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "bit_groups": self.groups, "bisections": self.bisections,
-            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
+            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
     }
@@ -395,6 +401,7 @@ pub(super) enum SelectorBound {
     Remaining(windows::Remaining),
     Trailing(windows::Trailing),
     Leading(windows::Minimum),
+    Seek(seek::Access),
     Adaptive(adaptive::Access),
     ForwardIndex(index::Access),
     PhaseRead,
@@ -408,6 +415,7 @@ impl RowAction {
         proved_maximum: Option<u64>,
         index: Option<&index::Scan>,
         cursor: Option<&adaptive::Cursor>,
+        seek: Option<seek::Access>,
     ) -> Option<Self> {
         let shape = rows.shape;
         let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
@@ -436,6 +444,7 @@ impl RowAction {
                 current_length_guard(shape, site, row, selector).map(SelectorBound::CurrentLength)
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
+                    .or_else(|| seek.map(SelectorBound::Seek))
                     .or_else(|| cursor?.access(shape, guards, row, selector, site).map(SelectorBound::Adaptive))
                     .or_else(|| windows::remaining(rows, guards, row, selector, site).map(SelectorBound::Remaining))
                     .or_else(|| windows::trailing(shape, guards, row, selector, site).map(SelectorBound::Trailing))

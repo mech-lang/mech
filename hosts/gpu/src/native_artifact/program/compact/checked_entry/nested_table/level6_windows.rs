@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 pub(in super::super) struct Minimum {
     loan: Value,
     measure: Site,
-    length: Value,
+    pub(super) length: Value,
     guard: Guard,
     minimum: u64,
 }

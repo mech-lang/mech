@@ -12,6 +12,8 @@ use super::{
 };
 use serde::Serialize;
 
+#[path = "level6_clipped_seek.rs"]
+pub(super) mod seek;
 #[path = "level6_short_window.rs"]
 pub(super) mod short;
 #[path = "level6_grid_interval.rs"]
@@ -22,6 +24,8 @@ pub(super) mod adaptive;
 pub(super) mod attempts;
 #[path = "level6_extension_bounds.rs"]
 pub(super) mod extensions;
+#[path = "level6_history_fill.rs"]
+pub(super) mod fill;
 #[path = "level6_index.rs"]
 pub(super) mod index;
 #[path = "level6_lengths.rs"]
@@ -270,6 +274,42 @@ impl Guards {
         strides
     }
 
+    // A conditional accumulator update can produce two different
+    // frames at the latch. Require the same positive rank change on
+    // every incoming edge, even if the other fields differ.
+    fn joined_stride(
+        &self, rows: &Transport<'_, '_>, id: u32, tail: &Tail, seed: &[Value],
+    ) -> Option<Stride> {
+        let shape = rows.shape;
+        let (_, _, [(first, left), (second, right)]) =
+            shape.conditional_copies(tail.next(), tail.latch())?;
+        let a = shape.pack(first, left)?;
+        let b = shape.pack(second, right)?;
+        if a.len() != seed.len() || b.len() != seed.len() {
+            return None;
+        }
+        self.within(Some(id)).find_map(|guard| {
+            if !guard.strict || !guard.reaches(shape, tail.latch()) {
+                return None;
+            }
+            let lane = shape.lane(tail.carrier(), guard.lower)? as usize;
+            let end = shape.u64(guard.upper)?;
+            let initial = shape.u64(*seed.get(lane)?)?;
+            let active = end.saturating_sub(initial);
+            active.checked_add(1)?;
+            let on_edge = |value, at| {
+                let step = Step::derive_before(shape, tail, lane, value, seed[lane], at)?;
+                (!step.decreasing && step.cursor == guard.lower && step.stride == 1).then_some(step)
+            };
+            let step = on_edge(a[lane], left)?;
+            let other = on_edge(b[lane], right)?;
+            if !guard.reaches(shape, step.update) || !guard.reaches(shape, other.update) {
+                return None;
+            }
+            Some(Stride { step, guard, active, alternative_update: Some(other.update) })
+        })
+    }
+
     fn stride(&self, rows: &Transport<'_, '_>, id: u32) -> Option<Stride> {
         let shape = rows.shape;
         let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
@@ -277,7 +317,9 @@ impl Guards {
         };
         shape.tail_geometry(id, tail)?;
         let seed = shape.pack(tail.seed(), tail.initialize())?;
-        let next = shape.pack(tail.next(), tail.latch())?;
+        let Some(next) = shape.pack(tail.next(), tail.latch()) else {
+            return self.joined_stride(rows, id, tail, seed);
+        };
         next.iter().enumerate().find_map(|(lane, &value)| {
             let step = Step::derive(shape, tail, lane, value, *seed.get(lane)?)?;
             self.within(Some(id)).find_map(|guard| {
@@ -285,6 +327,7 @@ impl Guards {
                 active.checked_add(1)?;
                 (guard.reaches(shape, tail.latch()) && guard.reaches(shape, step.update)).then_some(
                     Stride {
+                        alternative_update: None,
                         step,
                         guard,
                         active,
@@ -319,6 +362,7 @@ fn constant_offset(shape: &Shape<'_, '_>, mut value: Value, mut at: Site) -> Opt
 
 #[derive(Clone, Copy, Serialize)]
 pub(super) struct Stride {
+    alternative_update: Option<Site>,
     step: Step,
     guard: Guard,
     pub(super) active: u64,
@@ -348,11 +392,18 @@ impl Stride {
 
 impl Step {
     fn derive(
+        shape: &Shape<'_, '_>, tail: &Tail, lane: usize, value: Value, initial: Value,
+    ) -> Option<Self> {
+        Self::derive_before(shape, tail, lane, value, initial, tail.latch())
+    }
+
+    fn derive_before(
         shape: &Shape<'_, '_>,
         tail: &Tail,
         lane: usize,
         value: Value,
         initial: Value,
+        frontier: Site,
     ) -> Option<Self> {
         let update = shape.site(value)?;
         let Action::Scalar(Scalar::Primitive {
@@ -386,7 +437,7 @@ impl Step {
             || shape.kind(initial) != Some(Kind::U64)
             || shape.lane(tail.carrier(), cursor)? as usize != lane
             || !shape.definition_precedes(shape.site(cursor)?, update)
-            || !shape.definition_precedes(update, tail.latch())
+            || !shape.definition_precedes(update, frontier)
         {
             return None;
         }
