@@ -2977,6 +2977,13 @@ fn prepare_impl<M: ResourceModule>(
         eprintln!("{symbol} verified grouped code prices");
     }
     if !observe && vectors.is_some() && module.isa().name() == "aarch64" {
+        if *production && cleanup.enabled && module.isa().endianness() == ir::Endianness::Little {
+            let groups = cfg_cleanup::sliding_products::fold(context);
+            if groups != 0 {
+                context.verify(module.isa()).map_err(backend)?;
+                eprintln!("{symbol} grouped sliding products: {groups}");
+            }
+        }
         if private.is_some() {
             phase_layout::apply_fp_spill_cache(compiler_inputs, context, &symbol)
                 .map_err(backend)?;

@@ -41,6 +41,7 @@ mod selected_increments;
 mod selected_ranges;
 mod selected_values;
 pub(in crate::native_artifact) mod shared_clamp;
+pub(in crate::native_artifact) mod sliding_products;
 mod tagged_store_tail;
 mod threaded_edges;
 mod unsigned_intervals;
