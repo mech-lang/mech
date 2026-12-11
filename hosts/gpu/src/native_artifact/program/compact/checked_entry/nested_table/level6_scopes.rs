@@ -43,6 +43,28 @@ impl Coverage {
         }
     }
 
+    pub(super) fn correlate_fills(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        dag: &mut WorkDag,
+        fill: &super::level6_progress::fill::Fill,
+    ) {
+        let Some(joined) = fill.whole_call(dag) else {
+            self.conflicts.insert(fill.scopes[0].source);
+            return;
+        };
+        for local in fill.scopes {
+            if self.scopes.get(&local.source).copied() != local.budget(dag) {
+                self.conflicts.insert(local.source);
+                return;
+            }
+        }
+        for local in fill.scopes {
+            self.scopes.remove(&local.source);
+        }
+        self.include(shape, dag, joined);
+    }
+
     /// Preserve stronger phase-correlated budgets supplied by existing proofs.
     pub(super) fn include_counted(
         &mut self,

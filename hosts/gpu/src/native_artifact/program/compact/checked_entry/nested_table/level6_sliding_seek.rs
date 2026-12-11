@@ -16,6 +16,10 @@ use crate::native_artifact::program::compact_invocation::production_work::{Expr,
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_sliding_blocks.rs"]
+pub(in super::super) mod blocks;
+#[path = "level6_sliding_history.rs"]
+pub(in super::super) mod history;
 #[path = "level6_sliding_phase.rs"]
 pub(in super::super) mod phase;
 #[path = "level6_sliding_probe.rs"]

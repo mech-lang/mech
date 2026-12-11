@@ -19,6 +19,8 @@ pub(super) mod reduced_stored;
 pub(super) mod standalone;
 #[path = "writer_direct.rs"]
 pub(super) mod direct;
+#[path = "writer_publication.rs"]
+pub(super) mod publication;
 #[path = "writer_regular.rs"]
 pub(super) mod regular;
 use serde::Serialize;
@@ -130,6 +132,8 @@ pub(super) struct FrameRow {
 
 #[derive(Serialize)]
 pub(super) struct LiteralResources {
+    #[serde(skip)]
+    ports: [usize; 2],
     pub(super) scopes: Vec<WriterScope>,
     pub(super) effects: Vec<WriterEffect>,
     pub(super) blocks: Expr,
@@ -494,6 +498,7 @@ pub(super) fn derive_literal(
         return Err(missing);
     }
     Ok(LiteralResources {
+        ports: [prefix.input_port, prefix.initial_prefix_port],
         scopes,
         effects,
         blocks,

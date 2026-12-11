@@ -106,7 +106,7 @@ impl Certificate {
         match self {
             Self::Literal(writer) => writer.result.row,
             Self::Stored(writer) => writer.writer.result.row,
-            Self::Full(writer) => writer.publication.returned.row,
+            Self::Full(writer) => writer.publication.returned().row,
         }
     }
 

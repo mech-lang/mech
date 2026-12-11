@@ -8,7 +8,7 @@ use super::{
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
     shapes::Site,
-    writer_resources::{JoinedPublication, ReadBound, WriterEffect, current_length_guard},
+    writer_resources::{JoinedPublication, ReadBound, WriterEffect, current_length_guard, publication::{Choices, Separate}},
 };
 use super::super::{
     production_entry::{RowExtent, RowFact, RowVersion},
@@ -79,6 +79,9 @@ impl<'a> Coverage<'a> {
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
         alphabets: level6_alphabets::Alphabets, planning: &super::Planning,
         intervals: &BTreeMap<u32, super::level6_progress::interval::Interval>,
+        fills: &BTreeMap<u32, super::level6_progress::fill::Fill>,
+        direct_writers: &BTreeMap<u32, super::writer_resources::direct::Report>,
+        mut choices: Choices<'_>,
     ) -> Assessment {
         let mut actions = BTreeMap::new();
         let mut missing = Vec::new();
@@ -191,9 +194,44 @@ impl<'a> Coverage<'a> {
             let blocks = proof.as_ref().ok()?;
             Some((id, super::writer_resources::regular::indexed_output(shape, dag, id, blocks, planning)))
         }));
+        let sliding = sliding::derive(&rows, &guards, dag, intervals);
+        let probes = sliding::probe::derive(&rows, &guards, &sliding);
+        let sliding_phases = sliding::phase::derive(&rows, &guards, dag, &sliding, &probes);
+        let sliding_blocks = sliding::blocks::derive(&rows, &guards, dag, &sliding, &sliding_phases, fills, intervals);
+        let sliding_history = sliding::history::derive(&rows, &guards, &sliding_blocks, &sliding, &sliding_phases, &probes, fills);
+        for history in sliding_history.values().filter_map(|h| h.as_ref().ok()) {
+            for id in &history.fills {
+                scopes.correlate_fills(shape, dag, &fills[id]);
+            }
+        }
+        let mut token_resets: BTreeMap<_, _> = self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect();
+        for proof in sliding_blocks.values().filter_map(|p| p.as_ref().ok()) {
+            scopes.include(shape, dag, proof.scopes.iter().copied());
+            covered_seeks.extend(proof.scopes.iter().map(|scope| scope.source));
+            token_resets.insert(proof.reset.site, proof.reset);
+            computed_actions.extend(proof.actions.iter().map(|(&site, action)| (site, action.clone())));
+        }
+        scopes.include(shape, dag, sliding_phases.values().filter_map(|r| Some(r.as_ref().ok()?.scope))
+            .filter(|scope| !covered_seeks.contains(&scope.source)));
+        let sliding_links = sliding::history::links::derive(&rows, &guards, dag, &sliding_history, &probes, &attempts);
+        let mut slide_reads = BTreeMap::new();
+        for chain in sliding_links.values().filter_map(|result| result.as_ref().ok()) {
+            slide_reads.extend(chain.reads.iter().map(|(&site, &access)| (site, access)));
+        }
+        for route in sliding.values().filter_map(|r| r.as_ref().ok()) {
+            scopes.include(shape, dag, route.scopes.iter().copied().filter(|s| !covered_seeks.contains(&s.source)));
+            slide_reads.extend(route.reads.iter().map(|(&site, &access)| (site, access)));
+        }
+        counted.extend(sliding_blocks.iter().filter_map(|(&id, result)| {
+            let blocks = result.as_ref().ok()?;
+            Some((id, super::writer_resources::regular::sliding::derive(
+                shape, dag, id, blocks, planning, intervals, direct_writers,
+            )))
+        }));
         let mut writer: BTreeMap<_, _> = self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect();
         for report in counted.values() {
             let Ok(joined) = &report.result else { continue };
+            choices.regular(joined);
             scopes.include(shape, dag, joined.scopes.iter().copied());
             for proof in report.writers.values().filter_map(|proof| proof.as_ref().ok()) {
                 if let Some(pair) = proof.split.as_ref().and_then(|split| split.pair.as_ref()) {
@@ -205,15 +243,8 @@ impl<'a> Coverage<'a> {
         for (&id, proof) in &strides {
             scopes.include_counted(shape, dag, id, proof.active);
         }
-        let sliding = sliding::derive(&rows, &guards, dag, intervals);
-        let probes = sliding::probe::derive(&rows, &guards, &sliding);
-        let sliding_phases = sliding::phase::derive(&rows, &guards, dag, &sliding, &probes);
-        scopes.include(shape, dag, sliding_phases.values().filter_map(|r| Some(r.as_ref().ok()?.scope)));
-        let mut slide_reads = BTreeMap::new();
-        for route in sliding.values().filter_map(|r| r.as_ref().ok()) {
-            scopes.include(shape, dag, route.scopes.iter().copied());
-            slide_reads.extend(route.reads.iter().map(|(&site, &access)| (site, access)));
-        }
+        let publication = self.publications.is_empty().then(|| choices.join(shape, dag));
+        let returned = publication.as_ref().and_then(|p| p.as_ref().ok()).map(|p| p.returned.row);
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
             scopes.include_counted(shape, dag, id, proof.active);
@@ -235,7 +266,7 @@ impl<'a> Coverage<'a> {
             .chain(writer.values().filter_map(|effect| effect.result))
             .chain(computed_rows)
             .chain(self.code_spans.values().map(|(_, row)| *row))
-            .chain(self.token_resets.values().flat_map(|reset| [reset.seed, reset.result]))
+            .chain(token_resets.values().flat_map(|reset| [reset.seed, reset.result]))
         {
             let entry = known.entry(fact.row.value.get()).or_insert(Some(fact));
             if *entry != Some(fact) {
@@ -259,7 +290,7 @@ impl<'a> Coverage<'a> {
             let proof = if let Some(guard) = scopes.inactive_at(shape, site) {
                 Some(ActionProof::Inactive { guard })
             } else if complete {
-                self.publications.contains(&site).then(|| {
+                (self.publications.contains(&site) || returned.is_some_and(|row| row.at == site)).then(|| {
                     ActionProof::PublicResult(RowVersion { value: shape.plan().outputs()[0].value(), at: site })
                 })
             } else {
@@ -279,7 +310,7 @@ impl<'a> Coverage<'a> {
             if let Some(proof) = proof {
                 actions.insert(site, proof);
             } else if !complete && (writer.contains_key(&site) || self.code_spans.contains_key(&site)
-                || self.token_resets.contains_key(&site)) {
+                || token_resets.contains_key(&site)) {
                 // The exact typed effects are retained separately.
             } else if !complete && let Some(proof) = RowAction::derive(
                 dag, &rows, &guards, &known, site, phase_reads, phase_writes,
@@ -305,19 +336,23 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, attempts, seeks, sliding, probes, sliding_phases, cursors, suffixes, indexed, indexed_blocks, indexes, distances, matches, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
-            writer, counted,
+            actions, mapped_actions, attempts, seeks, sliding, probes, sliding_phases, sliding_blocks, sliding_history, sliding_links, cursors, suffixes, indexed, indexed_blocks, indexes, distances, matches, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            writer, counted, publication,
             code_spans: self.code_spans.clone(),
-            token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
+            token_resets,
         }
     }
 }
 
 pub(super) struct Assessment {
+    pub(super) publication: Option<Result<Separate, super::Missing>>,
     suffixes: BTreeMap<u32, suffix::Suffix>,
     indexes: BTreeMap<u32, index::Scan>,
     sliding: BTreeMap<u32, Result<sliding::Route, super::Missing>>,
     probes: BTreeMap<u32, Result<sliding::probe::Probe, super::Missing>>,
+    sliding_links: BTreeMap<u32, Result<sliding::history::links::Chain, super::Missing>>,
+    sliding_history: BTreeMap<u32, Result<sliding::history::History, super::Missing>>,
+    sliding_blocks: BTreeMap<u32, Result<sliding::blocks::Blocks, super::Missing>>,
     sliding_phases: BTreeMap<u32, Result<sliding::phase::Phase, super::Missing>>,
     indexed_blocks: BTreeMap<u32, Result<indexed_blocks::Blocks, super::Missing>>,
     matches: BTreeMap<u32, Result<matches::Matches, super::Missing>>,
@@ -373,9 +408,10 @@ impl Assessment {
             .collect::<BTreeSet<_>>().len();
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
+            "independent_publication": self.publication,
             "alphabets": self.alphabets,
             "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "epoch_distances": self.distances, "indexed_matches": self.matches, "indexed_blocks": self.indexed_blocks, "indexed_cursors": self.indexed, "predecessors": self.predecessors, "linked_searches": self.searches, "match_packets": self.packets, "match_phases": self.phases, "medium_blocks": self.medium, "counted_writers": self.counted, "bit_groups": self.groups, "bisections": self.bisections,
-            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "sliding_seeks": self.sliding, "sliding_probes": self.probes, "sliding_phases": self.sliding_phases, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
+            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "sliding_seeks": self.sliding, "sliding_probes": self.probes, "sliding_phases": self.sliding_phases, "sliding_blocks": self.sliding_blocks, "sliding_history": self.sliding_history, "sliding_links": self.sliding_links, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
     }

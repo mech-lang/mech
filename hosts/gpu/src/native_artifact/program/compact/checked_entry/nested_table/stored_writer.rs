@@ -104,6 +104,9 @@ fn prove(
 }
 
 pub(super) struct WriteStep {
+    // Preserve the projections at the call. A resolved field can refer
+    // to the inner value of an activation which has already ended.
+    pub(super) state_seed: [Value; 3],
     pub(super) input_seed: Value,
     pub(super) initial_prefix: Value,
     pub(super) headers: [Site; 4],
@@ -304,6 +307,7 @@ fn write_step(
     let init = tail.initialize();
     let from = |lane: usize| shape.packed_source(seed[lane], init);
     Some(WriteStep {
+        state_seed: [seed[prefix_lane], seed[bitbuf_lane], seed[count_lane]],
         input_seed: seed[input_lane],
         initial_prefix: from(prefix_lane),
         headers,

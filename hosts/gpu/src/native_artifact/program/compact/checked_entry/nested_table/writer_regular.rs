@@ -18,6 +18,9 @@ use super::{
 };
 use std::collections::BTreeMap;
 
+#[path = "writer_sliding.rs"]
+pub(in super::super) mod sliding;
+
 #[derive(Serialize)]
 pub(in super::super) struct Report {
     pub(in super::super) writers: BTreeMap<u32, Result<Writer, Missing>>,
@@ -28,7 +31,9 @@ pub(in super::super) struct Report {
 pub(in super::super) struct Joined {
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) effects: Vec<WriterEffect>,
-    output: MatchOutput,
+    pub(super) output: MatchOutput,
+    #[serde(skip)]
+    pub(super) input_port: usize,
 }
 
 pub(in super::super) fn derive(
@@ -156,6 +161,40 @@ fn join(
     planning: &Planning,
     writers: &BTreeMap<u32, Result<Writer, Missing>>,
 ) -> Result<Joined, Missing> {
+    let mut joined = traverse(shape, dag, parent, geometry, planning, writers)?;
+    let output = &joined.output;
+    let missing = (output.result.at, "the traversal needs its own final flush");
+    let publication = literal_publication(
+        shape,
+        &Resolver::new(shape),
+        dag,
+        frame(output.result.value, output.result.at),
+        output.initialized,
+    )
+    .map_err(|at| (at, "match output lost the final public flush"))?;
+    let LiteralPublication::SharedFlush {
+        other_streams,
+        final_append,
+        ..
+    } = publication
+    else {
+        return Err(missing);
+    };
+    if !other_streams.is_empty() {
+        return Err(missing);
+    }
+    joined.effects.push(final_append);
+    Ok(joined)
+}
+
+fn traverse(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    parent: u32,
+    geometry: &Traversal<'_>,
+    planning: &Planning,
+    writers: &BTreeMap<u32, Result<Writer, Missing>>,
+) -> Result<Joined, Missing> {
     let missing = (
         shape.plan().iterations()[parent as usize].as_ref().header(),
         "match traversal requires the complete latest stored or compressed frame",
@@ -211,6 +250,7 @@ fn join(
     let maximum = dag.constant(geometry.maximum_span);
     let block_bytes = dag.binary(WorkOp::Minimum, maximum, n).ok_or(missing)?;
     let caller = Caller {
+        minimum_match: geometry.match_width.min(4),
         iteration: parent,
         input_port: geometry.port,
         input: exact(n, 0),
@@ -250,7 +290,7 @@ fn join(
         one,
         VisitDomain::PerActivation,
     )];
-    let total = if geometry.match_width == 4 {
+    let total = if geometry.match_width <= 4 {
         // The high count advances only on complete, disjoint matches.
         dag.with_constant(WorkOp::FloorDivide, n, geometry.match_width)
             .ok_or(missing)?
@@ -285,27 +325,8 @@ fn join(
             VisitDomain::WholeCall,
         ));
     }
-    let publication = literal_publication(
-        shape,
-        &Resolver::new(shape),
-        dag,
-        frame(output.result.value, output.result.at),
-        output.initialized,
-    )
-    .map_err(|at| (at, "match output lost the final public flush"))?;
-    let LiteralPublication::SharedFlush {
-        other_streams,
-        final_append,
-        ..
-    } = publication
-    else {
-        return Err(missing);
-    };
-    if !other_streams.is_empty() {
-        return Err(missing);
-    }
-    effects.push(final_append);
     Ok(Joined {
+        input_port: geometry.port,
         scopes,
         effects,
         output,

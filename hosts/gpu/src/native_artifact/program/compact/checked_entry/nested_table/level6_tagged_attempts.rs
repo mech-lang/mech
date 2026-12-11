@@ -10,7 +10,7 @@ use crate::native_artifact::program::prepare::numeric_phase::{Forest, flow::Flow
 use mech_core::{SchemaBody, ValueData};
 use mech_engine::native_artifact::NativeStructuralStep as Step;
 
-fn packed(shape: &Shape<'_, '_>, frame: Value, at: Site) -> Option<(u32, Value, Site)> {
+pub(in super::super) fn packed(shape: &Shape<'_, '_>, frame: Value, at: Site) -> Option<(u32, Value, Site)> {
     let (site, [key, payload]) = operands_for(shape, frame, Primitive::EnumPack, at)?;
     let key = shape
         .plan()

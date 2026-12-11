@@ -7,14 +7,14 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "level6_tagged_attempts.rs"]
-mod tagged;
+pub(super) mod tagged;
 
 #[derive(Serialize)]
 pub(in super::super) struct Countdown {
     pub(in super::super) initial: u64,
     pub(super) rank: Value,
     pub(super) guard: Guard,
-    decrement: Site,
+    pub(super) decrement: Site,
     pub(in super::super) nested: BTreeMap<u32, Walk>,
 }
 
@@ -27,7 +27,7 @@ pub(in super::super) struct Walk {
     // Zero denotes an untagged Tail with an immediate terminal exit.
     pub(in super::super) transitions: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    middle: Option<Guard>,
+    pub(super) middle: Option<Guard>,
 }
 
 struct Search<'a, 'p> {

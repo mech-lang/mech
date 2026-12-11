@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Serialize)]
 pub(in super::super) struct Report {
     pub(in super::super) scopes: Vec<WriterScope>,
-    writers: BTreeMap<u32, Result<Writer, Missing>>,
+    pub(super) writers: BTreeMap<u32, Result<Writer, Missing>>,
     pub(in super::super) histogram: Option<[WriterScope; 2]>,
     pub(in super::super) result: Result<Joined, Missing>,
 }
@@ -29,7 +29,11 @@ pub(in super::super) struct Report {
 pub(in super::super) struct Joined {
     pub(in super::super) effects: Vec<WriterEffect>,
     headers: Vec<CompressedOutput>,
-    stored: FrameRow,
+    pub(super) stored: FrameRow,
+    #[serde(skip)]
+    pub(super) ports: [usize; 2],
+    #[serde(skip)]
+    pub(super) final_append: WriterEffect,
     initialized: RowExtent,
 }
 
@@ -182,11 +186,12 @@ fn consume(
     })
 }
 
-fn joined(
+pub(super) fn joined(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
     inputs: Vec<FrameRow>,
     expected: &BTreeMap<u32, Result<Writer, Missing>>,
+    stored: Option<(u32, super::Value)>,
 ) -> Option<()> {
     let mut pending = inputs
         .into_iter()
@@ -201,7 +206,8 @@ fn joined(
         }
         if let Some(&(id, writer)) = resolve.tails.get(&place.value.get()) {
             if !shape.definition_precedes(writer.exit(), place.at)
-                || expected.get(&id)?.as_ref().ok()?.output.value != place.value
+                || (stored != Some((id, place.value))
+                    && expected.get(&id)?.as_ref().ok()?.output.value != place.value)
                 || !reached.insert(id)
             {
                 return None;
@@ -210,7 +216,8 @@ fn joined(
             pending.extend(resolve.copies(&place)?);
         }
     }
-    (!reached.is_empty() && reached.len() == expected.len()).then_some(())
+    (!expected.is_empty() && reached.len() == expected.len() + usize::from(stored.is_some()))
+        .then_some(())
 }
 
 fn join(
@@ -254,7 +261,7 @@ fn join(
     else {
         return Err(missing);
     };
-    joined(shape, &resolve, other_streams, writers).ok_or(missing)?;
+    joined(shape, &resolve, other_streams, writers, None).ok_or(missing)?;
     let mut headers = Vec::new();
     for (&id, writer) in writers {
         let writer = writer.as_ref().map_err(|&err| err)?;
@@ -293,6 +300,8 @@ fn join(
         effects,
         headers,
         stored: stored.result,
+        ports: [stored.input_port, stored.prefix_port],
+        final_append,
         initialized,
     })
 }

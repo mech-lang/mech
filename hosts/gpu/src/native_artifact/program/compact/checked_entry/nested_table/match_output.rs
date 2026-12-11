@@ -47,10 +47,10 @@ pub(in super::super) struct CompressedOutput {
     pub(in super::super) maximum_header_growth: u64,
 }
 
-/// Both packet layouts supply the same interval and ownership facts.
-/// The parser or regular match producer must establish a minimum match
-/// of four before entering this shared growth calculation.
+/// The current parser establishes the lower bound on the consumed
+/// input for each accepted token, independently of its encoding.
 pub(in super::super) struct Caller<'a> {
+    pub(in super::super) minimum_match: u64,
     pub(in super::super) iteration: u32,
     pub(in super::super) input_port: usize,
     pub(in super::super) input: RowExtent,
@@ -73,6 +73,7 @@ impl<'a> Caller<'a> {
             return Err(missing);
         }
         Ok(Self {
+            minimum_match: tokens.minimum_match,
             iteration: blocks.iteration, input_port: blocks.input_port,
             input: blocks.input.extent, begin: blocks.begin, end: blocks.end,
             terminal: blocks.terminal, maximum_span: super::WIDE_CAP,
@@ -180,15 +181,19 @@ pub(in super::super) fn compose_headers(
         return Err(missing);
     }
     // 2L + 6(T+1) literal bytes, 8T match writes, 16 terminal bytes and
-    // at most 575 header bytes. With L≤K−4T and T≤floor(K/4), the common
-    // per-block upper bound is 4K+597. Check the actual chunk count
-    // before using that same envelope for stored output.
+    // at most 575 header bytes. With L <= K - m*T and T <= K/m,
+    // the bound is 5K+597 for m=3, or 4K+597 for m>=4. Verify the
+    // actual chunk count before applying it to the stored arm.
     if stored.iter().any(|arm| arm.chunks > 597 / stored_writer::MAXIMUM_HEADER_BYTES) {
         return Err(missing);
     }
-    let four = dag.constant(4);
+    let rate = match blocks.minimum_match {
+        3 => dag.constant(5),
+        4.. => dag.constant(4),
+        _ => return Err(missing),
+    };
     let extras = dag.constant(597);
-    let payload = dag.binary(Op::Multiply, n, four).ok_or(missing)?;
+    let payload = dag.binary(Op::Multiply, n, rate).ok_or(missing)?;
     let extras = dag
         .binary(Op::Multiply, blocks.blocks, extras)
         .ok_or(missing)?;

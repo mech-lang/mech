@@ -18,19 +18,37 @@ use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(in super::super) struct Fill {
+    port: usize,
     public: Value,
     length: Value,
     begin: Value,
-    stop: Value,
+    pub(super) stop: Value,
     request: Value,
-    reserve: u64,
-    width: u64,
+    pub(super) reserve: u64,
+    pub(super) width: u64,
     entry: [Guard; 2],
-    continuation: Guard,
+    pub(super) continuation: Guard,
     grouped: Guard,
-    tail: Guard,
+    pub(super) tail: Guard,
     pub(in super::super) scopes: [WriterScope; 2],
     pub(in super::super) actions: BTreeMap<Site, ActionProof>,
+}
+
+impl Fill {
+    // Once the caller carries this exact history across all blocks,
+    // every fill advances to a new aligned fence or to the final cut.
+    // Each complete visit consumes a disjoint interval. Even counting
+    // every fence as a possible return, there is only one final cut.
+    pub(in super::super) fn whole_call(&self, dag: &mut WorkDag) -> Option<[WriterScope; 2]> {
+        let [outer, group] = self.scopes;
+        let one = dag.constant(1);
+        let terminals = dag.binary(WorkOp::Add, outer.active, one)?;
+        let bytes = dag.row_length(self.port, CompactPortKind::U8)?;
+        Some([
+            WriterScope { terminal: terminals, domain: VisitDomain::WholeCall, ..outer },
+            WriterScope { active: bytes, terminal: terminals, domain: VisitDomain::WholeCall, ..group },
+        ])
+    }
 }
 
 pub(in super::super) fn derive(
@@ -284,6 +302,7 @@ fn prove(
         );
     }
     Some(Fill {
+        port,
         public,
         length: bound.length,
         begin,

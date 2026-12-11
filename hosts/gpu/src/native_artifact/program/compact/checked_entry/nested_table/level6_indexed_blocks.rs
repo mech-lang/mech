@@ -62,6 +62,20 @@ pub(in super::super) fn derive(
         .collect()
 }
 
+pub(super) fn limits(
+    shape: &Shape<'_, '_>,
+    guards: &Guards,
+    body: &Tail,
+    phase: &Tail,
+    begin: Value,
+    position: Value,
+    stop: Value,
+    end: Value,
+    limit: Value,
+) -> Option<Site> {
+    Check { shape, guards }.limits(body, phase, begin, position, stop, end, limit)
+}
+
 impl<'a, 'p> Check<'a, 'p> {
     fn tail(&self, id: u32) -> Option<&'p Tail> {
         let Loop::Tail(tail) = &self.shape.plan().iterations()[id as usize] else {
@@ -87,21 +101,22 @@ impl<'a, 'p> Check<'a, 'p> {
         limit: Value,
     ) -> Option<Site> {
         let shape = self.shape;
+        let lane = shape.lane(body.carrier(), begin)? as usize;
         let init = body.initialize();
         let seed = shape.pack(body.seed(), init)?;
         let next = shape.pack(body.next(), body.latch())?;
-        let [base, delta] = binary(shape, *seed.get(13)?, Op::U64Add, init)?;
+        let [base, delta] = binary(shape, *seed.get(lane + 4)?, Op::U64Add, init)?;
         let (clip, available, n) = self.min(delta, init)?;
-        if base != seed[9]
+        if base != seed[lane]
             || shape.u64(n)? == 0
-            || binary(shape, available, Op::U64Sub, clip)? != [seed[11], base]
+            || binary(shape, available, Op::U64Sub, clip)? != [seed[lane + 2], base]
         {
             return None;
         }
         let (guard, test, [(advance, arm), (previous, _)]) =
-            shape.conditional_copies(*next.get(13)?, phase.initialize())?;
+            shape.conditional_copies(*next.get(lane + 4)?, phase.initialize())?;
         if binary(shape, test, Op::U64Ge, guard)? != [position, previous]
-            || shape.lane(body.carrier(), previous) != Some(13)
+            || shape.lane(body.carrier(), previous) != Some((lane + 4) as u32)
         {
             return None;
         }
@@ -116,7 +131,7 @@ impl<'a, 'p> Check<'a, 'p> {
         let (edge, split, check) = self.min(limit, phase.initialize())?;
         let (gate, _, [(near, used), (full, _)]) = shape.conditional_copies(split, edge)?;
         let (_, cap, target) = self.min(near, used)?;
-        if check != next[13]
+        if check != next[lane + 4]
             || full != stop
             || cap != stop
             || !self.guards.within(shape.scope(gate)).any(|g| {

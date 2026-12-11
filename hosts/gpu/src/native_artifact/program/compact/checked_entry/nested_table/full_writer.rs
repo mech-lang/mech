@@ -10,7 +10,7 @@ use super::super::{
     level6_actions::{Assessment, SelectorBound},
     level6_scopes,
     reduced_literal_entry::{ActionProof, Backing, backing_requests_with},
-    writer_resources::{JoinedPublication, WriterEffect},
+    writer_resources::{WriterEffect, publication::Publication},
 };
 use crate::native_artifact::program::{
     codegen::numeric_words::has_linear_order,
@@ -32,7 +32,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Full {
     pub(super) assembled: Vec<SourceSpan>,
     pub(super) collapsed_scopes: BTreeMap<u32, Option<u32>>,
     pub(super) inactive_branches: BTreeMap<u32, (u32, u32)>,
-    pub(super) publication: JoinedPublication,
+    pub(super) publication: Publication,
 }
 
 impl Full {
@@ -41,10 +41,10 @@ impl Full {
         dag: &mut WorkDag,
         coverage: &level6_scopes::Coverage,
         assessment: Assessment,
-        publication: JoinedPublication,
+        publication: Publication,
     ) -> Result<Self, Missing> {
         let plan = shape.plan();
-        let returned = publication.returned.row;
+        let returned = publication.returned().row;
         if !assessment.complete() || !coverage.uncovered(shape).is_empty() {
             return Err((
                 plan.entry(),

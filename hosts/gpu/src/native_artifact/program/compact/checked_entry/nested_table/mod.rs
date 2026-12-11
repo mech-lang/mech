@@ -496,7 +496,9 @@ impl Planning {
             scope_coverage.include(&shape, &mut dag, short_writers.values()
                 .flat_map(|report| report.scopes.iter().copied()));
             let mut actions = level6_actions::Coverage::default();
+            let mut choices = writer_resources::publication::Choices::default();
             for joined in short_writers.values().filter_map(|report| report.result.as_ref().ok()) {
+                choices.direct(joined);
                 actions.writer(&joined.effects);
             }
             if let Some(report) = &mut report {
@@ -543,9 +545,11 @@ impl Planning {
             actions.include_many(regular.values().map(|proof| &proof.actions));
             actions.include_many(direct.values().filter_map(|result| result.as_ref().ok().map(|p| &p.actions)));
             for joined in direct_writers.values().filter_map(|report| report.result.as_ref().ok()) {
+                choices.direct(joined);
                 actions.writer(&joined.effects);
             }
             for joined in regular_writers.values().filter_map(|report| report.result.as_ref().ok()) {
+                choices.regular(joined);
                 actions.writer(&joined.effects);
             }
             actions.include_many(screening.values().map(|proof| &proof.actions));
@@ -573,9 +577,11 @@ impl Planning {
                 actions.writer(&matched.effects);
             }
             for literal in literals.values().filter_map(|proof| proof.as_ref().ok()) {
+                choices.literal(literal);
                 actions.writer(&literal.effects);
             }
             for stored in standalone.iter().filter_map(|proof| proof.as_ref().ok()) {
+                choices.stored(stored);
                 actions.writer(&stored.effects);
             }
             for span in full_spans.values() {
@@ -584,8 +590,8 @@ impl Planning {
             for publication in publications.values().filter_map(|proof| proof.as_ref().ok()) {
                 actions.publication(publication);
             }
-            let assessment = actions.assess(
-                &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(), alphabets, self, &intervals,
+            let mut assessment = actions.assess(
+                &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(), alphabets, self, &intervals, &fills, &direct_writers, choices,
             );
             if let Some(report) = &mut report {
                 // The fixed-entry refusal may describe a loop this writer
@@ -603,8 +609,14 @@ impl Planning {
                 });
             }
             let mut joined = publications.values().filter_map(|result| result.as_ref().ok());
-            if let (Some(publication), None) = (joined.next(), joined.next()) {
-                match production_writer::Full::derive(&shape, &mut dag, &scope_coverage, assessment, *publication) {
+            use writer_resources::publication::Publication;
+            let binding = match (joined.next(), joined.next(), assessment.publication.take()) {
+                (Some(publication), None, None) => Some(Publication::Shared(*publication)),
+                (None, None, Some(Ok(publication))) => Some(Publication::Independent(publication)),
+                _ => None,
+            };
+            if let Some(publication) = binding {
+                match production_writer::Full::derive(&shape, &mut dag, &scope_coverage, assessment, publication) {
                     Ok(writer) => complete = Some(writer),
                     Err((site, reason)) => {
                         if let Some(report) = &mut report {
