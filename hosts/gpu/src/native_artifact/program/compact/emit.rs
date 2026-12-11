@@ -2698,19 +2698,17 @@ fn define_entry<M: Module>(
                     if let Some(arrays) = &arrays {
                         for (next, edge) in edges {
                             b.switch_to_block(edge);
-                            if let Some(acquisitions) = projected_owners.acquisitions.get(&(site, next)) {
-                                for &(destination, source) in acquisitions {
-                                    let owner = words.read(&mut b, source);
+                            let mut retiring = owner_flow.retire_on_edge(site, next);
+                            for copy in projected_owners.settle_edge((site, next), &mut retiring) {
+                                let owner = words.read(&mut b, copy.source);
+                                if copy.transfer {
+                                    words.write(&mut b, copy.source, zero);
+                                } else {
                                     arrays.retain(&mut b, owner);
-                                    words.write(&mut b, destination, owner);
                                 }
+                                words.write(&mut b, copy.destination, owner);
                             }
-                            arrays.retire(
-                                &mut b,
-                                &words,
-                                &owner_flow.retire_on_edge(site, next),
-                                error,
-                            );
+                            arrays.retire(&mut b, &words, &retiring, error);
                             b.ins().jump(blocks[source_routes[next]].unwrap(), &[]);
                         }
                     }
