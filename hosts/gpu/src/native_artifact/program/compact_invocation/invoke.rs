@@ -183,8 +183,8 @@ impl LinkedCompactProgram {
         // A version-two binding validates both loans and a U8 result. With
         // production admission, zeroed numeric rows are private scratch and
         // cannot escape into a typed allocation returned to the caller.
-        let private_zero_pages = self.capacity_aware && self.contract.work_policy_version() == 9;
-        let mut heap = Heap::try_with_private_scratch(&mut storage, memory, private_zero_pages)
+        let private_numeric_scratch = self.capacity_aware && self.contract.work_policy_version() == 9;
+        let mut heap = Heap::try_with_private_scratch(&mut storage, memory, private_numeric_scratch)
             .map_err(|_| Error::SetupAllocation)?;
         work.bind_memory_budget(memory)?;
         self.enter((&mut heap as *mut Heap).cast(), transport, &mut words)?;

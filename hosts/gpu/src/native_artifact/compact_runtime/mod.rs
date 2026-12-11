@@ -169,6 +169,12 @@ impl<'storage> Heap<'storage> {
     }
 
     pub fn discard_private(&mut self) {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(registry) = self.registry.as_deref_mut()
+            && registry.is_bounded()
+        {
+            registry.evict_fixed_transforms();
+        }
         if !self.first_owner.is_null() {
             let owner = self.first_owner;
             unsafe {
@@ -403,7 +409,7 @@ impl<'storage> Heap<'storage> {
             Some(registry) if registry.is_bounded() => {
                 let bounded = registry.bounded.as_deref_mut().ok_or(INVALID)?;
                 if record.is_mapped() {
-                    if !registry.private_zero_pages
+                    if !registry.private_numeric_scratch
                         || slot >= owner_storage::RECORDS
                         || record.stride == 1
                     {

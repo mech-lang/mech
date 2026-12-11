@@ -79,6 +79,12 @@ inline owner slot. It keeps the reservation through unmapping. Byte buffers,
 transferable typed results and overflow descriptors use the ordinary allocator.
 A failed mapping leaves the owner slot vacant and returns the reservation.
 
+For a witnessed, allocation-free fixed transform, the same production
+adapter can reuse an invocation-local snapshot. The full snapshot size
+is reserved before allocation. Missing space runs the original phase.
+A later owner request can evict the snapshot and reclaim its reservation.
+Discarding private state clears both the snapshot and the charge.
+
 Native parallel entry still returns checked refusal on bounded heaps. The
 checked Rust entry enforces cumulative work and a generated-stack limit in
 addition to the heap-owned backing limit.

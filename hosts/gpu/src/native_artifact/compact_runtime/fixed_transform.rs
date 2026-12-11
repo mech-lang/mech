@@ -59,6 +59,62 @@ impl FixedTransforms {
     }
 }
 
+impl super::OwnerRegistry {
+    fn prepare_fixed_transforms(&mut self) {
+        if self.fixed_transforms.is_some() {
+            return;
+        }
+        #[cfg(feature = "canonical-native-program-runtime")]
+        if let Some(bounded) = &mut self.bounded {
+            // Production byte invocations include replay work in their
+            // selected certificate. Other bounded entries run the phase.
+            if !self.private_numeric_scratch {
+                return;
+            }
+            let Some(claim) = bounded.infrastructure.as_mut() else {
+                return;
+            };
+            let base = claim.capacity_bytes();
+            let Some(full) = base.checked_add(size_of::<FixedTransforms>() as u64) else {
+                return;
+            };
+            if claim.resize_capacity(full).is_err() {
+                return;
+            }
+            self.fixed_transforms = FixedTransforms::try_allocate();
+            if self.fixed_transforms.is_none() {
+                claim
+                    .resize_capacity(base)
+                    .expect("release unused transform reservation");
+            }
+            return;
+        }
+        self.fixed_transforms = FixedTransforms::try_allocate();
+    }
+
+    // An admitted phase never allocates an owner. Eviction can therefore
+    // only happen outside a phase, after any borrowed scratch has expired.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(super) fn evict_fixed_transforms(&mut self) -> bool {
+        let Some(cache) = self.fixed_transforms.take() else {
+            return false;
+        };
+        let claim = self
+            .bounded
+            .as_mut()
+            .unwrap()
+            .infrastructure
+            .as_mut()
+            .unwrap();
+        let base = claim.capacity_bytes() - size_of::<FixedTransforms>() as u64;
+        drop(cache);
+        claim
+            .resize_capacity(base)
+            .expect("release transform reservation");
+        true
+    }
+}
+
 // Compact numeric functions return the two native words in x0 and x1.
 #[repr(C)]
 pub struct PhaseResult {
@@ -119,12 +175,7 @@ pub unsafe extern "C" fn mech_compact_fixed_transform(
         let Some(registry) = heap.registry.as_mut() else {
             return unsafe { phase(context, input, output) };
         };
-        if registry.is_bounded() {
-            return unsafe { phase(context, input, output) };
-        }
-        if registry.fixed_transforms.is_none() {
-            registry.fixed_transforms = FixedTransforms::try_allocate();
-        }
+        registry.prepare_fixed_transforms();
         let Some(cache) = registry.fixed_transforms.as_mut() else {
             return unsafe { phase(context, input, output) };
         };
@@ -177,6 +228,10 @@ pub unsafe extern "C" fn mech_compact_fixed_transform(
     }
     result
 }
+
+#[cfg(all(test, feature = "canonical-native-program-runtime"))]
+#[path = "fixed_transform_budget_tests.rs"]
+mod budget_tests;
 
 #[cfg(test)]
 mod tests {
@@ -327,7 +382,7 @@ mod tests {
     // The packet writes distinguish actual calls from a restored result.
     // Make the first operation visible even on failure to model a partially
     // executed checked phase without accidentally saving its output.
-    unsafe extern "C" fn increment(
+    pub(super) unsafe extern "C" fn increment(
         _: *mut Heap,
         input: *const u64,
         output: *mut u64,

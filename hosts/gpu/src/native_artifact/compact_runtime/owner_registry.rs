@@ -14,7 +14,7 @@ pub(super) struct OwnerRegistry {
     // Set only by checked byte-output invocations. Numeric temporaries cannot
     // become caller-owned Vecs in this mode.
     #[cfg(feature = "canonical-native-program-runtime")]
-    pub(super) private_zero_pages: bool,
+    pub(super) private_numeric_scratch: bool,
     overflow: Vec<*mut Owner>,
     free: Vec<usize>,
     pub(super) scratch: SmallScratch,

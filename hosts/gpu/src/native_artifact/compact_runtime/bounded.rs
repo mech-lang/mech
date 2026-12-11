@@ -189,7 +189,7 @@ impl<'storage> Heap<'storage> {
     pub(in crate::native_artifact) fn try_with_private_scratch(
         storage: &'storage mut OwnerStorage,
         budget: &ManagedMemoryBudget,
-        private_zero_pages: bool,
+        private_numeric_scratch: bool,
     ) -> Result<Self, u64> {
         let bytes = size_of::<OwnerRegistry>()
             .checked_add(size_of::<Bounded>())
@@ -202,15 +202,15 @@ impl<'storage> Heap<'storage> {
             live_payload_bytes: 0,
         })?;
         bounded.infrastructure = Some(reservation);
-        registry.private_zero_pages = private_zero_pages;
+        registry.private_numeric_scratch = private_numeric_scratch;
         registry.bounded = Some(bounded);
         let mut heap = Self::with_owner_storage(storage);
         heap.registry = Some(registry);
         Ok(heap)
     }
 
-    pub(super) fn admit_owner(&self, layout: Layout) -> Result<Option<OwnerAdmission>, u64> {
-        let Some(registry) = self.registry.as_deref() else {
+    pub(super) fn admit_owner(&mut self, layout: Layout) -> Result<Option<OwnerAdmission>, u64> {
+        let Some(registry) = self.registry.as_deref_mut() else {
             return Ok(None);
         };
         let Some(bounded) = registry.bounded.as_deref() else {
@@ -231,12 +231,15 @@ impl<'storage> Heap<'storage> {
             .ok_or(ALLOCATION)?;
         let bytes = owner_bytes(slot, layout.size()).ok_or(ALLOCATION)?;
         let budget = bounded.infrastructure.as_ref().ok_or(INVALID)?.budget();
-        let reservation = reserve(&budget, bytes)?;
+        let reservation = match reserve(&budget, bytes) {
+            Err(ALLOCATION) if registry.evict_fixed_transforms() => reserve(&budget, bytes)?,
+            result => result?,
+        };
         Ok(Some(OwnerAdmission {
             slot,
             // With an inline descriptor installation cannot need another
             // allocation after a successful mapping. Other slots stay ordinary.
-            private_zero_pages: registry.private_zero_pages && slot < RECORDS,
+            private_zero_pages: registry.private_numeric_scratch && slot < RECORDS,
             reservation,
             next_live_payload_bytes,
         }))
