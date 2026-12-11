@@ -110,6 +110,26 @@ impl Streams {
         sum
     }
 
+    // Every admitted values bank is initialized, nonempty and immutable.
+    // Classify its first word once, without speculating a floating operation
+    // on an unused (possibly signaling) input. For a finite operand, +0 * x
+    // is its sign bit alone. Mark either infinity or NaN unordered so the
+    // original arithmetic runs if a zero-filled suffix is actually reached.
+    fn zero_product(&self, b: &mut FunctionBuilder<'_>) -> Value {
+        debug_assert_ne!(self.length, 0);
+        let flags = MemFlags::new().with_readonly();
+        let raw = b.ins().load(types::I64, flags, self.values, 0);
+        let mask = f64::INFINITY.to_bits() as i64;
+        let exponent = b.ins().band_imm(raw, mask);
+        let finite = b.ins().icmp_imm(IntCC::NotEqual, exponent, mask);
+        let sign = b.ins().band_imm(raw, i64::MIN);
+        let unordered = b.ins().iconst(types::I64, f64::NAN.to_bits() as i64);
+        let bits = b.ins().select(finite, sign, unordered);
+        let product = b.ins().bitcast(types::F64, MemFlags::new(), bits);
+        b.func.preserve_value_placement(product);
+        product
+    }
+
     // The fixed-width proof covers all records in this row and the
     // values bank is nonempty. Test the raw bits of BOTH streams. This
     // excludes negative zero weights and any nonzero (even invalid) key.
@@ -119,36 +139,57 @@ impl Streams {
         streams: [Value; 2],
         span: std::ops::Range<u64>,
         sum: Value,
+        term: Value,
     ) -> (Block, Value) {
         use cranelift_codegen::ir::condcodes::FloatCC;
 
         let flags = MemFlags::new().with_readonly();
-        debug_assert!(span.end - span.start >= 2 && self.length != 0);
+        debug_assert!(span.end - span.start >= 4);
+        let mut at = span.start;
         let end = span.end;
+        // Four records fit in two paired loads, one from each stream.
+        // Interpret their bits as integers before testing for padding.
         let mut bits = None;
-        for index in span.step_by(2) {
+        while at + 4 <= end {
+            let [(a, c), (d, e)] = streams.map(|base| {
+                let (lo, hi) = b
+                    .ins()
+                    .load_f64x2_pair(types::F64X2, flags, base, (at * 8) as i32);
+                let lanes =
+                    MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+                (
+                    b.ins().bitcast(types::I64X2, lanes, lo),
+                    b.ins().bitcast(types::I64X2, lanes, hi),
+                )
+            });
+            let lo = b.ins().bor(a, d);
+            let hi = b.ins().bor(c, e);
+            let group = b.ins().bor(lo, hi);
+            bits = Some(match bits {
+                Some(previous) => b.ins().bor(previous, group),
+                None => group,
+            });
+            at += 4;
+        }
+        let mut bits = bits.expect("full guard group");
+        while at < end {
             // An odd tail ends with an overlapping pair. OR is idempotent.
-            let offset = (index.min(end - 2) * 8) as i32;
+            let offset = (at.min(end - 2) * 8) as i32;
             let [a, c] = streams.map(|base| b.ins().load(types::I64X2, flags, base, offset));
             let pair = b.ins().bor(a, c);
-            bits = Some(match bits {
-                Some(previous) => b.ins().bor(previous, pair),
-                None => pair,
-            });
+            bits = b.ins().bor(bits, pair);
+            at += 2;
         }
         let ordinary = b.create_block();
         let padding = b.create_block();
         let finish = b.create_block();
         let result = b.append_block_param(finish, types::F64);
-        let any = b.ins().vany_true(bits.expect("nonempty suffix"));
+        let any = b.ins().vany_true(bits);
         b.ins().brif(any, ordinary, &[], padding, &[]);
         b.switch_to_block(padding);
         // Keep the first addition, including its effect on a -0 carry.
         // Repeating the same signed zero then leaves every ordered value
         // unchanged. A NaN carry or product retains the full original path.
-        let first = b.ins().load(types::F64, flags, self.values, 0);
-        let zero = b.ins().f64const(0.0);
-        let term = f64_arithmetic(b, Op::F64Mul, zero, first);
         let ordered = b.ins().fcmp(FloatCC::Ordered, sum, term);
         let updated = f64_arithmetic(b, Op::F64Add, sum, term);
         b.ins()
@@ -173,6 +214,9 @@ impl Streams {
         let keys = b.append_block_param(row, types::I64);
         let out = b.append_block_param(row, types::I64);
         let stop = b.ins().iadd_imm(output, (count * 8) as i64);
+        let zero_product = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && width >= 8)
+            .then(|| self.zero_product(b));
         b.ins()
             .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
         b.switch_to_block(row);
@@ -195,8 +239,10 @@ impl Streams {
                 lane += 4;
                 // Probe once after the first group. Amortize the test
                 // only when at least one complete group remains.
-                if lane == 4 && width - lane >= 4 {
-                    padded = Some(self.zero_tail(b, [weights, keys], lane..width, sum));
+                if lane == 4
+                    && let Some(term) = zero_product
+                {
+                    padded = Some(self.zero_tail(b, [weights, keys], lane..width, sum, term));
                 }
             }
             if lane + 1 < width {
