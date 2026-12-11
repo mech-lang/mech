@@ -437,42 +437,15 @@ impl Kernel {
         b.seal_block(inspect);
         guard_sole_owner(b, output.owner, ordinary);
 
-        // Each store consumes one cell of the admitted source interval.
-        // The next visit reads only if a cell is still needed.
-        let data = b.ins().iadd_imm(input.data, -8);
-        let body = b.create_block();
-        let done = b.create_block();
-        for _ in 0..3 {
-            b.append_block_param(body, types::I64);
-        }
-        b.ins()
-            .jump(body, &[lo.into(), hi.into(), output.lower.into()]);
-        b.switch_to_block(body);
-        let [lo, hi, address] = b
-            .block_params(body)
-            .try_into()
-            .expect("merge cursors and output");
-        let lo_offset = b.ins().ishl_imm(lo, 3);
-        let hi_offset = b.ins().ishl_imm(hi, 3);
-        let lo_address = b.ins().iadd(data, lo_offset);
-        let hi_address = b.ins().iadd(data, hi_offset);
-        let flags = MemFlags::new();
-        let low = b.ins().load(types::I64, flags, lo_address, 0);
-        let high = b.ins().load(types::I64, flags, hi_address, 0);
-        let take_high = b.ins().icmp(self.take_high, high, low);
-        let selected = b.ins().select(take_high, high, low);
-        let advanced = b.ins().iadd_imm(lo, 1);
-        let retreated = b.ins().iadd_imm(hi, -1);
-        let lo = b.ins().select(take_high, lo, advanced);
-        let hi = b.ins().select(take_high, retreated, hi);
-        b.ins().store(flags, selected, address, 0);
-        let next = b.ins().iadd_imm(address, 8);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, output.limit);
-        b.ins()
-            .brif(more, body, &[lo.into(), hi.into(), next.into()], done, &[]);
-        b.seal_block(body);
-        b.switch_to_block(done);
-        b.seal_block(done);
+        let (lo, hi) = select_span(
+            b,
+            self.take_high,
+            input.data,
+            input.lower,
+            input.limit,
+            output.lower,
+            output.limit,
+        );
         words.write(b, self.base + self.low, lo);
         words.write(b, self.base + self.high, hi);
         words.write(b, run.cursor, end);
@@ -481,3 +454,66 @@ impl Kernel {
         b.seal_block(ordinary);
     }
 }
+
+/// Input and output are nonempty, disjoint and checked above. The output
+/// is privately writable and never consumes more than the input holds.
+fn select_span(
+    b: &mut FunctionBuilder<'_>,
+    condition: IntCC,
+    data: Value,
+    lower: Value,
+    limit: Value,
+    destination: Value,
+    stop: Value,
+) -> (Value, Value) {
+    // Carry the remaining half-open byte interval. The count proof
+    // keeps at least one cell between the pointers on every visit.
+    // Either pointer may meet the other after the final store.
+    let body = b.create_block();
+    let done = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(body, types::I64);
+    }
+    b.ins()
+        .jump(body, &[lower.into(), limit.into(), destination.into()]);
+    b.switch_to_block(body);
+    let [left, right, address] = b
+        .block_params(body)
+        .try_into()
+        .expect("remaining source interval and output");
+    let flags = MemFlags::new();
+    let low = b.ins().load(types::I64, flags, left, 0);
+    let high = b.ins().load(types::I64, flags, right, -8);
+    let take_high = b.ins().icmp(condition, high, low);
+    let selected = b.ins().select(take_high, high, low);
+    // A single choice consumes eight bytes from exactly one end,
+    // including ties. No address arithmetic escapes the proved span.
+    let bit = b.ins().uextend(types::I64, take_high);
+    let consumed = b.ins().ishl_imm(bit, 3);
+    let advanced = b.ins().iadd_imm(left, 8);
+    let left = b.ins().isub(advanced, consumed);
+    let right = b.ins().isub(right, consumed);
+    b.ins().store(flags, selected, address, 0);
+    let next = b.ins().iadd_imm(address, 8);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
+    b.ins().brif(
+        more,
+        body,
+        &[left.into(), right.into(), next.into()],
+        done,
+        &[],
+    );
+    b.seal_block(body);
+    b.switch_to_block(done);
+    b.seal_block(done);
+    // Convert back to the inclusive one-based cursors only once.
+    let left_bytes = b.ins().isub(left, data);
+    let right_bytes = b.ins().isub(right, data);
+    let ordinal = b.ins().ushr_imm(left_bytes, 3);
+    let lo = b.ins().iadd_imm(ordinal, 1);
+    let hi = b.ins().ushr_imm(right_bytes, 3);
+    (lo, hi)
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+mod tests;
