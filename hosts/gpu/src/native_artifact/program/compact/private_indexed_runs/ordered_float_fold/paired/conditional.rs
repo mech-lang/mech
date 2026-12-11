@@ -1,6 +1,8 @@
 //! A single comparison can determine which arm both lanes take. Keep the
 //! original scalar fold for a short tail or a pair that needs further tests.
-use super::{Address, Inputs, Kernel, Op, Plan, Word, splat};
+use super::{
+    Address, Inputs, Kernel, Op, OrderedRows, Plan, Word, group_seeds, splat, unpack_sums,
+};
 use crate::native_artifact::compiler::f64_comparison;
 use cranelift_codegen::ir::{
     Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
@@ -51,6 +53,19 @@ impl<'a> Guard<'a> {
 }
 
 impl Kernel {
+    /// Keep adjacent, independently updated sums together across ranges.
+    /// A short or uncertain group must first recover the exact scalar state.
+    pub(in super::super) fn range_seeds(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        seeds: Vec<Value>,
+    ) -> Vec<Value> {
+        let Some(guard) = Guard::prove(self) else {
+            return seeds;
+        };
+        group_seeds(b, &seeds, &guard.plan.reductions)
+    }
+
     pub(in super::super) fn reduce_range(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -70,10 +85,12 @@ impl Kernel {
         let at = b.append_block_param(body, types::I64);
         let tail = b.append_block_param(scalar, types::I64);
         let mut sums = Vec::new();
-        for _ in seeds {
-            sums.push(b.append_block_param(body, types::F64));
-            b.append_block_param(scalar, types::F64);
-            b.append_block_param(done, types::F64);
+        let rows = (seeds.len() < self.accumulators.len()).then(|| OrderedRows::new(b));
+        for &seed in seeds {
+            let ty = b.func.dfg.value_type(seed);
+            sums.push(b.append_block_param(body, ty));
+            b.append_block_param(scalar, ty);
+            b.append_block_param(done, ty);
         }
         let args = |index: Value, sums: &[Value]| {
             let mut values = vec![BlockArg::Value(index)];
@@ -118,7 +135,9 @@ impl Kernel {
         }
         b.switch_to_block(update);
         b.seal_block(update);
-        guard.plan.accumulate(b, self, inputs, &cells, &mut sums, None);
+        guard
+            .plan
+            .accumulate(b, self, inputs, &cells, &mut sums, rows.as_ref());
         let next = b.ins().iadd_imm(at, 2);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, last);
         let forward = args(next, &sums);
@@ -134,7 +153,9 @@ impl Kernel {
         b.seal_block(scalar);
         let rest = b.ins().iadd_imm(tail, 1);
         let previous = b.block_params(scalar)[1..].to_vec();
+        let previous = unpack_sums(b, &previous);
         let values = self.reduce(b, rest, end, &previous, inputs, ordinary);
+        let values = group_seeds(b, &values, &guard.plan.reductions);
         let values = values.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(done, &values);
         b.switch_to_block(done);

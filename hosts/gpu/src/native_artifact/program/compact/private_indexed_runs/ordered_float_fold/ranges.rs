@@ -499,11 +499,19 @@ impl Plan {
             seed.push(BlockArg::Value(start));
             b.append_block_param(head, types::I64);
         }
-        for &slot in &self.lanes {
-            let bits = words.read(b, fold.base + slot);
-            seed.push(b.ins().bitcast(types::F64, flags, bits).into());
-            b.append_block_param(head, types::F64);
-            b.append_block_param(advance, types::F64);
+        let totals = self
+            .lanes
+            .iter()
+            .map(|&slot| {
+                let bits = words.read(b, fold.base + slot);
+                b.ins().bitcast(types::F64, flags, bits)
+            })
+            .collect();
+        for total in fold.range_seeds(b, totals) {
+            let ty = b.func.dfg.value_type(total);
+            seed.push(total.into());
+            b.append_block_param(head, ty);
+            b.append_block_param(advance, ty);
         }
         b.ins().jump(head, &seed);
         b.switch_to_block(head);
@@ -615,6 +623,8 @@ impl Plan {
             b.seal_block(carry);
         }
         b.seal_block(head);
+        let sums = paired::unpack_sums(b, &sums);
+        debug_assert_eq!(sums.len(), self.lanes.len());
         for (&slot, sum) in self.lanes.iter().zip(sums) {
             let bits = b.ins().bitcast(types::I64, flags, sum);
             words.write(b, fold.base + slot, bits);

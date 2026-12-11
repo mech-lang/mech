@@ -202,16 +202,10 @@ impl<'a> Plan<'a> {
         // check still resumes from the original, untouched scalar state.
         b.switch_to_block(finish);
         b.seal_block(finish);
-        let mut unpacked = Vec::with_capacity(seeds.len());
-        for value in result {
-            if b.func.dfg.value_type(value) == types::F64X2 {
-                for lane in 0..2 {
-                    unpacked.push(BlockArg::Value(b.ins().extractlane(value, lane)));
-                }
-            } else {
-                unpacked.push(BlockArg::Value(value));
-            }
-        }
+        let unpacked = unpack_sums(b, &result)
+            .into_iter()
+            .map(BlockArg::Value)
+            .collect::<Vec<_>>();
         b.ins().jump(done, &unpacked);
         b.switch_to_block(done);
         b.seal_block(done);
@@ -271,6 +265,20 @@ impl<'a> Plan<'a> {
         }
         debug_assert!(terms.next().is_none());
     }
+}
+
+pub(super) fn unpack_sums(b: &mut FunctionBuilder<'_>, values: &[Value]) -> Vec<Value> {
+    let mut sums = Vec::with_capacity(values.len());
+    for &value in values {
+        if b.func.dfg.value_type(value) == types::F64X2 {
+            for lane in 0..2 {
+                sums.push(b.ins().extractlane(value, lane));
+            }
+        } else {
+            sums.push(value);
+        }
+    }
+    sums
 }
 
 fn group_seeds(
@@ -365,6 +373,14 @@ mod tests {
         assert_eq!((packed[0], packed[3]), (seeds[0], seeds[5]));
         assert_eq!(b.func.dfg.value_type(packed[1]), types::F64X2);
         assert_eq!(b.func.dfg.value_type(packed[2]), types::F64X2);
+        // A range can end or return to scalar execution at any pair.
+        // Scalar lanes keep their values and every packed lane is recovered.
+        let restored = unpack_sums(&mut b, &packed);
+        assert_eq!(restored.len(), seeds.len());
+        assert_eq!((restored[0], restored[5]), (seeds[0], seeds[5]));
+        for &lane in &restored {
+            assert_eq!(b.func.dfg.value_type(lane), types::F64);
+        }
         b.ins().return_(&[]);
         b.seal_all_blocks();
         b.finalize();
