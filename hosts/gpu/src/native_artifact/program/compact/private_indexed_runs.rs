@@ -110,6 +110,7 @@ enum Word {
     FoldOneBased,
     FoldCell(ordered_float_fold::Read),
     FoldExpression(usize),
+    FoldAdvance(usize),
     FoldThrough {
         limit: ordered_float_fold::Limit,
         active_when_true: bool,
@@ -528,8 +529,7 @@ impl Trace<'_> {
                         limit,
                         active_when_true,
                     } if self.guard.replace(site).is_none() => {
-                        self.fold.as_mut()?.set_limit(limit)?;
-                        active_when_true
+                        self.fold.as_mut()?.set_limit(limit, active_when_true)?
                     }
                     Word::FoldExpression(expression) => {
                         self.guard?;
@@ -663,18 +663,26 @@ struct Path {
     split: bool,
 }
 
+struct Walk<'a> {
+    trace: Trace<'a>,
+    sites: Vec<usize>,
+    cursor_entry: usize,
+    next: Vec<Word>,
+}
+
 impl Analysis<'_> {
-    fn trace(
+    fn walk(
         &self,
         tail: &Tail,
         state: State,
         take_split: bool,
         case: Option<row_recurrence::Case>,
-    ) -> Option<Path> {
+        fold: Option<ordered_float_fold::Visit>,
+    ) -> Option<Walk<'_>> {
         let header = tail.header() as usize;
         let latch = tail.latch() as usize;
         let carrier = tail.carrier().get();
-        let mut next = state.basis(self.layout.ty(carrier).words);
+        let next = state.basis(self.layout.ty(carrier).words);
         let mut values = BTreeMap::from([(carrier, next.clone())]);
         if case.is_some() {
             for &input in &self.flow.inputs {
@@ -718,8 +726,7 @@ impl Analysis<'_> {
                 }
                 _ => None,
             },
-            fold: matches!(state.pattern, Pattern::FloatFold)
-                .then(ordered_float_fold::Visit::default),
+            fold,
         };
         let mut sites = Vec::new();
         let mut cursor_entry = None;
@@ -758,6 +765,31 @@ impl Analysis<'_> {
             trace.step(site, recipe, action)?;
             site = trace.successor(site, self.plan.blocks()[site].terminator())?;
         }
+        Some(Walk {
+            trace,
+            sites,
+            cursor_entry: cursor_entry?,
+            next,
+        })
+    }
+
+    fn trace(
+        &self,
+        tail: &Tail,
+        state: State,
+        take_split: bool,
+        case: Option<row_recurrence::Case>,
+    ) -> Option<Path> {
+        let fold =
+            matches!(state.pattern, Pattern::FloatFold).then(ordered_float_fold::Visit::default);
+        let Walk {
+            mut trace,
+            mut sites,
+            cursor_entry: entry,
+            mut next,
+        } = self.walk(tail, state, take_split, case, fold)?;
+        let latch = tail.latch() as usize;
+        let carrier = tail.carrier().get();
         let guard = trace.guard?;
         let read = trace.read;
         let copy = trace.copy;
@@ -790,7 +822,6 @@ impl Analysis<'_> {
             Some(visit) => Some(visit.finish(trace.last?)?),
             None => None,
         };
-        let entry = cursor_entry?;
         next[state.cursor] = Word::Next;
         let reached = trace.words(tail.next())?;
         let selection = match (&trace.selection, &mut trace.fold) {
@@ -918,27 +949,7 @@ impl Analysis<'_> {
             .flat_map(|path| &path.sites)
             .copied()
             .collect::<BTreeSet<_>>();
-        let replayed = primary.sites[..=forward_guard]
-            .iter()
-            .copied()
-            .collect::<BTreeSet<_>>();
-        let skipped = seen
-            .iter()
-            .filter(|site| !replayed.contains(site))
-            .flat_map(|&site| self.flow.defs[site].iter().copied())
-            .filter(|&value| value != carrier)
-            .collect::<BTreeSet<_>>();
-        // The normal exit can observe the renewed carrier and values
-        // recomputed on the way to its guard. Active-arm locals cannot escape.
-        if self
-            .flow
-            .outputs
-            .iter()
-            .any(|value| skipped.contains(value))
-            || self.flow.uses.iter().enumerate().any(|(site, values)| {
-                !seen.contains(&site) && values.iter().any(|value| skipped.contains(value))
-            })
-        {
+        if !self.no_escape(&seen, &primary.sites[..=forward_guard], carrier) {
             return None;
         }
         let mut carried_owners = self
@@ -987,6 +998,25 @@ impl Analysis<'_> {
             cursor: base + state.cursor,
             work,
         })
+    }
+
+    fn no_escape(&self, seen: &BTreeSet<usize>, replayed: &[usize], carrier: u32) -> bool {
+        let skipped = seen
+            .iter()
+            .filter(|site| !replayed.contains(site))
+            .flat_map(|&site| self.flow.defs[site].iter().copied())
+            .filter(|&value| value != carrier)
+            .collect::<BTreeSet<_>>();
+        // The normal exit can observe the renewed carrier and values
+        // recomputed on the way to its guard. Active-arm locals cannot escape.
+        !(self
+            .flow
+            .outputs
+            .iter()
+            .any(|value| skipped.contains(value))
+            || self.flow.uses.iter().enumerate().any(|(site, values)| {
+                !seen.contains(&site) && values.iter().any(|value| skipped.contains(value))
+            }))
     }
 
     fn prove_owners(
@@ -1357,7 +1387,8 @@ impl Run {
                 serde_json::json!({
                     "entry":self.entry,"guard":self.guard,"tag":tag,
                     "streams":fold.array_slots().count(),"accumulators":fold.accumulators(),
-                    "indexed_stride":fold.indexed_stride()
+                    "indexed_stride":fold.indexed_stride(),
+                    "outer_trip_limit":fold.outer_trip_limit()
                 }),
             ),
         }
