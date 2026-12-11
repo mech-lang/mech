@@ -1097,7 +1097,18 @@ pub(super) fn compose(
         .copied()
         .map(SelectedEffect::Helper)
         .chain(memory.keys().copied().map(SelectedEffect::Memory));
-    if !graph.selected_effects.iter().copied().eq(expected) {
+    if !graph.selected_effects.iter().copied().eq(expected.clone()) {
+        if std::env::var_os("MECH_DIAGNOSTIC_ROUTE").is_some() {
+            let required = expected.collect::<BTreeSet<_>>();
+            for effect in required.symmetric_difference(&graph.selected_effects) {
+                let marker = match effect {
+                    SelectedEffect::Memory(site) => site.marker,
+                    SelectedEffect::Helper(site) => site.marker,
+                };
+                eprintln!("compact-stage: unmatched effect {effect:?} at {marker:#x}, selected={}",
+                    graph.selected_effects.contains(effect));
+            }
+        }
         return Err(invalid("selected production facts omit source effects"));
     }
     let mut code = 0;

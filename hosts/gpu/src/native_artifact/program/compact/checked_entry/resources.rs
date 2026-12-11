@@ -1870,6 +1870,16 @@ fn bind_source_mutation(
     Ok(())
 }
 
+// The object module computes this size map by following relocations from
+// the checked adapter. A compiled but unreferenced phase alternative is
+// absent from the emitted object and cannot contribute selected effects.
+fn retained_bodies<'a>(
+    definitions: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    sizes: &'a BTreeMap<FuncId, u64>,
+) -> impl Iterator<Item = &'a FunctionFacts> {
+    sizes.keys().filter_map(|id| definitions.get(id)?.as_ref().ok())
+}
+
 pub(in crate::native_artifact::program::compact) fn compose_production(
     adapter: FuncId,
     root: &super::Root,
@@ -1914,8 +1924,20 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             let write_bodies = std::iter::once((selected_entry, facts))
                 .chain(continued_bodies.iter().copied()).collect::<Vec<_>>();
             if let Some(report) = observation.as_deref_mut() {
+                let omitted = definitions.iter().filter(|(id, _)| !sizes.contains_key(id))
+                    .filter_map(|(id, summary)| {
+                        let facts = summary.as_ref().ok()?;
+                        let markers = facts.memory.values().flatten().map(|access| access.marker)
+                            .collect::<BTreeSet<_>>();
+                        (!markers.is_empty()).then(|| serde_json::json!({
+                            "function": id.as_u32(), "markers": markers,
+                        }))
+                    }).collect::<Vec<_>>();
+                if !omitted.is_empty() {
+                    report["production_unlinked_memory"] = omitted.into();
+                }
                 report["production_selected_packed_reads"] = serde_json::json!(
-                    definitions.values().filter_map(|result| result.as_ref().ok())
+                    retained_bodies(definitions, sizes)
                         .flat_map(|facts| &facts.production.packed_reads)
                         .map(|(marker, read)| serde_json::json!({
                             "marker": marker, "scope": read.scope, "width": read.width,
@@ -1924,7 +1946,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                         }))
                         .collect::<Vec<_>>()
                 );
-                let eliminated = definitions.values().filter_map(|result| result.as_ref().ok())
+                let eliminated = retained_bodies(definitions, sizes)
                     .chain(continued_bodies.iter().map(|&(_, facts)| facts))
                     .flat_map(|facts| &facts.production.eliminated_packs)
                     .map(|(marker, (reason, read))| serde_json::json!({
@@ -1937,13 +1959,13 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                     report["production_eliminated_packed_reads"] = eliminated.into();
                 }
                 report["production_forwarded_reads"] = serde_json::json!(
-                    definitions.values().filter_map(|facts| facts.as_ref().ok())
+                    retained_bodies(definitions, sizes)
                         .chain(continued_bodies.iter().map(|&(_, facts)| facts))
                         .flat_map(|facts| &facts.production.forwarded_reads)
                         .collect::<Vec<_>>()
                 );
                 report["production_pruned_reads"] = serde_json::json!(
-                    definitions.values().filter_map(|facts| facts.as_ref().ok())
+                    retained_bodies(definitions, sizes)
                         .flat_map(|facts| &facts.production.pruned_reads)
                         .collect::<Vec<_>>()
                 );
@@ -1974,7 +1996,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 Source::Join(..) => unreachable!(),
             };
             let parents = loops.iter().map(|(&id, scope)| (id, scope.parent)).collect();
-            for body in definitions.values().filter_map(|facts| facts.as_ref().ok())
+            for body in retained_bodies(definitions, sizes)
                 .chain(continued_bodies.iter().map(|&(_, facts)| facts))
             {
                 ledger.indexed_reads(body, &parents)?;
@@ -2001,7 +2023,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             if let Some(report) = observation.as_deref_mut() {
                 report["production_materialized_collections"] = serde_json::json!(materialized);
             }
-            for body in definitions.values().filter_map(|facts| facts.as_ref().ok())
+            for body in retained_bodies(definitions, sizes)
                 .chain(continued_bodies.iter().map(|&(_, facts)| facts))
             {
                 ledger.last_use_retirements(body, declarations, &parents, zero)?;

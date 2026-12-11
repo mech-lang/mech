@@ -27,6 +27,34 @@ fn facts(frame: u64, instructions: u64, calls: &[FuncId]) -> FunctionFacts {
         }],
     }
 }
+
+#[test]
+fn indexed_effects_follow_the_linked_phase_alternative() {
+    let first = FuncId::from_u32(1);
+    let second = FuncId::from_u32(2);
+    let phase = |marker| {
+        let mut body = facts(8, 1, &[]);
+        body.memory.insert(0, vec![MemoryFact {
+            marker, phase_scope: Some(Some(7)), address: None, stored: None,
+            shape: MemoryShape {
+                opcode: Opcode::Uload16, value_type: types::I64, bytes: 2,
+                offset: 0, flags: ir::MemFlags::new(),
+            },
+        }]);
+        Ok(body)
+    };
+    let defs = BTreeMap::from([(first, phase(11)), (second, phase(12))]);
+    for (retained, expected) in [(first, 11), (second, 12)] {
+        let mut ledger = production_join::Ledger::default();
+        let sizes = BTreeMap::from([(retained, 16)]);
+        for body in retained_bodies(&defs, &sizes) {
+            ledger.indexed_reads(body, &BTreeMap::new()).unwrap();
+        }
+        assert_eq!(ledger.memory.len(), 1);
+        assert!(ledger.memory.contains_key(&production::MemorySite { scope: Some(7), marker: expected }));
+    }
+}
+
 #[test]
 fn retained_generated_edges_compose_work_per_site_and_maximum_frame_path() {
     let mut decl = ModuleDeclarations::default();
