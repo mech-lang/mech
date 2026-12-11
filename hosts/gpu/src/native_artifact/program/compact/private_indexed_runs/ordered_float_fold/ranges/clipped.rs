@@ -323,21 +323,42 @@ impl Grid {
         bound: Value,
         ordinary: Block,
     ) {
-        if let Some(proof) = &self.counted {
-            let length = tables[&proof.table].1;
-            let readable = b.ins().icmp_imm(
-                IntCC::UnsignedGreaterThanOrEqual,
-                length,
-                proof.max_index as i64,
-            );
-            let starts = b.ins().icmp_imm(
-                IntCC::UnsignedGreaterThanOrEqual,
-                bound,
-                proof.max_offset as i64,
-            );
-            let valid = b.ins().band(readable, starts);
+        if let Some(valid) = self.counts_valid(b, tables, bound) {
             require(b, valid, ordinary);
         }
+    }
+
+    pub(super) fn counts_valid(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        tables: &BTreeMap<u32, (Value, Value)>,
+        bound: Value,
+    ) -> Option<Value> {
+        let proof = self.counted.as_ref()?;
+        let length = tables[&proof.table].1;
+        let readable = b.ins().icmp_imm(
+            IntCC::UnsignedGreaterThanOrEqual,
+            length,
+            proof.max_index as i64,
+        );
+        let starts = b.ins().icmp_imm(
+            IntCC::UnsignedGreaterThanOrEqual,
+            bound,
+            proof.max_offset as i64,
+        );
+        Some(b.ins().band(readable, starts))
+    }
+
+    pub(super) fn schedule_capacity(&self) -> Option<u32> {
+        self.counted.as_ref()?;
+        let capacity = self.axes.iter().try_fold(1u64, |volume, axis| {
+            volume.checked_mul(axis.width.min(axis.allowed.end - axis.allowed.start))
+        })?;
+        (capacity <= 32).then_some(capacity as u32)
+    }
+
+    pub(super) fn schedule_key(&self, params: &BTreeMap<u32, Value>) -> Vec<Value> {
+        self.axes.iter().map(|axis| params[&axis.base]).collect()
     }
 
     pub(super) fn produce(
@@ -350,20 +371,33 @@ impl Grid {
         ordinary: Block,
     ) -> ([Value; 2], Option<Value>) {
         let mut values = coordinates.to_vec();
-        let Some(proof) = &self.counted else {
+        if self.counted.is_none() {
             env.emit(b, &self.active.steps, &mut values, failure, ordinary);
             return (
                 self.active.bounds.map(|word| env.value(b, &values, word)),
                 None,
             );
-        };
+        }
+        let (bounds, nonempty) = self.counted_range(b, &env.tables, coordinates, bound, ordinary);
+        (bounds, Some(nonempty))
+    }
+
+    pub(super) fn counted_range(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        tables: &BTreeMap<u32, (Value, Value)>,
+        coordinates: &[Value],
+        bound: Value,
+        ordinary: Block,
+    ) -> ([Value; 2], Value) {
+        let proof = self.counted.as_ref().expect("counted schedule");
         // Each digit already includes its scale and has a zero origin.
         let ordinal = coordinates
             .iter()
             .copied()
             .reduce(|a, c| b.ins().iadd(a, c))
             .expect("nonempty grid");
-        let ptr = env.tables[&proof.table].0;
+        let ptr = tables[&proof.table].0;
         let bytes = b.ins().ishl_imm(ordinal, 3);
         let address = b.ins().iadd(ptr, bytes);
         let count = b.ins().load(types::I64, MemFlags::new(), address, 0);
@@ -379,7 +413,7 @@ impl Grid {
         require(b, fits, ordinary);
         let end = b.ins().iadd(start, count);
         let nonempty = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
-        ([start, end], Some(nonempty))
+        ([start, end], nonempty)
     }
 
     pub(super) fn increment(&self, axis: usize) -> u64 {
