@@ -119,6 +119,15 @@ pub(in crate::native_artifact::program::compact) struct ObservedPackRead {
     pub source: SourcePack,
     pub access: PackAccess,
     words: [usize; 6],
+    address_use: usize,
+    displacement: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::native_artifact::program::compact) enum PackElimination {
+    Unreachable,
+    Forwarded,
 }
 
 impl CompactedPackRead {
@@ -135,6 +144,10 @@ impl CompactedPackRead {
         self.access
             .bind(&context.func, control, operands)
             .map_err(invalid)?;
+        let (address, displacement) = self.access.load_address(&context.func).map_err(invalid)?;
+        context.observe_pruning(self.access.load);
+        context.observe_load_forwarding(self.access.load);
+        let address_use = context.observe_operand(self.access.load, 0, address);
         let words = words.map(|value| context.observe_scoped_value(self.access.load, value));
         if let Some(matrix) = self.access.matrix {
             context.observe_pruning(matrix.call);
@@ -143,11 +156,37 @@ impl CompactedPackRead {
             source: self.source,
             access: self.access,
             words,
+            address_use,
+            displacement,
         })
     }
 }
 
 impl ObservedPackRead {
+    /// An omitted pack must account for both of its physical alternatives.
+    /// Only the original, verified load can use the alias analysis witness.
+    pub fn elimination(&self, context: &Context, marker: u32) -> Option<PackElimination> {
+        let f = &context.func;
+        let load = self.access.load;
+        if f.srcloc(load).bits() != marker
+            || self.access.matrix.is_some_and(|arm| {
+                f.srcloc(arm.call).bits() != marker || !context.was_pruned_unreachable(arm.call)
+            })
+        {
+            return None;
+        }
+        if context.was_pruned_unreachable(load) {
+            return Some(PackElimination::Unreachable);
+        }
+        if !context.was_load_forwarded(load) {
+            return None;
+        }
+        let (address, displacement) = self.access.load_address(f).ok()?;
+        let expected = context.observed_value(self.address_use)?;
+        (displacement == self.displacement && f.dfg.try_resolve_aliases(address) == Some(expected))
+            .then_some(PackElimination::Forwarded)
+    }
+
     pub fn bind(&self, context: &Context, control: &ReadControl) -> Option<PackAccess> {
         let mut access = self.access;
         let [
@@ -176,7 +215,12 @@ impl ObservedPackRead {
         // Code selection may rematerialize the address in each successor.
         // Recheck it against the exact current row and bounded ordinal.
         if let Err(reason) = access.bind(&context.func, control, operands) {
-            eprintln!("compact-stage: packed read at source site {}: {reason}", self.source.first);
+            eprintln!(
+                "compact-stage: packed read at source site {}: {reason} (load {}, block {:?}, pruned {}, forwarded {}, matrix {:?})",
+                self.source.first, access.load, context.func.layout.inst_block(access.load),
+                context.was_pruned_unreachable(access.load), context.was_load_forwarded(access.load),
+                self.access.matrix.map(|arm| (arm.call, context.was_pruned_unreachable(arm.call))),
+            );
             return None;
         }
         Some(access)
@@ -226,6 +270,29 @@ pub(in crate::native_artifact::program::compact) struct PackAccess {
 }
 
 impl PackAccess {
+    fn load_address(&self, f: &ir::Function) -> Result<(ir::Value, i32), &'static str> {
+        let opcode = match self.width {
+            2 => Opcode::Uload16,
+            4 => Opcode::Uload32,
+            8 => Opcode::Load,
+            _ => return Err("word pack uses an unsupported width"),
+        };
+        let InstructionData::Load { opcode: selected, flags, offset, .. } = f.dfg.insts[self.load]
+        else {
+            return Err("word pack changed its selected load opcode");
+        };
+        if selected != opcode
+            || !matches!(f.dfg.inst_results(self.load), [result] if f.dfg.value_type(*result) == types::I64)
+            || flags != MemFlags::new().with_notrap().with_endianness(Endianness::Little)
+        {
+            return Err("word pack changed its selected load width or flags");
+        }
+        let &[address] = f.dfg.inst_args(self.load) else {
+            return Err("word pack lost its selected load address");
+        };
+        Ok((address, i32::from(offset)))
+    }
+
     /// Width and offset originate in one confined source pack. The data,
     /// initialized length and dimension words come from the same current row.
     pub fn bind(
@@ -237,28 +304,10 @@ impl PackAccess {
         f.layout.inst_block(self.load)
             .filter(|&block| control.dom.is_reachable(block))
             .ok_or("word pack lost its reachable selected load")?;
-        let opcode = match self.width {
-            2 => Opcode::Uload16,
-            4 => Opcode::Uload32,
-            8 => Opcode::Load,
-            _ => return Err("word pack uses an unsupported width"),
-        };
         let stop = self.offset.checked_add(u64::from(self.width) - 1)
             .ok_or("word pack window overflows")?;
         let start = self.offset.checked_sub(1).ok_or("word pack starts before the first element")?;
-        let InstructionData::Load { opcode: selected, flags, offset, .. } = f.dfg.insts[self.load]
-        else {
-            return Err("word pack changed its selected load opcode");
-        };
-        if selected != opcode
-            || f.dfg.ctrl_typevar(self.load) != types::I64
-            || flags != MemFlags::new().with_notrap().with_endianness(Endianness::Little)
-        {
-            return Err("word pack changed its selected load width or flags");
-        }
-        let &[address] = f.dfg.inst_args(self.load) else {
-            return Err("word pack lost its selected load address");
-        };
+        let (address, offset) = self.load_address(f)?;
         let mut operands = Operands { f, cfg: &control.cfg, roots: BTreeMap::new() };
         let pointer = operands.root(words.data).ok_or("word pack lost its current row pointer")?;
         let length = operands.root(words.length).ok_or("word pack lost its current initialized length")?;
@@ -268,7 +317,7 @@ impl PackAccess {
         let ordinal = Operand::add(base.clone(), Operand::Constant(start as i64));
         let actual = Operand::add(
             operands.selected(address).ok_or("word pack load address has an unknown selected term")?,
-            Operand::Constant(i32::from(offset).into()),
+            Operand::Constant(offset.into()),
         );
         if linear_address(actual) != linear_address(Operand::add(pointer.clone(), ordinal.clone())) {
             return Err("word pack load address differs from the current row and ordinal");
@@ -755,9 +804,7 @@ mod tests {
         assert!(!selected(&fixture));
     }
 
-    #[test]
-    fn observed_word_pack_survives_compaction_and_retains_exact_load_use() {
-        let mut fixture = fixture();
+    fn observe(fixture: &mut Fixture) -> ObservedPackRead {
         let anchor = PackReadAnchor {
             source: SourcePack {
                 first: 0,
@@ -774,7 +821,83 @@ mod tests {
         let compacted = anchor.before_compaction(&fixture.context.func).unwrap();
         fixture.context.func.dfg.compact_values();
         let control = ReadControl::new(&fixture.context.func);
-        let witness = compacted.observe(&mut fixture.context, &control).unwrap();
+        compacted.observe(&mut fixture.context, &control).unwrap()
+    }
+
+    #[test]
+    fn missing_pack_needs_verified_removal_of_both_alternatives() {
+        let mut fixture = fixture();
+        let marker = ir::SourceLoc::new(42);
+        let load = fixture.access.load;
+        let arm = fixture.access.matrix.unwrap();
+        fixture.context.func.set_srcloc(load, marker);
+        fixture.context.func.set_srcloc(arm.call, marker);
+        let witness = observe(&mut fixture);
+        let mut omitted = fixture.context.clone_for_recompile();
+        omitted.func.layout.remove_inst(load);
+        omitted.func.layout.remove_inst(arm.call);
+        assert_eq!(witness.elimination(&omitted, marker.bits()), None);
+
+        let flags = cranelift_codegen::settings::Flags::new(cranelift_codegen::settings::builder());
+        let mut partial = fixture.context.clone_for_recompile();
+        let (_, [_, matrix]) = branch(&partial.func, arm.branch).unwrap();
+        partial.func.dfg.replace(arm.branch).jump(matrix, &[]);
+        partial.flowgraph();
+        partial.eliminate_unreachable_code(&flags).unwrap();
+        assert!(partial.was_pruned_unreachable(load));
+        assert_eq!(witness.elimination(&partial, marker.bits()), None);
+
+        let context = &mut fixture.context;
+        let (_, [_, failure]) = branch(&context.func, fixture.enough).unwrap();
+        context.func.dfg.replace(fixture.enough).jump(failure, &[]);
+        context.flowgraph();
+        context.eliminate_unreachable_code(&flags).unwrap();
+        assert_eq!(witness.elimination(context, marker.bits()), Some(PackElimination::Unreachable));
+        context.func.set_srcloc(arm.call, ir::SourceLoc::new(43));
+        assert_eq!(witness.elimination(context, marker.bits()), None);
+    }
+
+    #[test]
+    fn forwarded_pack_keeps_its_observed_address_and_width() {
+        use cranelift_codegen::{
+            cursor::{Cursor, FuncCursor},
+            settings::{Configurable, Flags},
+        };
+
+        let mut flags = cranelift_codegen::settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = cranelift_native::builder().unwrap().finish(Flags::new(flags)).unwrap();
+        let mut fixture = fixture();
+        let load = fixture.access.load;
+        let arm = fixture.access.matrix.unwrap();
+        let marker = ir::SourceLoc::new(42);
+        fixture.context.func.set_srcloc(load, marker);
+        fixture.context.func.set_srcloc(arm.call, marker);
+        let witness = observe(&mut fixture);
+        let context = &mut fixture.context;
+        let f = &mut context.func;
+        let (_, [flat, _]) = branch(f, arm.branch).unwrap();
+        f.dfg.replace(arm.branch).jump(flat, &[]);
+        let InstructionData::Load { arg, flags, .. } = f.dfg.insts[load] else { unreachable!() };
+        FuncCursor::new(f).at_inst(load).ins().uload32(flags, arg, 0);
+        context.optimize(isa.as_ref(), &mut Default::default()).unwrap();
+        assert_eq!(witness.elimination(context, marker.bits()), Some(PackElimination::Forwarded));
+        let f = &mut context.func;
+        let address = f.dfg.inst_args(load)[0];
+        f.dfg.replace(load).uload32(flags, address, 1);
+        assert_eq!(witness.elimination(context, marker.bits()), None);
+        context.func.dfg.replace(load).uload16(types::I64, flags, address, 0);
+        assert_eq!(witness.elimination(context, marker.bits()), None);
+        let entry = context.func.layout.entry_block().unwrap();
+        let other = context.func.dfg.block_params(entry)[5];
+        context.func.dfg.replace(load).uload32(flags, other, 0);
+        assert_eq!(witness.elimination(context, marker.bits()), None);
+    }
+
+    #[test]
+    fn observed_word_pack_survives_compaction_and_retains_exact_load_use() {
+        let mut fixture = fixture();
+        let witness = observe(&mut fixture);
         let isa = cranelift_native::builder()
             .unwrap()
             .finish(cranelift_codegen::settings::Flags::new(

@@ -7,7 +7,8 @@ use super::super::{
     },
 };
 use super::production_reads::{
-    MatrixWordWork, ObservedPackRead, ObservedRead, ReadControl, SourceRead, verify_matrix_word,
+    MatrixWordWork, ObservedPackRead, ObservedRead, PackAccess, PackElimination, ReadControl,
+    SourceRead, verify_matrix_word,
 };
 use super::{
     invalid,
@@ -133,6 +134,7 @@ struct ProductionOperands {
     forwarded_reads: BTreeSet<u32>,
     pruned_continuations: BTreeSet<(FuncId, u32)>,
     packed_reads: BTreeMap<u32, PackedReadFact>,
+    eliminated_packs: BTreeMap<u32, (PackElimination, PackedReadFact)>,
     allocation_counts: BTreeMap<u32, Operand>,
     frame_relays: BTreeMap<u32, (FuncId, u64)>,
     fixed_replays: BTreeMap<u32, (FuncId, u8)>,
@@ -155,6 +157,18 @@ struct PackedReadFact {
     matrix: Option<FuncId>,
     members: Vec<u32>,
     continuation: u32,
+}
+
+impl PackedReadFact {
+    fn from_access(read: &ObservedPackRead, access: PackAccess) -> Self {
+        Self {
+            scope: read.source.scope,
+            width: access.width,
+            matrix: access.matrix.map(|arm| FuncId::from_u32(arm.target)),
+            members: read.source.members.iter().map(|member| member.site).collect(),
+            continuation: read.source.next,
+        }
+    }
 }
 
 impl ProductionOperands {
@@ -570,12 +584,19 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     for read in packed_reads {
         let marker = super::production_marks::packed_read(read.source.first)
             .ok_or_else(|| invalid("packed read source marker exceeds its range"))?.bits();
+        if expected_reads.contains_key(&marker) || expected_packs.contains_key(&marker)
+            || production.eliminated_packs.contains_key(&marker)
+        {
+            return Err(invalid("selected word pack duplicated a source marker"));
+        }
+        if let Some(reason) = read.elimination(context, marker) {
+            production.eliminated_packs.insert(marker, (reason, PackedReadFact::from_access(read, read.access)));
+            continue;
+        }
         let control = read_control.get_or_init(|| ReadControl::new(f));
         let access = read.bind(context, control)
             .ok_or_else(|| invalid("selected word pack changed its initialized window or alternatives"))?;
-        if expected_reads.contains_key(&marker) || expected_packs.insert(marker, (read, access)).is_some() {
-            return Err(invalid("selected word pack duplicated a source marker"));
-        }
+        expected_packs.insert(marker, (read, access));
     }
     let expected_spans = span_bindings.iter().map(|span| (span.marker, span)).collect::<BTreeMap<_, _>>();
     let mut expected_writables = BTreeMap::new();
@@ -630,6 +651,11 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         for inst in f.layout.block_insts(block) {
             block_instructions = add(block_instructions, 1)?;
             let data = &f.dfg.insts[inst];
+            if (data.opcode().can_load() || data.opcode().can_store() || data.opcode().is_call())
+                && production.eliminated_packs.contains_key(&f.srcloc(inst).bits())
+            {
+                return Err(invalid("eliminated packed read retained a selected effect"));
+            }
             if data.opcode() == Opcode::StackSwitch {
                 return Err(invalid("generated stack switching"));
             }
@@ -861,13 +887,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 if access.load != inst || !matched_pack_loads.insert(marker) {
                                     return Err(invalid("selected packed read has another wide load"));
                                 }
-                                production.packed_reads.insert(marker, PackedReadFact {
-                                    scope: read.source.scope,
-                                    width: access.width,
-                                    matrix: access.matrix.map(|arm| FuncId::from_u32(arm.target)),
-                                    members: read.source.members.iter().map(|member| member.site).collect(),
-                                    continuation: read.source.next,
-                                });
+                                production.packed_reads.insert(marker, PackedReadFact::from_access(read, *access));
                             }
                             if let Some(read) = expected_reads.get(&marker) {
                                 let control = read_control.get_or_init(|| ReadControl::new(f));
@@ -1909,6 +1929,18 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                         }))
                         .collect::<Vec<_>>()
                 );
+                let eliminated = definitions.values().filter_map(|result| result.as_ref().ok())
+                    .chain(continued_bodies.iter().map(|&(_, facts)| facts))
+                    .flat_map(|facts| &facts.production.eliminated_packs)
+                    .map(|(marker, (reason, read))| serde_json::json!({
+                        "marker": marker, "reason": reason, "scope": read.scope, "width": read.width,
+                        "members": read.members, "continuation": read.continuation,
+                        "matrix": read.matrix.map(|id| id.as_u32()),
+                    }))
+                    .collect::<Vec<_>>();
+                if !eliminated.is_empty() {
+                    report["production_eliminated_packed_reads"] = eliminated.into();
+                }
                 report["production_forwarded_reads"] = serde_json::json!(
                     definitions.values().filter_map(|facts| facts.as_ref().ok())
                         .chain(continued_bodies.iter().map(|&(_, facts)| facts))

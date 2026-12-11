@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 #[path = "production_packed_reads.rs"]
 mod packed;
 pub(in crate::native_artifact::program::compact) use packed::{
-    MatrixAlternative, ObservedPackRead, PackAccess, PackOperands, PackReadAnchor, SourcePack,
+    MatrixAlternative, ObservedPackRead, PackAccess, PackElimination, PackOperands, PackReadAnchor, SourcePack,
 };
 
 #[path = "matrix_word_proof.rs"]
