@@ -270,10 +270,30 @@ impl Cycle {
             key_limit: Some(limit),
             stable,
         };
+        // A larger group exposes more outstanding reads in a stream.
+        // Keep the shorter schedule when the declared inputs and results
+        // fit in the target's L1 data cache. This only chooses a schedule.
+        let result_words = self.last.saturating_mul(self.stores.len() as u64);
+        let working_bytes = self
+            .sources
+            .iter()
+            .fold(result_words, |words, &(_, len)| words.saturating_add(len))
+            .saturating_mul(8);
+        let streaming = cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            && working_bytes > super::super::super::APPLE_L1_DATA_BYTES;
         let retry = b.create_block();
         let sums = paired::Plan::prove(k)
             .expect("proved ordered reductions")
-            .reduce_rows(k, b, self.end - 1, stride_bytes, seeds, &inputs, retry);
+            .reduce_rows(
+                k,
+                b,
+                self.end - 1,
+                stride_bytes,
+                streaming,
+                seeds,
+                &inputs,
+                retry,
+            );
         // Neither row publishes until all its terms and the adjacent row
         // have succeeded. On a miss, ordinary replay starts at this pair's
         // first row, with the original seeds and the previous pairs intact.

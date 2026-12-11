@@ -84,6 +84,9 @@ pub(super) use object::PreparedObject;
 use crate::native_artifact::NativeCompileError;
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
 
+// Scheduling threshold for the large L1 data cache on Apple Silicon.
+const APPLE_L1_DATA_BYTES: u64 = 128 * 1024;
+
 pub(in crate::native_artifact) fn inventory(
     plan: &NativeProgramArtifactPlan,
 ) -> Result<serde_json::Value, NativeCompileError> {

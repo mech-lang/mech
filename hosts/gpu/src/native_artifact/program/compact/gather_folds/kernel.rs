@@ -26,12 +26,11 @@ fn streamed_keys(width: u64, count: u64, length: u64) -> bool {
     // indexed source that exceed the large Apple Silicon L1 data cache.
     // For smaller loops keep the narrower vector predicate and fewer
     // live integer registers. This is a scheduling cost, not admission.
-    const L1_DATA_BYTES: u64 = 128 * 1024;
     let row = width * 16 + 8;
     let bytes = count
         .saturating_mul(row)
         .saturating_add(length.saturating_mul(8));
-    bytes > L1_DATA_BYTES
+    bytes > super::super::APPLE_L1_DATA_BYTES
 }
 
 // Leave short streams alone. For longer ones issue both hints about four
@@ -292,14 +291,15 @@ impl Streams {
         let keys = b.append_block_param(row, types::I64);
         let out = b.append_block_param(row, types::I64);
         let last = b.ins().iadd_imm(output, ((count - 1) * 8) as i64);
-        let lookahead = prefetch
-            .then(|| read_ahead(width, count))
-            .flatten()
-            .map(|(rows, bytes)| {
-                let cutoff = b.ins().iadd_imm(output, (rows * 8) as i64);
-                b.func.preserve_value_placement(cutoff);
-                (cutoff, bytes)
-            });
+        let lookahead =
+            prefetch
+                .then(|| read_ahead(width, count))
+                .flatten()
+                .map(|(rows, bytes)| {
+                    let cutoff = b.ins().iadd_imm(output, (rows * 8) as i64);
+                    b.func.preserve_value_placement(cutoff);
+                    (cutoff, bytes)
+                });
         if lookahead.is_some() {
             // Both limits are invariant while the output cursor advances.
             b.func.preserve_value_placement(last);
