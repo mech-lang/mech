@@ -421,7 +421,7 @@ fn intervals(
 /// A single parsed block visits the token row once, then processes
 /// its final literal gap. Every child runs from zero up to that gap.
 pub(in super::super) fn direct_visits(
-    shape: &Shape<'_, '_>, dag: &mut WorkDag, input: Value, end: Value, bytes: Expr,
+    shape: &Shape<'_, '_>, dag: &mut WorkDag, input: Value, [start, end]: [Value; 2], bytes: Expr,
     current: impl Fn(Value, Site) -> bool,
 ) -> Option<[WriterScope; 2]> {
     let mut candidates = shape.plan().iterations().iter().enumerate().filter_map(|(id, cycle)| {
@@ -431,7 +431,7 @@ pub(in super::super) fn direct_visits(
             else { return None };
         let (at, [measured]) = operands_for(shape, count, Primitive::SequenceLength, init)?;
         (body.parent().is_none() && shape.borrowed_row(source, init) == Some(input)
-            && [begin, position, zero].map(|word| shape.u64(word)) == [Some(0); 3]
+            && [begin, position] == [start; 2] && shape.u64(zero) == Some(0)
             && end == limit && current(row, init) && current(measured, at))
             .then_some((id as u32, body))
     });

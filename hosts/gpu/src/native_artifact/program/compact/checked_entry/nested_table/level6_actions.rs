@@ -304,7 +304,8 @@ fn capacity_action(
 
 fn action_result(action: &ActionProof) -> Option<RowFact> {
     match action {
-        ActionProof::Allocate { result } | ActionProof::Reserve { result, .. }
+        ActionProof::Allocate { result } | ActionProof::AllocateObserved { result, .. }
+        | ActionProof::Reserve { result, .. }
         | ActionProof::Replace { result, .. } | ActionProof::ReplaceWithinExtent { result, .. }
         | ActionProof::AppendElement { result, .. }
         | ActionProof::Collection { stage: Stage::Finish, finished: result, .. } => Some(*result),

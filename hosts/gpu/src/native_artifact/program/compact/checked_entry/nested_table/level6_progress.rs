@@ -12,6 +12,8 @@ use super::{
 };
 use serde::Serialize;
 
+#[path = "level6_grid_interval.rs"]
+pub(super) mod interval;
 #[path = "level6_index.rs"]
 pub(super) mod index;
 #[path = "level6_lengths.rs"]

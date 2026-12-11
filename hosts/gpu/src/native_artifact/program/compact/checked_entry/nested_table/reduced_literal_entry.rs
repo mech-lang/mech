@@ -171,6 +171,12 @@ pub(super) enum ActionProof {
     Allocate {
         result: RowFact,
     },
+    /// The reservation is a maximum. Track the exact capacity selected
+    /// by the source branch through the lowerer's allocation observation.
+    AllocateObserved {
+        result: RowFact,
+        requested: Value,
+    },
     MappedElement {
         cursor: u32,
         input: RowFact,
@@ -549,7 +555,9 @@ pub(super) fn backing_requests_with(
     additional: impl IntoIterator<Item = (Site, Option<RowVersion>, RowVersion, Option<RowVersion>)>,
 ) -> Result<BTreeMap<Site, Backing>, Missing> {
     let plain = actions.iter().filter_map(|(&site, action)| match action {
-        ActionProof::Allocate { result } => Some((site, None, result.row, None)),
+        ActionProof::Allocate { result } | ActionProof::AllocateObserved { result, .. } => {
+            Some((site, None, result.row, None))
+        }
         ActionProof::Reserve { row, result, .. }
         | ActionProof::Replace { row, result, .. }
         | ActionProof::ReplaceWithinExtent { row, result, .. }

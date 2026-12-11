@@ -133,10 +133,15 @@ impl Certificate {
         };
         let actions = self.actions().iter().filter_map(|(site, action)| {
             let Self::Full(_) = self else { return None };
-            let ActionProof::Allocate { result } = action else { return None };
+            let (ActionProof::Allocate { result } | ActionProof::AllocateObserved { result, .. }) = action
+                else { return None };
             Some((self.backing().get(site)?.scope, *result))
         });
         reduced.into_iter().chain(actions)
+    }
+
+    pub fn observed_request(&self, site: u32) -> bool {
+        matches!(self.actions().get(&site), Some(ActionProof::AllocateObserved { .. }))
     }
 
     fn effects(&self) -> &[WriterEffect] {

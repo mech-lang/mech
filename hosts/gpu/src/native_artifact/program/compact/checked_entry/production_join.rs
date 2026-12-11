@@ -504,6 +504,7 @@ impl Ledger {
         row: RowFact,
         dag: &WorkDag,
         zero: Expr,
+        observed_request: bool,
     ) -> Result<(), Error> {
         let marker = production_marks::allocation(row.row.at)
             .ok_or_else(|| invalid("source allocation marker outside production range"))?
@@ -512,9 +513,18 @@ impl Ledger {
             .and_then(|width| u8::try_from(width).ok())
             .filter(|width| matches!(width, 1 | 2 | 4 | 8))
             .ok_or_else(|| invalid("empty source allocation has unsupported element width"))?;
-        let capacity = row.extent.reservation
-            .and_then(|extent| count_operand(dag, extent))
+        let bound = row.extent.reservation
             .ok_or_else(|| invalid("empty source allocation lacks a checked capacity request"))?;
+        let capacity = if observed_request {
+            // A branch-dependent request cannot be reconstructed from the
+            // public maximum. The collection observer checked the actual
+            // capacity word across compaction and selection at this call.
+            facts.production.allocation_counts.get(&marker).cloned()
+                .ok_or_else(|| invalid("empty allocation lost its selected capacity word"))?
+        } else {
+            count_operand(dag, bound)
+                .ok_or_else(|| invalid("empty source allocation lacks an exact capacity operand"))?
+        };
         if row.extent.minimum != 0 || row.extent.exact != Some(zero) {
             return Err(invalid("source allocation does not start with zero initialized elements"));
         }

@@ -131,6 +131,15 @@ impl Full {
         actions.extend(assessment.capacity_actions);
         let mut inactive_branches = BTreeMap::new();
         for action in actions.values() {
+            if let ActionProof::AllocateObserved { result, requested } = action {
+                let at = result.row.at;
+                if !matches!(shape.action(at), Action::LibraryCall { template, operands, output }
+                    if template.primitive() == Primitive::SequenceWithCapacity
+                    && operands.get(1) == Some(requested) && *output == result.row.value)
+                {
+                    return Err((at, "conditional allocation lost its original request"));
+                }
+            }
             let ActionProof::Inactive { guard } = action else {
                 continue;
             };

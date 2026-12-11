@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize)]
 pub(in super::super) struct Report {
+    pub(in super::super) scopes: Vec<WriterScope>,
     writers: BTreeMap<u32, Result<Writer, Missing>>,
     pub(in super::super) histogram: Option<[WriterScope; 2]>,
     pub(in super::super) result: Result<Joined, Missing>,
@@ -24,7 +25,6 @@ pub(in super::super) struct Report {
 
 #[derive(Serialize)]
 pub(in super::super) struct Joined {
-    pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) effects: Vec<WriterEffect>,
     headers: Vec<CompressedOutput>,
     stored: FrameRow,
@@ -38,13 +38,14 @@ pub(in super::super) fn derive(
     certificate: &match_dense_interior::Certificate,
     planning: &Planning,
     spans: &BTreeMap<u32, FullSpan>,
+    intervals: &BTreeMap<u32, super::super::level6_progress::interval::Interval>,
 ) -> Option<Report> {
     let body = tail(shape, parser)?;
     let init = body.initialize();
     let &[source, _, _, _, _, begin, end, _, _, _, _] = shape.pack(body.seed(), init)? else {
         return None;
     };
-    if shape.u64(begin) != Some(0) || body.result() != certificate.direct_result()?.value {
+    if body.result() != certificate.direct_result()?.value {
         return None;
     }
     let public = shape.borrowed_row(source, init)?;
@@ -53,6 +54,17 @@ pub(in super::super) fn derive(
         .inputs()
         .iter()
         .position(|p| p.value() == public)?;
+    let full_span = shape.u64(begin) == Some(0);
+    if !full_span
+        && !intervals.values().any(|span| {
+            span.port == port
+                && span.end == begin
+                && span.length == end
+                && shape.true_edge_precedes(span.entry, init)
+        })
+    {
+        return None;
+    }
     let resolve = Resolver::new(shape);
     let current = |tokens, at| {
         let result = resolve.resolve(Place::value(tokens, at));
@@ -66,15 +78,39 @@ pub(in super::super) fn derive(
         "a direct window must return the latest stored or compressed output",
     );
     let mut result = Err(missing);
-    for span in spans.values().filter(|span| span.input_port == port) {
+    for span in spans
+        .values()
+        .filter(|span| full_span && span.input_port == port)
+    {
         result = join(shape, dag, planning, span, &writers);
         if result.is_ok() {
             break;
         }
     }
     let bytes = dag.row_length(port, CompactPortKind::U8)?;
-    let histogram = match_histogram::direct_visits(shape, dag, public, end, bytes, current);
+    let histogram =
+        match_histogram::direct_visits(shape, dag, public, [begin, end], bytes, current);
+    // Traversal counts depend only on the certified parser row and
+    // ordered gaps. The carried prefix is a separate write obligation.
+    let full = dag.with_constant(WorkOp::FloorDivide, bytes, 4)?;
+    let one = dag.constant(1);
+    let runs = dag.binary(WorkOp::Add, full, one)?;
+    let mut scopes = Vec::new();
+    for (&id, writer) in &writers {
+        let Ok(writer) = writer else { continue };
+        let body = tail(shape, id)?;
+        let gap = tail(shape, writer.literal_run)?;
+        scopes.push(scope(id, body, full, one, VisitDomain::WholeCall));
+        scopes.push(scope(
+            writer.literal_run,
+            gap,
+            full,
+            runs,
+            VisitDomain::WholeCall,
+        ));
+    }
     Some(Report {
+        scopes,
         writers,
         histogram,
         result,
@@ -154,13 +190,10 @@ fn join(
     let full = dag
         .with_constant(WorkOp::FloorDivide, n, 4)
         .ok_or(missing)?;
-    let runs = dag.binary(WorkOp::Add, full, one).ok_or(missing)?;
     let mut headers = Vec::new();
-    let mut scopes = Vec::new();
     for (&id, writer) in writers {
         let writer = writer.as_ref().map_err(|&err| err)?;
         let body = tail(shape, id).ok_or(missing)?;
-        let gap = tail(shape, writer.literal_run).ok_or(missing)?;
         headers.push(
             output::header(
                 shape,
@@ -174,14 +207,6 @@ fn join(
                 "single-block headers must extend the reserved output",
             ))?,
         );
-        scopes.push(scope(id, body, full, one, VisitDomain::WholeCall));
-        scopes.push(scope(
-            writer.literal_run,
-            gap,
-            full,
-            runs,
-            VisitDomain::WholeCall,
-        ));
     }
     let mut effects = matched::emit(
         shape,
@@ -199,7 +224,6 @@ fn join(
     )?;
     effects.push(final_append);
     Ok(Joined {
-        scopes,
         effects,
         headers,
         stored: stored.result,

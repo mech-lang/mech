@@ -1921,7 +1921,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             let (mut loops, collections, writables) = match looped {
                 Source::Scan(scan) => {
                     for (scope, row) in scan.empty_allocations() {
-                        ledger.empty_allocation(facts, declarations, scope, row, &source.dag, zero)?;
+                        ledger.empty_allocation(facts, declarations, scope, row, &source.dag, zero, false)?;
                     }
                     let writables = scan.direct_writables().map(|(site, scope, width, copied, _)| (site, scope, width, copied));
                     (scan.budgets(&mut source.dag)?, scan.materialized_collections().collect::<Vec<_>>(), writables.collect::<Vec<_>>())
@@ -1929,7 +1929,8 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 Source::Writer(writer) => {
                     let allocations = writer.empty_allocations().collect::<Vec<_>>();
                     for &(scope, row) in &allocations {
-                        ledger.empty_allocation(facts, declarations, scope, row, &source.dag, zero)?;
+                        ledger.empty_allocation(facts, declarations, scope, row, &source.dag, zero,
+                            writer.observed_request(row.row.at))?;
                     }
                     if let Some(report) = observation.as_deref_mut() {
                         report["production_selected_allocations"] = serde_json::json!(allocations);
