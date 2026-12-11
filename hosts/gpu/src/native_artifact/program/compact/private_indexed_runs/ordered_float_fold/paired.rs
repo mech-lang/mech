@@ -6,11 +6,12 @@ use crate::native_artifact::{
     compiler::f64_arithmetic, program::codegen::ordered_rows::OrderedRows,
 };
 use cranelift_codegen::ir::{
-    Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+    Block, BlockArg, InstBuilder, MemFlags, Type, Value, condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
 
 mod conditional;
+pub(super) use conditional::PackedRange;
 
 pub(super) struct Plan<'a> {
     arm: &'a Arm,
@@ -314,7 +315,7 @@ impl<'a> Plan<'a> {
                 };
                 cells.push(value);
             }
-            let values = self.evaluate(b, k, inputs, &cells);
+            let values = self.evaluate(b, k, inputs, &cells, types::F64X2);
             for (sum, &(op, term)) in sums.iter_mut().zip(&self.reductions) {
                 *sum = f64_arithmetic(b, op, *sum, values[term].expect("packed contribution"));
             }
@@ -340,7 +341,15 @@ impl<'a> Plan<'a> {
         k: &Kernel,
         inputs: &Inputs,
         cells: &[Value],
+        ty: Type,
     ) -> Vec<Option<Value>> {
+        let from_bits = |b: &mut FunctionBuilder<'_>, bits| {
+            if ty == types::F64 {
+                b.ins().bitcast(types::F64, MemFlags::new(), bits)
+            } else {
+                splat(b, bits)
+            }
+        };
         let mut values = vec![None; self.arm.ops.len()];
         for (i, op) in self.arm.ops.iter().enumerate() {
             if self.is_update[i] {
@@ -356,9 +365,9 @@ impl<'a> Plan<'a> {
                 }
                 Word::Bits(bits) => {
                     let raw = b.ins().iconst(types::I64, bits as i64);
-                    splat(b, raw)
+                    from_bits(b, raw)
                 }
-                Word::FoldExternal(v) => splat(b, inputs.external[&v.get()]),
+                Word::FoldExternal(v) => from_bits(b, inputs.external[&v.get()]),
                 Word::FoldExpression(j) => values[j - self.prefix].expect("independent term"),
                 _ => unreachable!("checked packed operand"),
             });
@@ -376,7 +385,7 @@ impl<'a> Plan<'a> {
         sums: &mut [Value],
         rows: Option<&OrderedRows>,
     ) {
-        let values = self.evaluate(b, k, inputs, cells);
+        let values = self.evaluate(b, k, inputs, cells, types::F64X2);
         let mut terms = self
             .reductions
             .iter()
@@ -398,6 +407,36 @@ impl<'a> Plan<'a> {
         }
         debug_assert!(terms.next().is_none());
     }
+
+    fn accumulate_one(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        k: &Kernel,
+        inputs: &Inputs,
+        cells: &[Value],
+        sums: &mut [Value],
+    ) {
+        let values = self.evaluate(b, k, inputs, cells, types::F64);
+        let mut terms = self
+            .reductions
+            .iter()
+            .map(|&(op, term)| (op, values[term].expect("checked independent contribution")));
+        for sum in sums {
+            let (op, mut term) = terms.next().expect("proved accumulator");
+            if b.func.dfg.value_type(*sum) == types::F64X2 {
+                let (other, second) = terms.next().expect("second independent accumulator");
+                debug_assert_eq!(other, op);
+                term = pack_pair(b, term, second);
+            }
+            *sum = f64_arithmetic(b, op, *sum, term);
+        }
+        debug_assert!(terms.next().is_none());
+    }
+}
+
+fn pack_pair(b: &mut FunctionBuilder<'_>, first: Value, second: Value) -> Value {
+    let low = b.ins().scalar_to_vector(types::F64X2, first);
+    b.ins().insertlane(low, second, 1)
 }
 
 fn group_seeds(
@@ -411,8 +450,7 @@ fn group_seeds(
     while at < seeds.len() {
         let mut seed = seeds[at];
         if at + 1 < seeds.len() && reductions[at].0 == reductions[at + 1].0 {
-            let low = b.ins().scalar_to_vector(types::F64X2, seed);
-            seed = b.ins().insertlane(low, seeds[at + 1], 1);
+            seed = pack_pair(b, seed, seeds[at + 1]);
             at += 1;
         }
         packed.push(seed);
