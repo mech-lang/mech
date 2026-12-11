@@ -257,10 +257,15 @@ fn square_prefix(
     let count = b.ins().select(packed, full, zero);
     let bytes = b.ins().ishl_imm(count, 3);
     let group = b.create_block();
+    let exit = b.create_block();
     let done = b.create_block();
     let at = b.append_block_param(group, types::I64);
     let sum = b.append_block_param(group, types::F64);
+    let carried = b.append_block_param(done, types::I64);
+    let flags = MemFlags::new();
     let seed = b.use_var(squares.sum);
+    let seed_bits = b.ins().bitcast(types::I64, flags, seed);
+    b.func.preserve_value_placement(seed_bits);
     let bases = prepared
         .iter()
         .zip(row_reads)
@@ -276,9 +281,8 @@ fn square_prefix(
     let displacement = b.ins().ishl_imm(row_index, 3);
     let destination = b.ins().iadd(output, displacement);
     let active = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
-    b.ins().brif(active, group, &[zero.into(), seed.into()], done, &[]);
+    b.ins().brif(active, group, &[zero.into(), seed.into()], done, &[seed_bits.into()]);
     b.switch_to_block(group);
-    let flags = MemFlags::new();
     let inputs = bases
         .iter()
         .map(|&(broadcast, value)| {
@@ -302,11 +306,18 @@ fn square_prefix(
     b.ins().store_f64x2_pair(flags, first, second, address, 0);
     let sum = super::paired_terms::add_pair(b, sum, first, first);
     let sum = super::paired_terms::add_pair(b, sum, second, second);
-    b.def_var(squares.sum, sum);
     let next = b.ins().iadd_imm(at, 32);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bytes);
-    b.ins().brif(more, group, &[next.into(), sum.into()], done, &[]);
+    b.ins().brif(more, group, &[next.into(), sum.into()], exit, &[]);
+    b.switch_to_block(exit);
+    // Move the bit-exact result to the enclosing carry after the loop.
+    // The paired backedge keeps its own F64 live range.
+    let bits = b.ins().bitcast(types::I64, flags, sum);
+    b.func.preserve_value_placement(bits);
+    b.ins().jump(done, &[bits.into()]);
     b.switch_to_block(done);
+    let sum = b.ins().bitcast(types::F64, flags, carried);
+    b.def_var(squares.sum, sum);
     Ok(count)
 }
 
