@@ -259,6 +259,13 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
             true,
         ),
         (source.replace("ys<[f64]:1,8>", "ys<[f64]:1,5>"), true),
+        (source.replace("q >= upper", "q >= 5u64"), true),
+        (
+            source.replace("q >= upper", "q >= 5u64").replace("ys<[f64]:1,8>", "ys<[f64]:1,5>"),
+            true,
+        ),
+        (source.replace("q >= upper", "q >= 7u64"), true),
+        (source.replace("q >= upper", "q >= 34u64"), true),
         (source.replace("ys[k + 1u64]", "ys[k + 2u64]"), false),
         (
             source.replace("ys[k + 1u64]", "ys[keys[(row - 1u64) * 3u64 + q] + 1u64]"),
@@ -291,6 +298,14 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
                     8
                 };
                 assert_eq!(folds[0]["key_extent"], shortest);
+                let rows = if program.contains("q >= 5u64") {
+                    Some(shortest)
+                } else if program.contains("q >= 7u64") {
+                    Some(7)
+                } else {
+                    None
+                };
+                assert_eq!(folds[0]["entry_checked_rows"].as_u64(), rows, "{program}");
                 assert_eq!(folds[0]["streams"], 3);
                 assert_eq!(folds[0]["accumulators"], 2);
             }

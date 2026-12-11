@@ -1424,11 +1424,24 @@ impl Run {
                     "streams":fold.array_slots().count(),"accumulators":fold.accumulators(),
                     "indexed_stride":fold.indexed_stride(),
                     "key_extent":fold.key_extent,
+                    "entry_checked_rows":fold.admitted_rows(),
                     "outer_trip_limit":fold.outer_trip_limit(),
                     "clipped_rank":fold.clipped_rank(),
                     "direct_comparisons":fold.direct_comparisons()
                 }),
             ),
+        }
+    }
+
+    pub(super) fn admit_inputs(
+        &mut self,
+        plan: &Plan,
+        flow: &Flow,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+    ) {
+        if let Work::FloatFold(fold) = &mut self.work {
+            fold.admit_inputs(plan, flow, b, words);
         }
     }
 

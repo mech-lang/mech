@@ -1108,7 +1108,7 @@ fn define_entry<M: Module>(
         let mut direct_shadow_returns = Vec::new();
         let mut omitted_copy_owners = Vec::new();
         let first_rectangle_sites;
-        let indexed_runs;
+        let mut indexed_runs;
         let mut gather_folds = Vec::new();
         let inverse_sites;
         {
@@ -1698,6 +1698,9 @@ fn define_entry<M: Module>(
             } else {
                 BTreeMap::new()
             };
+            for run in indexed_runs.values_mut() {
+                run.admit_inputs(plan, &flow, &mut b, &words);
+            }
             first_rectangle_sites = first_rectangles.iter().map(|proof| proof.header).collect::<Vec<_>>();
             let mut last_layout = None;
             b.ins().jump(blocks[cfg_entry].unwrap(), &[]);
