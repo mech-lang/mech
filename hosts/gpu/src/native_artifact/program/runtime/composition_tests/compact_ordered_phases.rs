@@ -332,6 +332,46 @@ const REDUCE_RANGES: &str = r#"#ReduceRanges(xs<[f64]:1,8>, ys<[f64]:1,8>, lengt
 "#;
 
 #[test]
+fn compact_range_clipping_requires_a_complete_grid_and_an_infallible_empty_arm() {
+    let grid = REDUCE_RANGES.replace("g >= 4u64", "g >= 6u64").replace(
+        r#"        active := g < end
+        low := g * 2u64 + 1u64
+        high := (active? | true => low + lengths[g + 1u64] | false => low)"#,
+        r#"        row := end + g / 3u64
+        col := point + g % 3u64
+        active := row > 0u64 && col > 0u64 && row <= 2u64 && col < 3u64
+        slot := (active? | true => (row - 1u64) * 2u64 + col | false => 1u64)
+        low := (slot - 1u64) * 2u64 + 1u64
+        high := (active? | true => low + lengths[slot] | false => low)"#,
+    );
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    for (program, expected) in [
+        (grid.clone(), Some(2)),
+        (grid.replace("g >= 6u64", "g >= 5u64"), None),
+        (grid.replace("g % 3u64", "g % 2u64"), None),
+        (grid.replace("lengths[slot]", "lengths[g + 1u64]"), None),
+        (grid.replace("false => low)", "false => low + 1u64)"), None),
+        (grid.replace("false => 1u64)", "false => 0u64)"), None),
+        (
+            grid.replace("false => low)", "false => lengths[1u64])"),
+            None,
+        ),
+        (grid.replace("row > 0u64 && col", "row > 0u64 || col"), None),
+    ] {
+        for artifact in super::artifacts(&program) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            let folds = meta["ordered_float_range_folds"].as_array().unwrap();
+            assert_eq!(folds.len(), 1, "{program}");
+            assert_eq!(folds[0]["clipped_rank"].as_u64(), expected, "{program}");
+        }
+    }
+}
+
+#[test]
 fn compact_range_producers_must_round_trip_every_cursor_and_accumulator() {
     let source = REDUCE_RANGES;
     let config = NativeCompilerConfiguration::capture([]);
