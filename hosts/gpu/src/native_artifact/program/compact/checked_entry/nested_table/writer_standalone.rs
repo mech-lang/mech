@@ -195,7 +195,7 @@ pub(in super::super) fn derive_standalone(
     })
 }
 
-fn chunks(
+pub(super) fn chunks(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     payload: Site,

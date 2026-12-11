@@ -8,7 +8,7 @@ use super::super::{
     Action, CompactPortKind, Loop, Missing, Planning, Primitive, Value,
     latest_write::Resolver,
     literal_quad,
-    match_blocks::{Geometry, output::MatchOutput},
+    match_blocks::{Geometry, output::{Caller, MatchOutput}},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
 };
 use mech_engine::native_artifact::NativeIterationValueScope;
@@ -21,6 +21,16 @@ pub(in super::super) fn derive(
     output: &MatchOutput,
     planning: &Planning,
 ) -> Result<Vec<WriterEffect>, Missing> {
+    compose(shape, dag, &Caller::parsed(blocks)?, output, planning)
+}
+
+pub(in super::super) fn compose(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Caller<'_>,
+    output: &MatchOutput,
+    planning: &Planning,
+) -> Result<Vec<WriterEffect>, Missing> {
     let mut effects = Vec::new();
     let resolver = Resolver::new(shape);
     let transport = Transport::new(shape);
@@ -29,23 +39,28 @@ pub(in super::super) fn derive(
         for site in [writer.run_effects.append, writer.append, writer.terminal_flush] {
             append(shape, dag, &mut effects, site, output.initialized, 8)?;
         }
-        let budget = blocks.token_budget.as_ref()
-            .ok_or((writer.header, "matched writer lost the current token budget"))?;
+        if let Some(arms) = &writer.split {
+            for site in [arms.single_append, arms.empty_append] {
+                append(shape, dag, &mut effects, site, output.initialized, 8)?;
+            }
+        }
         let (tokens, selector) = read_operands(shape, writer.token_read)?;
         if tokens != writer.token_row.value {
             return Err((writer.token_read, "matched writer changed its counted token row"));
         }
         let token_extent = RowExtent {
-            exact: None, minimum: 0, upper: budget.per_block_tokens, reservation: None,
+            exact: None, minimum: 0, upper: blocks.token_limit, reservation: None,
         };
         effects.push(read(shape, dag, writer.token_read,
             row(tokens, writer.token_read, CompactPortKind::U64Row, token_extent), selector, writer.token_bound));
-        for &site in &writer.run_effects.input {
+        for &site in writer.run_effects.input.iter()
+            .chain(writer.split.iter().map(|arms| &arms.input_read))
+        {
             let (input, selector) = read_operands(shape, site)?;
-            let current = row(input, site, CompactPortKind::U8, blocks.input.extent);
+            let current = row(input, site, CompactPortKind::U8, blocks.input);
             let span = InputSpan {
                 row: current, begin: writer.start, end: writer.next_match,
-                maximum_bytes: blocks.block_bytes, whole_call_maximum_bytes: blocks.input.extent.upper,
+                maximum_bytes: blocks.block_bytes, whole_call_maximum_bytes: blocks.input.upper,
             };
             effects.push(read(shape, dag, site, current, selector, ReadBound::Clipped(span)));
         }
@@ -61,7 +76,9 @@ pub(in super::super) fn derive(
             RowExtent { exact: (minimum == maximum).then_some(upper), minimum, upper, reservation: None }
         });
         if let Some(extent) = codebook.filter(|extent| extent.minimum >= 256) {
-            for &site in &writer.run_effects.codes {
+            for &site in writer.run_effects.codes.iter()
+                .chain(writer.split.iter().map(|arms| &arms.code_read))
+            {
                 let (table, selector) = read_operands(shape, site)?;
                 if scan_rows::kind(shape, table) != Some(CompactPortKind::U32Row) {
                     return Err((site, "matched writer code read changed the current element kind"));

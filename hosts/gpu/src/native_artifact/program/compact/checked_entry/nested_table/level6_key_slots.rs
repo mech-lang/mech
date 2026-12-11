@@ -60,12 +60,15 @@ fn symbol(shape: &Shape<'_, '_>, tables: &Alphabets, value: Value, at: Site) -> 
         let &[key] = scalar(shape, wide, Op::U32ToU64, at)? else {
             return None;
         };
-        let (_, _, [(loaded, used), (zero, _)]) =
-            shape.conditional_copies(key, shape.site(wide)?)?;
-        if shape.u64(mask)? != 1023 || !shape.is_zero_u32(zero) {
+        if shape.u64(mask)? != 1023 {
             return None;
         }
-        let (row, _, read) = shape.guarded_u32(loaded, used)?;
+        let at = shape.site(wide)?;
+        let (row, _, read) = shape.guarded_u32(key, at).or_else(|| {
+            let (_, _, [(loaded, used), (zero, _)]) = shape.conditional_copies(key, at)?;
+            shape.is_zero_u32(zero).then_some(())?;
+            shape.guarded_u32(loaded, used)
+        })?;
         maximum = maximum.max(alphabet(shape, tables, row, read)?.checked_sub(1)?);
     }
     Some(maximum)

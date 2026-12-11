@@ -28,28 +28,28 @@ const WIDTH: u64 = 258;
 
 #[derive(Serialize)]
 pub(in super::super) struct Blocks {
-    geometry: Geometry,
-    tokens: Value,
+    pub(in super::super) geometry: Geometry,
+    pub(in super::super) tokens: Value,
     append: Site,
-    maximum_tokens: u64,
+    pub(in super::super) maximum_tokens: u64,
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) actions: BTreeMap<Site, ActionProof>,
 }
 
 #[derive(Serialize)]
-struct Geometry {
-    port: usize,
-    begin: Value,
+pub(in super::super) struct Geometry {
+    pub(in super::super) port: usize,
+    pub(in super::super) begin: Value,
     length: Value,
     first: Value,
     prefix_maximum: u64,
     full: Value,
     next: Value,
-    last: Value,
-    end: Value,
+    pub(in super::super) last: Value,
+    pub(in super::super) end: Value,
     period: Option<Value>,
-    minimum_advance: u64,
-    maximum_span: u64,
+    pub(in super::super) minimum_advance: u64,
+    pub(in super::super) maximum_span: u64,
 }
 
 pub(in super::super) fn derive(
@@ -446,6 +446,14 @@ fn tokens(
     let maximum_tokens = init.yields.checked_add(1)?;
     let count = dag.constant(maximum_tokens);
     bounded_append(dag, append, count, [row, updated, token], &mut actions).ok()?;
+    for (child_id, cycle) in shape.plan().iterations().iter().enumerate() {
+        let Loop::Tail(child) = cycle else { continue };
+        if child.parent() == Some(id)
+            && let Some(proof) = histogram(shape, dag, &geometry, child_id as u32, child)
+        {
+            scopes.push(proof);
+        }
+    }
     Some(Blocks {
         geometry,
         tokens,
@@ -453,5 +461,62 @@ fn tokens(
         maximum_tokens,
         scopes,
         actions,
+    })
+}
+
+/// These two literal histograms cover the initial prefix and the final
+/// remainder. Their sibling match intervals cannot extend their visits.
+fn histogram(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    geometry: &Geometry,
+    id: u32,
+    child: &Tail,
+) -> Option<WriterScope> {
+    let init = child.initialize();
+    let &[_, start, count, zero, _] = shape.pack(child.seed(), init)? else {
+        return None;
+    };
+    let &[_, _, limit, next, _] = shape.pack(child.next(), child.latch())? else {
+        return None;
+    };
+    let (rank, cap) = shape.rank_guard(id, child)?;
+    if shape.u64(zero)? != 0
+        || shape.lane(child.carrier(), rank)? != 3
+        || cap != limit
+        || shape.lane(child.carrier(), limit)? != 2
+        || !add_is(shape, next, rank, 1, child.latch())
+        || !branches(shape, id).any(|(guard, test)| {
+            binary(shape, test, Op::U64Lt, guard) == Some([rank, limit])
+                && shape.true_edge_precedes(guard, child.latch())
+        })
+    {
+        return None;
+    }
+    shape.tail_geometry(id, child)?;
+    let maximum = if start == geometry.begin
+        && binary(shape, count, Op::U64Sub, init)? == [geometry.first, geometry.begin]
+    {
+        geometry.prefix_maximum
+    } else if start == geometry.next {
+        let (_, [(remainder, at), (empty, _)]) =
+            shape.values_selected_by(count, geometry.last, init)?;
+        if shape.u64(empty)? != 0
+            || binary(shape, remainder, Op::U64Sub, at)? != [geometry.length, geometry.next]
+        {
+            return None;
+        }
+        WIDTH - 1
+    } else {
+        return None;
+    };
+    Some(WriterScope {
+        source: id,
+        parent: child.parent(),
+        header: child.header(),
+        latch: child.latch(),
+        active: dag.constant(maximum),
+        terminal: dag.constant(1),
+        domain: VisitDomain::PerActivation,
     })
 }

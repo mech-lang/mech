@@ -15,6 +15,9 @@ use mech_engine::native_artifact::NativeCollectionSource as Source;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "relative_writers.rs"]
+pub(in super::super) mod relative;
+
 #[derive(Serialize)]
 pub(in super::super) struct Writer {
     pub(in super::super) iteration: u32,
@@ -34,6 +37,8 @@ pub(in super::super) struct Writer {
     pub(in super::super) literal_run: u32,
     pub(in super::super) run_effects: literal_quad::RunEffects,
     pub(in super::super) append: Site,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in super::super) split: Option<literal_quad::split::Split>,
     pub(in super::super) terminal_symbol: Site,
     pub(in super::super) terminal_flush: Site,
     pub(in super::super) coded_reads: Vec<CodedRead>,
@@ -80,16 +85,22 @@ pub(super) fn derive(
             if row.value != budget.row.value || row.fields != [budget.field] {
                 return None;
             }
-            prove(shape, resolve, blocks, id, tail, rank, count, tokens)
+            prove(shape, resolve, Encoding::Packed(blocks, budget), id, tail, rank, count, tokens)
         })().ok_or((tail.header(), "match writer requires the current counted token row, literal intervals, and complete output transport"));
         Some((id, proof))
     }).collect()
 }
 
+#[derive(Clone, Copy)]
+enum Encoding<'a> {
+    Packed(&'a Geometry, &'a super::TokenBudget),
+    Relative(&'a super::super::level6_progress::regular::Blocks),
+}
+
 fn prove(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
-    blocks: &Geometry,
+    encoding: Encoding<'_>,
     id: u32,
     tail: &super::Tail,
     rank: Value,
@@ -103,8 +114,13 @@ fn prove(
     let seed = shape.pack(tail.seed(), init)?;
     let next = shape.pack(tail.next(), latch)?;
     let width = seed.len();
+    let (start, stop) = match encoding {
+        Encoding::Packed(blocks, _) => (blocks.begin, blocks.end),
+        Encoding::Relative(blocks) => (blocks.geometry.begin, blocks.geometry.end),
+    };
+    let relative = matches!(encoding, Encoding::Relative(_));
     if next.len() != width
-        || seed.get(4..=6)? != [blocks.begin, blocks.end, blocks.begin]
+        || seed.get(4..=6)? != [start, stop, start]
         || shape.u64(seed[width - 2]) != Some(0)
         || seed[7] != seed_tokens
         || [3, 4, 5, 7, 8]
@@ -134,7 +150,13 @@ fn prove(
     }
     let (_, [(offset, used), (to, _)]) = shape.values_selected_by(match_at, more, latch)?;
     let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
-    if base != begin || to != end || !masked_token(shape, amount, loaded, 25, 131071, used) {
+    let position_ok = if !relative {
+        masked_token(shape, amount, loaded, 25, 131071, used)
+    } else {
+        binary(shape, amount, Op::U64ShrWrap, used)
+            .is_some_and(|[value, by]| value == loaded && shape.u64(by) == Some(25))
+    };
+    if base != begin || to != end || !position_ok {
         return None;
     }
     let state = state_frame(shape, next[..3].try_into().ok()?)?;
@@ -145,34 +167,42 @@ fn prove(
     {
         return None;
     }
-    let write_at = shape.site(next[0])?;
-    let (append, body) = shape
-        .plan()
-        .blocks()
-        .iter()
-        .enumerate()
-        .find_map(|(site, block)| {
-            let site = site as Site;
-            if block.iteration() != Some(id) || site == flush.site {
-                return None;
-            }
-            Some((
-                site,
-                literal_quad::accumulation(shape, id, site, state, write_at)?,
-            ))
-        })?;
-    let literals = state_frame(shape, [body.prefix, body.bits, body.count])?;
-    let (literal_run, position) = literal_gap(
-        shape,
-        resolve,
-        tail,
-        id,
-        next[3],
-        next[8],
-        match_at,
-        literals,
-        shape.site(body.prefix)?,
-    )?;
+    let (append, body, literal_run, position, split) = if relative {
+        let (run, position, split) = relative::gap(shape, id, tail, next[3], next[8], match_at)?;
+        if split.result != state { return None }
+        let body = literal_quad::accumulation(shape, id, split.run_append, split.run_frame, split.run_use)?;
+        (split.run_append, body, run, position, Some(split))
+    } else {
+        let write_at = shape.site(next[0])?;
+        let (append, body) = shape
+            .plan()
+            .blocks()
+            .iter()
+            .enumerate()
+            .find_map(|(site, block)| {
+                let site = site as Site;
+                if block.iteration() != Some(id) || site == flush.site {
+                    return None;
+                }
+                Some((
+                    site,
+                    literal_quad::accumulation(shape, id, site, state, write_at)?,
+                ))
+            })?;
+        let literals = state_frame(shape, [body.prefix, body.bits, body.count])?;
+        let (literal_run, position) = literal_gap(
+            shape,
+            resolve,
+            tail,
+            id,
+            next[3],
+            next[8],
+            match_at,
+            literals,
+            shape.site(body.prefix)?,
+        )?;
+        (append, body, literal_run, position, None)
+    };
     let Loop::Tail(run) = &shape.plan().iterations()[literal_run as usize] else {
         return None;
     };
@@ -189,29 +219,24 @@ fn prove(
             [next[9], next[10]],
             [seed[9], seed[10]],
             init,
+            relative,
         )?
     } else {
         Vec::new()
     };
-    let ordinary_reads = if width == 11 {
-        ordinary(
-            shape,
-            id,
-            more,
-            loaded,
-            next[8],
-            blocks.token_budget.as_ref()?,
-        )?
-    } else {
-        Vec::new()
+    let ordinary_reads = match (width, encoding) {
+        (11, Encoding::Packed(_, legacy)) => ordinary(shape, id, more, loaded, next[8], legacy)?,
+        (11, Encoding::Relative(_)) => relative::ordinary(shape, id, more, loaded, next[8])?,
+        _ => Vec::new(),
     };
-    // The body contains one accumulator append and the final flush. Every
-    // other byte append in this writer is in the verified literal child.
+    // Empty, single and long gaps can each have their own accumulator.
+    // No additional append may escape the common growth bound.
     if shape.plan().blocks().iter().enumerate().any(|(site, block)| {
         let site = site as Site;
         block.iteration() == Some(id) && shape.facts.is_reachable(site) == Ok(true)
             && matches!(block.action(), Action::LibraryCall { template, .. } if matches!(template.primitive(), Primitive::SequenceAppend | Primitive::SequenceAppendSublist | Primitive::SequenceAppendLeBytes))
             && ![append, flush.site].contains(&site)
+            && !split.as_ref().is_some_and(|s| [s.empty_append, s.single_append].contains(&site))
     }) { return None }
     let [prefix, _, _] = shape.pack(tail.returned(), finish)?.try_into().ok()?;
     Some(Writer {
@@ -250,6 +275,7 @@ fn prove(
         literal_run,
         run_effects,
         append,
+        split,
         terminal_symbol,
         terminal_flush: flush.site,
         coded_reads,
@@ -377,6 +403,7 @@ fn coded(
     rows: [Value; 2],
     sources: [Value; 2],
     init: Site,
+    relative: bool,
 ) -> Option<Vec<CodedRead>> {
     let collection_ids = [
         exact_collection(shape, sources[0], init, 259)?,
@@ -408,6 +435,8 @@ fn coded(
         let ordinal = add_one(shape, selector, site)?;
         let exact = if slot == 0 {
             ordinal == length && shape.kind(*output) == Some(Kind::U32)
+        } else if relative {
+            relative::slot(shape, ordinal, token, site) && shape.kind(*output) == Some(Kind::U64)
         } else {
             let [packed, shift] = binary(shape, ordinal, Op::U64ShrWrap, site)?;
             packed == token

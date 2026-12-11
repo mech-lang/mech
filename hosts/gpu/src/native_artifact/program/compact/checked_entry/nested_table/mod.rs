@@ -322,6 +322,9 @@ impl Planning {
         let scopes = 0..facts.plan().iterations().len() as u32;
         let guards = level6_progress::Guards::new(&shape);
         let regular = level6_progress::regular::derive(&shape, &guards, &mut dag);
+        let regular_writers: BTreeMap<_, _> = regular.iter().map(|(&id, proof)| {
+            (id, writer_resources::regular::derive(&shape, &mut dag, id, proof, self))
+        }).collect();
         let screening: BTreeMap<_, _> = scopes.clone()
             .filter_map(|id| {
                 Some((id, screening_samples::derive(&shape, &guards, &mut dag, self, id).ok()?))
@@ -356,6 +359,9 @@ impl Planning {
             scope_coverage.include_phases(&shape, &mut dag, self);
             scope_coverage.include(&shape, &mut dag,
                 regular.values().flat_map(|proof| proof.scopes.iter().copied()));
+            scope_coverage.include(&shape, &mut dag, regular_writers.values()
+                .filter_map(|report| report.result.as_ref().ok())
+                .flat_map(|proof| proof.scopes.iter().copied()));
             for geometry in matches.values().filter_map(|result| result.as_ref().ok()) {
                 scope_coverage.include_match(&shape, &mut dag, geometry);
                 scope_coverage.include_match_writers(&shape, &mut dag, geometry);
@@ -492,6 +498,9 @@ impl Planning {
             actions.include_many(parser_pricing.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
             actions.include_many(wide_resources.values().filter_map(|(proof, _)| proof.as_ref().ok().map(|proof| &proof.actions)));
             actions.include_many(regular.values().map(|proof| &proof.actions));
+            for joined in regular_writers.values().filter_map(|report| report.result.as_ref().ok()) {
+                actions.writer(&joined.effects);
+            }
             actions.include_many(screening.values().map(|proof| &proof.actions));
             actions.include_many(word_scans.values().map(|proof| &proof.actions));
             actions.include_many(short_samples.values().map(|proof| &proof.actions));
@@ -561,7 +570,7 @@ impl Planning {
         if let Some(report) = report {
             report["writer_resources"] = json!({
                 "literal": literals, "standalone_stored": standalone, "full_span_stored": full_spans, "match_blocks": matches,
-                "regular_blocks": regular,
+                "regular_blocks": regular, "regular_writers": regular_writers,
                 "match_entry": match_entry, "match_output": match_outputs,
                 "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,
                 "publications": publications,

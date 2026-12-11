@@ -18,7 +18,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Serialize)]
-pub(super) struct Minimum {
+pub(in super::super) struct Minimum {
     loan: Value,
     measure: Site,
     length: Value,
@@ -263,4 +263,20 @@ pub(in super::super) fn trailing(
         reserve,
         offset,
     })
+}
+
+/// Follow a fixed one-based read into a child which borrows the same
+/// public row as the caller's length test.
+pub(in super::super) fn leading(
+    shape: &Shape<'_, '_>,
+    guards: &Guards,
+    row: Value,
+    selector: Value,
+    at: Site,
+) -> Option<Minimum> {
+    let offset = super::constant_offset(shape, selector, at)?;
+    if offset == 0 {
+        return None;
+    }
+    minimum(shape, guards, shape.borrowed_row(row, at)?, at, offset)
 }

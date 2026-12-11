@@ -371,6 +371,7 @@ pub(super) enum SelectorBound {
     Window(Window),
     BorrowedWindow(windows::Read),
     Trailing(windows::Trailing),
+    Leading(windows::Minimum),
     ForwardIndex(index::Access),
     PhaseRead,
     PhaseReplacement { maximum_copy_bytes: u64 },
@@ -411,6 +412,7 @@ impl RowAction {
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
                     .or_else(|| windows::trailing(shape, guards, row, selector, site).map(SelectorBound::Trailing))
+                    .or_else(|| windows::leading(shape, guards, row, selector, site).map(SelectorBound::Leading))
                     .or_else(|| {
                         let length = current.row.extent.exact?;
                         index?.access(shape, guards, length, selector, site).map(SelectorBound::ForwardIndex)

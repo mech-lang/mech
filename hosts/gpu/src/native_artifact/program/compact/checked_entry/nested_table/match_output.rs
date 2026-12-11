@@ -45,15 +45,60 @@ pub(in super::super) struct CompressedOutput {
     pub(in super::super) maximum_header_growth: u64,
 }
 
+/// Both packet layouts supply the same interval and ownership facts.
+/// The parser or regular match producer must establish a minimum match
+/// of four before entering this shared growth calculation.
+pub(in super::super) struct Caller<'a> {
+    pub(in super::super) iteration: u32,
+    pub(in super::super) input_port: usize,
+    pub(in super::super) input: RowExtent,
+    pub(in super::super) begin: Value,
+    pub(in super::super) end: Value,
+    pub(in super::super) terminal: Value,
+    pub(in super::super) maximum_span: u64,
+    pub(in super::super) block_bytes: Expr,
+    pub(in super::super) blocks: Expr,
+    pub(in super::super) prefix: Value,
+    pub(in super::super) token_limit: Expr,
+    pub(in super::super) writers: &'a BTreeMap<u32, Result<consumers::Writer, Missing>>,
+}
+
+impl<'a> Caller<'a> {
+    pub(in super::super) fn parsed(blocks: &'a Geometry) -> Result<Self, Missing> {
+        let missing = (blocks.header, "match output requires a current counted row and a stored prefix");
+        let tokens = blocks.token_budget.as_ref().ok_or(missing)?;
+        if tokens.field != blocks.reset.block_field || tokens.minimum_match < 4 {
+            return Err(missing);
+        }
+        Ok(Self {
+            iteration: blocks.iteration, input_port: blocks.input_port,
+            input: blocks.input.extent, begin: blocks.begin, end: blocks.end,
+            terminal: blocks.terminal, maximum_span: super::WIDE_CAP,
+            block_bytes: blocks.block_bytes, blocks: blocks.blocks,
+            prefix: blocks.stored.as_ref().ok_or(missing)?.prefix.value,
+            token_limit: tokens.per_block_tokens, writers: &blocks.writers,
+        })
+    }
+}
+
 pub(in super::super) fn derive(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     blocks: &Geometry,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
 ) -> Result<MatchOutput, Missing> {
+    compose(shape, dag, &Caller::parsed(blocks)?, lengths)
+}
+
+pub(in super::super) fn compose(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Caller<'_>,
+    lengths: &BTreeMap<u32, header_lengths::Proof>,
+) -> Result<MatchOutput, Missing> {
     let Loop::Tail(outer) = &shape.plan().iterations()[blocks.iteration as usize] else {
         return Err((
-            blocks.header,
+            shape.plan().entry(),
             "match output requires its clipped block traversal",
         ));
     };
@@ -61,7 +106,6 @@ pub(in super::super) fn derive(
         outer.finish(),
         "match block must return each current stored or compressed output",
     );
-    let tokens = blocks.token_budget.as_ref().ok_or(missing)?;
     let seed = shape
         .pack(outer.seed(), outer.initialize())
         .ok_or(missing)?;
@@ -72,10 +116,8 @@ pub(in super::super) fn derive(
         .enumerate()
         .find(|(_, value)| shape.frame_projection(**value) == Some((returned, 0)))
         .ok_or(missing)?;
-    let carrier_prefix = blocks.stored.as_ref().ok_or(missing)?.prefix.value;
-    if shape.lane(outer.carrier(), carrier_prefix) != Some(prefix_lane as u32)
-        || tokens.field != blocks.reset.block_field
-    {
+    let carrier_prefix = blocks.prefix;
+    if shape.lane(outer.carrier(), carrier_prefix) != Some(prefix_lane as u32) {
         return Err(missing);
     }
     let taken = *seed.get(prefix_lane).ok_or(missing)?;
@@ -93,7 +135,7 @@ pub(in super::super) fn derive(
         .row_length(prefix_port, CompactPortKind::U8)
         .ok_or(missing)?;
     let loan = shape.plan().inputs()[blocks.input_port].value();
-    let n = blocks.input.extent.upper;
+    let n = blocks.input.upper;
     let resolve = Resolver::new(shape);
     let mut pending = vec![Place::value(returned, shape.site(carried).ok_or(missing)?)];
     let mut seen = BTreeSet::new();
@@ -128,7 +170,11 @@ pub(in super::super) fn derive(
     }
     // 2L + 6(T+1) literal bytes, 8T match writes, 16 terminal bytes and
     // at most 575 header bytes. With L≤K−4T and T≤floor(K/4), the common
-    // per-block upper bound is 4K+597. Stored chunks need at most K+18.
+    // per-block upper bound is 4K+597. Check the actual chunk count
+    // before using that same envelope for stored output.
+    if stored.iter().any(|arm| arm.chunks > 597 / stored_writer::MAXIMUM_HEADER_BYTES) {
+        return Err(missing);
+    }
     let four = dag.constant(4);
     let extras = dag.constant(597);
     let payload = dag.binary(Op::Multiply, n, four).ok_or(missing)?;
@@ -217,7 +263,7 @@ fn header(
 fn stored_arm(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
-    blocks: &Geometry,
+    blocks: &Caller<'_>,
     id: u32,
     writer: &super::super::Tail,
     prefix: Value,
@@ -256,7 +302,7 @@ fn stored_arm(
             at: step.exit,
         },
         appends: [header, pad, len, nlen, span],
-        chunks: 131072_u64.div_ceil(step.chunk),
+        chunks: blocks.maximum_span.div_ceil(step.chunk),
         maximum_chunk,
     })
 }
