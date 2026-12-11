@@ -387,11 +387,7 @@ fn four_rows(
     shared_is_left: bool,
     address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
 ) -> [Value; 4] {
-    let flags = MemFlags::new().with_endianness(Endianness::Little);
-    let [low_lanes, high_lanes] = [(0u8, 16u8), (8, 24)].map(|(first, second)| {
-        let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
-        b.func.dfg.immediates.push(ConstantData::from(bytes))
-    });
+    let rows = super::super::ordered_rows::OrderedRows::new(b);
     let pairs = b.ins().ushr_imm(count, 1);
     let odd = b.ins().band_imm(count, 1);
     let body = b.create_block();
@@ -424,18 +420,10 @@ fn four_rows(
         let (base, offset) = address(b, moving, row);
         let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
-        let products = f64_arithmetic(b, F64Mul, left, right);
-        b.ins().bitcast(types::I8X16, flags, products)
+        f64_arithmetic(b, F64Mul, left, right)
     });
-    let [sum01, sum23] = [(sum01, terms[0], terms[1]), (sum23, terms[2], terms[3])]
-        .map(|(sum, first, second)| {
-            let low = b.ins().shuffle(first, second, low_lanes);
-            let high = b.ins().shuffle(first, second, high_lanes);
-            let low = b.ins().bitcast(types::F64X2, flags, low);
-            let high = b.ins().bitcast(types::F64X2, flags, high);
-            let partial = f64_arithmetic(b, F64Add, sum, low);
-            f64_arithmetic(b, F64Add, partial, high)
-        });
+    let sum01 = rows.apply(b, F64Add, sum01, [terms[0], terms[1]]);
+    let sum23 = rows.apply(b, F64Add, sum23, [terms[2], terms[3]]);
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);
