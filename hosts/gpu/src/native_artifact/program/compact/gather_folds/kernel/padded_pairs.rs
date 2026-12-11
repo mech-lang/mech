@@ -36,7 +36,7 @@ impl Streams {
             })
         });
         let term = self.zero_product(b);
-        let bound = (self.length > 31).then(|| {
+        let bound = (!self.keys_admitted && self.length > 31).then(|| {
             let limit = b.ins().iconst(types::I64, self.length as i64);
             b.func.preserve_value_placement(limit);
             limit
@@ -227,6 +227,7 @@ impl Streams {
             values: self.values,
             length: self.length,
             decline: self.decline,
+            keys_admitted: self.keys_admitted,
         }
     }
 }
