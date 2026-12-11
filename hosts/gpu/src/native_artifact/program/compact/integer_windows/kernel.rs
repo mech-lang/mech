@@ -222,12 +222,13 @@ pub(super) fn chunks(
 // For an immutable window, read (input, delta + stride) of row r
 // is exactly read (input, delta) of row r+1. Bind the latter to its
 // earlier SSA value. Each row still evaluates its own expression tree.
-struct RowPair {
+struct RowBatch {
     stride: i64,
-    from_first: Vec<Option<usize>>,
+    rows: u64,
+    from_previous: Vec<Option<usize>>,
 }
 
-impl RowPair {
+impl RowBatch {
     fn plan(stride: i64, offsets: &[Option<(u32, i64)>], invariants: usize) -> Option<Self> {
         let mut reads = BTreeMap::new();
         for (index, &key) in offsets.iter().enumerate() {
@@ -236,11 +237,11 @@ impl RowPair {
             }
         }
         let mut shared = 0;
-        let mut from_first = vec![None; offsets.len()];
+        let mut from_previous = vec![None; offsets.len()];
         for (&(input, delta), &index) in &reads {
             let next = delta.checked_add(stride)?;
             if let Some(&earlier) = reads.get(&(input, next)) {
-                from_first[index] = Some(earlier);
+                from_previous[index] = Some(earlier);
                 shared += 1;
             }
         }
@@ -249,7 +250,31 @@ impl RowPair {
         if shared < 2 || shared * 2 < reads.len() || 2 * reads.len() - shared + invariants > 24 {
             return None;
         }
-        Some(Self { stride, from_first })
+        // Each extra row brings only the previously unseen offsets. Keep
+        // the same vector budget and limit duplication of the expression.
+        let rows = if 3 * reads.len() - 2 * shared + invariants <= 24 {
+            3
+        } else {
+            2
+        };
+        Some(Self {
+            stride,
+            rows,
+            from_previous,
+        })
+    }
+
+    fn bulk_rows(&self, height: u64, packing: Packing) -> u64 {
+        // output_offset proves a pair can finish at the last interior row.
+        // Ending a batch one row earlier frees eight bytes per column of
+        // output but shifts unread packed data back only four. The margin
+        // covers one more packed input row. Keep a final row in reserve.
+        let reserve = if matches!(packing, Packing::Output { .. }) {
+            self.rows - 2
+        } else {
+            0
+        };
+        height.saturating_sub(reserve) / self.rows * self.rows
     }
 }
 
@@ -312,13 +337,13 @@ impl Bank<'_> {
         &self,
         b: &mut FunctionBuilder<'_>,
         at: Value,
-        previous: Option<(&RowPair, &[Value])>,
+        previous: Option<(&RowBatch, &[Value])>,
     ) -> Vec<Value> {
         let mut results: Vec<Value> = Vec::with_capacity(self.expression.cells.len());
         let mut origins = BTreeMap::new();
         for (i, cell) in self.expression.cells.iter().enumerate() {
-            let result = if let Some((pair, values)) = previous
-                && let Some(index) = pair.from_first[i]
+            let result = if let Some((batch, values)) = previous
+                && let Some(index) = batch.from_previous[i]
             {
                 values[index]
             } else if let Some(lanes) = self.invariants[i] {
@@ -347,13 +372,15 @@ impl Bank<'_> {
         b.ins().store(MemFlags::new(), hi, destination, 16);
     }
 
-    fn group(&self, b: &mut FunctionBuilder<'_>, at: Value, pair: Option<&RowPair>) {
-        let first = self.evaluate(b, at, None);
-        self.store(b, at, first[self.expression.result]);
-        if let Some(pair) = pair {
-            let next = b.ins().iadd_imm(at, pair.stride);
-            let second = self.evaluate(b, next, Some((pair, &first)));
-            self.store(b, next, second[self.expression.result]);
+    fn group(&self, b: &mut FunctionBuilder<'_>, at: Value, batch: Option<&RowBatch>) {
+        let mut values = self.evaluate(b, at, None);
+        self.store(b, at, values[self.expression.result]);
+        if let Some(batch) = batch {
+            for row in 1..batch.rows {
+                let next = b.ins().iadd_imm(at, row as i64 * batch.stride);
+                values = self.evaluate(b, next, Some((batch, &values)));
+                self.store(b, next, values[self.expression.result]);
+            }
         }
     }
 
@@ -362,17 +389,17 @@ impl Bank<'_> {
         b: &mut FunctionBuilder<'_>,
         start: Value,
         count: u64,
-        pair: Option<&RowPair>,
+        batch: Option<&RowBatch>,
     ) {
         // Window::derive requires at least one full group per interior row.
         debug_assert!(count >= LANES);
-        chunks(b, start, count, LANES, |b, at| self.group(b, at, pair));
+        chunks(b, start, count, LANES, |b, at| self.group(b, at, batch));
         if count % LANES != 0 {
             // End the last group exactly at the interior boundary. Overlap
             // is safe because all reads come from checked immutable inputs
             // and repeated stores write identical bits to private output.
             let last = b.ins().iadd_imm(start, (count - LANES) as i64);
-            self.group(b, last, pair);
+            self.group(b, last, batch);
         }
     }
 
@@ -426,7 +453,7 @@ impl Bank<'_> {
         self.edge(b, after, columns.size - columns.valid.end);
     }
 
-    fn pairing(&self, window: &Window) -> Option<RowPair> {
+    fn row_batch(&self, window: &Window) -> Option<RowBatch> {
         let [columns, rows] = window.axes.as_slice() else {
             return None;
         };
@@ -446,33 +473,53 @@ impl Bank<'_> {
                 _ => None,
             })
             .collect::<Vec<_>>();
-        RowPair::plan(
-            rows.stride as i64,
-            &offsets,
-            self.invariants.iter().flatten().count(),
-        )
+        // Folded-away literals have no machine register. Count only
+        // invariant lanes referenced by the emitted arithmetic.
+        let mut used = vec![false; self.expression.cells.len()];
+        for cell in &self.expression.cells {
+            if let Cell::Add(a, c) | Cell::Sub(a, c) | Cell::Mul(a, c) = *cell {
+                used[a] = true;
+                used[c] = true;
+            }
+        }
+        let invariants = self
+            .invariants
+            .iter()
+            .zip(used)
+            .filter(|(value, live)| value.is_some() && *live)
+            .count();
+        let mut batch = RowBatch::plan(rows.stride as i64, &offsets, invariants)?;
+        if batch.bulk_rows(rows.valid.end - rows.valid.start, window.packing) == 0 {
+            batch.rows = 2;
+        }
+        Some(batch)
     }
 
-    fn paired_rows(
+    fn batched_rows(
         &self,
         b: &mut FunctionBuilder<'_>,
         window: &Window,
         start: Value,
-        pair: &RowPair,
+        batch: &RowBatch,
     ) {
         let columns = &window.axes[0];
         let rows = &window.axes[1].valid;
         let width = columns.size;
         let first = rows.start * width;
         let height = rows.end - rows.start;
-        // Both complete rows belong to the same proved interior box.
+        // All rows in a batch belong to the same proved interior box.
         // Edge accesses use their original wide words, even for copies
         // whose sources are outside the narrowed interior span.
         self.edge(b, start, first);
         let base = b.ins().iadd_imm(start, first as i64);
-        let tail = chunks(b, base, height * width, 2 * width, |b, row| {
-            let next = b.ins().iadd_imm(row, pair.stride);
-            for at in [row, next] {
+        let bulk = batch.bulk_rows(height, window.packing);
+        let tail = chunks(b, base, bulk * width, batch.rows * width, |b, row| {
+            for i in 0..batch.rows {
+                let at = if i == 0 {
+                    row
+                } else {
+                    b.ins().iadd_imm(row, i as i64 * batch.stride)
+                };
                 self.edge(b, at, columns.valid.start);
                 let after = b.ins().iadd_imm(at, columns.valid.end as i64);
                 self.edge(b, after, width - columns.valid.end);
@@ -482,20 +529,20 @@ impl Bank<'_> {
                 b,
                 inside,
                 columns.valid.end - columns.valid.start,
-                Some(pair),
+                Some(batch),
             );
         });
-        if height % 2 != 0 {
-            self.row(b, tail, window);
-        }
+        chunks(b, tail, (height - bulk) * width, width, |b, row| {
+            self.row(b, row, window);
+        });
         let after = rows.end * width;
         let rest = b.ins().iadd_imm(start, after as i64);
         self.edge(b, rest, window.count - after);
     }
 
     fn rows(&self, b: &mut FunctionBuilder<'_>, window: &Window, start: Value) {
-        if let Some(pair) = self.pairing(window) {
-            return self.paired_rows(b, window, start, &pair);
+        if let Some(batch) = self.row_batch(window) {
+            return self.batched_rows(b, window, start, &batch);
         }
         let width = window.axes[0].size;
         let outer = &window.axes[1..];
@@ -569,8 +616,8 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let scratch = match window.packing {
         Packing::None => None,
         // Only the private, unpublished result can hold packed words.
-        // Keep the order of rows and the maximum batch size in sync with
-        // the proof in output_offset.
+        // output_offset and RowBatch::bulk_rows together bound stores
+        // strictly before the first unread packed cell of each batch.
         Packing::Output { offset } => Some(b.ins().iadd_imm(output, offset as i64)),
         Packing::Stack { bytes } => {
             let slot = b.create_sized_stack_slot(StackSlotData::new(
@@ -658,16 +705,35 @@ fn adjacent_rows_share_only_equal_locations_within_the_same_input() {
         Some((3, 21)),
         Some((2, -12)),
     ];
-    let pair = RowPair::plan(11, &offsets, 4).unwrap();
+    let batch = RowBatch::plan(11, &offsets, 4).unwrap();
     assert_eq!(
-        pair.from_first,
+        batch.from_previous,
         [Some(4), None, Some(0), None, None, None, Some(2)]
     );
-    assert!(RowPair::plan(12, &offsets, 4).is_none());
-    assert!(RowPair::plan(11, &offsets, 16).is_none());
+    assert_eq!(batch.rows, 3);
+    // A full batch must leave enough separation for unfinished packed
+    // rows. Separate scratch has no such restriction.
+    assert_eq!(batch.bulk_rows(6, Packing::Output { offset: 512 }), 3);
+    assert_eq!(batch.bulk_rows(7, Packing::Output { offset: 512 }), 6);
+    assert_eq!(batch.bulk_rows(6, Packing::Stack { bytes: 480 }), 6);
+    assert_eq!(RowBatch::plan(11, &offsets, 13).unwrap().rows, 2);
+    // Measure addresses in units of a packed row. Fill the final-pair
+    // separation bound exactly and check each batch, including its edges.
+    for height in 2..=64 {
+        let bulk = batch.bulk_rows(height, Packing::Output { offset: 0 });
+        let base = height + 2;
+        for row in (0..bulk).step_by(batch.rows as usize) {
+            assert!(2 * (row + batch.rows) <= base + row);
+        }
+        for row in bulk..height {
+            assert!(2 * (row + 1) <= base + row);
+        }
+    }
+    assert!(RowBatch::plan(12, &offsets, 4).is_none());
+    assert!(RowBatch::plan(11, &offsets, 16).is_none());
     let mut at_limit = offsets;
     at_limit[5] = Some((3, i64::MAX));
-    assert!(RowPair::plan(11, &at_limit, 4).is_none());
+    assert!(RowBatch::plan(11, &at_limit, 4).is_none());
 }
 
 #[cfg(all(test, target_arch = "aarch64"))]

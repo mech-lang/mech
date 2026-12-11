@@ -742,7 +742,9 @@ fn contiguous_rows(axes: &[Extent]) -> bool {
 // since the first interior row. Every bank starts at or after the scratch
 // base, and the first such load is within its bank. The output advances
 // eight bytes per cell, so the final batch has the least separation. Bound
-// even a single final row as a pair when pairing is possible.
+// even a single final row as a pair when pairing is possible. The emitter
+// may add a third row only if the batch ends at least one row earlier
+// (see RowBatch::bulk_rows).
 fn output_offset(count: u64, axes: &[Extent], bytes: u64) -> Option<u64> {
     let (columns, outer) = axes.split_first()?;
     let first: u64 = outer
