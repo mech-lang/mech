@@ -2,11 +2,12 @@
 use super::proof::{Cell, Expression, Extent, Index, Lane, Packing, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
-    AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
+    AbiParam, ConstantData, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value,
+    condcodes::IntCC, types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Module};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 fn offset(b: &mut FunctionBuilder<'_>, pointer: Value, bytes: i64) -> (Value, i32) {
@@ -306,6 +307,95 @@ impl RowBatch {
     }
 }
 
+// Nearby load offsets in the same packed row can share one pair of
+// vectors. Only the prefix of complete groups with two vectors inside
+// the initialized span participates.
+struct HorizontalLoads {
+    prefix: u64,
+    anchors: BTreeMap<(u32, i64), i64>,
+}
+
+impl HorizontalLoads {
+    fn groups(
+        columns: &Extent,
+        rows: &Extent,
+        span: &Range<u64>,
+        delta: i64,
+        lanes: u64,
+    ) -> Option<u64> {
+        let width = columns.size;
+        let start = columns.valid.start;
+        let shift = i64::try_from(start).ok()?.checked_add(delta)?;
+        let column = u64::try_from(shift.rem_euclid(i64::try_from(width).ok()?)).ok()?;
+        let first = rows
+            .valid
+            .start
+            .checked_mul(width)?
+            .checked_add_signed(shift)?;
+        let last = rows
+            .valid
+            .end
+            .checked_sub(1)?
+            .checked_mul(width)?
+            .checked_add_signed(shift)?;
+        let pair = 2 * lanes;
+        // Extend the load only to the right of the original first tap.
+        // The output scratch proof already protects that first tap.
+        if first < span.start {
+            return None;
+        }
+        let room = width.checked_sub(column.checked_add(pair)?)?;
+        let remaining = span.end.checked_sub(last.checked_add(pair)?)?;
+        Some(1 + room.min(remaining) / lanes)
+    }
+
+    fn plan(window: &Window) -> Option<Self> {
+        let [columns, rows] = window.axes.as_slice() else {
+            return None;
+        };
+        if !cfg!(all(target_arch = "aarch64", target_endian = "little")) || window.lane != Lane::I16
+        {
+            return None;
+        }
+        let width = i64::try_from(columns.size).ok()?;
+        let start = i64::try_from(columns.valid.start).ok()?;
+        let lanes = window.lane.group();
+        let mut groups = (columns.valid.end - columns.valid.start) / lanes;
+        let mut families = BTreeMap::<_, BTreeSet<i64>>::new();
+        for cell in &window.interior.cells {
+            if let Cell::Load(input, Index::Offset(delta)) = *cell {
+                let row = start.checked_add(delta)?.div_euclid(width);
+                families
+                    .entry((input.get(), row))
+                    .or_default()
+                    .insert(delta);
+            }
+        }
+        let mut anchors = BTreeMap::new();
+        for ((input, _), offsets) in families {
+            let anchor = *offsets.first()?;
+            if offsets.len() < 3 || offsets.last()?.checked_sub(anchor)? >= lanes as i64 {
+                continue;
+            }
+            let Some(span) = window.inputs.iter().find_map(|bank| {
+                (bank.value.get() == input && bank.packed_offset.is_some())
+                    .then_some(bank.scan.as_ref())
+                    .flatten()
+            }) else {
+                continue;
+            };
+            if let Some(safe_groups) = Self::groups(columns, rows, span, anchor, lanes) {
+                groups = groups.min(safe_groups);
+                anchors.extend(offsets.into_iter().map(|delta| ((input, delta), anchor)));
+            }
+        }
+        (!anchors.is_empty() && groups != 0).then_some(Self {
+            prefix: groups * lanes,
+            anchors,
+        })
+    }
+}
+
 struct Bank<'a> {
     output: Value,
     lane: Lane,
@@ -325,6 +415,35 @@ impl Bank<'_> {
         }
     }
 
+    fn packed_address(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        input: u32,
+        delta: i64,
+        at: Value,
+        origins: &mut BTreeMap<u32, (Value, i64)>,
+    ) -> Option<(Value, i32)> {
+        let &(base, start) = self.packed.get(&input)?;
+        // Use the first reached cell as the shared base. Nearby loads
+        // from the same initialized bank can encode their displacement.
+        let (origin, first) = *origins.entry(input).or_insert_with(|| {
+            let relative = b.ins().iadd_imm(at, delta.wrapping_sub(start as i64));
+            let bytes = b
+                .ins()
+                .ishl_imm(relative, i64::from(self.lane.bytes().trailing_zeros()));
+            let origin = b.ins().iadd(base, bytes);
+            if cfg!(target_arch = "aarch64") {
+                b.func.preserve_value_placement(origin);
+            }
+            (origin, delta)
+        });
+        Some(offset(
+            b,
+            origin,
+            (delta - first) * self.lane.bytes() as i64,
+        ))
+    }
+
     fn narrow(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -333,25 +452,9 @@ impl Bank<'_> {
         at: Value,
         origins: &mut BTreeMap<u32, (Value, i64)>,
     ) -> Value {
-        if let (Index::Offset(delta), Some(&(base, start))) = (index, self.packed.get(&input)) {
-            // Each packed input has several offset reads. Use the first
-            // reached cell as their common base so nearby loads can encode
-            // their displacement directly. All reads are in the same proven
-            // span, even when the first cell is not the leftmost one.
-            let (origin, first) = *origins.entry(input).or_insert_with(|| {
-                let relative = b.ins().iadd_imm(at, delta.wrapping_sub(start as i64));
-                let bytes = b
-                    .ins()
-                    .ishl_imm(relative, i64::from(self.lane.bytes().trailing_zeros()));
-                let origin = b.ins().iadd(base, bytes);
-                if cfg!(target_arch = "aarch64") {
-                    b.func.preserve_value_placement(origin);
-                }
-                (origin, delta)
-            });
-            let (pointer, displacement) =
-                offset(b, origin, (delta - first) * self.lane.bytes() as i64);
-            // The preceding scan initialized this private bank.
+        if let Index::Offset(delta) = index
+            && let Some((pointer, displacement)) = self.packed_address(b, input, delta, at, origins)
+        {
             return b
                 .ins()
                 .load(self.lane.vector(), MemFlags::new(), pointer, displacement);
@@ -375,10 +478,12 @@ impl Bank<'_> {
         b: &mut FunctionBuilder<'_>,
         at: Value,
         previous: Option<(&RowBatch, &[[Value; N]])>,
+        horizontal: Option<&HorizontalLoads>,
     ) -> Vec<[Value; N]> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
         let mut origins = BTreeMap::new();
+        let mut pairs = BTreeMap::new();
         for (i, cell) in self.expression.cells.iter().enumerate() {
             if let Some((batch, values)) = previous
                 && let Some(index) = batch.from_previous[i]
@@ -387,8 +492,41 @@ impl Bank<'_> {
                 continue;
             }
             let loaded = match *cell {
-                Cell::Load(input, index @ Index::Offset(_)) => {
-                    Some(self.narrow(b, input.get(), index, at, &mut origins))
+                Cell::Load(input, index @ Index::Offset(delta)) => {
+                    let input = input.get();
+                    let value = if let Some(&anchor) =
+                        horizontal.and_then(|plan| plan.anchors.get(&(input, delta)))
+                    {
+                        let lanes = MemFlags::new()
+                            .with_endianness(cranelift_codegen::ir::Endianness::Little);
+                        let (lo, hi) = *pairs.entry((input, anchor)).or_insert_with(|| {
+                            let (base, displacement) = self
+                                .packed_address(b, input, anchor, at, &mut origins)
+                                .expect("proved packed span");
+                            let (lo, hi) = b.ins().load_f64x2_pair(
+                                types::F64X2,
+                                MemFlags::new(),
+                                base,
+                                displacement,
+                            );
+                            (
+                                b.ins().bitcast(types::I8X16, lanes, lo),
+                                b.ins().bitcast(types::I8X16, lanes, hi),
+                            )
+                        });
+                        let bytes = if delta == anchor {
+                            lo
+                        } else {
+                            let shift = (delta - anchor) as u8 * 2;
+                            let indices: Vec<u8> = (shift..shift + 16).collect();
+                            let mask = b.func.dfg.immediates.push(ConstantData::from(indices));
+                            b.ins().shuffle(lo, hi, mask)
+                        };
+                        b.ins().bitcast(types::I16X8, lanes, bytes)
+                    } else {
+                        self.narrow(b, input, index, at, &mut origins)
+                    };
+                    Some(value)
                 }
                 _ => self.invariants[i],
             };
@@ -433,6 +571,7 @@ impl Bank<'_> {
         b: &mut FunctionBuilder<'_>,
         at: Value,
         batch: Option<&RowBatch>,
+        horizontal: Option<&HorizontalLoads>,
     ) {
         let mut values: Option<Vec<[Value; N]>> = None;
         for row in 0..batch.map_or(1, |batch| batch.rows) {
@@ -441,7 +580,7 @@ impl Bank<'_> {
             } else {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
-            let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
+            let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()), horizontal);
             for (i, value) in next[self.expression.result].into_iter().enumerate() {
                 let cursor = if i == 0 {
                     row_at
@@ -460,15 +599,24 @@ impl Bank<'_> {
         start: Value,
         count: u64,
         batch: Option<&RowBatch>,
+        horizontal: Option<&HorizontalLoads>,
     ) {
         // Window::derive requires at least one full group per interior row.
         let lanes = self.lane.group();
         let group = |b: &mut FunctionBuilder<'_>, at| match self.lane {
-            Lane::I16 => self.group::<2>(b, at, batch),
-            Lane::I32 => self.group::<1>(b, at, batch),
+            Lane::I16 => self.group::<2>(b, at, batch, None),
+            Lane::I32 => self.group::<1>(b, at, batch, None),
         };
         debug_assert!(count >= lanes);
-        chunks(b, start, count, lanes, group);
+        let (remaining, rest) = if let Some(plan) = horizontal {
+            let after = chunks(b, start, plan.prefix, lanes, |b, at| {
+                self.group::<2>(b, at, batch, Some(plan))
+            });
+            (count - plan.prefix, after)
+        } else {
+            (count, start)
+        };
+        chunks(b, rest, remaining, lanes, group);
         if count % lanes != 0 {
             // End the last group exactly at the interior boundary. Overlap
             // is safe because all reads come from checked immutable inputs
@@ -523,7 +671,13 @@ impl Bank<'_> {
         let columns = &window.axes[0];
         self.edge(b, start, columns.valid.start);
         let inside = b.ins().iadd_imm(start, columns.valid.start as i64);
-        self.interior(b, inside, columns.valid.end - columns.valid.start, None);
+        self.interior(
+            b,
+            inside,
+            columns.valid.end - columns.valid.start,
+            None,
+            None,
+        );
         let after = b.ins().iadd_imm(start, columns.valid.end as i64);
         self.edge(b, after, columns.size - columns.valid.end);
     }
@@ -588,6 +742,7 @@ impl Bank<'_> {
         self.edge(b, start, first);
         let base = b.ins().iadd_imm(start, first as i64);
         let bulk = batch.bulk_rows(height, window.packing);
+        let horizontal = HorizontalLoads::plan(window);
         let tail = chunks(b, base, bulk * width, batch.rows * width, |b, row| {
             for i in 0..batch.rows {
                 let at = if i == 0 {
@@ -605,6 +760,7 @@ impl Bank<'_> {
                 inside,
                 columns.valid.end - columns.valid.start,
                 Some(batch),
+                horizontal.as_ref(),
             );
         });
         chunks(b, tail, (height - bulk) * width, width, |b, row| {
@@ -770,6 +926,39 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .define_function(function, &mut context)
         .map_err(backend)?;
     Ok(function)
+}
+
+#[test]
+fn horizontal_loads_require_both_vectors_inside_the_packed_span() {
+    // A negative tap from a nonzero interior column still lands at
+    // the beginning of each physical row.
+    let columns = Extent {
+        stride: 1,
+        size: 31,
+        valid: 1..30,
+    };
+    let rows = Extent {
+        stride: 31,
+        size: 10,
+        valid: 1..8,
+    };
+    let delta = -32;
+    assert_eq!(
+        HorizontalLoads::groups(&columns, &rows, &(0..248), delta, 8),
+        Some(2)
+    );
+    assert_eq!(
+        HorizontalLoads::groups(&columns, &rows, &(0..209), delta, 8),
+        Some(1)
+    );
+    assert_eq!(
+        HorizontalLoads::groups(&columns, &rows, &(0..201), delta, 8),
+        None
+    );
+    assert_eq!(
+        HorizontalLoads::groups(&columns, &rows, &(1..248), delta, 8),
+        None
+    );
 }
 
 #[test]
