@@ -58,6 +58,7 @@ fn define<M: Module>(
             write_back: None,
             deferred: false,
             current_rectangle: None,
+            squares: None,
         }),
         None, miss,
     )?;
