@@ -23,7 +23,103 @@ fn address(b: &mut FunctionBuilder<'_>, pointer: Value, ordinal: Value) -> Value
     b.ins().iadd(pointer, bytes)
 }
 
+// Check the same immutable span while packing it. On little-endian AArch64
+// the paired memory operations transfer raw bits. There is no FP conversion.
+const PACK_GROUP: u64 = 4 * LANES;
+
+fn packed_peak(
+    b: &mut FunctionBuilder<'_>,
+    base: Value,
+    scratch: Value,
+    groups: u64,
+    magnitude: i64,
+) -> Value {
+    use cranelift_codegen::ir::Endianness;
+
+    debug_assert!(groups > 0 && (0..i64::from(i32::MAX)).contains(&magnitude));
+    let flags = MemFlags::new().with_readonly();
+    let lanes = MemFlags::new().with_endianness(Endianness::Little);
+    let zero = b.ins().iconst(types::I32, 0);
+    let initial = b.ins().splat(types::I32X4, zero);
+    let count = b.ins().iconst(types::I64, groups as i64);
+    let body = b.create_block();
+    let done = b.create_block();
+    let src = b.append_block_param(body, types::I64);
+    let dst = b.append_block_param(body, types::I64);
+    let remaining = b.append_block_param(body, types::I64);
+    let prior = b.append_block_param(body, types::I32X4);
+    let peak = b.append_block_param(done, types::I32X4);
+    b.ins().jump(
+        body,
+        &[base.into(), scratch.into(), count.into(), initial.into()],
+    );
+    b.switch_to_block(body);
+    let mut maximum = prior;
+    for pair in 0..2 {
+        let [first, second] = [0, 32].map(|offset| {
+            let (lo, hi) = b
+                .ins()
+                .load_f64x2_pair(types::F64X2, flags, src, pair * 64 + offset);
+            let lo = b.ins().bitcast(types::I64X2, lanes, lo);
+            let hi = b.ins().bitcast(types::I64X2, lanes, hi);
+            let packed = b.ins().snarrow(lo, hi);
+            // Saturation sends every out-of-width value to an endpoint.
+            // Both endpoints exceed the admitted magnitude. Unsigned max
+            // interprets abs(i32::MIN) as 2^31, so it is rejected too.
+            let absolute = b.ins().iabs(packed);
+            maximum = b.ins().umax(maximum, absolute);
+            b.ins().bitcast(types::F64X2, lanes, packed)
+        });
+        b.ins()
+            .store_f64x2_pair(MemFlags::new(), first, second, dst, pair * 32);
+    }
+    let next = b.ins().iadd_imm(src, (PACK_GROUP * 8) as i64);
+    let output = b.ins().iadd_imm(dst, (PACK_GROUP * 4) as i64);
+    let left = b.ins().iadd_imm(remaining, -1);
+    b.ins().brif(
+        left,
+        body,
+        &[next.into(), output.into(), left.into(), maximum.into()],
+        done,
+        &[maximum.into()],
+    );
+    b.switch_to_block(done);
+    let bound = b.ins().iconst(types::I32, magnitude);
+    let cap = b.ins().splat(types::I32X4, bound);
+    let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, peak, cap);
+    b.ins().vany_true(bad)
+}
+
 fn scan(
+    b: &mut FunctionBuilder<'_>,
+    pointer: Value,
+    span: Range<u64>,
+    magnitude: i64,
+    scratch: Option<Value>,
+) -> Value {
+    let groups = (span.end - span.start) / PACK_GROUP;
+    // If +i32::MAX itself is admissible, saturation could conceal a
+    // positive overflow. Check the original wide words in that case.
+    if let Some(destination) = scratch
+        && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && magnitude < i64::from(i32::MAX)
+        && groups >= 2
+    {
+        let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
+        let exceeded = packed_peak(b, base, destination, groups, magnitude);
+        let cells = groups * PACK_GROUP;
+        let tail = span.start + cells;
+        if tail == span.end {
+            return exceeded;
+        }
+        let output = b.ins().iadd_imm(destination, (cells * 4) as i64);
+        let rest = scan_wide(b, pointer, tail..span.end, magnitude, Some(output));
+        return b.ins().bor(exceeded, rest);
+    }
+    scan_wide(b, pointer, span, magnitude, scratch)
+}
+
+fn scan_wide(
     b: &mut FunctionBuilder<'_>,
     pointer: Value,
     span: Range<u64>,
@@ -333,7 +429,8 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let scratch = if let Some(bytes) = window.stack_scratch_bytes() {
         // Only the synchronous numerical leaf needs the checked, packed loan.
         // Its storage expires before any result is published or replay begins.
-        let slot = b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 4));
+        let slot =
+            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 4));
         Some(b.ins().stack_addr(types::I64, slot, 0))
     } else {
         b.block_params(entry).get(input_words).copied()
@@ -416,7 +513,17 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
     let mut signature = module.make_signature();
     signature.params = vec![AbiParam::new(types::I64); 2];
     signature.returns.push(AbiParam::new(types::I8));
-    let variants = [false, true].map(|pack| {
+    let max = i64::from(i32::MAX);
+    let variants = [
+        (false, 7, 19_000),
+        (true, 7, 19_000),
+        (true, 31, 1),
+        (true, 32, 19_000),
+        (true, 33, 19_000),
+        (true, 47, max - 1),
+        (true, 67, max),
+    ]
+    .map(|(pack, count, limit)| {
         let function = module.declare_anonymous_function(&signature).unwrap();
         let mut context = module.make_context();
         context.func.signature = signature.clone();
@@ -427,36 +534,50 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
         b.switch_to_block(entry);
         let data = b.block_params(entry)[0];
         let scratch = pack.then(|| b.block_params(entry)[1]);
-        let declined = scan(&mut b, data, 1..8, 19_000, scratch);
+        let declined = scan(&mut b, data, 1..count as u64 + 1, limit, scratch);
         b.ins().return_(&[declined]);
         b.seal_all_blocks();
         b.finalize();
         module.define_function(function, &mut context).unwrap();
-        (pack, function)
+        (pack, count, limit, function)
     });
     module.finalize_definitions().unwrap();
-    for (pack, function) in variants {
+    for (pack, count, limit, function) in variants {
         let check: unsafe extern "C" fn(*const i64, *mut i32) -> u8 =
             unsafe { std::mem::transmute(module.get_finalized_function(function)) };
-        for index in 0..9 {
-            for value in [i64::MIN, -19_001, -19_000, 0, 19_000, 19_001, i64::MAX] {
-                let mut buffer = [0i64; 9];
+        for index in 0..count + 2 {
+            for value in [
+                i64::MIN,
+                -max - 2,
+                -max - 1,
+                -limit - 1,
+                -limit,
+                0,
+                limit,
+                limit + 1,
+                max,
+                max + 1,
+                i64::MAX,
+            ] {
+                let mut buffer: Vec<i64> = (0..count + 2).map(|i| (i % 3) as i64 - 1).collect();
                 buffer[index] = value;
-                let mut packed = [i32::MAX; 8];
-                // Both spans live for the call. Only the seven planned
-                // cells of the exclusive scratch may be written.
-                let denied = unsafe { check(buffer.as_ptr(), packed.as_mut_ptr()) } != 0;
+                let sentinel = i32::MIN;
+                let mut packed = vec![sentinel; count + 2];
+                // The scanned and written spans have a sentinel on each side.
+                let denied = unsafe { check(buffer.as_ptr(), packed.as_mut_ptr().add(1)) } != 0;
                 assert_eq!(
                     denied,
-                    (1..8).contains(&index) && !(-19_000..=19_000).contains(&value)
+                    (1..=count).contains(&index) && !(-limit..=limit).contains(&value),
+                    "count={count}, limit={limit}, index={index}, value={value}"
                 );
-                assert_eq!(packed[7], i32::MAX);
+                assert_eq!(packed[0], sentinel);
+                assert_eq!(packed[count + 1], sentinel);
                 if pack && !denied {
                     assert!(
-                        packed[..7]
+                        packed[1..=count]
                             .iter()
                             .map(|&v| i64::from(v))
-                            .eq(buffer[1..8].iter().copied())
+                            .eq(buffer[1..=count].iter().copied())
                     );
                 }
             }
