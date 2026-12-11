@@ -220,14 +220,19 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
             let fold = derive(&form).expect("ordered fixed segments");
             assert!(matches!(fold.segments,Segments::Fixed(w) if w==width as u64));
             assert_eq!((fold.count, fold.terms, fold.length), (3, size as u64, 3));
-            let mut module = JITModule::new(
-                JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
-            );
-            let id = fold.define(&mut module).unwrap();
-            module.finalize_definitions().unwrap();
             type Entry = unsafe extern "C" fn(*mut f64, *const f64, *const u64, *const f64) -> u64;
-            // The fixed segment proof has exactly three immutable inputs.
-            let call: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+            let compile = |fold: &Fold| {
+                let mut module = JITModule::new(
+                    JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names())
+                        .unwrap(),
+                );
+                let id = fold.define(&mut module).unwrap();
+                module.finalize_definitions().unwrap();
+                // The fixed segment proof has exactly three immutable inputs.
+                let call: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+                (module, call)
+            };
+            let (_module, call) = compile(&fold);
             let data = (0..size)
                 .map(|i| [1.0e20, 1.0, -1.0e20, 3.0][i % 4])
                 .collect::<Vec<_>>();
@@ -301,6 +306,49 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                     );
                 }
             }
+            // All-zero records may be folded, but neither an invalid
+            // index nor 0 * infinity may be hidden by a zero weight.
+            if width >= 8 {
+                let mut padded = vec![0.0_f64; size];
+                let mut indices = vec![0u64; capacity];
+                for row in 0..3 {
+                    padded[row * width] = -0.5;
+                    indices[row * width..row * width + 4].fill(1);
+                }
+                let check = |weights: &[f64], ids: &[u64], first: f64| {
+                    let mut dst = [f64::NAN; 3];
+                    let samples = [first, 1.0, -3.0];
+                    // All descriptors retain their exact proved lengths.
+                    let status = unsafe {
+                        call(
+                            dst.as_mut_ptr(),
+                            weights.as_ptr(),
+                            ids.as_ptr(),
+                            samples.as_ptr(),
+                        )
+                    };
+                    (status, dst)
+                };
+                for first in [-2.0, -0.0, 0.0, 2.0, f64::MAX, f64::INFINITY, f64::NAN] {
+                    let (status, values) = check(&padded, &indices, first);
+                    assert_eq!(status, 0);
+                    for value in values {
+                        if first.is_finite() {
+                            assert_eq!(value.to_bits(), 0.0_f64.to_bits());
+                        } else {
+                            assert!(value.is_nan());
+                        }
+                    }
+                }
+                for at in 4..width {
+                    indices[at] = u64::MAX;
+                    assert_ne!(check(&padded, &indices, 2.0).0, 0);
+                    indices[at] = 0;
+                    padded[at] = 0.5;
+                    assert_eq!(check(&padded, &indices, 2.0), (0, [1.0, 0.0, 0.0]));
+                    padded[at] = 0.0;
+                }
+            }
             for at in 0..size {
                 let old = keys[at];
                 for bad in [3, 1_u64 << 32, 1_u64 << 63, u64::MAX] {
@@ -310,6 +358,31 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                 keys[at] = old;
             }
             assert_eq!(run(&mut out, &keys), 0);
+            if width >= 8 {
+                // Exercise both signs of the first product in a padded
+                // suffix with a carry that is still negative zero.
+                let mut negative = fold;
+                negative.seed = (-0.0_f64).to_bits();
+                let (_negative_module, negative_call) = compile(&negative);
+                let weights = vec![0.0_f64; size];
+                let mut ids = vec![0u64; capacity];
+                for row in 0..3 {
+                    ids[row * width..row * width + 4].fill(1);
+                }
+                for first in [-1.0_f64, 1.0] {
+                    let values = [first, -1.0, 0.0];
+                    let status = unsafe {
+                        negative_call(
+                            out.as_mut_ptr(),
+                            weights.as_ptr(),
+                            ids.as_ptr(),
+                            values.as_ptr(),
+                        )
+                    };
+                    assert_eq!(status, 0);
+                    assert_eq!(out.map(f64::to_bits), [(first * 0.0).to_bits(); 3]);
+                }
+            }
         }
     }
 }
