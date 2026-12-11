@@ -150,6 +150,33 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
                 }
             }
         }
+        // Exercise every split of two adjacent rows. In particular,
+        // a short second row may put the following pair at an odd row.
+        let dot = |range: std::ops::Range<usize>| {
+            range.fold(0.25, |sum, i| sum + data[i] * samples[keys[i] as usize])
+        };
+        for first in 0..=keys.len() {
+            for middle in first..=keys.len() {
+                for end in middle..=keys.len() {
+                    let bounds = [first as u64, middle as u64, end as u64, end as u64, 0, 0];
+                    let expected = [dot(first..middle), dot(middle..end), 0.25, 0.25, 0.25];
+                    let mut ranged = [u64::MAX; 9];
+                    ranged[first..end].copy_from_slice(&keys[first..end]);
+                    assert_eq!(run(&ranged, &bounds), (0, expected));
+                    for i in first..end {
+                        ranged[i] = 1u64 << 32;
+                        assert_ne!(run(&ranged, &bounds).0, 0);
+                        ranged[i] = keys[i];
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            run(&keys, &[4, 1, 3, 8, 0, 0]),
+            (0, [0.25, dot(1..3), dot(3..8), 0.25, 0.25])
+        );
+        assert_ne!(run(&keys, &[0, 2, u64::MAX, 9, 0, 0]).0, 0);
+        assert_ne!(run(&keys, &[0, u64::MAX, 7, 9, 0, 0]).0, 0);
         // Summing the products before the seed would retain 0.25.
         let factors = [1.0e20, -1.0e20, 1.0, -0.0, 0.0, 1.0, -1.0, 2.0, -2.0];
         let ones = [1.0; 4];
