@@ -242,7 +242,6 @@ fn square_prefix(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
     path: &CellPath,
-    masks: ResultMasks,
     squares: MapSquares,
     prepared: &[streams::Prepared],
     row_reads: &[Option<Value>],
@@ -292,9 +291,7 @@ fn square_prefix(
         })
         .collect::<Vec<_>>();
     let mut pack = |half: usize| {
-        let result = evaluate(b, context.captures, path, true, |_, i| inputs[i][half])?;
-        masks.push(b, result, true);
-        Ok::<_, NativeCompileError>(result)
+        evaluate(b, context.captures, path, true, |_, i| inputs[i][half])
     };
     let first = pack(0)?;
     let second = pack(1)?;
@@ -420,7 +417,7 @@ fn window(
         && maximum.is_none()
     {
         square_prefix(
-            b, context, path, masks, squares, &prepared, &row_reads, packed, counts[0],
+            b, context, path, squares, &prepared, &row_reads, packed, counts[0],
             at_y, source_columns, base,
         )?
     } else {
@@ -446,7 +443,6 @@ fn window(
             Some(value) => value,
             None => prepared[at].cell(b, at_x, at_y, vector),
         })?;
-        masks.push(b, result, vector);
         if let Some(squares) = squares {
             let sum = b.use_var(squares.sum);
             let next = if vector {
@@ -456,6 +452,8 @@ fn window(
                 f64_arithmetic(b, NativeScalarOp::F64Add, sum, square)
             };
             b.def_var(squares.sum, next);
+        } else {
+            masks.push(b, result, vector);
         }
         let row = b.ins().imul(at_y, source_columns);
         let at = b.ins().iadd(row, at_x);
@@ -1059,10 +1057,18 @@ fn emit_inner(
             }
         }
     }
-    masks.validate(b, slow);
     if let Some(squares) = squares {
+        // This full traversal starts at +0 and adds every square. No NaN
+        // or infinity in an output cell can leave a finite sum. A finite
+        // sum therefore certifies all cells. Overflow from finite cells
+        // also declines, so the original checked evaluation still wins
+        // for every exceptional result and determines its exact bits.
+        let sum = b.use_var(squares.sum);
+        super::super::numeric_product_epilogues::finite(b, sum, false, slow);
         let ready = b.ins().iconst(types::I8, 1);
         b.def_var(squares.valid, ready);
+    } else {
+        masks.validate(b, slow);
     }
     // Same complete-prefix certificate as the checked selected map. Holes in
     // selected-only scratch never become initialized merely through fast code.
@@ -1226,8 +1232,8 @@ mod tests {
                 .filter(|&inst| context.func.dfg.insts[inst].opcode()
                     == cranelift_codegen::ir::Opcode::VanyTrue)
                 .count(),
-            1,
-            "one aggregate IR lane reduction before scratch completion"
+            usize::from(!reduce),
+            "only maps without ordered squares need a separate lane reduction"
         );
         context.func.signature.call_conv = module.make_signature().call_conv;
         context.set_disasm(true);
@@ -1250,8 +1256,8 @@ mod tests {
         #[cfg(target_arch = "aarch64")]
         assert_eq!(
             asm.matches("umaxp").count(),
-            2,
-            "the one aggregate IR reduction lowers to two ARM pairwise instructions: {asm}"
+            usize::from(!reduce) * 2,
+            "only a per-cell mask needs an aggregate ARM lane reduction: {asm}"
         );
         module.finalize_definitions().unwrap();
         // SAFETY: exact ten-word signature and retained executable module.
@@ -1277,9 +1283,10 @@ mod tests {
                 a[cols - 1] = 134_217_728.0;
                 let mut dst = vec![sentinel; a.len() + 2];
                 let mut frame = Frame::default();
-                for exceptional in [false, true, false] {
+                for last_cell in [-0.0, f64::INFINITY, f64::MAX, -0.0] {
                     let last = a.len() - 1;
-                    a[last] = if exceptional { f64::INFINITY } else { -0.0 };
+                    a[last] = last_cell;
+                    let exceptional = last_cell != 0.0;
                     frame.next = 0;
                     // SAFETY: all input spans and the disjoint output have
                     // the exact extents passed to this generated function.
