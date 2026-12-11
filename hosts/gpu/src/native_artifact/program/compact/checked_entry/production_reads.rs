@@ -808,7 +808,7 @@ impl Operands<'_> {
         if let Some(operand) = self.roots.get(&value) {
             return Some(operand.clone());
         }
-        let operand = match Operand::selected(self.f, value) {
+        let operand = match Operand::selected_in(self.f, self.cfg, value, &BTreeMap::new()) {
             Some(literal @ (Operand::Constant(_) | Operand::StaticAddress(_))) => literal,
             _ => Operand::CurrentWord(value),
         };
@@ -931,7 +931,7 @@ impl Operands<'_> {
     }
 
     fn selected(&self, value: ir::Value) -> Option<Operand> {
-        Operand::selected_with(self.f, value, &self.roots)
+        Operand::selected_in(self.f, self.cfg, value, &self.roots)
     }
 
     fn compare(&self, condition: ir::Value) -> Option<(IntCC, Operand, Operand)> {

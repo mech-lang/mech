@@ -575,7 +575,7 @@ impl WritableSpan<[ir::Value; 7]> {
                 if f.dfg.try_resolve_aliases(actual)? != f.dfg.try_resolve_aliases(expected)? {
                     return None;
                 }
-                let literal = match Operand::selected(f, expected) {
+                let literal = match Operand::selected_in(f, &context.cfg, expected, &BTreeMap::new()) {
                     Some(Operand::Constant(literal)) => Some(literal),
                     _ => None,
                 };

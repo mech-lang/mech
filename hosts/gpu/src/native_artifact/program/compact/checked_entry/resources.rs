@@ -158,7 +158,9 @@ struct PackedReadFact {
 }
 
 impl ProductionOperands {
-    fn stack_access(&mut self, function: &ir::Function, inst: ir::Inst) -> Result<bool, Error> {
+    fn stack_access(
+        &mut self, function: &ir::Function, cfg: &std::cell::OnceCell<ControlFlowGraph>, inst: ir::Inst,
+    ) -> Result<bool, Error> {
         let args = function.dfg.inst_args(inst);
         let (slot, offset, written) = match function.dfg.insts[inst] {
             InstructionData::StackStore { stack_slot, offset, arg, .. } => {
@@ -166,7 +168,7 @@ impl ProductionOperands {
             }
             InstructionData::Load { offset, .. } | InstructionData::Store { offset, .. } => {
                 let store = function.dfg.insts[inst].opcode().can_store();
-                let Some(Operand::LocalAddress(slot, base)) = Operand::selected(function, args[usize::from(store)]) else {
+                let Some(Operand::LocalAddress(slot, base)) = Operand::selected_cached(function, cfg, args[usize::from(store)]) else {
                     return Ok(false);
                 };
                 let offset = base.checked_add(offset.into()).ok_or_else(|| invalid("selected stack offset overflow"))?;
@@ -180,7 +182,7 @@ impl ProductionOperands {
             return Err(invalid("selected production access exceeds the private stack slot"));
         }
         if let Some(value) = written {
-            self.stack_writes.push((slot, offset, ty, Operand::selected(function, value)));
+            self.stack_writes.push((slot, offset, ty, Operand::selected_cached(function, cfg, value)));
         }
         Ok(true)
     }
@@ -208,7 +210,9 @@ struct MemoryFact {
 }
 
 impl MemoryFact {
-    fn selected(f: &ir::Function, inst: ir::Inst, marker: u32) -> Option<Self> {
+    fn selected(
+        f: &ir::Function, cfg: &std::cell::OnceCell<ControlFlowGraph>, inst: ir::Inst, marker: u32,
+    ) -> Option<Self> {
         let data = &f.dfg.insts[inst];
         let (opcode, offset, flags) = match *data {
             InstructionData::Load { opcode, offset, flags, .. }
@@ -231,8 +235,8 @@ impl MemoryFact {
         }
         let args = f.dfg.inst_args(inst);
         let store = opcode.can_store();
-        let address = Operand::selected(f, args[usize::from(store)]);
-        let stored = store.then(|| Operand::selected(f, args[0])).flatten();
+        let address = Operand::selected_cached(f, cfg, args[usize::from(store)]);
+        let stored = store.then(|| Operand::selected_cached(f, cfg, args[0])).flatten();
         Some(Self {
             marker,
             shape: MemoryShape { opcode, value_type, bytes: bytes as u8, offset: offset.into(), flags },
@@ -779,23 +783,23 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         } else if let Some(relay) = relay {
                             vec![
                                 Some(Operand::Parameter(0)),
-                                Operand::selected(f, relay.capacity),
+                                Operand::selected_cached(f, &owner_cfg, relay.capacity),
                                 Some(Operand::Constant(relay.stride)),
                                 Some(Operand::Constant(relay.stride)),
                                 Some(Operand::Constant(i64::from(relay.zeroed))),
                             ]
                         } else if release.is_some() {
                             std::iter::once(Some(Operand::Parameter(0)))
-                                .chain(args.iter().map(|&value| Operand::selected(f, value)))
+                                .chain(args.iter().map(|&value| Operand::selected_cached(f, &owner_cfg, value)))
                                 .collect()
                         } else if replay.is_some() {
-                            args[..3].iter().map(|&value| Operand::selected(f, value)).collect()
+                            args[..3].iter().map(|&value| Operand::selected_cached(f, &owner_cfg, value)).collect()
                         } else if writable_relay.is_some() {
                             std::iter::once(Some(Operand::Parameter(0)))
-                                .chain(args.iter().map(|&value| Operand::selected(f, value)))
+                                .chain(args.iter().map(|&value| Operand::selected_cached(f, &owner_cfg, value)))
                                 .collect()
                         } else {
-                            args.iter().map(|&value| Operand::selected(f, value)).collect()
+                            args.iter().map(|&value| Operand::selected_cached(f, &owner_cfg, value)).collect()
                         };
                         if let Some(observed) = allocation_counts.and_then(|counts| counts.get(&inst)) {
                             let count = relay.map(|relay| relay.capacity).or_else(|| args.get(1).copied());
@@ -808,7 +812,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                                 return Err(invalid("selected initialized collection changed its current count"));
                             }
                             let current = actual.expect("checked collection count");
-                            let capacity = Operand::selected(f, current)
+                            let capacity = Operand::selected_cached(f, &owner_cfg, current)
                                 .or_else(|| observed.lowered.clone())
                                 .unwrap_or(Operand::CurrentWord(current));
                             operands[1] = Some(capacity.clone());
@@ -842,7 +846,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     }
                     if capacity_packet == Some(inst)
                         || packet_accesses.as_ref().is_some_and(|(allowed, _)| allowed.contains(&inst))
-                        || traced && production.stack_access(f, inst)?
+                        || traced && production.stack_access(f, &owner_cfg, inst)?
                     {
                         continue;
                     }
@@ -850,7 +854,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                     let memory_access = opcode.can_load() || opcode.can_store();
                     if data.stack_slot().is_none() && memory_access {
                         let fact = (marker & !super::provenance::SITE_MASK == MEMORY_MARK)
-                            .then(|| MemoryFact::selected(f, inst, marker)).flatten();
+                            .then(|| MemoryFact::selected(f, &owner_cfg, inst, marker)).flatten();
                         if let Some(mut fact) = fact {
                             fact.phase_scope = phase.map(|(_, scope)| scope);
                             if let Some((read, access)) = expected_packs.get(&marker) {

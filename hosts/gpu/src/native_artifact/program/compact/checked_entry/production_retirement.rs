@@ -100,7 +100,8 @@ impl Retirement<Words<1>> {
         let release = self.call;
         self.map(|words| {
             let [owner] = words.after_compaction(&context.func)?;
-            let null_at_lowering = Operand::selected(&context.func, owner) == Some(Operand::Constant(0));
+            let null_at_lowering = Operand::selected_in(&context.func, &context.cfg, owner, &BTreeMap::new())
+                == Some(Operand::Constant(0));
             Some(OwnerObservation {
                 owner: context.observe_scoped_value(release, owner),
                 captured_heap: None,

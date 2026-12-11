@@ -2645,6 +2645,11 @@ fn define_entry<M: ResourceModule>(
                 .collect::<Result<Vec<_>, _>>()?;
             (scalar, packed)
         };
+        // Operand observation only records identities. All stores and
+        // owners in this batch see the same post-compaction CFG.
+        if !checked_scalar_stores.is_empty() || !checked_retirements.is_empty() || !checked_writables.is_empty() {
+            context.compute_cfg();
+        }
         let mut checked_spans = checked_spans.into_iter().map(|span| span.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let checked_scalar_stores = checked_scalar_stores.into_iter()

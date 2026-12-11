@@ -73,9 +73,9 @@ pub(super) fn bind(
         let mut roots = BTreeMap::from([(count, Operand::Constant(n))]);
         for (_, words) in expected.values() {
             if let [Some(data), Some(prefix), Some(word)] = *words {
-                current_word(f, data, &mut roots)?;
-                offset_word(f, prefix, &mut roots, 8)?;
-                scalar_word(f, word, &mut roots, 8)?;
+                current_word(f, &context.cfg, data, &mut roots)?;
+                offset_word(f, &context.cfg, prefix, &mut roots, 8)?;
+                scalar_word(f, &context.cfg, word, &mut roots, 8)?;
             }
         }
         let mut seen = BTreeSet::new();
@@ -94,7 +94,7 @@ pub(super) fn bind(
                         return None;
                     }
                     let Some((at, width)) = stores.words.exact_footprint(context, inst)
-                        .or_else(|| verify_store(f, inst, [*data, *prefix, *word], &roots)) else {
+                        .or_else(|| verify_store(f, &context.cfg, inst, [*data, *prefix, *word], &roots)) else {
                         if context.want_disasm {
                             let describe = |word: Value| {
                                 let word = f.dfg.resolve_aliases(word);
@@ -125,7 +125,7 @@ pub(super) fn bind(
             let jump = match f.dfg.insts[end] {
                 InstructionData::Jump { destination, .. } => destination,
                 InstructionData::Brif { arg, blocks, .. } => {
-                    let condition = truth(f, arg, &roots, &bits).or_else(|| {
+                    let condition = truth(f, &context.cfg, arg, &roots, &bits).or_else(|| {
                         if context.want_disasm {
                             eprintln!("compact-stage: scalar store {} path count {n} has an unknown branch {}", stores.site, f.dfg.display_inst(end));
                         }
@@ -138,7 +138,7 @@ pub(super) fn bind(
             block = jump.block(&f.dfg.value_lists);
             let arguments = jump.args(&f.dfg.value_lists).map(|argument| {
                 let BlockArg::Value(word) = argument else { return None };
-                Operand::selected_with(f, word, &roots)
+                Operand::selected_in(f, &context.cfg, word, &roots)
             }).collect::<Vec<_>>();
             for (&parameter, value) in f.dfg.block_params(block).iter().zip(arguments) {
                 if let Some(value) = value {
@@ -170,7 +170,7 @@ pub(super) fn bind(
         if f.srcloc(at) != *marker
             || !controlled_by(context, block, begin, stores.finish)
             || stores.words.exact_footprint(context, at)
-                .or_else(|| verify_store(f, at, [data, prefix, word], &BTreeMap::new()))
+                .or_else(|| verify_store(f, &context.cfg, at, [data, prefix, word], &BTreeMap::new()))
                 .is_none()
         {
             return None;
@@ -223,7 +223,7 @@ fn literal(f: &Function, value: Value) -> Option<u64> {
 }
 
 fn truth(
-    f: &Function, test: Value, roots: &BTreeMap<Value, Operand>, bits: &CountBits,
+    f: &Function, cfg: &cranelift_codegen::flowgraph::ControlFlowGraph, test: Value, roots: &BTreeMap<Value, Operand>, bits: &CountBits,
 ) -> Option<bool> {
     if let Some(value) = exact_integer_with(f, test, |value| {
         match roots.get(&value) {
@@ -233,7 +233,7 @@ fn truth(
     }) {
         return Some(value != 0);
     }
-    let word = |value| match Operand::selected_with(f, value, roots)? {
+    let word = |value| match Operand::selected_in(f, cfg, value, roots)? {
         Operand::Constant(value) => Some(value as u64),
         _ => None,
     };

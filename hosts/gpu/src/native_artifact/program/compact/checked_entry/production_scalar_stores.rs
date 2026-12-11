@@ -10,6 +10,7 @@ use crate::native_artifact::{
 };
 use cranelift_codegen::{
     Context,
+    flowgraph::ControlFlowGraph,
     ir::{self, Endianness, InstructionData, MemFlags, Opcode, ValueDef},
 };
 use std::{collections::BTreeMap, ops::Range};
@@ -114,7 +115,7 @@ impl ScalarStores<Words<4>> {
             let count = context.observe_value(count);
             let native = if let Some(width) = native_width {
                 let &[(_, store)] = stores.as_slice() else { return None };
-                if verify_store_order(&context.func, store, [data, prefix, word], &BTreeMap::new(), Some(width))
+                if verify_store_order(&context.func, &context.cfg, store, [data, prefix, word], &BTreeMap::new(), Some(width))
                     != Some((0, width))
                 {
                     return None;
@@ -128,7 +129,7 @@ impl ScalarStores<Words<4>> {
             let words = stores.into_iter().map(|(_, store)| {
                 context.observe_pruning(store);
                 if native_width.is_none()
-                    && let Some(footprint) = verify_store(&context.func, store, [data, prefix, word], &BTreeMap::new())
+                    && let Some(footprint) = verify_store(&context.func, &context.cfg, store, [data, prefix, word], &BTreeMap::new())
                     && let Some((_, displacement, flags, words)) = store_operands(&context.func, store)
                 {
                     let words = observe_store(context, store, words);
@@ -263,7 +264,7 @@ impl ScalarStores<StoreObservations> {
             let &[observations] = self.words.words.as_slice() else { return None };
             let [Some(data), Some(offset), Some(word)] = observations.map(|index| context.observed_value(index))
             else { return None };
-            let exact = verify_store_order(f, store, [data, offset, word], &BTreeMap::new(), Some(width))?;
+            let exact = verify_store_order(f, &context.cfg, store, [data, offset, word], &BTreeMap::new(), Some(width))?;
             return (exact == (0, width)).then(|| vec![marker.bits()]);
         }
         let count_word = context.observed_value(self.words.count)?;
@@ -302,7 +303,7 @@ impl ScalarStores<StoreObservations> {
                 return None;
             };
             let Some((offset, width)) = verify_store(
-                &context.func, store, [data, prefix, word], &BTreeMap::new(),
+                &context.func, &context.cfg, store, [data, prefix, word], &BTreeMap::new(),
             ) else {
                 if context.want_disasm {
                     let f = &context.func;
@@ -342,11 +343,12 @@ impl ScalarStores<StoreObservations> {
 
 fn verify_store(
     f: &ir::Function,
+    cfg: &ControlFlowGraph,
     store: ir::Inst,
     [data, prefix, word]: [ir::Value; 3],
     inherited: &BTreeMap<ir::Value, Operand>,
 ) -> Option<(u8, u8)> {
-    verify_store_order(f, store, [data, prefix, word], inherited, None)
+    verify_store_order(f, cfg, store, [data, prefix, word], inherited, None)
 }
 
 fn store_operands(f: &ir::Function, store: ir::Inst) -> Option<(u8, i32, MemFlags, [ir::Value; 2])> {
@@ -386,7 +388,8 @@ fn observe_store(context: &mut Context, store: ir::Inst, [word, address]: [ir::V
 }
 
 fn verify_store_order(
-    f: &ir::Function, store: ir::Inst, [data, prefix, word]: [ir::Value; 3],
+    f: &ir::Function,
+    cfg: &ControlFlowGraph, store: ir::Inst, [data, prefix, word]: [ir::Value; 3],
     inherited: &BTreeMap<ir::Value, Operand>, native_width: Option<u8>,
 ) -> Option<(u8, u8)> {
     let InstructionData::Store { opcode, args: [value, address], offset, flags } = f.dfg.insts[store]
@@ -409,12 +412,12 @@ fn verify_store_order(
     let width = u8::try_from(width).ok()?;
     let mut roots = inherited.clone();
     let base = Operand::add(
-        current_word(f, data, &mut roots)?,
-        offset_word(f, prefix, &mut roots, 8)?,
+        current_word(f, cfg, data, &mut roots)?,
+        offset_word(f, cfg, prefix, &mut roots, 8)?,
     );
-    let source = scalar_word(f, word, &mut roots, 8)?;
+    let source = scalar_word(f, cfg, word, &mut roots, 8)?;
     roots.insert(f.dfg.try_resolve_aliases(word)?, source.clone());
-    let selected = |value| Operand::selected_with(f, value, &roots);
+    let selected = |value| Operand::selected_in(f, cfg, value, &roots);
     let (base, base_terms) = linear_address(base);
     let address = Operand::add(selected(address)?, Operand::Constant(i64::from(i32::from(offset))));
     let (address, address_terms) = linear_address(address);
@@ -424,7 +427,7 @@ fn verify_store_order(
     let offset = u8::try_from(address.wrapping_sub(base)).ok().filter(|&offset| offset < 8)?;
     let mask = (u64::MAX >> (64 - width * 8)) as i64;
     let expected = extract_bits(source, i64::from(offset) * 8, mask);
-    let same_value = store_value(f, value, &roots, 8)
+    let same_value = store_value(f, cfg, value, &roots, 8)
         .is_some_and(|actual| extract_bits(actual, 0, mask) == expected)
         || bits::equal(f, &roots, value, word, offset * 8, width * 8);
     same_value.then_some((offset, width))
@@ -451,6 +454,7 @@ fn extract_bits(word: Operand, shift: i64, mask: i64) -> Operand {
 
 fn store_value(
     f: &ir::Function,
+    cfg: &ControlFlowGraph,
     value: ir::Value,
     roots: &BTreeMap<ir::Value, Operand>,
     depth: u8,
@@ -462,20 +466,21 @@ fn store_value(
                 return Some(Operand::Constant(imm.bits()));
             }
             InstructionData::Unary { opcode: Opcode::Ireduce, arg } => {
-                return store_value(f, arg, roots, depth - 1);
+                return store_value(f, cfg, arg, roots, depth - 1);
             }
             InstructionData::Unary { opcode: Opcode::Bnot, arg } => {
-                let word = store_value(f, arg, roots, depth - 1)?;
+                let word = store_value(f, cfg, arg, roots, depth - 1)?;
                 return Some(Operand::difference(Operand::Constant(-1), word));
             }
             _ => (),
         }
     }
-    Operand::selected_with(f, value, roots)
+    Operand::selected_in(f, cfg, value, roots)
 }
 
 fn current_word(
     f: &ir::Function,
+    cfg: &ControlFlowGraph,
     value: ir::Value,
     roots: &mut BTreeMap<ir::Value, Operand>,
 ) -> Option<Operand> {
@@ -483,7 +488,7 @@ fn current_word(
     if let Some(operand) = roots.get(&value) {
         return Some(operand.clone());
     }
-    let operand = Operand::selected(f, value)
+    let operand = Operand::selected_in(f, cfg, value, &BTreeMap::new())
         .filter(|word| matches!(word, Operand::Constant(_)))
         .unwrap_or(Operand::CurrentWord(value));
     roots.insert(value, operand.clone());
@@ -492,6 +497,7 @@ fn current_word(
 
 fn offset_word(
     f: &ir::Function,
+    cfg: &ControlFlowGraph,
     value: ir::Value,
     roots: &mut BTreeMap<ir::Value, Operand>,
     depth: u8,
@@ -507,8 +513,8 @@ fn offset_word(
         let result = match f.dfg.insts[at] {
             InstructionData::Binary { opcode: Opcode::Iadd | Opcode::Isub, args } => {
                 let [left, right] = args;
-                let left = offset_word(f, left, roots, depth - 1)?;
-                let right = offset_word(f, right, roots, depth - 1)?;
+                let left = offset_word(f, cfg, left, roots, depth - 1)?;
+                let right = offset_word(f, cfg, right, roots, depth - 1)?;
                 Some(if f.dfg.insts[at].opcode() == Opcode::Iadd {
                     Operand::add(left, right)
                 } else {
@@ -516,7 +522,7 @@ fn offset_word(
                 })
             }
             InstructionData::BinaryImm64 { opcode: Opcode::IaddImm, arg, imm } => {
-                Some(Operand::add(offset_word(f, arg, roots, depth - 1)?, Operand::Constant(imm.bits())))
+                Some(Operand::add(offset_word(f, cfg, arg, roots, depth - 1)?, Operand::Constant(imm.bits())))
             }
             _ => None,
         };
@@ -525,11 +531,12 @@ fn offset_word(
             return Some(word);
         }
     }
-    current_word(f, value, roots)
+    current_word(f, cfg, value, roots)
 }
 
 fn scalar_word(
     f: &ir::Function,
+    cfg: &ControlFlowGraph,
     value: ir::Value,
     roots: &mut BTreeMap<ir::Value, Operand>,
     remaining: u8,
@@ -540,7 +547,7 @@ fn scalar_word(
         && f.dfg.value_type(value) == ir::types::I64
     {
         if let InstructionData::Unary { opcode: Opcode::Bnot, arg } = f.dfg.insts[inst] {
-            let word = scalar_word(f, arg, roots, remaining - 1)?;
+            let word = scalar_word(f, cfg, arg, roots, remaining - 1)?;
             return Some(Operand::difference(Operand::Constant(-1), word));
         }
         let mask = match f.dfg.insts[inst] {
@@ -548,7 +555,7 @@ fn scalar_word(
                 Some((arg, imm.bits()))
             }
             InstructionData::Binary { opcode: Opcode::Band, args: [left, right] } => {
-                match (Operand::selected(f, left), Operand::selected(f, right)) {
+                match (Operand::selected_in(f, cfg, left, &BTreeMap::new()), Operand::selected_in(f, cfg, right, &BTreeMap::new())) {
                     (Some(Operand::Constant(mask)), _) => Some((right, mask)),
                     (_, Some(Operand::Constant(mask))) => Some((left, mask)),
                     _ => None,
@@ -557,10 +564,10 @@ fn scalar_word(
             _ => None,
         };
         if let Some((word, mask)) = mask {
-            return Some(Operand::mask(scalar_word(f, word, roots, remaining - 1)?, mask));
+            return Some(Operand::mask(scalar_word(f, cfg, word, roots, remaining - 1)?, mask));
         }
     }
-    current_word(f, value, roots)
+    current_word(f, cfg, value, roots)
 }
 
 fn constant_count(f: &ir::Function, count: ir::Value) -> Option<u8> {
@@ -597,9 +604,10 @@ mod tests {
         b.seal_all_blocks();
         b.finalize();
         let roots = BTreeMap::new();
-        assert_eq!(verify_store(&f, write, [data, prefix, word], &roots), Some((0, 1)));
-        assert_eq!(verify_store(&f, write, [unrelated, prefix, word], &roots), None);
-        assert_eq!(verify_store(&f, write, [data, prefix, source], &roots), None);
+        let cfg = ControlFlowGraph::with_function(&f);
+        assert_eq!(verify_store(&f, &cfg, write, [data, prefix, word], &roots), Some((0, 1)));
+        assert_eq!(verify_store(&f, &cfg, write, [unrelated, prefix, word], &roots), None);
+        assert_eq!(verify_store(&f, &cfg, write, [data, prefix, source], &roots), None);
     }
 
     #[test]
@@ -625,9 +633,10 @@ mod tests {
         b.seal_all_blocks();
         b.finalize();
         let roots = BTreeMap::new();
-        assert_eq!(verify_store(&f, write, [data, before, original], &roots), Some((0, 1)));
-        assert_eq!(verify_store(&f, write, [data, before, wrong], &roots), None);
-        assert_eq!(verify_store(&f, write, [data, after, original], &roots), None);
+        let cfg = ControlFlowGraph::with_function(&f);
+        assert_eq!(verify_store(&f, &cfg, write, [data, before, original], &roots), Some((0, 1)));
+        assert_eq!(verify_store(&f, &cfg, write, [data, before, wrong], &roots), None);
+        assert_eq!(verify_store(&f, &cfg, write, [data, after, original], &roots), None);
     }
 
     #[test]

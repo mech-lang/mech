@@ -47,7 +47,26 @@ impl Operand {
     }
 
     pub fn selected_with(function: &ir::Function, value: ir::Value, roots: &BTreeMap<ir::Value, Self>) -> Option<Self> {
-        Self::derive(function, &OnceCell::new(), roots, value, 12)
+        let graph = OnceCell::new();
+        Self::derive(function, &|| graph.get_or_init(|| ControlFlowGraph::with_function(function)), roots, value, 12)
+    }
+
+    // The graph belongs to the current, immutable function. Only its
+    // topology is shared. Each query keeps its own roots and depth budget.
+    pub(super) fn selected_in(
+        function: &ir::Function, cfg: &ControlFlowGraph, value: ir::Value,
+        roots: &BTreeMap<ir::Value, Self>,
+    ) -> Option<Self> {
+        if !cfg.is_valid() {
+            return Self::selected_with(function, value, roots);
+        }
+        Self::derive(function, &|| cfg, roots, value, 12)
+    }
+
+    pub(super) fn selected_cached(
+        function: &ir::Function, cfg: &OnceCell<ControlFlowGraph>, value: ir::Value,
+    ) -> Option<Self> {
+        Self::derive(function, &|| cfg.get_or_init(|| ControlFlowGraph::with_function(function)), &BTreeMap::new(), value, 12)
     }
 
     pub fn mask(value: Self, mask: i64) -> Self {
@@ -137,9 +156,9 @@ impl Operand {
         })
     }
 
-    fn derive(
+    fn derive<'g>(
         function: &ir::Function,
-        cfg: &OnceCell<ControlFlowGraph>,
+        cfg: &dyn Fn() -> &'g ControlFlowGraph,
         roots: &BTreeMap<ir::Value, Self>,
         value: ir::Value,
         remaining: u8,
@@ -299,14 +318,14 @@ impl Operand {
         })
     }
 
-    fn invariant_parameter(
+    fn invariant_parameter<'g>(
         function: &ir::Function,
-        cfg: &OnceCell<ControlFlowGraph>,
+        cfg: &dyn Fn() -> &'g ControlFlowGraph,
         roots: &BTreeMap<ir::Value, Self>,
         value: ir::Value,
         remaining: u8,
     ) -> Option<Self> {
-        let graph = cfg.get_or_init(|| ControlFlowGraph::with_function(function));
+        let graph = cfg();
         let mut pending = vec![value];
         let mut visited = BTreeSet::new();
         let mut uses = BTreeMap::<ir::Value, Vec<ir::Value>>::new();
