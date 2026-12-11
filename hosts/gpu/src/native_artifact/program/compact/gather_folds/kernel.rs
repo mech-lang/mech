@@ -35,12 +35,11 @@ impl Streams {
         &self,
         b: &mut FunctionBuilder<'_>,
         weights: Value,
-        keys: Value,
+        key: Value,
         offset: i32,
         sum: Value,
     ) -> Value {
         let flags = MemFlags::new().with_readonly();
-        let key = b.ins().load(types::I64, flags, keys, offset);
         // key < length also proves key + 1 cannot overflow in the
         // original one-based subscript. Never issue an unchecked gather.
         let valid = b
@@ -76,8 +75,25 @@ impl Streams {
             .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
         b.switch_to_block(row);
         let mut sum = seed;
-        for lane in 0..width {
-            sum = self.term(b, weights, keys, (lane * 8) as i32, sum);
+        let flags = MemFlags::new().with_readonly();
+        let mut lane = 0;
+        if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            // Both adjacent key slots lie within the proved fixed segment.
+            // Pair their raw reads without assuming wider alignment. Keep
+            // each indirect load behind its own check and update in order.
+            while lane + 1 < width {
+                let offset = (lane * 8) as i32;
+                let pair = b.ins().load(types::I128, flags, keys, offset);
+                let (first, second) = b.ins().isplit(pair);
+                sum = self.term(b, weights, first, offset, sum);
+                sum = self.term(b, weights, second, offset + 8, sum);
+                lane += 2;
+            }
+        }
+        for at in lane..width {
+            let offset = (at * 8) as i32;
+            let key = b.ins().load(types::I64, flags, keys, offset);
+            sum = self.term(b, weights, key, offset, sum);
         }
         b.ins().store(MemFlags::new(), sum, out, 0);
         let stride = (width * 8) as i64;
@@ -105,7 +121,10 @@ impl Streams {
         b.switch_to_block(body);
         let weights = address(b, self.weights, index);
         let keys = address(b, self.keys, index);
-        let updated = self.term(b, weights, keys, 0, sum);
+        let key = b
+            .ins()
+            .load(types::I64, MemFlags::new().with_readonly(), keys, 0);
+        let updated = self.term(b, weights, key, 0, sum);
         let next = b.ins().iadd_imm(index, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
         b.ins().brif(
