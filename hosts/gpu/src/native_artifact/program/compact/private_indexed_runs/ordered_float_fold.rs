@@ -620,6 +620,12 @@ impl Kernel {
         self.outer.as_ref().and_then(|outer| outer.clipped_rank())
     }
 
+    pub(super) fn schedule_capacity(&self) -> Option<u32> {
+        self.outer
+            .as_ref()
+            .and_then(|outer| outer.schedule_capacity())
+    }
+
     pub(super) fn outer_trip_limit(&self) -> Option<u64> {
         self.outer.as_ref().map(|outer| outer.end)
     }

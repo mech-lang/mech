@@ -1,6 +1,7 @@
 //! Compose an outer, checked range producer with an ordered floating fold.
 //! Neither transition may publish anything except its next scalar carrier.
 mod clipped;
+mod schedule;
 
 use super::super::ARRAY_OWNER;
 use super::*;
@@ -113,6 +114,7 @@ pub(super) struct Plan {
     prefix: Vec<Step>,
     arms: Vec<Arm>,
     grid: Option<clipped::Grid>,
+    schedule: Option<schedule::Plan>,
 }
 
 fn control(returning: bool) -> Option<Visit> {
@@ -304,8 +306,12 @@ impl Plan {
                 .collect()
         };
         let grid = clipped::Grid::prove(&decision.steps[..prefix], branch, &arms, end);
+        let schedule = grid
+            .as_ref()
+            .and_then(|grid| schedule::Plan::prove(analysis, tail, grid, arrays, &tables));
         Some(Self {
             grid,
+            schedule,
             entry,
             guard,
             tag,
@@ -407,6 +413,16 @@ fn checked_stream(
     slot: usize,
     ordinary: Block,
 ) -> (Value, Value) {
+    let (data, length, valid) = stream_validation(b, words, slot);
+    require(b, valid, ordinary);
+    (data, length)
+}
+
+fn stream_validation(
+    b: &mut FunctionBuilder<'_>,
+    words: &Words,
+    slot: usize,
+) -> (Value, Value, Value) {
     let length = words.read(b, slot + 1);
     let bounded = b.ins().icmp_imm(
         IntCC::UnsignedLessThanOrEqual,
@@ -417,13 +433,29 @@ fn checked_stream(
     let zero = b.ins().iconst(types::I64, 0);
     let view = span(b, words, slot, zero, bytes, length);
     let valid = b.ins().band(bounded, view.valid);
-    require(b, valid, ordinary);
-    (view.data, length)
+    (view.data, length, valid)
 }
 
 impl Plan {
     pub(super) fn clipped_rank(&self) -> Option<usize> {
         self.grid.as_ref().map(clipped::Grid::rank)
+    }
+
+    pub(super) fn admit_schedule(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        streams: &BTreeMap<u32, usize>,
+        reads: &[Read],
+    ) {
+        if let Some(plan) = &mut self.schedule {
+            let grid = self.grid.as_ref().expect("counted schedule");
+            plan.admit(b, words, grid, &self.tables, streams, reads);
+        }
+    }
+
+    pub(super) fn schedule_capacity(&self) -> Option<u32> {
+        self.schedule.as_ref().map(schedule::Plan::capacity)
     }
 
     pub(super) fn emit(
@@ -433,6 +465,9 @@ impl Plan {
         b: &mut FunctionBuilder<'_>,
         words: &Words,
     ) {
+        if let Some(plan) = &self.schedule {
+            return plan.emit(self, fold, run, b, words);
+        }
         let flags = MemFlags::new();
         let ordinary = b.create_block();
         let failure = b.create_block();
@@ -614,39 +649,8 @@ impl Plan {
         b.switch_to_block(advance);
         b.seal_block(advance);
         let sums = b.block_params(advance).to_vec();
-        // Every interval is either a unit-step coordinate or an exact
-        // multiple of its proved increment, including the exclusive end.
-        for i in (0..spans.len()).rev() {
-            let increment = self.grid.as_ref().map_or(1, |grid| grid.increment(i));
-            let next = b.ins().iadd_imm(coordinates[i], increment as i64);
-            let mut resumed = coordinates[..i]
-                .iter()
-                .copied()
-                .map(BlockArg::Value)
-                .collect::<Vec<_>>();
-            resumed.push(BlockArg::Value(next));
-            resumed.extend(
-                spans[i + 1..]
-                    .iter()
-                    .map(|&(start, _)| BlockArg::Value(start)),
-            );
-            resumed.extend(sums.iter().copied().map(BlockArg::Value));
-            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, spans[i].1);
-            let carry = b.create_block();
-            b.ins().brif(more, head, &resumed, carry, &[]);
-            b.switch_to_block(carry);
-            b.seal_block(carry);
-        }
-        b.seal_block(head);
-        let sums = match &packed {
-            Some(packed) => packed.unpack(b, &sums),
-            None => sums,
-        };
-        for (&slot, sum) in self.lanes.iter().zip(sums) {
-            let bits = b.ins().bitcast(types::I64, flags, sum);
-            words.write(b, fold.base + slot, bits);
-        }
-        words.write(b, run.cursor, last);
+        advance_coordinates(b, head, self.grid.as_ref(), &spans, coordinates, &sums);
+        self.publish(b, words, fold, run, &packed, sums, last);
         b.ins().jump(ordinary, &[]);
         // Replay checked scalar failures at their precise source origin.
         b.switch_to_block(failure);
@@ -655,4 +659,60 @@ impl Plan {
         b.switch_to_block(ordinary);
         b.seal_block(ordinary);
     }
+
+    fn publish(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        fold: &Kernel,
+        run: &Run,
+        packed: &Option<paired::PackedRange>,
+        sums: Vec<Value>,
+        last: Value,
+    ) {
+        let flags = MemFlags::new();
+        let sums = match packed {
+            Some(packed) => packed.unpack(b, &sums),
+            None => sums,
+        };
+        for (&slot, sum) in self.lanes.iter().zip(sums) {
+            let bits = b.ins().bitcast(types::I64, flags, sum);
+            words.write(b, fold.base + slot, bits);
+        }
+        words.write(b, run.cursor, last);
+    }
+}
+
+fn advance_coordinates(
+    b: &mut FunctionBuilder<'_>,
+    head: Block,
+    grid: Option<&clipped::Grid>,
+    spans: &[(Value, Value)],
+    coordinates: &[Value],
+    sums: &[Value],
+) {
+    // Every interval is either a unit-step coordinate or an exact
+    // multiple of its proved increment, including the exclusive end.
+    for i in (0..spans.len()).rev() {
+        let increment = grid.map_or(1, |grid| grid.increment(i));
+        let next = b.ins().iadd_imm(coordinates[i], increment as i64);
+        let mut resumed = coordinates[..i]
+            .iter()
+            .copied()
+            .map(BlockArg::Value)
+            .collect::<Vec<_>>();
+        resumed.push(BlockArg::Value(next));
+        resumed.extend(
+            spans[i + 1..]
+                .iter()
+                .map(|&(start, _)| BlockArg::Value(start)),
+        );
+        resumed.extend(sums.iter().copied().map(BlockArg::Value));
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, spans[i].1);
+        let carry = b.create_block();
+        b.ins().brif(more, head, &resumed, carry, &[]);
+        b.switch_to_block(carry);
+        b.seal_block(carry);
+    }
+    b.seal_block(head);
 }

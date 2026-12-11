@@ -66,6 +66,9 @@ impl Kernel {
         b: &mut FunctionBuilder<'_>,
         words: &Words,
     ) {
+        if let Some(outer) = &mut self.outer {
+            outer.admit_schedule(b, words, &self.streams, &self.reads);
+        }
         let Some((last_ordinal, extents)) = self.fixed_rows(plan, flow) else {
             return;
         };

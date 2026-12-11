@@ -1522,6 +1522,7 @@ impl Run {
                     "private_row_cycle":fold.private_row_cycle(),
                     "outer_trip_limit":fold.outer_trip_limit(),
                     "clipped_rank":fold.clipped_rank(),
+                    "ordered_range_schedule_capacity":fold.schedule_capacity(),
                     "direct_comparisons":fold.direct_comparisons()
                 }),
             ),
