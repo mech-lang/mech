@@ -1,4 +1,5 @@
 //! Close a readonly floating fold over admitted indexed inputs.
+mod fixed_inputs;
 mod paired;
 mod ranges;
 
@@ -464,6 +465,7 @@ pub(super) struct Kernel {
     limit: Limit,
     gather: Option<Gather>,
     pub(super) key_extent: Option<u64>,
+    admission: Option<fixed_inputs::Admission>,
     accumulators: Vec<usize>,
     streams: BTreeMap<u32, usize>,
     captures: BTreeMap<u32, usize>,
@@ -573,6 +575,7 @@ impl Kernel {
             limit,
             gather,
             key_extent,
+            admission: None,
             accumulators: first.accumulators.clone(),
             streams: slots(arrays),
             captures: slots(captures),
@@ -637,6 +640,19 @@ impl Kernel {
             .collect();
         let row = self.gather.map(|gather| {
             let index = gather.row.emit(b, words, self);
+            if let Some(admission) = &self.admission {
+                // Unsigned comparison also rejects a zero row after subtraction.
+                let ordinal = b.ins().iadd_imm(index, -1);
+                let fits = b.ins().icmp_imm(
+                    IntCC::UnsignedLessThanOrEqual,
+                    ordinal,
+                    admission.last_ordinal as i64,
+                );
+                valid = b.ins().band(valid, admission.valid);
+                valid = b.ins().band(valid, fits);
+                let base = b.ins().imul_imm(ordinal, gather.stride as i64);
+                return (gather.table.get(), base, None);
+            }
             let one_based = b.ins().icmp_imm(IntCC::NotEqual, index, 0);
             let ordinal = b.ins().iadd_imm(index, -1);
             let stride = b.ins().iconst(types::I64, gather.stride as i64);
@@ -646,15 +662,19 @@ impl Kernel {
             let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
             valid = b.ins().band(valid, one_based);
             valid = b.ins().band(valid, fits);
-            (gather.table.get(), base, through)
+            (gather.table.get(), base, Some(through))
         });
         let fixed_limit = self
             .key_extent
             .map(|n| b.ins().iconst(types::I64, n as i64));
         let mut key_limit = fixed_limit;
         for (&source, &slot) in &self.streams {
+            if self.admission.is_some() {
+                source_ptrs.insert(source, words.read(b, slot));
+                continue;
+            }
             let mut needed = match row {
-                Some((table, _, through)) if table == source => through,
+                Some((table, _, Some(through))) if table == source => through,
                 _ => zero,
             };
             for (&read, &index) in self
