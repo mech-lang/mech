@@ -110,6 +110,53 @@ impl Streams {
         sum
     }
 
+    // The fixed-width proof covers all records in this row and the
+    // values bank is nonempty. Test the raw bits of BOTH streams. This
+    // excludes negative zero weights and any nonzero (even invalid) key.
+    fn zero_tail(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        streams: [Value; 2],
+        span: std::ops::Range<u64>,
+        sum: Value,
+    ) -> (Block, Value) {
+        use cranelift_codegen::ir::condcodes::FloatCC;
+
+        let flags = MemFlags::new().with_readonly();
+        debug_assert!(span.end - span.start >= 2 && self.length != 0);
+        let end = span.end;
+        let mut bits = None;
+        for index in span.step_by(2) {
+            // An odd tail ends with an overlapping pair. OR is idempotent.
+            let offset = (index.min(end - 2) * 8) as i32;
+            let [a, c] = streams.map(|base| b.ins().load(types::I64X2, flags, base, offset));
+            let pair = b.ins().bor(a, c);
+            bits = Some(match bits {
+                Some(previous) => b.ins().bor(previous, pair),
+                None => pair,
+            });
+        }
+        let ordinary = b.create_block();
+        let padding = b.create_block();
+        let finish = b.create_block();
+        let result = b.append_block_param(finish, types::F64);
+        let any = b.ins().vany_true(bits.expect("nonempty suffix"));
+        b.ins().brif(any, ordinary, &[], padding, &[]);
+        b.switch_to_block(padding);
+        // Keep the first addition, including its effect on a -0 carry.
+        // Repeating the same signed zero then leaves every ordered value
+        // unchanged. A NaN carry or product retains the full original path.
+        let first = b.ins().load(types::F64, flags, self.values, 0);
+        let zero = b.ins().f64const(0.0);
+        let term = f64_arithmetic(b, Op::F64Mul, zero, first);
+        let ordered = b.ins().fcmp(FloatCC::Ordered, sum, term);
+        let updated = f64_arithmetic(b, Op::F64Add, sum, term);
+        b.ins()
+            .brif(ordered, finish, &[updated.into()], ordinary, &[]);
+        b.switch_to_block(ordinary);
+        (finish, result)
+    }
+
     // Carry the two linear bases rather than reconstructing a shifted
     // address for every lane. The count and byte stride are proved together.
     fn fixed(
@@ -130,6 +177,7 @@ impl Streams {
             .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
         b.switch_to_block(row);
         let mut sum = seed;
+        let mut padded = None;
         let flags = MemFlags::new().with_readonly();
         let mut lane = 0;
         if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
@@ -145,6 +193,11 @@ impl Streams {
                 let (third, fourth) = pair(b, offset + 16);
                 sum = self.terms(b, weights, &[first, second, third, fourth], offset, sum);
                 lane += 4;
+                // Probe once after the first group. Amortize the test
+                // only when at least one complete group remains.
+                if lane == 4 && width - lane >= 4 {
+                    padded = Some(self.zero_tail(b, [weights, keys], lane..width, sum));
+                }
             }
             if lane + 1 < width {
                 let offset = (lane * 8) as i32;
@@ -157,6 +210,11 @@ impl Streams {
             let offset = (at * 8) as i32;
             let key = b.ins().load(types::I64, flags, keys, offset);
             sum = self.terms(b, weights, &[key], offset, sum);
+        }
+        if let Some((finish, result)) = padded {
+            b.ins().jump(finish, &[sum.into()]);
+            b.switch_to_block(finish);
+            sum = result;
         }
         b.ins().store(MemFlags::new(), sum, out, 0);
         let stride = (width * 8) as i64;
