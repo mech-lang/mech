@@ -12,6 +12,8 @@ use super::{
 };
 use serde::Serialize;
 
+#[path = "level6_suffix.rs"]
+pub(super) mod suffix;
 #[path = "level6_windows.rs"]
 pub(super) mod windows;
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,7 +41,10 @@ impl Guard {
 }
 
 #[derive(Default)]
-pub(super) struct Guards(BTreeMap<Option<u32>, Vec<Guard>>);
+pub(super) struct Guards {
+    edges: BTreeMap<Option<u32>, Vec<Guard>>,
+    cursors: BTreeMap<u32, u64>,
+}
 
 impl Guards {
     pub(super) fn new(shape: &Shape<'_, '_>) -> Self {
@@ -49,7 +54,7 @@ impl Guards {
             let Some((condition, _, _)) = shape.branch(branch) else {
                 continue;
             };
-            let guards = result.0.entry(block.iteration()).or_default();
+            let guards = result.edges.entry(block.iteration()).or_default();
             for taken in [true, false] {
                 let mut pending = vec![(condition, branch, taken)];
                 let mut visited = BTreeSet::new();
@@ -100,6 +105,17 @@ impl Guards {
                         (Op::U64Ne, &[a, b], true) | (Op::U64Eq, &[a, b], false)
                             if shape.u64(b) == Some(0) =>
                         {
+                            // A nonzero result cannot come from a zero fallback.
+                            if let Some((join, condition, [(yes, _), (no, _)])) =
+                                shape.conditional_copies(a, comparison)
+                            {
+                                if shape.u64(no) == Some(0) {
+                                    pending.push((condition, join, true));
+                                }
+                                if shape.u64(yes) == Some(0) {
+                                    pending.push((condition, join, false));
+                                }
+                            }
                             (b, a, true)
                         }
                         _ => continue,
@@ -119,7 +135,7 @@ impl Guards {
     }
 
     fn within(&self, scope: Option<u32>) -> impl Iterator<Item = Guard> + '_ {
-        self.0.get(&scope).into_iter().flatten().copied()
+        self.edges.get(&scope).into_iter().flatten().copied()
     }
 
     /// Prove 1 <= selector <= length(row). A guarded subtraction must
@@ -184,6 +200,11 @@ impl Guards {
             if let Some(n) = shape.u64(place.value) {
                 return Some(n);
             }
+            if let Some(&maximum) = self.cursors.get(&place.value.get())
+                && rows.available(shape.site(place.value)?, place.at)
+            {
+                return Some(maximum);
+            }
             self.within(shape.scope(place.at))
                 .filter_map(|edge| {
                     if edge.lower != place.value {
@@ -213,43 +234,46 @@ impl Guards {
     /// Only fill missing budgets. In particular a local rank cannot replace
     /// an existing whole-call or phase-correlated visit certificate.
     pub(super) fn strides(
-        &self,
+        &mut self,
         rows: &Transport<'_, '_>,
         coverage: &Coverage,
     ) -> BTreeMap<u32, Stride> {
         let shape = rows.shape;
-        coverage
-            .uncovered(shape)
-            .into_iter()
-            .filter_map(|(id, _)| {
-                let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
-                    return None;
-                };
-                shape.tail_geometry(id, tail)?;
-                let seed = shape.pack(tail.seed(), tail.initialize())?;
-                let next = shape.pack(tail.next(), tail.latch())?;
-                next.iter().enumerate().find_map(|(lane, &value)| {
-                    let step = Step::derive(shape, tail, lane, value, *seed.get(lane)?)?;
-                    self.within(Some(id)).find_map(|guard| {
-                        let active = step.bound(rows, tail, guard, self)?;
-                        if active.checked_add(1).is_none()
-                            || !guard.reaches(shape, tail.latch())
-                            || !guard.reaches(shape, step.update)
-                        {
-                            return None;
-                        }
-                        Some((
-                            id,
-                            Stride {
-                                step,
-                                guard,
-                                active,
-                            },
-                        ))
-                    })
-                })
+        let mut strides = BTreeMap::new();
+        for (id, _) in coverage.uncovered(shape) {
+            let Some(proof) = self.stride(rows, id) else {
+                continue;
+            };
+            if let Some(ceiling) = proof.cursor_maximum(shape) {
+                self.cursors.insert(proof.step.cursor.get(), ceiling);
+            }
+            strides.insert(id, proof);
+        }
+        strides
+    }
+
+    fn stride(&self, rows: &Transport<'_, '_>, id: u32) -> Option<Stride> {
+        let shape = rows.shape;
+        let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
+            return None;
+        };
+        shape.tail_geometry(id, tail)?;
+        let seed = shape.pack(tail.seed(), tail.initialize())?;
+        let next = shape.pack(tail.next(), tail.latch())?;
+        next.iter().enumerate().find_map(|(lane, &value)| {
+            let step = Step::derive(shape, tail, lane, value, *seed.get(lane)?)?;
+            self.within(Some(id)).find_map(|guard| {
+                let active = step.bound(rows, tail, guard, self)?;
+                active.checked_add(1)?;
+                (guard.reaches(shape, tail.latch()) && guard.reaches(shape, step.update)).then_some(
+                    Stride {
+                        step,
+                        guard,
+                        active,
+                    },
+                )
             })
-            .collect()
+        })
     }
 }
 
@@ -289,6 +313,19 @@ struct Step {
     update: Site,
     decreasing: bool,
     stride: u64,
+}
+
+impl Stride {
+    /// Include the terminal cursor. A tighter body bound needs its own
+    /// dominating continuation guard at the consuming operation.
+    fn cursor_maximum(self, shape: &Shape<'_, '_>) -> Option<u64> {
+        let start = shape.u64(self.step.initial)?;
+        if self.step.decreasing {
+            Some(start)
+        } else {
+            start.checked_add(self.active.checked_mul(self.step.stride)?)
+        }
+    }
 }
 
 impl Step {

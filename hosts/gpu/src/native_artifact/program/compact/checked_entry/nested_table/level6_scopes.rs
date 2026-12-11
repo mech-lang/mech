@@ -65,6 +65,21 @@ impl Coverage {
         self.include(shape, dag, [scope]);
     }
 
+    pub(super) fn include_terminal(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        dag: &mut WorkDag,
+        child: u32,
+        parent: u32,
+        visits: u64,
+    ) {
+        let entry = shape.plan().iterations()[child as usize].as_ref();
+        self.record(child, (entry.parent() == Some(parent)).then(|| Loop {
+            parent: Some(parent),
+            visits: Visits::PerAncestorActivation { scope: parent, visits: dag.constant(visits) },
+        }));
+    }
+
     pub(super) fn include_match(&mut self, shape: &Shape<'_, '_>, dag: &mut WorkDag, geometry: &Geometry) {
         let terminal = dag.constant(1);
         self.include(shape, dag, [WriterScope {

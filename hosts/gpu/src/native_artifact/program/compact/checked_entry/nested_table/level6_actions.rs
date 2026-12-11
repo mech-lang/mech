@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, windows},
+    level6_progress::{Guards, Stride, Window, suffix, windows},
     level6_bit_groups, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, InitializerBudget, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -84,7 +84,7 @@ impl<'a> Coverage<'a> {
         let mut current_rows = BTreeMap::new();
         let mut capacity_actions = BTreeMap::new();
         let rows = Transport::new(shape);
-        let guards = Guards::new(shape);
+        let mut guards = Guards::new(shape);
         let zero_actions = zero_initializers(dag, &rows, &self.actions, scopes);
         let mut computed_actions = BTreeMap::new();
         let mut computed_rows = Vec::new();
@@ -127,6 +127,10 @@ impl<'a> Coverage<'a> {
         let strides = guards.strides(&rows, scopes);
         for (&id, proof) in &strides {
             scopes.include_counted(shape, dag, id, proof.active);
+        }
+        let suffixes = suffix::derive(&rows, &guards, dag, scopes);
+        for proof in suffixes.values() {
+            proof.include(shape, dag, scopes);
         }
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
@@ -208,7 +212,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, suffixes, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -217,6 +221,7 @@ impl<'a> Coverage<'a> {
 }
 
 pub(super) struct Assessment {
+    suffixes: BTreeMap<u32, suffix::Suffix>,
     groups: BTreeMap<u32, level6_bit_groups::Groups>,
     bisections: BTreeMap<u32, NativeMatchValue>,
     tiles: BTreeMap<u32, windows::Tile>,
@@ -252,7 +257,7 @@ impl Assessment {
             .collect::<BTreeSet<_>>().len();
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
-            "bit_groups": self.groups, "bisections": self.bisections,
+            "suffixes": self.suffixes, "bit_groups": self.groups, "bisections": self.bisections,
             "tiles": self.tiles, "strides": self.strides, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
@@ -388,7 +393,7 @@ impl RowAction {
             Some(phase.or(initialized).or_else(|| {
                 current_length_guard(shape, site, row, selector).map(SelectorBound::CurrentLength)
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
-                    .or_else(|| windows::read(shape, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
+                    .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
             })?)
         } else {
             None

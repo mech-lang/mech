@@ -18,7 +18,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Serialize)]
-struct Minimum {
+pub(super) struct Minimum {
     loan: Value,
     measure: Site,
     length: Value,
@@ -26,7 +26,7 @@ struct Minimum {
     minimum: u64,
 }
 
-fn minimum(
+pub(super) fn minimum(
     shape: &Shape<'_, '_>,
     guards: &Guards,
     loan: Value,
@@ -78,22 +78,23 @@ pub(in super::super) struct Read {
 }
 
 pub(in super::super) fn read(
-    shape: &Shape<'_, '_>,
+    rows: &Transport<'_, '_>,
     guards: &Guards,
     row: Value,
     selector: Value,
     at: Site,
 ) -> Option<Read> {
+    let shape = rows.shape;
     guards.within(shape.scope(at)).find_map(|guard| {
-        let maximum = shape
-            .u64(guard.upper)?
-            .checked_sub(u64::from(guard.strict))?;
         let offset = repeat_scan::offset(shape, selector, guard.lower, at)?;
         if offset == 0 || !guard.reaches(shape, at) {
             return None;
         }
-        let maximum_selector = maximum.checked_add(offset)?;
         let public = shape.borrowed_row(row, at)?;
+        let maximum = guards
+            .ceiling(rows, guard.upper, guard.comparison)?
+            .checked_sub(u64::from(guard.strict))?;
+        let maximum_selector = maximum.checked_add(offset)?;
         let loan = minimum(shape, guards, public, at, maximum_selector)?;
         Some(Read {
             loan,
