@@ -23,33 +23,51 @@ pub(super) fn bind(
     call: ir::Inst,
 ) -> Option<Replay> {
     production_marks::outline_header(f.srcloc(call).bits())?;
-    let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[call]
-    else { return None };
     let &[_, _, _, address, count] = f.dfg.inst_args(call) else { return None };
     let count = literal(f, count)?;
     let scalars = u8::try_from(count).ok().filter(|&count| count <= 4)?;
+    let runtime = declarations.get_function_decl(provider);
+    if !is_provider(runtime) { return None }
+    direct_signature(f, runtime, call, 5)?;
+    let (address, target) = callback(f, declarations, address, call)?;
+    Some(Replay { address, target, scalars })
+}
+
+fn packet_signature(f: &ir::Function, signature: &ir::Signature, params: usize) -> bool {
+    let word = AbiParam::new(types::I64);
+    signature.call_conv == f.signature.call_conv
+        && signature.params.len() == params
+        && signature.params.iter().all(|&abi| abi == word)
+        && signature.returns.as_slice() == [word; 2]
+}
+
+pub(super) fn direct_signature(
+    f: &ir::Function,
+    runtime: &FunctionDeclaration,
+    call: ir::Inst,
+    params: usize,
+) -> Option<()> {
+    let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[call]
+    else { return None };
+    (packet_signature(f, &runtime.signature, params)
+        && f.dfg.signatures[f.dfg.ext_funcs[func_ref].signature] == runtime.signature).then_some(())
+}
+
+pub(super) fn callback(
+    f: &ir::Function,
+    declarations: &ModuleDeclarations,
+    address: ir::Value,
+    call: ir::Inst,
+) -> Option<(ir::Inst, FuncId)> {
     let value = f.dfg.try_resolve_aliases(address)?;
     let ValueDef::Result(address, 0) = f.dfg.value_def(value) else { return None };
     let InstructionData::FuncAddr { func_ref: callback, .. } = f.dfg.insts[address]
     else { return None };
-    let word = AbiParam::new(types::I64);
-    let check_signature = |signature: &ir::Signature, params: usize| {
-        signature.call_conv == f.signature.call_conv
-            && signature.params.len() == params
-            && signature.params.iter().all(|&abi| abi == word)
-            && signature.returns.as_slice() == [word; 2]
-    };
-    let runtime = declarations.get_function_decl(provider);
     let target = module_callee(f, callback)?;
     let body = declarations.get_function_decl(target);
     let imported = &f.dfg.ext_funcs[callback];
-    if !is_provider(runtime)
-        || !check_signature(&runtime.signature, 5)
-        || f.dfg.signatures[f.dfg.ext_funcs[func_ref].signature] != runtime.signature
-        || body.linkage != Linkage::Local
-        || !imported.colocated
-        || imported.patchable
-        || !check_signature(&body.signature, 3)
+    if body.linkage != Linkage::Local || !imported.colocated || imported.patchable
+        || !packet_signature(f, &body.signature, 3)
         || f.dfg.signatures[imported.signature] != body.signature
     {
         return None;
@@ -58,7 +76,7 @@ pub(super) fn bind(
         .flat_map(|inst| f.dfg.inst_values(inst)
             .filter(move |&operand| f.dfg.try_resolve_aliases(operand) == Some(value))
             .map(move |_| inst));
-    uses.eq([call]).then_some(Replay { address, target, scalars })
+    uses.eq([call]).then_some((address, target))
 }
 
 #[cfg(test)]

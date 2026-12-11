@@ -103,6 +103,12 @@ pub(in crate::native_artifact::program) fn symbol(
     let version = if capacity_aware { 2 } else { 1 };
     Ok(format!("mech_compact_{name}_v{version}"))
 }
+#[derive(Clone, Copy)]
+pub(super) struct HistoryWorker {
+    pub port: usize,
+    pub fill: FuncId,
+}
+
 pub(in crate::native_artifact::program) struct Root {
     pub function: FuncId,
     pub heap_abi: bool,
@@ -110,6 +116,7 @@ pub(in crate::native_artifact::program) struct Root {
     pub input_words: usize,
     pub output_words: usize,
     pub(super) terminal: Option<production_terminal::SelectedTerminal>,
+    pub(super) history_worker: Option<HistoryWorker>,
     pub(super) outline_packets: std::collections::BTreeMap<u32, resources::OutlinePackets>,
     pub(super) continuation_bodies: resources::ContinuationBodies,
 }
@@ -289,6 +296,13 @@ impl CheckedDefinition {
         };
         (&mut self.root, &self.flow, forest)
     }
+    pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, usize> {
+        if self.capacity_aware && let Some(CheckedLoop::Production(source, _)) = &self.loop_plan {
+            return source.history_packets();
+        }
+        Default::default()
+    }
+
     pub fn finish(
         &mut self,
         m: &mut PreparedObject,

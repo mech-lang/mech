@@ -138,6 +138,9 @@ struct ProductionOperands {
     allocation_counts: BTreeMap<u32, Operand>,
     frame_relays: BTreeMap<u32, (FuncId, u64)>,
     fixed_replays: BTreeMap<u32, (FuncId, u8)>,
+    history_fills: BTreeMap<u32, FuncId>,
+    history_launch: Option<production_history_call::Launch>,
+    history_leaf: bool,
     scope_origins: BTreeMap<u32, u32>,
     pruned_loops: BTreeSet<u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
@@ -317,6 +320,8 @@ pub(in crate::native_artifact::program::compact) fn append_location(
 }
 #[path = "production_fixed_replay.rs"]
 mod fixed_replay;
+#[path = "production_history_call.rs"]
+mod production_history_call;
 
 fn defined_unsigned_division(
     f: &ir::Function,
@@ -715,6 +720,29 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         }
                         targets.insert(replay.target);
                     }
+                    let history = declarations.filter(|declarations| {
+                        production_history_call::is_provider(declarations.get_function_decl(callee))
+                    }).map(|declarations| {
+                        production_history_call::bind(f, declarations, callee, inst)
+                            .ok_or_else(|| invalid("selected sliding history changed its exact callback or ABI"))
+                    }).transpose()?;
+                    let history_target = history.as_ref().map(|history| history.target);
+                    if let Some(history) = history {
+                        if !replay_addresses.insert(history.address) {
+                            return Err(invalid("selected sliding history duplicated a callback address"));
+                        }
+                        targets.insert(history.target);
+                        if let Some(launch) = history.launch {
+                            let worker = history.worker_address.ok_or_else(|| invalid("sliding history worker address is missing"))?;
+                            if !replay_addresses.insert(worker) || production.history_launch.is_some() {
+                                return Err(invalid("selected sliding history duplicated its launch"));
+                            }
+                            targets.insert(launch.fill);
+                            production.history_launch = Some(launch);
+                        } else if production.history_fills.insert(marker, history.target).is_some() {
+                            return Err(invalid("selected sliding history duplicated a fill"));
+                        }
+                    }
                     if let Some((_, access)) = expected_packs.get(&marker)
                         && (access.matrix.is_none_or(|arm| {
                             arm.call != inst || arm.target != callee.as_u32()
@@ -749,6 +777,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         .or_else(|| release.map(|relay| relay.provider))
                         .or_else(|| writable_relay.map(|relay| relay.provider))
                         .or_else(|| replay.map(|replay| replay.target))
+                        .or(history_target)
                         .unwrap_or(callee);
                     let constant = |i: usize| match relay {
                         Some(relay) => match i {
@@ -818,7 +847,7 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             std::iter::once(Some(Operand::Parameter(0)))
                                 .chain(args.iter().map(|&value| Operand::selected_cached(f, &owner_cfg, value)))
                                 .collect()
-                        } else if replay.is_some() {
+                        } else if replay.is_some() || history_target.is_some() {
                             args[..3].iter().map(|&value| Operand::selected_cached(f, &owner_cfg, value)).collect()
                         } else if writable_relay.is_some() {
                             std::iter::once(Some(Operand::Parameter(0)))
@@ -1001,6 +1030,15 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
             }
             production.pruned_continuations.insert((callee, marker));
         }
+    }
+    if let Some([input, output]) = production.phase_packet
+        && input <= 144 && output <= 8
+        && let [heap, _, _] = f.dfg.block_params(entry)
+        && let Some(heap) = f.dfg.try_resolve_aliases(*heap)
+    {
+        production.history_leaf = !f.layout.blocks().flat_map(|block| f.layout.block_insts(block))
+            .any(|inst| f.dfg.insts[inst].opcode().is_call()
+                || f.dfg.inst_values(inst).any(|value| f.dfg.try_resolve_aliases(value) == Some(heap)));
     }
     if function_addresses != replay_addresses {
         return Err(invalid("generated function address escapes call inventory"));
@@ -1662,6 +1700,7 @@ pub(in crate::native_artifact::program::compact) struct OutlinePackets {
     pub input_bytes: u32,
     pub output_bytes: u32,
     pub fixed_replay: Option<([Option<FuncId>; 2], u8)>,
+    pub history_fill: Option<FuncId>,
     pub calls: BTreeMap<u32, FuncId>,
     pub descendants: BTreeSet<u32>,
     pub resumes_source: bool,
@@ -1726,6 +1765,7 @@ fn production_outlines(
             let Some(header) = outline_header(call.source) else { continue };
             let Some(Ok(body)) = definitions.get(&call.callee) else { continue };
             let replay = facts.production.fixed_replays.get(&call.source);
+            let history = facts.production.history_fills.get(&call.source);
             if body.cycles.is_empty() && replay.is_none() && body.production.phase_packet.is_none() {
                 continue;
             }
@@ -1766,6 +1806,8 @@ fn production_outlines(
                         bodies.get((call.source & 7) as usize) == Some(&Some(target)) && words == scalars
                     })
                 })
+                || history.is_some_and(|&fill| packet.history_fill != Some(fill)
+                    || !body.production.history_leaf)
                 || body.production.phase_packet.is_some_and(|[input, output]| {
                     input > packet.input_bytes || output > packet.output_bytes
                 })
@@ -1867,6 +1909,76 @@ fn bind_source_mutation(
     if let Some((_, facts)) = owners {
         ledger.append_owner_move(facts, declarations, parents, site, scope, facts.production.span_owner_moves[&site], zero)?;
     }
+    Ok(())
+}
+
+/// Charge the optional workers separately from the original root activation.
+fn bind_history_launch(
+    adapter: FuncId,
+    root: &super::Root,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    source: &mut super::production_entry::ProductionEntry,
+    selected: &mut production::SelectedWork,
+) -> Result<(), Error> {
+    use crate::native_artifact::compact_runtime::{HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE};
+    use crate::native_artifact::program::compact_invocation::production_work::Op;
+    use super::production_marks::Role;
+
+    let outer = definitions.get(&adapter).ok_or_else(|| invalid("history adapter lacks selected facts"))?
+        .as_ref().map_err(Clone::clone)?;
+    let (worker, launch) = match (&root.history_worker, &outer.production.history_launch) {
+        (None, None) => return Ok(()),
+        (Some(worker), Some(launch)) => (worker, launch),
+        _ => return Err(invalid("selected adapter changed its history launch")),
+    };
+    let source_ports = source.history_packets();
+    if !source_ports.values().any(|&port| port == worker.port)
+        || worker.port >= 2
+        || launch.entry != root.function || launch.fill != worker.fill
+        || launch.data != Operand::Read(Role::AdapterLoad.marker(worker.port * 3))
+        || launch.length != Operand::Read(Role::AdapterLoad.marker(worker.port * 3 + 1))
+    {
+        return Err(invalid("sliding history does not borrow the root's certified byte input"));
+    }
+    if source_ports.values().any(|&port| port != worker.port) {
+        return Err(invalid("sliding history cannot join independent input loans"));
+    }
+    let encoder = root.terminal.as_ref().map_or(root.function, |terminal| terminal.fallback());
+    let encoder = definitions.get(&encoder)
+        .ok_or_else(|| invalid("sliding history lacks its selected encoder"))?
+        .as_ref().map_err(Clone::clone)?;
+    if !encoder.production.history_fills.values().any(|&fill| fill == worker.fill) {
+        return Err(invalid("sliding history launched a fill absent from the selected encoder"));
+    }
+    let body = definitions.get(&worker.fill).ok_or_else(|| invalid("sliding history lacks its fill body"))?
+        .as_ref().map_err(Clone::clone)?;
+    if !body.production.history_leaf || body.unmodeled_effect.is_some()
+        || !body.production.owner_accesses.is_empty() || body.cycles.len() > 1
+        || body.frame > 32 * 1024
+    {
+        return Err(invalid("sliding history fill requires effects outside its worker packet"));
+    }
+
+    let length = source.dag.row_length(worker.port, crate::native_artifact::CompactPortKind::U8)
+        .ok_or_else(|| invalid("history worker input lacks its original length"))?;
+    let pages = source.dag.with_constant(Op::FloorDivide, length, HISTORY_TILE)
+        .ok_or_else(|| invalid("history page count exceeds the work DAG"))?;
+    let terminal_pages = source.dag.constant(4);
+    let pages = source.dag.binary(Op::Add, pages, terminal_pages)
+        .ok_or_else(|| invalid("history terminal pages exceed the work DAG"))?;
+    // Each stripe starts with two preceding pages. Even for a single-page
+    // stripe the number of worker fills is at most three per prepared page.
+    // A complete fill advances its single loop at least one byte per visit.
+    let calls = body.instructions.checked_mul(HISTORY_TILE + 1)
+        .and_then(|work| work.checked_mul(3))
+        .and_then(|work| work.checked_add(HOST_WORK_PER_PAGE))
+        .ok_or_else(|| invalid("history worker cost overflows"))?;
+    let per_page = source.dag.constant(calls);
+    let work = source.dag.binary(Op::Multiply, pages, per_page)
+        .ok_or_else(|| invalid("history worker cost exceeds the work DAG"))?;
+    selected.dynamic = source.dag.binary(Op::Add, selected.dynamic, work)
+        .ok_or_else(|| invalid("history work sum exceeds the work DAG"))?;
+    selected.stack = add(selected.stack, HOST_SCOPE_STACK)?;
     Ok(())
 }
 
@@ -2052,12 +2164,19 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             (loops, outlines, ledger)
         }
     };
-    let selected = production::compose(
+    let mut selected = production::compose(
         adapter, definitions, &root.continuation_bodies, declarations, &loops,
         &materialized_collections, &outlines, &ledger.effects,
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
+    bind_history_launch(adapter, root, definitions, source, &mut selected)?;
     if let Some(report) = observation {
+        if let Some(worker) = root.history_worker {
+            report["sliding_history"] = serde_json::json!({
+                "input_port": worker.port,
+                "fill": worker.fill.as_u32(),
+            });
+        }
         report["production_selected"] = serde_json::json!({
             "helpers": ledger.effects.len(), "memory": ledger.memory.len(),
             "copies": ledger.copies.len(), "fixed": selected.fixed, "root": selected.dynamic,

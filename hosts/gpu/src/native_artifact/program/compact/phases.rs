@@ -208,6 +208,7 @@ pub(super) struct Phase {
     histogram: Option<function::Histogram>,
     seeded: Option<cfg_cleanup::grouped_histogram::seeded::Seeded>,
     fixed_transform_scalars: Option<usize>,
+    history_port: Option<usize>,
 }
 impl Phase {
     #[cfg(feature = "early-region-emission")]
@@ -443,6 +444,13 @@ impl Phase {
 
     pub(super) fn resumes_source(&self) -> bool {
         self.private.as_ref().is_some_and(|phase| !phase.handoffs.is_empty())
+    }
+
+    pub(super) fn history_worker(&self) -> Option<super::checked_entry::HistoryWorker> {
+        Some(super::checked_entry::HistoryWorker {
+            port: self.history_port?,
+            fill: self.vector.as_ref()?.function,
+        })
     }
 
     pub(super) fn fixed_replay(&self) -> Option<([Option<FuncId>; 2], u8)> {
@@ -691,7 +699,21 @@ impl Phase {
             .filter(|_| root_entry && observe.is_none() && phase_timer.is_none());
         let call_fixed = |module: &mut M, b: &mut FunctionBuilder<'_>, target| {
             let function = module.declare_func_in_func(target, b.func);
-            let call = if let Some(scalars) = replay {
+            let call = if root_entry && observe.is_none() && phase_timer.is_none()
+                && self.history_worker().is_some_and(|worker| worker.fill == target)
+            {
+                let mut signature = module.make_signature();
+                signature.params.extend([AbiParam::new(types::I64); 4]);
+                signature.returns.extend([AbiParam::new(types::I64); 2]);
+                let helper = module.declare_function(
+                    "mech_compact_sliding_history_fill", Linkage::Import, &signature,
+                ).map_err(backend)?;
+                let helper = module.declare_func_in_func(helper, b.func);
+                let address = b.ins().func_addr(types::I64, function);
+                let call = b.ins().call(helper, &[storage.heap, input, out, address]);
+                mark_call(b, call, target)?;
+                call
+            } else if let Some(scalars) = replay {
                 let mut signature = module.make_signature();
                 signature.params.extend([AbiParam::new(types::I64); 5]);
                 signature.returns.extend([AbiParam::new(types::I64); 2]);
@@ -1121,6 +1143,7 @@ pub(super) fn define<M: ResourceModule>(
     phase_body_sharing: PhaseBodySharing,
     pool: Option<&super::compile_jobs::Pool>,
     certified_production: bool,
+    history_packets: &BTreeMap<u32, usize>,
 ) -> Result<Vec<Phase>, NativeCompileError> {
     // Body sharing chooses earlier call targets as each definition is published.
     // Keep that choice in serial order; independent bodies can use the pool.
@@ -1940,6 +1963,44 @@ pub(super) fn define<M: ResourceModule>(
         if let Some(scalars) = fixed_transform_scalars {
             summary["fixed_transform_scalar_words"] = serde_json::json!(scalars);
         }
+        let history_port = (|| {
+            use crate::native_artifact::program::prepare::readonly_numeric::ArrayStorage;
+            let port = *history_packets.get(&region.tail.header())?;
+            if observe || module.isa().name() != "aarch64"
+                || !cfg!(target_os = "macos")
+                || compact_packet || input_words != 18
+                || no_growth.is_some() || fixed_transform_scalars.is_some()
+                || vector.is_none()
+                || fixed_arrays.as_slice() != [0, 1]
+                || ![0, 1].iter().all(|array| invariant_views.contains(array))
+                || proof.arrays.len() != 3
+                || proof.actions.iter().any(|(_, action)| action.grows())
+                || private.as_ref().is_some_and(|phase| !phase.handoffs.is_empty())
+                || outputs.iter().any(|(_, from)| matches!(from, Output::Stack(_)))
+            {
+                return None;
+            }
+            let [(heads, true), (links, true), (raw, false)] = arrays.as_slice() else {
+                return None;
+            };
+            for ((index, array), width) in proof.arrays.iter().enumerate().zip([2, 2, 1]) {
+                if array.width != width || !matches!(array.storage, ArrayStorage::Carrier { field, .. } if field == index) {
+                    return None;
+                }
+            }
+            let scalar = |field| {
+                let (offset, ty) = layout.ty(carrier).at_path(&[field]).ok()?;
+                (ty.words == 1).then_some(layout.slot(carrier) + offset)
+            };
+            let view: Vec<_> = [heads, links, raw].into_iter()
+                .flat_map(|&base| [base, base + 1, base + 3, base + 4]).collect();
+            let [start, stop, rest @ ..] = inputs.as_slice() else { return None };
+            (*start == scalar(3)? && *stop == scalar(4)? && rest == view.as_slice())
+                .then_some(port)
+        })();
+        if let Some(port) = history_port {
+            summary["sliding_history_loan"] = serde_json::json!(port);
+        }
         result.push(Phase {
             compiler_inputs: compiler_inputs.clone(),
             header,
@@ -1966,6 +2027,7 @@ pub(super) fn define<M: ResourceModule>(
             histogram,
             seeded,
             fixed_transform_scalars,
+            history_port,
         });
         covered.extend(proof.sites.iter().copied());
     }

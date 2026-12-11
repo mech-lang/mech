@@ -285,6 +285,10 @@ impl Full {
         })
     }
 
+    pub(super) fn history_packets(&self) -> BTreeMap<u32, usize> {
+        self.epoch_histories.values().flat_map(EpochHistory::packet_headers).collect()
+    }
+
     pub(super) fn report(&self) -> serde_json::Value {
         serde_json::json!({
             "whole_entry": {

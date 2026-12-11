@@ -225,6 +225,13 @@ impl ProductionEntry {
         }
     }
 
+    pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, usize> {
+        match &self.source {
+            Source::Writer(writer) => writer.history_packets(),
+            _ => Default::default(),
+        }
+    }
+
     pub(super) fn publication(&self) -> Option<RowVersion> {
         match &self.source {
             Source::Join(_, publication) => Some(publication.returned),

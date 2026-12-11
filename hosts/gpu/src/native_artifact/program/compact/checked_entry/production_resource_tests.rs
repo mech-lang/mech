@@ -974,7 +974,7 @@ fn outlined_call_requires_its_exact_private_packet_ranges() {
     let input = ir::StackSlot::from_u32(0);
     let output = ir::StackSlot::from_u32(1);
     let packets = OutlinePackets {
-        input, output, input_bytes: 32, output_bytes: 40, fixed_replay: None,
+        input, output, input_bytes: 32, output_bytes: 40, fixed_replay: None, history_fill: None,
         calls: BTreeMap::new(), descendants: BTreeSet::new(), resumes_source: false,
     };
     let slots = BTreeMap::from([(input, (48, 3)), (output, (48, 3))]);

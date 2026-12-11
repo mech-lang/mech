@@ -83,6 +83,10 @@ pub(in crate::native_artifact) use gap_kernel::{CHECKED_GAP_SORT_STACK, CHECKED_
 pub(in crate::native_artifact) mod invocation_abi;
 mod owner_registry;
 mod owner_storage;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod sliding_history;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use sliding_history::{HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE};
 mod small_scratch;
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use bounded::{CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row, CompactOwnedU64Row};

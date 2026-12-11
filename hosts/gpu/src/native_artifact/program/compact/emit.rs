@@ -207,6 +207,8 @@ fn define_with_pool<M: ResourceModule>(
         module.prepare_production_scopes();
         module.bind_production_sites(sites);
     }
+    let history_packets = checked.as_deref()
+        .map(CheckedDefinition::history_packets).unwrap_or_default();
     let phases = if countdown {
         Vec::new()
     } else {
@@ -222,6 +224,7 @@ fn define_with_pool<M: ResourceModule>(
             phase_body_sharing,
             pool,
             bounded.as_ref().is_some_and(|sites| sites.is_production()),
+            &history_packets,
         )?
     };
     let kernels = if bounded.as_ref().is_some_and(|sites| sites.is_collection()) {
@@ -1939,6 +1942,7 @@ fn define_entry<M: ResourceModule>(
                     };
                     if let Some(packet) = &mut outline {
                         packet.fixed_replay = phase.fixed_replay();
+                        packet.history_fill = phase.history_worker().map(|worker| worker.fill);
                         packet.resumes_source = phase.resumes_source();
                         let iteration = block.iteration().ok_or_else(|| {
                             super::checked_entry::invalid("outlined phase lacks a source iteration")
@@ -3478,6 +3482,7 @@ fn define_entry<M: ResourceModule>(
                 input_words,
                 output_words,
                 terminal,
+                history_worker: phases.iter().find_map(|phase| phase.history_worker()),
                 outline_packets,
                 continuation_bodies,
             });

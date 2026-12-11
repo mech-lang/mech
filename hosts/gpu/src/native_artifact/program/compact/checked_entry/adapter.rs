@@ -1,11 +1,11 @@
 use super::{Root, invalid};
 use crate::native_artifact::{
-    CompactPort, NativeCompileError, compact_runtime::invocation_abi::BYTE_PAIR_CAPACITY_OFFSET,
+    CompactPort, CompactPortKind, NativeCompileError, compact_runtime::invocation_abi::BYTE_PAIR_CAPACITY_OFFSET,
     compiler::backend,
 };
 use cranelift_codegen::ir::{AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{DataDescription, DataId, FuncId, Module};
+use cranelift_module::{DataDescription, DataId, FuncId, Linkage, Module};
 
 pub(super) fn define<M: Module>(
     m: &mut M,
@@ -40,6 +40,7 @@ pub(super) fn define<M: Module>(
     ));
     let one = b.ins().iconst(types::I64, 1);
     let zero = b.ins().iconst(types::I64, 0);
+    let mut history_loan = None;
     for (i, port) in ports.iter().enumerate() {
         let src = i
             .checked_mul(24)
@@ -57,6 +58,11 @@ pub(super) fn define<M: Module>(
         b.ins().stack_store(payload, slot, dst);
         if port.kind.element_bytes().is_some() {
             let len = load(&mut b, 1, src);
+            if root.history_worker.is_some_and(|worker| worker.port == i)
+                && port.kind == CompactPortKind::U8
+            {
+                history_loan = Some((payload, len));
+            }
             let capacity = if capacity_aware {
                 load(&mut b, 2, BYTE_PAIR_CAPACITY_OFFSET as i32 + i as i32 * 8)
             } else {
@@ -70,7 +76,21 @@ pub(super) fn define<M: Module>(
     b.set_srcloc(Default::default());
     let packet = b.ins().stack_addr(types::I64, slot, 0);
     let target = m.declare_func_in_func(root.function, b.func);
-    let call = if root.heap_abi {
+    let call = if let Some(worker) = root.history_worker {
+        let (data, len) = history_loan.filter(|_| root.heap_abi && production && capacity_aware)
+            .ok_or_else(|| invalid("sliding history needs its checked byte loan and heap"))?;
+        let mut signature = m.make_signature();
+        signature.params.extend([AbiParam::new(types::I64); 7]);
+        signature.returns.extend([AbiParam::new(types::I64); 2]);
+        let provider = m.declare_function(
+            "mech_compact_with_sliding_history", Linkage::Import, &signature,
+        ).map_err(backend)?;
+        let provider = m.declare_func_in_func(provider, b.func);
+        let entry = b.ins().func_addr(types::I64, target);
+        let fill = m.declare_func_in_func(worker.fill, b.func);
+        let fill = b.ins().func_addr(types::I64, fill);
+        b.ins().call(provider, &[heap, packet, out, entry, fill, data, len])
+    } else if root.heap_abi {
         b.ins().call(target, &[heap, packet, out])
     } else {
         b.ins().call(target, &[packet, out])

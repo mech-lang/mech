@@ -36,6 +36,12 @@ pub(in super::super::super) struct EpochHistory {
     fills: BTreeMap<u32, epoch::FillProof>,
 }
 
+impl EpochHistory {
+    pub(in super::super::super) fn packet_headers(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
+        self.fills.values().map(|fill| (fill.header, fill.port))
+    }
+}
+
 impl History {
     fn include(&mut self, update: Update) {
         self.fills.insert(update.id);

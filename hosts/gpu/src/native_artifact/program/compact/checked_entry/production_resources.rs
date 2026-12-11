@@ -807,6 +807,11 @@ impl Graph<'_> {
                     }
                     path.work.fixed = add(path.work.fixed, crate::native_artifact::compact_runtime::CHECKED_FIXED_REPLAY_WORK)?;
                 }
+                if f.production.history_fills.contains_key(&call.source)
+                    && !self.outlines.contains_key(&ActivationEdge { caller: scope, marker })
+                {
+                    return Err(invalid("sliding history fill has no source activation"));
+                }
                 if let Some(&(stub, instructions)) = f.production.frame_relays.get(&call.source) {
                     self.used_frame_relays.insert(stub);
                     path.work.fixed = add(path.work.fixed, instructions)?;

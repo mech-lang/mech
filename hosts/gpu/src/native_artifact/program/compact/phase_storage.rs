@@ -123,6 +123,7 @@ impl Slots {
             input_bytes: u32::try_from(input.max(1).checked_mul(8)?).ok()?,
             output_bytes: u32::try_from(output.max(1).checked_mul(8)?).ok()?,
             fixed_replay: None,
+            history_fill: None,
             calls: Default::default(),
             descendants: Default::default(),
             resumes_source: false,

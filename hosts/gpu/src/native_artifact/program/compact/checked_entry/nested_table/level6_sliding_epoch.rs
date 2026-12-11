@@ -12,7 +12,7 @@ use super::*;
 #[derive(Serialize)]
 pub(super) struct FillProof {
     pub(super) port: usize,
-    header: Site,
+    pub(super) header: Site,
     rebase: Site,
     grouped: [Insertion; 4],
     single: Insertion,
