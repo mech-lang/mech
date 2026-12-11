@@ -14,6 +14,8 @@ use serde::Serialize;
 
 #[path = "level6_grid_interval.rs"]
 pub(super) mod interval;
+#[path = "level6_attempts.rs"]
+pub(super) mod attempts;
 #[path = "level6_extension_bounds.rs"]
 pub(super) mod extensions;
 #[path = "level6_index.rs"]
@@ -115,21 +117,23 @@ impl Guards {
                         (Op::U64Ne, &[a, b], true) | (Op::U64Eq, &[a, b], false)
                             if shape.u64(b) == Some(0) =>
                         {
-                            // A nonzero result cannot come from a zero fallback.
-                            if let Some((join, condition, [(yes, _), (no, _)])) =
-                                shape.conditional_copies(a, comparison)
-                            {
-                                if shape.u64(no) == Some(0) {
-                                    pending.push((condition, join, true));
-                                }
-                                if shape.u64(yes) == Some(0) {
-                                    pending.push((condition, join, false));
-                                }
-                            }
                             (b, a, true)
                         }
                         _ => continue,
                     };
+                    // An unsigned value strictly above any lower bound
+                    // is nonzero. A zero fallback cannot reach this edge.
+                    if strict && shape.site(upper).is_none()
+                        && let Some((join, condition, [(yes, _), (no, _)])) =
+                            shape.conditional_copies(upper, comparison)
+                    {
+                        if shape.u64(no) == Some(0) {
+                            pending.push((condition, join, true));
+                        }
+                        if shape.u64(yes) == Some(0) {
+                            pending.push((condition, join, false));
+                        }
+                    }
                     guards.push(Guard {
                         branch,
                         taken,
