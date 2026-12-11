@@ -235,6 +235,81 @@ fn evaluate_node(
     Ok(value)
 }
 
+/// Consume two consecutive F64 packs per iteration. A packed inner
+/// stride and the full group bound are checked once per row. Remaining
+/// columns keep their existing pair/scalar path and its ordered carry.
+fn square_prefix(
+    b: &mut FunctionBuilder<'_>,
+    context: &Context<'_>,
+    path: &CellPath,
+    masks: ResultMasks,
+    squares: MapSquares,
+    prepared: &[streams::Prepared],
+    row_reads: &[Option<Value>],
+    packed: Value,
+    columns: Value,
+    row: Value,
+    source_columns: Value,
+    output: Value,
+) -> Result<Value, NativeCompileError> {
+    let zero = b.ins().iconst(types::I64, 0);
+    let full = b.ins().band_imm(columns, -4);
+    let count = b.ins().select(packed, full, zero);
+    let bytes = b.ins().ishl_imm(count, 3);
+    let group = b.create_block();
+    let done = b.create_block();
+    let at = b.append_block_param(group, types::I64);
+    let sum = b.append_block_param(group, types::F64);
+    let seed = b.use_var(squares.sum);
+    let bases = prepared
+        .iter()
+        .zip(row_reads)
+        .map(|(source, scalar)| {
+            if let Some(value) = scalar {
+                (true, b.ins().splat(types::F64X2, *value))
+            } else {
+                (false, source.row_base(b, row))
+            }
+        })
+        .collect::<Vec<_>>();
+    let row_index = b.ins().imul(row, source_columns);
+    let displacement = b.ins().ishl_imm(row_index, 3);
+    let destination = b.ins().iadd(output, displacement);
+    let active = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
+    b.ins().brif(active, group, &[zero.into(), seed.into()], done, &[]);
+    b.switch_to_block(group);
+    let flags = MemFlags::new();
+    let inputs = bases
+        .iter()
+        .map(|&(broadcast, value)| {
+            if broadcast {
+                [value; 2]
+            } else {
+                let ptr = b.ins().iadd(value, at);
+                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, flags, ptr, 0);
+                [first, second]
+            }
+        })
+        .collect::<Vec<_>>();
+    let mut pack = |half: usize| {
+        let result = evaluate(b, context.captures, path, true, |_, i| inputs[i][half])?;
+        masks.push(b, result, true);
+        Ok::<_, NativeCompileError>(result)
+    };
+    let first = pack(0)?;
+    let second = pack(1)?;
+    let address = b.ins().iadd(destination, at);
+    b.ins().store_f64x2_pair(flags, first, second, address, 0);
+    let sum = super::paired_terms::add_pair(b, sum, first, first);
+    let sum = super::paired_terms::add_pair(b, sum, second, second);
+    b.def_var(squares.sum, sum);
+    let next = b.ins().iadd_imm(at, 32);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bytes);
+    b.ins().brif(more, group, &[next.into(), sum.into()], done, &[]);
+    b.switch_to_block(done);
+    Ok(count)
+}
+
 fn window(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
@@ -337,7 +412,21 @@ fn window(
                 .then(|| stream.cell(b, zero, at_y, false))
         })
         .collect::<Vec<_>>();
-    b.def_var(x, zero);
+    // Two packs per varying stream leave room for arithmetic and
+    // validation. Only unrecorded, ordered maps use this extra backedge.
+    let prefix = if let Some(squares) = squares
+        && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && prepared.len() <= 4
+        && maximum.is_none()
+    {
+        square_prefix(
+            b, context, path, masks, squares, &prepared, &row_reads, packed, counts[0],
+            at_y, source_columns, base,
+        )?
+    } else {
+        zero
+    };
+    b.def_var(x, prefix);
     b.ins().jump(head, &[]);
     b.switch_to_block(head);
     let at_x = b.use_var(x);
@@ -1123,6 +1212,11 @@ mod tests {
         );
         let mut context = module.make_context();
         context.func = function(source, reduce);
+        #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+        if reduce {
+            let ir = context.func.display().to_string();
+            assert!(ir.contains("load_f64x2_pair") && ir.contains("store_f64x2_pair"), "{ir}");
+        }
         assert_eq!(
             context
                 .func
