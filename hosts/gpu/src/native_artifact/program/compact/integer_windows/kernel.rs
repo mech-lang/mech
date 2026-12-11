@@ -420,12 +420,11 @@ impl Bank<'_> {
         results
     }
 
-    fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value) {
+    fn store(&self, b: &mut FunctionBuilder<'_>, base: Value, bytes: i32, value: Value) {
         let lo = b.ins().swiden_low(value);
         let hi = b.ins().swiden_high(value);
-        let destination = address(b, self.output, at);
-        b.ins().store(MemFlags::new(), lo, destination, 0);
-        b.ins().store(MemFlags::new(), hi, destination, 16);
+        b.ins().store(MemFlags::new(), lo, base, bytes);
+        b.ins().store(MemFlags::new(), hi, base, bytes + 16);
     }
 
     fn group<const N: usize>(
@@ -442,13 +441,15 @@ impl Bank<'_> {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
             let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
+            // Both halves of a widened vector belong to the same row.
+            // One row-relative origin serves all four consecutive stores,
+            // including a short final group that overlaps the preceding one.
+            let base = address(b, self.output, row_at);
+            if N == 2 {
+                b.func.preserve_value_placement(base);
+            }
             for (i, value) in next[self.expression.result].into_iter().enumerate() {
-                let cursor = if i == 0 {
-                    row_at
-                } else {
-                    b.ins().iadd_imm(row_at, 4 * i as i64)
-                };
-                self.store(b, cursor, value);
+                self.store(b, base, 32 * i as i32, value);
             }
             values = Some(next);
         }
