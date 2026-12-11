@@ -1,5 +1,5 @@
 //! Emit packed signed arithmetic after checking the current immutable loans.
-use super::proof::{Cell, Expression, Extent, Index, Packing, Window};
+use super::proof::{Cell, Expression, Extent, Index, Lane, Packing, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
     AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
@@ -8,8 +8,6 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Module};
 use std::collections::BTreeMap;
 use std::ops::Range;
-
-const LANES: u64 = 4;
 
 fn offset(b: &mut FunctionBuilder<'_>, pointer: Value, bytes: i64) -> (Value, i32) {
     i32::try_from(bytes).map_or_else(
@@ -25,7 +23,17 @@ fn address(b: &mut FunctionBuilder<'_>, pointer: Value, ordinal: Value) -> Value
 
 // Check the same immutable span while packing it. On little-endian AArch64
 // the paired memory operations transfer raw bits. There is no FP conversion.
-const PACK_GROUP: u64 = 4 * LANES;
+impl Lane {
+    fn group(self) -> u64 {
+        16 / self.bytes()
+    }
+    fn vector(self) -> cranelift_codegen::ir::Type {
+        match self {
+            Self::I32 => types::I32X4,
+            Self::I16 => types::I16X8,
+        }
+    }
+}
 
 fn packed_peak(
     b: &mut FunctionBuilder<'_>,
@@ -33,14 +41,16 @@ fn packed_peak(
     scratch: Value,
     groups: u64,
     magnitude: i64,
+    lane: Lane,
 ) -> Value {
     use cranelift_codegen::ir::Endianness;
 
     debug_assert!(groups > 0 && (0..i64::from(i32::MAX)).contains(&magnitude));
     let flags = MemFlags::new().with_readonly();
     let lanes = MemFlags::new().with_endianness(Endianness::Little);
-    let zero = b.ins().iconst(types::I32, 0);
-    let initial = b.ins().splat(types::I32X4, zero);
+    let ty = lane.vector();
+    let zero = b.ins().iconst(ty.lane_type(), 0);
+    let initial = b.ins().splat(ty, zero);
     let count = b.ins().iconst(types::I64, groups as i64);
     let body = b.create_block();
     let done = b.create_block();
@@ -49,7 +59,7 @@ fn packed_peak(
     let remaining = b.append_block_param(body, types::I64);
     // Unsigned maxima are exact and associative. Keep one carry per
     // packed vector so the next group does not wait on all four updates.
-    let mut peaks = [(); 4].map(|_| b.append_block_param(body, types::I32X4));
+    let mut peaks = [(); 4].map(|_| b.append_block_param(body, ty));
     let args =
         |src, dst, count, [a, b, c, d]: [Value; 4]| [src, dst, count, a, b, c, d].map(Into::into);
     b.ins()
@@ -57,15 +67,25 @@ fn packed_peak(
     b.switch_to_block(body);
     for pair in 0..2 {
         let [first, second] = [2 * pair, 2 * pair + 1].map(|index| {
-            let (lo, hi) = b
-                .ins()
-                .load_f64x2_pair(types::F64X2, flags, src, (index * 32) as i32);
-            let lo = b.ins().bitcast(types::I64X2, lanes, lo);
-            let hi = b.ins().bitcast(types::I64X2, lanes, hi);
-            let packed = b.ins().snarrow(lo, hi);
+            let mut four = |n: usize| {
+                let (lo, hi) = b
+                    .ins()
+                    .load_f64x2_pair(types::F64X2, flags, src, (n * 32) as i32);
+                let lo = b.ins().bitcast(types::I64X2, lanes, lo);
+                let hi = b.ins().bitcast(types::I64X2, lanes, hi);
+                b.ins().snarrow(lo, hi)
+            };
+            let packed = match lane {
+                Lane::I32 => four(index),
+                Lane::I16 => {
+                    let lo = four(2 * index);
+                    let hi = four(2 * index + 1);
+                    b.ins().snarrow(lo, hi)
+                }
+            };
             // Saturation sends every out-of-width value to an endpoint.
             // Both endpoints exceed the admitted magnitude. Unsigned max
-            // interprets abs(i32::MIN) as 2^31, so it is rejected too.
+            // rejects the minimum signed value even after wrapping abs.
             let absolute = b.ins().iabs(packed);
             peaks[index] = b.ins().umax(peaks[index], absolute);
             b.ins().bitcast(types::F64X2, lanes, packed)
@@ -73,8 +93,8 @@ fn packed_peak(
         b.ins()
             .store_f64x2_pair(MemFlags::new(), first, second, dst, (pair * 32) as i32);
     }
-    let next = b.ins().iadd_imm(src, (PACK_GROUP * 8) as i64);
-    let output = b.ins().iadd_imm(dst, (PACK_GROUP * 4) as i64);
+    let next = b.ins().iadd_imm(src, (4 * lane.group() * 8) as i64);
+    let output = b.ins().iadd_imm(dst, 4 * 16);
     let left = b.ins().iadd_imm(remaining, -1);
     b.ins()
         .brif(left, body, &args(next, output, left, peaks), done, &[]);
@@ -82,8 +102,8 @@ fn packed_peak(
     let low = b.ins().umax(peaks[0], peaks[1]);
     let high = b.ins().umax(peaks[2], peaks[3]);
     let peak = b.ins().umax(low, high);
-    let bound = b.ins().iconst(types::I32, magnitude);
-    let cap = b.ins().splat(types::I32X4, bound);
+    let bound = b.ins().iconst(ty.lane_type(), magnitude);
+    let cap = b.ins().splat(ty, bound);
     let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, peak, cap);
     b.ins().vany_true(bad)
 }
@@ -94,8 +114,11 @@ fn scan(
     span: Range<u64>,
     magnitude: i64,
     scratch: Option<Value>,
+    lane: Lane,
 ) -> Value {
-    let groups = (span.end - span.start) / PACK_GROUP;
+    let pack_group = 4 * lane.group();
+    let groups = (span.end - span.start) / pack_group;
+    debug_assert!(lane == Lane::I32 || magnitude < i64::from(i16::MAX));
     // If +i32::MAX itself is admissible, saturation could conceal a
     // positive overflow. Check the original wide words in that case.
     if let Some(destination) = scratch
@@ -104,17 +127,17 @@ fn scan(
         && groups >= 2
     {
         let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
-        let exceeded = packed_peak(b, base, destination, groups, magnitude);
-        let cells = groups * PACK_GROUP;
+        let exceeded = packed_peak(b, base, destination, groups, magnitude, lane);
+        let cells = groups * pack_group;
         let tail = span.start + cells;
         if tail == span.end {
             return exceeded;
         }
-        let output = b.ins().iadd_imm(destination, (cells * 4) as i64);
-        let rest = scan_wide(b, pointer, tail..span.end, magnitude, Some(output));
+        let output = b.ins().iadd_imm(destination, (cells * lane.bytes()) as i64);
+        let rest = scan_wide(b, pointer, tail..span.end, magnitude, Some(output), lane);
         return b.ins().bor(exceeded, rest);
     }
-    scan_wide(b, pointer, span, magnitude, scratch)
+    scan_wide(b, pointer, span, magnitude, scratch, lane)
 }
 
 fn scan_wide(
@@ -123,10 +146,11 @@ fn scan_wide(
     span: Range<u64>,
     magnitude: i64,
     scratch: Option<Value>,
+    lane: Lane,
 ) -> Value {
     let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
     let count = span.end - span.start;
-    let step = if scratch.is_some() { LANES } else { 2 };
+    let step = if scratch.is_some() { lane.group() } else { 2 };
     let flags = MemFlags::new().with_readonly();
     let bound = b.ins().iconst(types::I64, magnitude);
     let limit = b.ins().iconst(types::I64, magnitude * 2);
@@ -150,15 +174,19 @@ fn scan_wide(
         arguments.extend(scratch.map(cranelift_codegen::ir::BlockArg::Value));
         b.ins().jump(body, &arguments);
         b.switch_to_block(body);
-        let low = b.ins().load(types::I64X2, flags, at, 0);
-        let high = destination.map(|to| {
-            let word = b.ins().load(types::I64X2, flags, at, 16);
-            let narrow = b.ins().snarrow(low, word);
+        let words: Vec<_> = (0..step / 2)
+            .map(|i| b.ins().load(types::I64X2, flags, at, (16 * i) as i32))
+            .collect();
+        if let Some(to) = destination {
+            let mut narrow = b.ins().snarrow(words[0], words[1]);
+            if lane == Lane::I16 {
+                let high = b.ins().snarrow(words[2], words[3]);
+                narrow = b.ins().snarrow(narrow, high);
+            }
             b.ins().store(MemFlags::new(), narrow, to, 0);
-            word
-        });
+        }
         let mut any = prior;
-        for pair in std::iter::once(low).chain(high) {
+        for pair in words {
             let biased = b.ins().iadd(pair, bias);
             let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, biased, cap);
             any = b.ins().bor(any, bad);
@@ -180,9 +208,9 @@ fn scan_wide(
         let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, biased, limit);
         exceeded = b.ins().bor(exceeded, bad);
         if let Some(to) = scratch {
-            let narrow = b.ins().ireduce(types::I32, word);
+            let narrow = b.ins().ireduce(lane.vector().lane_type(), word);
             b.ins()
-                .store(MemFlags::new(), narrow, to, (ordinal * 4) as i32);
+                .store(MemFlags::new(), narrow, to, (ordinal * lane.bytes()) as i32);
         }
     }
     exceeded
@@ -267,7 +295,7 @@ impl RowBatch {
     fn bulk_rows(&self, height: u64, packing: Packing) -> u64 {
         // output_offset proves a pair can finish at the last interior row.
         // Ending a batch one row earlier frees eight bytes per column of
-        // output but shifts unread packed data back only four. The margin
+        // output but shifts unread packed data back at most four. The margin
         // covers one more packed input row. Keep a final row in reserve.
         let reserve = if matches!(packing, Packing::Output { .. }) {
             self.rows - 2
@@ -280,6 +308,7 @@ impl RowBatch {
 
 struct Bank<'a> {
     output: Value,
+    lane: Lane,
     pointers: BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
     invariants: Vec<Option<Value>>,
@@ -311,20 +340,24 @@ impl Bank<'_> {
             // span, even when the first cell is not the leftmost one.
             let (origin, first) = *origins.entry(input).or_insert_with(|| {
                 let relative = b.ins().iadd_imm(at, delta.wrapping_sub(start as i64));
-                let bytes = b.ins().ishl_imm(relative, 2);
+                let bytes = b
+                    .ins()
+                    .ishl_imm(relative, i64::from(self.lane.bytes().trailing_zeros()));
                 let origin = b.ins().iadd(base, bytes);
                 if cfg!(target_arch = "aarch64") {
                     b.func.preserve_value_placement(origin);
                 }
                 (origin, delta)
             });
-            let (pointer, displacement) = offset(b, origin, (delta - first) * 4);
+            let (pointer, displacement) =
+                offset(b, origin, (delta - first) * self.lane.bytes() as i64);
             // The preceding scan initialized this private bank.
             return b
                 .ins()
-                .load(types::I32X4, MemFlags::new(), pointer, displacement);
+                .load(self.lane.vector(), MemFlags::new(), pointer, displacement);
         }
         let flags = MemFlags::new().with_readonly();
+        debug_assert_eq!(self.lane, Lane::I32);
         let (base, bytes) = self.load(b, input, index, at);
         let (pointer, displacement) = offset(b, base, bytes);
         let lo = b.ins().load(types::I64X2, flags, pointer, displacement);
@@ -333,32 +366,55 @@ impl Bank<'_> {
         b.ins().snarrow(lo, hi)
     }
 
-    fn evaluate(
+    // A narrow input load supplies two independent groups of four i32
+    // results. Widen at use, so either half of a signed multiply can be
+    // folded into an accumulating instruction. Only input values are shared
+    // between rows. Every arithmetic node stays in the proved i32 domain.
+    fn evaluate<const N: usize>(
         &self,
         b: &mut FunctionBuilder<'_>,
         at: Value,
-        previous: Option<(&RowBatch, &[Value])>,
-    ) -> Vec<Value> {
-        let mut results: Vec<Value> = Vec::with_capacity(self.expression.cells.len());
+        previous: Option<(&RowBatch, &[[Value; N]])>,
+    ) -> Vec<[Value; N]> {
+        debug_assert_eq!(N as u64 * 4, self.lane.group());
+        let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
         let mut origins = BTreeMap::new();
         for (i, cell) in self.expression.cells.iter().enumerate() {
-            let result = if let Some((batch, values)) = previous
+            if let Some((batch, values)) = previous
                 && let Some(index) = batch.from_previous[i]
             {
-                values[index]
-            } else if let Some(lanes) = self.invariants[i] {
-                lanes
-            } else {
-                match *cell {
-                    Cell::Load(input, index) => {
-                        self.narrow(b, input.get(), index, at, &mut origins)
-                    }
-                    Cell::Add(a, c) => b.ins().iadd(results[a], results[c]),
-                    Cell::Sub(a, c) => b.ins().isub(results[a], results[c]),
-                    Cell::Mul(a, c) => b.ins().imul(results[a], results[c]),
-                    Cell::Literal(_) => unreachable!("literal was bound with the invariant cells"),
+                results.push(values[index]);
+                continue;
+            }
+            let loaded = match *cell {
+                Cell::Load(input, index @ Index::Offset(_)) => {
+                    Some(self.narrow(b, input.get(), index, at, &mut origins))
                 }
+                _ => self.invariants[i],
             };
+            let result = std::array::from_fn(|half| {
+                if let Some(value) = loaded {
+                    let widened = match self.lane {
+                        Lane::I32 => return value,
+                        Lane::I16 if half == 0 => b.ins().swiden_low(value),
+                        Lane::I16 => b.ins().swiden_high(value),
+                    };
+                    // Leave both halves of a shared broadcast in the loop
+                    // until instruction selection. Moving the extension
+                    // inside the splat would require separate extensions
+                    // on the other, varying operand of each product.
+                    if self.invariants[i].is_some() {
+                        b.func.preserve_value_placement(widened);
+                    }
+                    return widened;
+                }
+                match *cell {
+                    Cell::Add(a, c) => b.ins().iadd(results[a][half], results[c][half]),
+                    Cell::Sub(a, c) => b.ins().isub(results[a][half], results[c][half]),
+                    Cell::Mul(a, c) => b.ins().imul(results[a][half], results[c][half]),
+                    _ => unreachable!("input or literal already bound"),
+                }
+            });
             results.push(result);
         }
         results
@@ -372,15 +428,29 @@ impl Bank<'_> {
         b.ins().store(MemFlags::new(), hi, destination, 16);
     }
 
-    fn group(&self, b: &mut FunctionBuilder<'_>, at: Value, batch: Option<&RowBatch>) {
-        let mut values = self.evaluate(b, at, None);
-        self.store(b, at, values[self.expression.result]);
-        if let Some(batch) = batch {
-            for row in 1..batch.rows {
-                let next = b.ins().iadd_imm(at, row as i64 * batch.stride);
-                values = self.evaluate(b, next, Some((batch, &values)));
-                self.store(b, next, values[self.expression.result]);
+    fn group<const N: usize>(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        at: Value,
+        batch: Option<&RowBatch>,
+    ) {
+        let mut values: Option<Vec<[Value; N]>> = None;
+        for row in 0..batch.map_or(1, |batch| batch.rows) {
+            let row_at = if row == 0 {
+                at
+            } else {
+                b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
+            };
+            let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
+            for (i, value) in next[self.expression.result].into_iter().enumerate() {
+                let cursor = if i == 0 {
+                    row_at
+                } else {
+                    b.ins().iadd_imm(row_at, 4 * i as i64)
+                };
+                self.store(b, cursor, value);
             }
+            values = Some(next);
         }
     }
 
@@ -392,14 +462,19 @@ impl Bank<'_> {
         batch: Option<&RowBatch>,
     ) {
         // Window::derive requires at least one full group per interior row.
-        debug_assert!(count >= LANES);
-        chunks(b, start, count, LANES, |b, at| self.group(b, at, batch));
-        if count % LANES != 0 {
+        let lanes = self.lane.group();
+        let group = |b: &mut FunctionBuilder<'_>, at| match self.lane {
+            Lane::I16 => self.group::<2>(b, at, batch),
+            Lane::I32 => self.group::<1>(b, at, batch),
+        };
+        debug_assert!(count >= lanes);
+        chunks(b, start, count, lanes, group);
+        if count % lanes != 0 {
             // End the last group exactly at the interior boundary. Overlap
             // is safe because all reads come from checked immutable inputs
             // and repeated stores write identical bits to private output.
-            let last = b.ins().iadd_imm(start, (count - LANES) as i64);
-            self.group(b, last, batch);
+            let last = b.ins().iadd_imm(start, (count - lanes) as i64);
+            group(b, last);
         }
     }
 
@@ -646,6 +721,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 span.clone(),
                 window.magnitude,
                 destination,
+                window.lane,
             );
             let next = b.create_block();
             b.ins().brif(bad, miss, &[], next, &[]);
@@ -657,22 +733,24 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .cells
         .iter()
         .map(|cell| {
+            let ty = window.lane.vector();
             let word = match *cell {
-                Cell::Literal(bits) => b.ins().iconst(types::I32, bits),
+                Cell::Literal(bits) => b.ins().iconst(ty.lane_type(), bits),
                 Cell::Load(input, Index::Literal(at)) => {
                     let (pointer, bytes) = offset(&mut b, pointers[&input.get()], (at * 8) as i64);
                     let value =
                         b.ins()
                             .load(types::I64, MemFlags::new().with_readonly(), pointer, bytes);
-                    b.ins().ireduce(types::I32, value)
+                    b.ins().ireduce(ty.lane_type(), value)
                 }
                 _ => return None,
             };
-            Some(b.ins().splat(types::I32X4, word))
+            Some(b.ins().splat(ty, word))
         })
         .collect();
     let bank = Bank {
         output,
+        lane: window.lane,
         pointers,
         packed,
         invariants,
@@ -761,6 +839,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
     let (a, c, output, cursor) = (*a, *c, *output, *cursor);
     let bank = Bank {
         output,
+        lane: Lane::I32,
         pointers: BTreeMap::new(),
         packed: BTreeMap::from([(0, (a, 121)), (1, (c, 40))]),
         invariants: Vec::new(),
@@ -810,6 +889,12 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
 #[cfg(all(test, target_arch = "aarch64"))]
 #[test]
 fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
+    check_scan(Lane::I32, i32::MAX);
+    check_scan(Lane::I16, i16::MAX);
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: T) {
     use cranelift_jit::{JITBuilder, JITModule};
     use cranelift_module::default_libcall_names;
 
@@ -819,7 +904,7 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
     let mut signature = module.make_signature();
     signature.params = vec![AbiParam::new(types::I64); 2];
     signature.returns.push(AbiParam::new(types::I8));
-    let max = i64::from(i32::MAX);
+    let max = sentinel.into();
     let variants = [
         (false, 7, 19_000),
         (true, 7, 19_000),
@@ -828,7 +913,11 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
         (true, 33, 19_000),
         (true, 47, max - 1),
         (true, 131, 19_000),
-        (true, 67, max),
+        (true, 63, max - 1),
+        (true, 64, max - 1),
+        (true, 65, max - 1),
+        (true, 67, if lane == Lane::I32 { max } else { max - 1 }),
+        (true, 79, 19_000),
     ]
     .map(|(pack, count, limit)| {
         let function = module.declare_anonymous_function(&signature).unwrap();
@@ -841,7 +930,7 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
         b.switch_to_block(entry);
         let data = b.block_params(entry)[0];
         let scratch = pack.then(|| b.block_params(entry)[1]);
-        let declined = scan(&mut b, data, 1..count as u64 + 1, limit, scratch);
+        let declined = scan(&mut b, data, 1..count as u64 + 1, limit, scratch, lane);
         b.ins().return_(&[declined]);
         b.seal_all_blocks();
         b.finalize();
@@ -850,7 +939,7 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
     });
     module.finalize_definitions().unwrap();
     for (pack, count, limit, function) in variants {
-        let check: unsafe extern "C" fn(*const i64, *mut i32) -> u8 =
+        let check: unsafe extern "C" fn(*const i64, *mut T) -> u8 =
             unsafe { std::mem::transmute(module.get_finalized_function(function)) };
         for index in 0..count + 2 {
             for value in [
@@ -868,7 +957,6 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
             ] {
                 let mut buffer: Vec<i64> = (0..count + 2).map(|i| (i % 3) as i64 - 1).collect();
                 buffer[index] = value;
-                let sentinel = i32::MIN;
                 let mut packed = vec![sentinel; count + 2];
                 // The scanned and written spans have a sentinel on each side.
                 let denied = unsafe { check(buffer.as_ptr(), packed.as_mut_ptr().add(1)) } != 0;
@@ -883,7 +971,7 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
                     assert!(
                         packed[1..=count]
                             .iter()
-                            .map(|&v| i64::from(v))
+                            .map(|&v| v.into())
                             .eq(buffer[1..=count].iter().copied())
                     );
                 }

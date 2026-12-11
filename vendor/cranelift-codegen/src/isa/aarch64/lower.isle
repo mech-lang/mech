@@ -108,6 +108,33 @@
 ;; should remain available, and doubleword lanes have no MLA encoding.
 (decl pure partial single_mla_product (Value) Unit)
 (extern constructor single_mla_product single_mla_product)
+;; Two matching signed halfword extensions feed a widening multiply.
+;; SMLAL accumulates into i32 with exactly the same modular arithmetic.
+;; Match it before ordinary MLA so neither extension needs a register.
+(rule iadd_smlal_low_rhs 13
+      (lower (has_type $I32X4
+                       (iadd _ acc product @ (imul _ (swiden_low _ x @ (value_type $I16X8))
+                                             (swiden_low _ y @ (value_type $I16X8))))))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y false))
+(rule iadd_smlal_high_rhs 12
+      (lower (has_type $I32X4
+                       (iadd _ acc product @ (imul _ (swiden_high _ x @ (value_type $I16X8))
+                                             (swiden_high _ y @ (value_type $I16X8))))))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y true))
+(rule iadd_smlal_low_lhs 11
+      (lower (has_type $I32X4
+                       (iadd _ product @ (imul _ (swiden_low _ x @ (value_type $I16X8))
+                                             (swiden_low _ y @ (value_type $I16X8))) acc)))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y false))
+(rule iadd_smlal_high_lhs 10
+      (lower (has_type $I32X4
+                       (iadd _ product @ (imul _ (swiden_high _ x @ (value_type $I16X8))
+                                             (swiden_high _ y @ (value_type $I16X8))) acc)))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y true))
 (rule iadd_vec_product_rhs 9
       (lower (has_type (lane_fits_in_32 ty @ (multi_lane _ _))
                        (iadd _ acc product @ (imul _ x y))))

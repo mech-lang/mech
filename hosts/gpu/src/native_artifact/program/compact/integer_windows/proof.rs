@@ -5,11 +5,10 @@ use crate::native_artifact::program::prepare::numeric_maps::immutable_before;
 use mech_core::{DimensionExpr, SchemaBody, ValueData};
 use mech_engine::ComprehensionKind;
 use mech_engine::native_artifact::{
-    NativeCollectionPrimitive as Primitive,
-    NativeCollectionSource as Source, NativeControlLoop as Control,
-    NativeIterationAction as Action, NativeIterationTerminator as Term,
-    NativeMatchAction as Scalar, NativeMatchTerminator as Branch, NativeMatchValue as Value,
-    NativeProgramArtifactPlan as Plan,
+    NativeCollectionPrimitive as Primitive, NativeCollectionSource as Source,
+    NativeControlLoop as Control, NativeIterationAction as Action,
+    NativeIterationTerminator as Term, NativeMatchAction as Scalar,
+    NativeMatchTerminator as Branch, NativeMatchValue as Value, NativeProgramArtifactPlan as Plan,
     NativeScalarAggregateAction as Aggregate, NativeScalarKind as Kind, NativeScalarOp as Op,
     NativeTailLoop,
 };
@@ -89,6 +88,7 @@ pub(in crate::native_artifact::program::compact) struct Window {
     pub(super) axes: Vec<Extent>,
     pub inputs: Vec<Input>,
     pub(super) packing: Packing,
+    pub(super) lane: Lane,
     pub(super) interior: Expression,
     pub(super) edge: Cell,
     pub(super) magnitude: i64,
@@ -331,7 +331,11 @@ impl Visit<'_> {
 
     fn aggregate(&mut self, action: &Aggregate) -> Option<()> {
         let (value, words) = super::super::checked_maps::aggregate(
-            self.layout, action, Word::Bits, Word::bits, |value| self.words(value),
+            self.layout,
+            action,
+            Word::Bits,
+            Word::bits,
+            |value| self.words(value),
         )?;
         self.bind(value, words)
     }
@@ -684,6 +688,46 @@ pub(super) fn fixed_range<'a>(
     Some((cursor, first, count, collection.push()))
 }
 
+// Only the input bank changes width. Every intermediate still uses the
+// original checked i32 range proof, including products and partial sums.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Lane {
+    I32,
+    I16,
+}
+
+impl Lane {
+    pub(super) fn bytes(self) -> u64 {
+        match self {
+            Self::I32 => 4,
+            Self::I16 => 2,
+        }
+    }
+
+    fn select(cells: &[Cell], width: u64, bound: i64, packed: impl Fn(u32) -> bool) -> Self {
+        // Saturating either end of the conversion must always fail the
+        // unsigned magnitude test. Require eight contiguous interior cells
+        // and direct products. A product of a partial sum needs separate
+        // extensions and cannot use the widening multiply instruction.
+        let leaf = |i: usize| matches!(cells[i], Cell::Load(..) | Cell::Literal(_));
+        if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && width >= 8
+            && bound < i64::from(i16::MAX)
+            && cells.iter().all(|cell| match *cell {
+                Cell::Load(input, Index::Offset(_)) => packed(input.get()),
+                Cell::Literal(n) => i16::try_from(n).is_ok(),
+                Cell::Mul(a, b) => leaf(a) && leaf(b),
+                _ => true,
+            })
+            && cells.iter().any(|cell| matches!(*cell, Cell::Mul(..)))
+        {
+            Self::I16
+        } else {
+            Self::I32
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Packing {
     None,
@@ -693,7 +737,7 @@ pub(super) enum Packing {
 }
 
 impl Packing {
-    fn plan(count: u64, axes: &[Extent], bytes: u64) -> Self {
+    fn plan(count: u64, axes: &[Extent], bytes: u64, lane: Lane) -> Self {
         if bytes == 0 {
             return Self::None;
         }
@@ -703,7 +747,7 @@ impl Packing {
         if bytes > LOCAL_PACKED_BYTES && !contiguous_rows(axes) {
             return Self::Heap { bytes };
         }
-        if let Some(offset) = output_offset(count, axes, bytes) {
+        if let Some(offset) = output_offset(count, axes, bytes, lane) {
             return Self::Output { offset };
         }
         if bytes <= LOCAL_PACKED_BYTES {
@@ -738,14 +782,14 @@ fn contiguous_rows(axes: &[Extent]) -> bool {
 // The two-dimensional emitter may process adjacent rows as a single batch.
 // Edge expressions load the original input directly.
 //
-// A load at a fixed displacement moves forward four packed bytes per cell
+// A load at a fixed displacement advances one packed lane per cell
 // since the first interior row. Every bank starts at or after the scratch
 // base, and the first such load is within its bank. The output advances
 // eight bytes per cell, so the final batch has the least separation. Bound
 // even a single final row as a pair when pairing is possible. The emitter
 // may add a third row only if the batch ends at least one row earlier
 // (see RowBatch::bulk_rows).
-fn output_offset(count: u64, axes: &[Extent], bytes: u64) -> Option<u64> {
+fn output_offset(count: u64, axes: &[Extent], bytes: u64, lane: Lane) -> Option<u64> {
     let (columns, outer) = axes.split_first()?;
     let first: u64 = outer
         .iter()
@@ -760,7 +804,7 @@ fn output_offset(count: u64, axes: &[Extent], bytes: u64) -> Option<u64> {
         _ => last,
     };
     let offset = (count * 8).checked_sub(bytes)?;
-    let first_read = offset + 4 * batch_start.checked_sub(first)?;
+    let first_read = offset + lane.bytes() * batch_start.checked_sub(first)?;
     let written_end = (last + columns.size) * 8;
     (written_end <= first_read).then_some(offset)
 }
@@ -844,7 +888,11 @@ impl Window {
         let facts = plan.facts();
         super::super::checked_maps::closed(
             plan,
-            interior.defined.values().chain(edge.defined.values()).copied(),
+            interior
+                .defined
+                .values()
+                .chain(edge.defined.values())
+                .copied(),
             |site| interior.sites.contains(&site) || edge.sites.contains(&site),
         )?;
         let min = axes.iter().map(|a| a.stride * a.valid.start).sum();
@@ -863,7 +911,7 @@ impl Window {
             return None;
         }
         let mut packed_bytes = 0;
-        let inputs = arrays
+        let mut inputs = arrays
             .iter()
             .map(|(&id, &value)| {
                 if !immutable_before(&facts, value, cursor.initialize(), cursor.parent()).ok()? {
@@ -903,11 +951,34 @@ impl Window {
             })
             .collect::<Option<Vec<_>>>()?;
         let magnitude = magnitude(cells)?;
+        let lane = Lane::select(
+            cells,
+            axes[0].valid.end - axes[0].valid.start,
+            magnitude,
+            |id| {
+                inputs
+                    .iter()
+                    .any(|input| input.value.get() == id && input.packed_offset.is_some())
+            },
+        );
+        // Reuse admission of the four-byte spans, then size only the
+        // storage that will actually be written. Keep each bank aligned.
+        if lane == Lane::I16 {
+            packed_bytes = 0;
+            for input in &mut inputs {
+                if let Some(offset) = &mut input.packed_offset {
+                    let span = input.scan.as_ref()?;
+                    *offset = packed_bytes;
+                    packed_bytes += ((span.end - span.start) * lane.bytes()).next_multiple_of(16);
+                }
+            }
+        }
         Some(Self {
             collection: cursor.collection(),
             first,
             count,
-            packing: Packing::plan(count, &axes, packed_bytes),
+            packing: Packing::plan(count, &axes, packed_bytes, lane),
+            lane,
             axes,
             inputs,
             interior: interior.expression,
@@ -926,31 +997,43 @@ fn packed_banks_fit_only_above_every_unfinished_row() {
     };
     let rows = [axis(1, 8, 0..6), axis(8, 16, 0..14)];
     assert_eq!(
-        Packing::plan(128, &rows, 512),
+        Packing::plan(128, &rows, 512, Lane::I32),
         Packing::Output { offset: 512 }
     );
     assert_eq!(
-        Packing::plan(128, &rows, 528),
+        Packing::plan(128, &rows, 528, Lane::I32),
         Packing::Stack { bytes: 528 }
     );
-    assert_eq!(Packing::plan(128, &rows, 0), Packing::None);
+    assert_eq!(Packing::plan(128, &rows, 0, Lane::I32), Packing::None);
     // At the first interior row the packed banks have not advanced at all.
     // The low edge is written before that row is read.
     let inset = [axis(1, 8, 1..7), axis(8, 16, 12..14)];
-    assert_eq!(output_offset(128, &inset, 128), Some(896));
-    assert_eq!(output_offset(128, &inset, 144), None);
+    assert_eq!(output_offset(128, &inset, 128, Lane::I32), Some(896));
+    assert_eq!(output_offset(128, &inset, 144, Lane::I32), None);
     // With one interior row the pair schedule cannot run.
     let single = [axis(1, 8, 1..7), axis(8, 16, 13..14)];
-    assert_eq!(output_offset(128, &single, 128), Some(896));
+    assert_eq!(output_offset(128, &single, 128, Lane::I32), Some(896));
+    // Narrowing the packed bank halves its advance as well as its size.
+    assert_eq!(output_offset(128, &rows, 320, Lane::I16), Some(704));
+    assert_eq!(output_offset(128, &rows, 336, Lane::I16), None);
     let volume = [
         axis(1, 12, 1..11),
         axis(12, 15, 1..14),
         axis(180, 21, 1..20),
     ];
     let bytes = 3780 * 4;
-    assert_eq!(Packing::plan(3780, &volume, bytes), Packing::Heap { bytes });
-    assert_eq!(output_offset(3780, &volume, bytes - 48), Some(bytes + 48));
-    assert_eq!(output_offset(3780, &volume, 2 * bytes + 16), None);
+    assert_eq!(
+        Packing::plan(3780, &volume, bytes, Lane::I32),
+        Packing::Heap { bytes }
+    );
+    assert_eq!(
+        output_offset(3780, &volume, bytes - 48, Lane::I32),
+        Some(bytes + 48)
+    );
+    assert_eq!(
+        output_offset(3780, &volume, 2 * bytes + 16, Lane::I32),
+        None
+    );
 }
 
 #[test]
@@ -968,13 +1051,13 @@ fn separate_long_bands_keep_independent_storage() {
     assert!(!contiguous_rows(&axes));
     // All three placements are geometrically safe. The plan also considers
     // the previous storage class and the number of separated row bands.
-    assert!(output_offset(4320, &axes, 12288).is_some());
+    assert!(output_offset(4320, &axes, 12288, Lane::I32).is_some());
     assert_eq!(
-        Packing::plan(4320, &axes, 12288),
+        Packing::plan(4320, &axes, 12288, Lane::I32),
         Packing::Heap { bytes: 12288 }
     );
     assert_eq!(
-        Packing::plan(4320, &axes, 8192),
+        Packing::plan(4320, &axes, 8192, Lane::I32),
         Packing::Output { offset: 26368 }
     );
     axes[2].valid = 4..5;
@@ -983,7 +1066,27 @@ fn separate_long_bands_keep_independent_storage() {
     axes[1].valid = 0..18;
     assert!(contiguous_rows(&axes));
     assert_eq!(
-        Packing::plan(4320, &axes, 12288),
+        Packing::plan(4320, &axes, 12288, Lane::I32),
         Packing::Output { offset: 22272 }
+    );
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn widening_products_require_a_strict_input_bound_and_full_groups() {
+    let one = Cell::Literal(1);
+    let product = Cell::Mul(0, 1);
+    let choose =
+        |n, width, bound| Lane::select(&[one, Cell::Literal(n), product], width, bound, |_| true);
+    assert_eq!(choose(-32768, 8, 32766), Lane::I16);
+    assert_eq!(choose(32767, 8, 32767), Lane::I32);
+    assert_eq!(choose(-32769, 8, 100), Lane::I32);
+    assert_eq!(choose(32768, 8, 100), Lane::I32);
+    assert_eq!(choose(2, 7, 100), Lane::I32);
+    assert_eq!(
+        Lane::select(&[one, one, Cell::Add(0, 1), Cell::Mul(0, 2)], 8, 50, |_| {
+            true
+        }),
+        Lane::I32
     );
 }
