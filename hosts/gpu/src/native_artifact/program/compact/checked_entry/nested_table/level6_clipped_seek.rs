@@ -95,11 +95,15 @@ fn clipped(shape: &Shape<'_, '_>, value: Value, at: Site) -> Option<(Value, u64,
 // A terminal tally can stop earlier than the input on several distinct
 // edges. At a minimum we can follow just the left operand. For all other
 // choices check each producer, including both seed and carried fields.
-fn bounded(rows: &Transport<'_, '_>, start: Place, length: Value) -> Option<()> {
+pub(super) fn bounded(rows: &Transport<'_, '_>, start: Place, length: Value) -> Option<()> {
     let shape = rows.shape;
     let left = |place: &Place| {
-        let (edge, test, [a, b]) = shape.boolean_selection(place.value, place.at)?;
-        (binary(shape, test, Op::U64Lt, edge)? == [a, b]).then_some((a, edge))
+        if let Some((edge, test, [a, b])) = shape.boolean_selection(place.value, place.at)
+            && binary(shape, test, Op::U64Lt, edge) == Some([a, b]) {
+            return Some((a, edge));
+        }
+        let (end,_,at) = windows::soft_limit(shape,place.value,place.at)?;
+        Some((end,at))
     };
     let mut pending = vec![(start.value, start.at)];
     let mut proven = false;
@@ -338,7 +342,7 @@ impl Seek {
     }
 }
 
-fn address(shape: &Shape<'_, '_>, selector: Value, at: Site) -> Option<(Value, u64, Site)> {
+pub(super) fn address(shape: &Shape<'_, '_>, selector: Value, at: Site) -> Option<(Value, u64, Site)> {
     let mut current = selector;
     let mut used = at;
     while let Some([base, constant]) = binary(shape, current, Op::U64Add, used)

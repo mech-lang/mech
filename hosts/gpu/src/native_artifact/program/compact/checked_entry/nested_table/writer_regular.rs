@@ -1,11 +1,13 @@
 //! Join both adaptive token encodings and every stored chunk to the
 //! current three-field output frame of a regular block traversal.
 use super::super::{
-    Planning,
+    Planning, Value,
     header_runs::precode::writer::state_frame,
+    level6_alphabets::Alphabets,
+    level6_progress::medium,
     level6_progress::regular::Blocks,
     match_blocks::{
-        consumers::{Writer, relative},
+        consumers::{Writer, relative, slots},
         output::{self, Caller, MatchOutput},
     },
 };
@@ -18,7 +20,7 @@ use std::collections::BTreeMap;
 
 #[derive(Serialize)]
 pub(in super::super) struct Report {
-    writers: BTreeMap<u32, Result<Writer, Missing>>,
+    pub(in super::super) writers: BTreeMap<u32, Result<Writer, Missing>>,
     pub(in super::super) result: Result<Joined, Missing>,
 }
 
@@ -37,7 +39,67 @@ pub(in super::super) fn derive(
     planning: &Planning,
 ) -> Report {
     let writers = relative::derive(shape, parent, blocks);
-    let result = join(shape, dag, parent, blocks, planning, &writers);
+    let geometry = &blocks.geometry;
+    let traversal = Traversal {
+        port: geometry.port,
+        begin: geometry.begin,
+        end: geometry.end,
+        last: geometry.last,
+        minimum_advance: geometry.minimum_advance,
+        maximum_span: geometry.maximum_span,
+        prefix: 1,
+        token_limit: dag.constant(blocks.maximum_tokens),
+        direct: None,
+    };
+    let result = join(shape, dag, parent, &traversal, planning, &writers);
+    Report { writers, result }
+}
+
+struct Traversal<'a> {
+    port: usize,
+    begin: Value,
+    end: Value,
+    last: Value,
+    minimum_advance: u64,
+    maximum_span: u64,
+    prefix: usize,
+    token_limit: super::Expr,
+    direct: Option<&'a Alphabets>,
+}
+
+pub(in super::super) fn counted(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    parent: u32,
+    blocks: &medium::Blocks,
+    planning: &Planning,
+    alphabet: &Alphabets,
+) -> Report {
+    let writers = slots::derive(shape, parent, blocks);
+    let result = (|| {
+        let missing = (
+            blocks.tokens.site,
+            "current token block needs one counted writer",
+        );
+        if writers.len() != 1 {
+            return Err(missing);
+        }
+        let id = *writers.keys().next().ok_or(missing)?;
+        let body = tail(shape, id).ok_or(missing)?;
+        let seed = shape.pack(body.seed(), body.initialize()).ok_or(missing)?;
+        let traversal = Traversal {
+            port: blocks.port,
+            begin: blocks.begin,
+            end: seed[5],
+            last: blocks.last,
+            minimum_advance: blocks.minimum_advance,
+            maximum_span: 65538,
+            prefix: 2,
+            token_limit: blocks.tokens.extent,
+            direct: Some(alphabet),
+        };
+        join(shape, dag, parent, &traversal, planning, &writers)
+    })();
     Report { writers, result }
 }
 
@@ -45,7 +107,7 @@ fn join(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
     parent: u32,
-    blocks: &Blocks,
+    geometry: &Traversal<'_>,
     planning: &Planning,
     writers: &BTreeMap<u32, Result<Writer, Missing>>,
 ) -> Result<Joined, Missing> {
@@ -57,14 +119,15 @@ fn join(
     let init = outer.initialize();
     let seed = shape.pack(outer.seed(), init).ok_or(missing)?;
     let next = shape.pack(outer.next(), outer.latch()).ok_or(missing)?;
-    let state = state_frame(shape, [next[1], next[2], next[3]]).ok_or(missing)?;
+    let lane = geometry.prefix;
+    let state = state_frame(shape, [next[lane], next[lane + 1], next[lane + 2]]).ok_or(missing)?;
     if shape.packed_source(outer.returned(), outer.finish()) != state
-        || shape.u64(seed[2]) != Some(0)
-        || shape.u64(seed[3]) != Some(0)
+        || shape.u64(seed[lane + 1]) != Some(0)
+        || shape.u64(seed[lane + 2]) != Some(0)
     {
         return Err(missing);
     }
-    let geometry = &blocks.geometry;
+
     let (stored_id, span, step) = shape
         .plan()
         .blocks()
@@ -84,7 +147,7 @@ fn join(
         .ok_or(missing)?;
     if [step.initial_prefix, step.bits, step.count]
         .into_iter()
-        .zip(1..=3)
+        .zip(lane as u32..)
         .any(|(value, lane)| shape.lane(outer.carrier(), value) != Some(lane))
     {
         return Err(missing);
@@ -113,10 +176,16 @@ fn join(
         block_bytes,
         blocks: visits,
         prefix: step.initial_prefix,
-        token_limit: dag.constant(blocks.maximum_tokens),
+        token_limit: geometry.token_limit,
         writers,
     };
-    let output = output::compose(shape, dag, &caller, &planning.header_length_writers)?;
+    let output = output::compose_headers(
+        shape,
+        dag,
+        &caller,
+        &planning.header_length_writers,
+        geometry.direct,
+    )?;
     let [stored] = output.stored.as_slice() else {
         return Err(missing);
     };
@@ -136,13 +205,17 @@ fn join(
         one,
         VisitDomain::PerActivation,
     )];
-    // Complete matches consume WIDTH bytes, and only the last block
-    // can add a single short match. Each writer gets one terminal per
-    // block. The disjoint literal runs share the entire input budget.
-    let full = dag
-        .with_constant(WorkOp::FloorDivide, n, 258)
-        .ok_or(missing)?;
-    let total = dag.binary(WorkOp::Add, full, one).ok_or(missing)?;
+    let total = if geometry.direct.is_some() {
+        // The high count advances only on complete, disjoint matches.
+        geometry.token_limit
+    } else {
+        // Complete matches consume WIDTH bytes. Only the final block
+        // can add one short match.
+        let full = dag
+            .with_constant(WorkOp::FloorDivide, n, 258)
+            .ok_or(missing)?;
+        dag.binary(WorkOp::Add, full, one).ok_or(missing)?
+    };
     let gaps = dag.binary(WorkOp::Add, total, visits).ok_or(missing)?;
     let quads = dag
         .with_constant(WorkOp::FloorDivide, n, 4)

@@ -65,7 +65,9 @@ pub(super) fn emit(
             append(shape, dag, &mut effects, site, output.initialized, 8)?;
         }
         if let Some(arms) = &writer.split {
-            for site in [arms.single_append, arms.empty_append] {
+            for site in [arms.single_append, arms.empty_append].into_iter()
+                .chain(arms.pair.iter().flat_map(|pair| pair.appends))
+            {
                 append(shape, dag, &mut effects, site, output.initialized, 8)?;
             }
         }
@@ -79,7 +81,9 @@ pub(super) fn emit(
         effects.push(read(shape, dag, writer.token_read,
             row(tokens, writer.token_read, CompactPortKind::U64Row, token_extent), selector, writer.token_bound));
         for &site in writer.run_effects.input.iter()
-            .chain(writer.split.iter().map(|arms| &arms.input_read))
+            .chain(writer.split.iter().flat_map(|arms| {
+                    std::iter::once(&arms.input_read).chain(arms.pair.iter().flat_map(|pair| &pair.input))
+                }))
         {
             let (input, selector) = read_operands(shape, site)?;
             let current = row(input, site, CompactPortKind::U8, output.input);
@@ -109,7 +113,9 @@ pub(super) fn emit(
         });
         if let Some(extent) = codebook.filter(|extent| extent.minimum >= 256) {
             for &site in writer.run_effects.codes.iter()
-                .chain(writer.split.iter().map(|arms| &arms.code_read))
+                .chain(writer.split.iter().flat_map(|arms| {
+                    std::iter::once(&arms.code_read).chain(arms.pair.iter().flat_map(|pair| &pair.codes))
+                }))
             {
                 let (table, selector) = read_operands(shape, site)?;
                 if scan_rows::kind(shape, table) != Some(CompactPortKind::U32Row) {

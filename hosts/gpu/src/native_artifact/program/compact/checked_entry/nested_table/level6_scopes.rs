@@ -14,6 +14,8 @@ pub(super) struct Coverage {
     conflicts: BTreeSet<u32>,
     inactive: BTreeMap<u32, u32>,
     empty_token_edges: BTreeSet<u32>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    constant_false_edges: BTreeSet<u32>,
     pub(super) terminal_scopes: BTreeMap<u32, Option<u32>>,
 }
 
@@ -277,9 +279,17 @@ impl Coverage {
         self.scopes.contains_key(&iteration) && !self.conflicts.contains(&iteration)
     }
 
+    pub(super) fn include_false_comparison(&mut self, shape:&Shape<'_, '_>, edge:u32) {
+        let Some((test,_,_))=shape.branch(edge) else{return};
+        let Some([a,b])=super::huffman_tree::binary(shape,test,super::Op::U64Ge,edge) else{return};
+        if let (Some(a),Some(b))=(shape.u64(a),shape.u64(b)) && a<b {
+            self.constant_false_edges.insert(edge);
+        }
+    }
+
     pub(super) fn inactive_at(&self, shape: &Shape<'_, '_>, site: u32) -> Option<u32> {
         shape.scope(site).and_then(|scope| self.inactive.get(&scope).copied())
-            .or_else(|| self.inactive.values().chain(&self.empty_token_edges)
+            .or_else(|| self.inactive.values().chain(&self.empty_token_edges).chain(&self.constant_false_edges)
                 .copied().find(|&edge| shape.true_edge_precedes(edge, site)))
     }
 

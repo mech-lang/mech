@@ -200,6 +200,20 @@ pub(in super::super) fn tiles(
         .collect()
 }
 
+pub(super) fn soft_limit(
+    shape: &Shape<'_, '_>, stop: Value, at: Site,
+) -> Option<(Value, Value, Site)> {
+    let (test, near, [(end, _), (soft, at)]) = shape.conditional_copies(stop, at)?;
+    let [span, cutoff] = binary(shape, near, Op::U64Lt, test)?;
+    let [position, count] = binary(shape, soft, Op::U64Add, at)?;
+    if binary(shape, span, Op::U64Sub, test)? != [end, position]
+        || shape.u64(count)? > shape.u64(cutoff)?
+    {
+        return None;
+    }
+    Some((end, position, test))
+}
+
 // A block prefix may be sampled only on the edge where the checked
 // span is long enough. For a soft stop, the other arm must still be
 // within the measured row. A wrapping difference cannot prove this.
@@ -217,14 +231,8 @@ fn block_tile(
             return None;
         }
         let used = shape.site(guard.upper)?;
-        let length = if let Some((test, near, [(end, _), (soft, at)])) =
-            shape.conditional_copies(stop, used)
-        {
-            let [span, cutoff] = binary(shape, near, Op::U64Lt, test)?;
-            let [position, count] = binary(shape, soft, Op::U64Add, at)?;
-            if binary(shape, span, Op::U64Sub, test)? != [end, begin]
-                || position != begin || shape.u64(count)? > shape.u64(cutoff)?
-            {
+        let length = if let Some((end, position, _)) = soft_limit(shape, stop, used) {
+            if position != begin {
                 return None;
             }
             end

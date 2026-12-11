@@ -35,7 +35,7 @@ pub(super) struct RowFact {
     pub extent: RowExtent,
 }
 
-fn serialize_kind<S: serde::Serializer>(kind: &Kind, out: S) -> Result<S::Ok, S::Error> {
+pub(super) fn serialize_kind<S: serde::Serializer>(kind: &Kind, out: S) -> Result<S::Ok, S::Error> {
     out.serialize_u64(*kind as u64)
 }
 

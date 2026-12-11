@@ -98,6 +98,16 @@ pub(in super::super) fn compose(
     blocks: &Caller<'_>,
     lengths: &BTreeMap<u32, header_lengths::Proof>,
 ) -> Result<MatchOutput, Missing> {
+    compose_headers(shape, dag, blocks, lengths, None)
+}
+
+pub(in super::super) fn compose_headers(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Caller<'_>,
+    lengths: &BTreeMap<u32, header_lengths::Proof>,
+    direct: Option<&super::super::level6_alphabets::Alphabets>,
+) -> Result<MatchOutput, Missing> {
     let Loop::Tail(outer) = &shape.plan().iterations()[blocks.iteration as usize] else {
         return Err((
             shape.plan().entry(),
@@ -157,11 +167,10 @@ pub(in super::super) fn compose(
             }
             if let Some(result) = blocks.writers.get(&id) {
                 let certificate = result.as_ref().map_err(|failure| *failure)?;
-                compressed.push(header(shape, writer, certificate, carrier_prefix, lengths, None)
+                compressed.push(header(shape, writer, certificate, carrier_prefix, lengths, direct)
                     .ok_or((writer.initialize(), "compressed match writer must start from its current fixed or dynamic header"))?);
             } else {
-                stored.push(stored_arm(shape, dag, blocks, id, writer, carrier_prefix, loan)
-                    .ok_or((writer.initialize(), "stored match writer must copy the current clipped block and carry every chunk"))?);
+                stored.push(stored_arm(shape, dag, blocks, id, writer, carrier_prefix, loan)?);
             }
         } else {
             pending.extend(resolve.copies(&place).ok_or((place.at, missing.1))?);
@@ -278,7 +287,7 @@ fn stored_arm(
     writer: &super::super::Tail,
     prefix: Value,
     loan: Value,
-) -> Option<StoredOutput> {
+) -> Result<StoredOutput, Missing> {
     let init = writer.initialize();
     let (span, step) = shape
         .plan()
@@ -291,21 +300,26 @@ fn stored_arm(
                 return None;
             }
             Some((site, stored_writer::nested_step(shape, id, site)?))
-        })?;
-    let (_, [(yes, _), (no, _)]) =
-        shape.values_selected_by(step.final_flag, blocks.terminal, init)?;
-    if step.initial_prefix != prefix
-        || shape.borrowed_row(step.input, init)? != loan
-        || [step.begin, step.end] != [blocks.begin, blocks.end]
-        || shape.u64(yes) != Some(1)
-        || shape.u64(no) != Some(0)
-    {
-        return None;
+        }).ok_or((init, "stored block lost its current chunk traversal"))?;
+    let (_, [(yes, _), (no, _)]) = shape.values_selected_by(step.final_flag, blocks.terminal, init)
+        .ok_or((init, "stored block final flag must follow its own terminal comparison"))?;
+    if step.initial_prefix != prefix || shape.borrowed_row(step.input, init) != Some(loan) {
+        return Err((span, "stored block must consume the same prefix and input loan"));
+    }
+    // The stored step resolves the seed projections before recording
+    // them. Compare both endpoints at this same activation frontier.
+    let endpoints = [blocks.begin, blocks.end].map(|v| shape.packed_source(v, init));
+    if [step.begin,step.end] != endpoints {
+        return Err((span, "stored span differs from the current token block"));
+    }
+    if shape.u64(yes) != Some(1) || shape.u64(no) != Some(0) {
+        return Err((init, "stored block must signal the final chunk only at the end"));
     }
     let chunk = dag.constant(step.chunk);
-    let maximum_chunk = dag.binary(Op::Minimum, blocks.block_bytes, chunk)?;
+    let maximum_chunk = dag.binary(Op::Minimum, blocks.block_bytes, chunk)
+        .ok_or((span, "stored block lost its clipped chunk size"))?;
     let [header, pad, len, nlen] = step.headers;
-    Some(StoredOutput {
+    Ok(StoredOutput {
         scope: id,
         result: RowVersion {
             value: step.result,

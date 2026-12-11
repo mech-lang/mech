@@ -585,7 +585,7 @@ impl Planning {
                 actions.publication(publication);
             }
             let assessment = actions.assess(
-                &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(), alphabets,
+                &shape, guards, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(), alphabets, self,
             );
             if let Some(report) = &mut report {
                 // The fixed-entry refusal may describe a loop this writer

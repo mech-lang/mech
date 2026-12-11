@@ -18,14 +18,14 @@ use std::collections::BTreeMap;
 pub(in super::super) struct Blocks {
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) tokens: TokenSlots,
-    pub(super) port: usize,
-    begin: Value,
-    end: Value,
-    next: Value,
-    last: Value,
-    block: u32,
+    pub(in super::super) port: usize,
+    pub(in super::super) begin: Value,
+    pub(in super::super) end: Value,
+    pub(in super::super) next: Value,
+    pub(in super::super) last: Value,
+    pub(in super::super) block: u32,
     phase: u32,
-    minimum_advance: u64,
+    pub(in super::super) minimum_advance: u64,
     recalc: Site,
 }
 
@@ -33,10 +33,10 @@ pub(in super::super) struct Blocks {
 pub(in super::super) struct TokenSlots {
     pub(in super::super) site: Site,
     pub(in super::super) extent: Expr,
-    pub(super) token: Value,
-    pub(super) position: Value,
-    pub(super) length: Value,
-    pub(super) count: Value,
+    pub(in super::super) token: Value,
+    pub(in super::super) position: Value,
+    pub(in super::super) length: Value,
+    pub(in super::super) count: Value,
 }
 
 struct Check<'a, 'p> {

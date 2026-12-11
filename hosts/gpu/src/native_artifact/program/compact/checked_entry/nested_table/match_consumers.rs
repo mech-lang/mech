@@ -15,6 +15,8 @@ use mech_engine::native_artifact::NativeCollectionSource as Source;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_written_slots.rs"]
+pub(in super::super) mod slots;
 #[path = "relative_writers.rs"]
 pub(in super::super) mod relative;
 
@@ -95,6 +97,7 @@ pub(super) fn derive(
 enum Encoding<'a> {
     Packed(&'a Geometry, &'a super::TokenBudget),
     Relative([Value; 2]),
+    Slots([Value; 2], u64),
 }
 
 fn prove(
@@ -116,7 +119,7 @@ fn prove(
     let width = seed.len();
     let (start, stop) = match encoding {
         Encoding::Packed(blocks, _) => (blocks.begin, blocks.end),
-        Encoding::Relative([begin, end]) => (begin, end),
+        Encoding::Relative([begin, end]) | Encoding::Slots([begin, end], _) => (begin, end),
     };
     let relative = matches!(encoding, Encoding::Relative(_));
     if next.len() != width
@@ -136,7 +139,12 @@ fn prove(
         (test == more && shape.true_edge_precedes(site, token_read)).then_some(site)
     })?;
     let length = RowVersion { value: count, at: shape.site(count)? };
-    let token_bound = super::super::writer_resources::ReadBound::CurrentLength { length, guard };
+    let token_bound = if matches!(encoding, Encoding::Slots(..)) {
+        let Action::LibraryCall { operands, .. } = shape.action(token_read) else { return None };
+        super::super::writer_resources::current_length_guard(shape, token_read, tokens, *operands.get(1)?)?
+    } else {
+        super::super::writer_resources::ReadBound::CurrentLength { length, guard }
+    };
     if !edge(shape, id, more, true, latch) || !edge(shape, id, more, false, finish) {
         return None;
     }
@@ -149,14 +157,19 @@ fn prove(
         return None;
     }
     let (_, [(offset, used), (to, _)]) = shape.values_selected_by(match_at, more, latch)?;
-    let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
-    let position_ok = if !relative {
-        masked_token(shape, amount, loaded, 25, 131071, used)
-    } else {
-        binary(shape, amount, Op::U64ShrWrap, used)
-            .is_some_and(|[value, by]| value == loaded && shape.u64(by) == Some(25))
+    let position_ok = match encoding {
+        Encoding::Slots(..) => masked_token(shape, offset, loaded, 24, 65535, used),
+        Encoding::Relative(_) | Encoding::Packed(..) => {
+            let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
+            base == begin && if relative {
+                binary(shape, amount, Op::U64ShrWrap, used)
+                    .is_some_and(|[value, by]| value == loaded && shape.u64(by) == Some(25))
+            } else {
+                masked_token(shape, amount, loaded, 25, 131071, used)
+            }
+        }
     };
-    if base != begin || to != end || !position_ok {
+    if to != end || !position_ok {
         return None;
     }
     let state = state_frame(shape, next[..3].try_into().ok()?)?;
@@ -167,8 +180,9 @@ fn prove(
     {
         return None;
     }
-    let (append, body, literal_run, position, split) = if relative {
-        let (run, position, split) = relative::gap(shape, id, tail, next[3], next[8], match_at)?;
+    let (append, body, literal_run, position, split) = if !matches!(encoding, Encoding::Packed(..)) {
+        let gap = if relative { relative::gap } else { literal_quad::pair::gap };
+        let (run, position, split) = gap(shape, id, tail, next[3], next[8], match_at)?;
         if split.result != state { return None }
         let body = literal_quad::accumulation(shape, id, split.run_append, split.run_frame, split.run_use)?;
         (split.run_append, body, run, position, Some(split))
@@ -226,6 +240,7 @@ fn prove(
     };
     let ordinary_reads = match (width, encoding) {
         (11, Encoding::Packed(_, legacy)) => ordinary(shape, id, more, loaded, next[8], legacy)?,
+        (11, Encoding::Slots(_, symbol)) => slots::ordinary(shape, id, more, loaded, next[8], symbol)?,
         (11, Encoding::Relative(_)) => relative::ordinary(shape, id, more, loaded, next[8])?,
         _ => Vec::new(),
     };
@@ -236,7 +251,8 @@ fn prove(
         block.iteration() == Some(id) && shape.facts.is_reachable(site) == Ok(true)
             && matches!(block.action(), Action::LibraryCall { template, .. } if matches!(template.primitive(), Primitive::SequenceAppend | Primitive::SequenceAppendSublist | Primitive::SequenceAppendLeBytes))
             && ![append, flush.site].contains(&site)
-            && !split.as_ref().is_some_and(|s| [s.empty_append, s.single_append].contains(&site))
+            && !split.as_ref().is_some_and(|s| [s.empty_append, s.single_append].contains(&site)
+                || s.pair.as_ref().is_some_and(|pair| pair.appends.contains(&site)))
     }) { return None }
     let [prefix, _, _] = shape.pack(tail.returned(), finish)?.try_into().ok()?;
     Some(Writer {

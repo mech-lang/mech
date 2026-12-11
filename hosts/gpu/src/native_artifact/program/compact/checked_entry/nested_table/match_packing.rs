@@ -70,7 +70,7 @@ pub(super) fn prove(shape: &Shape<'_, '_>, at: Site, appended: Value) -> Option<
     })
 }
 
-pub(super) fn recipe_extent(shape: &Shape<'_, '_>, row: Value) -> Option<[u64; 3]> {
+pub(in super::super) fn recipe_extent(shape: &Shape<'_, '_>, row: Value) -> Option<[u64; 3]> {
     let table = shape
         .plan()
         .constants()
@@ -106,7 +106,7 @@ pub(super) fn recipe_extent(shape: &Shape<'_, '_>, row: Value) -> Option<[u64; 3
     Some([maximum, symbol, u64::try_from(initialized).ok()?])
 }
 
-pub(super) fn slot_formula(shape: &Shape<'_, '_>, slot: Value, distance: Value, at: Site) -> bool {
+pub(in super::super) fn slot_formula(shape: &Shape<'_, '_>, slot: Value, distance: Value, at: Site) -> bool {
     let check = || {
         let (decision, test, _) = shape.boolean_selection(slot, at)?;
         let (_, [(small, _), (coded, used)]) = shape.values_selected_by(slot, test, at)?;

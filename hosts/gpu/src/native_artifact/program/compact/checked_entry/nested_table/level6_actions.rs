@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, adaptive, attempts, chain, extensions, index, lengths, medium, packets, phase, seek, suffix, windows},
+    level6_progress::{Guards, Stride, Window, adaptive, attempts, chain, extensions, index, indexed, lengths, medium, packets, phase, seek, suffix, windows},
     level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -77,7 +77,7 @@ impl<'a> Coverage<'a> {
     pub(super) fn assess(
         &self, shape: &Shape<'_, '_>, mut guards: Guards, scopes: &mut level6_scopes::Coverage, dag: &mut WorkDag,
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
-        alphabets: level6_alphabets::Alphabets,
+        alphabets: level6_alphabets::Alphabets, planning: &super::Planning,
     ) -> Assessment {
         let mut actions = BTreeMap::new();
         let mut missing = Vec::new();
@@ -125,9 +125,6 @@ impl<'a> Coverage<'a> {
             }
         }
         let strides = guards.strides(&rows, scopes);
-        for (&id, proof) in &strides {
-            scopes.include_counted(shape, dag, id, proof.active);
-        }
         let attempts = attempts::derive(&rows, &guards, scopes);
         for (&id, proof) in &attempts {
             // At most A-1 decrements, followed by one terminal visit.
@@ -166,6 +163,30 @@ impl<'a> Coverage<'a> {
         for proof in suffixes.values() {
             proof.include(shape, dag, scopes);
         }
+        let counted: BTreeMap<_, _> = medium.iter().filter_map(|(&id, proof)| {
+            let proof = proof.as_ref().ok()?;
+            Some((id, super::writer_resources::regular::counted(shape, dag, id, proof, planning, &alphabets)))
+        }).collect();
+        let mut writer: BTreeMap<_, _> = self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect();
+        for report in counted.values() {
+            let Ok(joined) = &report.result else { continue };
+            scopes.include(shape, dag, joined.scopes.iter().copied());
+            for proof in report.writers.values().filter_map(|proof| proof.as_ref().ok()) {
+                if let Some(pair) = proof.split.as_ref().and_then(|split| split.pair.as_ref()) {
+                    scopes.include_false_comparison(shape, pair.excluded);
+                }
+            }
+            writer.extend(joined.effects.iter().map(|effect| (effect.site, *effect)));
+        }
+        for (&id, proof) in &strides {
+            scopes.include_counted(shape, dag, id, proof.active);
+        }
+        let indexed = indexed::derive(&rows, &guards, dag, scopes);
+        let mut link_reads = BTreeMap::new();
+        for scan in indexed.values().filter_map(|proof| proof.as_ref().ok()) {
+            scopes.include(shape, dag, scan.scopes.iter().copied());
+            link_reads.extend(scan.reads.iter().map(|(&site, &access)| (site, access)));
+        }
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
             scopes.include_counted(shape, dag, id, proof.active);
@@ -184,7 +205,7 @@ impl<'a> Coverage<'a> {
             .map(|(&site, proof)| (site, proof)).collect();
         let mut known = BTreeMap::<u32, Option<RowFact>>::new();
         for fact in self.actions.values().copied().chain(zero_actions.values()).filter_map(action_result)
-            .chain(self.writer.values().filter_map(|effect| effect.result))
+            .chain(writer.values().filter_map(|effect| effect.result))
             .chain(computed_rows)
             .chain(self.code_spans.values().map(|(_, row)| *row))
             .chain(self.token_resets.values().flat_map(|reset| [reset.seed, reset.result]))
@@ -230,7 +251,7 @@ impl<'a> Coverage<'a> {
             };
             if let Some(proof) = proof {
                 actions.insert(site, proof);
-            } else if !complete && (self.writer.contains_key(&site) || self.code_spans.contains_key(&site)
+            } else if !complete && (writer.contains_key(&site) || self.code_spans.contains_key(&site)
                 || self.token_resets.contains_key(&site)) {
                 // The exact typed effects are retained separately.
             } else if !complete && let Some(proof) = RowAction::derive(
@@ -240,6 +261,7 @@ impl<'a> Coverage<'a> {
                 block.iteration().and_then(|id| cursors.get(&id)),
                 seek_reads.get(&site).copied(),
                 slots.get(&site).copied(),
+                link_reads.get(&site).copied(),
             ) {
                 current_rows.insert(site, proof);
             } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
@@ -255,8 +277,8 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexes, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
-            writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
+            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexed, indexes, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            writer, counted,
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
         }
@@ -266,7 +288,9 @@ impl<'a> Coverage<'a> {
 pub(super) struct Assessment {
     suffixes: BTreeMap<u32, suffix::Suffix>,
     indexes: BTreeMap<u32, index::Scan>,
+    indexed: BTreeMap<u32, Result<indexed::Indexed, super::Missing>>,
     medium: BTreeMap<u32, Result<medium::Blocks, super::Missing>>,
+    counted: BTreeMap<u32, super::writer_resources::regular::Report>,
     phases: BTreeMap<u32, Result<phase::Phase,super::Missing>>,
     packets: BTreeMap<u32, Result<packets::Packet,super::Missing>>,
     searches: BTreeMap<u32, chain::Search>,
@@ -316,7 +340,7 @@ impl Assessment {
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
             "alphabets": self.alphabets,
-            "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "predecessors": self.predecessors, "linked_searches": self.searches, "match_packets": self.packets, "match_phases": self.phases, "medium_blocks": self.medium, "bit_groups": self.groups, "bisections": self.bisections,
+            "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "indexed_cursors": self.indexed, "predecessors": self.predecessors, "linked_searches": self.searches, "match_packets": self.packets, "match_phases": self.phases, "medium_blocks": self.medium, "counted_writers": self.counted, "bit_groups": self.groups, "bisections": self.bisections,
             "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
@@ -420,6 +444,7 @@ pub(super) enum SelectorBound {
     Leading(windows::Minimum),
     Seek(seek::Access),
     TokenSlot(medium::TokenSlots),
+    Indexed(indexed::Access),
     Adaptive(adaptive::Access),
     ForwardIndex(index::Access),
     PhaseRead,
@@ -435,6 +460,7 @@ impl RowAction {
         cursor: Option<&adaptive::Cursor>,
         seek: Option<seek::Access>,
         slot: Option<medium::TokenSlots>,
+        link: Option<indexed::Access>,
     ) -> Option<Self> {
         let shape = rows.shape;
         let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
@@ -464,6 +490,8 @@ impl RowAction {
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
                     .or_else(|| seek.map(SelectorBound::Seek))
+                    .or_else(|| link.filter(|proof| current.row.kind == proof.kind
+                        && current.row.extent.exact == Some(proof.length)).map(SelectorBound::Indexed))
                     .or_else(|| slot.filter(|slot| current.row.kind == CompactPortKind::U64Row
                         && current.row.extent.exact == Some(slot.extent)
                         && template.primitive() == Primitive::MatrixIndexedReplace)

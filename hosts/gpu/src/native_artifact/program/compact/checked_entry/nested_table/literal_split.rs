@@ -9,6 +9,8 @@ use super::{
 
 #[derive(Serialize)]
 pub(in super::super) struct Split {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in super::super) pair: Option<super::pair::Pair>,
     pub(in super::super) input_read: Site,
     pub(in super::super) code_read: Site,
     pub(in super::super) single_append: Site,
@@ -133,6 +135,7 @@ pub(in super::super) fn derive(
         return None;
     }
     Some(Split {
+        pair: None,
         input_read,
         code_read,
         single_append,

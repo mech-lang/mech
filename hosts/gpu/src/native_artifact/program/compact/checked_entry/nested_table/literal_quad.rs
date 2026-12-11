@@ -12,6 +12,8 @@ use mech_engine::native_artifact::{NativeStructuralObservation, NativeStructural
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_literal_pair.rs"]
+pub(super) mod pair;
 #[path = "literal_split.rs"]
 pub(super) mod split;
 
