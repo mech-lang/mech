@@ -105,76 +105,80 @@ impl<'a> Plan<'a> {
     ) -> Vec<Value> {
         let (cursor, end) = (span.start, span.end);
         let flags = MemFlags::new();
-        let body = b.create_block();
-        let scalar = b.create_block();
         let done = b.create_block();
-        let at = b.append_block_param(body, types::I64);
-        let mut sums = Vec::new();
         for _ in seeds {
-            sums.push(b.append_block_param(body, types::F64));
             b.append_block_param(done, types::F64);
         }
         let remaining = b.ins().isub(end, cursor);
-        let odd = b.ins().band_imm(remaining, 1);
         let start = b.ins().iadd_imm(cursor, -1);
         let stop = b.ins().iadd_imm(end, -1);
         let mut initial = vec![start.into()];
         initial.extend(seeds.iter().copied().map(BlockArg::Value));
-        // Nonempty is proved before this dispatch. Handle odd lengths and
-        // partial re-entry with the existing checked scalar loop.
-        b.ins().brif(odd, scalar, &[], body, &initial);
-        b.switch_to_block(scalar);
-        b.seal_block(scalar);
+
+        // A full fixed row can use two SIMD pairs per trip. Test the actual
+        // remaining length as well: ordinary reentry may start mid-row.
+        // A shorter even suffix keeps the one-pair loop. Odd lengths use
+        // the original checked scalar fold.
+        let widths: &[i64] = if k.admission.is_some()
+            && matches!(k.limit, super::Limit::Constant(end) if end > 1 && (end - 1).is_multiple_of(4))
+        {
+            &[4, 2]
+        } else {
+            &[2]
+        };
+        for &width in widths {
+            let body = b.create_block();
+            let partial = b.create_block();
+            let at = b.append_block_param(body, types::I64);
+            let mut sums = seeds
+                .iter()
+                .map(|_| b.append_block_param(body, types::F64))
+                .collect::<Vec<_>>();
+            let tail = b.ins().band_imm(remaining, width - 1);
+            b.ins().brif(tail, partial, &[], body, &initial);
+            b.switch_to_block(body);
+            let offset = b.ins().ishl_imm(at, 3);
+            let addr = b
+                .ins()
+                .iadd(inputs.keys.expect("proved key stream"), offset);
+            let limit = inputs.key_limit.expect("proved gather limit");
+            let pairs = checked_pairs(b, width, addr, limit, ordinary);
+            for (displacement, keys) in pairs {
+                let mut cells = Vec::with_capacity(k.reads.len());
+                for (read, &fixed) in k.reads.iter().zip(&inputs.stable) {
+                    let base = inputs.pointers[&read.source.get()];
+                    let pair = match read.address {
+                        Address::Indirect => {
+                            let [a, c] = keys.map(|key| {
+                                let bytes = b.ins().ishl_imm(key, 3);
+                                let ptr = b.ins().iadd(base, bytes);
+                                b.ins().load(types::F64, flags, ptr, 0)
+                            });
+                            let low = b.ins().scalar_to_vector(types::F64X2, a);
+                            b.ins().insertlane(low, c, 1)
+                        }
+                        Address::Cursor => {
+                            let p = b.ins().iadd(base, offset);
+                            b.ins().load(types::F64X2, flags, p, displacement)
+                        }
+                        Address::Fixed(_) => splat(b, fixed.expect("fixed cell")),
+                    };
+                    cells.push(pair);
+                }
+                self.accumulate(b, k, inputs, &cells, &mut sums);
+            }
+            let next = b.ins().iadd_imm(at, width);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
+            let mut args = vec![next.into()];
+            args.extend(sums.into_iter().map(BlockArg::Value));
+            b.ins().brif(more, body, &args, done, &args[1..]);
+            b.seal_block(body);
+            b.switch_to_block(partial);
+            b.seal_block(partial);
+        }
         let values = k.reduce(b, cursor, end, seeds, inputs, ordinary);
         let values = values.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(done, &values);
-
-        b.switch_to_block(body);
-        let offset = b.ins().ishl_imm(at, 3);
-        let addr = b
-            .ins()
-            .iadd(inputs.keys.expect("proved key stream"), offset);
-        let limit = inputs.key_limit.expect("proved gather limit");
-        // The admitted row has two initialized keys here. Check both
-        // before gathering. A miss restarts from the untouched carrier,
-        // so even the second key reports its original error and origin.
-        let raw = b.ins().load(types::I128, flags, addr, 0);
-        let (low, high) = b.ins().isplit(raw);
-        let keys = [low, high];
-        let largest = b.ins().umax(low, high);
-        let valid = b.ins().icmp(IntCC::UnsignedLessThan, largest, limit);
-        let admitted = b.create_block();
-        b.ins().brif(valid, admitted, &[], ordinary, &[]);
-        b.switch_to_block(admitted);
-        b.seal_block(admitted);
-        let mut cells = Vec::with_capacity(k.reads.len());
-        for (read, &fixed) in k.reads.iter().zip(&inputs.stable) {
-            let base = inputs.pointers[&read.source.get()];
-            let pair = match read.address {
-                Address::Indirect => {
-                    let [a, c] = keys.map(|key| {
-                        let bytes = b.ins().ishl_imm(key, 3);
-                        let ptr = b.ins().iadd(base, bytes);
-                        b.ins().load(types::F64, flags, ptr, 0)
-                    });
-                    let low = b.ins().scalar_to_vector(types::F64X2, a);
-                    b.ins().insertlane(low, c, 1)
-                }
-                Address::Cursor => {
-                    let p = b.ins().iadd(base, offset);
-                    b.ins().load(types::F64X2, flags, p, 0)
-                }
-                Address::Fixed(_) => splat(b, fixed.expect("fixed cell")),
-            };
-            cells.push(pair);
-        }
-        self.accumulate(b, k, inputs, &cells, &mut sums);
-        let next = b.ins().iadd_imm(at, 2);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
-        let mut args = vec![next.into()];
-        args.extend(sums.into_iter().map(BlockArg::Value));
-        b.ins().brif(more, body, &args, done, &args[1..]);
-        b.seal_block(body);
         b.switch_to_block(done);
         b.seal_block(done);
         b.block_params(done).to_vec()
@@ -219,6 +223,44 @@ impl<'a> Plan<'a> {
             }
         }
     }
+}
+
+fn checked_pairs(
+    b: &mut FunctionBuilder<'_>,
+    width: i64,
+    addr: Value,
+    limit: Value,
+    ordinary: Block,
+) -> Vec<(i32, [Value; 2])> {
+    let flags = MemFlags::new();
+    // Admission and divisibility guarantee every key in the group
+    // is initialized. A failed check resumes the untouched carrier
+    // before any indirect access, preserving the first error.
+    let mut pairs = Vec::new();
+    for displacement in (0..(width * 8) as i32).step_by(16) {
+        let raw = b.ins().load(types::I128, flags, addr, displacement);
+        let (low, high) = b.ins().isplit(raw);
+        pairs.push((displacement, [low, high]));
+    }
+    let valid = if width == 2 {
+        let [low, high] = pairs[0].1;
+        let largest = b.ins().umax(low, high);
+        b.ins().icmp(IntCC::UnsignedLessThan, largest, limit)
+    } else {
+        let mut valid = b.ins().iconst(types::I8, 1);
+        for &(_, keys) in &pairs {
+            for key in keys {
+                let ok = b.ins().icmp(IntCC::UnsignedLessThan, key, limit);
+                valid = b.ins().band(valid, ok);
+            }
+        }
+        valid
+    };
+    let admitted = b.create_block();
+    b.ins().brif(valid, admitted, &[], ordinary, &[]);
+    b.switch_to_block(admitted);
+    b.seal_block(admitted);
+    pairs
 }
 
 fn splat(b: &mut FunctionBuilder<'_>, bits: Value) -> Value {
