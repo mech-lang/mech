@@ -1,6 +1,7 @@
 //! Consume independent segments directly into one fresh matrix bank.
 //! Bounds include every reached load. Decline abandons that entire bank,
 //! leaving the caller's original cursor and all immutable inputs intact.
+mod padded_pairs;
 use super::{Fold, Segments};
 use crate::native_artifact::{
     NativeCompileError,
@@ -97,6 +98,12 @@ fn integer_padding(
     }
     // The branch accepts the raw nonzero word. Avoid a separate compare.
     (bits.expect("nonempty tail"), loaded)
+}
+
+#[derive(Clone, Copy)]
+struct Padding {
+    product: Value,
+    masks: Option<[Value; 2]>,
 }
 
 struct Streams {
@@ -204,7 +211,7 @@ impl Streams {
     // The fixed-width proof covers all records in this row and the
     // values bank is nonempty. Test the raw bits of BOTH streams. This
     // excludes negative zero weights and any nonzero (even invalid) key.
-    fn vector_padding(
+    fn vector_padding_bits(
         b: &mut FunctionBuilder<'_>,
         streams: [Value; 2],
         span: std::ops::Range<u64>,
@@ -246,7 +253,7 @@ impl Streams {
             bits = b.ins().bor(bits, pair);
             at += 2;
         }
-        b.ins().vany_true(bits)
+        bits
     }
 
     fn zero_tail(
@@ -284,6 +291,7 @@ impl Streams {
         width: u64,
         count: u64,
         prefetch: bool,
+        padding: Option<Padding>,
     ) {
         let row = b.create_block();
         let done = b.create_block();
@@ -306,7 +314,7 @@ impl Streams {
         }
         let zero_product = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
             && width >= 8)
-            .then(|| self.zero_product(b));
+            .then(|| padding.map_or_else(|| self.zero_product(b), |saved| saved.product));
         let bound = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
             && width >= 4
             && self.length > 31)
@@ -375,7 +383,12 @@ impl Streams {
                     && let Some(term) = zero_product
                 {
                     let streams = [weights, keys];
-                    let any = if cfg!(target_os = "macos")
+                    let any = if let Some([left, right]) = padding.and_then(|saved| saved.masks) {
+                        debug_assert_eq!(count, 2);
+                        let first = b.ins().icmp(IntCC::Equal, out, output);
+                        let bits = b.ins().select(first, left, right);
+                        b.ins().vany_true(bits)
+                    } else if cfg!(target_os = "macos")
                         && width - lane <= MAX_INTEGER_PADDING_KEYS
                         && streamed_keys(width, count, self.length)
                     {
@@ -383,7 +396,8 @@ impl Streams {
                         tail_keys = keys;
                         any
                     } else {
-                        Self::vector_padding(b, streams, lane..width)
+                        let bits = Self::vector_padding_bits(b, streams, lane..width);
+                        b.ins().vany_true(bits)
                     };
                     padded = Some(Self::zero_tail(b, any, sum, term));
                 }
@@ -636,7 +650,15 @@ impl Fold {
         if let Segments::Fixed(width) = self.segments
             && width <= MAX_UNROLLED_TERMS
         {
-            streams.fixed(b, out, seed, width, self.count, prefetch);
+            // Pair the vector padding path. Large working sets retain
+            // the streamed integer-key schedule and its reusable keys.
+            if prefetch && width >= 8 && self.count >= 2
+                && !streamed_keys(width, self.count, streams.length)
+            {
+                streams.padded_pairs(b, out, seed, width, self.count);
+            } else {
+                streams.fixed(b, out, seed, width, self.count, prefetch, None);
+            }
         } else {
             let start = match offsets {
                 Some(table) => b.ins().load(types::I64, flags, table, 0),
