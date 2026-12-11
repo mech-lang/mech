@@ -1,8 +1,10 @@
-//! Pair independent contributions to a floating fold. Only the cell
-//! expressions are packed. Each carried value still receives every term
-//! separately, in its original order.
+//! Pair independent contributions to a floating fold. Adjacent independent
+//! reductions with the same operation can share an accumulator vector.
+//! Each result still receives every term separately, in its original order.
 use super::{Address, Arm, Inputs, Kernel, Op, Word};
-use crate::native_artifact::compiler::f64_arithmetic;
+use crate::native_artifact::{
+    compiler::f64_arithmetic, program::codegen::ordered_rows::OrderedRows,
+};
 use cranelift_codegen::ir::{
     Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
 };
@@ -112,8 +114,21 @@ impl<'a> Plan<'a> {
         let remaining = b.ins().isub(end, cursor);
         let start = b.ins().iadd_imm(cursor, -1);
         let stop = b.ins().iadd_imm(end, -1);
+        // The proof above excludes all dependencies between carried sums.
+        // Adjacent adds or adjacent subtracts can therefore share a register
+        // across all pairs. Preserve a scalar for an unmatched operation.
+        let packed = group_seeds(b, seeds, &self.reductions);
+        let rows = (packed.len() < seeds.len()).then(|| OrderedRows::new(b));
         let mut initial = vec![start.into()];
-        initial.extend(seeds.iter().copied().map(BlockArg::Value));
+        initial.extend(packed.iter().copied().map(BlockArg::Value));
+        let finish = b.create_block();
+        let result: Vec<_> = packed
+            .iter()
+            .map(|&v| {
+                let ty = b.func.dfg.value_type(v);
+                b.append_block_param(finish, ty)
+            })
+            .collect();
 
         // A full fixed row can use two SIMD pairs per trip. Test the actual
         // remaining length as well: ordinary reentry may start mid-row.
@@ -130,9 +145,12 @@ impl<'a> Plan<'a> {
             let body = b.create_block();
             let partial = b.create_block();
             let at = b.append_block_param(body, types::I64);
-            let mut sums = seeds
+            let mut sums = packed
                 .iter()
-                .map(|_| b.append_block_param(body, types::F64))
+                .map(|&v| {
+                    let ty = b.func.dfg.value_type(v);
+                    b.append_block_param(body, ty)
+                })
                 .collect::<Vec<_>>();
             let tail = b.ins().band_imm(remaining, width - 1);
             b.ins().brif(tail, partial, &[], body, &initial);
@@ -165,13 +183,13 @@ impl<'a> Plan<'a> {
                     };
                     cells.push(pair);
                 }
-                self.accumulate(b, k, inputs, &cells, &mut sums);
+                self.accumulate(b, k, inputs, &cells, &mut sums, rows.as_ref());
             }
             let next = b.ins().iadd_imm(at, width);
             let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
             let mut args = vec![next.into()];
             args.extend(sums.into_iter().map(BlockArg::Value));
-            b.ins().brif(more, body, &args, done, &args[1..]);
+            b.ins().brif(more, body, &args, finish, &args[1..]);
             b.seal_block(body);
             b.switch_to_block(partial);
             b.seal_block(partial);
@@ -179,6 +197,22 @@ impl<'a> Plan<'a> {
         let values = k.reduce(b, cursor, end, seeds, inputs, ordinary);
         let values = values.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(done, &values);
+
+        // Only extract after the final successful iteration. A failed key
+        // check still resumes from the original, untouched scalar state.
+        b.switch_to_block(finish);
+        b.seal_block(finish);
+        let mut unpacked = Vec::with_capacity(seeds.len());
+        for value in result {
+            if b.func.dfg.value_type(value) == types::F64X2 {
+                for lane in 0..2 {
+                    unpacked.push(BlockArg::Value(b.ins().extractlane(value, lane)));
+                }
+            } else {
+                unpacked.push(BlockArg::Value(value));
+            }
+        }
+        b.ins().jump(done, &unpacked);
         b.switch_to_block(done);
         b.seal_block(done);
         b.block_params(done).to_vec()
@@ -191,6 +225,7 @@ impl<'a> Plan<'a> {
         inputs: &Inputs,
         cells: &[Value],
         sums: &mut [Value],
+        rows: Option<&OrderedRows>,
     ) {
         let mut values = vec![None; self.arm.ops.len()];
         for (i, op) in self.arm.ops.iter().enumerate() {
@@ -215,14 +250,48 @@ impl<'a> Plan<'a> {
             });
             values[i] = Some(f64_arithmetic(b, op.op, left, right));
         }
-        for (sum, &(op, term)) in sums.iter_mut().zip(&self.reductions) {
-            let pair = values[term].expect("packed contribution");
+        let mut terms = self
+            .reductions
+            .iter()
+            .map(|&(op, term)| (op, values[term].expect("packed contribution")));
+        for sum in sums {
+            let (op, pair) = terms.next().expect("proved accumulator");
+            if b.func.dfg.value_type(*sum) == types::F64X2 {
+                let (other, second) = terms.next().expect("second independent accumulator");
+                debug_assert_eq!(other, op);
+                *sum = rows
+                    .expect("packed reductions")
+                    .apply(b, op, *sum, [pair, second]);
+                continue;
+            }
             for lane in 0u8..2 {
                 let value = b.ins().extractlane(pair, lane);
                 *sum = f64_arithmetic(b, op, *sum, value);
             }
         }
+        debug_assert!(terms.next().is_none());
     }
+}
+
+fn group_seeds(
+    b: &mut FunctionBuilder<'_>,
+    seeds: &[Value],
+    reductions: &[(Op, usize)],
+) -> Vec<Value> {
+    debug_assert_eq!(seeds.len(), reductions.len());
+    let mut packed = Vec::with_capacity(seeds.len());
+    let mut at = 0;
+    while at < seeds.len() {
+        let mut seed = seeds[at];
+        if at + 1 < seeds.len() && reductions[at].0 == reductions[at + 1].0 {
+            let low = b.ins().scalar_to_vector(types::F64X2, seed);
+            seed = b.ins().insertlane(low, seeds[at + 1], 1);
+            at += 1;
+        }
+        packed.push(seed);
+        at += 1;
+    }
+    packed
 }
 
 fn checked_pairs(
@@ -273,6 +342,33 @@ mod tests {
     use super::super::Expression;
     use super::*;
     use Word::{Bits, Carrier, FoldExpression as Expr};
+
+    #[test]
+    fn neighboring_reductions_only_share_matching_operations() {
+        use cranelift_codegen::ir::Function;
+        use cranelift_frontend::FunctionBuilderContext;
+        let mut function = Function::new();
+        let mut context = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut context);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        let seeds = (0..6)
+            .map(|i| b.ins().f64const(i as f64))
+            .collect::<Vec<_>>();
+        use Op::{F64Add as Add, F64Sub as Sub};
+        let packed = group_seeds(
+            &mut b,
+            &seeds,
+            &[(Add, 0), (Sub, 1), (Sub, 3), (Add, 3), (Add, 0), (Add, 1)],
+        );
+        assert_eq!(packed.len(), 4);
+        assert_eq!((packed[0], packed[3]), (seeds[0], seeds[5]));
+        assert_eq!(b.func.dfg.value_type(packed[1]), types::F64X2);
+        assert_eq!(b.func.dfg.value_type(packed[2]), types::F64X2);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
 
     #[test]
     fn guarded_terms_cannot_depend_on_the_condition_or_an_earlier_sum() {

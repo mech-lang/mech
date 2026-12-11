@@ -400,11 +400,7 @@ fn packed_rows<const N: usize>(
 ) -> [Value; N] {
     const { assert!(N > 0 && N % 2 == 0) }
     let packs = N / 2;
-    let flags = MemFlags::new().with_endianness(Endianness::Little);
-    let [low_lanes, high_lanes] = [(0u8, 16u8), (8, 24)].map(|(first, second)| {
-        let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
-        b.func.dfg.immediates.push(ConstantData::from(bytes))
-    });
+    let rows = super::super::ordered_rows::OrderedRows::new(b);
     let pairs = b.ins().ushr_imm(count, 1);
     let odd = b.ins().band_imm(count, 1);
     let body = b.create_block();
@@ -439,19 +435,11 @@ fn packed_rows<const N: usize>(
         let (base, offset) = address(b, moving, row);
         let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
-        let products = f64_arithmetic(b, F64Mul, left, right);
-        b.ins().bitcast(types::I8X16, flags, products)
+        f64_arithmetic(b, F64Mul, left, right)
     });
     let sums = sums.into_iter().zip(terms.chunks_exact(2))
-        .map(|(sum, products)| {
-            let [first, second] = [products[0], products[1]];
-            let low = b.ins().shuffle(first, second, low_lanes);
-            let high = b.ins().shuffle(first, second, high_lanes);
-            let low = b.ins().bitcast(types::F64X2, flags, low);
-            let high = b.ins().bitcast(types::F64X2, flags, high);
-            let partial = f64_arithmetic(b, F64Add, sum, low);
-            f64_arithmetic(b, F64Add, partial, high)
-        }).collect::<Vec<_>>();
+        .map(|(sum, products)| rows.apply(b, F64Add, sum, [products[0], products[1]]))
+        .collect::<Vec<_>>();
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);

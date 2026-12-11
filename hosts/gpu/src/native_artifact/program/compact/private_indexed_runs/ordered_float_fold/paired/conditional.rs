@@ -118,7 +118,7 @@ impl Kernel {
         }
         b.switch_to_block(update);
         b.seal_block(update);
-        guard.plan.accumulate(b, self, inputs, &cells, &mut sums);
+        guard.plan.accumulate(b, self, inputs, &cells, &mut sums, None);
         let next = b.ins().iadd_imm(at, 2);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, last);
         let forward = args(next, &sums);
