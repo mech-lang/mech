@@ -164,13 +164,71 @@ impl Streams {
         b.switch_to_block(done);
     }
 
-    fn ordered(&self, b: &mut FunctionBuilder<'_>, first: Value, end: Value, seed: Value) -> Value {
+    fn ordered(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        first: Value,
+        end: Value,
+        seed: Value,
+        capacity: Option<u64>,
+    ) -> Value {
         let body = b.create_block();
         let done = b.create_block();
         let index = b.append_block_param(body, types::I64);
         let sum = b.append_block_param(body, types::F64);
         let answer = b.append_block_param(done, types::F64);
-        b.ins().jump(body, &[first.into(), seed.into()]);
+        if let Some(limit) = capacity {
+            if cfg!(all(target_arch = "aarch64", target_endian = "little")) && limit >= 2 {
+                // Unsigned (end - 2) <= (limit - 2) also rejects end < 2.
+                // Together these two comparisons prove both linear reads
+                // and the remaining [first + 2, end) span without forming
+                // a potentially wrapping cursor from an untrusted first.
+                let last_pair = b.ins().iadd_imm(end, -2);
+                let fits = b.ins().icmp_imm(
+                    IntCC::UnsignedLessThanOrEqual,
+                    last_pair,
+                    (limit - 2) as i64,
+                );
+                let starts = b
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThanOrEqual, first, last_pair);
+                let admitted = b.ins().band(fits, starts);
+                let pair = b.create_block();
+                let check = b.create_block();
+                b.ins().brif(admitted, pair, &[], check, &[]);
+                b.switch_to_block(pair);
+                let keys = address(b, self.keys, first);
+                let raw = b
+                    .ins()
+                    .load(types::I128, MemFlags::new().with_readonly(), keys, 0);
+                let (lo, hi) = b.ins().isplit(raw);
+                let weights = address(b, self.weights, first);
+                let updated = self.terms(b, weights, &[lo, hi], 0, seed);
+                let next = b.ins().iadd_imm(first, 2);
+                let more = b.ins().icmp(IntCC::NotEqual, next, end);
+                b.ins().brif(
+                    more,
+                    body,
+                    &[next.into(), updated.into()],
+                    done,
+                    &[updated.into()],
+                );
+                b.switch_to_block(check);
+            }
+            // Descending or empty segments do not access either stream,
+            // even when their endpoints exceed the declared capacity.
+            let active = b.ins().icmp(IntCC::UnsignedLessThan, first, end);
+            let check = b.create_block();
+            b.ins().brif(active, check, &[], done, &[seed.into()]);
+            b.switch_to_block(check);
+            let valid = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThanOrEqual, end, limit as i64);
+            b.ins()
+                .brif(valid, body, &[first.into(), seed.into()], self.decline, &[]);
+        } else {
+            b.ins().jump(body, &[first.into(), seed.into()]);
+        }
         b.switch_to_block(body);
         let weights = address(b, self.weights, index);
         let keys = address(b, self.keys, index);
@@ -268,29 +326,14 @@ impl Fold {
             b.ins().jump(row, &[zero.into(), start.into()]);
             b.switch_to_block(row);
             let next = b.ins().iadd_imm(ordinal, 1);
-            let (end, sum) = match self.segments {
-                Segments::Fixed(width) => {
-                    let end = b.ins().iadd_imm(first, width as i64);
-                    (end, streams.ordered(b, first, end, seed))
-                }
+            let (end, capacity) = match self.segments {
+                Segments::Fixed(width) => (b.ins().iadd_imm(first, width as i64), None),
                 Segments::Offsets(_) => {
                     let ptr = address(b, offsets.expect("proved offsets"), next);
-                    let end = b.ins().load(types::I64, flags, ptr, 0);
-                    // Empty and descending intervals have no subscript checks
-                    // and preserve the exact seed, even for extreme offsets.
-                    let active = b.ins().icmp(IntCC::UnsignedLessThan, first, end);
-                    let check = b.create_block();
-                    b.ins().brif(active, check, &[], store, &[seed.into()]);
-                    b.switch_to_block(check);
-                    let valid =
-                        b.ins()
-                            .icmp_imm(IntCC::UnsignedLessThanOrEqual, end, self.terms as i64);
-                    let run = b.create_block();
-                    b.ins().brif(valid, run, &[], decline, &[]);
-                    b.switch_to_block(run);
-                    (end, streams.ordered(b, first, end, seed))
+                    (b.ins().load(types::I64, flags, ptr, 0), Some(self.terms))
                 }
             };
+            let sum = streams.ordered(b, first, end, seed, capacity);
             b.ins().jump(store, &[sum.into()]);
             b.switch_to_block(store);
             let ptr = address(b, out, ordinal);
