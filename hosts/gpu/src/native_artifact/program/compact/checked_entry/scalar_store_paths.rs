@@ -15,6 +15,7 @@ pub(super) fn bind(
     guard: Inst,
     count: Value,
     maximum: Option<u8>,
+    fixed: Option<u8>,
 ) -> Option<Vec<u32>> {
     let f = &context.func;
     if !context.domtree.is_reachable(begin) {
@@ -25,7 +26,7 @@ pub(super) fn bind(
     if f.dfg.value_type(count) != types::I64 {
         return None;
     }
-    if let Some((test, blocks)) = branch(f, guard) {
+    if fixed.is_none() && let Some((test, blocks)) = branch(f, guard) {
         let (condition, limit) = match predicate(f, test)? {
             InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args: [left, right] } => {
                 if current(left) {
@@ -56,7 +57,7 @@ pub(super) fn bind(
         {
             return None;
         }
-    } else if maximum.is_none() {
+    } else if fixed.is_none() && maximum.is_none() {
         return None;
     }
 
@@ -68,8 +69,14 @@ pub(super) fn bind(
         ))))
         .collect::<Option<BTreeMap<_, _>>>()?;
     let mut observed = BTreeSet::new();
-    for n in 0..=i64::from(maximum.unwrap_or(8)) {
-        let Some(bits) = CountBits::from_count(f, count, n as u64) else { continue };
+    let maximum = fixed.or(maximum);
+    for n in i64::from(fixed.unwrap_or(0))..=i64::from(maximum.unwrap_or(8)) {
+        let Some(bits) = CountBits::from_count(f, count, n as u64) else {
+            if fixed.is_some() {
+                return None;
+            }
+            continue;
+        };
         let mut roots = BTreeMap::from([(count, Operand::Constant(n))]);
         for (_, words) in expected.values() {
             if let [Some(data), Some(prefix), Some(word)] = *words {

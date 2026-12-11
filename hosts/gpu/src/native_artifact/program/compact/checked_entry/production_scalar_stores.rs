@@ -162,7 +162,7 @@ impl CapturedStores {
     pub fn transfer(&self, context: &mut Context, map: &OutlineProjection<'_>) -> Option<ScalarStores<StoreObservations>> {
         let finish = (map.block)(self.finish)?;
         let range = match self.range {
-            Some((block, guard)) if constant_count(&context.func, (map.word)(self.count)?).is_none() => {
+            Some((block, guard)) if constant_count(context, (map.word)(self.count)?).is_none() => {
                 Some(((map.block)(block)?, (map.instruction)(guard)?))
             }
             _ => None,
@@ -226,7 +226,7 @@ impl ScalarStores<StoreObservations> {
     pub fn current_count(&self, context: &Context) -> Option<ir::Value> {
         self.range?;
         let word = context.observed_value(self.words.count)?;
-        constant_count(&context.func, word).is_none().then_some(word)
+        constant_count(context, word).is_none().then_some(word)
     }
 
     pub(super) fn bind(
@@ -268,10 +268,19 @@ impl ScalarStores<StoreObservations> {
             return (exact == (0, width)).then(|| vec![marker.bits()]);
         }
         let count_word = context.observed_value(self.words.count)?;
-        let Some(count) = constant_count(&context.func, count_word) else {
+        let fixed = constant_count(context, count_word);
+        // A constant count can leave conditional stores in the selected CFG.
+        // Replay the exact path when those blocks do not dominate the exit.
+        let dominates_exit = |store| {
+            context.was_pruned_unreachable(store)
+                || context.func.layout.inst_block(store).is_some_and(|block| {
+                    context.domtree.dominates(block, self.finish, &context.func.layout)
+                })
+        };
+        if fixed.is_none() || self.range.is_some() && !self.instructions().all(dominates_exit) {
             let (begin, guard) = self.range?;
             let maximum = bounds.get(&count_word).copied();
-            let result = paths::bind(self, context, begin, guard, count_word, maximum);
+            let result = paths::bind(self, context, begin, guard, count_word, maximum, fixed);
             if result.is_none() && context.want_disasm {
                 let f = &context.func;
                 eprintln!("compact-stage: scalar store {} with count {count_word} (maximum {maximum:?}), begin {begin}, finish {}, guard {guard} in {:?}", self.site,
@@ -279,6 +288,7 @@ impl ScalarStores<StoreObservations> {
             }
             return result;
         };
+        let count = fixed?;
         let mut written = 0_u16;
         let mut retained = Vec::new();
         for (&(lane, store), observations) in self.stores.iter().zip(&self.words.words) {
@@ -570,8 +580,9 @@ fn scalar_word(
     current_word(f, cfg, value, roots)
 }
 
-fn constant_count(f: &ir::Function, count: ir::Value) -> Option<u8> {
-    let count = exact_integer(f, count).or_else(|| match Operand::selected(f, count)? {
+fn constant_count(context: &Context, count: ir::Value) -> Option<u8> {
+    let f = &context.func;
+    let count = exact_integer(f, count).or_else(|| match Operand::selected_in(f, &context.cfg, count, &BTreeMap::new())? {
         Operand::Constant(count) => Some(count as u64),
         _ => None,
     })?;
@@ -637,6 +648,54 @@ mod tests {
         assert_eq!(verify_store(&f, &cfg, write, [data, before, original], &roots), Some((0, 1)));
         assert_eq!(verify_store(&f, &cfg, write, [data, before, wrong], &roots), None);
         assert_eq!(verify_store(&f, &cfg, write, [data, after, original], &roots), None);
+    }
+
+    #[test]
+    fn constant_count_replays_retained_branches_and_rejects_excess_or_missing_bytes() {
+        for (count, first, second, valid) in [
+            (0, 0, 0, true), (1, 1, 0, true), (0, 1, 0, false),
+            (1, 0, 0, false), (1, 1, 1, false), (2, 1, 0, false),
+        ] {
+            let mut context = Context::new();
+            context.func.signature.params.extend([AbiParam::new(types::I64); 3]);
+            let mut frontend = FunctionBuilderContext::new();
+            let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+            let entry = b.create_block();
+            let begin = b.create_block();
+            b.switch_to_block(entry);
+            b.append_block_params_for_function_params(entry);
+            let [data, prefix, word]: [_; 3] = b.block_params(entry).try_into().unwrap();
+            let count_word = b.ins().iconst(types::I64, count);
+            let guard = b.ins().jump(begin, &[]);
+            b.switch_to_block(begin);
+            let start = b.func.dfg.num_insts();
+            let address = b.ins().iadd(data, prefix);
+            for (lane, test) in [first, second].into_iter().enumerate() {
+                let put = b.create_block();
+                let next = b.create_block();
+                let enabled = b.ins().iconst(types::I8, test);
+                b.ins().brif(enabled, put, &[], next, &[]);
+                b.switch_to_block(put);
+                let part = b.ins().ushr_imm(word, (8 * lane) as i64);
+                b.ins().istore8(MemFlags::new(), part, address, lane as i32);
+                b.ins().jump(next, &[]);
+                b.switch_to_block(next);
+            }
+            let finish = b.current_block().unwrap();
+            let end = b.func.dfg.num_insts();
+            b.ins().return_(&[]);
+            b.seal_all_blocks();
+            b.finalize();
+            let stores = ScalarStores::capture(
+                &mut context.func, 0, [data, prefix, word, count_word], start..end,
+                finish, Some((begin, guard)),
+            ).unwrap().before_compaction(&context.func).unwrap();
+            context.func.dfg.compact_values();
+            context.flowgraph();
+            let stores = stores.observe(&mut context).unwrap();
+            let markers = stores.bind(&context, &BTreeMap::new());
+            assert_eq!(markers.map(|ids| ids.len()), valid.then_some(2), "count {count}, tests {first}/{second}");
+        }
     }
 
     #[test]
