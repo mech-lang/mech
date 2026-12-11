@@ -2,11 +2,11 @@
 //! Incoming lanes can borrow the active bank until the next state is complete.
 use super::lifetime::BufferKind;
 use super::{
-    Flow, Helper, Id, IntCC, Loop, Result, S, Value, backend, flat_buffer, lines, shapes, types,
-    width,
+    Flow, Helper, Id, IntCC, Loop, P, Producer, Result, S, Scope, Value, backend, flat_buffer, lines,
+    set_buffer, shapes, types, width,
 };
 use cranelift_codegen::ir::InstBuilder;
-use cranelift_frontend::Variable;
+use cranelift_frontend::{FunctionBuilder, Variable};
 use std::collections::{BTreeMap, BTreeSet};
 use mech_engine::native_artifact::{
     NativeIterationAction as Action, NativeMatchAction as Scalar, NativeProgramFacts,
@@ -25,15 +25,23 @@ struct Lane {
     kind: BufferKind,
     active: Vec<Vec<Tag>>,
     banks: [Value; 2],
+    rotates: bool,
+    reverse: Option<Id>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct RotatingBuffer {
+    pub(super) phase: Variable,
+    pub(super) banks: [Value; 2],
 }
 
 #[derive(Clone)]
 pub(super) struct Storage {
-    phase: Variable,
+    phase: Option<Variable>,
     lanes: Vec<Lane>,
 }
 
-fn uncopy(facts: &NativeProgramFacts<'_>, mut value: Id) -> Option<Id> {
+pub(super) fn uncopy(facts: &NativeProgramFacts<'_>, mut value: Id) -> Option<Id> {
     let mut seen = BTreeSet::new();
     while seen.insert(value.get()) {
         let [definition] = facts.definition_sites(value.get()).ok()? else { return None };
@@ -58,35 +66,197 @@ fn unchanged_field(facts: &NativeProgramFacts<'_>, carrier: Id, field: usize, ar
         if *source == carrier && matches!(path.as_ref(), [Step::TupleItem { ordinal }] if *ordinal as usize == field))
 }
 
-/// A scalar transported from its own carrier projection has a single native
-/// definition at entry. This also preserves constants in a loop called with
-/// fixed scalar parameters.
-pub(super) fn invariant_lanes(plan: &super::Plan) -> Vec<Vec<usize>> {
-    let facts = plan.facts();
+fn next_packs(facts: &NativeProgramFacts<'_>, next: Id) -> Option<Vec<Vec<Id>>> {
+    let mut pending = vec![next];
+    let mut visited = BTreeSet::new();
+    let mut packs = Vec::new();
+    while let Some(value) = pending.pop() {
+        if !visited.insert(value.get()) {
+            return None;
+        }
+        let definitions = facts.definition_sites(value.get()).ok()?;
+        if definitions.is_empty() {
+            return None;
+        }
+        for definition in definitions {
+            match facts.plan().blocks()[definition.site()? as usize].action() {
+                Action::Scalar(Scalar::Copy { source, .. }) => pending.push(*source),
+                Action::LibraryCall { template, operands, .. }
+                    if matches!(template.primitive(), super::P::CompositePack(_)) =>
+                {
+                    packs.push(operands.to_vec());
+                }
+                _ => return None,
+            }
+        }
+    }
+    (!packs.is_empty()).then_some(packs)
+}
+
+fn immutable_lanes(body: &S) -> bool {
+    match body {
+        S::Matrix { .. } => flat_buffer(body),
+        S::Tuple(fields) => fields.iter().all(immutable_lanes),
+        _ => NativeScalarKind::from_schema_body(body).is_some(),
+    }
+}
+
+/// A field passed unchanged on every backedge keeps its initial words.
+/// A matrix handle borrowed from the seed only needs to live for this loop.
+pub(super) fn invariant_lanes(facts: &NativeProgramFacts<'_>) -> Vec<Vec<usize>> {
+    let plan = facts.plan();
     plan.iterations().iter().map(|iteration| {
         let Loop::Tail(tail) = iteration else { return Vec::new() };
         let body = plan.values()[tail.carrier().get() as usize].definition().body();
         let S::Tuple(fields) = body else { return Vec::new() };
-        let Some(state) = uncopy(&facts, tail.next()) else { return Vec::new() };
-        let Ok([definition]) = facts.definition_sites(state.get()) else { return Vec::new() };
-        let Some(site) = definition.site() else { return Vec::new() };
-        let Action::LibraryCall { template, operands, .. } = plan.blocks()[site as usize].action()
-        else { return Vec::new() };
-        if !matches!(template.primitive(), super::P::CompositePack(_)) || operands.len() != fields.len() {
+        let Some(packs) = next_packs(facts, tail.next()) else { return Vec::new() };
+        if packs.iter().any(|operands| operands.len() != fields.len()) {
             return Vec::new();
         }
         let mut lanes = Vec::new();
         let mut offset = 0;
-        for (index, (field, &argument)) in fields.iter().zip(operands).enumerate() {
+        for (index, field) in fields.iter().enumerate() {
             let Ok(words) = width(field) else { return Vec::new() };
-            if words == 1 && NativeScalarKind::from_schema_body(field).is_some()
-                && unchanged_field(&facts, tail.carrier(), index, argument)
-            {
-                lanes.push(offset);
+            if immutable_lanes(field) && packs.iter().all(|operands| {
+                unchanged_field(facts, tail.carrier(), index, operands[index])
+            }) {
+                lanes.extend(offset..offset + words);
             }
             offset += words;
         }
         lanes
+    }).collect()
+}
+
+/// Reuse the pointer and extent of an unchanged word row inside a tail.
+pub(super) struct WordViews {
+    rows: Vec<Option<(Variable, Variable)>>,
+    fields: Vec<BTreeMap<usize, (Variable, Variable)>>,
+}
+
+impl WordViews {
+    pub(super) fn derive(
+        facts: &NativeProgramFacts<'_>,
+        invariants: &[Vec<usize>],
+        builder: &mut FunctionBuilder<'_>,
+    ) -> Self {
+        let plan = facts.plan();
+        let mut views = Self {
+            rows: vec![None; plan.values().len()],
+            fields: vec![BTreeMap::new(); plan.iterations().len()],
+        };
+        for block in plan.blocks() {
+            let Action::LibraryCall { template, operands, .. } = block.action() else { continue };
+            if !matches!(template.primitive(), P::MatrixScalarAccess | P::SequenceLength) {
+                continue;
+            }
+            let Some(&row) = operands.first() else { continue };
+            if !super::wide::is_flat_word_matrix(
+                plan.values()[row.get() as usize].definition().body(), &super::U64,
+            ) {
+                continue;
+            }
+            let Some((owner, lane)) = invariant_word_source(facts, invariants, row) else {
+                continue;
+            };
+            if !facts.lexical_ancestor(Some(owner as u32), block.iteration()) {
+                continue;
+            }
+            let field = views.fields[owner].entry(lane).or_insert_with(|| {
+                (builder.declare_var(types::I64), builder.declare_var(types::I64))
+            });
+            views.rows[row.get() as usize] = Some(*field);
+        }
+        views
+    }
+
+    pub(super) fn view(&self, row: Id) -> Option<(Variable, Variable)> {
+        self.rows[row.get() as usize]
+    }
+}
+
+fn invariant_word_source(
+    facts: &NativeProgramFacts<'_>,
+    invariants: &[Vec<usize>],
+    mut value: Id,
+) -> Option<(usize, usize)> {
+    let plan = facts.plan();
+    let mut lane = 0;
+    let mut seen = BTreeSet::new();
+    while seen.insert(value.get()) {
+        if let Scope::Carrier { iteration } = plan.value_scopes()[value.get() as usize] {
+            let owner = iteration as usize;
+            return invariants[owner].contains(&lane).then_some((owner, lane));
+        }
+        let [definition] = facts.definition_sites(value.get()).ok()? else { return None };
+        match plan.blocks()[definition.site()? as usize].action() {
+            Action::Scalar(Scalar::Copy { source, .. }) => value = *source,
+            Action::Structural { source, path, observation: Observation::CanonicalValue, .. } => {
+                let mut field = plan.values()[source.get() as usize].definition().body();
+                for step in path {
+                    let (Step::TupleItem { ordinal }, S::Tuple(items)) = (step, field) else {
+                        return None;
+                    };
+                    let ordinal = *ordinal as usize;
+                    field = items.get(ordinal)?;
+                    for before in &items[..ordinal] {
+                        lane = lane.checked_add(width(before).ok()?)?;
+                    }
+                }
+                value = *source;
+            }
+            Action::LibraryCall { template, operands, .. }
+                if matches!(template.primitive(), P::CompositePack(_)) =>
+            {
+                let mut selected = None;
+                for &operand in operands {
+                    let size = width(plan.values()[operand.get() as usize].definition().body()).ok()?;
+                    if lane < size {
+                        selected = Some(operand);
+                        break;
+                    }
+                    lane -= size;
+                }
+                value = selected?;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// Every rotating field must be replaced by a local set on every backedge.
+/// All other set fields still have private copies. Restricting the carrier
+/// to flat sets and scalars keeps a retired bank from escaping through a
+/// retained aggregate or matrix alias.
+fn rotating_sources(facts: &NativeProgramFacts<'_>, iteration: u32) -> Vec<Option<Id>> {
+    let plan = facts.plan();
+    let Loop::Tail(tail) = &plan.iterations()[iteration as usize] else { return Vec::new() };
+    let S::Tuple(fields) = plan.values()[tail.carrier().get() as usize].definition().body()
+    else { return Vec::new() };
+    if !fields.iter().all(|field| set_buffer(field) || NativeScalarKind::from_schema_body(field).is_some()) {
+        return Vec::new();
+    }
+    let Some(packs) = next_packs(facts, tail.next()) else { return Vec::new() };
+    let [arguments] = packs.as_slice() else { return Vec::new() };
+    if fields.len() != arguments.len() {
+        return Vec::new();
+    }
+    fields.iter().zip(arguments).map(|(field, &argument)| {
+        if !set_buffer(field) { return None; }
+        let source = uncopy(facts, argument)?;
+        if plan.value_scopes()[source.get() as usize] != (Scope::Immutable { iteration: Some(iteration) }) {
+            return None;
+        }
+        let definitions = facts.definition_sites(source.get()).ok()?;
+        let mut values = definitions.iter().filter(|definition| definition.role() != Producer::CollectionBuilder);
+        let definition = values.next()?;
+        if values.next().is_some() { return None; }
+        let site = definition.site()?;
+        let fresh = definition.role() == Producer::MaterializedCollection
+            || matches!(plan.blocks()[site as usize].action(),
+                Action::LibraryCall { template, .. } if matches!(template.primitive(), P::SetDifference));
+        (fresh && facts.strictly_dominates(site, tail.latch()) == Ok(true)).then_some(source)
     }).collect()
 }
 
@@ -155,13 +325,19 @@ impl Flow<'_, '_, '_> {
         words: Vec<bool>,
         text: Vec<bool>,
     ) -> Result<()> {
+        let facts = self.facts;
         for (index, (words, text)) in words.into_iter().zip(text).enumerate() {
+            let Loop::Tail(tail) = &self.plan.iterations()[index] else {
+                if words || text {
+                    return Err(backend("thin word storage needs a tail carrier"));
+                }
+                continue;
+            };
+            let append = self.reverse_text.tail_buffer(index);
+            let text = text || append.is_some();
             if !words && !text {
                 continue;
             }
-            let Loop::Tail(tail) = &self.plan.iterations()[index] else {
-                return Err(backend("thin word storage needs a tail carrier"));
-            };
             let mut fields = BTreeMap::new();
             buffer_lanes(
                 self.schema(tail.carrier()).body(),
@@ -172,31 +348,52 @@ impl Flow<'_, '_, '_> {
             )?;
             fields.retain(|&(lane, kind), _| {
                 kind != BufferKind::Words
-                    || !(self.private_rows.owns_lane(index, lane) || self.seen_sets.owns_lane(index, lane))
+                    || !(self.private_rows.owns_lane(index, lane)
+                        || self.seen_sets.owns_lane(index, lane)
+                        || self.private_maps.owns_lane(index, lane)
+                        || self.invariant_lanes[index].contains(&lane))
             });
             if fields.is_empty() {
                 continue;
             }
-            let lanes = fields
-                .into_iter()
-                .map(|((index, kind), active)| {
-                    Ok(Lane {
-                        index,
-                        kind,
-                        active,
-                        banks: [
-                            self.reserve_carrier_buffer(kind)?,
-                            self.reserve_carrier_buffer(kind)?,
-                        ],
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?;
-            self.carriers[index] = Some(Storage {
-                phase: self.body.b.declare_var(types::I64),
-                lanes,
-            });
+            let sources = rotating_sources(facts, index as u32);
+            let phase = append.is_none().then(|| self.body.b.declare_var(types::I64));
+            let mut lanes = Vec::with_capacity(fields.len());
+            for ((lane, kind), active) in fields {
+                let in_place = append.filter(|_| lane == 0 && kind == BufferKind::Text);
+                let owned = if in_place.is_some() { self.iconst(0) } else { self.reserve_carrier_buffer(kind)? };
+                let producer = sources.get(lane).copied().flatten()
+                    .and_then(|source| self.buffers[source.get() as usize])
+                    .filter(|&handle| kind == BufferKind::Words
+                        && self.can_rotate_buffer(handle, index as u32));
+                let rotates = producer.is_some() || in_place.is_some();
+                let scratch = if let Some(output) = in_place {
+                    self.prepare_reverse_append(index as u32, output);
+                    owned
+                } else if let Some(handle) = producer {
+                    let phase = phase.ok_or_else(|| backend("thin rotating carrier lacks a phase"))?;
+                    let layout = RotatingBuffer { phase, banks: [owned, handle] };
+                    for (value, buffer) in self.buffers.iter().enumerate() {
+                        if *buffer == Some(handle) {
+                            self.rotating_buffers[value] = Some(layout);
+                        }
+                    }
+                    handle
+                } else {
+                    self.reserve_carrier_buffer(kind)?
+                };
+                lanes.push(Lane { index: lane, kind, active, banks: [owned, scratch], rotates, reverse: in_place });
+            }
+            self.carriers[index] = Some(Storage { phase, lanes });
         }
         Ok(())
+    }
+
+    fn can_rotate_buffer(&self, handle: Value, iteration: u32) -> bool {
+        self.buffers.iter().enumerate().all(|(value, buffer)| {
+            *buffer != Some(handle) || (self.rotating_buffers[value].is_none()
+                && self.plan.value_scopes()[value] == (Scope::Immutable { iteration: Some(iteration) }))
+        })
     }
 
     fn write_tail(&mut self, iteration: u32, to: Id, words: &[Value], backedge: bool) -> Result<()> {
@@ -204,7 +401,12 @@ impl Flow<'_, '_, '_> {
         if !backedge || invariant.is_empty() {
             return self.write(to, words);
         }
-        let variables = &self.variables[to.get() as usize];
+        if self.schema(to).body() == &super::F64 {
+            // A scalar has only lane zero. This branch already established
+            // that a nonempty invariant list skips it on each backedge.
+            return Ok(());
+        }
+        let variables = self.lanes[to.get() as usize].variables()?;
         if words.len() != variables.len() {
             return Err(backend("thin control lane shape differs"));
         }
@@ -239,22 +441,44 @@ impl Flow<'_, '_, '_> {
         if !backedge {
             self.initialize_private_rows(iteration, &mut output)?;
             self.seed_membership(iteration, &mut output)?;
+            self.seed_private_maps(iteration, &mut output)?;
+            for (lane, (pointer, length)) in self.invariant_word_views.fields[iteration as usize].clone() {
+                let source = output[lane];
+                let data = self.body.handle(Helper::Data, &[source])?;
+                let extent = self.body.raw(Helper::Length, &[source])?;
+                self.body.b.def_var(pointer, data);
+                self.body.b.def_var(length, extent);
+            }
         }
         let Some(storage) = self.carriers[iteration as usize].clone() else {
             return self.write_tail(iteration, to, &output, backedge);
         };
-        let phase = if backedge {
-            let current = self.body.b.use_var(storage.phase);
-            self.body.b.ins().bxor_imm(current, 1)
-        } else {
-            self.iconst(0)
-        };
+        let phase = storage.phase.map(|phase| {
+            if backedge {
+                let current = self.body.b.use_var(phase);
+                self.body.b.ins().bxor_imm(current, 1)
+            } else {
+                self.iconst(0)
+            }
+        });
         for lane in storage.lanes {
+            if backedge && lane.rotates {
+                // The builder filled the inactive bank. Publishing its handle
+                // as the next field leaves the previous bank ready to reuse.
+                continue;
+            }
+            if backedge && lane.kind == BufferKind::Words && lane.active.iter().any(Vec::is_empty) {
+                // Each plain word lane owns its two banks. Keep a word
+                // buffer passed through unchanged, and select the other
+                // bank from the actual retained handle when it changes.
+                let current = self.get(to)[lane.index];
+                output[lane.index] =
+                    self.transfer_word_lane(current, input[lane.index], lane.banks)?;
+                continue;
+            }
             let target = if backedge {
-                self.body
-                    .b
-                    .ins()
-                    .select(phase, lane.banks[1], lane.banks[0])
+                let phase = phase.ok_or_else(|| backend("thin carrier copy lacks a phase"))?;
+                self.body.b.ins().select(phase, lane.banks[1], lane.banks[0])
             } else {
                 lane.banks[0]
             };
@@ -264,7 +488,10 @@ impl Flow<'_, '_, '_> {
             };
             let span = lane.index..lane.index + width;
             let source = &input[span.clone()];
-            let stored = if lane.active.iter().any(Vec::is_empty) {
+            let stored = if let Some(reverse) = lane.reverse {
+                let target = self.seed_reverse_append(reverse, source)?;
+                vec![target, self.iconst(0), source[2]]
+            } else if lane.active.iter().any(Vec::is_empty) {
                 self.copy_carrier_buffer(lane.kind, target, source)?
             } else {
                 let mut active = self.body.b.ins().iconst(types::I8, 0);
@@ -300,8 +527,28 @@ impl Flow<'_, '_, '_> {
             };
             output[span].copy_from_slice(&stored);
         }
-        self.body.b.def_var(storage.phase, phase);
+        if let (Some(variable), Some(phase)) = (storage.phase, phase) {
+            self.body.b.def_var(variable, phase);
+        }
         self.write_tail(iteration, to, &output, backedge)
+    }
+
+    fn transfer_word_lane(&mut self, current: Value, source: Value, banks: [Value; 2]) -> Result<Value> {
+        let first = self.body.b.ins().icmp(IntCC::Equal, current, banks[0]);
+        let target = self.body.b.ins().select(first, banks[1], banks[0]);
+        let unchanged = self.body.b.ins().icmp(IntCC::Equal, source, current);
+        let in_target = self.body.b.ins().icmp(IntCC::Equal, source, target);
+        let retained = self.body.b.ins().bor(unchanged, in_target);
+        let copy = self.body.b.create_block();
+        let done = self.body.b.create_block();
+        let handle = self.body.b.append_block_param(done, types::I64);
+        self.body.b.ins().brif(retained, done, &[source.into()], copy, &[]);
+        self.body.b.switch_to_block(copy);
+        let status = self.call("mech_thin_flow_copy_words", &[target, source])?;
+        self.check_status(status);
+        self.body.b.ins().jump(done, &[target.into()]);
+        self.body.b.switch_to_block(done);
+        Ok(handle)
     }
 
     fn copy_carrier_buffer(
@@ -316,14 +563,36 @@ impl Flow<'_, '_, '_> {
                 self.check_status(status);
                 Ok(vec![target])
             }
-            BufferKind::Text => {
-                let status = self.call(
-                    "mech_thin_flow_copy_text",
-                    &[target, source[0], source[1], source[2]],
-                )?;
-                self.check_status(status);
-                Ok(vec![target, self.iconst(0), source[2]])
+            BufferKind::Text if self.borrowed_root_text => {
+                let retained = self.body.b.ins().icmp_imm(IntCC::Equal, source[0], -1);
+                let copy = self.body.b.create_block();
+                let done = self.body.b.create_block();
+                for _ in 0..3 {
+                    self.body.b.append_block_param(done, types::I64);
+                }
+                let unchanged = source.iter().copied().map(Into::into).collect::<Vec<_>>();
+                self.body.b.ins().brif(retained, done, &unchanged, copy, &[]);
+                self.body.b.switch_to_block(copy);
+                let copied = self.copy_text_carrier(target, source)?;
+                let copied = copied.into_iter().map(Into::into).collect::<Vec<_>>();
+                self.body.b.ins().jump(done, &copied);
+                self.body.b.switch_to_block(done);
+                Ok(self.body.b.block_params(done).to_vec())
             }
+            BufferKind::Text => self.copy_text_carrier(target, source),
         }
+    }
+
+    fn copy_text_carrier(&mut self, target: Value, source: &[Value]) -> Result<Vec<Value>> {
+        let status = self.call(
+            "mech_thin_flow_copy_text",
+            &[target, source[0], source[1], source[2]],
+        )?;
+        self.check_status(status);
+        let tag = self.iconst(super::text_rows::MATERIALIZED);
+        let zero = self.iconst(0);
+        let materialized = self.body.b.ins().icmp(IntCC::Equal, source[1], tag);
+        let start = self.body.b.ins().select(materialized, tag, zero);
+        Ok(vec![target, start, source[2]])
     }
 }

@@ -535,6 +535,11 @@ fn parallel_reads(
             }
         }
         Action::CollectionBegin { collection } | Action::TextJoinFinish { collection } => {
+            if matches!(action, Action::CollectionBegin { .. })
+                && let Some(source) = plan.block_row_source(*collection)
+            {
+                read(source)?;
+            }
             if let ResultKind::TextJoin(sink) = plan.collections()[*collection as usize].result() {
                 pure(sink.template())?;
                 read(sink.separator())?;

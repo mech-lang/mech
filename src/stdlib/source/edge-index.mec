@@ -1,0 +1,182 @@
+Undirected edge index
+===============================================================================
+section: Standard library
+kicker: graph/edge-index
+===============================================================================
+
+%% Build an index once from pairs of unsigned vertex IDs. Each pair adds a
+connection in both directions. Repeating an edge, even in reverse order,
+leaves the neighbor sets unchanged.
+
+1. Using the index
+-------------------------------------------------------------------------------
+
+(1.1) A graph with four vertices
+
+Vertex 2 connects to all three other vertices. From vertex 1 the shortest
+routes to 3 and 4 both pass through 2.
+
+```mech:disabled
++> graph/edge-index/*
+
+links<[(u64,u64)]> := [(1, 2) (2, 3) (2, 4) (2, 1)]
+tree := undirected(links)
+adjacent := tree_neighbors(2)
+wanted<{u64}> := {3, 4}
+hops := tree_distances(1, wanted)
+```
+
+The repeated connection between 1 and 2 counts once. The set `adjacent`
+contains 1, 3 and 4. The set `hops` contains `(3, 2)` and `(4, 2)`.
+
+(1.2) Choosing a query
+
+| Query | Result |
+|:------|:-------|
+| `vertices` | All distinct endpoints |
+| `neighbors` | Distinct neighbors of a vertex |
+| `degrees` | Pairs of vertex ID and neighbor count |
+| `farthest` | Vertices farthest from their nearest source |
+| `distances` | Requested vertices paired with their distance from the origin |
+
+2. Building and querying the index
+-------------------------------------------------------------------------------
+
+(2.1) Group edges by source
+
+Sort the directed pairs by source and then by destination. Each vertex
+owns a span in `targets`. The last entry in `starts` points one past the
+end so that every span has a right boundary.
+
+  <edge-index> := <([u64],[u64],[u64])>
+  <depths> := <{(u64,u64)}>
+
+  group-start(sources<[u64]>, i<u64>, end<u64>) => new<bool> :=
+    new := ((i == 1) ∨ (i == end))? | true => true | false => sources[i] != sources[i - 1].
+
+  undirected(edges<[(u64,u64)]>) => graph<edge-index> :=
+    arcs := {(a, b) | (a, b) <- edges} ∪ {(b, a) | (a, b) <- edges}
+    sources := [a | (a, b) <- arcs]
+    targets := [b | (a, b) <- arcs]
+    end := sources_length + 1
+    starts := [i | i <- 1..=end, group-start(sources, i, end)]
+    ids := [sources[starts[i]] | i <- 1..=starts_length, i < starts_length]
+    graph := (ids, starts, targets).
+
+(2.2) Locate a vertex
+
+Consecutive IDs give a position by subtraction. For sparse IDs, binary
+search finds the first candidate. A missing ID gives an empty span.
+
+  bound(sources<[u64]>, light<u64>, low<u64>, high<u64>) => position<u64> :=
+    pivot := low + (high - low) / 2
+    position := (low == high)?
+      | true => low
+      | false => ((sources[pivot] < light)?
+        | true => bound(sources, light, pivot + 1, high)
+        | false => bound(sources, light, low, pivot)).
+
+  locate(ids<[u64]>, light<u64>, count<u64>) => position<u64> :=
+    first := ids[1]
+    last := ids[-1]
+    present-range := (light >= first) ∧ (light <= last)
+    dense := last - first == count - 1
+    position := (present-range, dense)?
+      | (false, *) => count + 1
+      | (true, true) => light - first + 1
+      | (true, false) => bound(ids, light, 1, count + 1).
+
+  contains-at(ids<[u64]>, light<u64>, i<u64>) => found<bool> :=
+    found := (i <= ids_length)? | true => ids[i] == light | false => false.
+
+  edge-span(graph<edge-index>, light<u64>) => span<(u64,u64)> :=
+    (ids, starts, targets) := graph
+    count := ids_length
+    position := (count == 0)? | true => 1 | false => locate(ids, light, count).
+    span := contains-at(ids, light, position)?
+      | true => (starts[position], starts[position + 1])
+      | false => (1u64, 1u64).
+
+(2.3) Read neighbors and degrees
+
+A vertex’s degree is the length of its span. Only a neighbor query needs
+to read the destinations in that span.
+
+  neighbors(graph<edge-index>, light<u64>) => adjacent<{u64}> :=
+    targets := graph.3
+    (first, last) := edge-span(graph, light)
+    adjacent := {targets[i] | i <- first..=last, i < last}.
+
+  vertices(graph<edge-index>) => ids<{u64}> :=
+    labels := graph.1
+    ids := {id | id <- labels}.
+
+  degrees(graph<edge-index>) => counts<[(u64,u64)]> :=
+    (ids, starts, targets) := graph
+    counts := [(ids[i], starts[i + 1] - starts[i]) | i <- 1..=starts_length, i < starts_length].
+
+3. Shortest distances
+-------------------------------------------------------------------------------
+
+(3.1) Advance one layer
+
+An undirected edge changes the distance from the nearest source by at
+most one. To find the next layer, remove the current and previous layers
+from the neighbors of the frontier. No earlier layer can be adjacent.
+
+  next-layer(graph<edge-index>, frontier<{u64}>, previous<{u64}>) => result<{u64}> :=
+    targets := graph.3
+    adjacent := {targets[i] | light <- frontier, span := edge-span(graph, light), i <- span.1..=span.2, i < span.2}
+    result := adjacent ∖ (frontier ∪ previous).
+
+(3.2) Find the farthest vertices
+
+Start all sources at distance zero. The last nonempty layer contains all
+vertices tied for the greatest finite distance to their nearest source.
+
+  farthest-layer(graph<edge-index>, frontier<{u64}>, previous<{u64}>) => result<{u64}> :=
+    next := next-layer(graph, frontier, previous)
+    empty<{u64}> := {}
+    result := (next ⊆ empty)?
+      | true => frontier
+      | false => farthest-layer(graph, next, frontier).
+
+  farthest(graph<edge-index>, sources<{u64}>) => result<{u64}> :=
+    result := farthest-layer(graph, sources, sources).
+
+(3.3) Measure selected distances
+
+Record the depth of each requested vertex when its layer is reached.
+Stop when all targets have been found or the frontier runs out. The result
+omits unreachable targets.
+
+  distance-levels(graph<edge-index>, depth<u64>, frontier<{u64}>, previous<{u64}>, pending<{u64}>, prior<depths>) => result<depths> :=
+    found := frontier ∩ pending
+    measured := {entry | entry <- prior ∪ {(light, depth) | light <- found}}
+    remaining := pending ∖ found
+    next := next-layer(graph, frontier, previous)
+    empty<{u64}> := {}
+    result := ((next ⊆ empty) ∨ (remaining ⊆ empty))?
+      | true => measured
+      | false => distance-levels(graph, depth + 1, next, frontier, remaining, measured).
+
+  distances(graph<edge-index>, origin<u64>, targets<{u64}>) => result<depths> :=
+    empty<depths> := {}
+    result := distance-levels(graph, 0, {origin}, {origin}, targets, empty).
+
+4. Direct lookup and exports
+-------------------------------------------------------------------------------
+
+For a single lookup, `neighbors-of` accepts the original edge pairs.
+The union combines both directions and removes duplicates.
+
+  neighbors-of(edges<[(u64,u64)]>, vertex<u64>) => adjacent<{u64}> :=
+    adjacent := {b | (a, b) <- edges, a == vertex} ∪ {a | (a, b) <- edges, b == vertex}.
+
+  <+ undirected
+  <+ neighbors-of
+  <+ vertices
+  <+ neighbors
+  <+ degrees
+  <+ farthest
+  <+ distances

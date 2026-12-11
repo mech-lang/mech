@@ -250,6 +250,26 @@ fn validate_u64_output(
 pub(super) fn bind_parse_u64(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    validate_full_write(request, 1, ShapeRule::Declared, ChangeDetectionPolicy::KernelReported)?;
+    if !primitives::is_optional_u64(schema_body(request, &request.output)?)
+        || request.output.kind != ResidentValueKind::Snapshot
+        || request.output.shape != ResidentShape::SCALAR
+    {
+        return Err(ResidentKernelBindError::UnsupportedLayout);
+    }
+    bind_string_output(request, execute_parse_u64)
+}
+
+pub(super) fn bind_byte_length(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_string_count(request, execute_byte_length)
+}
+
+fn bind_string_count(
+    request: &ResidentKernelBindRequest<'_>,
+    executor: ResidentKernelExecutor,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     validate_full_write(
         request,
         1,
@@ -257,13 +277,20 @@ pub(super) fn bind_parse_u64(
         ChangeDetectionPolicy::ExactScalar,
     )?;
     validate_u64_output(request)?;
+    bind_string_output(request, executor)
+}
+
+fn bind_string_output(
+    request: &ResidentKernelBindRequest<'_>,
+    executor: ResidentKernelExecutor,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     let source = InputPlan::bind(request, &request.inputs[0])?;
     if source.body != SchemaBody::String {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(bound(
         request,
-        execute_parse_u64,
+        executor,
         PureTextPlan {
             source,
             second: None,
@@ -520,8 +547,47 @@ fn execute_parse_u64(
         .checked_mul(2)
         .ok_or(ResidentKernelError::InvalidShape)?;
     admit_work(work, 0)?;
-    let value = primitives::parse_u64(text).map_err(|_| ResidentKernelError::InvalidInput)?;
-    publish_u64(kernel, output, value, work)
+    let value = mech_core::parse_decimal_u64(text).ok();
+    let footprint = primitives::optional_u64_footprint();
+    let finalization = 16 * footprint.encoded_bytes;
+    let workspace = 3 * footprint.retained_bytes;
+    super::budget::PreparedKernel::new(
+        (),
+        super::budget::resident_cost! {
+            compute_work: finalization,
+            comparison_work: footprint.encoded_bytes,
+            output_elements: 1,
+            output_bytes: footprint.retained_bytes,
+            temporary_bytes: workspace,
+            cloned_bytes: workspace,
+            retained_nodes: 2 * footprint.node_count,
+            ..super::budget::KernelCostEstimate::default()
+        },
+    )
+    .admit()?
+    .into_plan();
+    super::numeric::write_snapshot_data_with_work_budget(
+        kernel,
+        output,
+        ValueDataDraft::Option(mech_core::snapshot::OptionDraft {
+            present: value.is_some(),
+            value: value.map(|word| Box::new(ValueDataDraft::U64(word))),
+        }),
+        Some(finalization),
+    )
+}
+
+fn execute_byte_length(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+    output: ResidentValueMut<'_>,
+) -> Result<bool, ResidentKernelError> {
+    let _work_scope = super::budget::ControlWorkScopeGuard::enter();
+    let text = source_text(
+        &plan(kernel)?.source,
+        inputs.get(0).ok_or(ResidentKernelError::InvalidInput)?,
+    )?;
+    publish_u64(kernel, output, super::budget::checked_u64(text.len())?, 1)
 }
 
 pub(in crate::resident) fn matrix_length(
@@ -995,7 +1061,7 @@ mod tests {
                 .unwrap()
         };
         let text = add(SchemaBody::String);
-        let integer = add(SchemaBody::UnsignedInteger(IntegerWidth::W64));
+        let integer = add(SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64))));
         for columns in 0..512 {
             add(SchemaBody::Matrix {
                 element: Box::new(SchemaBody::Bool),
@@ -1040,7 +1106,7 @@ mod tests {
                     shape: ShapeRule::Declared,
                 },
                 alias: AliasPolicy::NoAlias,
-                change_detection: ChangeDetectionPolicy::ExactScalar,
+                change_detection: ChangeDetectionPolicy::KernelReported,
             }]),
             interaction: ExternalInteraction::Pure,
         });
@@ -1104,12 +1170,16 @@ mod tests {
                     ..super::super::budget::KernelCostEstimate::default()
                 }).admit().is_err());
             let mut output = [None];
-            for text in ["19", "18446744073709551615", "0"] {
+            for text in ["19", "18446744073709551615", "bad", "0"] {
                 let input = [text.to_owned()];
                 kernel.execute(&Inputs(&[ResidentValueRef::String(&input)]),
                     ResidentValueMut::Snapshot(&mut output)).unwrap();
                 let value = output[0].as_ref().unwrap();
-                assert!(matches!(value.data(), ValueData::U64(actual) if *actual == text.parse::<u64>().unwrap()));
+                let ValueData::Option(actual) = value.data() else { panic!("expected optional parse") };
+                match text.parse::<u64>() {
+                    Ok(word) => assert!(matches!(actual.as_deref(), Some(ValueData::U64(n)) if *n == word)),
+                    Err(_) => assert!(actual.is_none()),
+                }
                 assert!(Arc::ptr_eq(&owner, &value.schemas().unwrap()),
                     "each result must retain the existing owner without cloning the arena");
             }

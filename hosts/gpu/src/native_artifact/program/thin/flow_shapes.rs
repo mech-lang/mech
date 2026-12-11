@@ -1,7 +1,7 @@
 //! Transport unbounded unsigned matrices through control using their word
 //! buffer. Only operations that depend on the flat element extent consume
 //! these buffers until a separate shape witness is available.
-use super::{D, Result, S, Schema, U64, U128, backend, wide, word_set, words};
+use super::{D, Result, S, Schema, U64, U128, backend, set_buffer, wide, words};
 use mech_core::{CardinalitySpec, DimensionLifetime};
 
 pub(super) fn open_words(body: &S) -> bool {
@@ -60,7 +60,7 @@ fn independent_axes(body: &S, used: &mut [bool]) -> bool {
                 && (open_words(body) || words(body) || wide::is_word_row(body, &U128))
                 && dimensions.iter().all(|axis| use_axis(axis, used))
         }
-        S::Set { cardinality, .. } if word_set(body) => match cardinality {
+        S::Set { cardinality, .. } if set_buffer(body) => match cardinality {
             CardinalitySpec::Exact(count) => use_axis(count, used),
             CardinalitySpec::Dynamic { upper_bound: None } => true,
             _ => false,
@@ -97,6 +97,22 @@ pub(super) fn validate_move(actual: &S, expected: &S) -> Result<()> {
 }
 
 fn permits_move(actual: &S, expected: &S) -> bool {
+    if matches!(actual, S::Map { .. }) && matches!(expected, S::Map { .. }) {
+        if super::maps::coordinate_word_map(actual) || super::maps::coordinate_word_map(expected) {
+            // Sharing the backing index does not make one- and two-axis keys interchangeable.
+            return actual == expected;
+        }
+        let a = super::maps::pair_map_set_lanes(actual);
+        let b = super::maps::pair_map_set_lanes(expected);
+        if a.is_some() || b.is_some() {
+            return a == b;
+        }
+        return super::maps::payload(actual).is_some() == super::maps::payload(expected).is_some();
+    }
+    if let (S::Tuple(actual), S::Tuple(expected)) = (actual, expected) {
+        return actual.len() == expected.len()
+            && actual.iter().zip(expected).all(|(a, b)| permits_move(a, b));
+    }
     if actual == expected || !(contains_open_words(actual) || contains_open_words(expected)) {
         return true;
     }
@@ -106,10 +122,6 @@ fn permits_move(actual: &S, expected: &S) -> bool {
         return wide::is_flat_word_matrix(actual, element);
     }
     match (actual, expected) {
-        (S::Tuple(actual), S::Tuple(expected)) => {
-            actual.len() == expected.len()
-                && actual.iter().zip(expected).all(|(a, b)| permits_move(a, b))
-        }
         (S::Option(actual), S::Option(expected)) => permits_move(actual, expected),
         _ => false,
     }

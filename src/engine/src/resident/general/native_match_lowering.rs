@@ -1342,9 +1342,9 @@ fn lower_control_artifact(
             feature: "resource ports in a scalar plan",
         });
     }
-    if !artifact.constraints().is_empty() || !artifact.compute_regions().is_empty() {
+    if !artifact.compute_regions().is_empty() {
         return Err(Error::UnsupportedProgram {
-            feature: "constraints or compute regions",
+            feature: "compute regions",
         });
     }
     let resource_requirements = resource::requirements(artifact)?;
@@ -1563,6 +1563,26 @@ fn lower_control_artifact(
         builder.link(tail, boundary);
         tail = boundary;
         activation_boundary = Some(boundary);
+    }
+    for constraint in artifact.constraints() {
+        let [predicate] = constraint.inputs.as_ref() else {
+            return Err(Error::InvalidBinding { node: None });
+        };
+        if constraint.operation.module_path.as_ref() != ["integrity"]
+            || constraint.operation.operation_name != "assert"
+        {
+            return Err(Error::UnsupportedProgram {
+                feature: "integrity constraint other than an assertion",
+            });
+        }
+        let predicate = forwarded_output_source(artifact, *predicate)?;
+        let condition = *sources
+            .get(&predicate)
+            .ok_or(Error::InvalidBinding { node: None })?;
+        let checked = builder.value(builder.ty(condition).clone())?;
+        let (start, end) = builder.assertion(root_origin, &[condition], checked)?;
+        builder.link(tail, start);
+        tail = end;
     }
     let completion = builder.block(root_origin, NativeMatchAction::None)?;
     builder.link(tail, completion);

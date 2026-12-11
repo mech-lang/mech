@@ -58,6 +58,9 @@ mod output_projection;
 #[path = "underscore_addressing.rs"]
 mod underscore_addressing;
 
+#[path = "sequence_fold.rs"]
+mod sequence_fold;
+
 #[cfg(all(feature = "resident-artifact", feature = "pure_text"))]
 #[path = "joined_text_consumers.rs"]
 mod joined_text_consumers;
@@ -82,7 +85,7 @@ use mech_syntax::document::{
     DocumentId, DocumentScopeId, DocumentSyntax, ExpressionBodySyntax, ExpressionSyntax,
     FactorSyntax, FactorValueSyntax, FormulaSyntax, FsmPipeSyntax, FsmStageSyntax,
     IntegerLiteralSyntax, KindAnnotationSyntax, KindSyntax, KindValueSyntax, LiteralSyntax,
-    LiteralValueSyntax, MapSyntax, MatrixComprehensionSyntax, MatrixSyntax, MemberSuffixSyntax, NodeFlags,
+    LiteralValueSyntax, MapEntrySyntax, MapSyntax, MatrixComprehensionSyntax, MatrixSyntax, MemberSuffixSyntax, NodeFlags,
     ReceiverMemberSyntax,
     OperatorSyntax, PatternSyntax, PatternValueSyntax, RangeExpressionSyntax, RecordSyntax,
     RecursiveSyntaxNode, Revision, SetComprehensionSyntax, SetSyntax, SliceStemSyntax, SliceSyntax,
@@ -840,6 +843,23 @@ impl CanonicalSourceFrontend {
         document_lowering::root_statement_nodes(document)
     }
 
+    /// Whether a dependency needs the retained source linker for its callables.
+    pub fn has_exported_source_functions(
+        &self,
+        document: &DocumentSyntax,
+    ) -> Result<bool, SourceSemanticError> {
+        document_lowering::has_linked_exports(document, false)
+    }
+
+    /// Functions and kind aliases are compile-time exports. Neither can be
+    /// detached from its defining document as a runtime value snapshot.
+    pub fn requires_source_linking(
+        &self,
+        document: &DocumentSyntax,
+    ) -> Result<bool, SourceSemanticError> {
+        document_lowering::has_linked_exports(document, true)
+    }
+
     /// Names of executable enum declarations in this retained document.
     pub fn declared_enum_names(
         &self,
@@ -1452,7 +1472,8 @@ fn collect_pattern_bindings(
         .ok_or_else(|| missing_kind_child(pattern.syntax(), "pattern body"))?;
     let children = match value {
         PatternValueSyntax::Expression(expression) => {
-            if let Some(variable) = standalone_pattern_variable(&expression)
+            let item = singleton_set_item(&expression);
+            if let Some(variable) = standalone_pattern_variable(item.as_ref().unwrap_or(&expression))
                 && let Some(VariableStemSyntax::Identifier(identifier)) = variable.stem()
             {
                 output.push(PatternBinding {
@@ -1485,6 +1506,20 @@ fn standalone_pattern_variable(expression: &ExpressionSyntax) -> Option<Variable
         node.children().find_map(|child| find(&child, range))
     }
 
+    find(expression.syntax(), expression.syntax().range())
+}
+
+fn singleton_set_item(expression: &ExpressionSyntax) -> Option<ExpressionSyntax> {
+    fn find(node: &SyntaxNode, range: TextRange) -> Option<ExpressionSyntax> {
+        if node.range() != range {
+            return None;
+        }
+        if let Some(set) = SetSyntax::cast(node.clone()) {
+            let [item] = set.items().try_into().ok()?;
+            return Some(item);
+        }
+        node.children().find_map(|child| find(&child, range))
+    }
     find(expression.syntax(), expression.syntax().range())
 }
 
@@ -1523,6 +1558,9 @@ fn contains_recovery_element(node: &mech_syntax::document::GreenNode) -> bool {
 }
 
 fn reject_recovered_syntax<N: RecursiveSyntaxNode>(node: &N) -> Result<(), SourceSemanticError> {
+    if node.syntax().has_clean_parse() {
+        return Ok(());
+    }
     if node.syntax().flags().intersects(
         NodeFlags::ERROR
             | NodeFlags::MISSING
@@ -2713,6 +2751,21 @@ fn materialize_source_output_draft<K: std::borrow::Borrow<SchemaDraft>>(
                         "set output references an unknown dimension".to_owned(),
                     )
                 })?;
+            // A row's own width is independent of the size of its enclosing set.
+            // Keep the canonical key dimensions when combining open row sets.
+            if let SchemaBody::Set {
+                element: input_element,
+                cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+            } = &input.body
+                && crate::artifact::is_u64_row_key(input_element)
+                && let (Ok(result), Ok(source)) = (
+                    draft.finalize_body(element.as_ref().clone()),
+                    input.finalize_body(input_element.as_ref().clone()),
+                )
+                && result == source
+            {
+                return Ok(input.clone());
+            }
             let mut replacements = DimensionRemapping::new();
             for declaration in draft
                 .dimension_parameters
@@ -2979,11 +3032,12 @@ fn pattern_has_native_predicate<S, V>(
             prefix,
             rest,
             suffix,
-        } => prefix
-            .iter()
-            .chain(rest.as_deref())
-            .chain(suffix.iter())
-            .any(|item| pattern_has_native_predicate(item, is_string_equal)),
+        } => rest.is_none()
+            || prefix
+                .iter()
+                .chain(rest.as_deref())
+                .chain(suffix.iter())
+                .any(|item| pattern_has_native_predicate(item, is_string_equal)),
         crate::CollectionPattern::Equal(value) => is_string_equal(value),
         crate::CollectionPattern::Wildcard | crate::CollectionPattern::Bind { .. } => false,
     }
@@ -2996,9 +3050,8 @@ impl PendingMatch {
         visit: &mut impl FnMut(SourceSchemaRef<'_>),
     ) {
         for arm in &self.arms {
-            // Enum tag tests and managed String literal tests produce implicit
-            // Boolean values. Scalar literal branches and plain bindings do
-            // not: retaining an unused schema changes their admission scans.
+            // Native enum, fixed-length array, and String literal tests can
+            // need a Boolean schema even when the source declares no Boolean.
             let predicate = match &arm.pattern {
                 crate::MatchPattern::Literal(index) => constants
                     .get(*index)
@@ -3193,13 +3246,16 @@ fn structurally_irrefutable<V>(
             rest: None,
             suffix,
         } => {
-            let SchemaBody::Matrix { element, .. } = &expected.body else {
-                return false;
+            let (element, length) = match &expected.body {
+                SchemaBody::Matrix { element, .. } => (element, fixed_matrix_element_count(expected)),
+                SchemaBody::Set { element, cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(1)) } =>
+                    (element, Some(1)),
+                _ => return false,
             };
             prefix
                 .len()
                 .checked_add(suffix.len())
-                .is_some_and(|count| fixed_matrix_element_count(expected) == Some(count))
+                .is_some_and(|count| length == Some(count))
                 && structural_component_schema_draft(expected, element).is_some_and(|expected| {
                     prefix
                         .iter()
@@ -3622,6 +3678,10 @@ struct SemanticBuilder {
     scope_definitions: BTreeSet<String>,
     external_definitions: BTreeSet<String>,
     local_functions: BTreeMap<String, SyntaxNode>,
+    callable_bindings: BTreeMap<String, document_lowering::document_functions::SourceCallable>,
+    linked_source_functions: BTreeMap<String, document_lowering::linked_source_functions::LinkedSourceFunction>,
+    linked_function_root: Option<usize>,
+    enclosing_function_depth: usize,
     document_function_plans:
         BTreeMap<String, Arc<document_lowering::document_functions::DocumentFunctionPlan>>,
     local_fsms: BTreeMap<String, document_lowering::document_fsms::DeclaredFsm>,
@@ -3822,6 +3882,10 @@ impl SemanticBuilder {
             scope_definitions: BTreeSet::new(),
             external_definitions: BTreeSet::new(),
             local_functions: BTreeMap::new(),
+            linked_source_functions: BTreeMap::new(),
+            callable_bindings: BTreeMap::new(),
+            linked_function_root: None,
+            enclosing_function_depth: 0,
             document_function_plans: BTreeMap::new(),
             local_fsms: BTreeMap::new(),
             function_imports: BTreeSet::new(),
@@ -4155,7 +4219,8 @@ impl SemanticBuilder {
         let value = self.required(pattern.value(), pattern.syntax(), "a pattern body")?;
         match value {
             PatternValueSyntax::Expression(expression) => {
-                if standalone_pattern_variable(&expression).is_none() {
+                let item = singleton_set_item(&expression);
+                if standalone_pattern_variable(item.as_ref().unwrap_or(&expression)).is_none() {
                     self.declare_input_annotations(expression.syntax(), bindings)?;
                 }
             }
@@ -4297,7 +4362,10 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(expression.syntax()),
                 });
             }
-            value = self.match_expression(value, &arms, expression.syntax())?;
+            let set_result = expected
+                .map(ExpectedSchema::schema)
+                .filter(|schema| matches!(schema.body, SchemaBody::Set { .. }));
+            value = self.match_expression(value, &arms, expression.syntax(), set_result)?;
         }
         Ok((value, expression.syntax().clone()))
     }
@@ -4735,44 +4803,27 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         // A postfix operation's result kind does not constrain its receiver.
         let mut suffixes = factor.member_suffixes().peekable();
-        let expected = if factor.transpose().is_none() && suffixes.peek().is_none() {
+        let annotation = factor.annotation();
+        let expected = if annotation.is_none()
+            && factor.transpose().is_none()
+            && suffixes.peek().is_none()
+        {
             expected
         } else {
             None
         };
         let value = self.required(factor.value(), factor.syntax(), "a factor value")?;
         let mut result = self.factor_value_with_expected(value, expected)?;
+        if let Some(annotation) = annotation {
+            let target = self.annotation_schema_draft(&annotation)?;
+            result = self.conform_schema_with_annotation(
+                result, &target, annotation.syntax(),
+                "source-semantics/incompatible-expression-kind",
+                "expression does not satisfy the cast kind", true,
+            )?;
+        }
         if factor.transpose().is_some() {
-            result = if self.is_genuinely_dynamic(result)? {
-                self.emit(
-                    "matrix/transpose",
-                    vec![result],
-                    BuiltinSchema::Dynamic,
-                    factor.syntax(),
-                    "postfix",
-                    None,
-                )
-            } else {
-                let Some((inputs, schema)) = self.resolve_maintained_call(
-                    "matrix/transpose",
-                    vec![result],
-                    factor.syntax(),
-                )?
-                else {
-                    return Err(internal(
-                        SourceSemanticAnchor::for_node(factor.syntax()),
-                        "matrix transpose has no maintained type declaration".to_owned(),
-                    ));
-                };
-                self.emit_with_schema_draft(
-                    "matrix/transpose",
-                    inputs,
-                    schema,
-                    factor.syntax(),
-                    "postfix",
-                    None,
-                )
-            };
+            result = self.transpose_value(result, factor.syntax())?;
         }
         for suffix in suffixes {
             match suffix {
@@ -4787,6 +4838,27 @@ impl SemanticBuilder {
             }
         }
         Ok(result)
+    }
+
+    fn transpose_value(
+        &mut self,
+        value: PendingValue,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        if self.is_genuinely_dynamic(value)? {
+            return Ok(self.emit(
+                "matrix/transpose", vec![value], BuiltinSchema::Dynamic, syntax, "postfix", None,
+            ));
+        }
+        let Some((inputs, schema)) =
+            self.resolve_maintained_call("matrix/transpose", vec![value], syntax)?
+        else {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "matrix transpose has no maintained type declaration".to_owned(),
+            ));
+        };
+        Ok(self.emit_with_schema_draft("matrix/transpose", inputs, schema, syntax, "postfix", None))
     }
 
     fn factor_value_with_expected(
@@ -4897,7 +4969,8 @@ impl SemanticBuilder {
                 let function_name = node_text(function.syntax())?;
                 // Resolve the callable before lowering arguments. A rejected name
                 // must not allocate nested calls or constants in this builder.
-                if self.resolved_source_modules.iter().any(|module| {
+                let document_callable = self.has_document_callable(&function_name);
+                if !document_callable && self.resolved_source_modules.iter().any(|module| {
                     function_name
                         .strip_prefix(module)
                         .is_some_and(|suffix| suffix.starts_with('/'))
@@ -4915,7 +4988,11 @@ impl SemanticBuilder {
                     value.syntax(),
                     "a function argument list",
                 )?;
-                let declaration = if self.local_functions.contains_key(&function_name) {
+                let declaration = if document_callable
+                    || self.is_sequence_fold(&function_name)
+                    || self.is_sequence_enumerate(&function_name)
+                    || function_name == "map/replace"
+                {
                     None
                 } else {
                     Some(self.named_call_declaration(&function_name, function.syntax())?)
@@ -4974,12 +5051,36 @@ impl SemanticBuilder {
                 }
             }
         }
+        if declaration.is_none() {
+            if !self.has_document_callable(function_name) {
+                if self.is_sequence_fold(function_name) {
+                    return self.sequence_fold_call(receiver, &values, &names, syntax);
+                }
+                if self.is_sequence_enumerate(function_name) {
+                    return self.sequence_enumerate_call(receiver, &values, &names, syntax);
+                }
+                if function_name == "map/replace" {
+                    return self.map_replace_call(receiver, &values, &names, syntax);
+                }
+            }
+            if let Some(plan) = self.document_callback_plan(function_name)? {
+                return self.invoke_document_with_callbacks(function_name, &plan, receiver, &values, &names, syntax);
+            }
+        }
         let mut declaration = declaration;
         if let Some((_, meta)) = &mut declaration && meta.template == Some(mech_core::SourceSchemeTemplate::SequenceSortIndices) && names.len() == 4 {
             meta.parameter_names = Some(["primary","primary-order","secondary","secondary-order"].into_iter().map(String::from).collect());
         }
         let contexts = declaration.as_ref().map_or_else(
-            || vec![None; values.len()],
+            || {
+                let mut contexts = vec![None; names.len()];
+                if let Some(callback) = self.bound_source_callable(function_name) {
+                    for (context, parameter) in contexts.iter_mut().zip(&callback.kind.parameters) {
+                        *context = Some(parameter.clone());
+                    }
+                }
+                contexts
+            },
             |(_, declaration)| {
                 declared_call_argument_contexts(
                     declaration,
@@ -5243,6 +5344,27 @@ impl SemanticBuilder {
                     | "set/not_equals"
                     | "set/disjoint"
             );
+        // A row literal and a runtime-width row can be keys of the same set.
+        // Reify the fixed width in the peer's schema before overload lookup.
+        if peer_inputs && name.starts_with("set/") && inputs.len() == 2 {
+            for (fixed, open) in [(0, 1), (1, 0)] {
+                let source = self.schema_draft_of(inputs[fixed])?;
+                let target = self.schema_draft_of(inputs[open])?;
+                if source.dimension_parameters.is_empty()
+                    && !target.dimension_parameters.is_empty()
+                    && let (Ok(a), Ok(b)) = (source.finalize_ref(), target.finalize_ref())
+                    && crate::artifact::widens_row_set(&a, &b)
+                {
+                    let expected = target.into_owned();
+                    inputs[fixed] = self.conform_schema_draft(
+                        inputs[fixed], &expected, syntax,
+                        "source-semantics/incompatible-call-kind",
+                        "set keys do not share a row kind",
+                    )?;
+                    break;
+                }
+            }
+        }
         if peer_inputs && inputs.len() == 2 {
             match (
                 self.is_genuinely_dynamic(inputs[0])?,
@@ -5355,7 +5477,7 @@ impl SemanticBuilder {
                 continue;
             }
             *input =
-                self.apply_resolved_conversion(*input, &conversion.target, conversion, syntax)?;
+                self.apply_resolved_conversion(*input, conversion, None, syntax)?;
         }
         let [output] = resolved.outputs.as_ref() else {
             return Err(SourceSemanticError {
@@ -5606,12 +5728,13 @@ impl SemanticBuilder {
         if let Some(value) = self.bindings.get(&name).copied() {
             let value = self.read_document_binding(value, variable.syntax())?;
             return annotation.map_or(Ok(value), |expected| {
-                self.conform_schema_draft(
+                self.conform_schema_with_annotation(
                     value,
                     &expected,
                     variable.syntax(),
                     "source-semantics/incompatible-local-kind",
                     "local value does not satisfy its occurrence annotation",
+                    true,
                 )
             });
         }
@@ -5639,8 +5762,15 @@ impl SemanticBuilder {
                 anchor: SourceSemanticAnchor::for_node(variable.syntax()),
             });
         }
-        if let Some(index) = self.input_by_name.get(&name) {
-            let existing = &self.inputs[*index as usize].schema;
+        let linked_input = self.linked_function_root
+            .filter(|_| name.starts_with('@'))
+            .map(|root| format!("root:{root}/{name}"));
+        let input = self.input_by_name.get(&name).copied().or_else(|| {
+            let linked = linked_input.as_ref()?;
+            self.inputs.iter().position(|input| &input.name == linked).map(|index| index as u32)
+        });
+        if let Some(index) = input {
+            let existing = &self.inputs[index as usize].schema;
             if !is_dynamic_schema_draft(&schema)
                 && !is_dynamic_schema_draft(existing)
                 && schema != *existing
@@ -5651,7 +5781,7 @@ impl SemanticBuilder {
                     anchor: SourceSemanticAnchor::for_node(variable.syntax()),
                 });
             }
-            return Ok(PendingValue::Input(*index));
+            return Ok(PendingValue::Input(index));
         }
         let index = u32::try_from(self.inputs.len()).map_err(|_| SourceSemanticError {
             code: "source-semantics/input-identity-exhausted",
@@ -5660,7 +5790,7 @@ impl SemanticBuilder {
         })?;
         self.input_by_name.insert(name.clone(), index);
         self.inputs.push(PendingInput {
-            name,
+            name: linked_input.unwrap_or(name),
             schema: declared.into(),
             anchor: SourceSemanticAnchor::for_node(&syntax),
         });
@@ -5729,8 +5859,9 @@ impl SemanticBuilder {
             definition.syntax(),
             "a definition value",
         )?;
-        let expected = variable
-            .annotation()
+        let annotation = variable.annotation();
+        let has_annotation = annotation.is_some();
+        let expected = annotation
             .map(|annotation| self.annotation_schema_draft(&annotation))
             .transpose()?
             .or_else(|| expected_bindings.get(&name).cloned());
@@ -5744,12 +5875,13 @@ impl SemanticBuilder {
         if let Some(expected) = expected {
             #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
             let unconverted = value;
-            value = self.conform_schema_draft(
+            value = self.conform_schema_with_annotation(
                 value,
                 &expected,
                 definition.syntax(),
                 "source-semantics/incompatible-definition-kind",
                 "definition value does not satisfy the declared kind",
+                has_annotation,
             )?;
             #[cfg(all(feature = "resident-artifact", feature = "convert", feature = "pure_text"))]
             {
@@ -6234,14 +6366,20 @@ impl SemanticBuilder {
         data: ValueDataDraft,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if actual == BuiltinSchema::String && annotation == Some(BuiltinSchema::OptionU64) {
+        if actual == BuiltinSchema::String
+            && let Some(target) = annotation
+            && option_payload_schema(target)
+                .is_some_and(|payload| mech_core::TextNumberKind::from_schema(
+                    &builtin_schema_draft(payload).body,
+                ).is_some())
+        {
             let value = self.constant(actual, data);
             return self.conform_value(
                 value,
-                BuiltinSchema::OptionU64,
+                target,
                 syntax,
                 "source-semantics/incompatible-literal-kind",
-                "decimal text requires an optional u64 target",
+                "numeric text requires a supported optional number target",
             );
         }
         require_literal_schema(annotation, actual, syntax)?;
@@ -6459,40 +6597,7 @@ impl SemanticBuilder {
                     .expression_with_expected(&value, element.map(ExpectedSchema::MatrixElement))?
                     .0;
                 if let Some(element) = element {
-                    // Matrix literals also concatenate matrix blocks. Preserve
-                    // each block's own dimensions when constraining its elements.
-                    let actual = match lowered {
-                        PendingValue::UnresolvedEmpty(_) => None,
-                        value => Some(self.schema_draft_of(value)?.into_owned()),
-                    };
-                    let target = match actual {
-                        Some(SchemaDraft {
-                            body: SchemaBody::Matrix { dimensions, .. },
-                            dimension_parameters,
-                        }) => {
-                            let mut parameters = dimension_parameters.into_vec();
-                            let element = embed_schema_draft(
-                                element,
-                                &mut parameters,
-                                SourceSemanticAnchor::for_node(value.syntax()),
-                            )?;
-                            SchemaDraft {
-                                body: SchemaBody::Matrix {
-                                    element: Box::new(element),
-                                    dimensions,
-                                },
-                                dimension_parameters: parameters.into_boxed_slice(),
-                            }
-                        }
-                        _ => element.clone(),
-                    };
-                    lowered = self.conform_schema_draft(
-                        lowered,
-                        &target,
-                        value.syntax(),
-                        "source-semantics/incompatible-matrix-element-kind",
-                        "matrix element does not satisfy its declared kind",
-                    )?;
+                    lowered = self.conform_matrix_block(lowered, element, value.syntax(), false)?;
                 }
                 let value = lowered;
                 if !matches!(value, PendingValue::UnresolvedEmpty(_)) {
@@ -7070,6 +7175,9 @@ impl SemanticBuilder {
         map: &MapSyntax,
         expected: Option<&SchemaDraft>,
     ) -> Result<PendingValue, SourceSemanticError> {
+        if map.comprehension_bar().is_some() {
+            return self.map_comprehension(map, expected);
+        }
         let (key_context, value_context) = expected
             .and_then(|schema| match &schema.body {
                 SchemaBody::Map { key, value, .. } => Some((
@@ -7304,17 +7412,19 @@ impl SemanticBuilder {
             &mut parameters,
             SourceSemanticAnchor::for_node(set.syntax()),
         )?;
+        // Distinct runtime rows can compare equal. A row literal therefore
+        // has the same open cardinality as a row-set comprehension.
+        let cardinality = if crate::artifact::is_u64_row_key(&element) {
+            CardinalitySpec::Dynamic { upper_bound: None }
+        } else {
+            CardinalitySpec::Exact(DimensionExpr::Constant(set.items().len() as u64))
+        };
         Ok(self.emit_with_schema_draft(
             "set/define",
             inputs,
             SchemaDraft {
                 dimension_parameters: parameters.into_boxed_slice(),
-                body: SchemaBody::Set {
-                    element: Box::new(element),
-                    cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(
-                        set.items().len() as u64
-                    )),
-                },
+                body: SchemaBody::Set { element: Box::new(element), cardinality },
             },
             set.syntax(),
             "set",
@@ -7350,6 +7460,14 @@ impl SemanticBuilder {
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
+        self.pack_tuple(inputs, tuple.syntax())
+    }
+
+    fn pack_tuple(
+        &mut self,
+        inputs: Vec<PendingValue>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         if let [value] = inputs.as_slice() {
             return Ok(*value);
         }
@@ -7360,7 +7478,7 @@ impl SemanticBuilder {
                 embed_schema_draft(
                     self.schema_draft_of(*value)?.as_ref(),
                     &mut parameters,
-                    SourceSemanticAnchor::for_node(tuple.syntax()),
+                    SourceSemanticAnchor::for_node(syntax),
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -7371,10 +7489,83 @@ impl SemanticBuilder {
                 dimension_parameters: parameters.into_boxed_slice(),
                 body: SchemaBody::Tuple(items.into_boxed_slice()),
             },
-            tuple.syntax(),
+            syntax,
             "tuple",
             None,
         ))
+    }
+
+    fn map_entry_yield(
+        &mut self,
+        entry: &MapEntrySyntax,
+        expected: Option<&SchemaDraft>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let key = self.required(entry.key(), entry.syntax(), "a map key")?;
+        let value = self.required(entry.value(), entry.syntax(), "a map value")?;
+        let (key_kind, value_kind) = expected
+            .and_then(|schema| match &schema.body {
+                SchemaBody::Map { key, value, .. } => Some((
+                    schema_component(schema, key),
+                    schema_component(schema, value),
+                )),
+                _ => None,
+            })
+            .map_or((None, None), |(key, value)| (Some(key), Some(value)));
+        let value_kind = value_kind.or_else(|| bare_unsigned_decimal(value.syntax())
+            .is_some().then(|| builtin_schema_draft(BuiltinSchema::U64)));
+        let key = self.contextual_expression(
+            &key, key_kind.as_ref(), "source-semantics/incompatible-map-key-kind",
+            "map key does not satisfy its declared kind",
+        )?;
+        let value = self.contextual_expression(
+            &value, value_kind.as_ref(), "source-semantics/incompatible-map-value-kind",
+            "map value does not satisfy its declared kind",
+        )?;
+        self.pack_tuple(vec![key, value], entry.syntax())
+    }
+
+    fn map_comprehension(
+        &mut self,
+        map: &MapSyntax,
+        expected: Option<&SchemaDraft>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let syntax = map.syntax();
+        let mut entries = map.entries().into_iter();
+        let entry = self.required(entries.next(), syntax, "a map comprehension entry")?;
+        let row = self.comprehension(
+            syntax,
+            comprehension::CollectionYield::MapEntry(entry),
+            map.qualifiers(),
+            "matrix/comprehension",
+            expected.map(ExpectedSchema::Value),
+        )?;
+        let source = self.schema_draft_of(row)?;
+        let SchemaBody::Matrix { element, .. } = &source.body else {
+            return Err(SourceSemanticError {
+                code: "source-semantics/unresolved-map-entry-kind",
+                message: "map comprehension requires concrete entry kinds".into(),
+                anchor: SourceSemanticAnchor::for_node(syntax),
+            });
+        };
+        let pair = comprehension::canonical_component_schema_draft(&source, element, syntax)?;
+        let SchemaBody::Tuple(fields) = pair.body else {
+            return Err(internal(SourceSemanticAnchor::for_node(syntax), "map entry is not a pair".into()));
+        };
+        let [key, value] = fields.into_vec().try_into().map_err(|_|
+            internal(SourceSemanticAnchor::for_node(syntax), "map entry is not a pair".into()))?;
+        require_keyable_map_key(&key, &pair.dimension_parameters, syntax)?;
+        let map_kind = SchemaDraft {
+            body: SchemaBody::Map {
+                key: Box::new(key),
+                value: Box::new(value),
+                cardinality: CardinalitySpec::Dynamic { upper_bound: None },
+            },
+            dimension_parameters: pair.dimension_parameters,
+        };
+        self.conform_schema_draft(
+            row, &map_kind, syntax, "source-semantics/incompatible-map-entry-kind",
+            "map entries do not satisfy their declared key and value kinds",
+        )
     }
 
     fn tuple_struct(
@@ -7647,12 +7838,56 @@ impl SemanticBuilder {
         }
     }
 
+    fn coordinate_pair_selector(
+        &self,
+        selectors: &[Option<PendingValue>],
+    ) -> Result<Option<PendingValue>, SourceSemanticError> {
+        let [Some(selector)] = selectors else {
+            return Ok(None);
+        };
+        Ok(mech_core::selector::is_coordinate_pair_selector_schema(
+            &self.schema_draft_of(*selector)?.body,
+        )
+        .then_some(*selector))
+    }
+
+    fn lower_coordinate_selector(
+        &mut self,
+        source: PendingValue,
+        selectors: Vec<Option<PendingValue>>,
+        syntax: &SyntaxNode,
+    ) -> Result<Vec<Option<PendingValue>>, SourceSemanticError> {
+        if !matches!(&self.schema_draft_of(source)?.body, SchemaBody::Matrix { dimensions, .. }
+            if dimensions.len() == 2)
+        {
+            return Ok(selectors);
+        }
+        let Some(pairs) = self.coordinate_pair_selector(&selectors)? else {
+            return Ok(selectors);
+        };
+        let mut schema = self.schema_draft_of(pairs)?.into_owned();
+        let SchemaBody::Matrix { element, .. } = &mut schema.body else {
+            unreachable!("coordinate selectors are matrices")
+        };
+        **element = SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64);
+        let indices = self.emit_with_schema_draft(
+            "access/coordinate-indices",
+            vec![source, pairs],
+            schema,
+            syntax,
+            "coordinate-selector",
+            None,
+        );
+        Ok(vec![Some(indices)])
+    }
+
     fn prepare_selection(
         &mut self,
         source: PendingValue,
         selectors: Vec<Option<PendingValue>>,
         syntax: &SyntaxNode,
     ) -> Result<PendingSelection, SourceSemanticError> {
+        let selectors = self.lower_coordinate_selector(source, selectors, syntax)?;
         let (operation, selected, schema) =
             self.prepare_selection_schema(self.schema_draft_of(source)?, selectors, syntax)?;
         let mut inputs = vec![source];
@@ -7937,7 +8172,7 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         self.comprehension(
             value.syntax(),
-            value.value(),
+            comprehension::CollectionYield::Expression(value.value()),
             value.qualifiers(),
             "set/comprehension",
             None,
@@ -7951,7 +8186,7 @@ impl SemanticBuilder {
     ) -> Result<PendingValue, SourceSemanticError> {
         self.comprehension(
             value.syntax(),
-            value.value(),
+            comprehension::CollectionYield::Expression(value.value()),
             value.qualifiers(),
             "matrix/comprehension",
             expected,
@@ -8312,23 +8547,28 @@ impl SemanticBuilder {
     fn apply_resolved_conversion(
         &mut self,
         value: PendingValue,
-        target: &ResolvedType,
         plan: &mech_core::ConversionPlan,
+        declared_target: Option<&SchemaDraft>,
         syntax: &SyntaxNode,
     ) -> Result<PendingValue, SourceSemanticError> {
-        if let Some(target_schema) = builtin_kind_from_resolved(target).and_then(builtin_schema) {
+        if let Some(target_schema) = builtin_kind_from_resolved(&plan.target).and_then(builtin_schema) {
             return self.apply_conversion(value, target_schema, plan, syntax);
         }
         let source = self.schema_draft_of(value)?;
-        let target = schema_draft_from_resolved(
-            target,
-            SourceSemanticAnchor::for_node(syntax),
-            &[source.clone()],
-        )?;
+        let target = match declared_target {
+            Some(declared) => declared.clone(),
+            None => schema_draft_from_resolved(
+                &plan.target,
+                SourceSemanticAnchor::for_node(syntax),
+                &[source.clone()],
+            )?,
+        };
         if source == target {
             return Ok(value);
         }
-        let operation = if plan.step.contains_matrix_to_set() {
+        let operation = if plan.step.contains_matrix_to_map() {
+            "convert/map"
+        } else if plan.step.contains_matrix_to_set() {
             "convert/set"
         } else {
             "convert/kind"
@@ -8368,6 +8608,18 @@ impl SemanticBuilder {
         code: &'static str,
         message: &str,
     ) -> Result<PendingValue, SourceSemanticError> {
+        self.conform_schema_with_annotation(value, expected, syntax, code, message, false)
+    }
+
+    fn conform_schema_with_annotation(
+        &mut self,
+        value: PendingValue,
+        expected: &SchemaDraft,
+        syntax: &SyntaxNode,
+        code: &'static str,
+        message: &str,
+        has_annotation: bool,
+    ) -> Result<PendingValue, SourceSemanticError> {
         if let PendingValue::UnresolvedEmpty(anchor) = value {
             if matches!(expected.body, SchemaBody::Option(_)) {
                 return Ok(self.constant_draft(
@@ -8380,13 +8632,54 @@ impl SemanticBuilder {
             }
             return Err(unresolved_empty(anchor));
         }
+        if has_annotation
+            && matches!(expected.body, SchemaBody::Table { .. })
+            && let Some(table) = self.table_from_tuple_rows(value, expected, syntax)?
+        {
+            return Ok(table);
+        }
         let actual = self.schema_draft(value)?;
+        if has_annotation
+            && let SchemaBody::Tuple(fields) = &actual.body
+            && let SchemaBody::Matrix { element, dimensions } = &expected.body
+            && let [rows, columns] = dimensions.as_ref()
+        {
+            let element = builtin_schema_for_body(element)
+                .map(builtin_schema_draft)
+                .unwrap_or_else(|| schema_component(expected, element));
+            let unit_axis = if *rows == DimensionExpr::Constant(1) {
+                Some(0)
+            } else if *columns == DimensionExpr::Constant(1) {
+                Some(1)
+            } else {
+                None
+            };
+            let matrix = self.tuple_matrix(value, fields.len(), &element, unit_axis, syntax)?;
+            return self.conform_schema_with_annotation(matrix, expected, syntax, code, message, true);
+        }
         if matches!(actual.body, SchemaBody::Set { .. })
             && let SchemaBody::Matrix { dimensions, .. } = &expected.body
             && let [_, columns] = dimensions.as_ref()
         {
             let row = self.set_row(value, actual.clone(), columns, syntax)?;
-            return self.conform_schema_draft(row, expected, syntax, code, message);
+            return self.conform_schema_with_annotation(
+                row, expected, syntax, code, message, has_annotation,
+            );
+        }
+        if matches!(&actual.body, SchemaBody::Set { element, .. }
+            if crate::artifact::is_u64_row_key(element))
+            && actual.dimension_parameters.is_empty()
+            && let (Ok(source), Ok(target)) = (actual.finalize_ref(), expected.finalize_ref())
+            && crate::artifact::widens_row_set(&source, &target)
+        {
+            return Ok(self.emit_with_schema_draft(
+                "convert/kind",
+                vec![value],
+                expected.clone(),
+                syntax,
+                "implicit-conversion",
+                None,
+            ));
         }
         let specialized;
         let expected = if !expected.dimension_parameters.is_empty()
@@ -8429,14 +8722,15 @@ impl SemanticBuilder {
         }
         if let SchemaBody::Option(payload) = &expected.body {
             let parses_text = actual.body == SchemaBody::String
-                && payload.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64);
+                && mech_core::TextNumberKind::from_schema(payload).is_some();
             if !matches!(actual.body, SchemaBody::Option(_)) && !parses_text {
                 let payload_schema = SchemaDraft {
                     body: payload.as_ref().clone(),
                     dimension_parameters: expected.dimension_parameters.clone(),
                 };
-                let value =
-                    self.conform_schema_draft(value, &payload_schema, syntax, code, message)?;
+                let value = self.conform_schema_with_annotation(
+                    value, &payload_schema, syntax, code, message, has_annotation,
+                )?;
                 if let PendingValue::Constant(index) = value {
                     let wrap_dynamic = matches!(payload.as_ref(), SchemaBody::Dynamic)
                         && !matches!(self.constants[index].schema.body, SchemaBody::Dynamic);
@@ -8474,16 +8768,116 @@ impl SemanticBuilder {
                 .map_err(|error| {
                     internal(SourceSemanticAnchor::for_node(syntax), error.to_string())
                 })?;
-        let plan =
-            plan_explicit_cast(&actual_type, &expected_type).map_err(|_| SourceSemanticError {
-                code,
-                message: message.to_owned(),
-                anchor: SourceSemanticAnchor::for_node(syntax),
-            })?;
+        let plan = match plan_explicit_cast(&actual_type, &expected_type) {
+            Ok(plan) if has_annotation || !cast_requires_annotation(&plan.step) => plan,
+            _ => {
+                return Err(SourceSemanticError {
+                    code,
+                    message: message.to_owned(),
+                    anchor: SourceSemanticAnchor::for_node(syntax),
+                });
+            }
+        };
         // Once a cast plan exists, preserve a concrete conversion failure.
         // Collapsing an out-of-range constant back into the generic annotation
         // mismatch hides the checked-cast contract and its positioned cause.
-        self.apply_resolved_conversion(value, &expected_type, &plan, syntax)
+        // Map entries can have independent cardinalities. Rebuilding their
+        // kinds from dimension parameters would impose a shared exact extent.
+        let declared_target = plan.step.contains_matrix_to_map().then_some(expected);
+        self.apply_resolved_conversion(value, &plan, declared_target, syntax)
+    }
+
+    fn conform_matrix_block(
+        &mut self,
+        value: PendingValue,
+        element: &SchemaDraft,
+        syntax: &SyntaxNode,
+        has_annotation: bool,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        // Preserve the block's dimensions while converting its elements.
+        let actual = match value {
+            PendingValue::UnresolvedEmpty(_) => None,
+            value => Some(self.schema_draft_of(value)?.into_owned()),
+        };
+        let target = match actual {
+            Some(SchemaDraft {
+                body: SchemaBody::Matrix { dimensions, .. },
+                dimension_parameters,
+            }) => {
+                let mut parameters = dimension_parameters.into_vec();
+                let element = embed_schema_draft(
+                    element, &mut parameters, SourceSemanticAnchor::for_node(syntax),
+                )?;
+                SchemaDraft {
+                    body: SchemaBody::Matrix { element: Box::new(element), dimensions },
+                    dimension_parameters: parameters.into_boxed_slice(),
+                }
+            }
+            _ => element.clone(),
+        };
+        self.conform_schema_with_annotation(
+            value, &target, syntax, "source-semantics/incompatible-matrix-element-kind",
+            "matrix element does not satisfy its declared kind", has_annotation,
+        )
+    }
+
+    fn tuple_matrix(
+        &mut self,
+        value: PendingValue,
+        field_count: usize,
+        element: &SchemaDraft,
+        unit_axis: Option<usize>,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let horizontal = unit_axis != Some(1);
+        let (shared, joined, operation) = if horizontal {
+            (0, 1, "matrix/horzcat")
+        } else {
+            (1, 0, "matrix/vertcat")
+        };
+        if field_count == 0 {
+            return Ok(self.constant_draft(
+                SchemaDraft {
+                    dimension_parameters: element.dimension_parameters.clone(),
+                    body: SchemaBody::Matrix {
+                        element: Box::new(element.body.clone()),
+                        dimensions: Box::new([
+                            DimensionExpr::Constant(u64::from(horizontal)),
+                            DimensionExpr::Constant(u64::from(!horizontal)),
+                        ]),
+                    },
+                },
+                ValueDataDraft::Matrix(Box::new([])),
+            ));
+        }
+        let unit = DimensionExpr::Constant(1);
+        let mut fields = Vec::with_capacity(field_count);
+        for ordinal in 1..=field_count {
+            let selector = self.constant_exact(SchemaBody::Index, ValueDataDraft::Index(ordinal as u64));
+            let mut field = self.select_values(value, vec![Some(selector)], syntax)?;
+            if unit_axis.is_some()
+                && let SchemaBody::Matrix { dimensions, .. } = &self.schema_draft(field)?.body
+            {
+                if dimensions.len() != 2 || (dimensions[shared] != unit && dimensions[joined] != unit) {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/non-vector-tuple-field",
+                        message: "a tuple-to-vector cast requires vector or scalar fields".to_owned(),
+                        anchor: SourceSemanticAnchor::for_node(syntax),
+                    });
+                }
+                if dimensions[shared] != unit {
+                    field = self.transpose_value(field, syntax)?;
+                }
+            }
+            fields.push(self.conform_matrix_block(field, element, syntax, true)?);
+        }
+        let Some((inputs, output)) = self.resolve_maintained_call(operation, fields, syntax)? else {
+            return Err(internal(
+                SourceSemanticAnchor::for_node(syntax),
+                "tuple-to-matrix cast requires matrix concatenation".to_owned(),
+            ));
+        };
+        Ok(self.emit_with_schema_draft(operation, inputs, output, syntax, "tuple-to-matrix", None))
     }
 
     #[cfg(test)]
@@ -9252,6 +9646,14 @@ fn kind_with_option_expr(
     })
 }
 
+fn function_kind_storage_error(syntax: &SyntaxNode) -> SourceSemanticError {
+    SourceSemanticError {
+        code: "source-semantics/function-kind-storage",
+        message: "function kinds currently describe statically resolved function parameters".to_owned(),
+        anchor: SourceSemanticAnchor::for_node(syntax),
+    }
+}
+
 fn kind_expr(
     kind: &KindSyntax,
     dimensions: &mut DimensionEnvironmentBuilder,
@@ -9262,6 +9664,7 @@ fn kind_expr(
         .ok_or_else(|| missing_kind_child(kind.syntax(), "kind"))?;
     let anchor = SourceSemanticAnchor::for_node(value.syntax());
     Ok(match value {
+        KindValueSyntax::Function(_) => return Err(function_kind_storage_error(kind.syntax())),
         KindValueSyntax::Any(_) => KindExpr::Wildcard,
         KindValueSyntax::Empty(_) => KindExpr::Never,
         KindValueSyntax::Nested(nested) => KindExpr::TypeOf(Box::new(kind_with_option_expr(
@@ -9630,6 +10033,7 @@ fn kind_schema_body(
         .ok_or_else(|| missing_kind_child(kind.syntax(), "kind"))?;
     let anchor = SourceSemanticAnchor::for_node(value.syntax());
     Ok(match value {
+        KindValueSyntax::Function(_) => return Err(function_kind_storage_error(kind.syntax())),
         KindValueSyntax::Any(_) => SchemaBody::Dynamic,
         KindValueSyntax::Empty(empty) => {
             return Err(SourceSemanticError {
@@ -9739,28 +10143,29 @@ fn kind_schema_body(
             {
                 element = SchemaBody::Option(Box::new(element));
             }
-            let mut extents = matrix
-                .dimensions()
-                .iter()
-                .map(|literal| kind_dimension(literal, declarations, pending))
-                .collect::<Result<Vec<_>, _>>()?;
-            if extents.is_empty() {
-                // Mech matrix values have row and column extents. An omitted
-                // shape quantifies each independently; supplied values bind
-                // them through the shared type constraint environment.
-                for _ in 0..2 {
-                    extents.push(DimensionExpr::Parameter(
-                        dimensions
+            let explicit_extents = matrix.dimensions();
+            let axis_count = if explicit_extents.is_empty() { 2 } else { explicit_extents.len() };
+            // Omitted extents and explicit underscores infer independently.
+            let extents = (0..axis_count)
+                .map(|axis| {
+                    match explicit_extents.get(axis) {
+                        Some(literal) if literal.annotation().is_some()
+                            || !matches!(literal.value(), Some(LiteralValueSyntax::Empty(_))) =>
+                        {
+                            kind_dimension(literal, declarations, pending)
+                        }
+                        _ => dimensions
                             .declare(
                                 DimensionParameterOrigin::Inferred,
                                 DimensionLifetime::Turn,
                                 DimensionExpr::Constant(0),
                                 None,
                             )
-                            .map_err(|error| internal(anchor, format!("{error:?}")))?,
-                    ));
-                }
-            }
+                            .map(DimensionExpr::Parameter)
+                            .map_err(|error| internal(anchor, format!("{error:?}"))),
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             SchemaBody::Matrix {
                 element: Box::new(element),
                 dimensions: extents.into_boxed_slice(),
@@ -9919,6 +10324,15 @@ fn specialize_annotation_dimensions(
     expected: &SchemaDraft,
     syntax: &SyntaxNode,
 ) -> Result<SchemaDraft, SourceSemanticError> {
+    // Reifying an open cardinality through a kind scheme would introduce
+    // another exact axis, even for an identity row-set annotation.
+    if let SchemaBody::Set { element, cardinality: CardinalitySpec::Dynamic { upper_bound: None } } = &expected.body
+        && crate::artifact::is_u64_row_key(element)
+        && let (Ok(source), Ok(target)) = (actual.finalize_ref(), expected.finalize_ref())
+        && source == target
+    {
+        return Ok(actual.clone());
+    }
     fn shape(kind: &KindExpr) -> KindExpr {
         match kind {
             KindExpr::Matrix {
@@ -10015,6 +10429,41 @@ fn specialize_annotation_dimensions(
     .solve_scheme(&scheme, &[actual], None)
     .map_err(|failure| error(failure.to_string()))?;
     schema_draft_from_resolved(&resolved.outputs[0], anchor, &known)
+}
+
+/// A Boolean becomes numeric only when the source spells out the target kind.
+fn cast_requires_annotation(step: &mech_core::ConversionStep) -> bool {
+    use mech_core::{BuiltinScalarKind as K, ConversionStep as Step, ScalarConversion};
+
+    match step {
+        Step::Scalar(ScalarConversion::Builtin {
+            source: K::Bool,
+            target: K::F64,
+            ..
+        }) => true,
+        Step::MatrixElements(inner)
+        | Step::MatrixToSet(inner)
+        | Step::OptionPayload(inner)
+        | Step::OptionPresent(inner) => cast_requires_annotation(&inner.step),
+        Step::MatrixToMap { key, value } => {
+            cast_requires_annotation(&key.step) || cast_requires_annotation(&value.step)
+        }
+        _ => false,
+    }
+}
+
+fn can_widen_set_result(actual: &SchemaDraft, expected: &SchemaDraft) -> bool {
+    // An open set kind keeps the elements while forgetting the exact size.
+    // A bounded or exact target still requires its ordinary kind check.
+    matches!(
+        (&actual.body, &expected.body),
+        (
+            SchemaBody::Set { element: source, cardinality },
+            SchemaBody::Set { element: target, cardinality: CardinalitySpec::Dynamic { upper_bound: None } },
+        ) if source == target && !matches!(cardinality, CardinalitySpec::Dynamic { upper_bound: None })
+            && actual.finalize_body(source.as_ref().clone()).ok()
+                == expected.finalize_body(target.as_ref().clone()).ok()
+    )
 }
 
 fn schema_annotation_accepts(actual: &SchemaBody, expected: &SchemaBody) -> bool {
@@ -11099,6 +11548,7 @@ impl SemanticBuilder {
         scrutinee: PendingValue,
         arms: &[mech_syntax::document::MatchArmSyntax],
         syntax: &SyntaxNode,
+        expected_result: Option<&SchemaDraft>,
     ) -> Result<PendingValue, SourceSemanticError> {
         let arms = arms
             .iter()
@@ -11124,7 +11574,7 @@ impl SemanticBuilder {
             let element = comprehension::canonical_component_schema_draft(&source, element, syntax)?;
             return self.lift_optional_match(scrutinee,source.into_owned(),&element,&arms,syntax);
         }
-        self.lower_match_expression(scrutinee, &arms, syntax, false, None, false)
+        self.lower_match_expression(scrutinee, &arms, syntax, false, expected_result, false)
     }
 
     fn lower_match_expression(
@@ -11223,7 +11673,10 @@ impl SemanticBuilder {
                         "pattern value",
                     )? {
                         PatternValueSyntax::Wildcard(_) => crate::MatchPattern::Wildcard,
-                        PatternValueSyntax::Expression(expression) => {
+                        PatternValueSyntax::Expression(expression)
+                            if !matches!(scrutinee_schema.body, SchemaBody::Set { .. })
+                                || singleton_set_item(&expression).is_none() =>
+                        {
                             if is_absence_pattern(&expression) && matches!(scrutinee_schema.body, SchemaBody::Option(_)) {
                                 let PendingValue::Constant(index) = self.constant_draft(scrutinee_schema.clone(), ValueDataDraft::Option(OptionDraft{present:false,value:None})) else { unreachable!() };
                                 crate::MatchPattern::Structural(crate::CollectionPattern::Equal(crate::MatchPatternValue::Literal(index)))
@@ -11497,6 +11950,14 @@ impl SemanticBuilder {
                         result?
                     }
                 };
+                if let Some(expected) = expected_result
+                    && can_widen_set_result(&schema, expected)
+                {
+                    if !body.specialize_tail_recur_result(expected, &arm.syntax) {
+                        self.reify_selected_result(&mut body, expected, &arm.syntax)?;
+                    }
+                    schema = expected.clone();
+                }
                 // Bare decimals default to F64 until an exact U64 result supplies a kind.
                 // Retype only literal results, using their source spelling even above 2^53.
                 if builtin_schema_for_body(&schema.body) == Some(BuiltinSchema::U64)
@@ -11574,7 +12035,7 @@ impl SemanticBuilder {
                     if common_identity == candidate_identity {
                         if result_schema_identity.as_ref() != Some(&common_identity) {
                             for prior in &mut lowered {
-                                self.reify_selected_matrix_result(
+                                self.reify_selected_result(
                                     &mut prior.body,
                                     &common,
                                     &arm.syntax,
@@ -11584,7 +12045,7 @@ impl SemanticBuilder {
                         if schema.finalize_ref().expect("validated candidate schema")
                             != common_identity
                         {
-                            self.reify_selected_matrix_result(&mut body, &common, &arm.syntax)?;
+                            self.reify_selected_result(&mut body, &common, &arm.syntax)?;
                         }
                         schema = common.clone();
                         result_schema = Some(common);
@@ -11714,18 +12175,45 @@ impl SemanticBuilder {
         Ok(PendingValue::Node(index))
     }
 
-    fn reify_selected_matrix_result(
-        &self,
+    fn reify_selected_result(
+        &mut self,
         body: &mut PendingControlBlock,
         selected: &SchemaDraft,
         syntax: &SyntaxNode,
     ) -> Result<(), SourceSemanticError> {
+        let mut inputs = vec![body.yield_value];
+        let operation = if matches!(selected.body, SchemaBody::Set { .. }) {
+            if let PendingControlValue::Local(index) = body.yield_value
+                && index as usize + 1 == body.operations.len()
+                && let Some(tail) = body.operations.last_mut()
+                && matches!(&tail.body, PendingControlOperationBody::Operation { operation, .. }
+                    if operation.module_path.as_ref() == ["set"]
+                        && matches!(operation.operation_name.as_str(),
+                            "define" | "union" | "intersection" | "difference" | "symmetric-difference"))
+            {
+                // These producers can write the open kind themselves. The
+                // final value has no reader inside this arm.
+                tail.schema = selected.clone().into();
+                return Ok(());
+            }
+            // The open empty set contributes no elements and lets the existing
+            // set merge publish the chosen arm at the declared cardinality.
+            let PendingValue::Constant(empty) =
+                self.constant_draft(selected.clone(), ValueDataDraft::Set(Box::new([])))
+            else {
+                unreachable!("an empty set is a constant");
+            };
+            inputs.push(PendingControlValue::Constant(empty));
+            "set/union"
+        } else {
+            "convert/kind"
+        };
         let contract = self
-            .source_operation_contract("convert/kind", 1, selected)
+            .source_operation_contract(operation, inputs.len(), selected)
             .ok_or_else(|| {
                 internal(
                     SourceSemanticAnchor::for_node(syntax),
-                    "missing selected matrix conversion contract".to_owned(),
+                    "missing selected result conversion contract".to_owned(),
                 )
             })?;
         let index = u32::try_from(body.operations.len()).map_err(|_| {
@@ -11736,10 +12224,10 @@ impl SemanticBuilder {
         })?;
         body.operations.push(PendingControlOperation {
             body: PendingControlOperationBody::Operation {
-                operation: operation_reference("convert/kind"),
+                operation: operation_reference(operation),
                 contract,
             },
-            inputs: vec![body.yield_value],
+            inputs,
             schema: selected.clone().into(),
         });
         body.yield_value = PendingControlValue::Local(index);

@@ -546,6 +546,7 @@ struct ResidentConversionPlan {
     wrap_present: bool,
     dynamic_payload: Option<(mech_core::SchemaId, Box<[u64]>)>,
     resolve_live_matrix_shape: bool,
+    row_set_shape: Option<mech_core::ShapeInstance>,
 }
 
 // This decision inspects the actual selected immutable conversion plan, after
@@ -586,6 +587,7 @@ fn native_scalar_cast(
         (K::I64, K::F64) => Op::I64ToF64,
         (K::F64, K::U64) => Op::F64ToU64,
         (K::F64, K::I64) => Op::F64ToI64,
+        (K::Bool, K::F64) => Op::BoolToF64,
         _ => return None,
     })
 }
@@ -664,7 +666,7 @@ fn bind_conversion(
         && input.shape == mech_core::ResidentShape::SCALAR
         && source_schema.body() == &SchemaBody::String
         && matches!(target_schema.body(), SchemaBody::Option(inner)
-            if inner.as_ref() == &SchemaBody::UnsignedInteger(mech_core::IntegerWidth::W64))
+            if mech_core::TextNumberKind::from_schema(inner).is_some())
         && request.output.kind == ResidentValueKind::Snapshot
         && request.output.shape == mech_core::ResidentShape::SCALAR;
     let format_snapshot_scalar = !wrap_present
@@ -699,7 +701,20 @@ fn bind_conversion(
     let dynamic_payload = (wrap_present && matches!(target_schema.body(), SchemaBody::Option(payload) if payload.as_ref() == &SchemaBody::Dynamic)
         && source_schema.body() != &SchemaBody::Dynamic)
         .then(|| (input.schema_id, input.shape_instance.parameter_values().to_vec().into_boxed_slice()));
-    let conversion_target = if dynamic_payload.is_some() {
+    // The source carries a fixed row width, even when the set is empty.
+    // Bind that width to the target's free dimension before asking the
+    // conversion planner for an identity. The declared lower bound (zero)
+    // is only an activation placeholder, not the width of the incoming keys.
+    let row_set_shape = if !wrap_present && crate::artifact::widens_row_set(source_schema, target_schema) {
+        Some(mech_core::shape_for_schema_components(
+            target_schema,
+            &[(target_schema.body(), source_schema.body().clone())],
+            None,
+        ).map_err(|_| ResidentKernelBindError::UnsupportedLayout)?)
+    } else {
+        None
+    };
+    let conversion_target = if dynamic_payload.is_some() || row_set_shape.is_some() {
         &source
     } else {
         &target
@@ -749,7 +764,7 @@ fn bind_conversion(
     // Declared-shape contract. Never run its sort under matrix-copy admission.
     fn changes_collection(step: &mech_core::ConversionStep) -> bool {
         match step {
-            mech_core::ConversionStep::MatrixToSet(_) => true,
+            mech_core::ConversionStep::MatrixToSet(_) | mech_core::ConversionStep::MatrixToMap { .. } => true,
             mech_core::ConversionStep::MatrixElements(inner)
             | mech_core::ConversionStep::OptionPayload(inner)
             | mech_core::ConversionStep::OptionPresent(inner) => changes_collection(&inner.step),
@@ -768,6 +783,7 @@ fn bind_conversion(
         wrap_present,
         dynamic_payload,
         resolve_live_matrix_shape,
+        row_set_shape,
     };
     let native_cast = native_scalar_cast(&plan);
     let kernel = BoundResidentKernel::new(execute_kind_conversion, Box::new([]))
@@ -981,10 +997,12 @@ fn conversion_presence_depth(step: &mech_core::ConversionStep) -> u64 {
     use mech_core::ConversionStep;
     match step {
         ConversionStep::OptionPresent(inner) => 1 + conversion_presence_depth(&inner.step),
-        ConversionStep::ParseOptionalU64 => 1,
+        ConversionStep::ParseOptionalNumber(_) => 1,
         ConversionStep::MatrixElements(inner)
         | ConversionStep::MatrixToSet(inner)
         | ConversionStep::OptionPayload(inner) => conversion_presence_depth(&inner.step),
+        ConversionStep::MatrixToMap { key, value } =>
+            conversion_presence_depth(&key.step).max(conversion_presence_depth(&value.step)),
         ConversionStep::Identity | ConversionStep::Scalar(_) => 0,
     }
 }
@@ -1014,7 +1032,7 @@ fn snapshot_presence_count(
     use super::budget::{checked_cost_product, checked_cost_sum, checked_u64};
     use mech_core::{ConversionStep, ValueData};
     match step {
-        ConversionStep::ParseOptionalU64 => Ok(1),
+        ConversionStep::ParseOptionalNumber(_) => Ok(1),
         ConversionStep::OptionPresent(inner) => {
             checked_cost_sum(&[1, snapshot_presence_count(&inner.step, source)?])
         }
@@ -1030,7 +1048,7 @@ fn snapshot_presence_count(
                         checked_cost_sum(&[count, snapshot_presence_count(&inner.step, value)?])
                     }),
                     SequenceView::OptionalU64(values) => {
-                        use ConversionStep::{OptionPayload, OptionPresent, ParseOptionalU64};
+                        use ConversionStep::{OptionPayload, OptionPresent, ParseOptionalNumber};
                         let mut step = &inner.step;
                         let mut depth = 0u64;
                         while let OptionPresent(nested) = step {
@@ -1046,7 +1064,7 @@ fn snapshot_presence_count(
                                     conversion_presence_depth(&payload.step),
                                 ])?,
                             ]),
-                            ParseOptionalU64 => {
+                            ParseOptionalNumber(_) => {
                                 checked_cost_sum(&[count, checked_u64(values.len())?])
                             }
                             _ => Ok(count),
@@ -1060,6 +1078,7 @@ fn snapshot_presence_count(
                 _ => Err(ResidentKernelError::InvalidInput),
             }
         }
+        ConversionStep::MatrixToMap { .. } => Err(ResidentKernelError::InvalidInput),
         ConversionStep::Identity | ConversionStep::Scalar(_) => Ok(0),
     }
 }
@@ -1173,10 +1192,13 @@ fn execute_kind_conversion(
     let plan = kernel
         .retained_state::<ResidentConversionPlan>()
         .ok_or(ResidentKernelError::InvalidInput)?;
-    let live_shape = plan
-        .resolve_live_matrix_shape
-        .then(|| resolve_live_matrix_conversion_shape(kernel, input, plan))
-        .transpose()?;
+    let live_shape = if let Some(shape) = &plan.row_set_shape {
+        Some((shape.clone(), 1))
+    } else {
+        plan.resolve_live_matrix_shape
+            .then(|| resolve_live_matrix_conversion_shape(kernel, input, plan))
+            .transpose()?
+    };
     if let (
         Some((shape, _)),
         mech_core::ConversionStep::MatrixElements(element),
@@ -1184,7 +1206,7 @@ fn execute_kind_conversion(
         ResidentValueMut::Snapshot([target]),
     ) = (&live_shape, &plan.conversion.step, input, &mut output)
         && !plan.wrap_present
-        && matches!(element.step, mech_core::ConversionStep::ParseOptionalU64)
+        && matches!(element.step, mech_core::ConversionStep::ParseOptionalNumber(mech_core::TextNumberKind::U64))
         && let mech_core::ValueData::Matrix(matrix) = source.data()
         && let SequenceView::String(strings) = matrix.elements()
     {
@@ -1205,7 +1227,7 @@ fn execute_kind_conversion(
     if plan.wrap_present || conversion_presence_depth(&plan.conversion.step) != 0 {
         preflight_present_option(kernel, input, &output)?;
     }
-    if plan.resolve_live_matrix_shape
+    if live_shape.is_some()
         && !plan.wrap_present
         && plan.source != plan.target
         && matches!(plan.conversion.step, mech_core::ConversionStep::Identity)
@@ -1696,6 +1718,7 @@ mod tests {
                 wrap_present: false,
                 dynamic_payload: None,
                 resolve_live_matrix_shape: false,
+                row_set_shape: None,
             };
             (
                 BoundResidentKernel::new(execute_kind_conversion, Box::new([]))

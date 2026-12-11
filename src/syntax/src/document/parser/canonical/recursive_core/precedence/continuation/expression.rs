@@ -42,9 +42,7 @@ impl Continuation {
     }
     fn expression_range(&mut self, node: Marker, committed: bool) {
         self.expression(Phase::RangeOperator(node, committed));
-        self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-            rules::RANGE_OPERATOR,
-        ))));
+        self.leaf_operator(operators::Continuation::new(rules::RANGE_OPERATOR));
     }
     #[inline(never)]
     pub(super) fn expression_frame(
@@ -225,9 +223,7 @@ impl Continuation {
                     ) => {
                         let checkpoint = parser.checkpoint();
                         self.expression(Phase::DelimitedOperator(range, seed, checkpoint, 0));
-                        self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                            rules::TRANSPOSE,
-                        ))));
+                        self.leaf_operator(operators::Continuation::new(rules::TRANSPOSE));
                         return None;
                     }
                     FactAttempt::Recovered(
@@ -256,9 +252,7 @@ impl Continuation {
                 };
                 self.expression(Phase::Seeded(range));
                 self.push(Frame::SeedTranspose(seed, committed));
-                self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                    rules::TRANSPOSE,
-                ))));
+                self.leaf_operator(operators::Continuation::new(rules::TRANSPOSE));
             }
             Phase::DelimitedOperator(range, seed, checkpoint, probe) => {
                 if self.result.accepted() || (probe == 0 && parser.cursor().byte() == Some(b'_')) {
@@ -268,9 +262,7 @@ impl Continuation {
                     if probe == 0 {
                         // The first lookahead consumed the apostrophe. After
                         // rewinding, parse it again into the seeded factor.
-                        self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                            rules::TRANSPOSE,
-                        ))));
+                        self.leaf_operator(operators::Continuation::new(rules::TRANSPOSE));
                     }
                 } else if probe < LEVELS.len() {
                     parser.rewind(checkpoint);
@@ -281,9 +273,7 @@ impl Continuation {
                     // before concluding that the delimited seed ended here.
                     parser.rewind(checkpoint);
                     self.expression(Phase::DelimitedOperator(range, seed, checkpoint, probe + 1));
-                    self.push(Frame::LeafOperator(Box::new(operators::Continuation::new(
-                        rules::RANGE_OPERATOR,
-                    ))));
+                    self.leaf_operator(operators::Continuation::new(rules::RANGE_OPERATOR));
                 } else {
                     parser.rewind(checkpoint);
                     self.expression(Phase::DelimitedMatchSpace(range, seed, checkpoint));

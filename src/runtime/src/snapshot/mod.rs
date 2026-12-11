@@ -24,7 +24,19 @@ pub struct RuntimeValueSnapshot {
 
 impl RuntimeValueSnapshot {
     pub fn from_value(value: Value) -> MResult<Self> {
-        ValueCell::from_snapshot(value.clone())?;
+        // A canonical plain String already owns its immutable bytes. Check its
+        // retained schema directly so a read doesn't construct a mutable cell.
+        let plain_string = matches!(value.data(), ValueData::String(_))
+            && value.shape().parameter_values().is_empty()
+            && value.schemas().is_some_and(|schemas| {
+                value.validate_against(&schemas).is_ok_and(|schema| {
+                    schema.body() == &SchemaBody::String
+                        && schema.dimension_parameters().is_empty()
+                })
+            });
+        if !plain_string {
+            ValueCell::from_snapshot(value.clone())?;
+        }
         Ok(Self { value })
     }
 

@@ -1444,8 +1444,20 @@ pub(crate) fn place_allocations(
     };
     let mut cpu = [0_u8; 2];
     let mut devices = BTreeSet::new();
+    let mut group_layouts = BTreeMap::<(MemorySpace, ReuseGroupId), (u64, u32)>::new();
     for allocation in allocations.iter() {
         let backing = allocation_backing(allocation);
+        // Reserve each reuse group at its maximum member size and alignment.
+        // The group belongs to one arena even when its ID appears elsewhere.
+        if backing == ArenaBackingKind::ContiguousBytes
+            && let Some(group) = allocation.reuse_group
+        {
+            let layout = group_layouts
+                .entry((allocation.space, group))
+                .or_insert((0, 1));
+            layout.0 = layout.0.max(allocation.capacity_bytes);
+            layout.1 = layout.1.max(allocation.alignment);
+        }
         match allocation.space {
             MemorySpace::Host => cpu[0] |= bit(backing),
             MemorySpace::ResidentCpu => cpu[1] |= bit(backing),
@@ -1475,20 +1487,6 @@ pub(crate) fn place_allocations(
         let mut cursor = 0_u64;
         let mut alignment = 1_u32;
         let mut members = Vec::new();
-        // Group selection follows the execution schedule, while allocation
-        // iteration follows object identity. Reserve the complete group before
-        // placing any member so a smaller later-lived member cannot truncate
-        // the group or choose an offset with insufficient alignment.
-        let mut group_layouts = BTreeMap::<ReuseGroupId, (u64, u32)>::new();
-        for allocation in allocations.iter().filter(|allocation| {
-            allocation.space == space && allocation_backing(allocation) == backing
-        }) {
-            if let Some(group) = allocation.reuse_group {
-                let layout = group_layouts.entry(group).or_insert((0, 1));
-                layout.0 = layout.0.max(allocation.capacity_bytes);
-                layout.1 = layout.1.max(allocation.alignment);
-            }
-        }
         let mut reused = BTreeMap::<ReuseGroupId, u64>::new();
         for allocation in allocations.iter_mut().filter(|allocation| {
             allocation.space == space && allocation_backing(allocation) == backing
@@ -1500,7 +1498,7 @@ pub(crate) fn place_allocations(
                 if let Some(offset) = reused.get(&group) {
                     *offset
                 } else {
-                    let (capacity, group_alignment) = group_layouts[&group];
+                    let (capacity, group_alignment) = group_layouts[&(space, group)];
                     cursor = align_up(cursor, group_alignment)?;
                     let offset = cursor;
                     cursor = cursor.checked_add(capacity).ok_or(

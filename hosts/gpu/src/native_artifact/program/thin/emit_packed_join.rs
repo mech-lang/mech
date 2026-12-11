@@ -1,5 +1,4 @@
 //! Validate and compact complete ASCII blocks from a joined text span.
-use super::emit_period_search::MAX_PACKED_PERIOD_WIDTH;
 use super::{Flow, IntCC, Result, types};
 use cranelift_codegen::ir::{Endianness, InstBuilder, MemFlags, Value};
 use cranelift_frontend::FunctionBuilder;
@@ -97,12 +96,10 @@ impl Flow<'_, '_, '_> {
         }
         // The overlapping second load checks the successor of each CR byte.
         // Leave one to sixteen bytes for the original scalar continuation.
-        let after_one_vector = b.ins().iadd_imm(length, -17);
-        let eligible = b.ins().icmp_imm(
-            IntCC::UnsignedLessThanOrEqual,
-            after_one_vector,
-            i64::from(MAX_PACKED_PERIOD_WIDTH - 17),
-        );
+        // The caller has reserved room for every byte of the raw suffix.
+        let eligible = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, 17);
         b.ins()
             .brif(eligible, setup, &[], done, &[first.into(), zero.into()]);
 

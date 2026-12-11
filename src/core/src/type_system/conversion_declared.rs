@@ -71,6 +71,13 @@ pub fn conversion_output_shape(
         components: &mut Vec<(SchemaBody, SchemaBody)>,
     ) -> Result<(), ConversionExecutionError> {
         match step {
+            ConversionStep::MatrixToMap { key, value } => {
+                let ([source_key, source_value], [target_key, target_value]) =
+                    conversion_map_fields(source, target)
+                        .ok_or(ConversionExecutionError::ConversionPlanSourceMismatch)?;
+                collect(source_key, target_key, &key.step, components)?;
+                collect(source_value, target_value, &value.step, components)?;
+            }
             ConversionStep::MatrixToSet(inner) => {
                 let (
                     SchemaBody::Matrix {
@@ -163,11 +170,11 @@ pub fn conversion_target_schema_body(
 ) -> Result<SchemaBody, ConversionExecutionError> {
     Ok(match step {
         ConversionStep::Identity => source.clone(),
-        ConversionStep::ParseOptionalU64 => {
+        ConversionStep::ParseOptionalNumber(kind) => {
             if source != &SchemaBody::String {
                 return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
             }
-            SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(crate::IntegerWidth::W64)))
+            SchemaBody::Option(Box::new(kind.schema()))
         }
         ConversionStep::Scalar(ScalarConversion::Builtin { target, .. }) => target.schema_body(),
         ConversionStep::MatrixElements(inner) => {
@@ -189,6 +196,22 @@ pub fn conversion_target_schema_body(
             };
             SchemaBody::Set {
                 element: Box::new(conversion_target_schema_body(element, &inner.step)?),
+                cardinality: crate::CardinalitySpec::Dynamic { upper_bound: None },
+            }
+        }
+        ConversionStep::MatrixToMap { key, value } => {
+            let SchemaBody::Matrix { element, .. } = source else {
+                return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+            };
+            let SchemaBody::Tuple(fields) = element.as_ref() else {
+                return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+            };
+            let [source_key, source_value] = fields.as_ref() else {
+                return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+            };
+            SchemaBody::Map {
+                key: Box::new(conversion_target_schema_body(source_key, &key.step)?),
+                value: Box::new(conversion_target_schema_body(source_value, &value.step)?),
                 cardinality: crate::CardinalitySpec::Dynamic { upper_bound: None },
             }
         }

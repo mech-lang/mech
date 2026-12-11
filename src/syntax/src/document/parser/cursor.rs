@@ -15,6 +15,7 @@ pub struct CursorCheckpoint {
 #[derive(Clone, Debug)]
 pub struct Cursor<'a> {
     source: &'a TextSnapshot,
+    contiguous: Option<&'a str>,
     offset: TextSize,
     consume_end: TextSize,
     context_end: TextSize,
@@ -23,6 +24,7 @@ pub struct Cursor<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct ContextView<'a> {
     source: &'a TextSnapshot,
+    contiguous: Option<&'a str>,
     offset: TextSize,
     end: TextSize,
 }
@@ -31,6 +33,7 @@ impl<'a> Cursor<'a> {
     pub fn new(source: &'a TextSnapshot) -> Self {
         Self {
             source,
+            contiguous: source.contiguous_without_lookup_work(),
             offset: TextSize::ZERO,
             consume_end: source.byte_len(),
             context_end: source.byte_len(),
@@ -48,6 +51,7 @@ impl<'a> Cursor<'a> {
     ) -> Self {
         Self {
             source,
+            contiguous: source.contiguous_without_lookup_work(),
             offset: range.start,
             consume_end: range.end,
             context_end,
@@ -81,16 +85,12 @@ impl<'a> Cursor<'a> {
     }
 
     pub fn byte(&self) -> Option<u8> {
-        (self.offset.0 < self.consume_end.0)
-            .then(|| self.source.byte_at(self.offset))
-            .flatten()
+        self.byte_at(0)
     }
 
     pub fn byte_at(&self, relative: u32) -> Option<u8> {
         let offset = TextSize(self.offset.0.checked_add(relative)?);
-        (offset.0 < self.consume_end.0)
-            .then(|| self.source.byte_at(offset))
-            .flatten()
+        byte_in_range(self.source, self.contiguous, offset, self.consume_end)
     }
 
     pub fn context_byte_at(&self, relative: u32) -> Option<u8> {
@@ -98,6 +98,12 @@ impl<'a> Cursor<'a> {
     }
 
     pub fn starts_with(&self, expected: &str) -> bool {
+        if let Some(text) = self.contiguous {
+            return text
+                .as_bytes()
+                .get(self.offset.to_usize()..self.end().to_usize())
+                .is_some_and(|tail| tail.starts_with(expected.as_bytes()));
+        }
         if expected.len() > self.remaining().to_usize() {
             return false;
         }
@@ -151,7 +157,7 @@ impl<'a> Cursor<'a> {
     }
 
     pub fn peek_char(&self) -> Option<char> {
-        peek_char(self.source, self.offset, self.consume_end)
+        peek_char(self.source, self.contiguous, self.offset, self.consume_end)
     }
 
     pub fn context_peek_char(&self) -> Option<char> {
@@ -238,6 +244,7 @@ impl<'a> Cursor<'a> {
     pub fn context_view(&self) -> ContextView<'a> {
         ContextView {
             source: self.source,
+            contiguous: self.contiguous,
             offset: self.offset,
             end: self.context_end,
         }
@@ -279,7 +286,12 @@ impl<'a> Cursor<'a> {
         if self.offset.0 == 0 {
             return true;
         }
-        match self.source.byte_at(TextSize(self.offset.0 - 1)) {
+        match byte_in_range(
+            self.source,
+            self.contiguous,
+            TextSize(self.offset.0 - 1),
+            self.source.byte_len(),
+        ) {
             Some(b'\n') => true,
             Some(b'\r') => self.byte() != Some(b'\n'),
             _ => false,
@@ -318,12 +330,16 @@ impl<'a> ContextView<'a> {
 
     pub fn byte_at(self, relative: u32) -> Option<u8> {
         let offset = TextSize(self.offset.0.checked_add(relative)?);
-        (offset.0 < self.end.0)
-            .then(|| self.source.byte_at(offset))
-            .flatten()
+        byte_in_range(self.source, self.contiguous, offset, self.end)
     }
 
     pub fn starts_with(self, expected: &str) -> bool {
+        if let Some(text) = self.contiguous {
+            return text
+                .as_bytes()
+                .get(self.offset.to_usize()..self.end.to_usize())
+                .is_some_and(|tail| tail.starts_with(expected.as_bytes()));
+        }
         if expected.len() > self.remaining().to_usize() {
             return false;
         }
@@ -335,13 +351,14 @@ impl<'a> ContextView<'a> {
     }
 
     pub fn peek_char(self) -> Option<char> {
-        peek_char(self.source, self.offset, self.end)
+        peek_char(self.source, self.contiguous, self.offset, self.end)
     }
 
     pub fn at_relative(self, relative: u32) -> Option<Self> {
         let offset = TextSize(self.offset.0.checked_add(relative)?);
         (offset <= self.end).then_some(Self {
             source: self.source,
+            contiguous: self.contiguous,
             offset,
             end: self.end,
         })
@@ -361,7 +378,12 @@ impl<'a> ContextView<'a> {
         if self.offset.0 == 0 {
             return true;
         }
-        match self.source.byte_at(TextSize(self.offset.0 - 1)) {
+        match byte_in_range(
+            self.source,
+            self.contiguous,
+            TextSize(self.offset.0 - 1),
+            self.source.byte_len(),
+        ) {
             Some(b'\n') => true,
             Some(b'\r') => self.byte_at(0) != Some(b'\n'),
             _ => false,
@@ -369,7 +391,36 @@ impl<'a> ContextView<'a> {
     }
 }
 
-fn peek_char(source: &TextSnapshot, offset: TextSize, end: TextSize) -> Option<char> {
+#[inline]
+fn byte_in_range(
+    source: &TextSnapshot,
+    contiguous: Option<&str>,
+    offset: TextSize,
+    end: TextSize,
+) -> Option<u8> {
+    if offset >= end {
+        return None;
+    }
+    match contiguous {
+        Some(text) => text.as_bytes().get(offset.to_usize()).copied(),
+        None => source.byte_at(offset),
+    }
+}
+
+fn peek_char(
+    source: &TextSnapshot,
+    contiguous: Option<&str>,
+    offset: TextSize,
+    end: TextSize,
+) -> Option<char> {
+    if let Some(text) = contiguous {
+        if offset >= end {
+            return None;
+        }
+        let character = text.get(offset.to_usize()..)?.chars().next()?;
+        return (offset.0.saturating_add(character.len_utf8() as u32) <= end.0)
+            .then_some(character);
+    }
     let first = (offset < end).then(|| source.byte_at(offset)).flatten()?;
     let width = utf8_width(first);
     if width == 0 || offset.0.saturating_add(width as u32) > end.0 {

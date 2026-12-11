@@ -59,6 +59,30 @@ impl GreenChildren {
         );
         self.items.push(child)
     }
+    /// Rebase the identities of an already materialized subtree. Its
+    /// text, syntax kinds, and flags are independent of the identities.
+    pub(crate) fn try_rebase_ids(
+        &self,
+        mut map_node: impl FnMut(&Arc<GreenNode>) -> Option<Arc<GreenNode>>,
+        mut map_token: impl FnMut(TokenId) -> Option<TokenId>,
+    ) -> Option<Self> {
+        let items = self.items.try_map(|element| {
+            Some(match element {
+                GreenElement::Node(node) => GreenElement::Node(map_node(node)?),
+                GreenElement::Token(token) => GreenElement::Token(GreenToken {
+                    id: map_token(token.id)?,
+                    ..*token
+                }),
+            })
+        })?;
+        Some(Self {
+            items,
+            text_len: self.text_len,
+            hash: self.hash,
+            hash_kind: self.hash_kind,
+            flags: self.flags,
+        })
+    }
     pub(crate) fn text_len(&self) -> TextSize {
         self.text_len
     }

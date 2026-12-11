@@ -1,0 +1,59 @@
+Graphs
+===============================================================================
+section: Standard library
+kicker: graph
++> edge-index
++> edge-index/*
++> search/a-star := graph/search/a-star
++> search/node := graph/search/node
++> search/edges := graph/search/edges
+===============================================================================
+
+%% Choose a graph representation based on the question you want to ask.
+An edge index supports repeated queries on a fixed graph. A search function
+can instead generate the next states as it goes.
+
+1. Choosing a module
+-------------------------------------------------------------------------------
+
+| Task | Import | Result |
+|:-----|:-------|:-------|
+| Query an undirected graph | `graph/edge-index/*` | Neighbors, degrees or distances |
+| Find a minimum-cost path | `graph/search/*` | Reachability and cost |
+| Apply the same actions to several positions | `graph/search/product/*` | Reachability and step count |
+
+The two searches each provide an `a-star` function with a different
+signature. Import the search you need, or qualify both names.
+
+2. Exports
+-------------------------------------------------------------------------------
+
+(2.1) Undirected edges
+
+The same queries are available through `graph/edge-index` and directly
+through `graph`. Pass a sequence of pairs to `undirected` to build an index.
+
+  <+ edge-index/undirected
+  <+ edge-index/neighbors-of
+  <+ edge-index/vertices
+  <+ edge-index/neighbors
+  <+ edge-index/degrees
+  <+ edge-index/farthest
+  <+ edge-index/distances
+
+  <+ undirected
+  <+ neighbors-of
+  <+ vertices
+  <+ neighbors
+  <+ degrees
+  <+ farthest
+  <+ distances
+
+(2.2) Weighted search
+
+The weighted search takes a start, a goal, a neighbor function and a
+heuristic. Import `graph/search/product` separately for shared actions.
+
+  <+ search/node
+  <+ search/edges
+  <+ search/a-star

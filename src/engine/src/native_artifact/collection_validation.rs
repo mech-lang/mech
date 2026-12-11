@@ -6,7 +6,7 @@ use super::{
     NativeIterationValueScope as Scope,
 };
 use crate::resident::general::native_comprehension_lowering::{
-    collection_element, row_block_supported,
+    accepts_u64_row_key, collection_element, row_block_supported,
 };
 use mech_core::SchemaBody;
 
@@ -70,7 +70,9 @@ pub(super) fn validate(plan: &impl ControlPlan) -> Result<(), &'static str> {
                 && matches!(yielded.body(), SchemaBody::Matrix { element: child, .. } if child.as_ref() == element)
                 && row_block_supported(definition(collection.output())?)
         } else {
-            yielded.dimension_parameters().is_empty() && element == yielded.body()
+            (yielded.dimension_parameters().is_empty() && element == yielded.body())
+                || (collection.kind() == crate::ComprehensionKind::Set
+                    && accepts_u64_row_key(element, yielded.body()))
         };
         if !same_element {
             return Err(BAD);
@@ -126,8 +128,10 @@ pub(super) fn validate(plan: &impl ControlPlan) -> Result<(), &'static str> {
         };
         if let Some(parameter) = data.element() {
             let target = definition(parameter)?;
-            if !target.dimension_parameters().is_empty()
-                || target.body() != element
+            let supported = (target.dimension_parameters().is_empty() && target.body() == element)
+                || (matches!(source.body(), SchemaBody::Set { .. })
+                    && accepts_u64_row_key(element, target.body()));
+            if !supported
                 || plan.value_scopes().get(parameter.get() as usize)
                     != Some(&Scope::Immutable {
                         iteration: Some(id as u32),

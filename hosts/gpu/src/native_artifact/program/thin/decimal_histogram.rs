@@ -23,7 +23,7 @@ struct Decoder {
     tail: Value,
 }
 
-impl<M: Module> Body<'_, '_, M> {
+impl Body<'_, '_> {
     pub(super) fn decimal_histogram(
         &mut self,
         text: Arg,

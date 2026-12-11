@@ -15,6 +15,7 @@ pub struct SyntaxNode {
     green: Arc<GreenNode>,
     source: TextSnapshot,
     offset: TextSize,
+    clean_parse: bool,
 }
 
 impl SyntaxNode {
@@ -27,7 +28,26 @@ impl SyntaxNode {
             green,
             source,
             offset,
+            clean_parse: false,
         }
+    }
+
+    pub(super) fn from_parsed_document(
+        green: Arc<GreenNode>,
+        source: TextSnapshot,
+        clean_parse: bool,
+    ) -> Self {
+        Self {
+            green,
+            source,
+            offset: TextSize::ZERO,
+            clean_parse,
+        }
+    }
+
+    /// Whether this node belongs to a clean document from the canonical parser.
+    pub fn has_clean_parse(&self) -> bool {
+        self.clean_parse
     }
 
     pub fn id(&self) -> NodeId {
@@ -68,6 +88,7 @@ impl SyntaxNode {
                         green: node.clone(),
                         source: self.source.clone(),
                         offset,
+                        clean_parse: self.clean_parse,
                     }));
                     offset += node.text_len;
                 }
@@ -86,6 +107,7 @@ impl SyntaxNode {
 
     pub fn children(&self) -> impl Iterator<Item = SyntaxNode> + use<> {
         let source = self.source.clone();
+        let clean_parse = self.clean_parse;
         let mut offset = self.offset;
         self.green
             .children
@@ -99,6 +121,7 @@ impl SyntaxNode {
                         green: node,
                         source: source.clone(),
                         offset: start,
+                        clean_parse,
                     }),
                     GreenElement::Token(_) => None,
                 }

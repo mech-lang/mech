@@ -17,6 +17,10 @@ fn main() {
     if @BYTE_ENTRY@ {
         println!("cargo:rustc-cfg=mech_thin_byte_entry");
     }
+    println!("cargo:rustc-check-cfg=cfg(mech_thin_direct_line)");
+    if @DIRECT_LINE@ {
+        println!("cargo:rustc-cfg=mech_thin_direct_line");
+    }
     println!("cargo:rustc-check-cfg=cfg(mech_thin_byte_fallback)");
     if @BYTE_FALLBACK@ {
         println!("cargo:rustc-cfg=mech_thin_byte_fallback");
@@ -24,6 +28,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(mech_thin_inline_input)");
     println!("cargo:rustc-check-cfg=cfg(mech_thin_inline_ranked_input)");
     println!("cargo:rustc-check-cfg=cfg(mech_thin_macos_release)");
+    println!("cargo:rustc-check-cfg=cfg(mech_thin_jit)");
     if cfg!(target_os = "macos") && env::var("PROFILE").is_ok_and(|profile| profile == "release") {
         println!("cargo:rustc-cfg=mech_thin_macos_release");
         println!("cargo:rustc-link-arg=-Wl,-dead_strip_dylibs");

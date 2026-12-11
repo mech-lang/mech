@@ -274,6 +274,9 @@ pub(in crate::native_artifact) fn derive(
             }
             match observation {
                 Observation::OptionPresent => return Err(backend("optional presence requires a managed value")),
+                Observation::SequenceLength { .. } | Observation::SequenceElement { .. } => {
+                    return Err(backend("array patterns require a managed value"));
+                }
                 Observation::EnumOrdinal { ordinal } => {
                     if !matches!(ty.kind, LayoutKind::Tagged(_)) {
                         return Err(backend("compact enum observation requires tag"));

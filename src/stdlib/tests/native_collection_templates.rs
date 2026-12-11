@@ -996,7 +996,7 @@ fn original_and_decoded_collection_templates_retain_actual_schemas_and_selected_
         NativeCollectionPrimitive::StringMapValues,
         NativeCollectionPrimitive::CompositePack(3),
     ];
-    let source = format!("{SOURCE}parsed := number/parse-u64(formatted)\nmore := parsed + 1u64\n");
+    let source = format!("{SOURCE}parsed := number/parse-u64(formatted)\nword := parsed? | _ => 0 | x => x.\nmore := word + 1u64\n");
     for artifact in artifacts(&source) {
         let operations = operations(&artifact);
         for primitive in expected {
@@ -2621,7 +2621,7 @@ fn prepared_matrix_format_derives_current_input_shape_without_or_after_publicati
 }
 
 #[test]
-fn native_parse_u64_rejects_invalid_ids_before_publishing() {
+fn native_parse_u64_returns_empty_for_invalid_text() {
     use mech_core::{ValueData, ValueDataDraft};
     use mech_engine::native_artifact::NativeLibraryWorkBudget;
     let name = "number/parse-u64";
@@ -2642,14 +2642,15 @@ fn native_parse_u64_rejects_invalid_ids_before_publishing() {
         let mut output = None;
         let call = call_for_values(&artifact, name, &max, &output, limits);
         assert!(call.invoke(&max, &mut output, &work).unwrap());
-        let prior = output.clone().unwrap();
-        assert!(matches!(prior.data(), ValueData::U64(u64::MAX)));
-        for bad in ["", "-1", "8x", "18446744073709551616"] {
-            assert!(call.invoke(&input(bad), &mut output, &work).is_err());
-            assert!(output.as_ref().unwrap().shares_frozen_storage(&prior));
+        assert!(matches!(output.as_ref().unwrap().data(),
+            ValueData::Option(Some(word)) if matches!(word.as_ref(), ValueData::U64(u64::MAX))));
+        for bad in ["", "-1", "+1", "8x", "123.456", "１", "18446744073709551616"] {
+            call.invoke(&input(bad), &mut output, &work).unwrap();
+            assert!(matches!(output.as_ref().unwrap().data(), ValueData::Option(None)), "{bad:?}");
         }
         assert!(call.invoke(&input("0"), &mut output, &work).unwrap());
-        assert!(matches!(output.unwrap().data(), ValueData::U64(0)));
+        assert!(matches!(output.unwrap().data(),
+            ValueData::Option(Some(word)) if matches!(word.as_ref(), ValueData::U64(0))));
     }
 }
 

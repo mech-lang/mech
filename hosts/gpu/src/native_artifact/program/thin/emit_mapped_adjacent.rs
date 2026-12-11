@@ -14,7 +14,7 @@ use mech_engine::resident::collection_reductions::WordComparison;
 #[path = "emit_byte_window.rs"]
 mod window;
 
-impl<M: Module> Body<'_, '_, M> {
+impl Body<'_, '_> {
     pub(super) fn mapped_adjacent(
         &mut self,
         text: Arg,

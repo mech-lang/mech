@@ -41,16 +41,16 @@ pub(super) struct Query {
     result: Id,
 }
 
-struct Matcher<'p> {
+struct Matcher<'f, 'p> {
     plan: &'p Plan,
-    facts: NativeProgramFacts<'p>,
+    facts: &'f NativeProgramFacts<'p>,
 }
 
 fn ordinal(value: &mech_core::ValueData) -> Option<u64> {
     u64::try_from(mech_core::selector::signed_positional_ordinal(value).ok()?).ok()
 }
 
-impl<'p> Matcher<'p> {
+impl<'p> Matcher<'_, 'p> {
     fn collection(&self, id: u32) -> Option<&'p NativeProgramCollection> {
         let collection = self.plan.collections().get(id as usize)?;
         (collection.kind() == mech_engine::ComprehensionKind::Matrix
@@ -443,10 +443,11 @@ enum Kind {
     TextPeriod(Box<row_period::Query>),
 }
 
-pub(super) fn queries(plan: &Plan, max_stack_bytes: u64) -> Vec<Option<Optimization>> {
+pub(super) fn queries(facts: &NativeProgramFacts<'_>, max_stack_bytes: u64) -> Vec<Option<Optimization>> {
+    let plan = facts.plan();
     let matcher = Matcher {
         plan,
-        facts: plan.facts(),
+        facts,
     };
     let mut queries = vec![None; plan.blocks().len()];
     for id in 0..plan.collections().len() as u32 {
@@ -502,13 +503,13 @@ pub(super) struct JoinedPrefix {
 /// The same immutable text and palette may feed the two period reductions.
 /// Between them, follow only a straight-line path that cannot use period scratch.
 pub(super) fn paired_text_periods(
-    plan: &Plan,
+    facts: &NativeProgramFacts<'_>,
     queries: &[Option<Optimization>],
 ) -> Option<(usize, usize)> {
+    let plan = facts.plan();
     if !cfg!(target_arch = "aarch64") {
         return None;
     }
-    let facts = plan.facts();
     queries.iter().enumerate().find_map(|(start, query)| {
         let Some(Optimization(Kind::TextPeriod(rows))) = query else {
             return None;

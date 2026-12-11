@@ -1144,6 +1144,30 @@ fn parameter_metadata_cannot_disagree_with_the_catalog_input_authority() {
 }
 
 #[test]
+fn equality_outer_broadcast_retains_both_runtime_axes() {
+    for element in [BuiltinScalarKind::String, BuiltinScalarKind::U64] {
+        let column = turn_axis_matrix(element, 0, 1);
+        let row = turn_axis_matrix(element, 1, 1);
+        for inputs in [[column.clone(), row.clone()], [row.clone(), column.clone()]] {
+            let resolved = resolve_named_overload("compare/eq", &inputs).unwrap();
+            let [output] = resolved.outputs.as_ref() else {
+                panic!("equality must return one value");
+            };
+            let KindExpr::Matrix { element, dimensions } = output.kind() else {
+                panic!("broadcast equality must return a matrix");
+            };
+            assert_eq!(element.as_ref(), &BuiltinScalarKind::Bool.kind_expr());
+            assert_eq!(dimensions.as_ref(), &[
+                DimensionExpr::Parameter(DimensionParameterId::new(0)),
+                DimensionExpr::Parameter(DimensionParameterId::new(1)),
+            ]);
+            assert_eq!(output.dimension_parameters().len(), 2);
+            assert_eq!(resolved.conversion_count, 0);
+        }
+    }
+}
+
+#[test]
 fn promoted_arithmetic_outer_broadcast_combines_column_and_row_axes() {
     for name in ["math/add", "math/sub", "math/mul", "math/div"] {
         for rows in [0, 1, 2, 7] {

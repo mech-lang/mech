@@ -266,6 +266,7 @@ fn execute_plan(plan: RunExecutionPlan) -> MResult<CliOutcome> {
     }
 
     let resolver = mech_runtime::FileSourceResolver::new(&std::env::current_dir()?)
+        .with_bundled_modules(mech_stdlib::SOURCE_MODULES)
         .with_capabilities(plan.filesystem_access.kernel.clone(), MECH_TOOL_SUBJECT);
     let targets = collect_execution_targets(&plan)?;
     let configured_compute_hosts = plan

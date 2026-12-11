@@ -21,7 +21,86 @@ impl SemanticBuilder {
         let arguments = member.arguments();
         let arity = arguments.as_ref().map(|args| args.arguments().len() + 1);
         let schema = self.schema_draft_of(receiver)?;
-        let selection = self.select_receiver_member(&schema, &name, syntax, arity)?;
+        let selection = match self.select_receiver_member(&schema, &name, syntax, arity) {
+            Ok(selection) => selection,
+            Err(error) if error.code == "source-semantics/unavailable-underscore-address" => {
+                // A source function can take the receiver as its first argument.
+                // Namespaces expose it by leaf name after the receiver kind matches.
+                let schema = schema.into_owned();
+                let arity = arity.unwrap_or(1);
+                if self.has_document_callable(&name)
+                    && self.document_receiver_matches(&name, &schema, arity, syntax)?
+                {
+                    return self.invoke_source_call(
+                        &name,
+                        None,
+                        Some(receiver),
+                        arguments.as_ref(),
+                        syntax,
+                        None,
+                    );
+                }
+                let candidates = self
+                    .linked_source_functions
+                    .keys()
+                    .filter(|key| key.rsplit_once('/').is_some_and(|(_, leaf)| leaf == name))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                let mut matches = Vec::<String>::new();
+                for candidate in candidates {
+                    let function = &self.linked_source_functions[&candidate];
+                    let already_visible = matches.iter().any(|name| {
+                        let prior = &self.linked_source_functions[name];
+                        function.has_same_definition(prior)
+                    });
+                    if already_visible {
+                        continue;
+                    }
+                    if self.document_receiver_matches(&candidate, &schema, arity, syntax)? {
+                        matches.push(candidate);
+                    }
+                }
+                match matches.as_slice() {
+                    [selected] => {
+                        return self.invoke_source_call(
+                            selected,
+                            None,
+                            Some(receiver),
+                            arguments.as_ref(),
+                            syntax,
+                            None,
+                        );
+                    }
+                    [] if name == "replace" && matches!(schema.body, SchemaBody::Map { .. }) => {
+                        return self.invoke_source_call(
+                            "map/replace", None, Some(receiver), arguments.as_ref(), syntax, None,
+                        );
+                    }
+                    [] if name == "enumerate" && arguments.is_some() => {
+                        return self.invoke_source_call(
+                            "sequence/enumerate", None, Some(receiver), arguments.as_ref(), syntax, None,
+                        );
+                    }
+                    [] if name == "fold" && arguments.is_some() => {
+                        return self.invoke_source_call(
+                            "sequence/fold", None, Some(receiver), arguments.as_ref(), syntax, None,
+                        );
+                    }
+                    [] => return Err(error),
+                    _ => {
+                        return Err(SourceSemanticError {
+                            code: "source-semantics/ambiguous-underscore-address",
+                            message: format!(
+                                "member {name} has multiple matching source functions: {}; use a qualified call",
+                                matches.join(", ")
+                            ),
+                            anchor: SourceSemanticAnchor::for_node(syntax),
+                        });
+                    }
+                }
+            }
+            Err(error) => return Err(error),
+        };
         self.invoke_source_call(
             &name,
             Some((selection.canonical_name, selection.declaration)),
@@ -110,11 +189,15 @@ impl SemanticBuilder {
             }
             candidates.insert(member.canonical_name.clone());
             let unary_result = match member.compatibility {
-                Compatibility::Available { resolution, .. } => {
-                    resolution.outputs.first().map(|output| output.kind().clone())
-                }
+                Compatibility::Available { resolution, .. } => resolution
+                    .outputs
+                    .first()
+                    .map(|output| output.kind().clone()),
                 Compatibility::PrefixCompatible { .. } | Compatibility::ArgumentsRequired
-                    if call_arity.is_some() => None,
+                    if call_arity.is_some() =>
+                {
+                    None
+                }
                 Compatibility::UnresolvedReceiver => {
                     unresolved = true;
                     continue;

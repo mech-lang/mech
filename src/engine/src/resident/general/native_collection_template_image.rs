@@ -118,12 +118,32 @@ pub(super) fn specialize_primitive(
         #[cfg(feature = "sequence_sort")]
         P::SortIndices if inputs.len() == 2 => P::SequenceValueSortIndices,
         P::CompositePack(_) => P::CompositePack(inputs.len()),
+        P::SetPack(_) => P::SetPack(inputs.len()),
         P::MatrixHorizontal(_) => P::MatrixHorizontal(inputs.len()),
         P::MatrixVertical(_) => P::MatrixVertical(inputs.len()),
+        P::StringEqual if super::matrix_equality_schemas(inputs, _output) => P::MatrixEqual,
         #[cfg(feature = "convert")]
         P::MatrixConversion if is_scalar_text_conversion(inputs, _output) => P::ScalarTextConversion,
         #[cfg(feature = "convert")]
-        P::MatrixConversion if is_optional_u64_conversion(inputs, _output) => P::OptionalU64Conversion,
+        P::MatrixConversion if set_extent_conversion(inputs, _output) => P::SetExtentConversion,
+        #[cfg(feature = "convert")]
+        P::MatrixConversion
+            if optional_text_number(inputs, _output) == Some(mech_core::TextNumberKind::U64) =>
+        {
+            P::OptionalU64Conversion
+        }
+        #[cfg(feature = "convert")]
+        P::MatrixConversion
+            if optional_text_number(inputs, _output) == Some(mech_core::TextNumberKind::I64) =>
+        {
+            P::OptionalI64Conversion
+        }
+        #[cfg(feature = "convert")]
+        P::MatrixConversion
+            if optional_text_number(inputs, _output) == Some(mech_core::TextNumberKind::F64) =>
+        {
+            P::OptionalF64Conversion
+        }
         #[cfg(feature = "convert")]
         P::MatrixConversion if is_unsigned_word_conversion(inputs, _output) => {
             P::UnsignedWordConversion

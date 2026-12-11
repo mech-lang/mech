@@ -14,7 +14,7 @@ pub(super) struct Query {
 
 #[derive(Clone, Copy)]
 pub(super) struct Walk<'m, 'p> {
-    pub(super) proof: &'m Matcher<'p>,
+    pub(super) proof: &'m Matcher<'m, 'p>,
     pub(super) site: u32,
 }
 
@@ -182,7 +182,7 @@ impl<'p> Walk<'_, 'p> {
     }
 }
 
-impl Matcher<'_> {
+impl Matcher<'_, '_> {
     fn probes(&self, site: u32, known: Id) -> Option<(Id, u32)> {
         let (id, collection) = self.at_begin(site)?;
         let (_, generator) = generator(self.plan, id)?;

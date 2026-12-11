@@ -493,7 +493,7 @@ fn fold_declaration(
                 return Ok(None);
             }
             let data = ValueDataDraft::Set(values.into_boxed_slice());
-            let Ok(shape) = mech_core::shape_for_value_data(schema, &data, &[], None) else {
+            let Ok(shape) = crate::resident::set::completed_set_shape(schema, &data) else {
                 return Ok(None);
             };
             (shape, data)

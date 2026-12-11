@@ -120,6 +120,15 @@ impl MechErrorKind for CanonicalProgramCompilationError {
     }
 }
 
+#[derive(Clone, Debug)]
+struct SourceFunctionLinkRequired;
+
+impl MechErrorKind for SourceFunctionLinkRequired {
+    fn name(&self) -> &str { "SourceFunctionLinkRequired" }
+
+    fn message(&self) -> String { "source dependency exports a callable or kind alias".to_owned() }
+}
+
 fn canonical_compilation_error(reason: impl Into<String>) -> MechError {
     MechError::new(
         CanonicalProgramCompilationError {
@@ -679,6 +688,7 @@ fn bind_canonical_live_reads(
 /// authority as maintained rooted compilation and never enter a runtime store.
 struct CanonicalGraphCompilation<'a> {
     options: Option<ModuleBuildOptions<'a>>,
+    allow_callable_linking: bool,
     active: Vec<String>,
     exports: HashMap<String, BTreeMap<String, crate::RuntimeValueSnapshot>>,
     source_dependencies: BTreeMap<String, u64>,
@@ -691,6 +701,7 @@ impl<'a> CanonicalGraphCompilation<'a> {
     fn new(options: Option<ModuleBuildOptions<'a>>) -> Self {
         Self {
             options,
+            allow_callable_linking: false,
             active: Vec::new(),
             exports: HashMap::new(),
             source_dependencies: BTreeMap::new(),
@@ -1223,8 +1234,6 @@ impl<'a> ProgramCompilerView<'a> {
         requests: &[SourceRequest],
         options: ModuleBuildOptions<'_>,
     ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
-        use crate::resolver::{CanonicalResolvedImport, SourceScope, canonical_import_values};
-        use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};
         if requests.is_empty() {
             return Err(canonical_compilation_error(
                 "ordered compilation requires at least one root",
@@ -1275,6 +1284,17 @@ impl<'a> ProgramCompilerView<'a> {
                 );
             }
         }
+        self.compile_linked_resolved_roots(resolved, Some(options))
+    }
+
+    fn compile_linked_resolved_roots(
+        &self,
+        mut resolved: Vec<ResolvedSource>,
+        options: Option<ModuleBuildOptions<'_>>,
+    ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
+        use crate::resolver::{CanonicalResolvedImport, SourceScope, canonical_import_values};
+        use mech_engine::{CanonicalOrderedDocument, CanonicalOrderedImport};
+
         let mut identities = BTreeMap::new();
         for (ordinal, root) in resolved.iter().enumerate() {
             if identities
@@ -1376,7 +1396,7 @@ impl<'a> ProgramCompilerView<'a> {
                 &mut order,
             )?;
         }
-        let mut context = CanonicalGraphCompilation::new(Some(options));
+        let mut context = CanonicalGraphCompilation::new(options);
         // Ordered roots and recursively compiled detached dependencies share
         // one nominal namespace, even though their artifacts are built by
         // different compiler entry points.
@@ -1667,12 +1687,20 @@ impl<'a> ProgramCompilerView<'a> {
     ) -> MResult<(ProgramArtifact, BTreeMap<String, u64>)> {
         let resolved = self.admit_resolved_source(resolved)?;
         let mut context = CanonicalGraphCompilation::new(options);
-        let (program, planned_reads) = self.compile_canonical_graph_document(
+        context.allow_callable_linking = !interactive;
+        let (program, planned_reads) = match self.compile_canonical_graph_document(
             &resolved,
             &mut context,
             CanonicalGraphPurpose::Artifact,
             interactive,
-        )?;
+        ) {
+            // Callable declarations need the same shared graph used by AOT.
+            // Value-only imports keep their detached snapshot semantics.
+            Err(error) if error.kind_as::<SourceFunctionLinkRequired>().is_some() => {
+                return self.compile_linked_resolved_roots(vec![resolved], options);
+            }
+            result => result?,
+        };
         let artifact = program.compile_artifact_with_external_contracts(
             &ResidentExternalContractResolver::new(self.resources),
         )?;
@@ -1925,6 +1953,13 @@ impl<'a> ProgramCompilerView<'a> {
             let dependency_document = dependency.source_document().ok_or_else(|| {
                 canonical_compilation_error("canonical dependency has no retained document")
             })?;
+            if context.allow_callable_linking
+                && canonical_frontend(dependency_document)
+                    .requires_source_linking(&dependency_document.document())
+                    .map_err(|error| canonical_compilation_error(error.to_string()))?
+            {
+                return Err(MechError::new(SourceFunctionLinkRequired, None));
+            }
             let source_hash = canonical_document_dependency_hash(dependency_document)?;
             if context
                 .source_dependencies

@@ -18,6 +18,11 @@ mod lower;
 mod optimize;
 #[cfg(feature = "canonical-native-program-host-runtime")]
 pub use hosted_grid_jit::HostedGridJit;
+#[cfg(feature = "canonical-native-program-host")]
+#[path = "thin/hosted_text_jit.rs"]
+mod hosted_text_jit;
+#[cfg(feature = "canonical-native-program-host")]
+pub use hosted_text_jit::{HostedTextInterpreter, HostedTextJit};
 
 #[cfg(feature = "canonical-native-program-host-runtime")]
 use super::compiled_module::PackedGridSpec;
@@ -95,10 +100,21 @@ pub struct ThinProgramObject {
     pub value_slots: usize,
     /// Lines the entry can queue for atomic publication.
     pub output_lines: usize,
+    /// Per-invocation short text builders admitted in the caller stack.
+    pub inline_text_slots: usize,
     /// The host lends a private, writable stdin buffer to the native word entry.
     pub byte_entry: Option<ThinByteEntry>,
+    /// The control entry returns its single line after successful completion.
+    pub direct_line: bool,
     /// The small context can keep both captured input and retained ranks inline.
     pub inline_ranked_input: bool,
+}
+
+impl ThinProgramObject {
+    /// Size of one caller-owned ASCII builder slot.
+    pub const INLINE_TEXT_BYTES: usize = 8 * 1024;
+    /// Owner lane for a borrowed ASCII span with no multi-byte graphemes.
+    pub const ASCII_SPAN_OWNER: u64 = u64::MAX - 1;
 }
 
 /// Build a host-target object with a direct stdin/stdout entry. The linker
@@ -130,7 +146,7 @@ fn emit_thin_object(
     let mut context = module.make_context();
     let mut inline_histogram = false;
     let mut captures_ranked_input = false;
-    let (entry, value_slots, output_lines, child_stack, child_code) = match lower::derive(plan) {
+    let (emission, child_stack, child_code) = match lower::derive(plan) {
         Ok(mut steps) => {
             optimize::linear(&mut steps);
             inline_histogram = allow_inline_histogram
@@ -146,7 +162,9 @@ fn emit_thin_object(
                     object: module.finish().emit().map_err(backend)?,
                     value_slots: 0,
                     output_lines: 1,
+                    inline_text_slots: 0,
                     byte_entry: Some(entry),
+                    direct_line: false,
                     inline_ranked_input: false,
                 });
             }
@@ -164,7 +182,7 @@ fn emit_thin_object(
                 .any(|step| matches!(step, Step::RotatedSquareCount(_)))
                 .then(|| define_grid(&mut module, limits, true))
                 .transpose()?;
-            let (entry, values, lines) = emit::define(
+            let emission = emit::define(
                 &mut module,
                 &mut context,
                 emit::Program::Linear {
@@ -173,24 +191,30 @@ fn emit_thin_object(
                 },
                 packed.map(|(entry, _, _)| entry),
             )?;
-            (entry, values, lines,
+            (emission,
                 packed.map_or(0, |(_, stack, _)| stack),
                 packed.map_or(0, |(_, _, bytes)| bytes))
         }
         Err(_) => {
             let input = lower::stdin_observation(plan)?;
             let functions = emit::recursive_scalar::compile(&mut module, plan, limits)?;
-            let (entry, values, lines) = emit::define(
+            let emission = emit::define(
                 &mut module,
                 &mut context,
-                emit::Program::Control(plan, input, limits.max_stack_bytes, &functions.entries),
+                emit::Program::Control {
+                    plan,
+                    input,
+                    result: None,
+                    max_stack_bytes: limits.max_stack_bytes,
+                    recursive_entries: &functions.entries,
+                },
                 None,
             )?;
-            (entry, values, lines, functions.stack_bytes, functions.code_bytes)
+            (emission, functions.stack_bytes, functions.code_bytes)
         }
     };
     module
-        .define_function(entry, &mut context)
+        .define_function(emission.entry, &mut context)
         .map_err(backend)?;
     let code = context
         .compiled_code()
@@ -210,13 +234,19 @@ fn emit_thin_object(
     limit("code bytes", code_bytes, limits.max_code_bytes)?;
     Ok(ThinProgramObject {
         object: module.finish().emit().map_err(backend)?,
-        value_slots,
-        output_lines,
+        value_slots: emission.value_slots,
+        output_lines: emission.output_lines,
+        // Leave room for the stdin prefix and other helper frames.
+        inline_text_slots: emission.text_builders.min(
+            usize::try_from((limits.max_stack_bytes - stack).saturating_sub(32 * 1024) / ThinProgramObject::INLINE_TEXT_BYTES as u64)
+                .unwrap_or(usize::MAX),
+        ),
         byte_entry: None,
+        direct_line: emission.direct_line,
         // Leave room in the stack allowance for the 16 KiB stdin prefix,
         // the inline value slots, and the host's helper frames.
         inline_ranked_input: captures_ranked_input
-            && value_slots <= 16
+            && emission.value_slots <= 16
             && limits.max_stack_bytes - stack >= 32 * 1024,
     })
 }
@@ -231,6 +261,7 @@ enum Arg {
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Helper {
     Stdin,
+    StdinWithCapacity,
     StdinBytes,
     LiteralText,
     JoinText,
@@ -275,6 +306,7 @@ impl Helper {
         use Helper::*;
         match self {
             Stdin => ("mech_thin_stdin_text", 0),
+            StdinWithCapacity => ("mech_thin_stdin_text_with_capacity", 1),
             StdinBytes => ("mech_thin_stdin_bytes", 0),
             LiteralText => ("mech_thin_literal_text", 2),
             JoinText => ("mech_thin_join_text", 2),

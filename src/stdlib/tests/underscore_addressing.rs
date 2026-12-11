@@ -877,3 +877,95 @@ distance
     let (_, values) = execute("1\n", catalog);
     assert!(values.iter().all(|value| matches!(value.data(), ValueData::F64(_))));
 }
+
+
+#[test]
+fn fold_resolves_named_steps_and_typed_forwarding_before_artifact_encoding() {
+    let source = r#"
+append-digit(state<u64>, item<u64>) => <u64> := state * 10 + item.
+fold-digits(items<[u64]>, reducer<(u64, u64) => u64>) => <u64> := items_fold(0, reducer).
+forward(items<[u64]>, reducer<(u64, u64) => u64>) => <u64> := fold-digits(items, reducer).
+digits := [2u64 3u64 4u64]
+forward(digits, append-digit)
+"#;
+    let (_, results) = execute(source, mech_stdlib::source_catalog());
+    assert!(results.iter().all(|value| matches!(value.data(), ValueData::U64(234))));
+
+    let source = r#"
+next(n<u64>, item<bool>) => <u64> := item? | true => n + 1 | false => n.
+values := [item | item <- [true false], item, false]
+sequence/fold(step: next, values: values, seed: 9)
+"#;
+    let (_, results) = execute(source, mech_stdlib::source_catalog());
+    assert!(results.iter().all(|value| matches!(value.data(), ValueData::U64(9))));
+}
+
+#[test]
+fn fold_rejects_incompatible_function_kinds() {
+    let catalog = mech_stdlib::source_catalog();
+    for (source, diagnostic) in [
+        (
+            "wrong(n<u64>, m<u64>) => <bool> := n == m.\n[2u64]_fold(0, wrong)\n",
+            "source-semantics/incompatible-fold-step",
+        ),
+        (
+            "wrong(n<u64>) => <u64> := n.\n[2u64]_fold(0, wrong)\n",
+            "source-semantics/incompatible-fold-step",
+        ),
+        (
+            "wrong(n<u64>, m<bool>) => <u64> := n.\n[2u64]_fold(0, wrong)\n",
+            "source-semantics/incompatible-fold-items",
+        ),
+        (
+            "apply(step<(u64, u64) => u64>, n<u64>) => <u64> := step(n, n).\nwrong(n<u64>, m<u64>) => <bool> := n == m.\napply(wrong, 1)\n",
+            "source-semantics/incompatible-function-kind",
+        ),
+    ] {
+        let error = compile(source, catalog.clone()).unwrap_err();
+        assert_eq!(error.code, diagnostic, "{error:?}");
+    }
+}
+
+
+#[test]
+fn declared_set_matches_and_singleton_patterns_share_the_live_element_kind() {
+    let source = r#"
++> stats/sum
+<pairs> := <{(u64,u64)}>
+select(values<pairs>, keep<bool>) => result<pairs> :=
+  result := keep? | true => values | * => {(9u64,8u64)}.
+singleton(values<pairs>) => <u64> :=
+  values? | {pair} => pair.1 | * => 0.
+one := {(2u64,3u64)}
+many := {(4u64,5u64), (6u64,7u64)}
+singleton(select(one, true)) + singleton(select(many, true)) + singleton(select(many, false))
+"#;
+    let (_, results) = execute(source, mech_stdlib::source_catalog());
+    assert!(results.iter().all(|value| matches!(value.data(), ValueData::U64(11))));
+}
+
+#[test]
+fn enumerate_numbers_and_graphemes_from_one() {
+    let source = r#"
++> stats/sum
+numbers := enumerate([5u64 8u64 5u64])
+text := "é👩‍🚀é"
+glyphs := text_enumerate()
+positions := [i | (i, glyph) <- glyphs, glyph == "é"]
+sum([i * n | (i, n) <- numbers]) + sum(positions) + sequence/enumerate("")_length
+"#;
+    let (_, results) = execute(source, mech_stdlib::source_catalog());
+    assert!(results.iter().all(|value| matches!(value.data(), ValueData::U64(40))));
+}
+
+#[test]
+fn map_replace_returns_the_next_map_version() {
+    let source = r#"
+before := {1u64: 4u64, 2u64: 5u64}
+after := before_replace(1, 9)
+next := map/replace(after, 2u64, 7u64)
+before{1u64} * 100 + after{1u64} * 10 + next{2u64}
+"#;
+    let (_, results) = execute(source, mech_stdlib::source_catalog());
+    assert!(results.iter().all(|value| matches!(value.data(), ValueData::U64(497))));
+}

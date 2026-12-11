@@ -15,11 +15,18 @@ fn invalid(message: &'static str) -> MechError {
     .with_compiler_loc()
 }
 
-pub(crate) fn parse_u64(text: &str) -> MResult<u64> {
-    mech_core::parse_decimal_u64(text).map_err(|error| match error {
-        core::num::IntErrorKind::PosOverflow => invalid("number/parse-u64 value exceeds u64::MAX"),
-        _ => invalid("number/parse-u64 expects nonempty unsigned decimal text"),
-    })
+pub(crate) fn is_optional_u64(body: &SchemaBody) -> bool {
+    matches!(body, SchemaBody::Option(item)
+        if item.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64))
+}
+
+pub(crate) fn optional_u64_footprint() -> mech_core::snapshot::ValueFootprint {
+    mech_core::snapshot::ValueFootprint {
+        encoded_bytes: 9,
+        retained_bytes: Value::canonical_owner_allocation_bytes()
+            + 2 * core::mem::size_of::<ValueData>() as u64,
+        node_count: 3,
+    }
 }
 
 pub(crate) fn grapheme_length(text: &str) -> MResult<u64> {
@@ -179,6 +186,7 @@ enum Operation {
     Parse,
     Format,
     Length,
+    ByteLength,
 }
 impl Operation {
     fn name(self) -> &'static str {
@@ -186,6 +194,7 @@ impl Operation {
             Self::Parse => "number/parse-u64",
             Self::Format => "number/format",
             Self::Length => "sequence/length",
+            Self::ByteLength => "text/byte-length",
         }
     }
     fn arity(self) -> usize {
@@ -197,6 +206,7 @@ impl Operation {
             Self::Format if matrix => &FORMAT_MATRIX_CONTRACT,
             Self::Format => &FORMAT_SCALAR_CONTRACT,
             Self::Length => &LENGTH_CONTRACT,
+            Self::ByteLength => &BYTE_LENGTH_CONTRACT,
         }
     }
 }
@@ -211,6 +221,10 @@ static LENGTH_CONTRACT: LazyLock<OperationContractDeclaration> = LazyLock::new(|
     mech_core::maintained_operation_contract("sequence/length", 1, false).unwrap()
 });
 
+static BYTE_LENGTH_CONTRACT: LazyLock<OperationContractDeclaration> = LazyLock::new(|| {
+    mech_core::maintained_operation_contract("text/byte-length", 1, false).unwrap()
+});
+
 fn validate(operation: Operation, output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
     if inputs.len() != operation.arity() {
         return Err(invalid("pure text operation arity mismatch"));
@@ -218,6 +232,9 @@ fn validate(operation: Operation, output: &ValueCell, inputs: &[ValueCell]) -> M
     let source = inputs[0].closed_schema_body()?;
     let expected = match operation {
         Operation::Parse if source == SchemaBody::String => {
+            SchemaBody::Option(Box::new(SchemaBody::UnsignedInteger(IntegerWidth::W64)))
+        }
+        Operation::ByteLength if source == SchemaBody::String => {
             SchemaBody::UnsignedInteger(IntegerWidth::W64)
         }
         Operation::Length if matches!(source, SchemaBody::String | SchemaBody::Matrix { .. }) => {
@@ -262,6 +279,9 @@ fn validate_format_matrix(output: &ValueCell, inputs: &[ValueCell]) -> MResult<(
     }
     Ok(())
 }
+fn validate_byte_length(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
+    validate(Operation::ByteLength, output, inputs)
+}
 fn validate_length(output: &ValueCell, inputs: &[ValueCell]) -> MResult<()> {
     validate(Operation::Length, output, inputs)
 }
@@ -282,7 +302,7 @@ impl PureTextRuntime {
         validate(operation, &output, &inputs)?;
         let matrix = matches!(output.closed_schema_body()?, SchemaBody::Matrix { .. });
         #[cfg(feature = "u64")]
-        let fixed_count_output = if !matches!(operation, Operation::Format)
+        let fixed_count_output = if matches!(operation, Operation::Length | Operation::ByteLength)
             && !output.requires_canonical_output_builder()?
         {
             Some(invocation.output().try_managed::<u64>()?)
@@ -299,6 +319,17 @@ impl PureTextRuntime {
         }))
     }
     fn footprint(&self) -> MResult<CurrentMemoryFootprint> {
+        if matches!(self.operation, Operation::Parse) {
+            let value = optional_u64_footprint();
+            return Ok(CurrentMemoryFootprint {
+                logical_elements: 1,
+                payload_bytes: value.retained_bytes,
+                encoded_bytes: value.encoded_bytes,
+                retained_nodes: value.node_count,
+                schema_bytes: self.output.current_memory_footprint()?.schema_bytes,
+                ..CurrentMemoryFootprint::default()
+            });
+        }
         if !matches!(self.operation, Operation::Format) {
             return self.output.current_memory_footprint();
         }
@@ -365,8 +396,22 @@ impl PureTextRuntime {
                 let ValueData::String(text) = source.data() else {
                     return Err(invalid("number/parse-u64 expects a String"));
                 };
-                construction
-                    .try_rebuild_data_draft(&self.output, ValueDataDraft::U64(parse_u64(text)?))
+                let value = mech_core::parse_decimal_u64(text).ok()
+                    .map(|word| construction.try_box(ValueDataDraft::U64(word)))
+                    .transpose()?;
+                construction.try_rebuild_data_draft(
+                    &self.output,
+                    ValueDataDraft::Option(mech_core::snapshot::OptionDraft {
+                        present: value.is_some(),
+                        value,
+                    }),
+                )
+            }
+            Operation::ByteLength => {
+                let ValueData::String(text) = source.data() else {
+                    return Err(invalid("text/byte-length expects a String"));
+                };
+                construction.try_rebuild_data_draft(&self.output, ValueDataDraft::U64(text.len() as u64))
             }
             Operation::Length => {
                 let count = match source.data() {
@@ -607,9 +652,9 @@ impl MechFunctionImpl for PureTextRuntime {
                     return Err(invalid("pure text count operation expects a String"));
                 };
                 match self.operation {
-                    Operation::Parse => parse_u64(text)?,
                     Operation::Length => grapheme_length(text)?,
-                    Operation::Format => unreachable!("formatter has a String output"),
+                    Operation::ByteLength => text.len() as u64,
+                    Operation::Format | Operation::Parse => unreachable!("non-count output"),
                 }
             };
             frame
@@ -791,6 +836,16 @@ factory!(
     )
 );
 
+factory!(
+    ByteLengthRuntime,
+    ByteLength,
+    false,
+    RuntimeFunctionSignature::unary(
+        FunctionValueRepresentation::AnyValue,
+        FunctionValueRepresentation::String
+    )
+);
+
 macro_rules! registration {
     ($register:ident, $install:ident, $factory:ty, $factory_name:literal, $name:literal, $validator:ident) => {
         mech_core::declare_native_runtime_factory! {
@@ -838,11 +893,21 @@ registration!(
     validate_length
 );
 
+registration!(
+    register_byte_length,
+    install_byte_length,
+    ByteLengthRuntime,
+    "text/byte-length",
+    "text/byte-length",
+    validate_byte_length
+);
+
 pub(crate) fn install_runtime(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     register_parse_u64(builder)?;
     register_number_format_scalar(builder)?;
     register_number_format_matrix(builder)?;
-    register_sequence_length(builder)
+    register_sequence_length(builder)?;
+    register_byte_length(builder)
 }
 
 #[cfg(feature = "semantic-compiler")]
@@ -881,6 +946,7 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
         (Operation::Parse, "number", "parse-u64"),
         (Operation::Format, "number", "format"),
         (Operation::Length, "sequence", "length"),
+        (Operation::ByteLength, "text", "byte-length"),
     ] {
         let name = operation.name();
         let contracts = if matches!(operation, Operation::Format) {
@@ -891,11 +957,18 @@ pub(crate) fn install_source(builder: &mut FunctionCatalogBuilder) -> MResult<()
         } else {
             vec![operation.contract(false).clone()]
         };
-        let id = builder.insert_maintained_specializer_with_contracts(
-            name,
-            contracts,
-            std::sync::Arc::new(SourceOperation(operation)),
-        )?;
+        let specializer = std::sync::Arc::new(SourceOperation(operation));
+        let id = if matches!(operation, Operation::ByteLength) {
+            use mech_core::type_system::{BuiltinScalarKind, exact_unary};
+            let scheme = exact_unary(
+                BuiltinScalarKind::String.kind_expr(),
+                BuiltinScalarKind::U64.kind_expr(),
+            ).map_err(MechError::from)?;
+            let declaration = FunctionTypeDeclaration::from_schemes(vec![scheme]);
+            builder.insert_canonical_specializer_with_contracts(name, declaration, contracts, specializer)?
+        } else {
+            builder.insert_maintained_specializer_with_contracts(name, contracts, specializer)?
+        };
         builder.insert_export(FunctionExport {
             operation: id,
             canonical_name: name.to_owned(),

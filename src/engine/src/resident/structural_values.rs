@@ -47,7 +47,7 @@ pub(crate) fn carrier_component_matches(expected: &SchemaBody, actual: &SchemaBo
         (
             SchemaBody::Set { element: a, cardinality: ac },
             SchemaBody::Set { element: b, cardinality: bc },
-        ) if a == b => match (ac, bc) {
+        ) if a == b || crate::artifact::accepts_u64_row_key(a, b) => match (ac, bc) {
             (CardinalitySpec::Exact(a), CardinalitySpec::Exact(b))
             | (
                 CardinalitySpec::Dynamic { upper_bound: Some(a) },

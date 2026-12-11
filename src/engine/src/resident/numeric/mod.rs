@@ -18,6 +18,7 @@ mod selected_string_footprint;
 #[cfg(all(feature = "native-artifact", feature = "pure_text"))]
 pub(in crate::resident) mod selected_string_matrix;
 mod selection_address;
+mod dense_solve;
 mod selector_range;
 pub(super) use selector_range::{
     bind_selector_range_exclusive, bind_selector_range_inclusive,
@@ -61,7 +62,6 @@ pub(in crate::resident) fn available_scalar_index(
     access_index(&ValueData::U64(index), available)
 }
 
-const MAX_MATRIX_SOLVE_WORK: usize = 16_777_216;
 
 fn snapshot_clone_cost(
     meter: &mut super::budget::ResidentBudgetMeter,
@@ -949,7 +949,12 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     linkage_factories::NUMERIC_CORE_ASSIGN_COLLECTION_ENTRY.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_SINGLE_ELEMENT.install(builder)?;
     macro_rules! compound_selection {
-        ($name:literal, $operation:literal) => {
+        ($name:literal, $operation:literal $(, $axis:ident)?) => {
+            let start = 0;
+            $(
+                linkage_factories::$axis.install(builder)?;
+                let start = start + 1;
+            )?
             for (selection, factory) in [
                 (
                     "indexed-axis",
@@ -961,7 +966,7 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
                     "indexed-rectangle",
                     bind_compound_selection::<3, $operation>,
                 ),
-            ] {
+            ].into_iter().skip(start) {
                 register_canonical_finalize(
                     builder,
                     &["core", "assign", selection],
@@ -971,11 +976,12 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
             }
         };
     }
+    linkage_factories::NUMERIC_ACCESS_COORDINATE_INDICES.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_IDENTITY_INDICES.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_SELECTION_ORDER.install(builder)?;
     linkage_factories::NUMERIC_CORE_ASSIGN_BROADCAST.install(builder)?;
-    compound_selection!("add", 0);
-    compound_selection!("sub", 1);
+    compound_selection!("add", 0, NUMERIC_CORE_ASSIGN_INDEXED_ADD);
+    compound_selection!("sub", 1, NUMERIC_CORE_ASSIGN_INDEXED_SUB);
     compound_selection!("mul", 2);
     compound_selection!("div", 3);
     compound_selection!("pow", 5);
@@ -4446,9 +4452,11 @@ pub(super) fn bind_map_contains_key(
             },
         }))
         .with_snapshot_schemas(request.schemas.clone());
-    Ok(crate::resident::set::membership_output::bind(
-        kernel, request,
-    ))
+    // Selector materialization, key comparisons, and Bool publication are
+    // all admitted by map_contains_key. Retain that accounting after binding
+    // the output so lookups can be repeated inside a comprehension.
+    Ok(crate::resident::set::membership_output::bind(kernel, request)
+        .with_work_accounting(mech_core::ResidentKernelWorkAccounting::RuntimeMetered))
 }
 
 #[cfg(feature = "map_ops")]
@@ -6973,7 +6981,7 @@ fn bind_matmul(
         || rhs.kind != ResidentValueKind::Snapshot
         || lhs.shape != ResidentShape::SCALAR
         || rhs.shape != ResidentShape::SCALAR
-        || request.output.shape != ResidentShape::SCALAR
+        || (!snapshot_output && !dense_output)
         || lhs_element != rhs_element
         || !matrix_product_element_supported(lhs_element)
     {
@@ -7012,7 +7020,10 @@ fn bind_matmul(
         {
             Ok(bound(
                 matrix_multiply_snapshot_f64,
-                Vec::<u64>::new().into_boxed_slice(),
+                vec![
+                    u64::from(request.output.shape.rows),
+                    u64::from(request.output.shape.columns),
+                ].into_boxed_slice(),
             )?
             .with_snapshot_schemas(request.schemas.clone()))
         }
@@ -7181,9 +7192,9 @@ pub(super) fn matrix_solve_compute_work(
     rows: usize,
     right_columns: usize,
 ) -> Result<usize, ResidentKernelError> {
-    matrix_solve_work(rows, right_columns)
-        .filter(|work| *work <= MAX_MATRIX_SOLVE_WORK)
-        .ok_or(ResidentKernelError::InvalidShape)
+    // The configured resident work budget admits the checked cost. Shape
+    // validation only rejects work that cannot be represented.
+    matrix_solve_work(rows, right_columns).ok_or(ResidentKernelError::InvalidShape)
 }
 
 fn admit_matrix_solve(
@@ -18769,12 +18780,49 @@ fn matrix_multiply_snapshot_f64(
     let rhs_schema = rhs
         .validate_against(schemas)
         .map_err(|_| ResidentKernelError::InvalidInput)?;
-    let (rows, inner) = snapshot_matrix_dimensions(lhs, lhs_schema.body())?;
-    let (rhs_rows, columns) = snapshot_matrix_dimensions(rhs, rhs_schema.body())?;
-    if rows != 1 || columns != 1 || inner != rhs_rows {
+    let [rows, columns, inner] = native_product_geometry(
+        snapshot_matrix_dimensions(lhs, lhs_schema.body())?.into(),
+        snapshot_matrix_dimensions(rhs, rhs_schema.body())?.into(),
+    )?;
+    if kernel.parameters() != [rows as u64, columns as u64] {
         return Err(ResidentKernelError::InvalidShape);
     }
-    matrix_dot_snapshot_f64_impl(kernel, inputs, output, false)
+    if rows == 1 && columns == 1 {
+        return matrix_dot_snapshot_f64_impl(kernel, inputs, output, false);
+    }
+    let (ValueData::Matrix(lhs_matrix), ValueData::Matrix(rhs_matrix)) = (lhs.data(), rhs.data())
+    else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let (SequenceView::F64(left), SequenceView::F64(right)) =
+        (lhs_matrix.elements(), rhs_matrix.elements())
+    else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let output = f64_output(output)?;
+    let checked_product = |a: usize, b: usize| a.checked_mul(b).ok_or(ResidentKernelError::InvalidShape);
+    let output_len = checked_product(rows, columns)?;
+    if left.len() != checked_product(rows, inner)?
+        || right.len() != checked_product(inner, columns)?
+        || output.len() != output_len
+    {
+        return Err(ResidentKernelError::InvalidShape);
+    }
+    let inputs_len = left.len().checked_add(right.len()).ok_or(ResidentKernelError::InvalidShape)?;
+    let terms = checked_product(output_len, inner)?;
+    let compute = snapshot_reduction_compute_work(lhs_schema.body(), terms)?;
+    preflight_snapshot_dense_f64_output(
+        schemas, &[lhs, rhs], inputs_len, output_len, compute.saturating_sub(output_len),
+    )?;
+    Ok(replace_f64(output, |index| {
+        let row = index % rows;
+        let column = index / rows;
+        f64_product_terms(
+            inner,
+            |offset| left[row * inner + offset].to_f64(),
+            |offset| right[offset * columns + column].to_f64(),
+        ).fold(0.0, |sum, value| sum + value)
+    }))
 }
 
 fn matrix_dot_f64(
@@ -21437,112 +21485,16 @@ fn matrix_dot_snapshot_mixed_f64(
     Ok(changed)
 }
 
-trait ResidentSolveFloat:
-    Copy
-    + PartialEq
-    + PartialOrd
-    + std::ops::Sub<Output = Self>
-    + std::ops::Mul<Output = Self>
-    + std::ops::Div<Output = Self>
-{
-    fn zero() -> Self;
-    fn abs(self) -> Self;
-    fn is_finite(self) -> bool;
-}
-
-impl ResidentSolveFloat for f32 {
-    fn zero() -> Self {
-        0.0
-    }
-
-    fn abs(self) -> Self {
-        self.abs()
-    }
-
-    fn is_finite(self) -> bool {
-        self.is_finite()
-    }
-}
-
-impl ResidentSolveFloat for f64 {
-    fn zero() -> Self {
-        0.0
-    }
-
-    fn abs(self) -> Self {
-        self.abs()
-    }
-
-    fn is_finite(self) -> bool {
-        self.is_finite()
-    }
-}
-
-fn solve_dense<T: ResidentSolveFloat>(
-    mut coefficients: Vec<T>,
-    mut right: Vec<T>,
+fn solve_dense<T: dense_solve::ResidentSolveFloat>(
+    coefficients: Vec<T>,
+    right: Vec<T>,
     rows: usize,
     right_columns: usize,
 ) -> Result<Vec<T>, ResidentKernelError> {
-    if coefficients.len() != rows.saturating_mul(rows)
-        || right.len() != rows.saturating_mul(right_columns)
-    {
-        return Err(ResidentKernelError::InvalidShape);
-    }
-    for pivot_column in 0..rows {
-        let mut pivot_row = pivot_column;
-        let mut pivot_abs = coefficients[pivot_row + pivot_column * rows].abs();
-        for row in pivot_column + 1..rows {
-            let candidate = coefficients[row + pivot_column * rows].abs();
-            if candidate > pivot_abs {
-                pivot_row = row;
-                pivot_abs = candidate;
-            }
-        }
-        if pivot_abs == T::zero() || !pivot_abs.is_finite() {
-            return Err(ResidentKernelError::Arithmetic);
-        }
-        if pivot_row != pivot_column {
-            for column in 0..rows {
-                coefficients.swap(pivot_row + column * rows, pivot_column + column * rows);
-            }
-            for column in 0..right_columns {
-                right.swap(pivot_row + column * rows, pivot_column + column * rows);
-            }
-        }
-        let pivot = coefficients[pivot_column + pivot_column * rows];
-        for column in pivot_column..rows {
-            let index = pivot_column + column * rows;
-            coefficients[index] = coefficients[index] / pivot;
-        }
-        for column in 0..right_columns {
-            let index = pivot_column + column * rows;
-            right[index] = right[index] / pivot;
-        }
-        for row in 0..rows {
-            if row == pivot_column {
-                continue;
-            }
-            let factor = coefficients[row + pivot_column * rows];
-            if factor == T::zero() {
-                continue;
-            }
-            for column in pivot_column..rows {
-                let index = row + column * rows;
-                let pivot_index = pivot_column + column * rows;
-                coefficients[index] = coefficients[index] - factor * coefficients[pivot_index];
-            }
-            for column in 0..right_columns {
-                let index = row + column * rows;
-                let pivot_index = pivot_column + column * rows;
-                right[index] = right[index] - factor * right[pivot_index];
-            }
-        }
-    }
-    if right.iter().any(|value| !value.is_finite()) {
-        return Err(ResidentKernelError::Arithmetic);
-    }
-    Ok(right)
+    dense_solve::solve_dense(coefficients, right, rows, right_columns).map_err(|error| match error {
+        dense_solve::SolveError::InvalidShape => ResidentKernelError::InvalidShape,
+        dense_solve::SolveError::Arithmetic => ResidentKernelError::Arithmetic,
+    })
 }
 
 pub(super) fn canonical_matrix_solve_draft_values(
@@ -26520,9 +26472,11 @@ mod tests {
             Err(ResidentKernelError::Arithmetic)
         );
         assert_eq!(unchanged, [7.0, 8.0]);
-        assert!(matrix_solve_work(255, 1).is_some_and(|work| work <= MAX_MATRIX_SOLVE_WORK));
-        assert!(matrix_solve_work(256, 1).is_some_and(|work| work > MAX_MATRIX_SOLVE_WORK));
-        assert_eq!(matrix_solve_work(usize::MAX, 1), None);
+        assert_eq!(matrix_solve_compute_work(256, 1), Ok(16_842_752));
+        assert_eq!(
+            matrix_solve_compute_work(usize::MAX, 1),
+            Err(ResidentKernelError::InvalidShape)
+        );
 
         let coefficients = [1.0];
         let oversized_right = vec![1.0; 1_000_000];

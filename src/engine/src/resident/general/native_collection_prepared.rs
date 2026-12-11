@@ -1387,7 +1387,20 @@ impl NativePreparedLibraryCall {
                     .as_ref()
                     .and_then(|binding| binding.call.as_ref())
                     .is_some_and(|call| self.geometry_matches(call, inputs, output));
-                if !bounded && !hit && cache.binding.is_none() {
+                // In an uncapped invocation only the real binding needs a
+                // reservation. Probing the theoretical maximum nested call
+                // size plus bookkeeping always overflows in that mode.
+                if !bounded
+                    && !hit
+                    && cache.binding.is_none()
+                    && (limits.max_temporary_bytes != Some(u64::MAX)
+                        || limits.max_retained_nodes != Some(u64::MAX)
+                        || limits.max_compute_work != Some(u64::MAX)
+                        || limits.max_comparison_work != Some(u64::MAX)
+                        || memory.limit_bytes() != u64::MAX
+                        || memory.limit_nodes() != u64::MAX
+                        || !work.has_unlimited_call_work())
+                {
                     work.charge(512, 0)?;
                     // Binding capacity is already subtracted from the nested
                     // temporary allowance below. Their complete coexistence

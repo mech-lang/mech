@@ -1041,14 +1041,28 @@ pub(super) fn bind_inner(
                     },
                     memory_plan,
                 ));
-                let start = reads.len() as u32;
-                reads.extend(input_reads.iter().copied());
                 let mech_core::ResolvedOperationContract::Declared(contract) =
                     artifact.contracts().get(contract_id).unwrap()
                 else {
                     unreachable!()
                 };
                 let policy = &contract.outputs[0];
+                let base = match policy.construction {
+                    mech_core::OutputConstruction::ReadModifyWrite { base_input, .. } => {
+                        Some(usize::from(base_input))
+                    }
+                    _ => None,
+                };
+                let rmw_base = base.and_then(|index| input_reads.get(index).copied());
+                let start = reads.len() as u32;
+                // Each visit seeds its own result. The kernel receives the
+                // remaining operands and can only write the owned result.
+                reads.extend(
+                    input_reads
+                        .into_iter()
+                        .enumerate()
+                        .filter_map(|(index, read)| (Some(index) != base).then_some(read)),
+                );
                 let index = ActivatedNodeIndex(steps.len() as u32);
                 let work_accounting = kernel.work_accounting();
                 steps.push(ActivatedTurnStep::Kernel(ActivatedKernelNode {
@@ -1061,7 +1075,7 @@ pub(super) fn bind_inner(
                         region: output.region,
                     },
                     construction: policy.construction.clone(),
-                    rmw_base: None,
+                    rmw_base,
                     rmw_previous: None,
                     change_detection: policy.change_detection,
                     reads_state: reads[start as usize..]
@@ -1147,6 +1161,7 @@ pub(super) fn bind_inner(
                         name.as_str(),
                         "matrix/horzcat"
                             | "matrix/vertcat"
+                            | "matrix/transpose"
                             | "access/scalar"
                             | "range/exclusive"
                             | "range/inclusive"

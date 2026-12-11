@@ -62,6 +62,25 @@ Maps can be constructed using map literals.
 m := {"a": 10, "b": 20}
 ```
 
+(3.2) Map Comprehensions
+
+A map comprehension yields one key and value for each combination that passes
+its qualifiers. Duplicate keys are an error, as in a map literal.
+
+```mech
+names := ["oak" "elm" "ash"]
+positions := 1..=names_length
+columns := {names[i]: i | i <- positions}
+```
+
+(3.3) Converting Pairs
+
+A matrix of two-item tuples can also be converted to a map.
+
+```mech
+columns<{string:u64}> := [(names[i], i) | i <- positions]
+```
+
 4. Accessing Elements
 -------------------------------------------------------------------------------
 

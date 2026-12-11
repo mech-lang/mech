@@ -72,6 +72,9 @@ pub(super) enum Phase {
     Replay(Owner, alloc::vec::IntoIter<CleanSubtree>, bool),
     ReplayItem(Owner, alloc::vec::IntoIter<CleanSubtree>, bool),
     ReplayUncached(Owner),
+    MapComprehensionEntry(Owner),
+    MapBar(Map),
+    MapComprehension(Map),
     MapTail(Map),
     MapTrailing(Map),
     MapClose(Map),
@@ -377,6 +380,16 @@ impl Continuation {
             Phase::ValueSuffix(head, index) => {
                 if index != 1 && self.result != Attempt::Matched {
                     self.expression_result(FactAttempt::NoMatch);
+                } else if index == 0 && parser.cursor().starts_with("|") {
+                    head.entry.complete(parser, SyntaxKind::MapEntry);
+                    finish_provisional_marker(parser, head.owner.comprehension, SyntaxKind::SetComprehension);
+                    finish_provisional_marker(parser, head.owner.set, SyntaxKind::Set);
+                    self.brace(Phase::MapBar(Map {
+                        owner: head.owner,
+                        committed: head.committed,
+                        strict: false,
+                    }));
+                    self.base(rules::BAR);
                 } else if index < 2 {
                     self.brace(Phase::ValueSuffix(head, index + 1));
                     self.base(if index == 0 {
@@ -397,7 +410,7 @@ impl Continuation {
                         committed: head.committed,
                         strict: false,
                     }));
-                    self.push(Frame::Map(Box::new(map::Phase::Loop(true, false))));
+                    self.push(Frame::Map(Box::new(map::Phase::Loop(true, false, false))));
                 }
             }
             Phase::SetStart(head) => {
@@ -525,7 +538,14 @@ impl Continuation {
             }
             Phase::RecordRejected(record, checkpoint) => {
                 parser.rewind(checkpoint);
-                if record.committed {
+                if !record.committed && record.bindings.len() == 1 && parser.cursor().starts_with("|") {
+                    parser.rewind(record.interior);
+                    finish_provisional_marker(parser, record.owner.record, SyntaxKind::Record);
+                    finish_provisional_marker(parser, record.owner.comprehension, SyntaxKind::SetComprehension);
+                    finish_provisional_marker(parser, record.owner.set, SyntaxKind::Set);
+                    self.brace(Phase::MapComprehensionEntry(record.owner));
+                    self.push(Frame::Call(rules::MAPPING));
+                } else if record.committed {
                     self.brace_record_recover(record.owner);
                 } else {
                     self.brace(Phase::RecordProbe(record));
@@ -567,7 +587,7 @@ impl Continuation {
                         committed,
                         strict: true,
                     }));
-                    self.push(Frame::Map(Box::new(map::Phase::Loop(true, false))));
+                    self.push(Frame::Map(Box::new(map::Phase::Loop(true, false, false))));
                 }
             }
             Phase::ReplayItem(owner, caches, committed) => {
@@ -590,7 +610,29 @@ impl Continuation {
                         committed: self.result == Attempt::Committed,
                         strict: true,
                     }));
-                    self.push(Frame::Map(Box::new(map::Phase::Loop(true, false))));
+                    self.push(Frame::Map(Box::new(map::Phase::Loop(true, false, false))));
+                }
+            }
+            Phase::MapComprehensionEntry(owner) => {
+                if self.result.accepted() {
+                    self.brace(Phase::MapBar(Map {
+                        owner,
+                        committed: self.result == Attempt::Committed,
+                        strict: false,
+                    }));
+                    self.base(rules::BAR);
+                }
+            }
+            Phase::MapBar(map) => {
+                if self.result == Attempt::Matched {
+                    self.brace(Phase::MapComprehension(map));
+                    self.map_comprehension_tail(map.committed);
+                }
+            }
+            Phase::MapComprehension(mut map) => {
+                if self.result.accepted() {
+                    map.committed |= self.result == Attempt::Committed;
+                    self.brace_map_finish(parser, map);
                 }
             }
             Phase::MapTail(mut map) => {

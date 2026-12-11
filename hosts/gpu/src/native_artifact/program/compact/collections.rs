@@ -203,13 +203,11 @@ impl Collections {
                         rows: MatrixBlockRows::InferOrZero,
                     } => (zero, zero),
                     ComprehensionKind::MatrixHorizontalBlocks {
-                        rows: MatrixBlockRows::InputMatrixElements { input },
+                        rows: MatrixBlockRows::InputMatrixElements { .. },
                     } => {
                         let source = plan
-                            .inputs()
-                            .get(input as usize)
-                            .ok_or_else(|| backend("native block rows input absent"))?
-                            .value();
+                            .block_row_source(*collection)
+                            .ok_or_else(|| backend("native block rows input absent"))?;
                         layout.ty(source.get()).element()?;
                         (words.read(b, layout.slot(source.get()) + 1), one)
                     }

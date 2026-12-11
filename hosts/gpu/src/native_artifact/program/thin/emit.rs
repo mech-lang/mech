@@ -11,7 +11,6 @@ use cranelift_codegen::{
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataDescription, FuncId, Linkage, Module};
-use cranelift_object::ObjectModule;
 use mech_engine::native_artifact::NativeScalarOp;
 use std::collections::BTreeMap;
 
@@ -33,13 +32,14 @@ mod range;
 mod square_count;
 type Result<T> = std::result::Result<T, NativeCompileError>;
 
-struct Body<'a, 'f, M> {
+struct Body<'a, 'f> {
     b: FunctionBuilder<'f>,
-    module: &'a mut M,
+    module: &'a mut dyn Module,
     imports: BTreeMap<Helper, FuncRef>,
     values: Vec<Value>,
     value_slots: usize,
     output_lines: usize,
+    text_builders: usize,
     ctx: Option<Value>,
     failure: Block,
     overflow: Block,
@@ -47,7 +47,7 @@ struct Body<'a, 'f, M> {
     decimal_counters: Option<StackSlot>,
 }
 
-impl<M: cranelift_module::Module> Body<'_, '_, M> {
+impl Body<'_, '_> {
     fn call_packed_grid(&mut self, grid: Arg) -> Result<Value> {
         let entry = self
             .packed_grid
@@ -114,6 +114,7 @@ impl<M: cranelift_module::Module> Body<'_, '_, M> {
         // per emitted site. Its native loops do not insert any host values.
         match helper {
             Helper::Stdin
+            | Helper::StdinWithCapacity
             | Helper::StdinBytes
             | Helper::LiteralText
             | Helper::JoinText
@@ -558,31 +559,46 @@ pub(super) enum Program<'a> {
         steps: &'a [Step],
         inline_histogram: bool,
     },
-    Control(
-        &'a mech_engine::native_artifact::NativeProgramArtifactPlan,
-        mech_engine::native_artifact::NativeMatchValue,
-        u64,
-        &'a [Option<FuncId>],
-    ),
+    Control {
+        plan: &'a mech_engine::native_artifact::NativeProgramArtifactPlan,
+        input: mech_engine::native_artifact::NativeMatchValue,
+        result: Option<mech_engine::native_artifact::NativeMatchValue>,
+        max_stack_bytes: u64,
+        recursive_entries: &'a [Option<FuncId>],
+    },
+}
+
+pub(super) struct Emission {
+    pub entry: FuncId,
+    pub value_slots: usize,
+    pub output_lines: usize,
+    pub text_builders: usize,
+    pub direct_line: bool,
 }
 
 pub(super) fn define(
-    module: &mut ObjectModule,
+    module: &mut dyn Module,
     ctx: &mut Context,
     program: Program<'_>,
     packed_grid: Option<FuncId>,
-) -> Result<(FuncId, usize, usize)> {
+) -> Result<Emission> {
     if module.target_config().pointer_type() != types::I64 {
         return Err(backend("thin entry requires 64-bit pointers"));
     }
-    ctx.func.signature.params.push(AbiParam::new(types::I64));
+    let direct_line = matches!(&program, Program::Control { plan, result, .. }
+        if result.is_some() || plan.effects().len() == 1);
+    ctx.func
+        .signature
+        .params
+        .resize(if direct_line { 2 } else { 1 }, AbiParam::new(types::I64));
     ctx.func.signature.returns.push(AbiParam::new(types::I32));
+    let symbol = if direct_line {
+        "mech_standalone_line_entry"
+    } else {
+        "mech_standalone_entry"
+    };
     let id = module
-        .declare_function(
-            "mech_standalone_entry",
-            Linkage::Export,
-            &ctx.func.signature,
-        )
+        .declare_function(symbol, Linkage::Export, &ctx.func.signature)
         .map_err(backend)?;
     let mut bc = FunctionBuilderContext::new();
     let mut b = FunctionBuilder::new(&mut ctx.func, &mut bc);
@@ -592,6 +608,7 @@ pub(super) fn define(
     b.append_block_params_for_function_params(entry);
     b.switch_to_block(entry);
     let context = b.block_params(entry)[0];
+    let line = direct_line.then(|| b.block_params(entry)[1]);
     // The histogram helper consumes its counters before returning a result
     // handle. Sequential histogram sites can use the same private slot.
     let decimal_counters = matches!(
@@ -611,6 +628,7 @@ pub(super) fn define(
         values: Vec::new(),
         value_slots: 0,
         output_lines: 0,
+        text_builders: 0,
         ctx: Some(context),
         failure,
         overflow,
@@ -637,8 +655,8 @@ pub(super) fn define(
                 }
             }
         }
-        Program::Control(plan, input, max_stack_bytes, recursive_entries) => {
-            flow::emit(&mut body, plan, input, max_stack_bytes, recursive_entries)?
+        Program::Control { plan, input, result, max_stack_bytes, recursive_entries } => {
+            flow::emit(&mut body, plan, input, result, max_stack_bytes, recursive_entries, line)?
         }
     }
     let mut b = body.b;
@@ -651,7 +669,13 @@ pub(super) fn define(
     }
     b.seal_all_blocks();
     b.finalize();
-    Ok((id, body.value_slots, body.output_lines))
+    Ok(Emission {
+        entry: id,
+        value_slots: body.value_slots,
+        output_lines: body.output_lines,
+        text_builders: body.text_builders,
+        direct_line,
+    })
 }
 
 /// Emit a checked packed entry for a host that owns the validated input and
@@ -687,6 +711,7 @@ pub(super) fn define_grid<M: Module>(
         values: vec![grid],
         value_slots: 0,
         output_lines: 0,
+        text_builders: 0,
         ctx: Some(grid),
         failure: overflow,
         overflow,

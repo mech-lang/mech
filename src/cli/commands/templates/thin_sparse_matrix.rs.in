@@ -1,0 +1,735 @@
+//! Private sparse F64 matrices for indexed equality comprehensions and broadcasts.
+use super::{Context, Handle, Value, flow, matrix, text_row};
+use alloc::{boxed::Box, vec::Vec};
+use hashbrown::HashMap;
+
+const STORAGE: &str = "thin sparse matrix is too large";
+
+#[derive(Clone, Copy)]
+struct Entry {
+    row: u32,
+    value: f64,
+}
+
+pub(super) struct SparseMatrix {
+    rows: u32,
+    columns: Vec<Vec<Entry>>,
+}
+
+impl SparseMatrix {
+    fn new(rows: usize, columns: usize) -> Result<Self, &'static str> {
+        let rows = u32::try_from(rows).map_err(|_| STORAGE)?;
+        u32::try_from(columns).map_err(|_| STORAGE)?;
+        let mut storage = Vec::new();
+        storage.try_reserve_exact(columns).map_err(|_| STORAGE)?;
+        storage.resize_with(columns, Vec::new);
+        Ok(Self {
+            rows,
+            columns: storage,
+        })
+    }
+
+    pub(super) fn geometry(&self) -> (usize, usize) {
+        (self.rows as usize, self.columns.len())
+    }
+
+    fn push(&mut self, row: u32, column: usize, value: f64) -> Result<(), &'static str> {
+        let entries = &mut self.columns[column];
+        entries.try_reserve(1).map_err(|_| STORAGE)?;
+        entries.push(Entry { row, value });
+        Ok(())
+    }
+
+    fn scatter(&self, index: usize, words: &mut [u64]) {
+        for entry in &self.columns[index] {
+            words[entry.row as usize] = entry.value.to_bits();
+        }
+    }
+
+    fn finite(&self) -> bool {
+        self.columns
+            .iter()
+            .flatten()
+            .all(|entry| entry.value.is_finite())
+    }
+}
+
+pub(super) fn get(ctx: &Context, handle: Handle) -> Option<&SparseMatrix> {
+    let Value::SparseMatrix(matrix) = ctx.get(handle)? else {
+        return None;
+    };
+    Some(matrix)
+}
+
+fn store(ctx: &mut Context, matrix: SparseMatrix) -> Handle {
+    ctx.insert(Value::SparseMatrix(Box::new(matrix)))
+}
+
+pub(super) fn materialize(ctx: &mut Context, handle: Handle) -> Result<(), &'static str> {
+    let Some(matrix) = get(ctx, handle) else {
+        return Ok(());
+    };
+    let (rows, columns) = matrix.geometry();
+    let mut words = rows
+        .checked_mul(columns)
+        .and_then(matrix::blank)
+        .ok_or(STORAGE)?;
+    for column in 0..columns {
+        matrix.scatter(column, &mut words[column * rows..][..rows]);
+    }
+    let index = Context::index(handle).ok_or("invalid thin sparse matrix")?;
+    *ctx.values
+        .get_mut(index)
+        .ok_or("invalid thin sparse matrix")? = Value::Matrix {
+        words,
+        rows: rows as u32,
+        columns: columns as u32,
+    };
+    Ok(())
+}
+
+struct ColumnIndex<'a> {
+    latest: HashMap<&'a str, u32>,
+    previous: Vec<u32>,
+}
+
+impl<'a> ColumnIndex<'a> {
+    fn new(ctx: &'a Context, keys: [u64; 3], mode: u64) -> Result<Self, &'static str> {
+        let mut latest = HashMap::new();
+        let mut previous = Vec::new();
+        // Chain equal keys so repeated columns retain their positions.
+        text_row::visit(ctx, keys, mode, |key| {
+            latest.try_reserve(1).map_err(|_| STORAGE)?;
+            previous.try_reserve(1).map_err(|_| STORAGE)?;
+            let position = u32::try_from(previous.len())
+                .ok()
+                .filter(|&value| value != u32::MAX)
+                .ok_or(STORAGE)?;
+            previous.push(latest.insert(key, position).unwrap_or(u32::MAX));
+            Ok(())
+        })?;
+        Ok(Self { latest, previous })
+    }
+
+    fn append_matches(&self, result: &mut SparseMatrix, row: u32, value: &str) -> Result<(), &'static str> {
+        let mut column = self.latest.get(value).copied().unwrap_or(u32::MAX);
+        while column != u32::MAX {
+            let entries = &mut result.columns[column as usize];
+            if let Some(entry) = entries.last_mut().filter(|entry| entry.row == row) {
+                entry.value += 1.0;
+            } else {
+                result.push(row, column as usize, 1.0)?;
+            }
+            column = self.previous[column as usize];
+        }
+        Ok(())
+    }
+}
+
+fn indicator(
+    ctx: &Context,
+    keys: [u64; 3],
+    mode: u64,
+    values: Handle,
+    lanes: usize,
+    offsets: [u64; 2],
+) -> Result<SparseMatrix, &'static str> {
+    let words = ctx.words(values).ok_or("invalid thin record storage")?;
+    if lanes == 0 || words.len() % lanes != 0 {
+        return Err("invalid thin record width");
+    }
+    let rows = words.len() / lanes;
+
+    let columns = ColumnIndex::new(ctx, keys, mode)?;
+    let mut result = SparseMatrix::new(rows, columns.previous.len())?;
+    for (index, row) in words.chunks_exact(lanes).enumerate() {
+        for &offset in &offsets {
+            if offset == u64::MAX {
+                continue;
+            }
+            let start = usize::try_from(offset).map_err(|_| "invalid thin field offset")?;
+            let &[owner, start, length] = row
+                .get(start..)
+                .and_then(|tail| tail.get(..3))
+                .ok_or("invalid thin text field")?
+            else {
+                return Err("invalid thin text field");
+            };
+            let value = flow::span(ctx, owner, start, length).ok_or("invalid thin text field")?;
+            columns.append_matches(&mut result, index as u32, value)?;
+        }
+    }
+    Ok(result)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_indicator_join(
+    ctx: &mut Context,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    mode: u64,
+    values: Handle,
+    lanes: u64,
+    first: u64,
+    second: u64,
+) -> Handle {
+    let result = usize::try_from(lanes)
+        .map_err(|_| "invalid thin record width")
+        .and_then(|lanes| {
+            indicator(
+                ctx,
+                [owner, start, length],
+                mode,
+                values,
+                lanes,
+                [first, second],
+            )
+        });
+    match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_broadcast_indicator(
+    ctx: &mut Context,
+    row_owner: Handle, row_start: u64, row_length: u64, row_mode: u64,
+    column_owner: Handle, column_start: u64, column_length: u64, column_mode: u64,
+) -> Handle {
+    let result = (|| {
+        let columns = ColumnIndex::new(ctx, [column_owner, column_start, column_length], column_mode)?;
+        let mut result = SparseMatrix::new(0, columns.previous.len())?;
+        let mut rows = 0_u32;
+        text_row::visit(ctx, [row_owner, row_start, row_length], row_mode, |value| {
+            let next = rows.checked_add(1).ok_or(STORAGE)?;
+            columns.append_matches(&mut result, rows, value)?;
+            rows = next;
+            Ok(())
+        })?;
+        result.rows = rows;
+        Ok(result)
+    })();
+    match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    }
+}
+
+pub(super) fn transpose(
+    ctx: &mut Context,
+    source: Handle,
+    rows: u64,
+    columns: u64,
+) -> Option<Handle> {
+    let source = get(ctx, source)?;
+    let (source_rows, source_columns) = source.geometry();
+    if (source_rows as u64, source_columns as u64) != (rows, columns) {
+        return Some(ctx.fail("invalid sparse matrix geometry"));
+    }
+    let result = (|| {
+        let mut result = SparseMatrix::new(source_columns, source_rows)?;
+        for (column, entries) in source.columns.iter().enumerate() {
+            for entry in entries {
+                result.push(column as u32, entry.row as usize, entry.value)?;
+            }
+        }
+        Ok(result)
+    })();
+    Some(match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    })
+}
+
+fn merge(
+    left: &SparseMatrix,
+    right: &SparseMatrix,
+    op: &impl Fn(f64, f64) -> f64,
+) -> Result<SparseMatrix, &'static str> {
+    let (rows, columns) = left.geometry();
+    let mut result = SparseMatrix::new(rows, columns)?;
+    for (column, (left, right)) in left.columns.iter().zip(&right.columns).enumerate() {
+        let mut left = left.iter().peekable();
+        let mut right = right.iter().peekable();
+        while let Some(row) = left
+            .peek()
+            .map(|entry| entry.row)
+            .into_iter()
+            .chain(right.peek().map(|entry| entry.row))
+            .min()
+        {
+            let left = left
+                .next_if(|entry| entry.row == row)
+                .map_or(0.0, |entry| entry.value);
+            let right = right
+                .next_if(|entry| entry.row == row)
+                .map_or(0.0, |entry| entry.value);
+            let value = op(left, right);
+            if value.to_bits() != 0 {
+                result.push(row, column, value)?;
+            }
+        }
+    }
+    Ok(result)
+}
+
+fn scale_rows(
+    left: &SparseMatrix,
+    right: &[u64],
+    op: &impl Fn(f64, f64) -> f64,
+) -> Result<SparseMatrix, &'static str> {
+    let (rows, columns) = left.geometry();
+    let mut result = SparseMatrix::new(rows, columns)?;
+    for (column, entries) in left.columns.iter().enumerate() {
+        for entry in entries {
+            let value = op(entry.value, f64::from_bits(right[entry.row as usize]));
+            if value.to_bits() != 0 {
+                result.push(entry.row, column, value)?;
+            }
+        }
+    }
+    Ok(result)
+}
+
+pub(super) fn binary(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+    op: &impl Fn(f64, f64) -> f64,
+) -> Option<Handle> {
+    let coefficients = get(ctx, left)?;
+    let (rows, columns) = coefficients.geometry();
+    if (rows as u64, columns as u64) != (lr, lc) || op(0.0, 0.0).to_bits() != 0 {
+        return None;
+    }
+    let result = if (lr, lc) == (rr, rc) {
+        let right = get(ctx, right)?;
+        if coefficients.geometry() != right.geometry() {
+            return None;
+        }
+        merge(coefficients, right, op)
+    } else if lr == rr && rc == 1 {
+        let (column, _, _) = matrix::matrix(ctx, right, rr, rc)?;
+        if !column
+            .iter()
+            .all(|&value| op(0.0, f64::from_bits(value)).to_bits() == 0)
+        {
+            return None;
+        }
+        scale_rows(coefficients, column, op)
+    } else {
+        return None;
+    };
+    Some(match result {
+        Ok(result) => store(ctx, result),
+        Err(error) => ctx.fail(error),
+    })
+}
+
+enum Operand<'a> {
+    Dense(&'a [u64]),
+    Sparse(&'a SparseMatrix),
+}
+
+impl<'a> Operand<'a> {
+    fn get(ctx: &'a Context, handle: Handle, rows: u64, columns: u64) -> Option<Self> {
+        if let Some(matrix) = get(ctx, handle) {
+            let (actual_rows, actual_columns) = matrix.geometry();
+            return ((actual_rows as u64, actual_columns as u64) == (rows, columns))
+                .then_some(Self::Sparse(matrix));
+        }
+        matrix::matrix(ctx, handle, rows, columns).map(|(words, _, _)| Self::Dense(words))
+    }
+
+    fn finite(&self) -> bool {
+        match self {
+            Self::Dense(words) => words.iter().all(|&bits| f64::from_bits(bits).is_finite()),
+            Self::Sparse(matrix) => matrix.finite(),
+        }
+    }
+
+    fn add_column(&self, output: &mut [u64], column: usize, scale: f64) {
+        match self {
+            Self::Dense(words) => {
+                let values = &words[column * output.len()..][..output.len()];
+                for (output, &value) in output.iter_mut().zip(values) {
+                    *output = (f64::from_bits(*output) + f64::from_bits(value) * scale).to_bits();
+                }
+            }
+            Self::Sparse(matrix) => {
+                for entry in &matrix.columns[column] {
+                    let output = &mut output[entry.row as usize];
+                    *output = (f64::from_bits(*output) + entry.value * scale).to_bits();
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn multiply(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+) -> Option<Handle> {
+    if lc != rr || get(ctx, left).is_none() && get(ctx, right).is_none() {
+        return None;
+    }
+    let left = Operand::get(ctx, left, lr, lc)?;
+    let right = Operand::get(ctx, right, rr, rc)?;
+    // Infinity or NaN would make omitted zero products observable.
+    if !left.finite() || !right.finite() {
+        return None;
+    }
+    let (rows, inner, columns) = (lr as usize, lc as usize, rc as usize);
+    let Some(mut words) = rows.checked_mul(columns).and_then(matrix::blank) else {
+        return Some(ctx.fail(STORAGE));
+    };
+    for column in 0..columns {
+        let output = &mut words[column * rows..][..rows];
+        match &right {
+            Operand::Dense(values) => {
+                for (k, &word) in values[column * inner..][..inner].iter().enumerate() {
+                    let scale = f64::from_bits(word);
+                    if scale != 0.0 {
+                        left.add_column(output, k, scale);
+                    }
+                }
+            }
+            Operand::Sparse(matrix) => {
+                for entry in &matrix.columns[column] {
+                    left.add_column(output, entry.row as usize, entry.value);
+                }
+            }
+        }
+    }
+    Some(matrix::store(ctx, words, rows, columns))
+}
+
+// Only the solve-specific consumer accepts this result's sparse storage.
+// Keep accumulation order identical to the ordinary matrix product.
+pub(super) fn product_for_solve(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+) -> Option<Handle> {
+    let (left, right) = (get(ctx, left)?, get(ctx, right)?);
+    let (rows, inner) = left.geometry();
+    if rows < 32
+        || lr != rc
+        || lc != rr
+        || (rows as u64, inner as u64) != (lr, lc)
+        || right.geometry() != (inner, rows)
+        || !left.finite()
+        || !right.finite()
+    {
+        return None;
+    }
+    // A product that touches many coefficients is cheaper in dense storage.
+    let bound = rows.checked_mul(rows)? / 8;
+    right.columns.iter().flatten().try_fold(0_usize, |count, entry| {
+        count.checked_add(left.columns[entry.row as usize].len())
+            .filter(|&count| count <= bound)
+    })?;
+
+    let mut result = SparseMatrix::new(rows, rows).ok()?;
+    let mut accumulator = Vec::new();
+    accumulator.try_reserve_exact(rows).ok()?;
+    accumulator.resize(rows, None);
+    let mut touched = Vec::new();
+    touched.try_reserve_exact(rows).ok()?;
+    for (j, column) in right.columns.iter().enumerate() {
+        for entry in column {
+            for left in &left.columns[entry.row as usize] {
+                let cell = &mut accumulator[left.row as usize];
+                if cell.is_none() {
+                    touched.push(left.row);
+                }
+                let value = cell.unwrap_or(0.0) + left.value * entry.value;
+                *cell = Some(value);
+            }
+        }
+        touched.sort_unstable();
+        for row in touched.drain(..) {
+            let value: f64 = accumulator[row as usize].take()?;
+            if value.to_bits() != 0 {
+                result.push(row, j, value).ok()?;
+            }
+        }
+    }
+    Some(store(ctx, result))
+}
+
+// The nonzero pattern identifies independent diagonal blocks after
+// applying the same permutation to rows and columns. The order within
+// each block still matches the original matrix's pivot order.
+fn root(parents: &mut [usize], mut index: usize) -> usize {
+    while parents[index] != index {
+        parents[index] = parents[parents[index]];
+        index = parents[index];
+    }
+    index
+}
+
+fn components(matrix: &SparseMatrix) -> Option<Vec<Vec<usize>>> {
+    let rows = matrix.rows as usize;
+    let mut parents = Vec::new();
+    parents.try_reserve_exact(rows).ok()?;
+    parents.extend(0..rows);
+    for (column, entries) in matrix.columns.iter().enumerate() {
+        for entry in entries {
+            if !entry.value.is_finite() {
+                return None;
+            }
+            if entry.value != 0.0 {
+                let left = root(&mut parents, entry.row as usize);
+                let right = root(&mut parents, column);
+                if left != right {
+                    parents[left.max(right)] = left.min(right);
+                }
+            }
+        }
+    }
+    let mut groups = Vec::new();
+    groups.try_reserve_exact(rows).ok()?;
+    groups.resize_with(rows, Vec::new);
+    for row in 0..rows {
+        let group = &mut groups[root(&mut parents, row)];
+        group.try_reserve(1).ok()?;
+        group.push(row);
+    }
+    Some(groups)
+}
+
+fn active_rows(words: &[u64]) -> impl Iterator<Item = usize> + '_ {
+    words
+        .iter()
+        .copied()
+        .enumerate()
+        .flat_map(|(word, mut active)| {
+            core::iter::from_fn(move || {
+                if active == 0 {
+                    return None;
+                }
+                let bit = active.trailing_zeros() as usize;
+                active &= active - 1;
+                Some(word * u64::BITS as usize + bit)
+            })
+        })
+}
+
+fn eliminate_component(
+    original: &SparseMatrix,
+    members: &[usize],
+    local: &[usize],
+    rhs: &[u64],
+    rhs_columns: usize,
+    output: &mut [u64],
+) -> Option<()> {
+    let total = original.rows as usize;
+    let rows = members.len();
+    if let &[only] = members {
+        let divisor = original.columns[only]
+            .iter()
+            .find(|entry| entry.row as usize == only)?
+            .value;
+        if divisor == 0.0 {
+            return None;
+        }
+        for column in 0..rhs_columns {
+            let at = column * total + only;
+            let value = f64::from_bits(rhs[at]) / divisor;
+            if !value.is_finite() {
+                return None;
+            }
+            output[at] = value.to_bits();
+        }
+        return Some(());
+    }
+
+    let mut coefficients = Vec::new();
+    let count = rows.checked_mul(rows)?;
+    coefficients.try_reserve_exact(count).ok()?;
+    coefficients.resize(count, 0.0);
+    let words = rows.div_ceil(u64::BITS as usize);
+    let mut active = matrix::blank(rows.checked_mul(words)?)?;
+    for (column, &member) in members.iter().enumerate() {
+        for entry in &original.columns[member] {
+            if entry.value != 0.0 {
+                let row = local[entry.row as usize];
+                coefficients[row * rows + column] = entry.value;
+                active[column * words + row / u64::BITS as usize] |=
+                    1 << (row % u64::BITS as usize);
+            }
+        }
+    }
+    let mut right = Vec::new();
+    right
+        .try_reserve_exact(rows.checked_mul(rhs_columns)?)
+        .ok()?;
+    for column in 0..rhs_columns {
+        right.extend(
+            members
+                .iter()
+                .map(|&row| f64::from_bits(rhs[column * total + row])),
+        );
+    }
+    let mut order = Vec::new();
+    order.try_reserve_exact(rows).ok()?;
+    order.extend(0..rows);
+    let mut inverse = Vec::new();
+    inverse.try_reserve_exact(rows).ok()?;
+    inverse.extend(0..rows);
+    let mut pivot_terms = Vec::new();
+    pivot_terms.try_reserve_exact(rows).ok()?;
+    let mut factors = Vec::new();
+    factors.try_reserve_exact(rows).ok()?;
+
+    for column in 0..rows {
+        let mut winner = column;
+        let mut largest = 0.0_f64;
+        factors.clear();
+        for row in active_rows(&active[column * words..][..words]) {
+            let value = coefficients[row * rows + column];
+            if !value.is_finite() {
+                return None;
+            }
+            if value != 0.0 {
+                let position = inverse[row];
+                let magnitude = value.abs();
+                // Logical order gives the dense solver's first-row tie break.
+                if position >= column
+                    && (magnitude > largest || (magnitude == largest && position < winner))
+                {
+                    winner = position;
+                    largest = magnitude;
+                }
+                factors.push((row, value));
+            }
+        }
+        if largest == 0.0 {
+            return None;
+        }
+        let pivot = order[winner];
+        let old = order[column];
+        order.swap(column, winner);
+        inverse[pivot] = column;
+        inverse[old] = winner;
+        let divisor = coefficients[pivot * rows + column];
+        pivot_terms.clear();
+        for (target, value) in coefficients[pivot * rows..][..rows]
+            .iter_mut()
+            .enumerate()
+            .skip(column + 1)
+        {
+            *value /= divisor;
+            if !value.is_finite() {
+                return None;
+            }
+            if *value != 0.0 {
+                pivot_terms.push((target, *value));
+            }
+        }
+        for rhs in right.chunks_exact_mut(rows) {
+            rhs[pivot] /= divisor;
+        }
+        for &(row, factor) in &factors {
+            if row == pivot {
+                continue;
+            }
+            let row_data = &mut coefficients[row * rows..][..rows];
+            let row_word = row / u64::BITS as usize;
+            let row_bit = 1 << (row % u64::BITS as usize);
+            for &(target, term) in &pivot_terms {
+                let entry = &mut row_data[target];
+                let value = *entry - factor * term;
+                if *entry == 0.0 && value != 0.0 {
+                    active[target * words + row_word] |= row_bit;
+                }
+                *entry = value;
+            }
+            for rhs in right.chunks_exact_mut(rows) {
+                rhs[row] -= factor * rhs[pivot];
+            }
+        }
+    }
+    if right.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    for (column, rhs) in right.chunks_exact(rows).enumerate() {
+        for (&global, &local) in members.iter().zip(&order) {
+            output[column * total + global] = rhs[local].to_bits();
+        }
+    }
+    Some(())
+}
+
+fn eliminate_components(
+    original: &SparseMatrix,
+    rhs: &[u64],
+    rhs_columns: usize,
+) -> Option<Vec<u64>> {
+    let rows = original.rows as usize;
+    let mut local = Vec::new();
+    local.try_reserve_exact(rows).ok()?;
+    local.resize(rows, 0);
+    let mut output = matrix::blank(rows.checked_mul(rhs_columns)?)?;
+    for members in components(original)?
+        .iter()
+        .filter(|members| !members.is_empty())
+    {
+        for (index, &member) in members.iter().enumerate() {
+            local[member] = index;
+        }
+        eliminate_component(original, members, &local, rhs, rhs_columns, &mut output)?;
+    }
+    Some(output)
+}
+
+pub(super) fn solve(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+) -> Option<Handle> {
+    let matrix = get(ctx, left)?;
+    let (rows, columns) = matrix.geometry();
+    let (rhs, right_rows, right_columns) = matrix::matrix(ctx, right, rr, rc)?;
+    if rows < 32 || rows != columns || rows != right_rows || (rows as u64, columns as u64) != (lr, lc) {
+        return None;
+    }
+    let solution = eliminate_components(matrix, rhs, right_columns)?;
+    Some(matrix::store(ctx, solution, rows, right_columns))
+}
+
+pub(super) fn columns(
+    ctx: &mut Context,
+    source: Handle,
+    rows: u64,
+    columns: u64,
+    selector: Handle,
+    kind: u64,
+) -> Option<Handle> {
+    let source = get(ctx, source)?;
+    let (actual_rows, actual_columns) = source.geometry();
+    if (actual_rows as u64, actual_columns as u64) != (rows, columns) {
+        return Some(ctx.fail("invalid sparse matrix geometry"));
+    }
+    let Some(indices) = ctx.words(selector) else {
+        return Some(ctx.fail("invalid matrix column selector storage"));
+    };
+    let count = indices.len();
+    if u32::try_from(count).is_err() {
+        return Some(ctx.fail(STORAGE));
+    }
+    let Some(mut words) = actual_rows.checked_mul(count).and_then(matrix::blank) else {
+        return Some(ctx.fail(STORAGE));
+    };
+    for (output, &index) in indices.iter().enumerate() {
+        let Some(column) = matrix::axis(index, kind, actual_columns) else {
+            return Some(ctx.fail("matrix column out of range"));
+        };
+        source.scatter(column, &mut words[output * actual_rows..][..actual_rows]);
+    }
+    Some(matrix::store(ctx, words, actual_rows, count))
+}

@@ -103,6 +103,23 @@ pub enum ControlOperationBody<C = OperationContractId> {
     Iteration(super::IterationDeclaration<C>),
 }
 
+/// Lexical read-modify-write operations seed a private result from this
+/// explicit base. The local result and its seed must have the same kind.
+pub(super) fn lexical_rmw_has_explicit_base(
+    contract: &mech_core::DeclaredOperationContract,
+    output: &mech_core::ResolvedOutputPort,
+    base_input: u16,
+) -> bool {
+    use mech_core::{AccessMode, AliasPolicy};
+
+    output.access == AccessMode::ReadWrite
+        && output.alias == (AliasPolicy::MayAlias { input: base_input })
+        && contract
+            .inputs
+            .get(usize::from(base_input))
+            .is_some_and(|base| base.schema == output.schema)
+}
+
 pub(super) fn is_assertion_signature(
     schemas: &mech_core::SchemaTable,
     inputs: &[SchemaId],
@@ -296,6 +313,8 @@ fn validate_structural_pattern(
         } => {
             let element = match expected.body() {
                 SchemaBody::Matrix { element, .. } => element.as_ref(),
+                SchemaBody::Set { element, .. }
+                    if prefix.len() == 1 && rest.is_none() && suffix.is_empty() => element.as_ref(),
                 SchemaBody::Dynamic => expected.body(),
                 _ => return None,
             };
@@ -398,12 +417,15 @@ pub(crate) fn structurally_irrefutable_for_schema<V>(
             rest: None,
             suffix,
         } => {
-            let mech_core::SchemaBody::Matrix { element, .. } = expected.body() else {
-                return false;
+            use mech_core::{CardinalitySpec, DimensionExpr, SchemaBody};
+            let (element, length) = match expected.body() {
+                SchemaBody::Matrix { element, .. } =>
+                    (element, super::comprehension::fixed_matrix_element_count(expected)),
+                SchemaBody::Set { element, cardinality: CardinalitySpec::Exact(DimensionExpr::Constant(1)) } =>
+                    (element, Some(1)),
+                _ => return false,
             };
-            prefix.len().checked_add(suffix.len()).is_some_and(|count| {
-                super::comprehension::fixed_matrix_element_count(expected) == Some(count)
-            }) && component_schema(expected, element).is_some_and(|expected| {
+            prefix.len().checked_add(suffix.len()).is_some_and(|count| length == Some(count)) && component_schema(expected, element).is_some_and(|expected| {
                 prefix
                     .iter()
                     .chain(suffix)
@@ -1083,13 +1105,26 @@ pub(super) fn validate_match_inner(
                                     !closed_value(producer.schema)
                                 })
                     );
+                    // An empty set carries no row payload to bind. Its first
+                    // insertion supplies the turn-local width.
+                    let empty_row_set = matches!(input, ControlValue::Constant(_))
+                        && draft.schemas.get(port.schema).is_some_and(|schema| {
+                            is_control_capture_schema(schema)
+                                && matches!(schema.body(), SchemaBody::Set {
+                                    element,
+                                    cardinality: mech_core::CardinalitySpec::Exact(
+                                        mech_core::DimensionExpr::Constant(0)
+                                    ),
+                                } if is_u64_row_key(element))
+                        });
                     if port.access != AccessMode::Read
                         || port.delivery != DeliveryMode::Signal
                         || value_schema(*input, index)? != port.schema
                         || (!closed_value(port.schema)
                             && !live_pattern_parameter
                             && !live_turn_shaped_capture
-                            && !live_turn_shaped_local)
+                            && !live_turn_shaped_local
+                            && !empty_row_set)
                     {
                         return Err(invalid("block operation input contract mismatch"));
                     }
@@ -1105,12 +1140,7 @@ pub(super) fn validate_match_inner(
                         port.access == AccessMode::Write && port.alias == AliasPolicy::NoAlias
                     }
                     OutputConstruction::ReadModifyWrite { base_input, .. } => {
-                        port.access == AccessMode::ReadWrite
-                            && port.alias == (AliasPolicy::MayAlias { input: base_input })
-                            && contract
-                                .inputs
-                                .get(usize::from(base_input))
-                                .is_some_and(|base| base.schema == operation.schema)
+                        lexical_rmw_has_explicit_base(contract, port, base_input)
                     }
                 };
                 if port.schema != operation.schema
@@ -1829,6 +1859,60 @@ fn is_control_closed_component(body: &mech_core::SchemaBody) -> bool {
     }
 }
 
+// A set can own uniform U64 rows, optionally paired with a leading U64.
+// The width is resolved for each set construction, not at compile time.
+fn row_key_layout(body: &mech_core::SchemaBody) -> Option<(bool, &mech_core::DimensionExpr)> {
+    use mech_core::{DimensionExpr, IntegerWidth, SchemaBody};
+    let (tagged, row) = match body {
+        SchemaBody::Tuple(items) => {
+            let [SchemaBody::UnsignedInteger(IntegerWidth::W64), row] = items.as_ref() else {
+                return None;
+            };
+            (true, row)
+        }
+        row => (false, row),
+    };
+    let SchemaBody::Matrix { element, dimensions } = row else { return None };
+    let [DimensionExpr::Constant(1), width] = dimensions.as_ref() else { return None };
+    (element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+        && matches!(width, DimensionExpr::Constant(_) | DimensionExpr::Parameter(_)))
+        .then_some((tagged, width))
+}
+
+#[doc(hidden)]
+pub fn is_u64_row_key(body: &mech_core::SchemaBody) -> bool {
+    row_key_layout(body).is_some()
+}
+
+pub(crate) fn accepts_u64_row_key(
+    expected: &mech_core::SchemaBody,
+    actual: &mech_core::SchemaBody,
+) -> bool {
+    let (Some((expected_tag, expected_width)), Some((actual_tag, actual_width))) =
+        (row_key_layout(expected), row_key_layout(actual))
+    else { return false };
+    expected_tag == actual_tag
+        && (expected_width == actual_width
+            || matches!(expected_width, mech_core::DimensionExpr::Parameter(_)))
+}
+
+// The destination is a single free-width row-key set. Forgetting a known
+// row width here leaves the key contents and the set cardinality intact.
+pub(crate) fn widens_row_set(source: &mech_core::Schema, target: &mech_core::Schema) -> bool {
+    use mech_core::{CardinalitySpec, DimensionExpr, DimensionLifetime, SchemaBody};
+    let open_key = |schema: &mech_core::Schema| match schema.body() {
+        SchemaBody::Set { element, cardinality: CardinalitySpec::Dynamic { upper_bound: None } } =>
+            row_key_layout(element).map(|(tag, _)| tag),
+        _ => None,
+    };
+    source.dimension_parameters().is_empty()
+        && matches!(target.dimension_parameters(), [width]
+            if width.lifetime() == DimensionLifetime::Turn
+                && width.lower_bound() == &DimensionExpr::Constant(0)
+                && width.upper_bound().is_none())
+        && open_key(source).is_some_and(|tag| open_key(target) == Some(tag))
+}
+
 /// A turn-shaped scalar or fixed-aggregate matrix carries its dimensions in a
 /// canonical snapshot. This is structural-pattern authority; closed-value,
 /// literal and capture eligibility remain separate predicates.
@@ -1851,7 +1935,7 @@ pub(crate) fn is_control_pattern_schema(schema: &mech_core::Schema) -> bool {
             {
                 Some(true)
             }
-            B::Set { element, .. } if is_control_closed_component(element) => Some(true),
+            B::Set { element, .. } if is_control_closed_component(element) || is_u64_row_key(element) => Some(true),
             B::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),
@@ -1897,7 +1981,7 @@ pub(crate) fn is_control_result_schema(schema: &mech_core::Schema) -> bool {
                 element,
                 dimensions,
             } if dimensions.len() == 2 => matrix_result(element).map(|_| true),
-            SchemaBody::Set { element, .. } if is_control_closed_component(element) => Some(true),
+            SchemaBody::Set { element, .. } if is_control_closed_component(element) || is_u64_row_key(element) => Some(true),
             SchemaBody::Tuple(fields) => children(fields.iter()),
             SchemaBody::Record(fields) => children(fields.iter().map(|field| &field.schema)),
             SchemaBody::Option(body) => matrix_result(body),
@@ -1928,8 +2012,8 @@ pub(crate) fn is_control_result_schema(schema: &mech_core::Schema) -> bool {
             && matrix_result(schema.body()) == Some(true))
 }
 
-/// Lexical matrices and tuples/records of matrices retain their turn-local geometry
-/// in a canonical snapshot. This does not widen pattern or state eligibility.
+/// Lexical collections retain their turn-local shape in a canonical snapshot.
+/// Only the map cardinality can vary here. Its key and value retain closed shapes.
 pub(crate) fn is_control_capture_schema(schema: &mech_core::Schema) -> bool {
     use mech_core::{DimensionLifetime, SchemaBody};
     fn carrier(body: &SchemaBody) -> Option<bool> {
@@ -1951,7 +2035,12 @@ pub(crate) fn is_control_capture_schema(schema: &mech_core::Schema) -> bool {
             {
                 Some(true)
             }
-            SchemaBody::Set { element, .. } if is_control_closed_component(element) => Some(true),
+            SchemaBody::Set { element, .. } if is_control_closed_component(element) || is_u64_row_key(element) => Some(true),
+            SchemaBody::Map { key, value, .. }
+                if is_control_closed_component(key) && is_control_closed_component(value) =>
+            {
+                Some(true)
+            }
             SchemaBody::Tuple(fields) => fields.iter().try_fold(false, |matrix, body| {
                 carrier(body).map(|child| matrix || child)
             }),

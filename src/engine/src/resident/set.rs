@@ -88,7 +88,6 @@ fn cardinality_bounds(
 
 pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     let canonical = ImplementationMemoryClass::CanonicalSortUnique;
-    builder.insert_resident_factory(["set"], "define", canonical, bind_set_define)?;
     let no_scratch = ImplementationMemoryClass::NoAdditionalScratch;
     builder.insert_resident_factory(
         ["set"],
@@ -98,7 +97,6 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     )?;
     builder.insert_resident_factory(["set"], "disjoint", no_scratch, bind_disjoint)?;
     builder.insert_resident_factory(["set"], "equals", no_scratch, bind_equals)?;
-    builder.insert_resident_factory(["set"], "intersection", canonical, bind_intersection)?;
     builder.insert_resident_factory(["set"], "not_equals", no_scratch, bind_not_equals)?;
     builder.insert_resident_factory(["set"], "powerset", canonical, bind_powerset)?;
     builder.insert_resident_factory(
@@ -108,7 +106,6 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         bind_proper_superset,
     )?;
     builder.insert_resident_factory(["set"], "proper_subset", no_scratch, bind_proper_subset)?;
-    builder.insert_resident_factory(["set"], "subset", no_scratch, bind_subset)?;
     builder.insert_resident_factory(["set"], "superset", no_scratch, bind_superset)?;
     builder.insert_resident_factory(
         ["set"],
@@ -128,9 +125,12 @@ pub(crate) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         feature = "sequence_buffers"
     )))]
     {
+        builder.insert_resident_factory(["set"], "define", canonical, bind_set_define)?;
         builder.insert_resident_factory(["set"], "size", no_scratch, bind_size)?;
         builder.insert_resident_factory(["set"], "union", canonical, bind_union)?;
         builder.insert_resident_factory(["set"], "difference", canonical, bind_difference)?;
+        builder.insert_resident_factory(["set"], "intersection", canonical, bind_intersection)?;
+        builder.insert_resident_factory(["set"], "subset", no_scratch, bind_subset)?;
         builder.insert_resident_factory(["set"], "element-of", no_scratch, bind_element_of)?;
         builder.insert_resident_factory(
             ["set"],
@@ -347,7 +347,7 @@ pub(super) fn bind_difference(
     bind_set_algebra_output(request, set_difference)
 }
 
-fn bind_intersection(
+pub(super) fn bind_intersection(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_set_algebra_output(request, set_intersection)
@@ -494,7 +494,7 @@ fn bind_proper_superset(
     bind_relation(request, SetValueRelation::ProperSuperset)
 }
 
-fn bind_subset(
+pub(super) fn bind_subset(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     bind_relation(request, SetValueRelation::Subset)
@@ -583,7 +583,10 @@ fn bind_membership(
     {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
-    if !element_schema_matches {
+    let compatible_row = set_element_body(request.schemas, request.inputs[1].schema_id)
+        .zip(request.schemas.get(request.inputs[0].schema_id))
+        .is_some_and(|(element, key)| crate::artifact::accepts_u64_row_key(element, key.body()));
+    if !element_schema_matches && !compatible_row {
         return Ok(membership_output::bind(
             BoundResidentKernel::new(mismatch_kernel, Box::new([])),
             request,
@@ -1071,6 +1074,82 @@ fn finalize_snapshot_with_work_budget(
     finalize_set_data(schemas, metadata.schema, data, canonicalization_work_limit)
 }
 
+/// Literals and comprehensions use the same unsigned lexicographic key order.
+/// A tag, when present, is the first tuple field. Validate before sorting so
+/// ragged input cannot be hidden by deduplication.
+pub(super) fn normalize_row_keys(
+    element: &SchemaBody,
+    values: &mut Vec<ValueDataDraft>,
+) -> Result<(), ResidentKernelError> {
+    fn parts(value: &ValueDataDraft) -> Option<(Option<u64>, &[ValueDataDraft])> {
+        match value {
+            ValueDataDraft::Matrix(row) => Some((None, row)),
+            ValueDataDraft::Tuple(fields) => match fields.as_ref() {
+                [ValueDataDraft::U64(tag), ValueDataDraft::Matrix(row)] => Some((Some(*tag), row)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    let tagged = matches!(element, SchemaBody::Tuple(_));
+    let mut width = None;
+    for value in values.iter() {
+        let (tag, row) = parts(value).ok_or(ResidentKernelError::InvalidInput)?;
+        if tag.is_some() != tagged || row.iter().any(|v| !matches!(v, ValueDataDraft::U64(_))) {
+            return Err(ResidentKernelError::InvalidInput);
+        }
+        if *width.get_or_insert(row.len()) != row.len() {
+            return Err(ResidentKernelError::InvalidShape);
+        }
+    }
+    let word = |item: &ValueDataDraft| match item {
+        ValueDataDraft::U64(value) => *value,
+        _ => unreachable!("validated unsigned row key"),
+    };
+    let compare = |a: &ValueDataDraft, b: &ValueDataDraft| {
+        let (tag_a, row_a) = parts(a).expect("validated row key");
+        let (tag_b, row_b) = parts(b).expect("validated row key");
+        tag_a.cmp(&tag_b).then_with(|| row_a.iter().map(word).cmp(row_b.iter().map(word)))
+    };
+    values.sort_unstable_by(compare);
+    values.dedup_by(|a, b| compare(a, b).is_eq());
+    Ok(())
+}
+
+/// A nonempty set of row keys carries one shared width. The first row
+/// determines it because the first axis is exactly one. Canonical finalization
+/// still checks every row against that width, including rows paired with a tag.
+pub(crate) fn completed_set_shape(
+    schema: &mech_core::Schema,
+    data: &ValueDataDraft,
+) -> Result<ShapeInstance, ResidentKernelError> {
+    if let (SchemaBody::Set { element, cardinality }, ValueDataDraft::Set(values)) =
+        (schema.body(), data)
+        && crate::artifact::is_u64_row_key(element)
+        && let Some(first) = values.first()
+    {
+        let mut actual = element.as_ref().clone();
+        let (row, value) = match (&mut actual, first) {
+            (SchemaBody::Tuple(fields), ValueDataDraft::Tuple(items))
+                if fields.len() == 2 && items.len() == 2 => (&mut fields[1], &items[1]),
+            (row, value) => (row, value),
+        };
+        let (SchemaBody::Matrix { dimensions, .. }, ValueDataDraft::Matrix(words)) = (row, value)
+        else {
+            return Err(ResidentKernelError::InvalidInput);
+        };
+        dimensions[1] = mech_core::DimensionExpr::Constant(checked_u64(words.len())?);
+        return mech_core::shape_for_schema_components(
+            schema,
+            &[(element, actual)],
+            Some((cardinality, values.len())),
+        )
+        .map_err(|_| ResidentKernelError::InvalidShape);
+    }
+    mech_core::shape_for_value_data(schema, data, &[], None)
+        .map_err(|_| ResidentKernelError::InvalidShape)
+}
+
 fn finalize_set_data(
     schemas: &mech_core::SchemaTable,
     output_schema: SchemaId,
@@ -1085,7 +1164,7 @@ fn finalize_set_data(
     let schema = schemas
         .get(output_schema)
         .ok_or(ResidentKernelError::InvalidOutput)?;
-    let shape = mech_core::shape_for_value_data(schema, &data, &[], None)
+    let shape = completed_set_shape(schema, &data)
         .map_err(|_| ResidentKernelError::InvalidOutput)?;
     ValueDraft {
         schema: output_schema,
@@ -2017,7 +2096,13 @@ fn set_candidate_value<'a>(
             let target_schema = schemas
                 .get(metadata.schema)
                 .ok_or(ResidentKernelError::InvalidInput)?;
-            if source_schema.body() != target_schema.body() || value.shape() != &metadata.shape {
+            // Turn-shaped rows carry their live width in the validated snapshot.
+            // The activation shape can still be the declared lower bound here.
+            let live_row = crate::artifact::is_u64_row_key(target_schema.body())
+                && source_schema == target_schema;
+            if source_schema.body() != target_schema.body()
+                || (!live_row && value.shape() != &metadata.shape)
+            {
                 return Err(ResidentKernelError::InvalidInput);
             }
             Ok(SetCandidateValue::Borrowed {
@@ -2166,22 +2251,47 @@ pub(super) fn contains_canonical_string(
     Some(false)
 }
 
+fn contains_candidate(
+    kernel: &BoundResidentKernel,
+    inputs: &dyn ResidentKernelInputs,
+) -> Result<bool, ResidentKernelError> {
+    let Some(ResidentValueRef::Snapshot([Some(set)])) = inputs.get(1) else {
+        return Err(ResidentKernelError::InvalidInput);
+    };
+    let schemas = kernel.snapshot_schemas().ok_or(ResidentKernelError::InvalidInput)?;
+    let plan = admit_set_candidate_operation(kernel, inputs, 0, set, None, None, false)?;
+    let candidate = set_candidate_value(kernel, inputs, plan.candidate_index)?;
+    let element = set_element_body(schemas, set.schema()).ok_or(ResidentKernelError::InvalidInput)?;
+    if crate::artifact::is_u64_row_key(element) {
+        // Fixed and free widths have different schema IDs. The full row,
+        // including its length, is the key in both cases. No scalar boxing.
+        let ValueData::Set(keys) = set.data() else {
+            return Err(ResidentKernelError::InvalidInput);
+        };
+        let mut keys = keys.elements();
+        while !keys.is_empty() {
+            let i = keys.len() / 2;
+            let order = mech_core::snapshot::compare_key_data(
+                element, candidate.value().data(), keys[i].data(),
+            ).map_err(|_| ResidentKernelError::InvalidInput)?;
+            match order {
+                core::cmp::Ordering::Less => keys = &keys[..i],
+                core::cmp::Ordering::Greater => keys = &keys[i + 1..],
+                core::cmp::Ordering::Equal => return Ok(true),
+            }
+        }
+        return Ok(false);
+    }
+    set.set_contains(schemas, candidate.value(), candidate.schemas(schemas))
+        .map_err(|_| ResidentKernelError::InvalidInput)
+}
+
 fn element_of(
     kernel: &BoundResidentKernel,
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    let Some(ResidentValueRef::Snapshot([Some(set)])) = inputs.get(1) else {
-        return Err(ResidentKernelError::InvalidInput);
-    };
-    let schemas = kernel
-        .snapshot_schemas()
-        .ok_or(ResidentKernelError::InvalidInput)?;
-    let plan = admit_set_candidate_operation(kernel, inputs, 0, set, None, None, false)?;
-    let element = set_candidate_value(kernel, inputs, plan.candidate_index)?;
-    let next = set
-        .set_contains(schemas, element.value(), element.schemas(schemas))
-        .map_err(|_| ResidentKernelError::InvalidInput)?;
+    let next = contains_candidate(kernel, inputs)?;
     membership_output::write(kernel, output, next)
 }
 
@@ -2201,17 +2311,7 @@ fn not_element_of(
     inputs: &dyn ResidentKernelInputs,
     output: ResidentValueMut<'_>,
 ) -> Result<bool, ResidentKernelError> {
-    let Some(ResidentValueRef::Snapshot([Some(set)])) = inputs.get(1) else {
-        return Err(ResidentKernelError::InvalidInput);
-    };
-    let schemas = kernel
-        .snapshot_schemas()
-        .ok_or(ResidentKernelError::InvalidInput)?;
-    let plan = admit_set_candidate_operation(kernel, inputs, 0, set, None, None, false)?;
-    let element = set_candidate_value(kernel, inputs, plan.candidate_index)?;
-    let next = set
-        .set_contains(schemas, element.value(), element.schemas(schemas))
-        .map_err(|_| ResidentKernelError::InvalidInput)?;
+    let next = contains_candidate(kernel, inputs)?;
     membership_output::write(kernel, output, !next)
 }
 
@@ -4037,7 +4137,7 @@ mod tests {
     }
 }
 
-fn bind_set_define(
+pub(super) fn bind_set_define(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     let ResolvedOperationContract::Declared(contract) = request.contract else {
@@ -4121,7 +4221,10 @@ fn define_set(
     }
     // Reserve recursive key comparisons and both draft/final populations before cloning.
     let levels = u64::from(usize::BITS - inputs.len().max(1).leading_zeros()) + 1;
-    let work = checked_cost_product(&[compare.max(1), levels])?;
+    let row_key = kernel.snapshot_output()
+        .and_then(|output| set_element_body(kernel.snapshot_schemas()?, output.schema))
+        .filter(|element| crate::artifact::is_u64_row_key(element));
+    let work = checked_cost_product(&[compare.max(1), levels, if row_key.is_some() { 64 } else { 1 }])?;
     let container = checked_cost_product(&[
         checked_u64(inputs.len())?,
         checked_u64(core::mem::size_of::<ValueDataDraft>())?,
@@ -4143,9 +4246,12 @@ fn define_set(
     let budget = PreparedKernel::new(cost.remaining_incremental_work()?, cost)
         .admit()?
         .into_plan();
-    let values = (0..inputs.len())
+    let mut values = (0..inputs.len())
         .map(|index| scalar_element_draft(inputs, index))
         .collect::<Result<Vec<_>, _>>()?;
+    if let Some(element) = row_key {
+        normalize_row_keys(element, &mut values)?;
+    }
     let next = finalize_snapshot_with_work_budget(
         kernel,
         ValueDataDraft::Set(values.into_boxed_slice()),

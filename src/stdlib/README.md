@@ -60,6 +60,23 @@ That profile links scalar-add runtime support without source specialization or
 the bytecode compiler. Use `runtime_catalog()` for bytecode-only execution and
 `source_catalog()` for source execution or compiler tooling.
 
+## Graph search and reductions
+
+The source compiler links these modules from Mech source. With `+> graph`,
+`graph/search/a-star(start, goal, neighbors, heuristic)` returns `(true, cost)`
+for a shortest path or `(false, 0)` when the goal is unreachable.
+
+- `<graph/search/node>` is a row of `u64` values. Use the same width throughout a search.
+- `neighbors` takes one node and returns `<graph/search/edges>`, a set of
+  `(cost, destination)` pairs with unsigned edge costs.
+- `heuristic` takes one node and returns a consistent `u64` estimate. It must
+  be zero at the goal and satisfy `h(u) <= cost(u,v) + h(v)` on each edge.
+  A constant zero gives Dijkstra's algorithm.
+
+Import `+> reduce/{minimum, maximum, product}` to reduce all entries of a
+`u64` sequence or matrix to one scalar. Empty inputs yield the largest
+`u64`, zero, and one respectively.
+
 ## Pure numeric text and length
 
 The `pure_text` operation feature is included in the standard and full
@@ -75,8 +92,13 @@ length := sequence/length("é👩🏽‍💻")
 ```
 
 `number/parse-u64` accepts a nonempty string of ASCII decimal digits and
-checks overflow. Its result is a canonical `u64`; signs, whitespace,
-fractions, exponents and non-ASCII digits are errors.
+checks overflow. It returns a `u64?`. Empty text, signs, whitespace,
+fractions, exponents, non-ASCII digits and overflow all produce `_`.
+
+```mech
+parsed := number/parse-u64("123.456")
+n := parsed? | _ => 0 | x => x.
+```
 
 `number/format` accepts plain signed and unsigned integers of 8, 16, 32, 64
 or 128 bits, and `f32` or `f64`. Integer precision must be zero. Floating

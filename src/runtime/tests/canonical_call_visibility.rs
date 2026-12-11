@@ -233,10 +233,11 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         .map(|export| export.canonical_name.clone())
         .collect::<BTreeSet<_>>();
     // Keep the historical census independently visible, and account for each
-    // deliberate text/number, map, collection, and word addition by exact name.
+    // deliberate text/number, map, collection, reduction, and word addition by exact name.
     let additions = BTreeSet::from([
         "number/parse-u64",
         "number/format",
+        "number/format-radix",
         "sequence/length",
         "map/histogram",
         "map/new",
@@ -248,6 +249,11 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         "table/sort-indices",
         "text/lines",
         "text/join",
+        "text/split",
+        "text/split-once",
+        "text/replace",
+        "text/byte-length",
+        "stats/sum",
         "bits/and",
         "bits/or",
         "bits/xor",
@@ -269,7 +275,7 @@ fn configured_catalog_census_rejects_unbound_names_before_arguments() {
         120,
         "review any change to the retained catalog census"
     );
-    assert_eq!(names.len(), 144, "review every catalog addition by name");
+    assert_eq!(names.len(), 150, "review every catalog addition by name");
     let mut checked = 0;
     for name in names {
         if catalog.all_exports().any(|export| {
@@ -390,6 +396,10 @@ fn visible_calls_and_operators_preserve_source_and_bytecode_results() {
         ("1 > 0\n", "true"),
         ("xs := [1 2]\nxs[2]\n", "2"),
         ("r := 1..=3\nr[3]\n", "3"),
+        (
+            "at(xs<[u64]>, n<u64>) => out<u64> :=\n  out := (n == 1)? | true => xs[n] | false => at(xs, n - 1).\nvalues := [7u64 11u64]\nresult := [at(values, n) | n <- [1u64 2u64]]\nresult[2]\n",
+            "7",
+        ),
     ] {
         let mut compiler = RuntimeBuilder::new()
             .function_catalog(Arc::clone(&catalog))
@@ -527,4 +537,200 @@ fn ordered_roots_reject_fsm_dependency_provenance_changes_at_one_uri() {
             assert_eq!(result.unwrap().source_dependencies().len(), 1);
         }
     }
+}
+
+#[test]
+fn source_module_functions_use_their_defining_scope() {
+    let catalog = mech_stdlib::source_catalog();
+    for (import, call) in [
+        ("+> ./arith.mec", "arith/double(5)"),
+        ("+> ./arith.mec/double", "double(5)"),
+        ("+> ./arith.mec/*", "double(5)"),
+    ] {
+        let program = format!("{import}\nscale := 100u64\nhelper(x<u64>) => y<u64> := y := x + 100.\n{call}\n");
+        let resolver = InMemorySourceResolver::new()
+            .with_string("app/main.mec", &program)
+            .with_string(
+                "app/arith.mec",
+                "+> ./step.mec\nscale := 2u64\nhelper(x<u64>) => y<u64> := y := step/increment(x) - 1.\ndouble(x<u64>) => y<u64> := y := helper(x) * scale.\n<+ double\n",
+            )
+            .with_string(
+                "app/step.mec",
+                "increment(x<u64>) => y<u64> := y := x + 1.\n<+ increment\n",
+            );
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap();
+        let request = SourceRequest::new("app/main.mec");
+        let rooted = compiler.compile_canonical_root(request.clone()).unwrap();
+        let ordered = compiler.compile_canonical_roots(
+            &[request],
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+        ).unwrap();
+        for product in [rooted, ordered] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x801, 0),
+                product.artifact(),
+                &catalog,
+                &ActivationFacts::default(),
+            ).unwrap();
+            instance.turn(&[]).unwrap();
+            let result = RuntimeValueSnapshot::from_value(instance.copied_output(0).unwrap()).unwrap();
+            assert_eq!(result.format_canonical_inline(), "10", "{import}");
+        }
+    }
+}
+
+#[test]
+fn standard_graph_search_uses_unique_neighbors_and_reachable_distances() {
+    let source = r#"+> graph
+g := graph/undirected([(0u64, 80u64) (80u64, 0u64) (80u64, 4294967296u64) (0u64, 4294967296u64) (66u64, 66u64)])
+adjacent := graph/neighbors(g, 80)
+depths := graph/distances(g, 0, {0u64, 66u64, 80u64, 4294967296u64})
+outer := graph/farthest(g, {0u64, 80u64})
+expected-adjacent := {0u64, 4294967296u64}
+expected-depths := {(0u64, 0u64), (80u64, 1u64), (4294967296u64, 1u64)}
+expected-outer := {4294967296u64}
+neighbors-match := (adjacent ⊆ expected-adjacent) ∧ (expected-adjacent ⊆ adjacent)
+distances-match := (depths ⊆ expected-depths) ∧ (expected-depths ⊆ depths)
+outer-match := (outer ⊆ expected-outer) ∧ (expected-outer ⊆ outer)
+neighbors-match ∧ distances-match ∧ outer-match
+"#;
+    assert_standard_module_true(source);
+}
+
+#[test]
+fn resident_weighted_search_preserves_imported_row_widths() {
+    assert_standard_module_true(r#"+> graph/{search/a-star, search/node, search/edges}
+routes := [(1u64,2u64,12u64) (1u64,3u64,2u64) (3u64,2u64,3u64) (2u64,4u64,5u64)]
+key(n<u64>) => <node> := [8u64 n].
+neighbors(p<node>) => <edges> := {(w,key(b)) | (a,b,w) <- routes, a == p[2]}.
+estimate(p<node>) => <u64> := (p[2] == 4)? | true => 0u64 | * => 2u64.
+(found,cost) := a-star(key(1),key(4),neighbors,estimate)
+seen<{node}> := {key(1)}
+also := seen ∪ {key(4)}
+found ∧ cost == 10 ∧ key(4) ∈ also ∧ key(2) ∉ also
+"#);
+}
+
+fn assert_standard_module_true(source: &str) {
+    let mut resolver = InMemorySourceResolver::new().with_string("main.mec", source);
+    for (name, code) in mech_stdlib::SOURCE_MODULES {
+        resolver = resolver.with_string(*name, *code);
+    }
+    let mut runtime = RuntimeBuilder::new()
+        .config(mech_runtime::RuntimeConfig {
+            limits: mech_runtime::RuntimeLimits::trusted(),
+            ..Default::default()
+        })
+        .function_catalog(mech_stdlib::execution_source_catalog())
+        .source_resolver(resolver)
+        .build()
+        .unwrap();
+    let outcome = runtime
+        .load_root_program(
+            SourceRequest::new("main.mec"),
+            ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            mech_runtime::ResidentDurabilityPolicy::Volatile,
+        )
+        .unwrap();
+    assert_eq!(outcome.initial_value.format_canonical_inline(), "true");
+}
+
+#[test]
+fn source_aliases_link_without_a_runtime_value() {
+    let catalog = mech_stdlib::source_catalog();
+    let compiler = |main: &str| {
+        let resolver = InMemorySourceResolver::new()
+            .with_string("app/main.mec", main)
+            .with_string(
+                "app/kinds.mec",
+                "<word> := <u64>\n<row> := <[word]:1,_>\n<+ row\n",
+            );
+        RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .source_resolver(resolver)
+            .build_compiler()
+            .unwrap()
+    };
+    for (import, kind) in [
+        ("+> ./kinds.mec", "kinds/row"),
+        ("+> ./kinds.mec/row", "row"),
+        ("+> ./kinds.mec/*", "row"),
+    ] {
+        let main = format!(
+            "{import}\n<local> := <{kind}>\nx<local> := [2u64 3u64]\ny<{kind}> := [7u64]\nx[2] + y[1]\n"
+        );
+        let mut compiler = compiler(&main);
+        let request = SourceRequest::new("app/main.mec");
+        let rooted = compiler.compile_canonical_root(request.clone()).unwrap();
+        let ordered = compiler
+            .compile_canonical_roots(
+                &[request],
+                ModuleBuildOptions::new("test", "v0.4", "native", &[], &[]),
+            )
+            .unwrap();
+        for product in [rooted, ordered] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x802, 0),
+                product.artifact(),
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            let result = RuntimeValueSnapshot::from_value(instance.copied_output(0).unwrap()).unwrap();
+            assert_eq!(result.format_canonical_inline(), "10", "{import}");
+        }
+    }
+    for (main, code) in [
+        ("+> ./kinds.mec/*\nx<word> := 1u64\nx\n", "unsupported-kind-annotation"),
+        ("+> ./kinds.mec/*\n<row> := <bool>\ntrue\n", "duplicate-kind-declaration"),
+    ] {
+        let error = compiler(main)
+            .compile_canonical_root(SourceRequest::new("app/main.mec"))
+            .expect_err("private and conflicting aliases must not become visible");
+        assert!(error.kind_message().contains(code), "{error:?}");
+    }
+}
+
+#[test]
+fn scalar_functions_broadcast_one_matrix_and_capture_other_arguments() {
+    let catalog = mech_stdlib::source_catalog();
+    for (expression, expected) in [
+        ("combine(xs, 3u64)[2,1]", "33"),
+        ("combine(2u64, xs)[1,2]", "22"),
+        ("combine(b: xs, a: 7u64)[2,2]", "74"),
+        ("combine(7u64, 3u64)", "73"),
+    ] {
+        let source = format!(
+            "combine(a<u64>, b<u64>) => <u64> := 10 * a + b.\nxs := [1u64 2u64; 3u64 4u64]\n{expression}\n"
+        );
+        let mut compiler = RuntimeBuilder::new()
+            .function_catalog(Arc::clone(&catalog))
+            .build_compiler()
+            .unwrap();
+        let product = compiler.compile_document(&document(&source)).unwrap();
+        let decoded = mech_engine::decode_program_artifact_bytecode_v1(product.bytecode()).unwrap();
+        for artifact in [product.artifact(), &decoded] {
+            let mut instance = activate(
+                ReactiveInstanceId::new(0x803, 0),
+                artifact,
+                &catalog,
+                &ActivationFacts::default(),
+            )
+            .unwrap();
+            instance.turn(&[]).unwrap();
+            let result = RuntimeValueSnapshot::from_value(instance.copied_output(0).unwrap()).unwrap();
+            assert_eq!(result.format_canonical_inline(), expected, "{expression}");
+        }
+    }
+    // Two matrix arguments require explicit pairing.
+    let error = rejected(
+        "combine(a<u64>, b<u64>) => <u64> := a + b.\ncombine([1u64 2u64], [3u64 4u64])\n",
+        catalog,
+    );
+    assert_eq!(error.code, "source-semantics/incompatible-function-argument");
 }

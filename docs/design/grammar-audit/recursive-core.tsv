@@ -10,7 +10,7 @@ call-arg	functions	SCC-0001	83	true	expression	none	none
 call-arg-with-binding	functions	SCC-0001	83	true	expression	none	colon|identifier|whitespace0
 comprehension-qualifier	expressions	SCC-0001	83	true	expression|generator|variable-define	none	none
 expression	expressions	SCC-0001	83	true	application-expression|match-arm	none	period|question|whitespace0
-factor	expressions	SCC-0001	83	true	argument-list|function-call|literal|matrix-comprehension|negate-factor|not-factor|parenthetical-term|set-comprehension|slice|structure|subscript|var	none	identifier|transpose|underscore
+factor	expressions	SCC-0001	83	true	argument-list|function-call|kind-annotation|literal|matrix-comprehension|negate-factor|not-factor|parenthetical-term|set-comprehension|slice|structure|subscript|tuple|var	none	identifier|transpose|underscore
 fancy-table	structures	SCC-0001	83	true	fancy-table-header|table-row2	none	new-line|row-separator|table-separator|table-top
 fancy-table-header	structures	SCC-0001	83	true	field	none	table-separator|whitespace0
 field	structures	SCC-0001	83	true	kind-annotation	none	identifier
@@ -38,7 +38,7 @@ kind-record	literals	SCC-0001	83	true	kind-annotation	none	identifier|left-brace
 kind-scalar	literals	SCC-0001	83	true	range-expression	none	colon|identifier
 kind-set	literals	SCC-0001	83	true	kind|literal	none	colon|left-brace|right-brace
 kind-table	literals	SCC-0001	83	true	kind-annotation|literal	none	bar|colon|identifier|list-separator|space-tab1
-kind-tuple	literals	SCC-0001	83	true	kind	none	left-parenthesis|list-separator|right-parenthesis
+kind-tuple	literals	SCC-0001	83	true	kind|kind-with-option	none	left-parenthesis|list-separator|output-operator|right-parenthesis|space-tab0
 kind-with-option	literals	SCC-0001	83	true	kind	none	question
 l1	expressions	SCC-0001	83	true	l2	none	logic-operator
 l2	expressions	SCC-0001	83	true	l3	none	comparison-operator
@@ -48,12 +48,12 @@ l5	expressions	SCC-0001	83	true	l6	none	power-operator
 l6	expressions	SCC-0001	83	true	l7	none	table-operator
 l7	expressions	SCC-0001	83	true	factor	none	set-operator
 literal	literals	SCC-0001	83	true	kind-annotation	none	atom|boolean|dot-subscript|empty|number|string
-map	structures	SCC-0001	83	true	mapping	none	left-brace|right-brace|whitespace0
+map	structures	SCC-0001	83	true	comprehension-qualifier|mapping	none	bar|left-brace|list-separator|new-line|right-brace|space-tab0|whitespace0
 mapping	structures	SCC-0001	83	true	expression	none	colon|comma|whitespace0
 match-arm	expressions	SCC-0001	83	true	expression|pattern	none	guard-operator|list-separator|output-operator|statement-separator|whitespace0|whitespace1
 matrix	structures	SCC-0001	83	true	matrix-row	none	box-drawing-char|matrix-end|matrix-start|whitespace|whitespace0
 matrix-column	structures	SCC-0001	83	true	expression	none	box-vert|box-vert-bold|comma|space-tab0
-matrix-comprehension	expressions	SCC-0001	83	true	comprehension-qualifier|expression	none	bar|left-bracket|list-separator|right-bracket|whitespace0
+matrix-comprehension	expressions	SCC-0001	83	true	comprehension-qualifier|expression	none	bar|left-bracket|list-separator|new-line|right-bracket|space-tab0|whitespace0
 matrix-row	structures	SCC-0001	83	true	matrix-column	none	box-drawing-char|new-line|semicolon|space-tab0|table-separator
 negate-factor	expressions	SCC-0001	83	true	factor	none	dash
 not-factor	expressions	SCC-0001	83	true	factor	none	not
@@ -70,7 +70,7 @@ range-subscript	expressions	SCC-0001	83	true	range-expression	none	none
 record	structures	SCC-0001	83	true	binding	none	table-end|table-start|whitespace0
 regular-table	structures	SCC-0001	83	true	table-header|table-row	none	table-separator|whitespace0
 set	structures	SCC-0001	83	true	expression	none	left-brace|list-separator|right-brace|whitespace0|whitespace1
-set-comprehension	expressions	SCC-0001	83	true	comprehension-qualifier|expression	none	bar|left-brace|list-separator|right-brace|space-tab0|whitespace0
+set-comprehension	expressions	SCC-0001	83	true	comprehension-qualifier|expression	none	bar|left-brace|list-separator|new-line|right-brace|space-tab0|whitespace0
 slice	expressions	SCC-0001	83	true	function-call|parenthetical-term|subscript	none	identifier|prefixed-context-path
 structure	structures	SCC-0001	83	true	map|matrix|record|set|table|tuple|tuple-struct	none	empty-map|empty-set
 subscript	expressions	SCC-0001	83	true	brace-subscript|bracket-subscript	none	dot-subscript|dot-subscript-int|swizzle-subscript

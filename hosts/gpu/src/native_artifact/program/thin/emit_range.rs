@@ -45,7 +45,7 @@ pub(super) fn adjacent_condition(comparison: WordComparison) -> IntCC {
     }
 }
 
-impl<M: cranelift_module::Module> Body<'_, '_, M> {
+impl Body<'_, '_> {
     fn loop_arg(&mut self, arg: LoopArg, ordinal: Value, locals: &[Value]) -> Value {
         match arg {
             LoopArg::Ordinal => ordinal,

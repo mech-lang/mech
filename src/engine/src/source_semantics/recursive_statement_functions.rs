@@ -16,44 +16,7 @@ impl SemanticBuilder {
         call: &SyntaxNode,
         error: &impl Fn(&'static str, String) -> SourceSemanticError,
     ) -> Result<PendingValue, SourceSemanticError> {
-        let outputs = body
-            .children()
-            .find(|child| {
-                matches!(
-                    child.kind(),
-                    SyntaxKind::FunctionOutArg | SyntaxKind::FunctionOutArgs
-                )
-            })
-            .ok_or_else(|| {
-                error(
-                    "source-semantics/missing-function-output",
-                    format!("function {name} has no output declaration"),
-                )
-            })?;
-        let outputs = outputs
-            .children()
-            .filter(|child| child.kind() == SyntaxKind::FunctionArg)
-            .map(|node| function_parameter(self, &node).map(|(_, schema)| schema))
-            .collect::<Result<Vec<_>, _>>()?;
-        let expected = if let [schema] = outputs.as_slice() {
-            schema.clone()
-        } else {
-            let mut dimensions = Vec::new();
-            let fields = outputs
-                .iter()
-                .map(|schema| {
-                    embed_schema_draft(
-                        schema,
-                        &mut dimensions,
-                        SourceSemanticAnchor::for_node(call),
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            SchemaDraft {
-                dimension_parameters: dimensions.into_boxed_slice(),
-                body: SchemaBody::Tuple(fields.into_boxed_slice()),
-            }
-        };
+        let expected = statement_function_result(self, body, call, error, name)?;
         self.inline_function_body_frame(
             name,
             body,

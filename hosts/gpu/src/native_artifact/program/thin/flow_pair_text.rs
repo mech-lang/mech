@@ -8,6 +8,9 @@ use crate::native_artifact::program::prepare::collection_reductions::after;
 use mech_engine::ComprehensionKind;
 use mech_engine::native_artifact::NativeCollectionLoop;
 
+// Pair parser flags share the delimiter word with the linked text helpers.
+pub(super) const SKIP_INVALID_PAIRS: u64 = 1 << 19;
+
 #[derive(Clone, Copy)]
 pub(super) enum Input {
     Ready,
@@ -17,6 +20,7 @@ pub(super) enum Input {
         item_separator: u8,
         labels: Id,
         include_targets: bool,
+        skip_invalid: bool,
     },
     SplitLines {
         lines: Id,
@@ -25,27 +29,41 @@ pub(super) enum Input {
     ParsePairs {
         rows: Id,
         separator: u8,
+        skip_invalid: bool,
     },
 }
 
-pub(super) fn derive(plan: &Plan, splits: &split_words::Splits) -> Batches {
+pub(super) fn derive(facts: &NativeProgramFacts<'_>, splits: &split_words::Splits) -> Batches {
+    let plan = facts.plan();
     let mut inputs = vec![None; plan.iterations().len()];
     for (id, collection) in plan.collections().iter().enumerate() {
-        let &[outer_id, inner_id] = collection.generators() else {
-            continue;
+        let generators = collection.generators();
+        let (outer_id, inner_id, filters) = match *generators {
+            [outer, inner] => (outer, inner, None),
+            [outer, left, inner, right] => (outer, inner, Some([left, right])),
+            _ => continue,
         };
-        let (Loop::Collection(outer), Loop::Collection(inner)) = (
-            &plan.iterations()[outer_id as usize],
-            &plan.iterations()[inner_id as usize],
-        ) else {
-            continue;
-        };
+        let Some(outer) = generator(plan, outer_id) else { continue };
+        let Some(inner) = generator(plan, inner_id) else { continue };
         inputs[outer_id as usize] = splits
             .generator(inner_id)
-            .and_then(|split| input(plan, id as u32, outer, inner, split))
-            .or_else(|| split_lines(plan, id as u32, outer, inner));
+            .and_then(|split| input(plan, id as u32, outer, inner, filters, split))
+            .or_else(|| {
+                if filters.is_none() {
+                    split_lines(facts, id as u32, outer, inner)
+                } else {
+                    None
+                }
+            });
     }
-    combine_batches(plan, inputs)
+    combine_batches(facts, inputs)
+}
+
+fn generator(plan: &Plan, id: u32) -> Option<&NativeCollectionLoop> {
+    match &plan.iterations()[id as usize] {
+        Loop::Collection(generator) => Some(generator),
+        _ => None,
+    }
 }
 
 fn input(
@@ -53,9 +71,14 @@ fn input(
     id: u32,
     outer: &NativeCollectionLoop,
     inner: &NativeCollectionLoop,
+    filters: Option<[u32; 2]>,
     split: split_words::Split,
 ) -> Option<Input> {
     let collection = &plan.collections()[id as usize];
+    let (left_filter, right_filter) = match filters {
+        Some([left, right]) => (Some(generator(plan, left)?), Some(generator(plan, right)?)),
+        None => (None, None),
+    };
     let schema = |value: Id| plan.values()[value.get() as usize].definition().body();
     let Source::Value(rows) = outer.source() else {
         return None;
@@ -70,8 +93,8 @@ fn input(
         || after(plan, outer.latch())? != outer.header()
         || after(plan, inner.latch())? != inner.header()
         || after(plan, outer.exit())? != collection.finish()
-        || after(plan, inner.exit())? != outer.latch()
-        || after(plan, collection.push())? != inner.latch()
+        || after(plan, inner.exit())? != left_filter.unwrap_or(outer).latch()
+        || after(plan, collection.push())? != right_filter.unwrap_or(inner).latch()
     {
         return None;
     }
@@ -84,8 +107,8 @@ fn input(
         return None;
     }
     let parse_left_at = after(plan, right_site)?;
-    let a = parse(plan, parse_left_at, left)?;
-    let replace = after(plan, parse_left_at)?;
+    let (parsed_left, a) = parse_binding(plan, parse_left_at, left, left_filter, outer.latch())?;
+    let replace = after(plan, parsed_left)?;
     if !matches!(plan.blocks()[replace as usize].action(),
         Action::LibraryCall { template, operands, .. }
             if template.primitive() == P::TextReplace && operands.first() == Some(&right))
@@ -100,8 +123,9 @@ fn input(
         return None;
     }
     let parse_right_at = after(plan, inner.body())?;
-    let b = parse(plan, parse_right_at, inner.element()?)?;
-    let pack = after(plan, parse_right_at)?;
+    let (parsed_right, b) =
+        parse_binding(plan, parse_right_at, inner.element()?, right_filter, inner.latch())?;
+    let pack = after(plan, parsed_right)?;
     let Action::LibraryCall {
         template,
         operands,
@@ -121,15 +145,17 @@ fn input(
     Some(Input::ParsePairs {
         rows: *rows,
         separator: split.separator,
+        skip_invalid: filters.is_some(),
     })
 }
 
 fn split_lines(
-    plan: &Plan,
+    facts: &NativeProgramFacts<'_>,
     id: u32,
     outer: &NativeCollectionLoop,
     inner: &NativeCollectionLoop,
 ) -> Option<Input> {
+    let plan = facts.plan();
     let collection = &plan.collections()[id as usize];
     let Source::Value(lines) = outer.source() else {
         return None;
@@ -143,7 +169,7 @@ fn split_lines(
                 .body(),
             &S::String,
         )
-        || !line_root(plan, *lines)
+        || !line_root(facts, *lines)
         || after(plan, outer.initialize())? != outer.header()
         || after(plan, inner.initialize())? != inner.header()
         || after(plan, outer.latch())? != outer.header()
@@ -253,8 +279,8 @@ fn split_lines(
     })
 }
 
-fn line_root(plan: &Plan, lines: Id) -> bool {
-    let facts = plan.facts();
+fn line_root(facts: &NativeProgramFacts<'_>, lines: Id) -> bool {
+    let plan = facts.plan();
     let Ok([definition]) = facts.definition_sites(lines.get()) else {
         return false;
     };
@@ -289,8 +315,8 @@ impl Batches {
     }
 }
 
-fn combine_batches(plan: &Plan, inputs: Vec<Option<Input>>) -> Batches {
-    let facts = plan.facts();
+fn combine_batches(facts: &NativeProgramFacts<'_>, inputs: Vec<Option<Input>>) -> Batches {
+    let plan = facts.plan();
     let mut batches = Batches {
         inputs,
         discarded: vec![false; plan.values().len()],
@@ -328,6 +354,7 @@ fn combine_batches(plan: &Plan, inputs: Vec<Option<Input>>) -> Batches {
             let Some(Input::ParsePairs {
                 rows: parsed_rows,
                 separator: item_separator,
+                skip_invalid,
             }) = batches.inputs[parse_id as usize]
             else {
                 continue;
@@ -348,7 +375,7 @@ fn combine_batches(plan: &Plan, inputs: Vec<Option<Input>>) -> Batches {
                 || rows.parent().is_some()
                 || super::super::super::lower::only_length_is_used(plan, pairs.output())
                 || !unrestricted(origins.output())
-                || !reads_origins(plan, labels, rows.output())
+                || !reads_origins(plan, labels, rows.output(), skip_invalid)
                 || facts.strictly_dominates(rows.finish(), parse.initialize()) != Ok(true)
                 || facts.strictly_dominates(pairs.finish(), origins.begin()) != Ok(true)
             {
@@ -357,7 +384,7 @@ fn combine_batches(plan: &Plan, inputs: Vec<Option<Input>>) -> Batches {
 
             let mut include_targets = false;
             if let Some((target_iteration, targets, union)) =
-                matching_target_union(&facts, origins.output(), pairs.output(), &unrestricted)
+                matching_target_union(facts, origins.output(), pairs.output(), &unrestricted)
             {
                 batches.inputs[target_iteration as usize] = Some(Input::Ready);
                 batches.discarded[targets.get() as usize] = true;
@@ -371,6 +398,7 @@ fn combine_batches(plan: &Plan, inputs: Vec<Option<Input>>) -> Batches {
                 item_separator,
                 labels: origins.output(),
                 include_targets,
+                skip_invalid,
             });
             batches.inputs[labels_id as usize] = Some(Input::Ready);
             batches.discarded[rows.output().get() as usize] = true;
@@ -381,32 +409,39 @@ fn combine_batches(plan: &Plan, inputs: Vec<Option<Input>>) -> Batches {
     batches
 }
 
-fn reads_origins(plan: &Plan, generator: &NativeCollectionLoop, rows: Id) -> bool {
-    let collection = &plan.collections()[generator.collection() as usize];
+fn reads_origins(plan: &Plan, outer: &NativeCollectionLoop, rows: Id, skip_invalid: bool) -> bool {
+    let collection = &plan.collections()[outer.collection() as usize];
+    let filter = match collection.generators() {
+        [_] if !skip_invalid => None,
+        [_, filter] if skip_invalid => {
+            let Some(filter) = generator(plan, *filter) else { return false };
+            Some(filter)
+        }
+        _ => return false,
+    };
     let exact = || {
-        let tuple = generator.element()?;
-        let left_at = after(plan, generator.body())?;
+        let tuple = outer.element()?;
+        let left_at = after(plan, outer.body())?;
         let left = field(plan, left_at, tuple, 0)?;
         let right_at = after(plan, left_at)?;
         field(plan, right_at, tuple, 1)?;
         let parse_at = after(plan, right_at)?;
-        let word = parse(plan, parse_at, left)?;
+        let (parsed, word) = parse_binding(plan, parse_at, left, filter, outer.latch())?;
         Some(
-            after(plan, parse_at)? == collection.push()
+            after(plan, parsed)? == collection.push()
                 && matches!(plan.blocks()[collection.push() as usize].action(),
                 Action::CollectionPush { collection, value }
-                    if *collection == generator.collection() && *value == word),
+                    if *collection == outer.collection() && *value == word),
         )
     };
     collection.kind() == ComprehensionKind::Set
         && matches!(collection.result(), NativeCollectionResult::Materialized)
-        && collection.generators().len() == 1
-        && matches!(generator.source(), Source::Value(source) if *source == rows)
-        && after(plan, collection.begin()) == Some(generator.initialize())
-        && after(plan, generator.initialize()) == Some(generator.header())
-        && after(plan, generator.latch()) == Some(generator.header())
-        && after(plan, generator.exit()) == Some(collection.finish())
-        && after(plan, collection.push()) == Some(generator.latch())
+        && matches!(outer.source(), Source::Value(source) if *source == rows)
+        && after(plan, collection.begin()) == Some(outer.initialize())
+        && after(plan, outer.initialize()) == Some(outer.header())
+        && after(plan, outer.latch()) == Some(outer.header())
+        && after(plan, outer.exit()) == Some(collection.finish())
+        && after(plan, collection.push()) == Some(filter.unwrap_or(outer).latch())
         && exact() == Some(true)
 }
 
@@ -511,4 +546,127 @@ fn parse(plan: &Plan, site: u32, text: Id) -> Option<Id> {
         && operands.as_ref() == [text]
         && template.output().body() == &U64)
         .then_some(*output)
+}
+
+// A typed generator over one piece of text performs a decimal conversion,
+// then discards the absent value. Recognize both converting the singleton
+// row and packing the result of a scalar conversion or parse-u64.
+fn parse_binding(
+    plan: &Plan,
+    site: u32,
+    text: Id,
+    filter: Option<&NativeCollectionLoop>,
+    exit: u32,
+) -> Option<(u32, Id)> {
+    let Some(filter) = filter else {
+        return Some((site, parse(plan, site, text)?));
+    };
+    let next = after(plan, site)?;
+    let word_row = |site, scalar| {
+        let Action::LibraryCall { template, operands, output } =
+            plan.blocks()[site as usize].action()
+        else { return None };
+        (template.primitive() == P::MatrixHorizontal(1) && operands.as_ref() == [scalar])
+            .then_some(*output)
+    };
+    let decimal_conversion = |site, text, scalar| {
+        let Action::LibraryCall { template, operands, output } =
+            plan.blocks()[site as usize].action()
+        else { return None };
+        let primitive = template.primitive();
+        (operands.as_ref() == [text]
+            && (primitive == P::OptionalU64Conversion
+                || scalar && primitive == P::NumberParseU64))
+            .then_some(*output)
+    };
+    let row = if let Some(row) = word_row(site, text) {
+        decimal_conversion(next, row, false)?
+    } else {
+        word_row(next, decimal_conversion(site, text, true)?)?
+    };
+    if !matches!(filter.source(), Source::Value(source) if *source == row)
+        || after(plan, next)? != filter.initialize()
+        || after(plan, filter.initialize())? != filter.header()
+        || after(plan, filter.latch())? != filter.header()
+        || after(plan, filter.exit())? != exit
+    {
+        return None;
+    }
+    let option = filter.element()?;
+    let test = after(plan, filter.body())?;
+    let block = &plan.blocks()[test as usize];
+    let Action::Structural { source, path, observation, output } = block.action()
+    else { return None };
+    let Term::Scalar(End::Branch { condition, yes, no }) = block.terminator()
+    else { return None };
+    if *source != option || !path.is_empty() || condition != *output || no != filter.latch()
+        || !matches!(observation, Observation::OptionPresent)
+    {
+        return None;
+    }
+    let payload = if matches!(plan.blocks()[yes as usize].action(), Action::Scalar(Scalar::None)) {
+        after(plan, yes)?
+    } else {
+        yes
+    };
+    let Action::Structural { source, path, observation, output } =
+        plan.blocks()[payload as usize].action()
+    else { return None };
+    (*source == option
+        && matches!(path.as_ref(), [Field::OptionPayload {}])
+        && matches!(observation, Observation::U64 | Observation::CanonicalValue)
+        && plan.values()[output.get() as usize].definition().body() == &U64)
+        .then_some((payload, *output))
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct GraphText {
+    pub(super) input: Id,
+    pub(super) delimiters: u64,
+}
+
+impl Batches {
+    /// The row split and decimal pair comprehension feed only the symmetric
+    /// graph builder. A fused reader can eliminate both temporary matrices.
+    pub(super) fn private_graph_input(&self, facts: &NativeProgramFacts<'_>, edges: Id, graph: u32) -> Option<(u32, GraphText)> {
+        let plan = facts.plan();
+        let link_rows = plan.collections().iter().find(|row| row.output() == edges)?;
+        let [parser, ..] = link_rows.generators() else { return None; };
+        let Input::ParsePairs { rows, separator: word_separator, skip_invalid } =
+            self.inputs[*parser as usize]?
+        else { return None; };
+        let line_rows = plan.collections().iter().find(|row| row.output() == rows)?;
+        let [splitter, _] = line_rows.generators() else { return None; };
+        let Input::SplitLines { lines, separator: line_separator } = self.inputs[*splitter as usize]? else { return None; };
+        if after(plan, line_rows.finish())? != link_rows.begin()
+            || after(plan, link_rows.finish())? != graph
+            || facts.read_roles(rows).ok()? != [Read::CollectionSource(*parser)]
+        {
+            return None;
+        }
+        let [view] = facts.definition_sites(lines.get()).ok()? else { return None; };
+        let Action::LibraryCall { template, operands, .. } = plan.blocks()[view.site()? as usize].action() else { return None; };
+        let [text] = operands.as_ref() else { return None; };
+        let [source] = facts.definition_sites(text.get()).ok()? else { return None; };
+        if template.primitive() != P::TextLines
+            || facts.read_roles(lines).ok()? != [Read::CollectionSource(*splitter)]
+            || source.site().is_some_and(|site| facts.strictly_dominates(site, line_rows.begin()) != Ok(true))
+            || plan.activation_boundary().is_some_and(|site| (line_rows.begin()..graph).contains(&site))
+        {
+            return None;
+        }
+        let next_projection = |begin| {
+            let Action::CollectionBegin { collection } = plan.blocks().get(begin as usize)?.action() else { return None; };
+            let projection = plan.collections().get(*collection as usize)?;
+            let [iterator] = projection.generators() else { return None; };
+            Some((*iterator, after(plan, projection.finish())?))
+        };
+        let (forward, reversed_begin) = next_projection(graph)?;
+        let (reversed, _) = next_projection(reversed_begin)?;
+        let [Read::CollectionSource(a), Read::CollectionSource(b)] = facts.read_roles(edges).ok()? else { return None; };
+        if [*a, *b] != [forward, reversed] && [*b, *a] != [forward, reversed] { return None; }
+        let delimiters = u64::from(line_separator) | (u64::from(word_separator) << 8)
+            | (u64::from(skip_invalid) * SKIP_INVALID_PAIRS);
+        Some((line_rows.begin(), GraphText { input: *text, delimiters }))
+    }
 }

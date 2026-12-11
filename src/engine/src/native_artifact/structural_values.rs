@@ -5,6 +5,20 @@ use mech_core::SchemaBody;
 
 pub(crate) use crate::resident::structural_values::{carrier_component_matches, carrier_matrix};
 
+pub(crate) fn sequence_pattern_element(body: &SchemaBody) -> Option<&SchemaBody> {
+    use mech_core::IntegerWidth;
+    const U64: SchemaBody = SchemaBody::UnsignedInteger(IntegerWidth::W64);
+    let element = match body {
+        SchemaBody::Matrix { element, dimensions } if dimensions.len() == 2 => element,
+        SchemaBody::Set { element, .. } => element,
+        _ => return None,
+    };
+    let supported = element.as_ref() == &U64
+        || (matches!(body, SchemaBody::Set { .. }) && crate::artifact::is_u64_row_key(element))
+        || matches!(element.as_ref(), SchemaBody::Tuple(fields) if fields.as_ref() == [U64, U64]);
+    supported.then_some(element.as_ref())
+}
+
 pub(crate) fn supported(body: &SchemaBody) -> bool {
     fn visit(body: &SchemaBody, depth: usize) -> bool {
         if depth >= 32 {

@@ -4,7 +4,7 @@ use super::{Action, End, Id, Matcher, Op, P, Scalar, Source, T, after, generator
 use mech_core::ValueData;
 use mech_engine::native_artifact::{NativeCollectionLoop, NativeStructuralStep, NativeTailLoop};
 
-impl<'p> Matcher<'p> {
+impl<'p> Matcher<'_, 'p> {
     pub(super) fn strided_period(&self, start: u32) -> Option<Query> {
         let Action::LibraryCall { operands, .. } = self.plan.blocks().get(start as usize)?.action()
         else {

@@ -551,6 +551,43 @@ unsafe extern "C" fn mech_thin_joined_text_metrics(
     metrics.first
 }
 
+#[cfg(mech_thin_jit)]
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_captured_joined_input_metrics(
+    bytes: *const u8,
+    length: u64,
+    probes: *const u8,
+    count: u64,
+    length_out: *mut u64,
+) -> u64 {
+    // The transaction owns a validated string. The entry pins the probes
+    // separately and supplies one aligned, writable word in its own frame.
+    let text = unsafe {
+        core::str::from_utf8_unchecked(core::slice::from_raw_parts(bytes, length as usize))
+    };
+    let probes = unsafe { core::slice::from_raw_parts(probes, count as usize) };
+    #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+    let metrics = {
+        let line = without_terminal_break(text.as_bytes());
+        if let Some(preferred) = probes.first()
+            && line.first() == Some(preferred)
+        {
+            (probe_line_mark(line) < 127).then_some(JoinedMetrics {
+                first: 1, count: line.len() as u64,
+            })
+        } else {
+            single_line_metrics(text.as_bytes(), probes)
+        }
+    };
+    #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+    let metrics = single_line_metrics(text.as_bytes(), probes);
+    let metrics = metrics
+        .or_else(|| measure_joined_text(text, probes))
+        .unwrap_or(JoinedMetrics { first: 0, count: 5 });
+    unsafe { length_out.write(metrics.count) };
+    metrics.first
+}
+
 #[cfg(mech_thin_byte_entry)]
 #[unsafe(no_mangle)]
 unsafe extern "C" fn mech_thin_joined_input_metrics(
@@ -690,7 +727,7 @@ fn ranked_line_metrics(
     ranked_line_result(bytes, line_length, probes, first, validated)
 }
 
-#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(all(any(mech_thin_byte_entry, mech_thin_jit), target_arch = "aarch64", target_feature = "neon"))]
 #[inline(always)]
 unsafe fn minimum_64(data: *const i8) -> core::arch::aarch64::int8x16_t {
     use core::arch::aarch64::{vld1q_s8, vminq_s8};
@@ -703,7 +740,7 @@ unsafe fn minimum_64(data: *const i8) -> core::arch::aarch64::int8x16_t {
     }
 }
 
-#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(all(any(mech_thin_byte_entry, mech_thin_jit), target_arch = "aarch64", target_feature = "neon"))]
 #[inline(always)]
 fn probe_line_mark(bytes: &[u8]) -> u8 {
     use core::arch::aarch64::{vld1q_s8, vminq_s8, vminvq_s8};
@@ -740,7 +777,7 @@ fn probe_line_mark(bytes: &[u8]) -> u8 {
     ascii_line_mark(suffix)
 }
 
-#[cfg(all(mech_thin_byte_entry, target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(all(any(mech_thin_byte_entry, mech_thin_jit), target_arch = "aarch64", target_feature = "neon"))]
 #[cold]
 #[inline(never)]
 fn exact_probe_line_suffix(bytes: &[u8]) -> u8 {

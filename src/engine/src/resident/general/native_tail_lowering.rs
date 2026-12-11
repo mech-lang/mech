@@ -558,12 +558,37 @@ impl Builder<'_> {
                     _ => return Err(Error::InvalidBinding { node: Some(owner) }),
                 }
             }
-            _ => {
-                return Err(unsupported(
-                    owner,
-                    "native structural equality or array pattern",
-                ));
+            CollectionPattern::Array { prefix, rest: None, suffix } => {
+                let element = crate::native_artifact::structural_values::sequence_pattern_element(body)
+                    .ok_or_else(|| unsupported(owner, "native array pattern element kind"))?;
+                let length = prefix.len().checked_add(suffix.len())
+                    .and_then(|length| u32::try_from(length).ok())
+                    .ok_or(Error::InvalidBinding { node: Some(owner) })?;
+                tail = self.structural_guard(
+                    at, source, path, tail, failed,
+                    NativeStructuralObservation::SequenceLength { length },
+                )?;
+                for (ordinal, item) in prefix.iter().chain(suffix.iter()).enumerate() {
+                    if matches!(item, CollectionPattern::Wildcard) {
+                        continue;
+                    }
+                    let value = self.value(self.fixed_element_type(element, at)?)?;
+                    let select = self.block(at, NativeMatchAction::None)?;
+                    self.blocks[select as usize].action = NativeIterationAction::Structural {
+                        source,
+                        path: path.clone().into(),
+                        observation: NativeStructuralObservation::SequenceElement {
+                            ordinal: ordinal as u32,
+                        },
+                        output: value,
+                    };
+                    self.link(tail, select);
+                    tail = self.structural_walk(
+                        at, item, value, element, &mut Vec::new(), select, failed, bindings, depth + 1,
+                    )?;
+                }
             }
+            _ => return Err(unsupported(owner, "native array pattern requires a fixed extent")),
         }
         Ok(tail)
     }

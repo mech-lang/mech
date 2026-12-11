@@ -34,7 +34,7 @@ impl Invocation<'_, '_, '_> {
             .state
             .arena
             .copy_current(source.get(), &mut self.state.control.work)?;
-        if *observation == Observation::CanonicalValue {
+        if matches!(observation, Observation::CanonicalValue | Observation::SequenceElement { .. }) {
             let NativeIterationAction::Structural { output, .. } =
                 descriptor.metadata().plan.blocks()[site].action()
             else {
@@ -100,6 +100,12 @@ impl Invocation<'_, '_, '_> {
         let word = match (observation, data) {
             (Observation::OptionPresent, ValueData::Option(value)) => u64::from(value.is_some()),
             (Observation::U64, ValueData::U64(value)) => *value,
+            (Observation::SequenceLength { length }, ValueData::Matrix(matrix)) => {
+                u64::from(matrix.elements().len() == *length as usize)
+            }
+            (Observation::SequenceLength { length }, ValueData::Set(set)) => {
+                u64::from(set.elements().len() == *length as usize)
+            }
             (Observation::EnumOrdinal { ordinal }, ValueData::Enum(value)) => {
                 u64::from(value.ordinal() == *ordinal)
             }

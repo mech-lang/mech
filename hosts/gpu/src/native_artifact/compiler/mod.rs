@@ -456,6 +456,11 @@ pub(in crate::native_artifact) fn primitive(
             guard(b, valid, error, STATUS_ARITHMETIC);
             return args[0];
         }
+        BoolToF64 => {
+            let one = b.ins().iconst(types::I64, 1.0_f64.to_bits() as i64);
+            let zero = b.ins().iconst(types::I64, 0);
+            return b.ins().select(args[0], one, zero);
+        }
         U64ToF64 | I64ToF64 => {
             let value = if op == U64ToF64 {
                 b.ins().fcvt_from_uint(types::F64, args[0])
@@ -721,7 +726,7 @@ pub(in crate::native_artifact) fn primitive(
         }
         U8ToU16 | U8ToU32 | U8ToU64 | U16ToU8 | U16ToU32 | U16ToU64 | U32ToU8 | U32ToU16
         | U32ToU64 | U64ToU8 | U64ToU16 | U64ToU32 | U64ToI64 | I64ToU64 | U64ToF64 | I64ToF64
-        | F64ToU64 | F64ToI64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul | F64Div | F64Neg
+        | F64ToU64 | F64ToI64 | BoolToF64 | BoolNot | I64Neg | F64Add | F64Sub | F64Mul | F64Div | F64Neg
         | F64Sqrt | F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => unreachable!(),
     }
 }

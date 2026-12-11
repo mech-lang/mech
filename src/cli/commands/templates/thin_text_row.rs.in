@@ -1,0 +1,270 @@
+//! Packed UTF-8 rows and the existing lazy views over input text.
+use super::{Context, Handle, Value, flow, positional, text_number::TextNumberKind};
+use alloc::{boxed::Box, string::String, vec::Vec};
+
+/// The start lane distinguishes a materialized row from a borrowed text span.
+pub(super) const MATERIALIZED: u64 = u64::MAX;
+
+#[derive(Default)]
+pub(super) struct Row {
+    text: String,
+    ends: Vec<usize>,
+}
+
+const STORAGE: &str = "thin text row is too large";
+
+impl Row {
+    pub(super) fn text(&self) -> &str {
+        &self.text
+    }
+
+    fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.text.clear();
+        self.ends.clear();
+    }
+
+    pub(super) fn push(&mut self, text: &str) -> Result<(), &'static str> {
+        self.text.try_reserve(text.len()).map_err(|_| STORAGE)?;
+        self.ends.try_reserve(1).map_err(|_| STORAGE)?;
+        self.text.push_str(text);
+        self.ends.push(self.text.len());
+        Ok(())
+    }
+
+    fn span(&self, owner: Handle, index: usize) -> Option<[u64; 3]> {
+        let end = *self.ends.get(index)?;
+        let start = index.checked_sub(1).map_or(0, |i| self.ends[i]);
+        Some([owner, start as u64, (end - start) as u64])
+    }
+}
+
+pub(super) fn get(ctx: &Context, owner: Handle) -> Option<&Row> {
+    static EMPTY: Row = Row { text: String::new(), ends: Vec::new() };
+    match ctx.get(owner)? {
+        Value::TextRow(Some(row)) => Some(&row[0]),
+        Value::TextRow(None) => Some(&EMPTY),
+        _ => None,
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_ends(ctx: &Context, owner: Handle) -> *const usize {
+    // The entry only lends completed root rows whose handles cannot escape.
+    get(ctx, owner).map_or(core::ptr::null(), |row| row.ends.as_ptr())
+}
+
+pub(super) fn indexed_span(ctx: &Context, owner: Handle, ordinal: i64) -> Option<[u64; 3]> {
+    let row = get(ctx, owner)?;
+    let index = positional::relative_positional_index(ordinal, row.len()).ok()?;
+    row.span(owner, index)
+}
+
+pub(super) fn zero_based_span(ctx: &Context, owner: Handle, index: u64) -> Option<[u64; 3]> {
+    get(ctx, owner)?.span(owner, usize::try_from(index).ok()?)
+}
+
+/// Visits a text row in its canonical order. Mode zero is an ordinary line
+/// view. A borrowed word view encodes its byte separator plus one.
+pub(super) fn visit<'a>(
+    ctx: &'a Context,
+    [owner, start, length]: [u64; 3],
+    mode: u64,
+    mut consume: impl FnMut(&'a str) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    if start == MATERIALIZED {
+        let row = get(ctx, owner).ok_or("invalid thin text row")?;
+        let mut start = 0;
+        for &end in &row.ends {
+            consume(&row.text[start..end])?;
+            start = end;
+        }
+        return Ok(());
+    }
+    let text = flow::span(ctx, owner, start, length).ok_or("invalid thin text row")?;
+    if mode == 0 {
+        for line in text.lines() {
+            consume(line)?;
+        }
+    } else {
+        let separator = mode - 1;
+        for word in text
+            .split(|ch: char| {
+                ch.is_whitespace() || u64::from(u32::from(ch)) == separator && separator < 128
+            })
+            .filter(|word| !word.is_empty())
+        {
+            consume(word)?;
+        }
+    }
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_count(
+    ctx: &Context, owner: Handle, start: u64, length: u64, mode: u64,
+) -> u64 {
+    let mut count = 0u64;
+    let result = visit(ctx, [owner, start, length], mode, |_| {
+        count = count.checked_add(1).ok_or(STORAGE)?;
+        Ok(())
+    });
+    result.map_or(u64::MAX, |()| count)
+}
+
+pub(super) fn change(
+    ctx: &mut Context,
+    target: Handle,
+    apply: impl FnOnce(&Context, &mut Row) -> Result<(), &'static str>,
+) -> u64 {
+    let Some(index) = Context::index(target) else {
+        return flow::failed(ctx, "invalid thin text row destination");
+    };
+    let storage = match ctx.values.get_mut(index) {
+        Some(slot @ Value::TextRow(_)) => {
+            let Value::TextRow(storage) = core::mem::replace(slot, Value::EditingTextRow) else {
+                unreachable!("matched a text row")
+            };
+            storage
+        }
+        Some(Value::Text(_)) => None,
+        _ => return flow::failed(ctx, "invalid thin text row destination"),
+    };
+    let mut storage = match storage {
+        Some(storage) => storage,
+        None => {
+            let mut row = Vec::new();
+            if row.try_reserve_exact(1).is_err() {
+                return flow::failed(ctx, STORAGE);
+            }
+            row.push(Row::default());
+            let storage: Box<[Row; 1]> = row
+                .into_boxed_slice()
+                .try_into()
+                .unwrap_or_else(|_| unreachable!("one text row"));
+            storage
+        }
+    };
+    let result = apply(ctx, &mut storage[0]);
+    *ctx.values.get_mut(index).expect("text row keeps its slot") = Value::TextRow(Some(storage));
+    result.map_or_else(|error| flow::failed(ctx, error), |()| 0)
+}
+
+pub(super) fn copy(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    if target == source {
+        return 0;
+    }
+    change(ctx, target, |ctx, row| {
+        let source = get(ctx, source).ok_or("invalid thin text row source")?;
+        row.clear();
+        row.text
+            .try_reserve(source.text.len())
+            .map_err(|_| STORAGE)?;
+        row.ends
+            .try_reserve(source.ends.len())
+            .map_err(|_| STORAGE)?;
+        row.text.push_str(&source.text);
+        row.ends.extend_from_slice(&source.ends);
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_new(ctx: &mut Context) -> Handle {
+    ctx.insert(Value::TextRow(None))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_clear(ctx: &mut Context, target: Handle) -> u64 {
+    change(ctx, target, |_, row| {
+        row.clear();
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_push(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    change(ctx, target, |ctx, row| {
+        row.push(flow::span(ctx, owner, start, length).ok_or("invalid thin text row item")?)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_extend(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    mode: u64,
+) -> u64 {
+    change(ctx, target, |ctx, row| {
+        visit(ctx, [owner, start, length], mode, |item| row.push(item))
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_text_row_length(ctx: &Context, owner: Handle) -> u64 {
+    get(ctx, owner).map_or(u64::MAX, |row| row.len() as u64)
+}
+
+fn parse(
+    ctx: &mut Context,
+    target: Handle,
+    source: [u64; 3],
+    mode: u64,
+    kind: TextNumberKind,
+) -> u64 {
+    let Some(slot) = Context::index(target).and_then(|index| ctx.values.get_mut(index)) else {
+        return flow::failed(ctx, "invalid thin parsed row destination");
+    };
+    let Value::Words(words) = slot else {
+        return flow::failed(ctx, "invalid thin parsed row destination");
+    };
+    let mut words = core::mem::take(words);
+    words.clear();
+    let result = visit(ctx, source, mode, |text| {
+        let word = kind.parse_word(text);
+        words.try_reserve(2).map_err(|_| STORAGE)?;
+        words.extend([u64::from(word.is_some()), word.unwrap_or(0)]);
+        Ok(())
+    });
+    *ctx.values
+        .get_mut(Context::index(target).unwrap())
+        .expect("parsed row keeps its slot") = Value::Words(words);
+    result.map_or_else(|error| flow::failed(ctx, error), |()| 0)
+}
+
+macro_rules! parse {
+    ($name:ident, $kind:ident) => {
+        #[unsafe(no_mangle)]
+        extern "C" fn $name(
+            ctx: &mut Context,
+            target: Handle,
+            owner: Handle,
+            start: u64,
+            length: u64,
+            mode: u64,
+        ) -> u64 {
+            parse(
+                ctx,
+                target,
+                [owner, start, length],
+                mode,
+                TextNumberKind::$kind,
+            )
+        }
+    };
+}
+parse!(mech_thin_text_row_u64, U64);
+parse!(mech_thin_text_row_i64, I64);
+parse!(mech_thin_text_row_f64, F64);

@@ -293,6 +293,7 @@ pub(in crate::native_artifact) fn op_tag(op: NativeScalarOp) -> u8 {
         NativeScalarOp::U32Le => 86,
         NativeScalarOp::U32Gt => 87,
         NativeScalarOp::U32Ge => 88,
+        NativeScalarOp::BoolToF64 => 89,
     }
 }
 

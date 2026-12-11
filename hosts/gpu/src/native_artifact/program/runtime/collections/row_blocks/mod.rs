@@ -67,15 +67,13 @@ impl State {
                     rows: R::Fixed(rows),
                 } => Some(rows),
                 K::MatrixHorizontalBlocks {
-                    rows: R::InputMatrixElements { input },
+                    rows: R::InputMatrixElements { .. },
                 } => {
                     let source = descriptor
                         .metadata()
                         .plan
-                        .inputs()
-                        .get(input as usize)
-                        .ok_or_else(|| invalid("block row input is absent"))?
-                        .value();
+                        .block_row_source(id)
+                        .ok_or_else(|| invalid("block row input is absent"))?;
                     Some(data::count(&ctx.arena_copy_current(source.get())?)?)
                 }
                 _ => None,

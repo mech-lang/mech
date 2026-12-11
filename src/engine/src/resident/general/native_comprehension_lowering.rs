@@ -69,10 +69,38 @@ pub(crate) fn row_block_supported(schema: &mech_core::Schema) -> bool {
             .all(|parameter| parameter.lifetime() == mech_core::DimensionLifetime::Turn)
 }
 
+pub(crate) fn is_u64_pair(body: &SchemaBody) -> bool {
+    matches!(body, SchemaBody::Tuple(fields)
+        if fields.as_ref() == [SchemaBody::UnsignedInteger(IntegerWidth::W64), SchemaBody::UnsignedInteger(IntegerWidth::W64)])
+}
+
+pub(crate) use crate::artifact::{accepts_u64_row_key, is_u64_row_key};
+
+pub(super) fn coordinate_set_map(key: &SchemaBody, value: &SchemaBody) -> bool {
+    is_u64_pair(key)
+        && matches!(value, SchemaBody::Set { element, cardinality: CardinalitySpec::Dynamic { upper_bound: None } }
+            if element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+                || is_u64_pair(element))
+}
+
+pub(super) fn coordinate_word_map(key: &SchemaBody, value: &SchemaBody) -> bool {
+    is_u64_pair(key) && value == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+}
+
+pub(super) fn coordinate_map(key: &SchemaBody, value: &SchemaBody) -> bool {
+    coordinate_word_map(key, value) || coordinate_set_map(key, value)
+}
+
+fn coordinate_set_entry(body: &SchemaBody) -> bool {
+    matches!(body, SchemaBody::Tuple(fields)
+        if matches!(fields.as_ref(), [key, value] if coordinate_set_map(key, value)))
+}
+
 pub(crate) fn collection_element(kind: ComprehensionKind, schema: &Schema) -> Option<&SchemaBody> {
     match (kind, schema.body()) {
         (ComprehensionKind::Set, SchemaBody::Set { element, cardinality })
-            if element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+            if (element.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64)
+                || is_u64_pair(element))
                 && matches!(
                     (cardinality, schema.dimension_parameters()),
                     (CardinalitySpec::Dynamic { upper_bound: None }, [])
@@ -81,12 +109,21 @@ pub(crate) fn collection_element(kind: ComprehensionKind, schema: &Schema) -> Op
         {
             Some(element)
         }
+        (ComprehensionKind::Set, SchemaBody::Set { element, cardinality })
+            if is_u64_row_key(element)
+                && matches!(cardinality, CardinalitySpec::Dynamic { upper_bound: None }
+                    | CardinalitySpec::Exact(DimensionExpr::Constant(_) | DimensionExpr::Parameter(_)))
+                && schema.dimension_parameters().iter().all(|parameter|
+                    parameter.lifetime() == mech_core::DimensionLifetime::Turn) =>
+        {
+            Some(element)
+        }
         (
             ComprehensionKind::Matrix
             | ComprehensionKind::MatrixPreserveShape
             | ComprehensionKind::MatrixHorizontalBlocks { .. },
             SchemaBody::Matrix { element, .. },
-        ) if element_supported(element) => Some(element),
+        ) if element_supported(element) || coordinate_set_entry(element) => Some(element),
         _ => None,
     }
 }
@@ -115,7 +152,7 @@ impl Builder<'_> {
         .ok_or_else(|| invalid(owner))
     }
 
-    fn fixed_element_type(&self, element: &SchemaBody, owner: Origin) -> Result<NativeProgramType, Error> {
+    pub(super) fn fixed_element_type(&self, element: &SchemaBody, owner: Origin) -> Result<NativeProgramType, Error> {
         let ordinal = self.artifact.schemas().entries().position(|entry| {
             let schema = entry.schema();
             schema.body() == element && schema.dimension_parameters().is_empty()
@@ -165,11 +202,18 @@ impl Builder<'_> {
         if declaration.kind == ComprehensionKind::MatrixPreserveShape && generators.len() != 1 {
             return Err(invalid(owner));
         }
+        let block_row_source = match declaration.kind {
+            ComprehensionKind::MatrixHorizontalBlocks {
+                rows: crate::MatrixBlockRows::InputMatrixElements { input },
+            } => Some(*arguments.get(input as usize).ok_or_else(|| invalid(owner))?),
+            _ => None,
+        };
         self.collections[collection as usize] = Some(NativeProgramCollection {
             origin: owner,
             parent,
             parent_collection,
             kind: declaration.kind,
+            block_row_source,
             output,
             result: crate::native_artifact::NativeCollectionResult::Materialized,
             string_span_projection: None,
@@ -232,8 +276,10 @@ impl Builder<'_> {
                                 let body = ty.definition().body();
                                 let optional_word = matches!(body, SchemaBody::Option(inner)
                                     if inner.as_ref() == &SchemaBody::UnsignedInteger(IntegerWidth::W64));
-                                if !(element_supported(body) || optional_word)
-                                    || !ty.definition().dimension_parameters().is_empty()
+                                let row_key = matches!(self.ty(source).definition().body(), SchemaBody::Set { element, .. }
+                                    if accepts_u64_row_key(element, body));
+                                if !row_key && (!(element_supported(body) || optional_word)
+                                    || !ty.definition().dimension_parameters().is_empty())
                                 {
                                     return Err(unsupported(
                                         owner,
@@ -388,8 +434,12 @@ impl Builder<'_> {
             ComprehensionKind::MatrixHorizontalBlocks { .. }
         ) {
             row_block_supported(yielded)
+        } else if declaration.kind == ComprehensionKind::Set && is_u64_row_key(yielded.body()) {
+            true
         } else {
-            element_supported(yielded.body()) && yielded.dimension_parameters().is_empty()
+            (element_supported(yielded.body())
+                || (declaration.kind == ComprehensionKind::Matrix && coordinate_set_entry(yielded.body())))
+                && yielded.dimension_parameters().is_empty()
         };
         if !supported {
             return Err(unsupported(owner, "native collected yield kind"));

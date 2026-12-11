@@ -1,6 +1,6 @@
 //! Handle complete short rows with one word of color constraints.
 use super::emit_packed_join::{BYTE_MASK_WEIGHTS, ByteTables, byte_mask_lanes};
-use super::emit_period_search::MAX_PACKED_PERIOD_WIDTH;
+use super::emit_period_search::STACK_PERIOD_WIDTH;
 use super::{Flow, IntCC, Result, types};
 use cranelift_codegen::ir::{Endianness, InstBuilder, MemFlags, Value};
 
@@ -134,7 +134,7 @@ impl Flow<'_, '_, '_> {
             let fits = b.ins().icmp_imm(
                 IntCC::UnsignedLessThanOrEqual,
                 size,
-                i64::from(MAX_PACKED_PERIOD_WIDTH),
+                i64::from(STACK_PERIOD_WIDTH),
             );
             b.ins().brif(
                 fits,

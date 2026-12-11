@@ -17,6 +17,8 @@ enum Observation {
     U64,
     CanonicalValue,
     OptionPresent,
+    SequenceLength { length: u32 },
+    SequenceElement { ordinal: u32 },
     StringEqual { peer: u32 },
 }
 #[derive(Deserialize)]
@@ -134,6 +136,12 @@ pub(super) unsafe fn block<'de, D: Deserializer<'de>>(
                     NativeStructuralObservation::EnumOrdinal { ordinal }
                 }
                 Observation::OptionPresent => NativeStructuralObservation::OptionPresent,
+                Observation::SequenceLength { length } => {
+                    NativeStructuralObservation::SequenceLength { length }
+                }
+                Observation::SequenceElement { ordinal } => {
+                    NativeStructuralObservation::SequenceElement { ordinal }
+                }
                 Observation::U64 => NativeStructuralObservation::U64,
                 Observation::CanonicalValue => NativeStructuralObservation::CanonicalValue,
                 Observation::StringEqual { peer } => NativeStructuralObservation::StringEqual {

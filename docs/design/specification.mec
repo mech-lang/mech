@@ -2769,8 +2769,8 @@ kind-record := left-brace, whitespace0,
                ?(",…"), whitespace0, right-brace ;
 kind-matrix := left-bracket, kind-with-option, right-bracket,
                ?colon, ?[list-separator, literal] ;
-kind-tuple := left-parenthesis, [list-separator, kind],
-              right-parenthesis ;
+kind-tuple := left-parenthesis, [list-separator, kind], right-parenthesis,
+              ?(space-tab0, output-operator, space-tab0, kind-with-option) ;
 kind-scalar := identifier, ?(colon, range-expression) ;
 
 expression := application-expression,
@@ -2790,7 +2790,7 @@ l4 := l5, *((mul-div-operator | matrix-operator), l5) ;
 l5 := l6, *(power-operator, l6) ;
 l6 := l7, *(table-operator, l7) ;
 l7 := factor, *(set-operator, factor) ;
-factor := (parenthetical-term
+factor := ((parenthetical-term | tuple), ?kind-annotation
          | negate-factor
          | not-factor
          | matrix-comprehension
@@ -3027,7 +3027,11 @@ table-horz := dash
             | box-horz ;
 
 empty-map := left-brace, whitespace0, colon, whitespace0, right-brace ;
-map := left-brace, whitespace0, +mapping, whitespace0, right-brace ;
+map := left-brace, whitespace0,
+       ((mapping, bar, whitespace0,
+         [(list-separator | (space-tab0, new-line, whitespace0)),
+          comprehension-qualifier]) | +mapping),
+       whitespace0, right-brace ;
 mapping := whitespace0, expression, whitespace0, colon, whitespace0,
            expression, whitespace0, ?comma, whitespace0 ;
 record := table-start, whitespace0, +binding, whitespace0, table-end ;

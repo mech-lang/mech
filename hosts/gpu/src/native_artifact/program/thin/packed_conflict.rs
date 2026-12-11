@@ -37,7 +37,7 @@ impl Query {
     }
 }
 
-impl Matcher<'_> {
+impl Matcher<'_, '_> {
     fn consecutive_distinct_in_bucket(&self, id: u32, sorted: Id, length: Id) -> Option<u64> {
         let (_, g) = generator(self.plan, id)?;
         let Source::U64Range(range) = g.source() else {

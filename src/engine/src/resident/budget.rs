@@ -547,6 +547,20 @@ impl NativeLibraryWorkBudget {
         with_control_work(|active| active.borrow().is_some())
     }
 
+    /// Observe the current invocation and enclosing call work ceilings
+    /// without reserving or renewing either allowance.
+    #[cfg(all(
+        feature = "native-artifact",
+        any(feature = "pure_text", feature = "map_ops", feature = "sequence_buffers")
+    ))]
+    pub(in crate::resident) fn has_unlimited_call_work(&self) -> bool {
+        let max = (u64::MAX, u64::MAX);
+        let state = self.account.borrow();
+        state.worker.is_none()
+            && (state.compute_limit, state.comparison_limit) == max
+            && with_control_root_limits(|limits| limits.get().is_none_or(|limit| limit == max))
+    }
+
     /// A reusable measured summary requires a real paid native scope, not
     /// merely an account installed beside an absent or foreign observer.
     #[cfg(any(

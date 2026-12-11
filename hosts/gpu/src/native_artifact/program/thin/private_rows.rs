@@ -13,7 +13,7 @@ use mech_engine::native_artifact::{
     NativeStructuralObservation as Observation,
     NativeStructuralStep as Step, NativeTailLoop,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Field {
@@ -209,7 +209,32 @@ impl Proof<'_, '_> {
                 };
                 let block = &self.plan.blocks()[site as usize];
                 if block.iteration() != Some(self.iteration) {
-                    return None;
+                    // Constant carrier fields can become direct captures in a
+                    // child. A scalar read there still observes the enclosing
+                    // version. Verify that version along the actual CFG path.
+                    let mut owner = block.iteration()?;
+                    loop {
+                        owner = self.plan.iterations().get(owner as usize)?.as_ref().parent()?;
+                        if owner == self.iteration {
+                            break;
+                        }
+                    }
+                    if alias.field != Field::Row
+                        || !matches!(block.action(), Action::LibraryCall { template, operands, .. }
+                            if operands.first() == Some(&id)
+                                && matches!(template.primitive(), P::MatrixScalarAccess | P::SequenceLength))
+                    {
+                        return None;
+                    }
+                    // Indexed replacement preserves extent. A length read of
+                    // an older version can use the same backing length.
+                    if matches!(block.action(), Action::LibraryCall { template, .. }
+                        if template.primitive() == P::MatrixScalarAccess)
+                    {
+                        self.read(site, alias.version)?;
+                    }
+                    self.observes_cells = true;
+                    continue;
                 }
                 match block.action() {
                     Action::Scalar(Scalar::Copy { source, output }) if *source == id => {
@@ -280,13 +305,13 @@ impl Proof<'_, '_> {
                                 site,
                             )?;
                             self.writes.insert(site, *output);
-                        } else if !matches!(
-                            template.primitive(),
-                            P::MatrixScalarAccess | P::SequenceLength
-                        ) {
-                            return None;
                         } else {
                             self.observes_cells = true;
+                            match template.primitive() {
+                                P::SequenceLength => continue,
+                                P::MatrixScalarAccess => {},
+                                _ => return None,
+                            }
                         }
                     }
                     _ => return None,
@@ -368,19 +393,20 @@ pub(super) struct Rows {
 }
 
 impl Rows {
-    pub(super) fn derive(plan: &Plan, builder: &mut FunctionBuilder<'_>) -> Self {
+    pub(super) fn derive(facts: &NativeProgramFacts<'_>, builder: &mut FunctionBuilder<'_>) -> Self {
+        let plan = facts.plan();
         let mut rows = Self {
             views: Vec::new(),
             by_loop: vec![Vec::new(); plan.iterations().len()],
             by_value: vec![None; plan.values().len()],
             root_updates: vec![false; plan.values().len()],
         };
-        if !plan.blocks().iter().any(
-            |b| matches!(b.action(), Action::LibraryCall { template, .. } if is_replace(template)),
-        ) {
+        if !plan.blocks().iter().any(|block| {
+            matches!(block.action(), Action::LibraryCall { template, .. }
+                if is_replace(template) || template.primitive() == P::MatrixScalarAccess)
+        }) {
             return rows;
         }
-        let facts = plan.facts();
         for (site, block) in plan.blocks().iter().enumerate() {
             let Action::LibraryCall {
                 template,
@@ -390,14 +416,24 @@ impl Rows {
             else {
                 continue;
             };
-            if block.iteration().is_some() || !is_replace(template) {
+            if !is_replace(template) {
                 continue;
             }
+            // Only consume an owning allocation in the same invocation.
+            // Each intermediate version must die at the following write.
+            // A shared seed, a captured outer row or a join requires a copy.
             let source = operands[0];
-            if facts.definition_sites(source.get()).is_ok_and(|definitions| {
-                matches!(definitions, [d] if d.role() == mech_engine::native_artifact::NativeProgramProducerRole::MaterializedCollection
-                    && d.iteration().is_none())
-            }) && facts.read_roles(source).is_ok_and(|roles| roles == [Read::Action(site as u32)]) {
+            if facts.read_roles(source).is_ok_and(|reads| reads == [Read::Action(site as u32)])
+                && facts.definition_sites(source.get()).is_ok_and(|definitions| {
+                    let mut published = definitions.iter()
+                        .filter(|d| d.role() != Producer::CollectionBuilder);
+                    let Some(d) = published.next() else { return false };
+                    published.next().is_none()
+                        && d.iteration() == block.iteration()
+                        && (d.role() == Producer::MaterializedCollection
+                            || rows.root_updates[source.get() as usize])
+                })
+            {
                 rows.root_updates[output.get() as usize] = true;
             }
         }
@@ -420,7 +456,7 @@ impl Rows {
                 };
                 let mut proof = Proof {
                     plan,
-                    facts: &facts,
+                    facts,
                     iteration: index as u32,
                     extent,
                     contracts: &contracts,
@@ -447,8 +483,7 @@ impl Rows {
                     lane: physical,
                     extent,
                     returned: proof.returned,
-                    use_seed: !proof.mutates
-                        || (tail.parent().is_none() && exclusive_seed(&facts, tail, field, index)),
+                    use_seed: !proof.mutates || exclusive_seed(facts, tail, field, index),
                     mutates: proof.mutates,
                     loans: proof.loans,
                     rows: proof
@@ -462,14 +497,24 @@ impl Rows {
                 contracts.insert((index, field), contract);
             }
         }
+        let mut assigned = BTreeSet::new();
         for (&key, contract) in &contracts {
-            if plan.iterations()[key.0].as_ref().parent().is_some() {
+            // A nested writer can use a fresh row from its caller. With a
+            // shared seed, it still needs a loan from the enclosing loop.
+            if assigned.contains(&key)
+                || (contract.mutates
+                    && !contract.use_seed
+                    && plan.iterations()[key.0].as_ref().parent().is_some())
+            {
                 continue;
             }
             let pointer = builder.declare_var(types::I64);
             let length = (contract.extent == Extent::Dynamic).then(|| builder.declare_var(types::I64));
             let mut pending = vec![(key, contract, false)];
             while let Some((owner, contract, borrowed)) = pending.pop() {
+                if !assigned.insert(owner) {
+                    continue;
+                }
                 let view = rows.views.len();
                 rows.views.push(View {
                     lane: contract.lane,
@@ -516,53 +561,115 @@ impl Rows {
     }
 }
 
-/// The single reader takes ownership of a root collection or replacement.
+/// A row with a single use can move into the writing loop's carrier.
 fn exclusive_seed(
     facts: &NativeProgramFacts<'_>,
     tail: &NativeTailLoop,
     field: usize,
     iteration: usize,
 ) -> bool {
-    let seed = tail.seed();
-    let plan = facts.plan();
     (|| {
+        let seed = tail.seed();
         if facts.read_roles(seed).ok()? != [Read::LoopSeed(iteration as u32)] {
             return None;
         }
-        let [pack] = facts.definition_sites(seed.get()).ok()? else {
-            return None;
-        };
-        let site = pack.site()?;
-        let Action::LibraryCall {
-            template, operands, ..
-        } = plan.blocks()[site as usize].action()
-        else {
-            return None;
-        };
-        if !matches!(template.primitive(), P::CompositePack(_)) {
-            return None;
+        let scope = tail.parent();
+        let (mut row, mut reader) = packed_row(facts, seed, field, scope)?;
+        let plan = facts.plan();
+        let mut visited = BTreeSet::new();
+        while visited.insert(row.get()) {
+            if facts.read_roles(row).ok()? != [Read::Action(reader)] {
+                return None;
+            }
+            let mut published = facts
+                .definition_sites(row.get())
+                .ok()?
+                .iter()
+                .filter(|site| site.role() != Producer::CollectionBuilder);
+            let producer = published.next()?;
+            if producer.iteration() != scope || published.next().is_some() {
+                return None;
+            }
+            if producer.role() == Producer::MaterializedCollection {
+                return Some(());
+            }
+            let site = producer.site()?;
+            match plan.blocks()[site as usize].action() {
+                Action::Scalar(Scalar::Copy { source, .. }) => {
+                    row = *source;
+                    reader = site;
+                }
+                Action::Structural {
+                    source,
+                    path,
+                    observation: Observation::CanonicalValue,
+                    ..
+                } => {
+                    let [Step::TupleItem { ordinal }] = path.as_ref() else {
+                        return None;
+                    };
+                    // Inlining can pack the row with other arguments and
+                    // project it back out. Every other use must read a
+                    // different field of that tuple.
+                    for &read in facts.read_roles(*source).ok()? {
+                        if read == Read::Action(site) {
+                            continue;
+                        }
+                        let Read::Action(other) = read else {
+                            return None;
+                        };
+                        let Action::Structural { path, .. } = plan.blocks()[other as usize].action()
+                        else {
+                            return None;
+                        };
+                        if !matches!(path.first(), Some(Step::TupleItem { ordinal: field }) if field != ordinal) {
+                            return None;
+                        }
+                    }
+                    (row, reader) = packed_row(facts, *source, *ordinal as usize, scope)?;
+                }
+                Action::LibraryCall { template, operands, .. } if is_replace(template) => {
+                    if scope.is_none() {
+                        return Some(());
+                    }
+                    // A nested loop may initialize its private workspace by
+                    // updating a freshly materialized row. Walk through each
+                    // initialization, requiring the same single use and scope
+                    // all the way back to the allocation. An outer carrier
+                    // still needs a loan, even after indexed replacement.
+                    row = operands[0];
+                    reader = site;
+                }
+                _ => return None,
+            }
         }
-        let row = *operands.get(field)?;
-        if facts.read_roles(row).ok()? != [Read::Action(site)] {
-            return None;
-        }
-        let mut published = facts.definition_sites(row.get()).ok()?.iter()
-            .filter(|site| site.role() != Producer::CollectionBuilder);
-        let producer = published.next()?;
-        if producer.iteration().is_some() || published.next().is_some() {
-            return None;
-        }
-        if producer.role() == Producer::MaterializedCollection {
-            return Some(());
-        }
-        let Action::LibraryCall { template, .. } =
-            plan.blocks()[producer.site()? as usize].action()
-        else {
-            return None;
-        };
-        is_replace(template).then_some(())
+        None
     })()
     .is_some()
+}
+
+fn packed_row(
+    facts: &NativeProgramFacts<'_>,
+    tuple: Id,
+    field: usize,
+    scope: Option<u32>,
+) -> Option<(Id, u32)> {
+    let [pack] = facts.definition_sites(tuple.get()).ok()? else {
+        return None;
+    };
+    if pack.iteration() != scope {
+        return None;
+    }
+    let site = pack.site()?;
+    let Action::LibraryCall { template, operands, .. } = facts.plan().blocks()[site as usize].action()
+    else {
+        return None;
+    };
+    if !matches!(template.primitive(), P::CompositePack(_)) {
+        return None;
+    }
+    let row = *operands.get(field)?;
+    (operands.iter().filter(|&&operand| operand == row).count() == 1).then_some((row, site))
 }
 
 impl Flow<'_, '_, '_> {

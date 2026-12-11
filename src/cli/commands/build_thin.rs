@@ -6,7 +6,15 @@ use sha2::{Digest, Sha256};
 
 const MAIN: &str = include_str!("templates/thin_main.rs.in");
 const FLOW: &str = include_str!("templates/thin_flow.rs.in");
+const MATRIX: &str = include_str!("templates/thin_matrix.rs.in");
+const SPARSE_MATRIX: &str = include_str!("templates/thin_sparse_matrix.rs.in");
+const DENSE_SOLVE: &str = include_str!("../../engine/src/resident/numeric/dense_solve.rs");
+const STRING_MAP: &str = include_str!("templates/thin_string_map.rs.in");
+const SMALL_TABLE: &str = include_str!("templates/thin_small_table.rs.in");
+const LINE_PREFIX: &str = include_str!("templates/thin_line_prefix.rs.in");
 const TEXT: &str = include_str!("templates/thin_text.rs.in");
+const TEXT_ROW: &str = include_str!("templates/thin_text_row.rs.in");
+const TEXT_NUMBER: &str = include_str!("../../core/src/type_system/text_number.rs");
 const PROCESS: &str = include_str!("templates/thin_process.rs.in");
 const PACKED_TEXT_ROWS: &str = include_str!("../../engine/src/resident/packed_text_rows.rs");
 const JOINED_ASCII_NEON: &str = include_str!("../../engine/src/intrinsics/joined_ascii_neon.rs");
@@ -163,6 +171,8 @@ publish = false
 
 [dependencies]
 unicode-segmentation = "=1.13.3"
+hashbrown = "=0.15.5"
+memchr = {{ version = "=2.8.3", default-features = false }}
 
 [build-dependencies]
 sha2 = "0.10"
@@ -174,11 +184,15 @@ codegen-units = 1
 {host_optimization}"#
     );
     let main = format!(
-        "{MAIN}\nconst VALUE_SLOTS: usize = {};\nconst OUTPUT_LINES: usize = {};\n",
-        object.value_slots, object.output_lines
+        "{MAIN}\nconst VALUE_SLOTS: usize = {};\nconst OUTPUT_LINES: usize = {};\nconst INLINE_TEXT_SLOTS: usize = {};\nconst INLINE_TEXT_BYTES: usize = {};\nconst ASCII_SPAN_OWNER: u64 = {};\n",
+        object.value_slots, object.output_lines, object.inline_text_slots,
+        mech_gpu::native_artifact::ThinProgramObject::INLINE_TEXT_BYTES,
+        mech_gpu::native_artifact::ThinProgramObject::ASCII_SPAN_OWNER
     );
     let entry = if object.byte_entry.is_some() {
         "mech_standalone_byte_entry"
+    } else if object.direct_line {
+        "mech_standalone_line_entry"
     } else {
         "mech_standalone_entry"
     };
@@ -197,7 +211,15 @@ codegen-units = 1
         ("program.o", object.object.as_slice()),
         ("src/main.rs", main.as_bytes()),
         ("src/text.rs", TEXT.as_bytes()),
+        ("src/text_row.rs", TEXT_ROW.as_bytes()),
+        ("src/text_number.rs", TEXT_NUMBER.as_bytes()),
         ("src/flow.rs", FLOW.as_bytes()),
+        ("src/matrix.rs", MATRIX.as_bytes()),
+        ("src/sparse_matrix.rs", SPARSE_MATRIX.as_bytes()),
+        ("src/dense_solve.rs", DENSE_SOLVE.as_bytes()),
+        ("src/string_map.rs", STRING_MAP.as_bytes()),
+        ("src/small_table.rs", SMALL_TABLE.as_bytes()),
+        ("src/line_prefix.rs", LINE_PREFIX.as_bytes()),
         ("src/process.rs", PROCESS.as_bytes()),
         ("src/positional.rs", POSITIONAL.as_bytes()),
         ("src/text_radix.rs", TEXT_RADIX.as_bytes()),
@@ -223,6 +245,7 @@ codegen-units = 1
         BUILD
             .replace("@INPUT_PINS@", &pins)
             .replace("@BYTE_ENTRY@", if object.byte_entry.is_some() { "true" } else { "false" })
+            .replace("@DIRECT_LINE@", if object.direct_line { "true" } else { "false" })
             .replace("@BYTE_FALLBACK@", if object.byte_entry == Some(ThinByteEntry::CanMiss) { "true" } else { "false" })
             .replace("@INLINE_INPUT@", if inline_input { "true" } else { "false" })
             .replace("@INLINE_RANKED_INPUT@", if object.inline_ranked_input { "true" } else { "false" }),

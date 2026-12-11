@@ -8,9 +8,10 @@ use crate::document::{
 };
 
 use super::{
-    ArgumentListSyntax, ExpressionBodySyntax, FormulaSyntax, FunctionCallSyntax, LiteralSyntax,
-    MatrixComprehensionSyntax, PatternSyntax, SetComprehensionSyntax, SliceSyntax, StructureSyntax,
-    SubscriptListSyntax, VariableSyntax, child, children, direct_token, selected_child,
+    ArgumentListSyntax, ExpressionBodySyntax, FormulaSyntax, FunctionCallSyntax,
+    KindAnnotationSyntax, LiteralSyntax, MatrixComprehensionSyntax, PatternSyntax,
+    SetComprehensionSyntax, SliceSyntax, StructureSyntax, SubscriptListSyntax, VariableSyntax,
+    child, children, direct_token, selected_child,
 };
 
 recursive_ast_node!(FactorSyntax, Factor);
@@ -100,6 +101,10 @@ impl AstNode for FactorValueSyntax {
 impl FactorSyntax {
     pub fn value(&self) -> Option<FactorValueSyntax> {
         selected_child(&self.0)
+    }
+
+    pub fn annotation(&self) -> Option<KindAnnotationSyntax> {
+        child(&self.0)
     }
 
     pub fn transpose(&self) -> Option<SyntaxToken> {

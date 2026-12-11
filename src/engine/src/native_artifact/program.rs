@@ -536,6 +536,20 @@ impl NativeProgramArtifactPlan {
     pub fn inputs(&self) -> &[NativeProgramInput] {
         &self.inputs
     }
+
+    /// Use the actual lexical input to the comprehension, which can be a
+    /// computed value. Older images used program input ordinals directly.
+    pub fn block_row_source(&self, collection: u32) -> Option<NativeMatchValue> {
+        let collection = self.collections.get(collection as usize)?;
+        if let crate::ComprehensionKind::MatrixHorizontalBlocks {
+            rows: crate::MatrixBlockRows::InputMatrixElements { input },
+        } = collection.kind()
+        {
+            collection.block_row_source.or_else(|| self.inputs.get(input as usize).map(|i| i.value()))
+        } else {
+            None
+        }
+    }
     /// ALL original requirements, including declarations without a live site.
     /// Native transport selection never prunes an authorization obligation.
     pub fn resource_requirements(&self) -> &[ExecutionResourceRequest] {

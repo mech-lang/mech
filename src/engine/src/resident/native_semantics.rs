@@ -113,6 +113,7 @@ fn scalar_request(
         | NativeScalarOp::I64ToF64
         | NativeScalarOp::F64ToU64
         | NativeScalarOp::F64ToI64
+        | NativeScalarOp::BoolToF64
         | NativeScalarOp::U8ToU16
         | NativeScalarOp::U8ToU32
         | NativeScalarOp::U8ToU64

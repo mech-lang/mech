@@ -9,20 +9,12 @@ pub(super) fn supports(rule: RuleId) -> bool {
 }
 #[derive(Clone, Copy)]
 pub(super) struct Tail {
+    owner: RuleId,
     close: RuleId,
     require: bool,
     committed: bool,
     has: bool,
     after: bool,
-}
-impl Tail {
-    fn rule(self) -> RuleId {
-        if self.close == rules::RIGHT_BRACKET {
-            rules::MATRIX_COMPREHENSION
-        } else {
-            rules::SET_COMPREHENSION
-        }
-    }
 }
 pub(super) enum Phase {
     Enter(RuleId),
@@ -56,7 +48,13 @@ pub(super) enum Phase {
 }
 impl Continuation {
     pub(super) fn comprehension_tail(&mut self, close: RuleId, require: bool) {
+        let owner = if close == rules::RIGHT_BRACKET {
+            rules::MATRIX_COMPREHENSION
+        } else {
+            rules::SET_COMPREHENSION
+        };
         self.comp(Phase::TailStart(Tail {
+            owner,
             close,
             require,
             committed: false,
@@ -64,6 +62,17 @@ impl Continuation {
             after: false,
         }));
     }
+    pub(super) fn map_comprehension_tail(&mut self, committed: bool) {
+        self.comp(Phase::TailStart(Tail {
+            owner: rules::MAP,
+            close: rules::RIGHT_BRACE,
+            require: false,
+            committed,
+            has: false,
+            after: false,
+        }));
+    }
+
     fn comp(&mut self, phase: Phase) {
         self.push(Frame::Comprehension(Box::new(phase)));
     }
@@ -294,7 +303,7 @@ impl Continuation {
                     Attempt::NoMatch => {
                         self.comp(Phase::TailRecovered(tail));
                         self.push(Frame::Required(Box::new(Required::new(
-                            tail.rule(),
+                            tail.owner,
                             "syntax/missing-comprehension-qualifier",
                             if tail.after {
                                 "missing comprehension qualifier after separator"
@@ -370,7 +379,7 @@ impl Continuation {
                         (SyntaxKind::RightBrace, "}")
                     };
                     self.push(Frame::Closer(Box::new(Closer::new(
-                        tail.rule(),
+                        tail.owner,
                         tail.close,
                         kind,
                         text,

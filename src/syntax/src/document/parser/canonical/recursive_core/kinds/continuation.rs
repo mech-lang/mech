@@ -126,6 +126,11 @@ enum Frame {
     TupleLoop(Marker, bool),
     TupleSeparator(Marker, bool),
     TupleClose(bool),
+    TupleFinish(Marker),
+    TupleArrow(Marker, ParserCheckpoint),
+    FunctionArrow(Marker, ParserCheckpoint),
+    FunctionResult(Marker),
+    FunctionClose(Marker),
     TableOpen(Marker),
     TableField(Marker, bool, bool),
     TableFieldRecovered(Marker),
@@ -317,7 +322,7 @@ impl KindContinuation {
                     rules::KIND_TUPLE => {
                         self.transaction(parser, rule);
                         let node = parser.start();
-                        self.push(Frame::Finish(node, SyntaxKind::KindTuple));
+                        self.push(Frame::TupleFinish(node));
                         self.push(Frame::TupleOpen(node));
                         self.base(rules::LEFT_PARENTHESIS);
                     }
@@ -638,6 +643,50 @@ impl KindContinuation {
                             SyntaxKind::RightParen,
                             ")",
                         ))));
+                    }
+                }
+                Frame::TupleFinish(node) => {
+                    if self.result == Attempt::Matched && !parser.is_halted() {
+                        self.push(Frame::TupleArrow(node, parser.checkpoint()));
+                        self.base(rules::SPACE_TAB0);
+                    } else {
+                        self.finish(parser, node, SyntaxKind::KindTuple);
+                    }
+                }
+                Frame::TupleArrow(node, checkpoint) => {
+                    self.push(Frame::FunctionArrow(node, checkpoint));
+                    self.base(rules::OUTPUT_OPERATOR);
+                }
+                Frame::FunctionArrow(node, checkpoint) => {
+                    if self.result == Attempt::Matched {
+                        self.push(Frame::FunctionResult(node));
+                        self.base(rules::SPACE_TAB0);
+                    } else if self.result == Attempt::NoMatch {
+                        parser.rewind(checkpoint);
+                        self.result = Attempt::Matched;
+                        self.finish(parser, node, SyntaxKind::KindTuple);
+                    } else {
+                        self.finish(parser, node, SyntaxKind::KindFunction);
+                    }
+                }
+                Frame::FunctionResult(node) => {
+                    self.push(Frame::FunctionClose(node));
+                    self.push(Frame::Call(rules::KIND_WITH_OPTION));
+                }
+                Frame::FunctionClose(node) => {
+                    if self.result == Attempt::NoMatch {
+                        self.push(Frame::Finish(node, SyntaxKind::KindFunction));
+                        self.push(Frame::Required(Box::new(Required::new(
+                            rules::KIND_TUPLE,
+                            "syntax/missing-function-result-kind",
+                            "missing result kind after function arrow",
+                            "kind",
+                            &[],
+                            &[],
+                            None,
+                        ))));
+                    } else {
+                        self.finish(parser, node, SyntaxKind::KindFunction);
                     }
                 }
                 Frame::TableOpen(node) => {

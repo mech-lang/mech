@@ -13,6 +13,20 @@ pub use catalog::*;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Standard modules implemented in Mech and linked by the source compiler.
+#[cfg(feature = "source")]
+pub const SOURCE_MODULES: &[(&str, &str)] = &[
+    ("edge-index", include_str!("../source/edge-index.mec")),
+    ("graph/edge-index", include_str!("../source/edge-index.mec")),
+    ("graph", include_str!("../source/graph.mec")),
+    ("graph/search", include_str!("../source/graph/search/a-star.mec")),
+    (
+        "graph/search/product",
+        include_str!("../source/graph/search/product.mec"),
+    ),
+    ("reduce", include_str!("../source/reduce.mec")),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InstalledLibraryVersion {
     pub name: &'static str,

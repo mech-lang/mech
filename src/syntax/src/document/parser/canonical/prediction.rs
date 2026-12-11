@@ -97,7 +97,7 @@ static OPERATOR_PLANS: [Plan; OPERATOR_COUNT * 2] = {
 };
 
 #[derive(Default)]
-pub(super) struct OperatorCache {
+pub(in crate::document::parser) struct OperatorCache {
     tokens: Option<Option<[(u64, u64); 2]>>,
 }
 
@@ -126,19 +126,18 @@ pub(super) fn predict_operator(p: &mut Parser<'_>, rule: RuleId, allowance: u64)
         .position(|candidate| *candidate == rule)?
         + OPERATOR_COUNT * usize::from(has_prefix);
     let plan = &OPERATOR_PLANS[index];
+    if plan.mask == 0 {
+        return None;
+    }
     let costs = if has_prefix {
         let cache = p
             .state
-            .operator_storage
-            .prediction
+            .operator_prediction
             .get_or_insert_with(|| alloc::boxed::Box::new(OperatorCache::default()));
         *cache.tokens.get_or_insert_with(token_costs)
     } else {
         Some([(0, 0); 2])
     };
-    if plan.mask == 0 {
-        return None;
-    }
     let mut head = at;
     let mut spaces = 0_u64;
     let mut tabs = 0_u64;

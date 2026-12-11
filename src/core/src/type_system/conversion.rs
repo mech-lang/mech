@@ -1,6 +1,10 @@
 //! Explicit semantic conversion and numeric-promotion planning.
 
 use super::{BuiltinScalarKind, ResolvedType, TypeConstraintFailure, TypeResolutionError};
+
+#[path = "text_number.rs"]
+mod text_number;
+pub use text_number::{TextNumberKind, parse_decimal_u64};
 #[cfg(any(
     not(feature = "selective-convert"),
     feature = "f32",
@@ -61,22 +65,40 @@ pub struct ConversionPlan {
 pub enum ConversionStep {
     Identity,
     Scalar(ScalarConversion),
-    ParseOptionalU64,
+    ParseOptionalNumber(TextNumberKind),
     MatrixElements(Box<ConversionPlan>),
     MatrixToSet(Box<ConversionPlan>),
+    MatrixToMap {
+        key: Box<ConversionPlan>,
+        value: Box<ConversionPlan>,
+    },
     OptionPayload(Box<ConversionPlan>),
     OptionPresent(Box<ConversionPlan>),
 }
 
 impl ConversionStep {
+    pub fn contains_matrix_to_map(&self) -> bool {
+        match self {
+            Self::MatrixToMap { .. } => true,
+            Self::MatrixElements(inner) | Self::MatrixToSet(inner)
+            | Self::OptionPayload(inner) | Self::OptionPresent(inner) => {
+                inner.step.contains_matrix_to_map()
+            }
+            _ => false,
+        }
+    }
+
     /// Shared structural classification; never a factory or execution permit.
     pub fn contains_matrix_to_set(&self) -> bool {
         match self {
             Self::MatrixToSet(_) => true,
+            Self::MatrixToMap { key, value } => {
+                key.step.contains_matrix_to_set() || value.step.contains_matrix_to_set()
+            }
             Self::MatrixElements(inner)
             | Self::OptionPayload(inner)
             | Self::OptionPresent(inner) => inner.step.contains_matrix_to_set(),
-            Self::Identity | Self::Scalar(_) | Self::ParseOptionalU64 => false,
+            Self::Identity | Self::Scalar(_) | Self::ParseOptionalNumber(_) => false,
         }
     }
 }
@@ -267,12 +289,36 @@ fn plan_conversion(
                 mode,
             )?))
         }
+        (
+            KindExpr::Matrix { element, .. },
+            KindExpr::Map { key, value, .. },
+        ) if mode == ConversionMode::Explicit => {
+            let KindExpr::Tuple(fields) = element.as_ref() else { return Err(fail()) };
+            let [source_key, source_value] = fields.as_ref() else { return Err(fail()) };
+            let convert = |from: &KindExpr, to: &KindExpr| {
+                let from = ResolvedType::new(
+                    from.clone(),
+                    source.dimension_parameters().to_vec().into_boxed_slice(),
+                )?;
+                let to = ResolvedType::new(
+                    to.clone(),
+                    target.dimension_parameters().to_vec().into_boxed_slice(),
+                )?;
+                plan_conversion(&from, &to, mode).map(Box::new)
+            };
+            ConversionStep::MatrixToMap {
+                key: convert(source_key, key)?,
+                value: convert(source_value, value)?,
+            }
+        }
         (KindExpr::Named(source_kind), KindExpr::Option(payload))
             if mode == ConversionMode::Explicit
                 && *source_kind == BuiltinScalarKind::String.kind_id()
-                && **payload == BuiltinScalarKind::U64.kind_expr() =>
+                && TextNumberKind::from_kind(payload).is_some() =>
         {
-            ConversionStep::ParseOptionalU64
+            ConversionStep::ParseOptionalNumber(
+                TextNumberKind::from_kind(payload).expect("optional numeric parse kind"),
+            )
         }
         (KindExpr::Option(source_payload), KindExpr::Option(target_payload)) => {
             let source_payload = ResolvedType::new(
@@ -307,10 +353,24 @@ fn plan_conversion(
     })
 }
 
+pub fn conversion_map_fields<'source, 'target>(
+    source: &'source crate::SchemaBody,
+    target: &'target crate::SchemaBody,
+) -> Option<([&'source crate::SchemaBody; 2], [&'target crate::SchemaBody; 2])> {
+    use crate::SchemaBody;
+    let SchemaBody::Matrix { element, .. } = source else { return None };
+    let SchemaBody::Tuple(fields) = element.as_ref() else { return None };
+    let [source_key, source_value] = fields.as_ref() else { return None };
+    let SchemaBody::Map { key, value, .. } = target else { return None };
+    Some(([source_key, source_value], [key, value]))
+}
+
 fn conversion_step_cost(step: &ConversionStep) -> Result<u32, TypeResolutionError> {
     match step {
         ConversionStep::Identity => Ok(0),
-        ConversionStep::ParseOptionalU64 => Ok(scalar_conversion_cost(BuiltinScalarKind::String, BuiltinScalarKind::U64) + 1),
+        ConversionStep::ParseOptionalNumber(kind) => {
+            Ok(scalar_conversion_cost(BuiltinScalarKind::String, kind.scalar_kind()) + 1)
+        }
         ConversionStep::Scalar(ScalarConversion::Builtin { source, target, .. }) => {
             Ok(if source == target {
                 0
@@ -321,15 +381,22 @@ fn conversion_step_cost(step: &ConversionStep) -> Result<u32, TypeResolutionErro
         ConversionStep::MatrixElements(inner)
         | ConversionStep::MatrixToSet(inner)
         | ConversionStep::OptionPayload(inner)
-        | ConversionStep::OptionPresent(inner) => inner.cost.checked_add(1).ok_or_else(|| {
-            TypeResolutionError::incompatible(
-                "conversion",
-                TypeConstraintFailure::InvalidScheme {
-                    reason: "conversion-plan cost overflow".into(),
-                },
-            )
-        }),
+        | ConversionStep::OptionPresent(inner) => conversion_cost_plus_one(inner.cost),
+        ConversionStep::MatrixToMap { key, value } => {
+            conversion_cost_plus_one(key.cost.saturating_add(value.cost))
+        }
     }
+}
+
+fn conversion_cost_plus_one(cost: u32) -> Result<u32, TypeResolutionError> {
+    cost.checked_add(1).ok_or_else(|| {
+        TypeResolutionError::incompatible(
+            "conversion",
+            TypeConstraintFailure::InvalidScheme {
+                reason: "conversion-plan cost overflow".into(),
+            },
+        )
+    })
 }
 
 fn scalar_conversion_cost(source: BuiltinScalarKind, target: BuiltinScalarKind) -> u32 {
@@ -402,7 +469,10 @@ fn explicit_scalar_allowed(source: BuiltinScalarKind, target: BuiltinScalarKind)
     if target == K::String {
         return source.satisfies(super::BuiltinKindPredicate::Number) || source == K::Bool;
     }
-    if source == K::String || source == K::Bool || target == K::Bool {
+    if source == K::Bool {
+        return target == K::F64;
+    }
+    if source == K::String || target == K::Bool {
         return false;
     }
     if integer_description(source).is_some() {
@@ -567,7 +637,8 @@ pub use declared::{
 };
 pub use population::{ConversionPopulationError, conversion_draft_population};
 pub use sort_work::{
-    conversion_comparison_work, conversion_dense_comparison_work, conversion_sort_comparison_units,
+    conversion_comparison_work, conversion_dense_comparison_work, conversion_map_comparison_units,
+    conversion_sort_comparison_units,
 };
 pub use staging::{
     ConversionSchemaStagingBound, conversion_materialization_phases,
@@ -593,12 +664,23 @@ fn execute_conversion_draft_impl(
 ) -> Result<ValueDataDraft, ConversionExecutionError> {
     match step {
         ConversionStep::Identity => Ok(draft),
-        ConversionStep::ParseOptionalU64 => {
+        ConversionStep::ParseOptionalNumber(kind) => {
             let ValueDataDraft::String(text) = draft else {
                 return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
             };
-            let value = parse_decimal_u64(&text).ok().map(|n| Box::new(ValueDataDraft::U64(n)));
-            Ok(ValueDataDraft::Option(OptionDraft { present: value.is_some(), value }))
+            let value = kind.parse_word(&text).map(|word| {
+                Box::new(match kind {
+                    TextNumberKind::U64 => ValueDataDraft::U64(word),
+                    TextNumberKind::I64 => ValueDataDraft::I64(word as i64),
+                    TextNumberKind::F64 => {
+                        ValueDataDraft::F64(crate::snapshot::F64Bits::from_bits(word))
+                    }
+                })
+            });
+            Ok(ValueDataDraft::Option(OptionDraft {
+                present: value.is_some(),
+                value,
+            }))
         }
         ConversionStep::Scalar(ScalarConversion::Builtin { source, target, .. }) => {
             execute_scalar_conversion(draft, *source, *target)
@@ -621,6 +703,33 @@ fn execute_conversion_draft_impl(
                 .map(|element| execute_conversion_draft_impl(element, &element_plan.step, child))
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(ValueDataDraft::Matrix(converted.into_boxed_slice()))
+        }
+        ConversionStep::MatrixToMap { key, value } => {
+            let ValueDataDraft::Matrix(elements) = draft else {
+                return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+            };
+            let plans = [key, value];
+            let targets = target.map(|target| {
+                let crate::SchemaBody::Map { key, value, .. } = target.body else {
+                    return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+                };
+                Ok([target.child(key), target.child(value)])
+            }).transpose()?;
+            let entries = elements.into_vec().into_iter().map(|entry| {
+                let ValueDataDraft::Tuple(items) = entry else {
+                    return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+                };
+                if items.len() != plans.len() {
+                    return Err(ConversionExecutionError::ConversionPlanSourceMismatch);
+                }
+                let items = items.into_vec().into_iter().enumerate()
+                    .map(|(i, item)| execute_conversion_draft_impl(
+                        item, &plans[i].step, targets.map(|targets| targets[i]),
+                    ))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(crate::snapshot::MapEntryDraft { items: items.into_boxed_slice() })
+            }).collect::<Result<Vec<_>, _>>()?;
+            Ok(ValueDataDraft::Map(entries.into_boxed_slice()))
         }
         ConversionStep::MatrixToSet(element_plan) => {
             let ValueDataDraft::Matrix(elements) = draft else {
@@ -736,20 +845,34 @@ fn execute_conversion_draft_impl(
     }
 }
 
-/// Parses unsigned decimal text without interpreting signs, whitespace or prefixes.
-pub fn parse_decimal_u64(text: &str) -> Result<u64, core::num::IntErrorKind> {
-    use core::num::IntErrorKind;
-    if text.is_empty() {
-        return Err(IntErrorKind::Empty);
-    }
-    let mut value = Some(0u64);
-    for digit in text.bytes() {
-        if !digit.is_ascii_digit() {
-            return Err(IntErrorKind::InvalidDigit);
+impl TextNumberKind {
+    fn scalar_kind(self) -> BuiltinScalarKind {
+        match self {
+            Self::U64 => BuiltinScalarKind::U64,
+            Self::I64 => BuiltinScalarKind::I64,
+            Self::F64 => BuiltinScalarKind::F64,
         }
-        value = value.and_then(|n| n.checked_mul(10)?.checked_add(u64::from(digit - b'0')));
     }
-    value.ok_or(IntErrorKind::PosOverflow)
+
+    fn from_kind(kind: &KindExpr) -> Option<Self> {
+        [Self::U64, Self::I64, Self::F64]
+            .into_iter()
+            .find(|number| number.scalar_kind().kind_expr() == *kind)
+    }
+
+    pub fn from_schema(body: &crate::SchemaBody) -> Option<Self> {
+        use crate::{FloatWidth, IntegerWidth, SchemaBody};
+        match body {
+            SchemaBody::UnsignedInteger(IntegerWidth::W64) => Some(Self::U64),
+            SchemaBody::SignedInteger(IntegerWidth::W64) => Some(Self::I64),
+            SchemaBody::FloatingPoint(FloatWidth::W64) => Some(Self::F64),
+            _ => None,
+        }
+    }
+
+    pub(super) fn schema(self) -> crate::SchemaBody {
+        self.scalar_kind().schema_body()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -881,6 +1004,10 @@ pub fn execute_scalar_conversion(
         return match target {
             #[cfg(any(not(feature = "selective-convert"), feature = "string"))]
             BuiltinScalarKind::String => Ok(ValueDataDraft::String(value.to_string())),
+            #[cfg(any(not(feature = "selective-convert"), feature = "f64"))]
+            BuiltinScalarKind::F64 => Ok(ValueDataDraft::F64(F64Bits::from_f64(
+                f64::from(u8::from(value)),
+            ))),
             _ => Err(ConversionExecutionError::ConversionExecutionUnsupported),
         };
     }

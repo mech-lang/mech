@@ -2793,6 +2793,7 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "toml_edit",
+ "unicode-segmentation",
  "web-time",
  "wgpu",
  "wide",

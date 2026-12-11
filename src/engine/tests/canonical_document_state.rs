@@ -491,6 +491,103 @@ fn closed_comprehension_kind_conversion_keeps_its_live_shape() {
 }
 
 #[test]
+fn annotated_tuple_rows_check_count_and_yield_fixed_table_columns() {
+    variable_matrix_turns(
+        "samples := signal<[f64]:1,2>\n\
+         rows := [(sample, sample * 2) | sample <- samples, sample > 0]\n\
+         table<|sample<f64> doubled<f64>|:2> := rows\n\
+         table.doubled\n",
+        &[
+            (Some([1.0, 2.0]), (2, 1), &[2.0, 4.0]),
+            (Some([3.0, 4.0]), (2, 1), &[6.0, 8.0]),
+        ],
+    );
+}
+
+#[test]
+fn live_matrix_blocks_write_products_to_fixed_size_outputs() {
+    variable_matrix_turns(
+        "values := [n | n <- signal<[f64]:1,2>, n > 0]\nblocks := [[n (2 * n)]' | n <- values]\nblocks ** blocks'\n",
+        &[
+            (Some([1.0, 2.0]), (2, 2), &[5.0, 10.0, 10.0, 20.0]),
+            (Some([-1.0, 2.0]), (2, 2), &[4.0, 8.0, 8.0, 16.0]),
+            (Some([-1.0, -2.0]), (2, 2), &[0.0, 0.0, 0.0, 0.0]),
+        ],
+    );
+}
+
+#[test]
+fn match_captures_a_map_as_its_cardinality_changes() {
+    turns(
+        r#"names := ["X" "A"]
+~size := 1u64
+mapping<{string:u64}> := [(names[i], i) | i <- 1u64..=2u64, i <= size]
+position := (size > 0u64)?
+  | true => mapping{"X"}
+  | false => 0u64.
+size = (size + 1u64) % 3u64
+answer<f64> := position
+answer
+"#,
+        &[1.0, 1.0, 0.0, 1.0],
+    );
+}
+
+#[test]
+fn map_comprehensions_and_pair_casts_construct_canonical_maps() {
+    turns(
+        r#"names := ["C" "A" "B"]
+positions := 1u64..=3u64
+mapping := {name: i |
+  i <- positions
+  name := names[i]
+  i > 1
+}
+position := mapping{"A"}
+answer<f64> := position
+answer
+"#,
+        &[2.0],
+    );
+    turns(
+        r#"entries := [("C", 4.0) ("A", 2.0)]
+mapping<{string:u64}> := entries
+position := mapping{"A"}
+answer<f64> := position
+answer
+"#,
+        &[2.0],
+    );
+}
+
+#[test]
+fn text_converts_to_optional_signed_and_floating_point_values() {
+    for (input, expected) in [
+        ("+42", "42"),
+        ("-9223372036854775808", "-9223372036854775808"),
+        ("9223372036854775808", "missing"),
+        ("-2x", "missing"),
+    ] {
+        let source = format!(
+            "parsed<i64?> := \"{input}\"\ntext := parsed? | n<i64> => n<string> | _ => \"missing\".\nchecked := (text == \"{expected}\")? | true => 1 | false => 0.\nchecked\n"
+        );
+        turns(&source, &[1.0]);
+    }
+    for (input, expected) in [
+        ("-2.5e2", -250.0),
+        ("+0.25", 0.25),
+        ("NaN", -1.0),
+        ("1e309", -1.0),
+        (" 2", -1.0),
+    ] {
+        let source = format!(
+            "parsed<f64?> := \"{input}\"\nnumber := parsed? | n<f64> => n | _ => -1.\nnumber\n"
+        );
+        turns(&source, &[expected]);
+    }
+}
+
+#[test]
 fn closed_comprehension_binary_math_keeps_its_live_shape() {
     let quarter_turn = std::f64::consts::FRAC_PI_4;
     variable_matrix_turns(
@@ -2458,6 +2555,14 @@ fn repeated_matrix_compound_selectors_accumulate_in_occurrence_order() {
     ] {
         turns(source, &expected);
     }
+}
+
+#[test]
+fn coordinate_pair_selectors_preserve_relative_axes_and_repeated_updates() {
+    turns(
+        "~a := [0 1; 2 0]\npairs := [(1,1) (1,1) (-1,-1)]\na[pairs] += [1 2 7]\npicked := a[[(1,1) (-1,-1)]]\npicked[1] + picked[2]\n",
+        &[10.0, 20.0],
+    );
 }
 
 #[test]

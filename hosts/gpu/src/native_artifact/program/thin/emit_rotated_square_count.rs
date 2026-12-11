@@ -11,7 +11,7 @@ enum Traversal {
     CheckedPlanes,
 }
 
-impl<M: cranelift_module::Module> Body<'_, '_, M> {
+impl Body<'_, '_> {
     fn aligned_column(&mut self, grid: &Planes, stride: Value, columns: Value) -> Value {
         let words = self.b.ins().ushr_imm(columns, 6);
         let alignment = self.b.ins().band_imm(columns, 63);

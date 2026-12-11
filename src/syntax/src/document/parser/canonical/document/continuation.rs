@@ -983,7 +983,7 @@ impl<'g> Continuation<'g> {
                         self.push(Frame::CommentRecoveryCheck(
                             expression,
                             checkpoint,
-                            checkpoint.events,
+                            checkpoint.events(),
                             previous,
                         ));
                     } else if self.result == Attempt::Matched {
@@ -1053,7 +1053,7 @@ impl<'g> Continuation<'g> {
                 }
                 Frame::FsmCommentExpression(expression, checkpoint, initial, previous) => {
                     let clean_expression = self.result == Attempt::Matched
-                        && parser.state.diagnostics.len() == checkpoint.diagnostics;
+                        && parser.state.diagnostics.len() == checkpoint.diagnostics();
                     parser.replace_consuming_recovery(previous);
                     parser.rewind(checkpoint);
                     self.state = initial;

@@ -567,7 +567,7 @@ fn prepare(
     )
     .admit()?
     .into_plan();
-    let index = PreparedGraphemeIndex::build_with(
+    let build_offsets = || PreparedGraphemeIndex::build_with(
         source,
         |capacity| {
             let mut offsets = Vec::new();
@@ -577,7 +577,14 @@ fn prepare(
             Ok(offsets)
         },
         || ResidentKernelError::InvalidShape,
-    )?;
+    );
+    #[cfg(feature = "pure_text")]
+    let index = match PreparedGraphemeIndex::admitted_ascii(source) {
+        Some(index) => index,
+        None => build_offsets()?,
+    };
+    #[cfg(not(feature = "pure_text"))]
+    let index = build_offsets()?;
     #[cfg(test)]
     BUILDS.with(|builds| builds.set(builds.get() + 1));
     let scratch_bytes = if backing.is_none() { bytes } else { 0 };

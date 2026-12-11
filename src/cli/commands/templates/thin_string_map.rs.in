@@ -1,0 +1,694 @@
+//! Owned string maps for native control. The same table can only be edited in
+//! place when the emitted operation has proved that its earlier version is dead.
+use super::flow::{self, store_text};
+use super::small_table::SmallTable;
+use super::{Context, Handle, Value, text_row};
+use alloc::{boxed::Box, string::String, vec::Vec};
+use core::hash::BuildHasher;
+use hashbrown::DefaultHashBuilder;
+
+const ALLOCATION: &str = "thin string map is too large";
+
+enum Text<const N: usize> {
+    Inline { chars: [u8; N], len: u8 },
+    Heap(String),
+    Borrowed { address: *const u8, len: usize },
+}
+
+impl<const N: usize> Text<N> {
+    fn new(value: &str) -> Result<Self, &'static str> {
+        if value.len() <= N {
+            let mut chars = [0; N];
+            chars[..value.len()].copy_from_slice(value.as_bytes());
+            return Ok(Self::Inline {
+                chars,
+                len: value.len() as u8,
+            });
+        }
+        let mut text = String::new();
+        store_text(value, &mut text)?;
+        Ok(Self::Heap(text))
+    }
+
+    fn get(&self) -> &str {
+        match self {
+            Self::Inline { chars, len } => {
+                // SAFETY: Only Text::new fills the inline array, from a &str.
+                unsafe { core::str::from_utf8_unchecked(&chars[..usize::from(*len)]) }
+            }
+            Self::Heap(text) => text,
+            Self::Borrowed { address, len } => {
+                // SAFETY: The source span is retained for the whole invocation.
+                unsafe {
+                    core::str::from_utf8_unchecked(core::slice::from_raw_parts(*address, *len))
+                }
+            }
+        }
+    }
+}
+
+enum Key {
+    Small(u64),
+    Long(String),
+}
+
+#[derive(Clone, Copy)]
+enum Probe<'a> {
+    Small(u64),
+    Long(&'a str),
+}
+
+impl<'a> Probe<'a> {
+    fn new(key: &'a str) -> Self {
+        flow::small_text_key(key.as_bytes()).map_or(Self::Long(key), Self::Small)
+    }
+
+    fn hash(self, hasher: &DefaultHashBuilder) -> u64 {
+        match self {
+            Self::Small(key) => key.wrapping_mul(0xa0761d6478bd642f).rotate_right(27),
+            Self::Long(key) => hasher.hash_one(key),
+        }
+    }
+
+    fn owns(self, key: &Key) -> bool {
+        match (self, key) {
+            (Self::Small(probe), Key::Small(key)) => probe == *key,
+            (Self::Long(probe), Key::Long(key)) => probe == key,
+            _ => false,
+        }
+    }
+
+    fn store(self) -> Result<Key, &'static str> {
+        match self {
+            Self::Small(key) => Ok(Key::Small(key)),
+            Self::Long(key) => {
+                let mut stored = String::new();
+                store_text(key, &mut stored)?;
+                Ok(Key::Long(stored))
+            }
+        }
+    }
+}
+
+impl Key {
+    fn with_text<T>(&self, read: impl FnOnce(&str) -> T) -> T {
+        match self {
+            Self::Small(word) => {
+                let bytes = word.to_le_bytes();
+                let text = &bytes[..usize::from(bytes[7])];
+                // SAFETY: This word was packed from a validated string.
+                read(unsafe { core::str::from_utf8_unchecked(text) })
+            }
+            Self::Long(text) => read(text),
+        }
+    }
+
+    fn probe(&self) -> Probe<'_> {
+        match self {
+            Self::Small(key) => Probe::Small(*key),
+            Self::Long(key) => Probe::Long(key),
+        }
+    }
+}
+
+enum Payload {
+    Text(Text<24>),
+    Inline { lanes: [u64; 2], len: u8 },
+    Heap(Vec<u64>),
+}
+
+impl Payload {
+    fn from_words(value: &[u64]) -> Result<Self, &'static str> {
+        if value.len() <= 2 {
+            let mut lanes = [0; 2];
+            lanes[..value.len()].copy_from_slice(value);
+            return Ok(Self::Inline {
+                lanes,
+                len: value.len() as u8,
+            });
+        }
+        let mut lanes = Vec::new();
+        lanes
+            .try_reserve_exact(value.len())
+            .map_err(|_| ALLOCATION)?;
+        lanes.extend_from_slice(value);
+        Ok(Self::Heap(lanes))
+    }
+
+    fn words(&self) -> Option<&[u64]> {
+        match self {
+            Self::Inline { lanes, len } => Some(&lanes[..usize::from(*len)]),
+            Self::Heap(lanes) => Some(lanes),
+            Self::Text(_) => None,
+        }
+    }
+
+    fn copy(&self) -> Result<Self, &'static str> {
+        match self {
+            Self::Text(Text::Borrowed { address, len }) => Ok(Self::Text(Text::Borrowed {
+                address: *address,
+                len: *len,
+            })),
+            Self::Text(text) => Text::new(text.get()).map(Self::Text),
+            Self::Inline { lanes, len } => Ok(Self::Inline {
+                lanes: *lanes,
+                len: *len,
+            }),
+            Self::Heap(lanes) => Self::from_words(lanes),
+        }
+    }
+}
+
+struct Entry {
+    hash: u64,
+    key: Key,
+    payload: Payload,
+}
+
+#[derive(Default)]
+pub(super) struct Map {
+    entries: SmallTable<Entry>,
+    hasher: DefaultHashBuilder,
+}
+
+impl Map {
+    fn copy_from(&mut self, source: &Self) -> Result<(), &'static str> {
+        self.entries.clear();
+        self.entries
+            .try_reserve(source.entries.len(), |entry| entry.hash)
+            .map_err(|_| ALLOCATION)?;
+        for entry in source.entries.iter() {
+            let probe = entry.key.probe();
+            let hash = probe.hash(&self.hasher);
+            let key = probe.store()?;
+            let payload = entry.payload.copy()?;
+            self.entries
+                .insert_unique(hash, Entry { hash, key, payload }, |entry| entry.hash);
+        }
+        Ok(())
+    }
+
+    fn get(&self, key: &str) -> Option<&Payload> {
+        let probe = Probe::new(key);
+        self.entries
+            .find(probe.hash(&self.hasher), |entry| probe.owns(&entry.key))
+            .map(|entry| &entry.payload)
+    }
+
+    fn put(&mut self, key: &str, payload: Payload) -> Result<(), &'static str> {
+        self.put_key(Probe::new(key).store()?, payload)
+    }
+
+    fn increment(&mut self, key: &str) -> Result<(), &'static str> {
+        let probe = Probe::new(key);
+        let hash = probe.hash(&self.hasher);
+        if let Some(entry) = self.entries.find_mut(hash, |entry| probe.owns(&entry.key)) {
+            let Payload::Inline { lanes, len: 1 } = &mut entry.payload else {
+                return Err("invalid thin histogram count");
+            };
+            lanes[0] = lanes[0].checked_add(1).ok_or("thin histogram count overflowed")?;
+        } else {
+            self.entries.try_reserve(1, |entry| entry.hash).map_err(|_| ALLOCATION)?;
+            let key = probe.store()?;
+            let payload = Payload::Inline { lanes: [1, 0], len: 1 };
+            self.entries.insert_unique(hash, Entry { hash, key, payload }, |entry| entry.hash);
+        }
+        Ok(())
+    }
+
+    fn put_key(&mut self, key: Key, payload: Payload) -> Result<(), &'static str> {
+        let hash = key.probe().hash(&self.hasher);
+        let equals = |entry: &Entry| entry.hash == hash && key.probe().owns(&entry.key);
+        let lookup = match &key {
+            Key::Small(key) => *key,
+            Key::Long(_) => {
+                if let Some(entry) = self.entries.find_mut(hash, equals) {
+                    entry.payload = payload;
+                    return Ok(());
+                }
+                self.entries
+                    .try_reserve(1, |entry| entry.hash)
+                    .map_err(|_| ALLOCATION)?;
+                self.entries
+                    .insert_unique(hash, Entry { hash, key, payload }, |entry| entry.hash);
+                return Ok(());
+            }
+        };
+        self.entries
+            .try_replace(
+                hash,
+                |entry| matches!(&entry.key, Key::Small(key) if *key == lookup),
+                Entry { hash, key, payload },
+                |entry| entry.hash,
+            )
+            .map_err(|_| ALLOCATION)
+    }
+}
+
+fn map(ctx: &Context, handle: Handle) -> Result<Option<&Map>, &'static str> {
+    match ctx.get(handle) {
+        Some(Value::StringMap(value)) => Ok(value.as_ref().map(|value| &value[0])),
+        _ => Err("invalid thin string map"),
+    }
+}
+
+pub(super) fn is_map(ctx: &Context, handle: Handle) -> bool {
+    matches!(ctx.get(handle), Some(Value::StringMap(_)))
+}
+
+fn new_map() -> Result<Box<[Map; 1]>, &'static str> {
+    let mut storage = Vec::new();
+    storage.try_reserve_exact(1).map_err(|_| ALLOCATION)?;
+    storage.push(Map::default());
+    storage
+        .into_boxed_slice()
+        .try_into()
+        .map_err(|_| ALLOCATION)
+}
+
+fn update(
+    ctx: &mut Context,
+    target: Handle,
+    apply: impl FnOnce(&Context, &mut Map) -> Result<(), &'static str>,
+) -> u64 {
+    let Some(index) = Context::index(target) else {
+        return flow::failed(ctx, "invalid thin string map destination");
+    };
+    let Some(slot) = ctx.values.get_mut(index) else {
+        return flow::failed(ctx, "invalid thin string map destination");
+    };
+    let mut storage = match slot {
+        Value::StringMap(storage) => storage.take().map_or_else(new_map, Ok),
+        Value::Words(words) if words.is_empty() => new_map(),
+        _ => return flow::failed(ctx, "invalid thin string map destination"),
+    };
+    let result = match &mut storage {
+        Ok(storage) => apply(ctx, &mut storage[0]),
+        Err(error) => Err(*error),
+    };
+    *ctx.values
+        .get_mut(index)
+        .expect("map update retains its slots") = Value::StringMap(storage.ok());
+    match result {
+        Ok(()) => 0,
+        Err(error) => flow::failed(ctx, error),
+    }
+}
+
+pub(super) fn copy(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    if target == source {
+        return 0;
+    }
+    match map(ctx, source) {
+        Ok(Some(_)) => update(ctx, target, |ctx, output| {
+            output.copy_from(map(ctx, source)?.ok_or("missing thin string map")?)
+        }),
+        Ok(None) => mech_thin_flow_string_map_clear(ctx, target),
+        Err(error) => flow::failed(ctx, error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_histogram(
+    ctx: &mut Context, target: Handle, owner: Handle, start: u64, length: u64, mode: u64,
+) -> u64 {
+    update(ctx, target, |ctx, output| {
+        output.entries.clear();
+        text_row::visit(ctx, [owner, start, length], mode, |item| output.increment(item))
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_string_histogram_matrix(
+    ctx: &mut Context,
+    target: Handle,
+    parts: *const [u64; 4],
+    count: u64,
+    mut expected: u64,
+    sum_extents: u64,
+) -> u64 {
+    let Ok(count) = usize::try_from(count) else {
+        return flow::failed(ctx, "invalid thin histogram matrix block count");
+    };
+    // SAFETY: the compiler supplies an aligned stack array of count
+    // initialized text spans with their view modes.
+    let parts = unsafe { core::slice::from_raw_parts(parts, count) };
+    update(ctx, target, |ctx, output| {
+        output.entries.clear();
+        let mut total = 0u64;
+        for &[owner, start, length, mode] in parts {
+            let mut extent = 0u64;
+            text_row::visit(ctx, [owner, start, length], mode, |item| {
+                extent = extent.checked_add(1).ok_or("thin histogram matrix extent overflowed")?;
+                output.increment(item)
+            })?;
+            if sum_extents != 0 {
+                total = total.checked_add(extent).ok_or("thin histogram matrix extent overflowed")?;
+            } else {
+                if expected != u64::MAX && expected != extent {
+                    return Err("incompatible text matrix concatenation dimensions");
+                }
+                expected = extent;
+            }
+        }
+        if sum_extents != 0 && expected != u64::MAX && expected != total {
+            return Err("incompatible text matrix concatenation dimensions");
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_histogram_push(
+    ctx: &mut Context,
+    target: Handle,
+    owner: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    update(ctx, target, |ctx, output| {
+        let key = flow::span(ctx, owner, start, length).ok_or("invalid thin histogram item")?;
+        output.increment(key)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_map_from_entries(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    payload_words: u64,
+) -> u64 {
+    update(ctx, target, |ctx, output| {
+        let words = ctx.words(source).ok_or("invalid thin map entries")?;
+        let text_payload = payload_words == 0;
+        let payload_width = if text_payload {
+            3
+        } else {
+            usize::try_from(payload_words).map_err(|_| ALLOCATION)?
+        };
+        let width = 3usize.checked_add(payload_width).ok_or(ALLOCATION)?;
+        let entries = words.chunks_exact(width);
+        if !entries.remainder().is_empty() {
+            return Err("invalid thin map entry width");
+        }
+        output.entries.clear();
+        output.entries.try_reserve(entries.len(), |entry| entry.hash).map_err(|_| ALLOCATION)?;
+        for entry in entries {
+            let key = flow::span(ctx, entry[0], entry[1], entry[2]).ok_or("invalid thin map key")?;
+            if output.get(key).is_some() {
+                return Err("duplicate thin map key");
+            }
+            let payload = if text_payload {
+                let text = flow::span(ctx, entry[3], entry[4], entry[5])
+                    .ok_or("invalid thin map value")?;
+                Payload::Text(Text::new(text)?)
+            } else {
+                Payload::from_words(&entry[3..])?
+            };
+            output.put(key, payload)?;
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_map_keys(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    text_row::change(ctx, target, |ctx, row| {
+        row.clear();
+        let Some(source) = map(ctx, source)? else { return Ok(()); };
+        let mut keys = Vec::new();
+        keys.try_reserve_exact(source.entries.len()).map_err(|_| ALLOCATION)?;
+        keys.extend(source.entries.iter().map(|entry| &entry.key));
+        keys.sort_unstable_by(|left, right| left.with_text(|left| right.with_text(|right| left.cmp(right))));
+        for key in keys {
+            key.with_text(|key| row.push(key))?;
+        }
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_map_clear(ctx: &mut Context, target: Handle) -> u64 {
+    let Some(slot) = Context::index(target).and_then(|index| ctx.values.get_mut(index)) else {
+        return flow::failed(ctx, "invalid thin string map");
+    };
+    match slot {
+        Value::StringMap(Some(storage)) => storage[0].entries.clear(),
+        Value::StringMap(None) => {}
+        Value::Words(words) if words.is_empty() => *slot = Value::StringMap(None),
+        _ => return flow::failed(ctx, "invalid thin string map"),
+    }
+    0
+}
+
+fn put(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    key: (Handle, u64, u64),
+    value: impl FnOnce(&Context) -> Result<Payload, &'static str>,
+) -> u64 {
+    if target == source {
+        let result = (|| {
+            let text = flow::span(ctx, key.0, key.1, key.2).ok_or("invalid thin map key")?;
+            let key = Probe::new(text).store()?;
+            let value = value(ctx)?;
+            let slot = Context::index(target)
+                .and_then(|index| ctx.values.get_mut(index))
+                .ok_or("invalid thin map destination")?;
+            if matches!(slot, Value::Words(words) if words.is_empty()) {
+                *slot = Value::StringMap(None);
+            }
+            let Value::StringMap(storage) = slot else {
+                return Err("invalid thin map destination");
+            };
+            if storage.is_none() {
+                *storage = Some(new_map()?);
+            }
+            storage.as_mut().unwrap()[0].put_key(key, value)
+        })();
+        return result.map_or_else(|error| flow::failed(ctx, error), |()| 0);
+    }
+    update(ctx, target, |ctx, output| {
+        if target != source {
+            if let Some(source) = map(ctx, source)? {
+                output.copy_from(source)?;
+            } else {
+                output.entries.clear();
+            }
+        }
+        let key = flow::span(ctx, key.0, key.1, key.2).ok_or("invalid thin map key")?;
+        output.put(key, value(ctx)?)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_map_put_text(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+    value: Handle,
+    value_start: u64,
+    value_length: u64,
+) -> u64 {
+    put(ctx, target, source, (key, start, length), |ctx| {
+        let retained = value == u64::MAX
+            || ctx.input == Some(value)
+            || matches!(ctx.get(value), Some(Value::LiteralText(_)));
+        let text =
+            flow::span(ctx, value, value_start, value_length).ok_or("invalid thin map value")?;
+        // The input, literals and tagged immutable spans survive every
+        // version of the map. Mutable scratch buffers need owned copies.
+        if retained {
+            Ok(Payload::Text(Text::Borrowed {
+                address: text.as_ptr(),
+                len: text.len(),
+            }))
+        } else {
+            Text::new(text).map(Payload::Text)
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_map_put_pair(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+    first: u64,
+    second: u64,
+) -> u64 {
+    put(ctx, target, source, (key, start, length), |_| {
+        Ok(Payload::Inline {
+            lanes: [first, second],
+            len: 2,
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_string_map_put_words(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+    value: *const u64,
+    width: u64,
+) -> u64 {
+    let Some(width) = usize::try_from(width).ok().filter(|&width| width != 0) else {
+        return flow::failed(ctx, "invalid thin map scalar width");
+    };
+    // SAFETY: The emitter allocates, initializes and retains width scratch lanes for this call.
+    let words = unsafe { core::slice::from_raw_parts(value, width) };
+    put(ctx, target, source, (key, start, length), |_| {
+        Payload::from_words(words)
+    })
+}
+
+fn lookup(
+    ctx: &Context,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+) -> Result<Option<&Payload>, &'static str> {
+    let key = flow::span(ctx, key, start, length).ok_or("invalid thin map key")?;
+    Ok(map(ctx, source)?.and_then(|map| map.get(key)))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_map_contains(
+    ctx: &mut Context,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+) -> u64 {
+    match lookup(ctx, source, key, start, length) {
+        Ok(entry) => u64::from(entry.is_some()),
+        Err(error) => {
+            ctx.fail(error);
+            u64::MAX
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_string_map_get_text(
+    ctx: &mut Context,
+    target: Handle,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+    output: *mut [u64; 3],
+) -> u64 {
+    if target == key {
+        return flow::failed(ctx, "thin map text output aliases its key");
+    }
+    let content = lookup(ctx, source, key, start, length);
+    let size = match content {
+        Ok(Some(Payload::Text(Text::Borrowed { address, len }))) => {
+            // SAFETY: The incoming span is retained until the native entry
+            // returns. The emitter supplies three aligned scratch words.
+            unsafe { output.write([u64::MAX, *address as u64, *len as u64]) };
+            return 0;
+        }
+        Ok(Some(Payload::Text(value))) => value.get().len() as u64,
+        Ok(_) => return flow::failed(ctx, "thin map has no text value for this key"),
+        Err(error) => return flow::failed(ctx, error),
+    };
+    let status = flow::replace_text(ctx, target, |ctx, output| {
+        let Some(Payload::Text(value)) = lookup(ctx, source, key, start, length)? else {
+            return Err("thin map has no text value for this key");
+        };
+        store_text(value.get(), output)
+    });
+    if status == 0 {
+        // SAFETY: The emitter supplies the scratch words for the owned view.
+        unsafe { output.write([target, 0, size]) };
+    }
+    status
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_string_map_get_pair(
+    ctx: &mut Context,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+) -> *const u64 {
+    match lookup(ctx, source, key, start, length) {
+        Ok(Some(Payload::Inline { lanes, len: 2 })) => {
+            // The entry loads both words before another host call can change
+            // or release the map.
+            lanes.as_ptr()
+        }
+        Ok(_) => {
+            ctx.fail("thin map has no pair for this key");
+            core::ptr::null()
+        }
+        Err(error) => {
+            ctx.fail(error);
+            core::ptr::null()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_string_map_get_span(
+    ctx: &mut Context,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+    output: *mut [u64; 2],
+) -> u64 {
+    match lookup(ctx, source, key, start, length) {
+        Ok(Some(Payload::Text(value))) => {
+            let value = value.get();
+            // SAFETY: The emitter supplies two aligned words and has proved
+            // the root map immutable for the rest of this invocation.
+            unsafe { output.write([value.as_ptr() as u64, value.len() as u64]) };
+            0
+        }
+        Ok(_) => flow::failed(ctx, "thin map has no text value for this key"),
+        Err(error) => flow::failed(ctx, error),
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_string_map_get_words(
+    ctx: &mut Context,
+    source: Handle,
+    key: Handle,
+    start: u64,
+    length: u64,
+    output: *mut u64,
+    width: u64,
+) -> u64 {
+    let result = lookup(ctx, source, key, start, length).and_then(|value| {
+        value
+            .and_then(Payload::words)
+            .filter(|value| value.len() as u64 == width)
+            .ok_or("thin map has no scalar value for this key")
+    });
+    match result {
+        Ok(value) => {
+            // SAFETY: The emitter supplies width writable lanes, disjoint from the map.
+            unsafe { core::ptr::copy_nonoverlapping(value.as_ptr(), output, value.len()) };
+            0
+        }
+        Err(error) => flow::failed(ctx, error),
+    }
+}

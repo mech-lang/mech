@@ -17,6 +17,25 @@ pub fn conversion_sort_comparison_units(
         .ok()?
         .checked_mul(3)?
         .checked_mul(u64::from(count.max(1).ilog2()) + 1)?;
+    key_comparison_units(source, target, units, longest_string)
+}
+
+/// Bounds map validation and canonical key insertion, including movement of
+/// preceding entries when supplied keys are out of order.
+pub fn conversion_map_comparison_units(
+    source: &Body,
+    target: &Body,
+    count: usize,
+    longest_string: u64,
+) -> Option<(u64, u64)> {
+    let count = u64::try_from(count).ok()?;
+    let units = count.checked_mul(count.checked_add(2)?)?;
+    key_comparison_units(source, target, units, longest_string)
+}
+
+fn key_comparison_units(
+    source: &Body, target: &Body, units: u64, longest_string: u64,
+) -> Option<(u64, u64)> {
     let width = match target {
         Body::String => Some(if source == &Body::String {
             longest_string.max(1)
@@ -100,7 +119,7 @@ fn converted<E>(
 ) -> Result<(), E> {
     observe(charge, 64)?;
     match step {
-        Step::Identity | Step::Scalar(_) | Step::ParseOptionalU64 => Ok(()),
+        Step::Identity | Step::Scalar(_) | Step::ParseOptionalNumber(_) => Ok(()),
         Step::OptionPresent(inner) => {
             let Body::Option(target) = target else {
                 return Err(Error::InvalidValue);
@@ -116,6 +135,29 @@ fn converted<E>(
             if let Some(value) = value {
                 converted(source, target, &inner.step, value, work, charge)?;
             }
+            Ok(())
+        }
+        Step::MatrixToMap { key, value } => {
+            let ([source_key, source_value], [target_key, target_value]) =
+                super::conversion_map_fields(source, target).ok_or(Error::InvalidValue)?;
+            let ValueData::Matrix(matrix) = data else { return Err(Error::InvalidValue) };
+            let SequenceView::Values(entries) = matrix.elements() else { return Err(Error::InvalidValue) };
+            let mut longest = 0;
+            for entry in entries {
+                observe(charge, 1)?;
+                let ValueData::Tuple(fields) = entry else { return Err(Error::InvalidValue) };
+                let [k, v] = fields.as_ref() else { return Err(Error::InvalidValue) };
+                if let ValueData::String(text) = k {
+                    longest = longest.max(text.len() as u64);
+                }
+                converted(source_key, target_key, &key.step, k, work, charge)?;
+                converted(source_value, target_value, &value.step, v, work, charge)?;
+            }
+            let (fixed, compound) = conversion_map_comparison_units(
+                source_key, target_key, entries.len(), longest,
+            ).ok_or(Error::ArithmeticOverflow)?;
+            work.fixed = work.fixed.checked_add(fixed).ok_or(Error::ArithmeticOverflow)?;
+            work.compound = work.compound.checked_add(compound).ok_or(Error::ArithmeticOverflow)?;
             Ok(())
         }
         Step::MatrixElements(inner) | Step::MatrixToSet(inner) => {

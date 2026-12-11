@@ -103,6 +103,8 @@ pub use crate::native_artifact::program::thin::{
 };
 #[cfg(all(feature = "canonical-native-program", feature = "canonical-native-program-host-runtime"))]
 pub use crate::native_artifact::program::thin::HostedGridJit;
+#[cfg(feature = "canonical-native-program-host")]
+pub use crate::native_artifact::program::thin::{HostedTextInterpreter, HostedTextJit};
 
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use crate::native_artifact::program::linked::LinkedProgramArtifact;

@@ -163,7 +163,7 @@ pub mod __mech_native {
     };
     #[cfg(feature = "pure_text")]
     pub use crate::intrinsics::pure_text::{
-        install_number_format_matrix, install_number_format_scalar, install_parse_u64,
+        install_byte_length, install_number_format_matrix, install_number_format_scalar, install_parse_u64,
         install_sequence_length,
     };
     #[cfg(feature = "sequence_buffers")]

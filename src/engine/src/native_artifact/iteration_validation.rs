@@ -49,6 +49,9 @@ pub(crate) trait ControlPlan {
     fn iteration_count(&self) -> usize;
     fn iteration(&self, index: usize) -> Loop<'_>;
     fn collections(&self) -> &[super::NativeProgramCollection];
+    fn block_row_source(&self, _collection: u32) -> Option<Value> {
+        None
+    }
     #[cfg(all(feature = "map_ops", feature = "convert"))]
     fn scalar_constant(&self, _value: Value) -> Option<NativeScalarValue> {
         None
@@ -165,6 +168,9 @@ impl ControlPlan for super::NativeProgramArtifactPlan {
     common_plan_view!(super::NativeProgramArtifactPlan, super::NativeProgramType);
     fn collections(&self) -> &[super::NativeProgramCollection] {
         self.collections()
+    }
+    fn block_row_source(&self, collection: u32) -> Option<Value> {
+        self.block_row_source(collection)
     }
     #[cfg(all(feature = "map_ops", feature = "convert"))]
     fn scalar_constant(&self, value: Value) -> Option<NativeScalarValue> {
@@ -711,6 +717,18 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
                             && matches!(body, SchemaBody::Option(_))
                             && target.body() == &SchemaBody::Bool
                     }
+                    Observation::SequenceLength { length } => {
+                        (!matches!(body, SchemaBody::Set { .. }) || *length == 1)
+                            && target.dimension_parameters().is_empty()
+                            && super::structural_values::sequence_pattern_element(body).is_some()
+                            && target.body() == &SchemaBody::Bool
+                    }
+                    Observation::SequenceElement { ordinal } => {
+                        (!matches!(body, SchemaBody::Set { .. }) || *ordinal == 0)
+                            && target.dimension_parameters().is_empty()
+                            && super::structural_values::sequence_pattern_element(body)
+                                == Some(target.body())
+                    }
                     Observation::EnumOrdinal { ordinal } => {
                         target.dimension_parameters().is_empty()
                             && matches!(body, SchemaBody::Enum { variants, .. } if (*ordinal as usize) < variants.len())
@@ -738,6 +756,23 @@ pub(crate) fn validate_detailed(plan: &impl ControlPlan) -> Result<(), Validatio
                 };
                 if expected as usize != id {
                     return Err(BAD.into());
+                }
+                if let Action::CollectionBegin { collection: index } = block.action() {
+                    use crate::{ComprehensionKind, MatrixBlockRows};
+                    let uses_lexical_rows = matches!(collection.kind(),
+                        ComprehensionKind::MatrixHorizontalBlocks {
+                            rows: MatrixBlockRows::InputMatrixElements { .. },
+                        });
+                    if uses_lexical_rows {
+                        let source = plan.block_row_source(*index).ok_or(BAD)?;
+                        if !matches!(ty(source)?.definition().map(|schema| schema.body()),
+                            Some(mech_core::SchemaBody::Matrix { dimensions, .. }) if dimensions.len() == 2)
+                        {
+                            return Err(BAD.into());
+                        }
+                    } else if collection.block_row_source.is_some() {
+                        return Err(BAD.into());
+                    }
                 }
             }
             Action::CollectionElement { iteration } => {
@@ -1217,6 +1252,9 @@ fn check_scope(
             }
             Action::CollectionBegin { collection } => {
                 let data = &plan.collections()[*collection as usize];
+                if let Some(source) = plan.block_row_source(*collection) {
+                    read(source, &known)?;
+                }
                 match data.result() {
                     super::NativeCollectionResult::TextJoin(sink) => {
                         read(sink.separator(), &known)?

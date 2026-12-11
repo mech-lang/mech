@@ -401,7 +401,7 @@ fn execute_conversion_plan(
         MechError::new(ValueCellSnapshotFailure { error }, None).with_compiler_loc()
     })?;
     let mut pending = Some(draft);
-    let converted = if plan.step.contains_matrix_to_set() {
+    let converted = if plan.step.contains_matrix_to_set() || plan.step.contains_matrix_to_map() {
         None
     } else {
         Some(
@@ -502,7 +502,7 @@ fn execute_conversion_draft_from_snapshot(
     let draft = snapshot.canonical_data_draft().map_err(|error| {
         MechError::new(ValueCellSnapshotFailure { error }, None).with_compiler_loc()
     })?;
-    if !plan.step.contains_matrix_to_set() {
+    if !(plan.step.contains_matrix_to_set() || plan.step.contains_matrix_to_map()) {
         return execute_conversion_draft(draft, &plan.step)
             .map(|data| (data, None))
             .map_err(conversion_execution_error);
@@ -556,7 +556,7 @@ fn prospective_conversion_output_footprint(
         return Ok(None);
     }
     let mut footprint = output.prospective_aggregate_memory_footprint([(source, 1)])?;
-    let converted_population = if plan.step.contains_matrix_to_set() {
+    let converted_population = if plan.step.contains_matrix_to_set() || plan.step.contains_matrix_to_map() {
         Some(set_demand::conversion_publication_population(
             source,
             plan,
@@ -623,7 +623,12 @@ fn conversion_string_payload_bound(step: &ConversionStep) -> Option<u64> {
         | ConversionStep::OptionPresent(inner) => {
             return conversion_string_payload_bound(&inner.step);
         }
-        ConversionStep::Identity | ConversionStep::Scalar(_) | ConversionStep::ParseOptionalU64 => return None,
+        ConversionStep::MatrixToMap { key, value } => {
+            return conversion_string_payload_bound(&key.step).max(
+                conversion_string_payload_bound(&value.step),
+            );
+        }
+        ConversionStep::Identity | ConversionStep::Scalar(_) | ConversionStep::ParseOptionalNumber(_) => return None,
     };
     // These bounds cover the complete `Display` spelling emitted by the
     // selected conversion plan, including fixed decimal spellings of the
@@ -1014,7 +1019,7 @@ fn runtime_kind_conversion_plan(output: &ValueCell, source: &ValueCell) -> MResu
     let plan = plan_explicit_cast(&source_type, &target_type).map_err(|error| {
         MechError::from(error.with_origin(TypeConstraintOrigin::new("convert/kind", None)))
     })?;
-    if plan.step.contains_matrix_to_set() {
+    if plan.step.contains_matrix_to_set() || plan.step.contains_matrix_to_map() {
         // The declared target carries nominal definitions and cardinality
         // constraints. Reconstructing a generic Set body would discard them.
         let _ = planned_conversion_output_shape(output, source, &plan)?;
@@ -1043,7 +1048,7 @@ fn planned_conversion_output_shape(
     source: &ValueCell,
     plan: &ConversionPlan,
 ) -> MResult<Option<mech_core::ShapeInstance>> {
-    if !plan.step.contains_matrix_to_set() {
+    if !(plan.step.contains_matrix_to_set() || plan.step.contains_matrix_to_map()) {
         return Ok(None);
     }
     let sources = source.retained_schema_table();

@@ -352,6 +352,27 @@ pub fn promoted_binary_elementwise() -> Result<Vec<KindScheme>, SemanticModelErr
     Ok(schemes)
 }
 
+fn outer_broadcast_comparison(
+    kinds: u32,
+    element: KindExpr,
+    constraints: Vec<KindConstraint>,
+) -> Result<Vec<KindScheme>, SemanticModelError> {
+    let column = matrix(element.clone(), dim(0), DimensionExpr::Constant(1));
+    let row = matrix(element, DimensionExpr::Constant(1), dim(1));
+    [vec![column.clone(), row.clone()], vec![row, column]]
+        .into_iter()
+        .map(|inputs| {
+            make(
+                kinds,
+                2,
+                inputs,
+                vec![matrix(BuiltinScalarKind::Bool.kind_expr(), dim(0), dim(1))],
+                constraints.clone(),
+            )
+        })
+        .collect()
+}
+
 fn exact_elementwise_comparison(element: KindExpr) -> Result<Vec<KindScheme>, SemanticModelError> {
     let boolean = BuiltinScalarKind::Bool.kind_expr();
     let mut schemes = vec![make(
@@ -398,6 +419,7 @@ fn exact_elementwise_comparison(element: KindExpr) -> Result<Vec<KindScheme>, Se
             )?);
         }
     }
+    schemes.extend(outer_broadcast_comparison(0, element.clone(), Vec::new())?);
     schemes.extend(compatible_binary_matrices(
         0,
         element.clone(),
@@ -445,16 +467,12 @@ pub fn comparison_exact() -> Result<Vec<KindScheme>, SemanticModelError> {
     ] {
         schemes.extend(exact_elementwise_comparison(element)?);
     }
-    schemes.extend(compatible_binary_matrices(
-        1,
-        kind(0),
-        kind(0),
-        boolean.clone(),
-        vec![KindConstraint::Satisfies {
-            kind: kind(0),
-            predicate: BuiltinKindPredicate::Number,
-        }],
-    )?);
+    let numeric = vec![KindConstraint::Satisfies {
+        kind: kind(0),
+        predicate: BuiltinKindPredicate::Number,
+    }];
+    schemes.extend(outer_broadcast_comparison(1, kind(0), numeric.clone())?);
+    schemes.extend(compatible_binary_matrices(1, kind(0), kind(0), boolean, numeric)?);
     Ok(schemes)
 }
 
@@ -1987,7 +2005,7 @@ pub fn maintained_source_schemes(
         "string/concat" => vec![string_binary()?],
         "number/parse-u64" => vec![exact_unary(
             BuiltinScalarKind::String.kind_expr(),
-            BuiltinScalarKind::U64.kind_expr(),
+            KindExpr::Option(Box::new(BuiltinScalarKind::U64.kind_expr())),
         )?],
         "number/format" => number_format()?,
         "number/format-radix" => vec![make(

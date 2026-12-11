@@ -119,6 +119,8 @@ pub enum NativeStructuralObservation {
         ordinal: u32,
     },
     OptionPresent,
+    SequenceLength { length: u32 },
+    SequenceElement { ordinal: u32 },
     U64,
     /// Schema-checked canonical child binding, with funded copy/publication.
     CanonicalValue,

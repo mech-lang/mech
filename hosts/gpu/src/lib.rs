@@ -1,5 +1,8 @@
 //! Capability admission and fused WGSL lowering for typed Mech programs.
 
+#[cfg(feature = "canonical-native-program-host")]
+extern crate alloc;
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 use std::{

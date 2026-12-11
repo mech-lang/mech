@@ -523,6 +523,7 @@ define_syntax_kinds! {
   ApplicationOperator => node,
   FunctionDefineExpression => node,
   ReceiverMember => node,
+  KindFunction => node,
 }
 
 #[cfg(test)]

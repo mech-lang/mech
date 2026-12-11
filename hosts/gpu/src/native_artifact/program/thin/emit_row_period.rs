@@ -1,13 +1,12 @@
 //! Run the proved line reduction directly on its borrowed byte span.
-use super::emit_period_search::MAX_PACKED_PERIOD_WIDTH;
 use super::JoinedPrefix;
 use super::row_period::Query;
 use super::{Flow, IntCC, Result, types};
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::thin::Helper;
-use cranelift_codegen::ir::{InstBuilder, MemFlags, StackSlotData, StackSlotKind};
+use cranelift_codegen::ir::{Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value};
 
-const ROW_LIMIT: u32 = 64;
+const STACK_ROW_WIDTH: u32 = 64;
 
 impl Flow<'_, '_, '_> {
     pub(super) fn packed_text_period(
@@ -28,17 +27,19 @@ impl Flow<'_, '_, '_> {
         let text = self.body.handle(Helper::TextBytes, &[owner, full_length])?;
         let capacity = self.body.b.ins().stack_load(types::I64, len_slot, 0);
         let table = self.body.static_data(query.masks.to_vec(), 16)?;
-        let (row_data, width_limit) = if query.join {
-            (self.period_storage(), MAX_PACKED_PERIOD_WIDTH)
+        let short_row = if query.join {
+            None
         } else {
             let row = self.body.b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
                 // The short-row decoder can add eight bytes before its block.
-                ROW_LIMIT + 16,
+                STACK_ROW_WIDTH + 16,
                 4,
             ));
-            (self.body.b.ins().stack_addr(types::I64, row, 0), ROW_LIMIT)
+            let stack = self.body.b.ins().stack_addr(types::I64, row, 0);
+            Some((stack, self.body.b.declare_var(types::I64)))
         };
+        let buffer = self.body.b.declare_var(types::I64);
 
         let original = self.body.b.create_block();
         let start = self.body.b.create_block();
@@ -82,25 +83,34 @@ impl Flow<'_, '_, '_> {
 
         self.body.b.switch_to_block(start);
         let mut staged = None;
-        let (cursor, sum, packed) = if query.join {
+        let (cursor, sum, packed, data) = if let Some((stack, capacity)) = short_row {
+            let width = self.iconst(u64::from(STACK_ROW_WIDTH));
+            self.body.b.def_var(capacity, width);
+            let append = prefix.map(|_| self.period_storage());
+            let (cursor, sum, packed) =
+                self.mapped_short_rows(text, first, limit, stack, append, &query.masks)?;
+            staged = Some((cursor, packed));
+            let (cursor, sum) = self.packed_short_rows(text, cursor, sum, limit, &query.masks)?;
+            (cursor, sum, zero, stack)
+        } else {
+            let data = self.period_buffer(length, original)?;
             let (cursor, preserved) = if let Some((end, packed)) = cached {
                 (self.body.b.ins().select(packed, end, first), packed)
             } else {
                 (first, zero)
             };
             let remaining = self.body.b.ins().isub(limit, cursor);
-            let append = self.body.b.ins().iadd(row_data, preserved);
+            let append = self.body.b.ins().iadd(data, preserved);
             let (cursor, packed) =
                 self.packed_join_prefix(text, cursor, remaining, append, &query.masks)?;
-            (cursor, zero, self.body.b.ins().iadd(packed, preserved))
-        } else {
-            let append = prefix.map(|_| self.period_storage());
-            let (cursor, sum, packed) =
-                self.mapped_short_rows(text, first, limit, row_data, append, &query.masks)?;
-            staged = Some((cursor, packed));
-            let (cursor, sum) = self.packed_short_rows(text, cursor, sum, limit, &query.masks)?;
-            (cursor, sum, zero)
+            (
+                cursor,
+                zero,
+                self.body.b.ins().iadd(packed, preserved),
+                data,
+            )
         };
+        self.body.b.def_var(buffer, data);
         self.body
             .b
             .ins()
@@ -152,15 +162,26 @@ impl Flow<'_, '_, '_> {
         self.body.b.ins().brif(mask, append, &[], separate, &[]);
 
         self.body.b.switch_to_block(append);
-        let fits =
-            self.body
-                .b
-                .ins()
-                .icmp_imm(IntCC::UnsignedLessThan, width, i64::from(width_limit));
-        self.body.b.ins().brif(fits, put, &[], original, &[]);
+        if let Some((stack, capacity)) = short_row {
+            let grow = self.body.b.create_block();
+            self.body.b.set_cold_block(grow);
+            let size = self.body.b.use_var(capacity);
+            let fits = self.body.b.ins().icmp(IntCC::UnsignedLessThan, width, size);
+            self.body.b.ins().brif(fits, put, &[], grow, &[]);
+
+            self.body.b.switch_to_block(grow);
+            let (wide, size) = self.grow_period_row(stack, size, length, original)?;
+            self.body.b.def_var(buffer, wide);
+            self.body.b.def_var(capacity, size);
+            self.body.b.ins().jump(put, &[]);
+        } else {
+            // A joined scan can encode at most one byte per raw input byte.
+            self.body.b.ins().jump(put, &[]);
+        }
 
         self.body.b.switch_to_block(put);
-        let target = self.body.b.ins().iadd(row_data, width);
+        let data = self.body.b.use_var(buffer);
+        let target = self.body.b.ins().iadd(data, width);
         self.body.b.ins().store(memory, mask, target, 0);
         let next_width = self.body.b.ins().iadd_imm(width, 1);
         self.body
@@ -231,9 +252,10 @@ impl Flow<'_, '_, '_> {
         );
 
         self.body.b.switch_to_block(count_period);
-        let padding = self.body.b.ins().iadd(row_data, width);
+        let data = self.body.b.use_var(buffer);
+        let padding = self.body.b.ins().iadd(data, width);
         self.body.b.ins().store(memory, wildcard, padding, 0);
-        let cost = self.find_mask_period(row_data, width);
+        let cost = self.find_mask_period(data, width);
         // A row's period is at most its byte width. The running sum is
         // bounded by the length of the original borrowed byte span.
         let next_sum = self.body.b.ins().iadd(sum, cost);
@@ -261,5 +283,53 @@ impl Flow<'_, '_, '_> {
 
         self.body.b.switch_to_block(original);
         Ok(())
+    }
+
+    fn grow_period_row(
+        &mut self,
+        short_row: Value,
+        capacity: Value,
+        length: Value,
+        fallback: Block,
+    ) -> Result<(Value, Value)> {
+        // This runs only while appending another raw byte to a full row.
+        // The old capacity is then below the validated input span length,
+        // which fits in isize, so doubling cannot overflow a U64.
+        let doubled = self.body.b.ins().ishl_imm(capacity, 1);
+        let beyond_input = self
+            .body
+            .b
+            .ins()
+            .icmp(IntCC::UnsignedGreaterThan, doubled, length);
+        let next_capacity = self.body.b.ins().select(beyond_input, length, doubled);
+        let wide = self.reserve_period_bytes(next_capacity, fallback)?;
+
+        let promote = self.body.b.create_block();
+        let ready = self.body.b.create_block();
+        self.body.b.set_cold_block(promote);
+        self.body.b.set_cold_block(ready);
+        let from_stack =
+            self.body
+                .b
+                .ins()
+                .icmp_imm(IntCC::Equal, capacity, i64::from(STACK_ROW_WIDTH));
+        self.body.b.ins().brif(from_stack, promote, &[], ready, &[]);
+
+        self.body.b.switch_to_block(promote);
+        // Promoting a row copies exactly the initialized stack prefix.
+        // A later grow keeps those bytes in the same host-owned buffer.
+        let memory = MemFlags::new().with_notrap();
+        for offset in (0..STACK_ROW_WIDTH as i32).step_by(8) {
+            let word = self
+                .body
+                .b
+                .ins()
+                .load(types::I64, memory, short_row, offset);
+            self.body.b.ins().store(memory, word, wide, offset);
+        }
+        self.body.b.ins().jump(ready, &[]);
+
+        self.body.b.switch_to_block(ready);
+        Ok((wide, next_capacity))
     }
 }

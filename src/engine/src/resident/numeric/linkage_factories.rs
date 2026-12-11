@@ -572,6 +572,14 @@ factory!(
     super::bind_strict_not_equal
 );
 // Ordinary collection profiles register their owner's declaration instead.
+factory!(
+    NUMERIC_ACCESS_COORDINATE_INDICES,
+    &["access"],
+    "coordinate-indices",
+    CanonicalFinalize,
+    super::selection_address::bind_coordinate_indices,
+    MatrixCoordinateIndices
+);
 #[cfg(any(
     feature = "native-artifact",
     not(any(
@@ -614,7 +622,8 @@ factory!(
     &["access"],
     "columns",
     CanonicalFinalize,
-    super::bind_semantic_columns_access
+    super::bind_semantic_columns_access,
+    MatrixColumns
 );
 factory!(
     NUMERIC_ACCESS_INDEX,
@@ -729,7 +738,8 @@ factory!(
     &["matrix"],
     "dot",
     NoAdditionalScratch,
-    super::bind_matrix_dot
+    super::bind_matrix_dot,
+    MatrixDot
 );
 factory!(
     NUMERIC_MATRIX_TRANSPOSE,
@@ -766,6 +776,22 @@ factory!(
     super::bind_indexed_assign
 );
 factory!(
+    NUMERIC_CORE_ASSIGN_INDEXED_ADD,
+    &["core", "assign", "indexed-axis"],
+    "add",
+    CanonicalFinalize,
+    super::bind_compound_selection::<0, 0>,
+    MatrixIndexedAdd
+);
+factory!(
+    NUMERIC_CORE_ASSIGN_INDEXED_SUB,
+    &["core", "assign", "indexed-axis"],
+    "sub",
+    CanonicalFinalize,
+    super::bind_compound_selection::<0, 1>,
+    MatrixIndexedSubtract
+);
+factory!(
     NUMERIC_CORE_ASSIGN_INDEXED_ROWS,
     &["core", "assign"],
     "indexed-rows",
@@ -792,7 +818,8 @@ factory!(
     &["core", "assign"],
     "collection-entry",
     CanonicalFinalize,
-    super::bind_collection_entry_assign
+    super::bind_collection_entry_assign,
+    MapReplace
 );
 factory!(
     NUMERIC_CORE_ASSIGN_SINGLE_ELEMENT,
@@ -1071,7 +1098,8 @@ factory!(
     &["matrix"],
     "solve",
     MatrixSolve,
-    super::bind_matrix_solve
+    super::bind_matrix_solve,
+    MatrixSolve
 );
 
 #[cfg(any(

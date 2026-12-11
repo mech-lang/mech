@@ -7,6 +7,7 @@ pub(crate) enum PreparedGraphemeIndex {
     // Proven by canonical segmentation, NOT by an ASCII assumption (CRLF).
     #[cfg(any(
         test,
+        feature = "pure_text",
         all(
             feature = "native-artifact",
             any(
@@ -22,6 +23,12 @@ pub(crate) enum PreparedGraphemeIndex {
 }
 
 impl PreparedGraphemeIndex {
+    #[cfg(feature = "pure_text")]
+    pub(crate) fn admitted_ascii(text: &str) -> Option<Self> {
+        crate::intrinsics::text_graphemes::is_ascii_without_crlf(text)
+            .then_some(Self::UnitBoundaries { count: text.len() })
+    }
+
     /// The allocator receives the byte-only upper bound before segmentation.
     /// It must return an empty vector with at least that admitted capacity.
     pub(crate) fn build_with<E>(
@@ -33,6 +40,12 @@ impl PreparedGraphemeIndex {
         let boundaries = allocate(capacity)?;
         if !boundaries.is_empty() || boundaries.capacity() < capacity {
             return Err(invalid());
+        }
+        #[cfg(feature = "pure_text")]
+        if crate::intrinsics::text_graphemes::is_ascii_without_crlf(text) {
+            let mut boundaries = boundaries;
+            boundaries.extend(0..=text.len());
+            return Ok(Self::Offsets(boundaries));
         }
         Self::from_boundaries(text, boundaries, invalid)
     }
@@ -60,6 +73,10 @@ impl PreparedGraphemeIndex {
     ) -> Result<Self, E> {
         let scan = text.len().checked_add(1).ok_or_else(&invalid)?;
         admit_scan(scan)?;
+        #[cfg(feature = "pure_text")]
+        if crate::intrinsics::text_graphemes::is_ascii_without_crlf(text) {
+            return Ok(Self::UnitBoundaries { count: text.len() });
+        }
         let mut count = 0usize;
         let mut unit = true;
         for part in grapheme::Graphemes::from_usvs(text).iter() {
@@ -109,6 +126,7 @@ impl PreparedGraphemeIndex {
             Self::Offsets(boundaries) => boundaries.len() - 1,
             #[cfg(any(
                 test,
+                feature = "pure_text",
                 all(
                     feature = "native-artifact",
                     any(
@@ -129,6 +147,7 @@ impl PreparedGraphemeIndex {
             }
             #[cfg(any(
                 test,
+                feature = "pure_text",
                 all(
                     feature = "native-artifact",
                     any(
@@ -143,6 +162,7 @@ impl PreparedGraphemeIndex {
             }
             #[cfg(any(
                 test,
+                feature = "pure_text",
                 all(
                     feature = "native-artifact",
                     any(
@@ -160,10 +180,25 @@ impl PreparedGraphemeIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "pure_text")]
+    #[test]
+    fn admitted_ascii_keeps_crlf_and_unicode_on_the_general_index() {
+        let text = "a\rb\n";
+        let index = PreparedGraphemeIndex::admitted_ascii(text).unwrap();
+        assert_eq!(index.len(), text.len());
+        assert_eq!(index.byte_range(1), Some(1..2));
+        assert_eq!(index.byte_range(text.len()), None);
+        assert!(PreparedGraphemeIndex::admitted_ascii("a\r\nb").is_none());
+        assert!(PreparedGraphemeIndex::admitted_ascii("é").is_none());
+    }
     #[test]
     fn boundary_allocation_is_requested_before_segmentation_and_preserves_raw_bytes() {
         for (source, expected) in [
             ("", vec![]),
+            ("A\0Z", vec!["A", "\0", "Z"]),
+            ("a\rb", vec!["a", "\r", "b"]),
+            ("a\r\nb", vec!["a", "\r\n", "b"]),
             ("éA", vec!["é", "A"]),
             (
                 "e\u{301}🧑‍🚀\r\n🇺🇸\0",

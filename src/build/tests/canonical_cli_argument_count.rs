@@ -146,7 +146,7 @@ fn artifacts(source: &str) -> [ProgramArtifact; 2] {
     [original, decoded]
 }
 
-const STRICT_ONE: &str = "+> number\nparse-input(count<u64>, raw<string>) => <u64>\n  | (1u64, value) => number/parse-u64(value).\n+> @args := cli/args\n+> @out := cli/stdout\n@out/text <- \"prefix\"\nn := parse-input(@args/count, @args/1)\n@out/text <- number/format(n, 0u64)\n";
+const STRICT_ONE: &str = "+> number\ninvalid-number() => word<u64> :=\n  valid! := false\n  word := 0.\nread-number(raw<string>) => word<u64> :=\n  parsed := number/parse-u64(raw)\n  word := parsed? | _ => invalid-number() | x => x.\nparse-input(count<u64>, raw<string>) => <u64>\n  | (1u64, value) => read-number(value).\n+> @args := cli/args\n+> @out := cli/stdout\n@out/text <- \"prefix\"\nn := parse-input(@args/count, @args/1)\n@out/text <- number/format(n, 0u64)\n";
 
 #[test]
 fn strict_one_partial_pattern_accepts_one_and_aborts_missing_extra_and_parse_errors() {

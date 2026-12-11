@@ -1266,6 +1266,14 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                         hash.update([1]);
                         word(&mut hash, *ordinal as u64);
                     }
+                    mech_engine::native_artifact::NativeStructuralObservation::SequenceLength { length } => {
+                        hash.update([5]);
+                        word(&mut hash, u64::from(*length));
+                    }
+                    mech_engine::native_artifact::NativeStructuralObservation::SequenceElement { ordinal } => {
+                        hash.update([6]);
+                        word(&mut hash, u64::from(*ordinal));
+                    }
                     mech_engine::native_artifact::NativeStructuralObservation::StringEqual {
                         peer,
                     } => {
@@ -1498,7 +1506,12 @@ pub(in crate::native_artifact) fn typed_ir_sha256(
                         word(&mut hash, n);
                     }
                     mech_engine::MatrixBlockRows::InputMatrixElements { input } => {
-                        hash.update([2]);
+                        if let Some(source) = collection.block_row_source() {
+                            hash.update([3]);
+                            word(&mut hash, source.get() as u64);
+                        } else {
+                            hash.update([2]);
+                        }
                         word(&mut hash, input as u64);
                     }
                 }

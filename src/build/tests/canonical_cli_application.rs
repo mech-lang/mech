@@ -32,7 +32,7 @@ use mech_runtime::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-const NUMBER_SOURCE: &str = "+> number\n+> @args := cli/args\n+> @out := cli/stdout\nn := number/parse-u64(@args/1)\n@out/text <- number/format(n, 0u64)\n";
+const NUMBER_SOURCE: &str = "+> number\n+> @args := cli/args\n+> @out := cli/stdout\nparsed := number/parse-u64(@args/1)\nn := parsed? | _ => 0 | x => x.\n@out/text <- number/format(n, 0u64)\n";
 const ARGUMENT_SOURCE: &str = "+> @args := cli/args\n+> @out := cli/stdout\n@out/text <- @args/1\n@out/text <- \"|\"\n@out/text <- @args/2\n";
 const STDIN_SOURCE: &str = "+> @in := cli/stdin\n+> @out := cli/stdout\na := @in/text\nb := @in/text\n@out/text <- a\n@out/text <- \"|\"\n@out/text <- b\n";
 
@@ -497,9 +497,7 @@ fn linked_canonical_cli_arguments_and_stdin_finish_without_drivers() {
         "invalid-number",
         &args(&["not-a-number"]),
         &[],
-        // Resident kernels expose their fixed error category rather than a
-        // source function name. The launcher must still reject atomically.
-        Err("error: InvalidInput"),
+        Ok(b"0"),
         false,
     );
 

@@ -33,18 +33,24 @@ enum Frame {
     AtomResult(Leaf, usize),
     SpacedFirst,
     SpacedSecond,
-    Base(base::continuation::Continuation),
-    Comment(statements::Continuation),
+    Base,
+    Comment,
     Tag(&'static str),
     TagExit(ParserCheckpoint),
     Literal,
     LiteralResult(Option<TextSize>),
 }
+// Only one child can be pending at a time. Keep it out of the frame
+// stack so routine operator transitions move only the frame itself.
+enum Scanner {
+    Base(base::continuation::Continuation),
+    Comment(statements::Continuation),
+    Literal(LiteralScan<'static>),
+}
 #[derive(Default)]
 pub(crate) struct FrameStorage {
     frames: Vec<Frame>,
-    scanner: Option<Box<LiteralScan<'static>>>,
-    pub(in super::super) prediction: Option<Box<super::super::prediction::OperatorCache>>,
+    scanner: Option<Box<Scanner>>,
 }
 pub(crate) struct Continuation {
     initial: Option<RuleId>,
@@ -72,19 +78,22 @@ impl Continuation {
         self.before_kind_closer = true;
         self
     }
-    fn literal(&mut self, scan: LiteralScan<'static>) {
+    fn scan(&mut self, scanner: Scanner, frame: Frame) {
         if let Some(slot) = &mut self.storage.scanner {
-            **slot = scan;
+            **slot = scanner;
         } else {
-            self.storage.scanner = Some(Box::new(scan));
+            self.storage.scanner = Some(Box::new(scanner));
         }
-        self.push(Frame::Literal);
+        self.push(frame);
     }
     fn push(&mut self, frame: Frame) {
         self.storage.frames.push(frame);
     }
     fn base(&mut self, rule: RuleId) {
-        self.push(Frame::Base(base::continuation::Continuation::new(rule)));
+        self.scan(
+            Scanner::Base(base::continuation::Continuation::new(rule)),
+            Frame::Base,
+        );
     }
     fn call_bool(&mut self, rule: RuleId) {
         self.push(Frame::Accept);
@@ -120,7 +129,24 @@ impl Continuation {
                 return Progress::NeedsProcessing;
             }
             let frame = self.storage.frames.pop().expect("operator phase");
-            if !matches!(frame, Frame::Base(_) | Frame::Comment(_) | Frame::Literal) {
+            // The root was considered before taking the frame storage. A
+            // nested call can reject independently of its viable siblings.
+            // Kind-closer mode can change the guard's work and stays on the
+            // ordinary nested path.
+            if let Frame::Call(rule) = &frame
+                && final_input
+                && !self.before_kind_closer
+                && !self.storage.frames.is_empty()
+                && let Some(work) =
+                    super::super::prediction::predict_operator(parser, *rule, *allowance)
+            {
+                *allowance -= work;
+                self.work += work;
+                self.result = Attempt::NoMatch;
+                self.matched = false;
+                continue;
+            }
+            if !matches!(frame, Frame::Base | Frame::Comment | Frame::Literal) {
                 *allowance -= 1;
                 self.work += 1;
             }
@@ -234,14 +260,19 @@ impl Continuation {
                         guard => {
                             self.push(Frame::GuardResult(leaf, parser.checkpoint()));
                             match guard {
-                                OperatorGuard::NotCommentSigil => self.push(Frame::Comment(
-                                    statements::Continuation::new(rules::COMMENT_SIGIL),
-                                )),
+                                OperatorGuard::NotCommentSigil => self.scan(
+                                    Scanner::Comment(statements::Continuation::new(
+                                        rules::COMMENT_SIGIL,
+                                    )),
+                                    Frame::Comment,
+                                ),
                                 OperatorGuard::NotMatrixMultiply => {
                                     self.call_bool(rules::MATRIX_MULTIPLY)
                                 }
                                 OperatorGuard::NotXor => self.call_bool(rules::XOR),
-                                OperatorGuard::NotGeneratorArrow => self.base(rules::GENERATOR_ARROW),
+                                OperatorGuard::NotGeneratorArrow => {
+                                    self.base(rules::GENERATOR_ARROW)
+                                }
                                 OperatorGuard::None => unreachable!("unguarded leaf handled above"),
                             }
                         }
@@ -293,14 +324,13 @@ impl Continuation {
                     if parser.offset() > parser.cursor().end() {
                         self.matched = false;
                     } else {
-                        self.literal(
-                            LiteralScan::new(
-                                text,
-                                parser.offset(),
-                                final_input.then_some(parser.cursor().context_end()),
-                            )
-                            .expect("nonempty operator atom"),
-                        );
+                        let scan = LiteralScan::new(
+                            text,
+                            parser.offset(),
+                            final_input.then_some(parser.cursor().context_end()),
+                        )
+                        .expect("nonempty operator atom");
+                        self.scan(Scanner::Literal(scan), Frame::Literal);
                     }
                 }
                 Frame::TagExit(checkpoint) => {
@@ -310,11 +340,9 @@ impl Continuation {
                     }
                 }
                 Frame::Literal => {
-                    let scan = self
-                        .storage
-                        .scanner
-                        .as_deref_mut()
-                        .expect("pending operator literal");
+                    let Some(Scanner::Literal(scan)) = self.storage.scanner.as_deref_mut() else {
+                        unreachable!("pending operator literal");
+                    };
                     let before = *allowance;
                     let progress = scan.advance_cached(
                         parser.source,
@@ -347,27 +375,35 @@ impl Continuation {
                         })
                         .is_some()
                 }
-                Frame::Base(mut continuation) => {
+                Frame::Base => {
+                    let Some(Scanner::Base(continuation)) = self.storage.scanner.as_deref_mut()
+                    else {
+                        unreachable!("pending operator base rule");
+                    };
                     let before = *allowance;
                     let progress = continuation.advance(parser, final_input, allowance);
                     self.work += before - *allowance;
                     match progress {
                         base::continuation::Progress::Complete(result) => self.matched = result,
                         base::continuation::Progress::NeedsProcessing => {
-                            self.push(Frame::Base(continuation));
+                            self.push(Frame::Base);
                             return Progress::NeedsProcessing;
                         }
                         base::continuation::Progress::NeedInput => {
-                            self.push(Frame::Base(continuation));
+                            self.push(Frame::Base);
                             return Progress::NeedInput;
                         }
                         base::continuation::Progress::Limited => {
-                            self.push(Frame::Base(continuation));
+                            self.push(Frame::Base);
                             return Progress::Limited;
                         }
                     }
                 }
-                Frame::Comment(mut continuation) => {
+                Frame::Comment => {
+                    let Some(Scanner::Comment(continuation)) = self.storage.scanner.as_deref_mut()
+                    else {
+                        unreachable!("pending operator comment sigil");
+                    };
                     let before = *allowance;
                     let progress = continuation.advance(parser, final_input, allowance);
                     self.work += before - *allowance;
@@ -376,15 +412,15 @@ impl Continuation {
                             self.matched = result == Attempt::Matched
                         }
                         statements::Progress::NeedsProcessing => {
-                            self.push(Frame::Comment(continuation));
+                            self.push(Frame::Comment);
                             return Progress::NeedsProcessing;
                         }
                         statements::Progress::NeedInput => {
-                            self.push(Frame::Comment(continuation));
+                            self.push(Frame::Comment);
                             return Progress::NeedInput;
                         }
                         statements::Progress::Limited => {
-                            self.push(Frame::Comment(continuation));
+                            self.push(Frame::Comment);
                             return Progress::Limited;
                         }
                     }

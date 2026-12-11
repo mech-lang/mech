@@ -1,13 +1,71 @@
 //! Selected leaf calls on the thin control representation.
 use super::{
-    Flow, Helper, I64, Id, IntCC, MemFlags, NativeProgramLibraryTemplate, P, Result, S, Scope, U64,
+    Flow, Helper, I64, Id, IntCC, MemFlags, NativeProgramLibraryTemplate, P, Plan, Result, S, Scope, U64,
     Value, ValueData, U128, aggregate_buffer, backend, flat_buffer, lines, shapes, types, wide,
-    word_set, words, private_rows,
+    pair_set, set_buffer, word_set, words, private_rows,
 };
 use cranelift_codegen::ir::InstBuilder;
 use mech_core::{DimensionExpr, DimensionLifetime};
 use crate::native_artifact::program::prepare::collection_reductions::after;
-use mech_engine::native_artifact::NativeProgramReadRole;
+use mech_engine::native_artifact::{NativeProgramFacts, NativeProgramReadRole};
+
+pub(super) fn open_union_with_empty(plan: &Plan, output: Id, right: Id) -> bool {
+    let body = plan.values()[output.get() as usize].definition().body();
+    set_buffer(body) && matches!(body, S::Set {
+        cardinality: mech_core::CardinalitySpec::Dynamic { upper_bound: None }, ..
+    }) && plan.constants().iter().any(|entry| {
+        entry.value() == right
+            && matches!(entry.constant().data(), ValueData::Set(set) if set.elements().is_empty())
+    })
+}
+
+/// An inline reverse result is borrowed until the final stdout publication.
+fn published_text_only(facts: &NativeProgramFacts<'_>, mut text: Id) -> bool {
+    let plan = facts.plan();
+    if plan.effects().len() != 1 {
+        return false;
+    }
+    for _ in plan.values() {
+        match facts.read_roles(text) {
+            Ok([NativeProgramReadRole::Effect(_)]) => return true,
+            Ok([NativeProgramReadRole::Action(site)]) => {
+                let block = &plan.blocks()[*site as usize];
+                let super::Action::Scalar(super::Scalar::Copy { source, output }) = block.action() else {
+                    return false;
+                };
+                if block.iteration().is_some() || *source != text {
+                    return false;
+                }
+                text = *output;
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Only one producer may borrow the shared scratch following the line
+/// descriptor. Its consumers were checked by published_text_only.
+pub(super) fn single_reverse_publication(
+    facts: &NativeProgramFacts<'_>,
+    ranges: &[Option<super::strings::Endpoints>],
+) -> Option<Id> {
+    let plan = facts.plan();
+    let mut candidates = plan.blocks().iter().filter_map(|block| {
+        let super::Action::LibraryCall { template, operands, output } = block.action() else {
+            return None;
+        };
+        let &[_, range] = operands.as_ref() else { return None };
+        (block.iteration().is_none()
+            && template.primitive() == P::StringRangeAccess
+            && matches!(ranges[range.get() as usize], Some(super::strings::Endpoints::Reverse))
+            && matches!(facts.definition_sites(output.get()), Ok([_]))
+            && published_text_only(facts, *output))
+        .then_some(*output)
+    });
+    let output = candidates.next()?;
+    candidates.next().is_none().then_some(output)
+}
 
 /// A row or column assembled from scalar cells or single-cell matrices.
 pub(super) fn fixed_vector_lanes(
@@ -41,10 +99,34 @@ pub(super) fn fixed_vector_lanes(
     super::width(element).ok().filter(|lanes| *lanes > 0)
 }
 
+/// Word vectors can concatenate their flat buffers when the shared axis
+/// is proven to contain one element for every operand.
+pub(super) fn word_vector_concat(template: &NativeProgramLibraryTemplate) -> bool {
+    let shared_axis = match template.primitive() {
+        P::MatrixHorizontal(_) => 0,
+        P::MatrixVertical(_) => 1,
+        _ => return false,
+    };
+    if let [input] = template.inputs()
+        && input.body() == template.output().body()
+        && wide::is_word_row(input.body(), &U64)
+    {
+        return true;
+    }
+    let compatible = |body: &S| {
+        matches!(body, S::Matrix { element, dimensions }
+            if element.as_ref() == &U64 && dimensions.len() == 2
+                && dimensions[shared_axis] == super::D::Constant(1))
+    };
+    !template.inputs().is_empty()
+        && compatible(template.output().body())
+        && template.inputs().iter().all(|input| compatible(input.body()))
+}
+
 // The exact singleton is consumed immediately by one generator. Its checked
 // element already exists, so passing it directly preserves the iterable visit.
-pub(super) fn singleton_cells(plan: &super::Plan) -> Vec<Option<Id>> {
-    let facts = plan.facts();
+pub(super) fn singleton_cells(facts: &NativeProgramFacts<'_>) -> Vec<Option<Id>> {
+    let plan = facts.plan();
     let mut cells = vec![None; plan.values().len()];
     for (site, block) in plan.blocks().iter().enumerate() {
         let super::Action::LibraryCall { template, operands, output } = block.action() else { continue };
@@ -62,24 +144,188 @@ pub(super) fn singleton_cells(plan: &super::Plan) -> Vec<Option<Id>> {
     cells
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum CanonicalSetBuilder {
+    Copy { source: Id, reuse_buffer: bool },
+    TaggedUnion,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct TaggedSetUnion {
+    pub(super) keys: Id,
+    pub(super) prior: Id,
+    pub(super) tag: Id,
+    pub(super) tag_first: bool,
+}
+
+fn after_empty(plan: &super::Plan, site: u32) -> Option<u32> {
+    use super::{Action, Scalar};
+
+    let mut next = after(plan, site)?;
+    for _ in plan.blocks() {
+        if !matches!(plan.blocks()[next as usize].action(), Action::Scalar(Scalar::None)) {
+            return Some(next);
+        }
+        next = after(plan, next)?;
+    }
+    None
+}
+
+/// A first-only projection can stop after the first tuple when every
+/// iteration consists solely of reading a field and appending it. Refuse
+/// filters, additional generators and expressions that could still fail.
+pub(super) fn projects_row_tag(facts: &NativeProgramFacts<'_>, iteration: u32) -> bool {
+    use super::{Action, Loop, NativeStructuralObservation as Observation, NativeStructuralStep as Step, Source};
+    let plan = facts.plan();
+    let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else { return false };
+    let (Source::Value(source), Some(item)) = (generator.source(), generator.element()) else { return false };
+    let collection = &plan.collections()[generator.collection() as usize];
+    if collection.generators() != [iteration]
+        || !super::row_set(plan.values()[source.get() as usize].definition().body())
+        || after(plan, collection.push()) != Some(generator.latch())
+        || after(plan, generator.latch()) != Some(generator.header())
+    {
+        return false;
+    }
+    let Some(site) = after_empty(plan, generator.body()) else { return false };
+    let Action::Structural { source, path, observation: Observation::U64, output } =
+        plan.blocks()[site as usize].action()
+    else { return false };
+    *source == item
+        && matches!(path.as_ref(), [Step::TupleItem { ordinal: 0 }])
+        && after_empty(plan, site) == Some(collection.push())
+        && matches!(plan.blocks()[collection.push() as usize].action(),
+            Action::CollectionPush { collection, value }
+                if *collection == generator.collection() && value == output)
+        && matches!(facts.read_roles(*output), Ok([NativeProgramReadRole::Action(reader)]) if *reader == collection.push())
+}
+
+/// Preserve canonical order when projecting an existing set directly, or
+/// when adding the same field to every element before a single set union.
+pub(super) fn canonical_set_builders(
+    facts: &NativeProgramFacts<'_>,
+    indices: &super::pair_index::Indices,
+) -> (Vec<Option<CanonicalSetBuilder>>, Vec<Option<TaggedSetUnion>>) {
+    let plan = facts.plan();
+    use super::{Action, Loop, NativeCollectionResult, Source};
+    use mech_engine::ComprehensionKind;
+
+    let mut builders = vec![None; plan.iterations().len()];
+    let mut unions = vec![None; plan.values().len()];
+    for (ordinal, collection) in plan.collections().iter().enumerate() {
+        let [iteration] = collection.generators() else { continue };
+        let Loop::Collection(generator) = &plan.iterations()[*iteration as usize] else { continue };
+        let (Source::Value(source), Some(item)) = (generator.source(), generator.element()) else { continue };
+        let source_kind = plan.values()[source.get() as usize].definition().body();
+        let output = plan.values()[collection.output().get() as usize].definition();
+        let (S::Set { element: source_element, .. }, S::Set { element, .. }) =
+            (source_kind, output.body())
+        else { continue };
+        if collection.kind() != ComprehensionKind::Set
+            || !matches!(collection.result(), NativeCollectionResult::Materialized)
+            || !set_buffer(output.body())
+            || !matches!(super::word_set_cardinality(output), Ok(None))
+            || indices.view(*source).is_some()
+            || after(plan, generator.initialize()) != Some(generator.header())
+            || after(plan, collection.push()) != Some(generator.latch())
+            || after(plan, generator.latch()) != Some(generator.header())
+            || after(plan, generator.exit()) != Some(collection.finish())
+        {
+            continue;
+        }
+        let Some(body) = after_empty(plan, generator.body()) else { continue };
+        let Action::CollectionPush { collection: pushed, value } =
+            plan.blocks()[collection.push() as usize].action()
+        else { continue };
+        if *pushed as usize != ordinal {
+            continue;
+        }
+
+        if body == collection.push() && *value == item && source_element == element {
+            // The source expression still runs before the copy. A fresh
+            // pair set can also transfer storage to its sole reader in
+            // the same lexical invocation.
+            let reuse_buffer = pair_set(output.body())
+                && plan.value_scopes()[source.get() as usize]
+                    == plan.value_scopes()[collection.output().get() as usize]
+                && matches!(facts.read_roles(*source),
+                    Ok([NativeProgramReadRole::CollectionSource(reader)]) if reader == iteration)
+                && facts.definition_sites(source.get()).is_ok_and(|definitions| {
+                    matches!(definitions, [definition] if definition.site().is_some_and(|site|
+                        matches!(plan.blocks()[site as usize].action(),
+                            Action::LibraryCall { template, .. } if
+                                matches!(template.primitive(), P::SetUnion | P::SetDifference))))
+                });
+            builders[*iteration as usize] =
+                Some(CanonicalSetBuilder::Copy { source: *source, reuse_buffer });
+            continue;
+        }
+
+        if !word_set(source_kind) || !pair_set(output.body())
+            || after_empty(plan, body) != Some(collection.push())
+        {
+            continue;
+        }
+        let Action::LibraryCall { template, operands, output: pair } = plan.blocks()[body as usize].action()
+        else { continue };
+        if *pair != *value || template.primitive() != P::CompositePack(2) {
+            continue;
+        }
+        let [left, right] = operands.as_ref() else { continue };
+        let (tag, tag_first) = if *left == item { (*right, false) }
+            else if *right == item { (*left, true) }
+            else { continue };
+        let tag_port = &plan.values()[tag.get() as usize];
+        let Scope::Immutable { iteration: tag_scope } = plan.value_scopes()[tag.get() as usize]
+        else { continue };
+        let Ok([tag_definition]) = facts.definition_sites(tag.get()) else { continue };
+        if tag_port.definition().body() != &U64
+            || !facts.lexical_ancestor(tag_scope, generator.parent())
+            || tag_definition.site().is_some_and(|site| {
+                facts.strictly_dominates(site, generator.initialize()) != Ok(true)
+            })
+        {
+            continue;
+        }
+
+        let result = collection.output();
+        let Ok([NativeProgramReadRole::Action(site)]) = facts.read_roles(result) else { continue };
+        let Action::LibraryCall { template, operands, output: merged } =
+            plan.blocks()[*site as usize].action()
+        else { continue };
+        if template.primitive() != P::SetUnion
+            || !pair_set(template.output().body())
+            || after(plan, collection.finish()) != Some(*site)
+        {
+            continue;
+        }
+        let [left, right] = operands.as_ref() else { continue };
+        let prior = if *left == result { *right } else if *right == result { *left } else { continue };
+        if prior == result || !pair_set(plan.values()[prior.get() as usize].definition().body()) {
+            continue;
+        }
+        builders[*iteration as usize] = Some(CanonicalSetBuilder::TaggedUnion);
+        unions[merged.get() as usize] = Some(TaggedSetUnion { keys: *source, prior, tag, tag_first });
+    }
+    (builders, unions)
+}
+
 pub(super) fn materializes_word_range(template: &NativeProgramLibraryTemplate) -> bool {
     matches!(
         template.primitive(),
         P::RangeInclusive | P::RangeExclusive | P::RangeIncrementInclusive | P::RangeIncrementExclusive
-    ) && super::super::super::lower::is_open_u64_row(template.output())
+    ) && (super::super::super::lower::is_open_u64_row(template.output())
+        || matches!(template.output().body(), S::Matrix { element, dimensions }
+            if element.as_ref() == &U64 && matches!(dimensions.as_ref(),
+                [DimensionExpr::Constant(1), DimensionExpr::Constant(_)])))
         && template.inputs().iter().all(|input| input.body() == &U64)
 }
 
 impl Flow<'_, '_, '_> {
-    fn parse_u64(&mut self, source: Id, required: bool) -> Result<[Value; 2]> {
+    fn parse_text_word(&mut self, helper: &str, source: Id) -> Result<[Value; 2]> {
         let mut span = self.get(source);
         span.push(self.scratch);
-        let present = self.call("mech_thin_flow_parse_u64", &span)?;
-        let (condition, tag) = if required { (IntCC::NotEqual, 1) } else { (IntCC::Equal, -1) };
-        let invalid = self.body.b.ins().icmp_imm(condition, present, tag);
-        self.body.reject(invalid, self.body.failure);
-        let value = self.body.b.ins().load(types::I64, MemFlags::trusted(), self.scratch, 0);
-        Ok([present, value])
+        self.parse_optional_decimal(helper, &span)
     }
 
     pub(super) fn library(
@@ -89,6 +335,20 @@ impl Flow<'_, '_, '_> {
         output: Id,
         iteration: Option<u32>,
     ) -> Result<()> {
+        if self.text_ops.elides(output) || self.reverse_text.elides(output)
+            || self.matrix_histograms[output.get() as usize].is_some()
+        {
+            return Ok(());
+        }
+        if self.pair_map_reads.observed[output.get() as usize] {
+            return Ok(());
+        }
+        if let Some(read) = self.pair_map_reads.read_at[output.get() as usize] {
+            return self.observe_pair_set(read, operands);
+        }
+        if self.matrix_library(template.primitive(), operands, output, iteration.is_some())? {
+            return Ok(());
+        }
         let unsupported = || {
             backend(format!(
                 "unsupported thin control operation {:?} returning {:?}",
@@ -102,8 +362,15 @@ impl Flow<'_, '_, '_> {
                 Scope::Immutable { iteration: None }
             );
         match (template.primitive(), operands, template.output().body()) {
-            (P::TextLines, [text], result) if lines(result) => self.copy(*text, output),
+            (P::TextLines, [text], result) if lines(result) => {
+                self.cache_lines(output, *text)?;
+                self.copy(*text, output)
+            }
             (P::TextSplit, [text], result) if lines(result) => {
+                if let Some(view) = self.word_views.view(output) {
+                    self.cache_words(view)?;
+                    return self.copy(view.input, output);
+                }
                 if self.split_words.elides(output) {
                     return Ok(());
                 }
@@ -113,10 +380,18 @@ impl Flow<'_, '_, '_> {
             (P::TextSplitOnce, [source, separator], S::Option(_)) => {
                 let [owner, start, length] = self.get(*source).try_into()
                     .map_err(|_| backend("invalid thin split-once source span"))?;
-                let [needle, needle_start, needle_length] = self.get(*separator).try_into()
-                    .map_err(|_| backend("invalid thin split-once separator span"))?;
-                let offset = self.call("mech_thin_flow_split_once",
-                    &[owner, start, length, needle, needle_start, needle_length])?;
+                let (offset, needle_length, owner, start) =
+                    if let Some((offset, needle_length, pointer)) =
+                        self.lookup_line_prefix(output, &[owner, start, length])?
+                    {
+                        (offset, needle_length, self.iconst(u64::MAX), pointer)
+                    } else {
+                        let [needle, needle_start, needle_length] = self.get(*separator).try_into()
+                            .map_err(|_| backend("invalid thin split-once separator span"))?;
+                        let offset = self.call("mech_thin_flow_split_once",
+                            &[owner, start, length, needle, needle_start, needle_length])?;
+                        (offset, needle_length, owner, start)
+                    };
                 let invalid = self.body.b.ins().icmp_imm(IntCC::Equal, offset, -1);
                 self.body.reject(invalid, self.body.failure);
                 let found = self.body.b.ins().icmp_imm(IntCC::NotEqual, offset, -2);
@@ -130,7 +405,7 @@ impl Flow<'_, '_, '_> {
                 self.write(output, &[present, owner, start, left, owner, right_start, right_length])
             }
             (P::TextReplace, [source, from, to], S::String) => {
-                if self.split_words.elides(output) {
+                if self.split_words.elides(output) || self.word_views.replaces(output) {
                     return Ok(());
                 }
                 let mut spans = self.get(*source);
@@ -146,8 +421,8 @@ impl Flow<'_, '_, '_> {
                 if root && self.constant(*separator).is_some() =>
             {
                 let mut text = self.get(*text);
-                text.push(self.get(*separator)[0]);
-                let owner = self.call("mech_thin_flow_join", &text)?;
+                text.extend(self.get(*separator));
+                let owner = self.call("mech_thin_flow_join_spans", &text)?;
                 let missing = self.body.b.ins().icmp_imm(IntCC::Equal, owner, 0);
                 self.body.reject(missing, self.body.failure);
                 self.body.value_slots += 1;
@@ -155,9 +430,15 @@ impl Flow<'_, '_, '_> {
                 self.write(output, &text)
             }
             (op @ (P::StringEqual | P::StringNotEqual), [left, right], S::Bool) => {
-                let left = self.get(*left);
-                let right = self.get(*right);
-                let equal = self.equal_text(&left, &right)?;
+                let equal = if let Some(value) = self.compare_ascii_head(*left, *right) {
+                    value
+                } else if self.constant(*left).is_some() {
+                    let value = self.get(*right);
+                    self.equal_text_to(&value, *left)?
+                } else {
+                    let value = self.get(*left);
+                    self.equal_text_to(&value, *right)?
+                };
                 let result = if op == P::StringNotEqual {
                     self.body.b.ins().bxor_imm(equal, 1)
                 } else {
@@ -166,6 +447,12 @@ impl Flow<'_, '_, '_> {
                 self.write(output, &[result])
             }
             (P::StringConcat, [left, right], S::String) => {
+                if self.line_prefix.elides(output) {
+                    return Ok(());
+                }
+                if let Some(range) = self.reverse_text.concat(output) {
+                    return self.reverse_concat(*left, range, output, root);
+                }
                 let mut spans = self.get(*left);
                 spans.extend(self.get(*right));
                 let owner = if let Some(owner) = self.text_buffers[output.get() as usize] {
@@ -185,22 +472,44 @@ impl Flow<'_, '_, '_> {
                 let text = self.full_text(owner)?;
                 self.write(output, &text)
             }
-            (P::OptionalU64Conversion, [input], S::Option(item))
-                if item.as_ref() == &U64 && self.schema(*input).body() == &S::String =>
+            (op, [input], S::Option(_))
+                if super::text_rows::optional_number(op)
+                    && self.schema(*input).body() == &S::String =>
             {
-                let [present, value] = self.parse_u64(*input, false)?;
+                let helper = match op {
+                    P::OptionalU64Conversion => "mech_thin_flow_parse_u64",
+                    P::OptionalI64Conversion => "mech_thin_flow_parse_i64",
+                    P::OptionalF64Conversion => "mech_thin_flow_parse_f64",
+                    _ => unreachable!("the selected leaf is an optional number conversion"),
+                };
+                let [present, value] = self.parse_text_word(helper, *input)?;
                 self.write(output, &[present, value])
             }
-            (P::NumberParseU64, [input], &U64) => {
-                let [_, value] = self.parse_u64(*input, true)?;
-                self.write(output, &[value])
+            (op, [input], kind)
+                if super::text_rows::optional_number(op) && aggregate_buffer(kind)
+                    && lines(self.schema(*input).body()) =>
+            {
+                self.parse_text_row(op, *input, output)
             }
-            (P::RangeInclusive | P::RangeExclusive, [_, _], _)
+            (P::NumberParseU64, [input], S::Option(word)) if word.as_ref() == &U64 => {
+                let result = if let Some(view) = self.text_ops.word_suffix(output) {
+                    self.parse_last_decimal_word(view)?
+                } else if let Some(suffix) = self.text_ops.suffix(output) {
+                    self.parse_decimal_suffix(suffix)?
+                } else {
+                    self.parse_text_word("mech_thin_flow_parse_u64", *input)?
+                };
+                self.write(output, &result)
+            }
+            (P::RangeInclusive | P::RangeExclusive | P::RangeIncrementInclusive, _, _)
                 if self.string_ranges[output.get() as usize].is_some() =>
             {
                 self.emit_string_selector_range(template.primitive(), operands, output)
             }
             (P::StringScalarAccess, [source, position], S::String) => {
+                if self.text_ops.is_ascii_head(output) {
+                    return self.emit_ascii_head(*source, output);
+                }
                 let position = self.string_position(*position)?;
                 self.string_slice(*source, position, position, output)
             }
@@ -211,13 +520,55 @@ impl Flow<'_, '_, '_> {
                     .get(*range)
                     .try_into()
                     .map_err(|_| backend("invalid thin string range lanes"))?;
+                if matches!(self.string_ranges[range.get() as usize], Some(super::strings::Endpoints::Reverse)) {
+                    let mut args = self.get(*source);
+                    let inline = self.try_inline_reverse_line(output, &args, first, last);
+                    args.extend([first, last]);
+                    let (helper, borrowed) =
+                        if let Some(target) = self.text_buffers[output.get() as usize] {
+                            args.insert(0, target);
+                            ("mech_thin_flow_reverse_text", false)
+                        } else if root {
+                            self.body.value_slots += 1;
+                            if published_text_only(self.facts, output) {
+                                let slot = self.iconst(self.body.text_builders as u64);
+                                self.body.text_builders += 1;
+                                args.push(slot);
+                                ("mech_thin_flow_reverse_root_text", true)
+                            } else {
+                                args.insert(0, self.iconst(0));
+                                ("mech_thin_flow_reverse_text", false)
+                            }
+                        } else {
+                            return Err(backend("missing private thin reverse text buffer"));
+                        };
+                    args.push(self.scratch);
+                    let owner = self.call(helper, &args)?;
+                    let failed = self.body.b.ins().icmp_imm(IntCC::Equal, owner, 0);
+                    self.body.reject(failed, self.body.failure);
+                    let offset = if borrowed {
+                        self.body.b.ins().load(types::I64, MemFlags::trusted(), self.scratch, 0)
+                    } else {
+                        self.iconst(0)
+                    };
+                    let size_word = if borrowed { 8 } else { 0 };
+                    let bytes = self.body.b.ins()
+                        .load(types::I64, MemFlags::trusted(), self.scratch, size_word);
+                    if let Some(join) = inline {
+                        self.body.b.ins().jump(join, &[owner.into(), offset.into(), bytes.into()]);
+                        self.body.b.switch_to_block(join);
+                        let words = self.body.b.block_params(join).to_vec();
+                        return self.write(output, &words);
+                    }
+                    return self.write(output, &[owner, offset, bytes]);
+                }
                 let above_portable = self.body.b.ins().icmp_imm(
                     IntCC::UnsignedGreaterThan,
                     last,
                     mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX as i64,
                 );
                 self.body.reject(above_portable, self.body.failure);
-                self.string_slice(*source, first, last, output)
+                self.forward_string_slice(*source, first, last, output)
             }
             (op @ (P::SetContains | P::SetNotContains), [member, set], S::Bool)
                 if self.schema(*member).body() == &U64 && word_set(self.schema(*set).body()) =>
@@ -234,7 +585,38 @@ impl Flow<'_, '_, '_> {
                 };
                 self.write(output, &[result])
             }
-            (P::SetSize, [input], &U64) if word_set(self.schema(*input).body()) => {
+            (op @ (P::SetContains | P::SetNotContains), [member, set], S::Bool)
+                if super::maps::pair_key(self.schema(*member).body())
+                    && pair_set(self.schema(*set).body()) =>
+            {
+                let mut args = vec![self.word(*set)?];
+                args.extend(self.get(*member));
+                let contained = self.call("mech_thin_flow_pair_set_contains", &args)?;
+                let invalid = self.body.b.ins().icmp_imm(IntCC::Equal, contained, -1);
+                self.body.reject(invalid, self.body.failure);
+                let result = if op == P::SetNotContains {
+                    self.body.b.ins().bxor_imm(contained, 1)
+                } else {
+                    contained
+                };
+                self.write(output, &[result])
+            }
+            (op @ (P::SetContains | P::SetNotContains), [member, set], S::Bool)
+                if super::row_key(self.schema(*member).body()) && super::row_set(self.schema(*set).body()) =>
+            {
+                let set = self.word(*set)?;
+                let args = self.row_key_arguments(set, *member)?;
+                let contained = self.call("mech_thin_flow_row_set_contains", &args)?;
+                let invalid = self.body.b.ins().icmp_imm(IntCC::Equal, contained, -1);
+                self.body.reject(invalid, self.body.failure);
+                let result = if op == P::SetNotContains {
+                    self.body.b.ins().bxor_imm(contained, 1)
+                } else {
+                    contained
+                };
+                self.write(output, &[result])
+            }
+            (P::SetSize, [input], &U64) if set_buffer(self.schema(*input).body()) => {
                 let length = if let Some((_, length)) = self.pair_indices.view(*input) {
                     self.body.b.use_var(length)
                 } else {
@@ -243,20 +625,25 @@ impl Flow<'_, '_, '_> {
                 };
                 self.write(output, &[length])
             }
+            (P::TextByteLength, [input], &U64) => {
+                let length = self.get(*input)[2];
+                self.write(output, &[length])
+            }
             (P::SequenceLength, [input], &U64) => {
-                let length = if self.lengths[input.get() as usize] {
+                let length = if let Some(count) = self.cached_line_count(*input) {
+                    count
+                } else if self.lengths[input.get() as usize] {
                     self.word(*input)?
                 } else if flat_buffer(self.schema(*input).body()) {
                     let handle = self.word(*input)?;
                     self.buffer_length(*input, handle)?
                 } else if lines(self.schema(*input).body()) || self.schema(*input).body() == &S::String {
-                    let helper = if lines(self.schema(*input).body()) {
-                        "mech_thin_flow_line_count"
+                    let length = if lines(self.schema(*input).body()) {
+                        let lanes = self.get(*input);
+                        self.call("mech_thin_flow_line_count", &lanes)?
                     } else {
-                        "mech_thin_flow_text_len"
+                        self.grapheme_length(*input)?
                     };
-                    let lanes = self.get(*input);
-                    let length = self.call(helper, &lanes)?;
                     let bad = self.body.b.ins().icmp_imm(IntCC::Equal, length, -1);
                     self.body.reject(bad, self.body.failure);
                     length
@@ -264,6 +651,46 @@ impl Flow<'_, '_, '_> {
                     return Err(unsupported());
                 };
                 self.write(output, &[length])
+            }
+            (P::MatrixHorizontal(_) | P::MatrixVertical(_), cells, result)
+                if super::matrix::is_text_vector(result) =>
+            {
+                self.text_row_concat(cells, output)
+            }
+            (P::MatrixToMapConversion, [pairs], result)
+                if super::maps::coordinate_word_entries(self.schema(*pairs).body(), result) =>
+            {
+                self.coordinate_word_map_from_entries(*pairs, output)
+            }
+            (P::MatrixToMapConversion, [pairs], result)
+                if let Some(lanes) = super::maps::pair_map_set_lanes(result)
+                    && super::maps::pair_set_entries(self.schema(*pairs).body()) == Some(lanes) =>
+            {
+                let target = self.buffer(output)?;
+                let source = self.word(*pairs)?;
+                let lanes = self.iconst(lanes);
+                let status = self.call("mech_thin_flow_index_pair_set_entries", &[target, source, lanes])?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
+            (P::MatrixToMapConversion, [pairs], result)
+                if let Some(payload) = super::maps::entries_payload(
+                    self.schema(*pairs).body(), result,
+                ) =>
+            {
+                self.map_from_entries(*pairs, output, payload)
+            }
+            (P::StringHistogram, [source], result)
+                if (super::matrix::is_text_vector(self.schema(*source).body())
+                    || self.matrix_histograms[source.get() as usize].is_some())
+                    && super::maps::payload(result).is_some() =>
+            {
+                self.text_histogram(*source, output)
+            }
+            (P::StringMapKeys, [source], result)
+                if lines(result) && super::maps::payload(self.schema(*source).body()).is_some() =>
+            {
+                self.text_map_keys(*source, output)
             }
             (P::MatrixHorizontal(_) | P::MatrixVertical(_), cells, _)
                 if fixed_vector_lanes(self.plan, template, cells).is_some() =>
@@ -298,8 +725,21 @@ impl Flow<'_, '_, '_> {
                 }
                 self.write(output, &[handle])
             }
+            (P::MatrixHorizontal(_) | P::MatrixVertical(_), blocks, _)
+                if word_vector_concat(template) =>
+            {
+                let handles = blocks.iter()
+                    .map(|&block| self.word(block))
+                    .collect::<Result<Vec<_>>>()?;
+                let (handles, count) = self.body.array(&handles)?;
+                let target = self.buffer(output)?;
+                let status = self.call("mech_thin_flow_concat_words", &[target, handles, count])?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
             (P::CompositePack(_), entries, S::Map { key, value, .. })
-                if key.as_ref() == &S::String && value.as_ref() == &U64 =>
+                if key.as_ref() == &S::String && value.as_ref() == &U64
+                    && super::maps::payload(template.output().body()).is_none() =>
             {
                 self.literal_map(entries, output)
             }
@@ -319,8 +759,14 @@ impl Flow<'_, '_, '_> {
                 let mut words = vec![self.iconst(index as u64)];
                 words.extend(lanes);
                 let zero = self.iconst(0);
-                words.resize(self.variables[output.get() as usize].len(), zero);
+                words.resize(self.lanes[output.get() as usize].variables()?.len(), zero);
                 self.write(output, &words)
+            }
+            (P::CompositePack(_), inputs, S::Table { .. }) => {
+                self.pack_table_columns(inputs, output)
+            }
+            (P::RecordFieldAccess, [table, field], _) if matches!(self.schema(*table).body(), S::Table { .. }) => {
+                self.project_table_column(*table, *field, output)
             }
             (P::CompositePack(_), entries, S::Tuple(items)) if entries.len() == items.len() => {
                 let mut lanes = Vec::new();
@@ -330,14 +776,94 @@ impl Flow<'_, '_, '_> {
                 }
                 self.write(output, &lanes)
             }
+            (P::MapNew, [], body) if super::maps::payload(body).is_some() => {
+                self.empty_map(output)
+            }
+            (P::MapInsert, [source, key, value], body)
+                if let Some(payload) = super::maps::payload(body) =>
+            {
+                shapes::validate_move(self.schema(*source).body(), body)?;
+                self.insert_map(*source, *key, *value, output, payload)
+            }
+            (P::MapReplace, [source, value, key], body) if super::maps::coordinate_word_map(body) => {
+                self.replace_coordinate_word(*source, *key, *value, output)
+            }
+            (P::MapContainsKey, [map, key], S::Bool)
+                if super::maps::coordinate_word_map(self.schema(*map).body()) =>
+            {
+                self.observe_coordinate_word(*map, *key, output, true)
+            }
+            (P::MapKeyAccess, [map, key], &U64) if super::maps::coordinate_word_map(self.schema(*map).body()) => {
+                self.observe_coordinate_word(*map, *key, output, false)
+            }
+            (P::MapReplace, [source, set, key], body)
+                if let Some(lanes) = super::maps::pair_map_set_lanes(body) =>
+            {
+                let source = self.word(*source)?;
+                let target = if self.private_maps.updates(output) {
+                    source
+                } else {
+                    self.buffer(output)?
+                };
+                let mut args = vec![target, source];
+                args.extend(self.get(*key));
+                args.extend([self.word(*set)?, self.iconst(lanes)]);
+                let status = self.call("mech_thin_flow_replace_pair_set", &args)?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
+            (P::MapContainsKey, [source, key], S::Bool)
+                if super::maps::pair_map_set_lanes(self.schema(*source).body()).is_some() =>
+            {
+                let mut args = vec![self.word(*source)?];
+                args.extend(self.get(*key));
+                let found = self.call("mech_thin_flow_pair_set_has_key", &args)?;
+                let invalid = self.body.b.ins().icmp_imm(IntCC::Equal, found, -1);
+                self.body.reject(invalid, self.body.failure);
+                self.write(output, &[found])
+            }
+            (P::MapKeyAccess, [source, key], value)
+                if let Some(_) = super::maps::pair_map_set_lanes(self.schema(*source).body())
+                    && set_buffer(value) =>
+            {
+                let target = self.buffer(output)?;
+                let mut args = vec![target, self.word(*source)?];
+                args.extend(self.get(*key));
+                let status = self.call("mech_thin_flow_read_pair_set", &args)?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
+            (P::MapContainsKey, [source, key], S::Bool)
+                if super::maps::payload(self.schema(*source).body()).is_some() =>
+            {
+                self.contains_map_key(*source, *key, output)
+            }
+            (P::MapKeyAccess, [source, key], _)
+                if let Some(payload) = super::maps::payload(self.schema(*source).body()) =>
+            {
+                self.read_map(*source, *key, output, payload)
+            }
             (P::MapKeyAccess, [source, key], &U64) if self.schema(*key).body() == &S::String => {
                 self.map_key(*source, *key, output)
             }
             (P::MatrixScalarAccess, [row, index], S::String) if lines(self.schema(*row).body()) => {
+                if self.asserted_row_access(*row, output)?
+                    || self.cached_line(*row, *index, output)?
+                    || self.cached_line_word(*row, *index, output)?
+                    || self.cached_word(*row, *index, output)?
+                {
+                    return Ok(());
+                }
                 let mut lanes = self.get(*row);
                 lanes.push(self.string_position(*index)?);
+                let helper = if let Some(view) = self.word_views.view(*row) {
+                    lanes.push(self.iconst(view.separator));
+                    "mech_thin_flow_word_at"
+                } else {
+                    "mech_thin_flow_line_at"
+                };
                 lanes.push(self.scratch);
-                let status = self.call("mech_thin_flow_line_at", &lanes)?;
+                let status = self.call(helper, &lanes)?;
                 self.check_status(status);
                 let selected = [0, 8, 16].map(|offset| {
                     self.body.b.ins().load(types::I64, MemFlags::new(), self.scratch, offset)
@@ -346,12 +872,6 @@ impl Flow<'_, '_, '_> {
             }
             (P::MatrixIndexedReplace, [row, value, index], _) if private_rows::is_replace(template) => {
                 self.replace_word(*row, *index, *value, output)
-            }
-            (P::MatrixScalarAccess, [row, index], &U64)
-                if wide::is_flat_word_matrix(self.schema(*row).body(), &U64) =>
-            {
-                let value = self.matrix_word(*row, *index)?;
-                self.write(output, &[value])
             }
             (P::MatrixScalarAccess, [row, index], element)
                 if aggregate_buffer(self.schema(*row).body())
@@ -392,8 +912,10 @@ impl Flow<'_, '_, '_> {
             }
             (P::MatrixRangeAccess, [row, index], result)
                 if words(result)
-                    && words(self.schema(*row).body())
-                    && matches!(self.schema(*index).body(), S::Matrix { element, .. } if element.as_ref() == &S::Index) =>
+                    && (words(self.schema(*row).body())
+                        || wide::is_flat_word_matrix(self.schema(*row).body(), &U64))
+                    && matches!(self.schema(*index).body(), S::Matrix { element, .. }
+                        if element.as_ref() == &S::Index || element.as_ref() == &U64) =>
             {
                 let handle = self.word(*row)?;
                 let indices = self.word(*index)?;
@@ -419,6 +941,13 @@ impl Flow<'_, '_, '_> {
                     &[target, first, step, last, inclusive],
                 )?;
                 self.check_status(status);
+                if let S::Matrix { dimensions, .. } = template.output().body()
+                    && let [_, DimensionExpr::Constant(expected)] = dimensions.as_ref()
+                {
+                    let count = self.body.raw(Helper::Length, &[target])?;
+                    let wrong = self.body.b.ins().icmp_imm(IntCC::NotEqual, count, *expected as i64);
+                    self.body.reject(wrong, self.body.failure);
+                }
                 self.write(output, &[target])
             }
             (P::MatrixToSetConversion, [source], body)
@@ -469,6 +998,132 @@ impl Flow<'_, '_, '_> {
                 }
                 self.write(output, &[target])
             }
+            (P::SetExtentConversion, [source], _) => self.copy(*source, output),
+            (P::SetPack(_), elements, body) if set_buffer(body) => {
+                let target = self.buffer(output)?;
+                let zero = self.iconst(0);
+                let status = self.body.raw(Helper::Truncate, &[target, zero])?;
+                self.check_status(status);
+                let pair = pair_set(body);
+                let row = super::row_set(body);
+                for &element in elements {
+                    let lanes = self.get(element);
+                    let status = if row {
+                        let args = self.row_key_arguments(target, element)?;
+                        self.call("mech_thin_flow_push_row_key", &args)?
+                    } else if pair {
+                        if lanes.len() != 2 {
+                            return Err(unsupported());
+                        }
+                        self.body.b.ins().store(MemFlags::new(), lanes[0], self.scratch, 0);
+                        self.body.b.ins().store(MemFlags::new(), lanes[1], self.scratch, 8);
+                        let count = self.iconst(2);
+                        self.call("mech_thin_flow_push_lanes", &[target, self.scratch, count])?
+                    } else {
+                        let word = self.word(element)?;
+                        self.call("mech_thin_flow_push", &[target, word])?
+                    };
+                    self.check_status(status);
+                }
+                if elements.len() > 1 {
+                    self.deduplicate_set(output, target)?;
+                }
+                if let Some(expected) = super::word_set_cardinality(template.output())? {
+                    let length = self.buffer_length(output, target)?;
+                    let wrong = self.body.b.ins().icmp_imm(IntCC::NotEqual, length, expected as i64);
+                    self.body.reject(wrong, self.body.failure);
+                }
+                self.write(output, &[target])
+            }
+            (P::SetSubset, [left, right], S::Bool)
+                if word_set(self.schema(*left).body()) && word_set(self.schema(*right).body()) =>
+            {
+                let left = self.word(*left)?;
+                let result = if self.constant(*right).is_some_and(|data| {
+                    matches!(data, ValueData::Set(set) if set.elements().is_empty())
+                }) {
+                    let count = self.body.raw(Helper::Length, &[left])?;
+                    let empty = self.body.b.ins().icmp_imm(IntCC::Equal, count, 0);
+                    self.body.b.ins().uextend(types::I64, empty)
+                } else {
+                    let right = self.word(*right)?;
+                    let subset = self.call("mech_thin_flow_word_subset", &[left, right])?;
+                    let invalid = self.body.b.ins().icmp_imm(IntCC::UnsignedGreaterThan, subset, 1);
+                    self.body.reject(invalid, self.body.failure);
+                    subset
+                };
+                self.write(output, &[result])
+            }
+            (P::SetSubset, [left, right], S::Bool)
+                if super::row_set(self.schema(*left).body()) && super::row_set(self.schema(*right).body()) =>
+            {
+                let left = self.word(*left)?;
+                let right = self.word(*right)?;
+                let subset = self.call("mech_thin_flow_row_set_subset", &[left, right])?;
+                let invalid = self.body.b.ins().icmp_imm(IntCC::Equal, subset, -1);
+                self.body.reject(invalid, self.body.failure);
+                self.write(output, &[subset])
+            }
+            (P::SetIntersection, [left, right], body)
+                if word_set(body)
+                    && word_set(self.schema(*left).body())
+                    && word_set(self.schema(*right).body()) =>
+            {
+                let left = self.word(*left)?;
+                let right = self.word(*right)?;
+                let target = self.buffer(output)?;
+                let status = self.call("mech_thin_flow_intersect_words", &[target, left, right])?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
+            (P::SetUnion, [_, _], _) if self.tagged_set_unions[output.get() as usize].is_some() => {
+                let join = self.tagged_set_unions[output.get() as usize].expect("proved tagged set union");
+                let target = self.buffer(output)?;
+                let prior = self.word(join.prior)?;
+                let keys = self.word(join.keys)?;
+                let tag = self.word(join.tag)?;
+                let tag_first = self.iconst(u64::from(join.tag_first));
+                let status = self.call("mech_thin_flow_merge_tagged_pairs", &[target, prior, keys, tag, tag_first])?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
+            (P::SetUnion, [left, right], _)
+                if open_union_with_empty(self.plan, output, *right) =>
+            {
+                // An open result can share the original buffer and its live
+                // cardinality when the other operand contributes nothing.
+                self.copy(*left, output)
+            }
+            (op @ (P::SetUnion | P::SetDifference | P::SetIntersection), [left, right], body)
+                if super::row_set(body)
+                    && super::row_set(self.schema(*left).body())
+                    && super::row_set(self.schema(*right).body()) =>
+            {
+                let left = self.word(*left)?;
+                let right = self.word(*right)?;
+                let target = self.buffer(output)?;
+                let operation = self.iconst(match op {
+                    P::SetUnion => 1,
+                    P::SetIntersection => 2,
+                    _ => 0,
+                });
+                let status = self.call("mech_thin_flow_merge_row_sets", &[target, left, right, operation])?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
+            (op @ (P::SetUnion | P::SetDifference), [left, right], body)
+                if pair_set(body)
+                    && pair_set(self.schema(*left).body())
+                    && pair_set(self.schema(*right).body()) =>
+            {
+                let left = self.word(*left)?;
+                let right = self.word(*right)?;
+                let target = self.buffer(output)?;
+                let union = self.iconst(u64::from(op == P::SetUnion));
+                let status = self.call("mech_thin_flow_merge_pair_sets", &[target, left, right, union])?;
+                self.check_status(status);
+                self.write(output, &[target])
+            }
             (op @ (P::SetUnion | P::SetDifference), [left, right], body)
                 if word_set(body)
                     && word_set(self.schema(*left).body())
@@ -514,6 +1169,12 @@ impl Flow<'_, '_, '_> {
                 let accumulated = self.sum_words(*row)?;
                 self.write(output, &[accumulated])
             }
+            (P::ScalarTextConversion, [word], S::String)
+                if self.schema(*word).body() == &S::FloatingPoint(mech_core::FloatWidth::W64) =>
+            {
+                let value = self.word(*word)?;
+                self.transform_text("mech_thin_flow_format_f64", &[value], output)
+            }
             (P::ScalarTextConversion, [word], S::String) if self.schema(*word).body() == &I64 => {
                 let value = self.word(*word)?;
                 self.transform_text("mech_thin_flow_format_i64", &[value], output)
@@ -539,9 +1200,15 @@ impl Flow<'_, '_, '_> {
         }
     }
 
-    fn transform_text(&mut self, helper: &str, input: &[Value], output: Id) -> Result<()> {
+    pub(super) fn transform_text(&mut self, helper: &str, input: &[Value], output: Id) -> Result<()> {
         let owner = self.text_buffers[output.get() as usize]
             .ok_or_else(|| backend("missing private thin text buffer"))?;
+        self.transform_text_into(owner, helper, input, output)
+    }
+
+    fn transform_text_into(
+        &mut self, owner: Value, helper: &str, input: &[Value], output: Id,
+    ) -> Result<()> {
         let mut operands = Vec::with_capacity(input.len() + 1);
         operands.push(owner);
         operands.extend_from_slice(input);
@@ -619,25 +1286,37 @@ impl Flow<'_, '_, '_> {
         self.write(output, &[value])
     }
 
-    fn matrix_word(&mut self, row: Id, index: Id) -> Result<Value> {
+    pub(super) fn matrix_word(&mut self, row: Id, index: Id) -> Result<Value> {
+        if let Some(first) = self.first_elements[row.get() as usize] {
+            let length = self.word(row)?;
+            self.positional_index(index, length)?;
+            return Ok(self.body.b.use_var(first));
+        }
         if let Some((pointer, length)) = self.private_row(row) {
-            let position = self.positional_index(index, length)?;
+            let position = self.matrix_axis(index, length)?;
             return Ok(self.native_word_at(pointer, position));
         }
-        if let Some((pointer, length)) = self.stable_word_views[row.get() as usize] {
+        if let Some((pointer, length)) = self.invariant_word_views.view(row)
+            .or(self.stable_word_views[row.get() as usize])
+        {
             let pointer = self.body.b.use_var(pointer);
             let length = self.body.b.use_var(length);
-            let position = self.positional_index(index, length)?;
             if self.ascii_byte_rows[row.get() as usize] {
+                let position = if self.constant(index).is_some() {
+                    self.positional_index(index, length)?
+                } else {
+                    self.matrix_axis(index, length)?
+                };
                 let address = self.body.b.ins().iadd(pointer, position);
                 let byte = self.body.b.ins().load(types::I8, MemFlags::new(), address, 0);
                 return Ok(self.body.b.ins().uextend(types::I64, byte));
             }
+            let position = self.matrix_axis(index, length)?;
             return Ok(self.native_word_at(pointer, position));
         }
         let handle = self.word(row)?;
         let length = self.body.raw(Helper::Length, &[handle])?;
-        let index = self.positional_index(index, length)?;
+        let index = self.matrix_axis(index, length)?;
         let pointer = self.body.handle(Helper::Data, &[handle])?;
         Ok(self.native_word_at(pointer, index))
     }
@@ -677,13 +1356,7 @@ impl Flow<'_, '_, '_> {
         } else {
             return Err(backend("unsupported thin dynamic ordinal"));
         };
-        let b = &mut self.body.b;
-        let portable = b.ins().iconst(types::I64, mech_core::selector::PORTABLE_SELECTOR_INDEX_MAX as i64);
-        let fits_portable = b.ins().icmp(IntCC::UnsignedLessThan, length, portable);
-        let limit = b.ins().select(fits_portable, length, portable);
-        let zero_based = b.ins().iadd_imm(position, -1);
-        let invalid = b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, zero_based, limit);
-        self.body.reject(invalid, self.body.failure);
+        let zero_based = self.unsigned_position(position, length);
         Ok(if from_end {
             self.body.b.ins().isub(length, position)
         } else {

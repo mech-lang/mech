@@ -36,7 +36,7 @@ enum Alignment {
     AcrossWords(Value),
 }
 
-impl<M: cranelift_module::Module> Body<'_, '_, M> {
+impl Body<'_, '_> {
     fn sum_for(
         &mut self,
         count: Value,

@@ -600,9 +600,8 @@ fn completed_set_shape_values(
     schema: &mech_core::Schema,
     data: &ValueDataDraft,
 ) -> Result<Box<[u64]>, ResidentKernelError> {
-    mech_core::shape_for_value_data(schema, data, &[], None)
+    crate::resident::set::completed_set_shape(schema, data)
         .map(|shape| shape.parameter_values().to_vec().into_boxed_slice())
-        .map_err(|_| ResidentKernelError::InvalidShape)
 }
 
 /// The resident and closed-analysis paths publish the same component-derived
@@ -622,7 +621,9 @@ pub(in crate::resident::general) fn completed_matrix_shape(
 }
 
 pub(in crate::resident::general) fn collection_set_element_supported(element: &SchemaBody) -> bool {
-    matches!(element, SchemaBody::String) || fixed_collection_key_footprint(element).is_some()
+    matches!(element, SchemaBody::String)
+        || crate::artifact::is_u64_row_key(element)
+        || fixed_collection_key_footprint(element).is_some()
 }
 
 fn fixed_collection_key_footprint(schema: &SchemaBody) -> Option<ValueFootprint> {
@@ -856,6 +857,10 @@ pub(in crate::resident::general) fn normalize_collection_set(
         }
         return normalize_string_collection_set(element, values);
     }
+    if crate::artifact::is_u64_row_key(element) {
+        crate::resident::set::normalize_row_keys(element, values)?;
+        return Ok(0);
+    }
     if matches!(element, SchemaBody::Tuple(_)) {
         if values.iter().any(|value| !fixed_collection_key_matches(element, value)) {
             return Err(ResidentKernelError::InvalidInput);
@@ -1017,6 +1022,8 @@ fn canonical_pattern_projection<'a>(
                 SchemaBody::Tuple(children),
                 ValueData::Tuple(values),
             ) => (children.get(*index as usize)?, values.get(*index as usize)?),
+            (CanonicalPatternStep::Child(index), SchemaBody::Set { element, .. }, ValueData::Set(values)) =>
+                (element.as_ref(), values.elements().get(*index as usize)?.data()),
             _ => return None,
         };
     }
@@ -2235,6 +2242,7 @@ fn source_data_child(data: &ValueData, index: usize) -> Option<ValueData> {
     match data {
         ValueData::Tuple(values) => values.get(index).cloned(),
         ValueData::Matrix(matrix) => source_sequence_item(matrix.elements(), index),
+        ValueData::Set(set) => set.elements().get(index).map(|item| item.data().clone()),
         _ => None,
     }
 }
@@ -2587,8 +2595,17 @@ impl PatternItem {
         if let Self::Canonical { value, path, .. } = self {
             return match (tuple, canonical_pattern_data(value, path)?) {
                 (true, ValueData::Tuple(items)) => Some(items.len()),
+                (false, ValueData::Set(items)) => Some(items.elements().len()),
                 _ => None,
             };
+        }
+        if !tuple
+            && let Self::Component { body: SchemaBody::Set { .. }, data: ValueDataDraft::Set(items), .. }
+                | Self::SourceComponent { body: SchemaBody::Set { .. }, data: ValueDataDraft::Set(items), .. } = self
+        {
+            // The declared kind distinguishes singleton sets from arrays.
+            // A dynamically wrapped set is still outside an array pattern.
+            return Some(items.len());
         }
         match (tuple, self.data()?) {
             (true, ValueDataDraft::Tuple(items)) | (false, ValueDataDraft::Matrix(items)) => {
@@ -2622,7 +2639,8 @@ impl PatternItem {
                     let data = items.get(index)?.clone();
                     (body, data)
                 }
-                (SchemaBody::Matrix { element, .. }, ValueDataDraft::Matrix(items)) => {
+                (SchemaBody::Matrix { element, .. }, ValueDataDraft::Matrix(items))
+                | (SchemaBody::Set { element, .. }, ValueDataDraft::Set(items)) => {
                     let data = items.get(index)?.clone();
                     (element.as_ref().clone(), data)
                 }
@@ -2641,7 +2659,8 @@ impl PatternItem {
                         let _ = open.get(index)?;
                         projection_table.tuple_child(schema, index)?
                     }
-                    (SchemaBody::Matrix { .. }, SchemaBody::Matrix { .. }) => {
+                    (SchemaBody::Matrix { .. }, SchemaBody::Matrix { .. })
+                    | (SchemaBody::Set { .. }, SchemaBody::Set { .. }) => {
                         projection_table.matrix_element(schema)?
                     }
                     _ => return None,
@@ -2672,7 +2691,7 @@ impl PatternItem {
         }
         match self {
             Self::Plain(data) => match data {
-                ValueDataDraft::Tuple(items) | ValueDataDraft::Matrix(items) => {
+                ValueDataDraft::Tuple(items) | ValueDataDraft::Matrix(items) | ValueDataDraft::Set(items) => {
                     items.get(index).cloned().map(Self::new)
                 }
                 _ => None,
@@ -2686,15 +2705,20 @@ impl PatternItem {
             } => {
                 let (selected_body, selected_data) =
                     canonical_pattern_projection(body, value, path)?;
-                let (SchemaBody::Tuple(children), ValueData::Tuple(values)) =
-                    (selected_body, selected_data)
-                else {
-                    return None;
+                let projection = match (selected_body, selected_data) {
+                    (SchemaBody::Tuple(children), ValueData::Tuple(values)) => {
+                        children.get(index)?;
+                        values.get(index)?;
+                        schema.and_then(|schema| projections.tuple_child(schema, index))
+                    }
+                    (SchemaBody::Set { .. }, ValueData::Set(values)) => {
+                        values.elements().get(index)?;
+                        schema.and_then(|schema| projections.matrix_element(schema))
+                    }
+                    _ => return None,
                 };
-                let _ = children.get(index)?;
-                let _ = values.get(index)?;
                 Some(Self::Canonical {
-                    schema: schema.and_then(|schema| projections.tuple_child(schema, index)),
+                    schema: projection,
                     body: Arc::clone(body),
                     shape_values: Arc::clone(shape_values),
                     value: value.clone(),
@@ -5822,6 +5846,7 @@ pub(in crate::resident::general) fn collection_canonicalization_work(
     // construction, deduplication, payload moves and canonical finalization.
     fn fixed_key_nodes(value: &ValueDataDraft) -> Result<u64, ResidentKernelError> {
         match value {
+            ValueDataDraft::Matrix(words) => budget::checked_cost_sum(&[1, budget::checked_u64(words.len())?]),
             ValueDataDraft::Tuple(fields) => fields.iter().try_fold(1u64, |total, field| {
                 total
                     .checked_add(fixed_key_nodes(field)?)
@@ -5837,8 +5862,8 @@ pub(in crate::resident::general) fn collection_canonicalization_work(
                 _ => largest,
             })
         })?,
-        // All yielded fixed-key tuples have the same admitted shape.
-        Some(value @ ValueDataDraft::Tuple(_)) => fixed_key_nodes(value)?,
+        // Yield validation enforces a single closed shape for the collection.
+        Some(value @ (ValueDataDraft::Tuple(_) | ValueDataDraft::Matrix(_))) => fixed_key_nodes(value)?,
         _ => 1,
     };
     let count = values.len();
@@ -7551,7 +7576,11 @@ impl ReactiveInstance {
                 normalization_comparison_work =
                     normalize_collection_set(element, &mut values).map_err(fail)?;
                 let count = values.len();
-                let footprint = if matches!(element.as_ref(), SchemaBody::Tuple(_)) {
+                let footprint = if crate::artifact::is_u64_row_key(element) {
+                    // This already includes the measured payload of every yielded row.
+                    // Deduplication can only reduce it.
+                    footprint
+                } else if matches!(element.as_ref(), SchemaBody::Tuple(_)) {
                     fixed_collection_key_footprint(element)
                         .ok_or_else(|| fail(ResidentKernelError::InvalidOutput))?
                         .checked_multiply(budget::checked_u64(count).map_err(fail)?)

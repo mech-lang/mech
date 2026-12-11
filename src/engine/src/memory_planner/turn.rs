@@ -1310,46 +1310,35 @@ fn grow_transaction_stage_total(
     current_bytes: u64,
     capacity_bytes: u64,
 ) -> Result<(), MemoryPlanError> {
-    let indices = allocations
-        .iter()
-        .enumerate()
-        .filter(|(_, allocation)| is_transaction_stage_allocation(allocation))
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
-    if indices.is_empty() && (current_bytes != 0 || capacity_bytes != 0) {
-        return Err(MemoryPlanError::DescriptorMismatch);
+    let mut current_total = Some(0_u64);
+    let mut capacity_total = Some(0_u64);
+    let mut first = None;
+    let mut first_payload = None;
+    for (index, allocation) in allocations.iter().enumerate() {
+        if is_transaction_stage_allocation(allocation) {
+            first.get_or_insert(index);
+            if allocation.payload_block_capacity != 0 {
+                first_payload.get_or_insert(index);
+            }
+            current_total = current_total
+                .and_then(|total| total.checked_add(allocation.current_bytes));
+            capacity_total = capacity_total
+                .and_then(|total| total.checked_add(allocation.capacity_bytes));
+        }
     }
-    grow_transaction_stage_indices(allocations, &indices, current_bytes, capacity_bytes)
-}
-
-fn grow_transaction_stage_indices(
-    allocations: &mut [AllocationPlan],
-    indices: &[usize],
-    current_bytes: u64,
-    capacity_bytes: u64,
-) -> Result<(), MemoryPlanError> {
-    if indices.is_empty() {
-        return Ok(());
-    }
-    let current_total = indices.iter().try_fold(0_u64, |total, &index| {
-        total.checked_add(allocations[index].current_bytes).ok_or(
-            MemoryPlanError::ArithmeticOverflow {
-                field: "transaction family current bytes",
-            },
-        )
+    let Some(target) = first_payload.or(first) else {
+        return if current_bytes == 0 && capacity_bytes == 0 {
+            Ok(())
+        } else {
+            Err(MemoryPlanError::DescriptorMismatch)
+        };
+    };
+    let current_total = current_total.ok_or(MemoryPlanError::ArithmeticOverflow {
+        field: "transaction family current bytes",
     })?;
-    let capacity_total = indices.iter().try_fold(0_u64, |total, &index| {
-        total.checked_add(allocations[index].capacity_bytes).ok_or(
-            MemoryPlanError::ArithmeticOverflow {
-                field: "transaction family capacity bytes",
-            },
-        )
+    let capacity_total = capacity_total.ok_or(MemoryPlanError::ArithmeticOverflow {
+        field: "transaction family capacity bytes",
     })?;
-    let target = indices
-        .iter()
-        .copied()
-        .find(|&index| allocations[index].payload_block_capacity != 0)
-        .unwrap_or(indices[0]);
     let capacity_delta = capacity_bytes.saturating_sub(capacity_total);
     allocations[target].capacity_bytes = allocations[target]
         .capacity_bytes

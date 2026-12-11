@@ -331,8 +331,14 @@ impl SourceDocument {
     }
 
     pub fn document(&self) -> DocumentSyntax {
-        DocumentSyntax::cast(SyntaxNode::new_root(self.root().clone(), self.source().clone()))
-            .expect("canonical document parser owns the document root")
+        match &self.syntax {
+            SourceDocumentSyntax::Tree(parsed) => parsed.tree.document(),
+            SourceDocumentSyntax::Indexed(snapshot) => DocumentSyntax::cast(SyntaxNode::new_root(
+                snapshot.root.clone(),
+                snapshot.source.clone(),
+            ))
+            .expect("canonical document parser owns the document root"),
+        }
     }
 
     pub fn is_strictly_clean(&self) -> bool {

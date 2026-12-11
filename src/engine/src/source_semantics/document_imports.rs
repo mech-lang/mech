@@ -165,6 +165,7 @@ impl SemanticBuilder {
                         anchor: SourceSemanticAnchor::for_node(syntax),
                     })?;
             let name = alias.unwrap_or_else(|| item.rsplit('/').next().unwrap_or(&item).to_owned());
+            let document_callable = self.has_document_callable(&name);
             let environment = self
                 .function_environment
                 .as_mut()
@@ -172,7 +173,7 @@ impl SemanticBuilder {
             if (self.function_imports.contains(&name)
                 && environment.resolve_name(&name)
                     != Some(crate::FunctionBinding::CatalogOperation(export.operation)))
-                || self.local_functions.contains_key(&name)
+                || document_callable
             {
                 return Err(SourceSemanticError {
                     code: "source-semantics/conflicting-function-import",

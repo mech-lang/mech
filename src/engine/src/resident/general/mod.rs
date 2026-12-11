@@ -5054,8 +5054,8 @@ fn closed_conversion_presence_count(
         }
         // Sorting/deduplication is executed by the admitted conversion
         // factory, never by this closed matrix-copy analysis path.
-        ConversionStep::MatrixToSet(_) => None,
-        ConversionStep::ParseOptionalU64 => Some(1),
+        ConversionStep::MatrixToSet(_) | ConversionStep::MatrixToMap { .. } => None,
+        ConversionStep::ParseOptionalNumber(_) => Some(1),
         ConversionStep::Identity | ConversionStep::Scalar(_) => Some(0),
     }
 }

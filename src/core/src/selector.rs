@@ -28,6 +28,13 @@ pub fn is_positional_selector_schema(schema: &SchemaBody) -> bool {
     )
 }
 
+/// A matrix of coordinate pairs supplies one row and column per occurrence.
+pub fn is_coordinate_pair_selector_schema(schema: &SchemaBody) -> bool {
+    matches!(schema, SchemaBody::Matrix { element, dimensions }
+        if dimensions.len() == 2 && matches!(element.as_ref(), SchemaBody::Tuple(fields)
+            if fields.len() == 2 && fields.iter().all(is_positional_selector_schema)))
+}
+
 /// Converts one scalar selector to its canonical one-based portable value.
 ///
 /// Floating-point selectors preserve the established source behavior: they

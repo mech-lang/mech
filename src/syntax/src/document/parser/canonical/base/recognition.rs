@@ -288,8 +288,8 @@ impl Capture {
             || p.cursor().context_end() != self.key.context_end
             || end <= self.key.start
             || (end - self.key.start).0 > MAX_BYTES
-            || p.state.diagnostics.len() != start.diagnostics
-            || p.state.open_markers.len() != start.open_markers
+            || p.state.diagnostics.len() != start.diagnostics()
+            || p.state.open_markers.len() != start.open_markers()
             || p.state.rules.len() != start.rule_depth
             || p.state.nesting != start.nesting
             || self.next_node.checked_add(1) != Some(p.ids.next_node())
@@ -313,14 +313,14 @@ impl Capture {
             return;
         };
         let count = (end - self.key.start).0 as usize;
-        if p.state.events.len() - start.events != count + 2 {
+        if p.state.events.len() - start.events() != count + 2 {
             return;
         }
         let mut tokens = SmallVec::new();
         for (index, event) in p
             .state
             .events
-            .iter_range(start.events..p.state.events.len())
+            .iter_range(start.events()..p.state.events.len())
             .enumerate()
         {
             match (index, event) {
@@ -361,9 +361,9 @@ impl Capture {
             charges,
             rewinds: p.state.rewinds - self.rewinds,
             rewound_bytes: p.state.rewound_bytes - self.rewound_bytes,
-            events: Peak::observed(start.events, self.peak_events, p.state.peak_events),
+            events: Peak::observed(start.events(), self.peak_events, p.state.peak_events),
             markers: Peak::observed(
-                start.open_markers,
+                start.open_markers(),
                 self.peak_markers,
                 p.state.peak_open_markers,
             ),

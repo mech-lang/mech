@@ -105,7 +105,7 @@ impl Stats {
     fn scalar(&mut self, step: &Step, count: u64) -> Result<(), Error> {
         match step {
             Step::Identity => Ok(()),
-            Step::ParseOptionalU64 => {
+            Step::ParseOptionalNumber(_) => {
                 self.option_wrappers = sum(&[self.option_wrappers, count])?;
                 Ok(())
             }
@@ -150,7 +150,7 @@ impl Stats {
     ) -> Result<(), Error> {
         meter.charge_compute_work(64)?;
         match step {
-            Step::Identity | Step::Scalar(_) | Step::ParseOptionalU64 => self.scalar(step, 1),
+            Step::Identity | Step::Scalar(_) | Step::ParseOptionalNumber(_) => self.scalar(step, 1),
             Step::OptionPayload(inner) => {
                 let (Body::Option(source), Body::Option(target), ValueData::Option(value)) =
                     (source, target, data)
@@ -168,6 +168,35 @@ impl Stats {
                 };
                 self.option_wrappers = sum(&[self.option_wrappers, 1])?;
                 self.snapshot(&inner.step, source, target, data, meter)
+            }
+            Step::MatrixToMap { key, value } => {
+                let ([source_key, source_value], [target_key, target_value]) =
+                    mech_core::conversion_map_fields(source, target).ok_or(Error::InvalidInput)?;
+                let ValueData::Matrix(matrix) = data else { return Err(Error::InvalidInput) };
+                let SequenceView::Values(entries) = matrix.elements() else { return Err(Error::InvalidInput) };
+                let mut longest = 0;
+                for entry in entries {
+                    meter.charge_compute_work(1)?;
+                    let ValueData::Tuple(fields) = entry else { return Err(Error::InvalidInput) };
+                    let [k, v] = fields.as_ref() else { return Err(Error::InvalidInput) };
+                    if let ValueData::String(text) = k {
+                        longest = longest.max(text.len() as u64);
+                    }
+                    self.snapshot(&key.step, source_key, target_key, k, meter)?;
+                    self.snapshot(&value.step, source_value, target_value, v, meter)?;
+                }
+                let (fixed, compound) = mech_core::conversion_map_comparison_units(
+                    source_key, target_key, entries.len(), longest,
+                ).ok_or(Error::InvalidShape)?;
+                self.fixed_comparison = sum(&[self.fixed_comparison, fixed])?;
+                self.compound_comparison_units = sum(&[self.compound_comparison_units, compound])?;
+                let count = checked_u64(entries.len())?;
+                self.sort_elements = sum(&[self.sort_elements, count])?;
+                self.grow_storage(
+                    size_of::<ValueData>() as u64,
+                    size_of::<mech_core::snapshot::MapEntryValue>() as u64,
+                    count,
+                )
             }
             Step::MatrixElements(inner) | Step::MatrixToSet(inner) => {
                 let (

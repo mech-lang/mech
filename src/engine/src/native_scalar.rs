@@ -213,6 +213,8 @@ pub enum NativeScalarOp {
     U32Gt,
     #[cfg(any(feature = "convert", feature = "native-artifact"))]
     U32Ge,
+    #[cfg(any(feature = "convert", feature = "native-artifact"))]
+    BoolToF64,
 }
 
 impl NativeScalarOp {
@@ -279,6 +281,8 @@ impl NativeScalarOp {
             F64ToU64 => (&[F64], U64),
             #[cfg(any(feature = "convert", feature = "native-artifact"))]
             F64ToI64 => (&[F64], I64),
+            #[cfg(any(feature = "convert", feature = "native-artifact"))]
+            BoolToF64 => (&[Bool], F64),
             F64Neg | F64Sqrt => (&[F64], F64),
             F64Eq | F64Ne | F64Lt | F64Le | F64Gt | F64Ge => (&[F64, F64], Bool),
             BoolNot => (&[Bool], Bool),

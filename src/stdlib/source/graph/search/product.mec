@@ -1,0 +1,727 @@
+Shortest words in synchronous graph products
+===============================================================================
+section: Standard library
+kicker: graph/search/product
++> bits
++> stats/sum
++> reduce/maximum
+===============================================================================
+
+%% Find the shortest sequence of actions that brings every position to its
+goal at the same time. One action applies the same label to all positions.
+The search returns the length of that sequence.
+
+1. Using the search
+-------------------------------------------------------------------------------
+
+(1.1) Two positions on a track
+
+Consider a track with vertices 1 through 4. Label 1 moves right and label 3
+moves left. A move into a wall leaves the position unchanged. Labels 2 and 4
+are blocked everywhere. Both positions must finish at vertex 2.
+
+```mech:disabled
++> @input := cli/stdin
++> text/split
++> graph/search/product/*
+
+move(p<u64>, label<u64>) => q<u64> :=
+  q := (label == 1 ∧ p < 4, label == 3 ∧ p > 1)?
+    | (true, *) => p + 1
+    | (*, true) => p - 1
+    | * => p.
+
+points := [x | x<u64> <- split(@input/text)]
+track := reversible(4, [2], 4, move)
+(found, steps) := a-star(track, points)
+```
+
+Give this example `2 4` on standard input. Moving the second position to
+the goal takes two steps on its own, but then the first position is at 1.
+Moving both into place takes **four** steps.
+
+| Action | First position | Second position |
+|:-------|---------------:|----------------:|
+| Start | 2 | 4 |
+| Left | 1 | 3 |
+| Left | 1 | 2 |
+| Left | 1 | 1 |
+| Right | **2** | **2** |
+
+(i)> A position that reaches its goal early can leave it on the next action.
+Keep every position in the search until they are all at their goals.
+
+(1.2) Index and queries
+
+Call `reversible(n, roots, alphabet, transition)` with vertices numbered
+from 1 through `n`. Choose one root per component you want to search. The
+index includes only components reachable from those roots.
+
+The number of labels must be positive and even. Pair each label in the
+first half with its inverse in the second half. Whenever `transition(p, d)`
+moves to a different vertex, the inverse label must lead back to `p`.
+
+| Call | Result |
+|:-----|:-------|
+| `distance(graph, p)` | Fewest steps from an indexed vertex to its root |
+| `component(graph, p)` | A shared identifier for vertices in the same component |
+| `a-star(graph, start)` | A success flag and the shortest shared length |
+
+A zero length can mean two things. The result is `(true, 0)` when the
+start already satisfies the goal and `(false, 0)` when no sequence works.
+See §6 for the index and public functions.
+
+(1.3) Representing a state
+
+Each position is one **factor** of the product. Within each component the
+root has local rank zero. Use the largest component size as a base and
+store one rank per digit. The all-goals state then has key zero.
+
+  <words> := <[u64]:1,_>
+  <pairs> := <[(u64, u64)]:1,_>
+  <world> := <(words, words, u64)>
+  directions<[u64]> := [1 2 3 4]
+  greater(a<u64>, b<u64>) => <u64> :=
+    (a > b)? | true => a | * => b.
+  power(base<u64>, n<u64>, value<u64>) => result<u64> :=
+    result := (n == 0)? | true => value | * => power(base, n - 1, value * base).
+
+2. Lower bounds on the remaining steps
+-------------------------------------------------------------------------------
+
+A move can help several positions at once. Adding their distances can
+overestimate the cost. Taking the **maximum** gives a safe lower bound.
+Looking at pairs can make that bound tighter.
+
+(2.1) Exact distances for a pair
+
+Search backwards from the two roots. A label can reach a vertex from
+its inverse neighbor, from the vertex itself when blocked, or both. Each
+predecessor takes six bits, with zero reserved for a missing entry.
+
+  predecessor(moves<words>, offset<u64>, p<u64>, d<u64>) => code<u64> :=
+    inv := (d + 1) % 4 + 1
+    q := moves[offset + d]
+    r := moves[offset + inv]
+    first := (r != p)? | true => r + 1 | * => 0.
+    second := (p == q)? | true => p + 1 | * => 0.
+    entry := (first == 0)? | true => second | * => 64 * second + first.
+    incoming := (p == q)? | true => d | * => inv.
+    code := (4 * q + incoming - 1) * 4096 + entry.
+
+For each incoming label on the first factor, look up the predecessors
+with the same label on the second. Breadth-first search records distance
+plus one, leaving zero for pairs that cannot reach the roots together.
+
+  reverse-wave(back<words>, row<words>, base<u64>, a<u64>, b<u64>, head<u64>, tail<u64>, move<u64>, more<u64>) => distances<words> :=
+    area := base * base
+    s := row[area + head]
+    edge := back[a + (s / base) * 4 + move] / 4096
+    x := edge / 4
+    edges := (more == 0)? | true => back[b + (s % base) * 4 + edge % 4 + 1] % 4096 | * => more.
+    valid := edges > 0
+    p := valid? | true => x * base + edges % 64 | * => 1.
+    fresh := valid ∧ row[p] == 0
+    end := fresh? | true => tail + 1 | * => tail.
+    q := area + end
+    value := fresh? | true => row[s + 1] + 1 | * => row[p].
+    state := fresh? | true => p - 1 | * => row[q].
+    advance := edges < 64
+    next-head := (advance ∧ move == 4)? | true => head + 1 | * => head.
+    label := advance? | true => move % 4 + 1 | * => move.
+    ~next := row
+    next[p] = value
+    next[q] = state
+    distances := (next-head > end)? | true => next | * => reverse-wave(back, next, base, a, b, next-head, end, label, edges / 64).
+
+  database(back<words>, base<u64>, a<u64>, b<u64>) => distances<words> :=
+    area := base * base
+    ~seed := [0u64 | i <- 1..=(2 * area)]
+    seed[1] = 1u64
+    distances := reverse-wave(back, seed, base, (a - 1) * base * 4, (b - 1) * base * 4, 1, 1, 1, 0).
+
+(2.2) Required moves in trees
+
+In a tree the route to the root is unique. Any successful sequence must
+contain its labels in order, even if it takes detours. Two routes of lengths
+`x` and `y` can share at most the length of their longest common subsequence.
+That gives the lower bound `x + y − LCS`.
+
+  chunks(n<u64>) => <u64> :=
+    n / 64 + 1.
+
+  popcount(v<u64>) => n<u64> :=
+    pairs := v - bits/and(bits/shift-right-wrap(v, 1u64), 6148914691236517205u64)
+    quads := bits/and(pairs, 3689348814741910323u64) + bits/and(bits/shift-right-wrap(pairs, 2u64), 3689348814741910323u64)
+    octets := bits/and(quads + bits/shift-right-wrap(quads, 4u64), 1085102592571150095u64)
+    n := bits/shift-right-wrap(bits/wrapping-mul(octets, 72340172838076673u64), 56u64).
+
+Each bit marks a position where the common subsequence grows. Counting
+the set bits in a prefix recovers the bound for a shorter remaining route
+without rebuilding the table.
+
+  lcs-fill(a<words>, masks<words>, row<words>, width<u64>, i<u64>, j<u64>, at<u64>, borrow<u64>, carry<u64>, prefix<u64>) => cost<words> :=
+    old := row[at - 2 * width]
+    x := bits/or(old, masks[(a[i] - 1) * width + j])
+    y := bits/or(bits/shift-left-wrap(old, 1u64), carry)
+    delta := bits/wrapping-sub(bits/wrapping-sub(x, y), borrow)
+    value := bits/and(x, bits/not(delta))
+    end := j == width
+    yrow := end? | true => i + 1 | * => i.
+    xword := end? | true => 1 | * => j + 1.
+    needs-borrow := end == false ∧ ((x < y) ∨ (x == y ∧ borrow != 0))
+    next-borrow := needs-borrow? | true => 1u64 | * => 0.
+    next-carry := end? | true => 1 | * => bits/shift-right-wrap(old, 63u64).
+    next-prefix := end? | true => 0 | * => prefix + popcount(value).
+    finish := at + 1 == row_length
+    ~next := row
+    next[at] = value
+    next[at + 1] = prefix
+    cost := finish? | true => next | * => lcs-fill(a, masks, next, width, yrow, xword, at + 2, next-borrow, next-carry, next-prefix).
+
+  route-bits(a<words>, b<words>) => costs<words> :=
+    width := chunks(b_length)
+    masks := [sum([bits/shift-left-wrap(1u64, (i - 1) % 64) | (i, c) <- enumerate(b), c == d, (i - 1) / 64 + 1 == k])
+      | d <- directions, k <- 1..=width]
+    blank := [0u64 | i <- 1..=(2 * (a_length + 1) * width)]
+    costs := lcs-fill(a, masks, blank, width, 1, 1, 2 * width + 1, 0, 1, 0).
+
+  route-length(costs<words>, x<u64>, y<u64>, start<u64>, width<u64>) => h<u64> :=
+    offset := start + 2 * (x * width + y / 64)
+    mask := bits/shift-left-wrap(1u64, y % 64) - 1
+    h := x + y + 1 - costs[offset + 1] - popcount(bits/and(costs[offset], mask)).
+
+  <guide> := <(words, words, words, words, u64)>
+
+(2.3) Combining the estimates
+
+An impossible pair rules out the whole state. For other states, store the
+bound plus one so it already includes the step into that state.
+
+  <key-slot> := <(u64, u64, bool)>
+  digit(state<u64>, weight<u64>, base<u64>) => <u64> :=
+    (state / weight) % base.
+  expected(w<world>, g<guide>, s<u64>) => h<u64> :=
+    (moves, weights, base) := w
+    (depths, project, plan, costs, queues) := g
+    h := (base <= 32 ∧ plan_length != 0)? | true => exact-bound(plan, costs, base, s, 1, 1) | * => rank-guide(w, g, s, 0, 1).
+
+  exact-bound(plan<words>, costs<words>, base<u64>, s<u64>, i<u64>, best<u64>) => limit<u64> :=
+    x := (s / plan[i]) % base
+    y := (s / plan[i + 1]) % base
+    h := costs[plan[i + 2] + x * base + y]
+    limit := (h == 0, i + 4 > plan_length)?
+      | (true, *) => 0
+      | (*, true) => greater(h, best)
+      | * => exact-bound(plan, costs, base, s, i + 4, greater(h, best)).
+
+When using projected routes, also check every individual distance.
+This keeps the estimate valid for factors with cycles and for positions
+that have moved away from their roots.
+
+  rank-guide(w<world>, g<guide>, s<u64>, k<u64>, best<u64>) => limit<u64> :=
+    (depths, project, plan, costs, queues) := g
+    within := k < plan_length
+    h := within? | true => pair-lookup(w, g, s, k) | * => best.
+    limit := (within, h == 0)?
+      | (false, *) => finish-bound(w, depths, s, 1, best)
+      | (*, true) => 0
+      | * => rank-guide(w, g, s, k + 4, greater(h, best)).
+
+  pair-lookup(w<world>, g<guide>, s<u64>, i<u64>) => h<u64> :=
+    (moves, weights, base) := w
+    (depths, project, plan, costs, queues) := g
+    a := plan[i + 1]
+    b := plan[i + 2]
+    x := project[(a - 1) * base + digit(s, weights[a], base) + 1]
+    y := project[(b - 1) * base + digit(s, weights[b], base) + 1]
+    h := route-length(costs, x, y, plan[i + 3], plan[i + 4]).
+
+  finish-bound(w<world>, depths<words>, s<u64>, i<u64>, best<u64>) => limit<u64> :=
+    (moves, weights, base) := w
+    limit := (i > weights_length)?
+      | true => best
+      | * => finish-bound(w, depths, s, i + 1, greater(best, 1 + depths[(i - 1) * base + digit(s, weights[i], base) + 1])).
+
+3. The search frontier
+-------------------------------------------------------------------------------
+
+(3.1) Remembering closed states
+
+Close a state when it leaves the frontier at its best priority. Products
+with at most 4,194,304 possible keys use one bit per key. Larger products
+store the full keys in a hash table with open addressing.
+
+  seek(mem<words>, key<u64>, first<u64>, i<u64>, n<u64>, checked<u64>) => slot<key-slot> :=
+    old := mem[first + i]
+    slot := (old == 0 ∨ old == key, checked == n)?
+      | (true, *) => (first + i, key, old == 0)
+      | (*, true) => (0u64, 0u64, false)
+      | * => seek(mem, key, first, (i + 1) % n, n, checked + 1).
+
+  flag(mem<words>, first<u64>, state<u64>, slots<u64>, dense<bool>) => slot<key-slot> :=
+    slot := dense? | true => bit-slot(mem, first, state) | * => seek(mem, state + 1, first, bits/wrapping-add(state, state / slots) % slots, slots, 1).
+
+  bit-slot(mem<words>, first<u64>, state<u64>) => slot<key-slot> :=
+    i := first + state / 64
+    mask := bits/shift-left-wrap(1u64, state % 64)
+    word := mem[i]
+    slot := (i, bits/or(word, mask), bits/and(word, mask) == 0).
+
+  cell(q<u64>, n<u64>, capacity<u64>, queues<u64>) => <u64> :=
+    queues + 1 + ((q - 1) * capacity + n - 1) * 2.
+
+(3.2) Applying a label to all factors
+
+Read each digit once. The four accumulators build the four successor
+keys together, one for each possible label.
+
+  <choices> := <(u64, u64, u64, u64)>
+  all-moves(w<world>, state<u64>, i<u64>, acc<choices>) => moves<choices> :=
+    (table, weights, base) := w
+    end := i > weights_length
+    next := end? | true => acc | * => collect-moves(w, state, i, acc).
+    moves := end? | true => acc | * => all-moves(w, state, i + 1, next).
+
+  collect-moves(w<world>, state<u64>, i<u64>, acc<choices>) => moves<choices> :=
+    (table, weights, base) := w
+    weight := weights[i]
+    at := ((i - 1) * base + (state / weight) % base) * 4
+    moves := (acc.1 + weight * table[at + 1], acc.2 + weight * table[at + 2],
+      acc.3 + weight * table[at + 3], acc.4 + weight * table[at + 4]).
+
+  pick-move(moves<choices>, d<u64>) => q<u64> :=
+    q := d? | 1 => moves.1 | 2 => moves.2 | 3 => moves.3 | * => moves.4.
+
+(3.3) Removing the next state
+
+Each priority bucket holds pairs of state and cost so far. Skip closed
+states and stop when the all-zero key leaves the frontier.
+
+  <phase> := <(words, u64, u64, u64, u64, u64, u64)>
+
+  run-search(w<world>, g<guide>, mem<words>, area<u64>, cap<u64>, f<u64>, pending<u64>, state<u64>, depth<u64>, d<u64>, choices<choices>) => answer<u64> :=
+    decision := (d == 0)?
+      | true => pop-state(mem, area, cap, g.5, f, pending)
+      | * => push-state(w, g, mem, area, cap, f, pending, state, depth, d, pick-move(choices, d)).
+    (next, priority, waiting, here, gone, dir, outcome) := decision
+    options := (d == 0 ∧ dir == 1)? | true => all-moves(w, here, 1, (0u64, 0u64, 0u64, 0u64)) | * => choices.
+    answer := (outcome == 0)?
+      | true => run-search(w, g, next, area, cap, priority, waiting, here, gone, dir, options)
+      | * => outcome - 1.
+
+  pop-state(mem<words>, area<u64>, cap<u64>, queues<u64>, f<u64>, pending<u64>) => result<phase> :=
+    b := f % queues + 1
+    size := mem[b]
+    result := (pending == 0, size == 0)?
+      | (true, *) => (mem, f, pending, 0u64, 0u64, 0u64, 1u64)
+      | (*, true) => (mem, f + 1, pending, 0u64, 0u64, 0u64, 0u64)
+      | * => pop-live(mem, area, cap, queues, f, pending, b, size).
+
+  pop-live(mem<words>, area<u64>, cap<u64>, queues<u64>, f<u64>, pending<u64>, bucket<u64>, size<u64>) => result<phase> :=
+    i := cell(bucket, size, cap, queues)
+    s := mem[i]
+    g := mem[i + 1]
+    first := queues * (2 * cap + 1) + 1
+    (slot, key, fresh) := flag(mem, first, s, 4 * cap + 1, area != 0)
+    address := greater(slot, first)
+    dir := fresh? | true => 1u64 | * => 0.
+    ~next := mem
+    next[bucket] = size - 1
+    next[address] = key
+    result := (s == 0, slot == 0)?
+      | (true, *) => (next, f, pending, s, g, 0u64, g + 3)
+      | (*, true) => (next, f, pending, s, g, 0u64, 2u64)
+      | * => (next, f, pending - 1, s, g, dir, 0u64).
+
+(3.4) Inserting successors
+
+Skip a successor if it is closed or a pair cannot reach its roots.
+For the others, the priority is the cost so far plus the lower bound.
+
+  push-state(w<world>, g<guide>, mem<words>, area<u64>, cap<u64>, f<u64>, pending<u64>, s<u64>, cost<u64>, d<u64>, q<u64>) => result<phase> :=
+    first := g.5 * (2 * cap + 1) + 1
+    (slot, key, fresh) := flag(mem, first, q, 4 * cap + 1, area != 0)
+    next-d := (d == 4)? | true => 0 | * => d + 1.
+    lower := (fresh ∧ q != s)? | true => expected(w, g, q) | * => 0.
+    result := (lower == 0, slot == 0)?
+      | (*, true) => (mem, f, pending, s, cost, next-d, 2u64)
+      | (true, *) => (mem, f, pending, s, cost, next-d, 0u64)
+      | * => push-live(mem, g.5, cap, f, pending, s, cost, next-d, q, (cost + lower) % g.5 + 1).
+
+  push-live(mem<words>, queues<u64>, cap<u64>, f<u64>, pending<u64>, s<u64>, depth<u64>, d<u64>, q<u64>, bucket<u64>) => result<phase> :=
+    size := mem[bucket]
+    result := (size == cap)?
+      | true => (mem, f, pending, s, depth, d, 2u64)
+      | * => insert-state(mem, queues, cap, f, pending, s, depth, d, q, bucket, size + 1).
+
+  insert-state(mem<words>, queues<u64>, cap<u64>, f<u64>, pending<u64>, s<u64>, depth<u64>, d<u64>, q<u64>, bucket<u64>, size<u64>) => result<phase> :=
+    i := cell(bucket, size, cap, queues)
+    ~next := mem
+    next[bucket] = size
+    next[i] = q
+    next[i + 1] = depth + 1
+    result := (next, f, pending + 1, s, depth, d, 0u64).
+
+(3.5) Growing the frontier
+
+The inner loop returns zero for exhaustion, one for a full bucket or hash
+table, and the solution length plus two for success. A full search retries
+with twice the capacity.
+
+  search-budget(w<world>, g<guide>, area<u64>, start<u64>, cap<u64>, lower<u64>) => distance<u64> :=
+    queues := g.5
+    f := lower - 1
+    b := f % queues + 1
+    p := cell(b, 1, cap, queues)
+    slots := (area == 0)? | true => 4 * cap + 1 | * => area / 64 + 1.
+    ~mem := [0u64 | i <- 1..=(queues * (2 * cap + 1) + slots)]
+    mem[b] = 1u64
+    mem[p] = start
+    found := run-search(w, g, mem, area, cap, f, 1, 0, 0, 0, (0u64, 0u64, 0u64, 0u64))
+    distance := (found == 1, found > 1)?
+      | (true, *) => search-budget(w, g, area, start, cap * 2, lower)
+      | (*, true) => found - 1
+      | * => 0.
+
+4. Searching two trees
+-------------------------------------------------------------------------------
+
+(4.1) Choosing the pair table
+
+Small pairs use the reverse distances from §2.1. For larger components,
+ignore self-loops when testing for a tree. A connected tree on `n` vertices
+has exactly `2 × (n − 1)` directed edges.
+
+  prefix(lengths<words>, i<u64>, total<u64>) => offset<u64> :=
+    offset := (i == 1)? | true => total | * => prefix(lengths, i - 1, total + lengths[i - 1]).
+
+  window(row<words>, a<u64>, b<u64>) => values<words> :=
+    values := [row[i] | i <- a..=b].
+
+  pair-cost(back<words>, steps<words>, lengths<words>, base<u64>, a<u64>, b<u64>) => cost<words> :=
+    cost := (base <= 32)?
+      | true => window(database(back, base, a, b), 1, base * base)
+      | * => route-bits(window(steps, (a - 1) * base + 1, (a - 1) * base + lengths[a]),
+          window(steps, (b - 1) * base + 1, (b - 1) * base + lengths[b])).
+
+  is-tree(moves<words>, base<u64>, factor<u64>, n<u64>) => tree<bool> :=
+    arcs := [1 | i <- 1..=n, d <- directions, moves[((factor - 1) * base + i - 1) * 4 + d] != i - 1]_length
+    tree := arcs == 2 * (n - 1).
+
+(4.2) Three priority buckets
+
+For two tree routes the estimate changes by at most one per action.
+The cost so far increases by one. A state at priority `f` therefore adds
+successors only at `f`, `f + 1` or `f + 2`.
+
+  add-pair(mem<words>, cap<u64>, g<u64>, base<u64>, guide<guide>, x<u64>, y<u64>) => result<(words, u64)> :=
+    s := y * base + x
+    slot := 4 + 6 * cap + s / 64
+    mask := bits/shift-left-wrap(1u64, s % 64)
+    fresh := bits/and(mem[slot], mask) == 0
+    result := fresh?
+      | true => enqueue(mem, cap, g, s, (g + bound-pair(guide, x + 1, base + y + 1)) % 3 + 1)
+      | * => (mem, 0u64).
+
+  enqueue(mem<words>, cap<u64>, g<u64>, s<u64>, b<u64>) => result<(words, u64)> :=
+    n := mem[b]
+    result := (n == cap)? | true => (mem, 8u64) | * => store(mem, cap, g, s, b, n + 1).
+
+  store(mem<words>, cap<u64>, g<u64>, s<u64>, b<u64>, n<u64>) => result<(words, u64)> :=
+    p := 2 + ((b - 1) * cap + n) * 2
+    ~next := mem
+    next[b] = n
+    next[p] = s
+    next[p + 1] = g + 1
+    result := (next, 1u64).
+
+  bound-pair(g<guide>, x<u64>, y<u64>) => <u64> :=
+    greater(route-length(g.4, g.2[x], g.2[y], 1, g.3[4]), 1 + greater(g.1[x], g.1[y])).
+
+(4.3) Expanding a pair
+
+Keep both local ranks while generating the four successors. An expansion
+can insert at most four entries, so a count of eight unambiguously signals
+a full bucket.
+
+  pair-run(moves<words>, base<u64>, guide<guide>, mem<words>, cap<u64>, f<u64>, count<u64>) => answer<u64> :=
+    bucket := f % 3 + 1
+    size := mem[bucket]
+    empty := size == 0
+    top := empty? | true => 4u64 | * => 2 + ((bucket - 1) * cap + size) * 2.
+    s := mem[top]
+    g := mem[top + 1]
+    slot := 4 + 6 * cap + s / 64
+    mask := bits/shift-left-wrap(1u64, s % 64)
+    word := mem[slot]
+    fresh := ¬empty ∧ bits/and(word, mask) == 0
+    end := empty? | true => 0 | * => size - 1.
+    mark := fresh? | true => bits/or(word, mask) | * => word.
+    ~next := mem
+    next[bucket] = end
+    next[slot] = mark
+    (out, added) := (fresh ∧ s != 0)? | true => expand-pair(moves, base, guide, next, cap, g, s) | * => (next, 0u64).
+    priority := empty? | true => f + 1 | * => f.
+    pending := empty? | true => count | * => count - 1 + added.
+    answer := (fresh ∧ s == 0, added >= 8, pending == 0)?
+      | (true, *, *) => g + 2
+      | (*, true, *) => 1
+      | (*, *, true) => 0
+      | * => pair-run(moves, base, guide, out, cap, priority, pending).
+
+  expand-pair(moves<words>, base<u64>, guide<guide>, mem<words>, cap<u64>, g<u64>, s<u64>) => result<(words, u64)> :=
+    a := 4 * (s % base)
+    b := 4 * (base + s / base)
+    (one, i) := add-pair(mem, cap, g, base, guide, moves[a + 1], moves[b + 1])
+    (two, j) := add-pair(one, cap, g, base, guide, moves[a + 2], moves[b + 2])
+    (three, k) := add-pair(two, cap, g, base, guide, moves[a + 3], moves[b + 3])
+    (four, l) := add-pair(three, cap, g, base, guide, moves[a + 4], moves[b + 4])
+    result := (four, i + j + k + l).
+
+  pair-search(w<world>, g<guide>, start<u64>, cap<u64>, lower<u64>) => distance<u64> :=
+    (moves, weights, base) := w
+    (depths, project, plan, costs, queues) := g
+    b := (lower - 1) % 3 + 1
+    p := (b - 1) * cap * 2 + 4
+    ~mem := [0u64 | i <- 1..=(3 + 6 * cap + base * base / 64 + 1)]
+    mem[b] = 1u64
+    mem[p] = start
+    found := pair-run(moves, base, g, mem, cap, lower - 1, 1)
+    distance := (found == 1, found > 1)?
+      | (true, *) => pair-search(w, g, start, cap * 2, lower)
+      | (*, true) => found - 1
+      | * => 0.
+
+5. Building the heuristic
+-------------------------------------------------------------------------------
+
+(5.1) Selecting pairs
+
+If each component has at most 32 vertices, pair the position farthest
+from its root with every other position. This covers all factors with
+one fewer table than there are positions.
+
+For larger components, pair trees whose starting routes are nonempty.
+The remaining factors still contribute individual distances. Only two
+eligible factors in a two-position dense product use the loop in §4.
+
+  guide-search(w<world>, depths<words>, sizes<words>, cells<words>, initial<words>) => score<u64> :=
+    (moves, weights, base) := w
+    exact := base <= 32
+    lengths := [depths[(factor - 1) * base + s + 1] | (factor, s) <- enumerate(initial)]
+    usable := {factor | (factor, n) <- enumerate(sizes),
+      exact ∨ (lengths[factor] > 0 ∧ is-tree(moves, base, factor, n))}
+    routes := [v | (factor, count) <- enumerate(sizes), selected := exact == false ∧ (factor ∈ usable),
+      route := (selected)? | true => factor-route(moves, depths, base, factor, initial[factor], count, lengths[factor])
+        | * => [0u64 | i <- 1..=(2 * base)]., v <- route]
+    projection := [factor-projection(routes, base, i) | (i, p) <- enumerate(cells), exact == false]
+    steps := [routes[(factor - 1) * base * 2 + base + i] | (factor, c) <- enumerate(sizes), i <- 1..=base, exact == false]
+    longest := maximum(lengths)
+    lead := [k | (k, h) <- enumerate(lengths), h == longest]
+    pairs<pairs> := [(a, b) | a <- usable, b <- usable, a < b,
+      (exact == false) ∨ a == lead[1] ∨ b == lead[1]]
+    widths := [pair-width(exact, base, lengths[b]) | (a, b) <- pairs]
+    spans := [pair-span(exact, base, lengths[a], widths[k]) | (k, (a, b)) <- enumerate(pairs)]
+    back := [predecessor(moves, (i - 1) * 4, (i - 1) % base, d)
+      | (i, p) <- enumerate(cells), exact, d <- directions]
+    costs := [value | (a, b) <- pairs, row := pair-cost(back, steps, lengths, base, a, b), value <- row]
+    plan := [v | (i, (a, b)) <- enumerate(pairs),
+      v <- [pair-key(exact, weights, a) pair-key(exact, weights, b) prefix(spans, i, 1) widths[i]]]
+    queues := exact? | true => greater(1, maximum(costs)) + 2 | * => 3.
+    start := sum([initial[i] * weight | (i, weight) <- enumerate(weights)])
+    guide := (depths, projection, plan, costs, queues)
+    lower := expected(w, guide, start)
+    factor-weight := weights[-1]
+    area := (factor-weight <= 4194304 / base)? | true => factor-weight * base | * => 0.
+    scale<u64> := (base < 64)? | true => 8 | * => 2.
+    capacity := greater(128, base * weights_length * scale)
+    score := (lower == 0, ¬exact ∧ weights_length == 2 ∧ plan_length == 4 ∧ area != 0)?
+      | (true, *) => 0
+      | (*, true) => pair-search(w, guide, start, capacity, lower)
+      | * => search-budget(w, guide, area, start, capacity, lower).
+
+  pair-key(exact<bool>, weights<words>, factor<u64>) => key<u64> :=
+    key := exact? | true => weights[factor] | * => factor.
+
+  pair-width(exact<bool>, base<u64>, length<u64>) => width<u64> :=
+    width := exact? | true => base | * => chunks(length).
+
+  pair-span(exact<bool>, base<u64>, length<u64>, width<u64>) => count<u64> :=
+    count := exact? | true => base * width | * => 2 * (length + 1) * width.
+
+(5.2) Projecting detours onto a route
+
+Trace the starting route through parent links. For a vertex off the
+route, use the first point where its path to the root rejoins that route.
+Ignoring the detour can only shorten the required sequence.
+
+  factor-projection(routes<words>, base<u64>, i<u64>) => <u64> :=
+    routes[(i - 1) / base * 2 * base + (i - 1) % base + 1].
+
+  factor-route(moves<words>, depths<words>, base<u64>, factor<u64>, start<u64>, count<u64>, length<u64>) => data<words> :=
+    offset := (factor - 1) * base
+    parent := [link(moves, depths, offset, i - 1, 1) | i <- 1..=count]
+    blank := [0u64 | i <- 1..=(2 * base)]
+    data := trace(parent, blank, base, start, count, length).
+
+  link(moves<words>, depths<words>, offset<u64>, p<u64>, d<u64>) => code<u64> :=
+    q := moves[(offset + p) * 4 + d]
+    depth := depths[offset + p + 1]
+    code := (depth == 0, depths[offset + q + 1] + 1 == depth)?
+      | (true, *) => 1
+      | (*, true) => 4 * q + d
+      | * => link(moves, depths, offset, p, d + 1).
+
+  trace(parent<words>, row<words>, base<u64>, p<u64>, count<u64>, depth<u64>) => data<words> :=
+    code := parent[p + 1] - 1
+    i := (depth == 0)? | true => 1 | * => base + depth.
+    value := (depth == 0)? | true => 0 | * => code % 4 + 1.
+    ~next := row
+    next[p + 1] = depth
+    next[i] = value
+    data := (count == 1, depth == 0)?
+      | (true, *) => next
+      | (*, true) => fill-projection(parent, next, 2, count)
+      | * => trace(parent, next, base, code / 4, count, depth - 1).
+
+  fill-projection(parent<words>, row<words>, i<u64>, count<u64>) => data<words> :=
+    p := (parent[i] - 1) / 4 + 1
+    value := (row[i] == 0)? | true => row[p] | * => row[i].
+    ~next := row
+    next[i] = value
+    data := (i == count)? | true => next | * => fill-projection(parent, next, i + 1, count).
+
+6. Transition index and public functions
+-------------------------------------------------------------------------------
+
+(6.1) Index the components
+
+Visit each component in breadth-first order from its root. The first five
+columns store rank by vertex, vertex by rank, distance, component start
+and component size. The remaining entries hold local transition targets.
+
+  <transition-index> := <(words, u64, u64)>
+
+  visit(n<u64>, alphabet<u64>, roots<words>, transition<(u64, u64) => u64>, data<words>, k<u64>, first<u64>, head<u64>, tail<u64>, d<u64>) => values<words> :=
+    seed := d == 0
+    p := seed? | true => roots[k] | * => data[n + head].
+    q := seed? | true => p | * => transition(p, d).
+    legal! := q >= 1 ∧ q <= n
+    prior := data[q]
+    fresh := prior == 0
+    separate! := fresh ∨ (¬seed ∧ prior >= first)
+    end := fresh? | true => tail + 1 | * => tail.
+    rank := fresh? | true => end | * => prior.
+    depth := fresh? | true => (seed? | true => 0u64 | * => data[2 * n + head] + 1) | * => data[2 * n + rank].
+    arc := seed? | true => 5 * n + 1 | * => 5 * n + (head - 1) * alphabet + d.
+    value := seed? | true => data[arc] | * => rank - first.
+    ~next := data
+    next[q] = rank
+    next[n + rank] = q
+    next[2 * n + rank] = depth
+    next[3 * n + rank] = first
+    next[4 * n + first] = end - first + 1
+    next[arc] = value
+    advance := d == alphabet
+    done := advance ∧ head == end
+    new-k := done? | true => k + 1 | * => k.
+    new-first := done? | true => end + 1 | * => first.
+    new-head := advance? | true => head + 1 | * => head.
+    action := (done, advance)? | (true, *) => 0u64 | (*, true) => 1u64 | * => d + 1.
+    values := (done ∧ k == roots_length)? | true => next | * => visit(n, alphabet, roots, transition, next, new-k, new-first, new-head, end, action).
+
+The constructor checks vertex and label counts, rejects overlapping
+components and verifies the inverse of every move that changes position.
+
+  reversible(n<u64>, roots<words>, alphabet<u64>, transition<(u64, u64) => u64>) => graph<transition-index> :=
+    positive! := n > 0 ∧ alphabet > 0 ∧ alphabet % 2 == 0
+    blank := [0u64 | i <- 1..=((5 + alphabet) * n)]
+    data := (roots_length == 0)? | true => blank | * => visit(n, alphabet, roots, transition, blank, 1, 1, 1, 0, 0).
+    inverse! := [r | r <- 1..=n, data[n + r] != 0, f := data[3 * n + r], d <- 1..=alphabet,
+      q := f + data[5 * n + (r - 1) * alphabet + d], q != r, inv := (d - 1 + alphabet / 2) % alphabet + 1,
+      f + data[5 * n + (q - 1) * alphabet + inv] != r]_length == 0
+    graph := (data, n, alphabet).
+
+(6.2) Query one vertex
+
+Both queries require an indexed vertex. The component identifier is
+the starting rank of that component. Use it to compare membership.
+
+  distance(graph<transition-index>, p<u64>) => d<u64> :=
+    domain! := p > 0 ∧ p <= graph.2
+    rank := graph.1[p]
+    reachable! := rank != 0
+    d := graph.1[2 * graph.2 + rank].
+
+  component(graph<transition-index>, p<u64>) => id<u64> :=
+    domain! := p > 0 ∧ p <= graph.2
+    rank := graph.1[p]
+    reachable! := rank != 0
+    id := graph.1[3 * graph.2 + rank].
+
+(6.3) Choose the state representation
+
+With four labels and enough space in a `u64`, build a transition table
+for each factor and pack its local rank into the key described in §1.3.
+
+  word-search(graph<transition-index>, start<words>, first<words>, sizes<words>, base<u64>) => answer<u64> :=
+    (data, n, alphabet) := graph
+    cells := [rank | (i, f) <- enumerate(first), j <- 1..=base, rank := (j <= sizes[i])? | true => (f + j - 1) | * => (f).]
+    depths := [data[2 * n + r] | r <- cells]
+    initial := [data[p] - first[i] | (i, p) <- enumerate(start)]
+    weights := [power(base, i - 1, 1) | (i, p) <- enumerate(start)]
+    moves := [data[5 * n + (r - 1) * alphabet + d] | r <- cells, d <- 1..=alphabet]
+    world := (moves, weights, base)
+    answer := guide-search(world, depths, sizes, cells, initial).
+
+For other alphabets or wider products, use rows of ranks as set keys.
+Each action costs one, so breadth-first search can advance a whole
+layer at once.
+
+  <states> := <{words}>
+  fits(base<u64>, digits<u64>, available<u64>) => ok<bool> :=
+    ok := (digits == 0, available < base)?
+      | (true, *) => true
+      | (*, true) => false
+      | * => fits(base, digits - 1, available / base).
+
+  step-rank(index<transition-index>, p<u64>, d<u64>) => q<u64> :=
+    (data, n, alphabet) := index
+    q := data[3 * n + p] + data[5 * n + (p - 1) * alphabet + d].
+
+  breadth(index<transition-index>, goal<words>, layer<states>, visited<states>, g<u64>) => cost<u64> :=
+    done := goal ∈ layer
+    adjacent<states> := {[step-rank(index, p, d) | p <- state] | state <- layer, ¬done, d <- 1..=index.3}
+    fresh<states> := adjacent ∖ visited
+    cost := (done, fresh_size == 0)?
+      | (true, *) => g + 1
+      | (*, true) => 0
+      | * => breadth(index, goal, fresh, visited ∪ fresh, g + 1).
+
+(6.4) Find the shortest shared sequence
+
+An empty row is already at its goal. A single position needs just one
+distance lookup. For multiple positions, select a search by alphabet
+size and key width, then decode its result into `(found, length)`.
+
+  a-star(graph<transition-index>, start<words>) => result<(bool, u64)> :=
+    (data, n, alphabet) := graph
+    first := [component(graph, p) | p <- start]
+    sizes := [data[4 * n + f] | f <- first]
+    base := greater(1, maximum(sizes))
+    ranks := [data[p] | p <- start]
+    layer<states> := {ranks}
+    word := alphabet == 4 ∧ fits(base, start_length, 18_446_744_073_709_551_615u64)
+    score := (start_length == 0, start_length == 1, word)?
+      | (true, *, *) => 1u64
+      | (*, true, *) => 1 + distance(graph, start[1])
+      | (*, *, true) => word-search(graph, start, first, sizes, base)
+      | * => breadth(graph, first, layer, layer, 0).
+    result := (score == 0)? | true => (false, 0u64) | * => (true, score - 1).
+
+  <+ transition-index
+  <+ reversible
+  <+ distance
+  <+ component
+  <+ a-star

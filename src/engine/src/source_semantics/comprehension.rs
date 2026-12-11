@@ -1,4 +1,6 @@
 use super::*;
+#[path = "sequence_enumerate.rs"]
+mod sequence_enumerate;
 use crate::{
     CollectionPattern, ComprehensionDeclaration, ComprehensionOperation, ComprehensionStep,
     ComprehensionValue,
@@ -70,6 +72,11 @@ impl PendingComprehension {
     }
 }
 pub(super) type SourcePattern = CollectionPattern<PendingValue, PendingValue>;
+
+pub(super) enum CollectionYield {
+    Expression(Option<ExpressionSyntax>),
+    MapEntry(MapEntrySyntax),
+}
 
 enum Qualifier {
     Generator {
@@ -333,38 +340,197 @@ impl SemanticBuilder {
                 DimensionExpr::Parameter(id)
             }
         };
+        let output = SchemaDraft {
+            dimension_parameters: parameters.into_boxed_slice(),
+            body: SchemaBody::Matrix {
+                element: Box::new(binding.body.clone()),
+                dimensions: Box::new([DimensionExpr::Constant(1), width]),
+            },
+        };
+        self.collection_identity_row(value, binding, output, syntax)
+    }
+
+    fn collection_identity_row(
+        &mut self,
+        value: PendingValue,
+        element: SchemaDraft,
+        output: SchemaDraft,
+        syntax: &SyntaxNode,
+    ) -> Result<PendingValue, SourceSemanticError> {
         let id = self.collection_block_id(syntax)?;
         Ok(self.emit_collection(
             syntax,
             "matrix/comprehension",
             vec![value],
-            SchemaDraft {
-                dimension_parameters: parameters.into_boxed_slice(),
-                body: SchemaBody::Matrix {
-                    element: Box::new(binding.body.clone()),
-                    dimensions: Box::new([DimensionExpr::Constant(1), width]),
-                },
-            }
-            .into(),
+            output.into(),
             PendingComprehension {
                 id,
                 kind: crate::ComprehensionKind::Matrix,
                 steps: Box::new([PendingComprehensionStep::Generator {
                     source: PendingCollectionValue::Input(0),
-                    pattern: CollectionPattern::Bind {
-                        local: 0,
-                        schema: binding,
-                    },
+                    pattern: CollectionPattern::Bind { local: 0, schema: element },
                 }]),
                 yield_value: PendingCollectionValue::Local(0),
             },
         ))
     }
 
+    /// Table annotations name the fields of a tuple vector in positional order.
+    /// Lower each field through the ordinary collection and table operations.
+    pub(super) fn table_from_tuple_rows(
+        &mut self,
+        value: PendingValue,
+        expected: &SchemaDraft,
+        syntax: &SyntaxNode,
+    ) -> Result<Option<PendingValue>, SourceSemanticError> {
+        let source = self.schema_draft_of(value)?.into_owned();
+        let SchemaBody::Matrix { element, dimensions } = &source.body else {
+            return Ok(None);
+        };
+        let SchemaBody::Tuple(items) = element.as_ref() else {
+            return Ok(None);
+        };
+        let SchemaBody::Table { columns, rows } = &expected.body else {
+            return Ok(None);
+        };
+        let anchor = SourceSemanticAnchor::for_node(syntax);
+        let incompatible = |message| SourceSemanticError {
+            code: "source-semantics/incompatible-table-row-kind",
+            message,
+            anchor,
+        };
+        let extent = mech_core::table_vector_axis(dimensions)
+            .ok_or_else(|| incompatible("table rows require a vector of tuples".to_owned()))?;
+        if items.len() != columns.len() {
+            return Err(incompatible(format!(
+                "table declares {} columns but each tuple has {} fields",
+                columns.len(),
+                items.len(),
+            )));
+        }
+        let output_extent = match rows {
+            CardinalitySpec::Dynamic { upper_bound: None } => extent.clone(),
+            CardinalitySpec::Exact(DimensionExpr::Constant(expected)) => {
+                if let DimensionExpr::Constant(actual) = extent
+                    && actual != expected
+                {
+                    return Err(SourceSemanticError {
+                        code: "source-semantics/incompatible-annotation-shape",
+                        message: format!("table requires {expected} rows but the vector has {actual}"),
+                        anchor,
+                    });
+                }
+                DimensionExpr::Constant(*expected)
+            }
+            _ => return Ok(None),
+        };
+        let row = canonical_component_schema_draft(&source, element, syntax)?;
+        let mut vectors = Vec::with_capacity(columns.len());
+        for (index, column) in columns.iter().enumerate() {
+            if !mech_core::is_table_vector_element(&column.schema) {
+                return Err(incompatible(format!(
+                    "table column {} requires a supported scalar kind",
+                    column.name,
+                )));
+            }
+            let ordinal = self.constant_exact(
+                SchemaBody::Index,
+                ValueDataDraft::Index(index as u64 + 1),
+            );
+            let (operation, selectors, field) =
+                self.prepare_selection_schema(row.clone().into(), vec![Some(ordinal)], syntax)?;
+            let (Some(operation), [PendingValue::Constant(selector)]) =
+                (operation, selectors.as_slice())
+            else {
+                return Err(internal(anchor, "tuple column requires a constant field selection".to_owned()));
+            };
+            let contract = self.source_operation_contract(operation, 2, &field)
+                .ok_or_else(|| internal(anchor, "tuple column selection has no contract".to_owned()))?;
+            let mut steps = vec![
+                PendingComprehensionStep::Generator {
+                    source: PendingCollectionValue::Input(0),
+                    pattern: CollectionPattern::Bind { local: 0, schema: row.clone() },
+                },
+                PendingComprehensionStep::Operation(PendingComprehensionOperation {
+                    local: 1,
+                    body: PendingControlOperationBody::Operation {
+                        operation: operation_reference(operation),
+                        contract,
+                    },
+                    inputs: Box::new([
+                        PendingCollectionValue::Local(0),
+                        PendingCollectionValue::Constant(*selector),
+                    ]),
+                    schema: field.clone(),
+                }),
+            ];
+            let mut yield_value = PendingCollectionValue::Local(1);
+            if field.body != column.schema {
+                let target = canonical_component_schema_draft(expected, &column.schema, syntax)?;
+                let source_type = ResolvedType::from_schema_body(&field.body, &field.dimension_parameters)
+                    .map_err(|error| internal(anchor, error.to_string()))?;
+                let target_type = ResolvedType::from_schema_body(&target.body, &target.dimension_parameters)
+                    .map_err(|error| internal(anchor, error.to_string()))?;
+                plan_explicit_cast(&source_type, &target_type).map_err(|_| {
+                    incompatible(format!("tuple field {} cannot convert to column {}", index + 1, column.name))
+                })?;
+                let contract = self.source_operation_contract("convert/kind", 1, &target)
+                    .ok_or_else(|| internal(anchor, "table field conversion has no contract".to_owned()))?;
+                steps.push(PendingComprehensionStep::Operation(PendingComprehensionOperation {
+                    local: 2,
+                    body: PendingControlOperationBody::Operation {
+                        operation: operation_reference("convert/kind"),
+                        contract,
+                    },
+                    inputs: Box::new([yield_value]),
+                    schema: target,
+                }));
+                yield_value = PendingCollectionValue::Local(2);
+            }
+            let vector = canonical_component_schema_draft(
+                &source,
+                &SchemaBody::Matrix {
+                    element: Box::new(column.schema.clone()),
+                    dimensions: Box::new([DimensionExpr::Constant(1), output_extent.clone()]),
+                },
+                syntax,
+            )?;
+            let id = self.collection_block_id(syntax)?;
+            vectors.push(self.emit_collection(
+                syntax,
+                "matrix/comprehension",
+                vec![value],
+                vector.into(),
+                PendingComprehension {
+                    id,
+                    kind: crate::ComprehensionKind::Matrix,
+                    steps: steps.into_boxed_slice(),
+                    yield_value,
+                },
+            ));
+        }
+        let table = canonical_component_schema_draft(
+            &source,
+            &SchemaBody::Table {
+                columns: columns.clone(),
+                rows: CardinalitySpec::Exact(output_extent),
+            },
+            syntax,
+        )?;
+        Ok(Some(self.emit_with_schema_draft(
+            "core/composite-pack",
+            vectors,
+            table,
+            syntax,
+            "table",
+            Some("column vectors from positional tuple fields".to_owned()),
+        )))
+    }
+
     pub(super) fn comprehension(
         &mut self,
         syntax: &SyntaxNode,
-        result: Option<ExpressionSyntax>,
+        result: CollectionYield,
         qualifiers: Vec<mech_syntax::document::ComprehensionQualifierSyntax>,
         operation: &'static str,
         expected: Option<ExpectedSchema<'_>>,
@@ -469,10 +635,59 @@ impl SemanticBuilder {
         Some(selected.unary_result == Some(BuiltinScalarKind::U64.kind_expr()))
     }
 
+    /// A numeric binding over a String matrix tests the fallible cast.
+    /// Reuse the optional matrix conversion and the existing refutable
+    /// binding so parse failures never become numeric values.
+    fn numeric_text_generator(
+        &mut self,
+        source: PendingValue,
+        pattern: &PatternSyntax,
+        names: &BTreeMap<String, PendingValue>,
+    ) -> Result<PendingValue, SourceSemanticError> {
+        let schema = self.schema_draft_of(source)?;
+        let SchemaBody::Matrix { element, dimensions } = &schema.body else {
+            return Ok(source);
+        };
+        if element.as_ref() != &SchemaBody::String {
+            return Ok(source);
+        }
+        let Some(PatternValueSyntax::Expression(expression)) = pattern.value() else {
+            return Ok(source);
+        };
+        let Some(variable) = standalone_pattern_variable(&expression) else {
+            return Ok(source);
+        };
+        let Some(name) = lexical_variable_name(&variable) else {
+            return Ok(source);
+        };
+        let Some(annotation) = variable.annotation().filter(|_| !names.contains_key(&name)) else {
+            return Ok(source);
+        };
+        let number = self.annotation_schema_draft(&annotation)?;
+        if mech_core::TextNumberKind::from_schema(&number.body).is_none() {
+            return Ok(source);
+        }
+        let target = SchemaDraft {
+            body: SchemaBody::Matrix {
+                dimensions: dimensions.clone(),
+                element: Box::new(SchemaBody::Option(Box::new(number.body))),
+            },
+            dimension_parameters: schema.dimension_parameters.clone(),
+        };
+        Ok(self.emit_with_schema_draft(
+            "convert/kind",
+            vec![source],
+            target,
+            pattern.syntax(),
+            "generator-conversion",
+            None,
+        ))
+    }
+
     fn collection_body(
         &mut self,
         syntax: &SyntaxNode,
-        result: Option<ExpressionSyntax>,
+        result: CollectionYield,
         qualifiers: Vec<mech_syntax::document::ComprehensionQualifierSyntax>,
         operation: &'static str,
         id: crate::ControlBlockId,
@@ -504,6 +719,9 @@ impl SemanticBuilder {
                         generator.syntax(),
                         "a generator pattern",
                     )?;
+                    if self.fuse_enumerate_generator(&source, &pattern, start, &mut names, &mut events)? {
+                        continue;
+                    }
                     let source = if let Some(ExpressionBodySyntax::Range(range)) = source.body()
                         && source.match_arms().is_empty()
                         && range.bounds().iter().all(|bound| bare_unsigned_decimal(bound.syntax()).is_some())
@@ -514,6 +732,7 @@ impl SemanticBuilder {
                     } else {
                         self.expression(&source)?.0
                     };
+                    let source = self.numeric_text_generator(source, &pattern, &names)?;
                     let schema = self.schema_draft_of(source)?;
                     let element = match &schema.body {
                         SchemaBody::Matrix { element, .. } | SchemaBody::Set { element, .. } => {
@@ -588,7 +807,6 @@ impl SemanticBuilder {
                     _ => None,
                 })
         });
-        let result = self.required(result, syntax, "a collection yield")?;
         let yield_context = expected
             .and_then(|context| match context {
                 ExpectedSchema::MatrixElement(schema) => Some(Ok(schema.clone())),
@@ -615,15 +833,24 @@ impl SemanticBuilder {
         let inference_context = yield_context.as_ref().filter(|schema| {
             !(complete_context && matches!(schema.body, SchemaBody::Matrix { .. }))
         });
-        let mut result = self
-            .expression_with_expected(
-                &result,
-                inference_context.map(|schema| match expected {
-                    Some(ExpectedSchema::MatrixElement(_)) => ExpectedSchema::MatrixElement(schema),
-                    _ => ExpectedSchema::Value(schema),
-                }),
-            )?
-            .0;
+        let mut result = match result {
+            CollectionYield::Expression(expression) => {
+                let expression = self.required(expression, syntax, "a collection yield")?;
+                self.expression_with_expected(
+                    &expression,
+                    inference_context.map(|schema| match expected {
+                        Some(ExpectedSchema::MatrixElement(_)) => ExpectedSchema::MatrixElement(schema),
+                        _ => ExpectedSchema::Value(schema),
+                    }),
+                )?.0
+            }
+            CollectionYield::MapEntry(entry) => {
+                self.map_entry_yield(&entry, expected.and_then(|schema| match schema {
+                    ExpectedSchema::Value(schema) | ExpectedSchema::CallArgument(schema) => Some(schema),
+                    ExpectedSchema::MatrixElement(_) => None,
+                }))?
+            }
+        };
         // An explicit nested result may independently constrain the complete
         // yielded Matrix (including its live axes). Use the normal checked
         // conversion; never cast a Matrix block to the outer scalar element.
@@ -650,8 +877,8 @@ impl SemanticBuilder {
                 let expected =
                     ResolvedType::from_schema_body(&target.body, &target.dimension_parameters)
                         .ok()?;
-                plan_explicit_cast(&actual, &expected).ok()?;
-                Some(target)
+                let plan = plan_explicit_cast(&actual, &expected).ok()?;
+                (!cast_requires_annotation(&plan.step)).then_some(target)
             });
         let explicit_nested = nested_target.is_some();
         if let Some(target) = nested_target {
@@ -678,7 +905,7 @@ impl SemanticBuilder {
         } else {
             None
         };
-        let mut kind = if operation == "set/comprehension" {
+        let kind = if operation == "set/comprehension" {
             crate::ComprehensionKind::Set
         } else if !explicit_elements && matches!(element.body, SchemaBody::Matrix { .. }) {
             let fixed_context = match expected {
@@ -727,7 +954,10 @@ impl SemanticBuilder {
             // A selected scalar can still carry the axes of its source matrix.
             // Only parameters used by the actual set element matter here.
             let element = canonical_component_schema_draft(&element, &element.body, syntax)?;
-            if !element.dimension_parameters.is_empty() {
+            if !element.dimension_parameters.is_empty()
+                && !(crate::artifact::is_u64_row_key(&element.body)
+                    && element.dimension_parameters.iter().all(|p| p.lifetime == DimensionLifetime::Turn))
+            {
                 return Err(unsupported(
                     syntax,
                     "collection elements require a closed shape",
@@ -742,7 +972,7 @@ impl SemanticBuilder {
         } else if kind == crate::ComprehensionKind::Set {
             require_keyable_set_element(&element.body, &element.dimension_parameters, syntax)?;
             SchemaDraft {
-                dimension_parameters: Box::new([]),
+                dimension_parameters: element.dimension_parameters,
                 body: SchemaBody::Set {
                     element: Box::new(element.body),
                     cardinality: CardinalitySpec::Dynamic { upper_bound: None },
@@ -842,6 +1072,21 @@ impl SemanticBuilder {
             }
         }
         .into();
+        self.finish_collection(syntax, operation, id, start, events, kind, output, result, row_source)
+    }
+
+    fn finish_collection(
+        &mut self,
+        syntax: &SyntaxNode,
+        operation: &'static str,
+        id: crate::ControlBlockId,
+        start: usize,
+        events: Vec<(usize, Qualifier)>,
+        mut kind: crate::ComprehensionKind,
+        output: PendingSchema,
+        result: PendingValue,
+        row_source: Option<PendingValue>,
+    ) -> Result<PendingValue, SourceSemanticError> {
         // Canonical local identities follow executable declaration order, not
         // raw semantic-node order. A computed pattern may create operations
         // after an earlier binder node, but those operations execute before
@@ -1306,139 +1551,7 @@ impl SemanticBuilder {
             match self.required(pattern.value(), pattern.syntax(), "a collection pattern")? {
                 PatternValueSyntax::Wildcard(_) => CollectionPattern::Wildcard,
                 PatternValueSyntax::Expression(expression) => {
-                    if let Some(variable) = standalone_pattern_variable(&expression)
-                        && let Some(VariableStemSyntax::Identifier(identifier)) = variable.stem()
-                    {
-                        let name = node_text(identifier.syntax())?;
-                        if let Some(value) = names.get(&name).copied() {
-                            if let Some(annotation) = variable.annotation() {
-                                let mut annotation = self.annotation_schema_draft(&annotation)?;
-                                let actual = self.schema_draft_of(value)?;
-                                if !annotation.dimension_parameters.is_empty()
-                                    && !is_dynamic_schema_draft(&actual)
-                                {
-                                    annotation = specialize_annotation_dimensions(
-                                        &actual,
-                                        &annotation,
-                                        pattern.syntax(),
-                                    )?;
-                                }
-                                self.conform_dynamic_to_schema(
-                                    value,
-                                    &annotation,
-                                    pattern.syntax(),
-                                )?;
-                                if self.schema_draft_of(value)? != annotation {
-                                    return Err(unsupported(
-                                        pattern.syntax(),
-                                        "repeated binding annotation differs from its established kind",
-                                    ));
-                                }
-                            }
-                            if !is_dynamic_schema_draft(expected) {
-                                self.conform_dynamic_to_schema(value, expected, pattern.syntax())?;
-                            }
-                            let actual = self.schema_draft_of(value)?;
-                            if !is_dynamic_schema_draft(expected) && actual != *expected {
-                                return Err(unsupported(
-                                    pattern.syntax(),
-                                    "repeated binding differs from the collection element kind",
-                                ));
-                            }
-                            CollectionPattern::Equal(value)
-                        } else {
-                            let mut schema = variable
-                                .annotation()
-                                .map(|annotation| self.annotation_schema_draft(&annotation))
-                                .transpose()?
-                                .unwrap_or_else(|| expected.clone());
-                            // An unannotated binding already has the exact
-                            // component schema. Re-solving that schema against
-                            // itself can change parameter declaration origins
-                            // and incorrectly reject a runtime-shaped field.
-                            let payload = match &expected.body {
-                                SchemaBody::Option(inner) if variable.annotation().is_some() && !matches!(schema.body, SchemaBody::Option(_)) =>
-                                    Some(canonical_component_schema_draft(expected, inner, pattern.syntax())?),
-                                _ => None,
-                            };
-                            let expected = payload.as_ref().unwrap_or(expected);
-                            if schema != *expected
-                                && !schema.dimension_parameters.is_empty()
-                                && !is_dynamic_schema_draft(expected)
-                            {
-                                schema = specialize_annotation_dimensions(
-                                    expected,
-                                    &schema,
-                                    pattern.syntax(),
-                                )?;
-                            }
-                            if !is_dynamic_schema_draft(expected) && schema != *expected {
-                                return Err(unsupported(
-                                    pattern.syntax(),
-                                    "pattern annotation differs from the collection element",
-                                ));
-                            }
-                            let node = self.nodes.len() as u32;
-                            let value = PendingValue::Node(node);
-                            self.nodes.push(PendingNode {
-                                body: PendingNodeBody::CollectionBinding,
-                                inferable_projection: variable.annotation().is_none(),
-                                inputs: Vec::new(),
-                                schema: schema.into(),
-                                exposes_output: true,
-                                state: None,
-                                semantic: SourceSemanticNode {
-                                    operation: String::new(),
-                                    role: "collection-binding",
-                                    detail: None,
-                                    anchor: SourceSemanticAnchor::for_node(pattern.syntax()),
-                                },
-                            });
-                            names.insert(name.clone(), value);
-                            self.bindings.insert(name, PendingBinding::Value(value));
-                            CollectionPattern::Bind {
-                                local: node - start as u32,
-                                schema: value,
-                            }
-                        }
-                    } else {
-                        let value = if matches!(expected.body, SchemaBody::Enum { .. }) {
-                            self.expression_with_expected(
-                                &expression,
-                                Some(ExpectedSchema::Value(expected)),
-                            )?
-                            .0
-                        } else {
-                            self.expression(&expression)?.0
-                        };
-                        if !is_dynamic_schema_draft(expected) {
-                            self.conform_dynamic_to_schema(value, expected, pattern.syntax())?;
-                            if self.schema_draft_of(value)? != *expected {
-                                return Err(unsupported(
-                                    pattern.syntax(),
-                                    "computed pattern differs from the collection element kind",
-                                ));
-                            }
-                        }
-                        if let PendingValue::Constant(index) = value
-                            && matches!(expected.body, SchemaBody::Enum { .. })
-                        {
-                            if let ValueDataDraft::Enum(EnumDraft {
-                                ordinal,
-                                payload: None,
-                            }) = &self.constants[index].data
-                            {
-                                CollectionPattern::Enum {
-                                    ordinal: *ordinal,
-                                    payload: None,
-                                }
-                            } else {
-                                CollectionPattern::Equal(value)
-                            }
-                        } else {
-                            CollectionPattern::Equal(value)
-                        }
-                    }
+                    self.collection_expression_pattern(&expression, expected, start, names)?
                 }
                 PatternValueSyntax::Tuple(tuple) => self.collection_tuple_pattern(
                     tuple.syntax(),
@@ -1538,6 +1651,164 @@ impl SemanticBuilder {
                     }
                 }
             },
+        )
+    }
+
+    fn collection_expression_pattern(
+        &mut self,
+        expression: &ExpressionSyntax,
+        expected: &SchemaDraft,
+        start: usize,
+        names: &mut BTreeMap<String, PendingValue>,
+    ) -> Result<SourcePattern, SourceSemanticError> {
+        let syntax = expression.syntax();
+        if let SchemaBody::Set { element, .. } = &expected.body
+            && let Some(item) = singleton_set_item(expression)
+        {
+            let element = canonical_component_schema_draft(expected, element, syntax)?;
+            let pattern = self.collection_expression_pattern(&item, &element, start, names)?;
+            // The owner schema distinguishes this exact one-element structural
+            // pattern from an array. A singleton needs no set iteration order.
+            return Ok(CollectionPattern::Array {
+                prefix: Box::new([pattern]),
+                rest: None,
+                suffix: Box::new([]),
+            });
+        }
+        Ok(
+            if let Some(variable) = standalone_pattern_variable(expression)
+                && let Some(VariableStemSyntax::Identifier(identifier)) = variable.stem()
+            {
+                let name = node_text(identifier.syntax())?;
+                if let Some(value) = names.get(&name).copied() {
+                    if let Some(annotation) = variable.annotation() {
+                        let mut annotation = self.annotation_schema_draft(&annotation)?;
+                        let actual = self.schema_draft_of(value)?;
+                        if !annotation.dimension_parameters.is_empty()
+                            && !is_dynamic_schema_draft(&actual)
+                        {
+                            annotation = specialize_annotation_dimensions(
+                                &actual,
+                                &annotation,
+                                syntax,
+                            )?;
+                        }
+                        self.conform_dynamic_to_schema(
+                            value,
+                            &annotation,
+                            syntax,
+                        )?;
+                        if self.schema_draft_of(value)? != annotation {
+                            return Err(unsupported(
+                                syntax,
+                                "repeated binding annotation differs from its established kind",
+                            ));
+                        }
+                    }
+                    if !is_dynamic_schema_draft(expected) {
+                        self.conform_dynamic_to_schema(value, expected, syntax)?;
+                    }
+                    let actual = self.schema_draft_of(value)?;
+                    if !is_dynamic_schema_draft(expected) && actual != *expected {
+                        return Err(unsupported(
+                            syntax,
+                            "repeated binding differs from the collection element kind",
+                        ));
+                    }
+                    CollectionPattern::Equal(value)
+                } else {
+                    let mut schema = variable
+                        .annotation()
+                        .map(|annotation| self.annotation_schema_draft(&annotation))
+                        .transpose()?
+                        .unwrap_or_else(|| expected.clone());
+                    // An unannotated binding already has the exact
+                    // component schema. Re-solving that schema against
+                    // itself can change parameter declaration origins
+                    // and incorrectly reject a runtime-shaped field.
+                    let payload = match &expected.body {
+                        SchemaBody::Option(inner) if variable.annotation().is_some() && !matches!(schema.body, SchemaBody::Option(_)) =>
+                            Some(canonical_component_schema_draft(expected, inner, syntax)?),
+                        _ => None,
+                    };
+                    let expected = payload.as_ref().unwrap_or(expected);
+                    if schema != *expected
+                        && !schema.dimension_parameters.is_empty()
+                        && !is_dynamic_schema_draft(expected)
+                    {
+                        schema = specialize_annotation_dimensions(
+                            expected,
+                            &schema,
+                            syntax,
+                        )?;
+                    }
+                    if !is_dynamic_schema_draft(expected) && schema != *expected {
+                        return Err(unsupported(
+                            syntax,
+                            "pattern annotation differs from the collection element",
+                        ));
+                    }
+                    let node = self.nodes.len() as u32;
+                    let value = PendingValue::Node(node);
+                    self.nodes.push(PendingNode {
+                        body: PendingNodeBody::CollectionBinding,
+                        inferable_projection: variable.annotation().is_none(),
+                        inputs: Vec::new(),
+                        schema: schema.into(),
+                        exposes_output: true,
+                        state: None,
+                        semantic: SourceSemanticNode {
+                            operation: String::new(),
+                            role: "collection-binding",
+                            detail: None,
+                            anchor: SourceSemanticAnchor::for_node(syntax),
+                        },
+                    });
+                    names.insert(name.clone(), value);
+                    self.bindings.insert(name, PendingBinding::Value(value));
+                    CollectionPattern::Bind {
+                        local: node - start as u32,
+                        schema: value,
+                    }
+                }
+            } else {
+                let value = if matches!(expected.body, SchemaBody::Enum { .. }) {
+                    self.expression_with_expected(
+                        expression,
+                        Some(ExpectedSchema::Value(expected)),
+                    )?
+                    .0
+                } else {
+                    self.expression(expression)?.0
+                };
+                if !is_dynamic_schema_draft(expected) {
+                    self.conform_dynamic_to_schema(value, expected, syntax)?;
+                    if self.schema_draft_of(value)? != *expected {
+                        return Err(unsupported(
+                            syntax,
+                            "computed pattern differs from the collection element kind",
+                        ));
+                    }
+                }
+                if let PendingValue::Constant(index) = value
+                    && matches!(expected.body, SchemaBody::Enum { .. })
+                {
+                    if let ValueDataDraft::Enum(EnumDraft {
+                        ordinal,
+                        payload: None,
+                    }) = &self.constants[index].data
+                    {
+                        CollectionPattern::Enum {
+                            ordinal: *ordinal,
+                            payload: None,
+                        }
+                    } else {
+                        CollectionPattern::Equal(value)
+                    }
+                } else {
+                    CollectionPattern::Equal(value)
+                }
+            }
         )
     }
 

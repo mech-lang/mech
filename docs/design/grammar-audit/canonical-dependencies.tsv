@@ -27,7 +27,7 @@ async-transition-operator	whitespace0	activation-scope|fsm-async-transition
 at	none	context-base-context|context-declaration|module-import-context-alias|prefixed-context-path|symbol
 atom	colon|identifier	fsm-state-definition|literal
 backslash	none	equation|escaped-char|identifier-symbol|inline-equation|matrix-solve|symbol
-bar	none	application-operator|enum-separator|figures-row|function-match-arm|grammar-expression|guard-operator|kind-table|matrix-comprehension|mechdown-table-header|mechdown-table-row|paragraph-text|set-comprehension|symbol|table-separator
+bar	none	application-operator|enum-separator|figures-row|function-match-arm|grammar-expression|guard-operator|kind-table|map|matrix-comprehension|mechdown-table-header|mechdown-table-row|paragraph-text|set-comprehension|symbol|table-separator
 bare-source-import-specifier	source-mec-path|source-mec-path-wildcard-suffix	source-import-specifier
 binary-literal	digit-sequence	real-number|untyped-real-number
 binding	colon|comma|expression|identifier|kind-annotation|whitespace0	record
@@ -83,7 +83,7 @@ comment-sigil	none	comment|divide|raw-subtract
 comparison-operator	equal-to|greater-than|greater-than-equal|less-than|less-than-equal|not-equal|strict-equal|strict-not-equal	l2
 complement	ws0e	set-operator
 complex-number	alphanumeric|dash|emoji|plus|untyped-real-number	number
-comprehension-qualifier	expression|generator|variable-define	matrix-comprehension|set-comprehension
+comprehension-qualifier	expression|generator|variable-define	map|matrix-comprehension|set-comprehension
 context-address-path	context-address-path-token	prefixed-context-path
 context-address-path-token	alpha-token|dash|digit-token|period|slash|underscore	context-address-path
 context-base-context	at|identifier	context-declaration
@@ -140,7 +140,7 @@ exclamation	none	invariant-define|not|punctuation
 exp-assign-operator	whitespace0	op-assign-operator
 export-declaration	identifier|module-export-sigil|whitespace0|whitespace1	statement
 expression	application-expression|match-arm|period|question|whitespace0	activation-arm|activation-scope|binding|call-arg|call-arg-with-binding|comprehension-qualifier|context-send|eval-inline-mech-code|function-define-expression|function-match-arm|generator|inline-table-row|invariant-define|mapping|match-arm|matrix-column|matrix-comprehension|mech-code-alt|not-mech-code|op-assign|parenthetical-term|pattern|set|set-comprehension|table-column|table-row|table-row2|tuple|tuple-destructure|tuple-struct|variable-assign|variable-define
-factor	argument-list|function-call|identifier|literal|matrix-comprehension|negate-factor|not-factor|parenthetical-term|set-comprehension|slice|structure|subscript|transpose|underscore|var	l7|match-expression|negate-factor|not-factor
+factor	argument-list|function-call|identifier|kind-annotation|literal|matrix-comprehension|negate-factor|not-factor|parenthetical-term|set-comprehension|slice|structure|subscript|transpose|tuple|underscore|var	l7|match-expression|negate-factor|not-factor
 false-literal	cross|english-false-literal	boolean
 fancy-table	fancy-table-header|new-line|row-separator|table-row2|table-separator|table-top	table
 fancy-table-header	field|table-separator|whitespace0	fancy-table
@@ -254,7 +254,7 @@ intersection	ws0e	set-operator
 invariant-define	assign-operator|define-operator|exclamation|expression|identifier	statement
 join	ws0e	table-operator
 kind	kind-any|kind-atom|kind-empty|kind-kind|kind-map|kind-matrix|kind-record|kind-scalar|kind-set|kind-table|kind-tuple	kind-map|kind-set|kind-tuple|kind-with-option
-kind-annotation	kind-with-option|left-angle|right-angle	binding|enum-variant-inline-kind|enum-variant-kind|field|fsm|fsm-specification|function-arg|function-define-expression|function-define-match-arms|header-field|kind-define|kind-record|kind-table|literal|var
+kind-annotation	kind-with-option|left-angle|right-angle	binding|enum-variant-inline-kind|enum-variant-kind|factor|field|fsm|fsm-specification|function-arg|function-define-expression|function-define-match-arms|header-field|kind-define|kind-record|kind-table|literal|var
 kind-any	asterisk	kind
 kind-atom	colon|identifier	kind
 kind-define	define-operator|identifier|kind-annotation|left-angle|right-angle	statement
@@ -266,8 +266,8 @@ kind-record	identifier|kind-annotation|left-brace|list-separator|right-brace|whi
 kind-scalar	colon|identifier|range-expression	kind
 kind-set	colon|kind|left-brace|literal|right-brace	kind
 kind-table	bar|colon|identifier|kind-annotation|list-separator|literal|space-tab1	kind
-kind-tuple	kind|left-parenthesis|list-separator|right-parenthesis	kind
-kind-with-option	kind|question	kind-annotation|kind-kind|kind-matrix
+kind-tuple	kind|kind-with-option|left-parenthesis|list-separator|output-operator|right-parenthesis|space-tab0	kind
+kind-with-option	kind|question	kind-annotation|kind-kind|kind-matrix|kind-tuple
 l1	l2|logic-operator	formula
 l2	comparison-operator|l3	l1
 l3	add-sub-operator|l4	l2
@@ -287,12 +287,12 @@ left-parenthesis	none	argument-list|context-capability-declaration|enum-variant-
 left-semi-join	ws0e	table-operator
 less-than	generator-arrow|left-angle1|ws0e	comparison-operator
 less-than-equal	ws0e	comparison-operator
-list-separator	comma|whitespace0	activation-arm|argument-list|brace-subscript|bracket-subscript|context-declaration|fsm-args|fsm-implementation|fsm-specification|fsm-state-definition-variables|function-define|function-out-args|import-group-separator|kind-matrix|kind-record|kind-table|kind-tuple|match-arm|matrix-comprehension|pattern-array|pattern-atom-struct|pattern-tuple|pattern-tuple-struct|set|set-comprehension|tuple|tuple-destructure
+list-separator	comma|whitespace0	activation-arm|argument-list|brace-subscript|bracket-subscript|context-declaration|fsm-args|fsm-implementation|fsm-specification|fsm-state-definition-variables|function-define|function-out-args|import-group-separator|kind-matrix|kind-record|kind-table|kind-tuple|map|match-arm|matrix-comprehension|pattern-array|pattern-atom-struct|pattern-tuple|pattern-tuple-struct|set|set-comprehension|tuple|tuple-destructure
 literal	atom|boolean|dot-subscript|empty|kind-annotation|number|string	factor|kind-matrix|kind-set|kind-table
 load-rpl	none	parse-repl-command
 logic-operator	and|or|xor	l1
 ls-rpl	none	parse-repl-command
-map	left-brace|mapping|right-brace|whitespace0	structure
+map	bar|comprehension-qualifier|left-brace|list-separator|mapping|new-line|right-brace|space-tab0|whitespace0	structure
 mapping	colon|comma|expression|whitespace0	map
 match-arm	expression|guard-operator|list-separator|output-operator|pattern|statement-separator|whitespace0|whitespace1	expression|match-expression
 match-expression	factor|match-arm|period|question|whitespace0	none
@@ -346,7 +346,7 @@ multiply	matrix-multiply|ws0e	mul-div-operator
 nbsp	none	forbidden-emoji|space-tab
 negate	none	grammar-not|not
 negate-factor	dash|factor	factor
-new-line	carriage-return|carriage-return-new-line|new-line-char	blank-line|code-block|code-terminal|comment|fancy-table|grammar|identifier-path-segment-emoji|inline-paragraph|matrix-comprehension|matrix-row|newline-indent|paragraph|paragraph-newline|raw-string|set-comprehension|source-import-tail|table-top|thematic-break|title|title-front-matter|ul-subtitle|unordered-list-item|utf8-string|whitespace
+new-line	carriage-return|carriage-return-new-line|new-line-char	blank-line|code-block|code-terminal|comment|fancy-table|grammar|identifier-path-segment-emoji|inline-paragraph|map|matrix-comprehension|matrix-row|newline-indent|paragraph|paragraph-newline|raw-string|set-comprehension|source-import-tail|table-top|thematic-break|title|title-front-matter|ul-subtitle|unordered-list-item|utf8-string|whitespace
 new-line-char	none	new-line
 newline-indent	new-line|space-tab	none
 no-alignment	dash	alignment-separator
@@ -365,7 +365,7 @@ option-value	identifier|string	option-mapping
 or	ws0e	logic-operator
 ordered-list	ordered-list-item|sublist	mechdown-list|sublist
 ordered-list-item	number|paragraph-newline|period|ul-subtitle	ordered-list
-output-operator	output-operator-a|output-operator-u	activation-arm|fsm-output|fsm-specification|function-define-expression|function-define-match-arms|function-define-statements|function-match-arm|match-arm
+output-operator	output-operator-a|output-operator-u	activation-arm|fsm-output|fsm-specification|function-define-expression|function-define-match-arms|function-define-statements|function-match-arm|kind-tuple|match-arm
 output-operator-a	whitespace0	output-operator
 output-operator-u	whitespace0	output-operator
 paragraph	idea-sigil|mika-section-close|new-line|paragraph-element	citation|paragraph-newline|section-element
@@ -454,7 +454,7 @@ source-path-component	source-path-component-token	source-mec-path
 source-path-component-token	alpha-token|dash|digit-token|percent|period|underscore	source-path-component
 space	none	identifier-path-segment-emoji|raw-hyperlink|raw-text|space-tab|text|unordered-list-item|whitespace
 space-tab	nbsp|space|tab|thin-space	comment|newline-indent|row-separator|space-tab0|space-tab1|ws0e|ws1e
-space-tab0	space-tab	abstract-el|alignment-separator|blank-line|code-block|code-terminal|error-block|figures-row|float|generator|idea-block|import-alias-operator|info-block|inline-table|inline-table-header|inline-table-row|matrix-column|matrix-comprehension|matrix-row|mechdown-table-header|mechdown-table-row|module-import|parenthetical-term|prompt|question-block|quote-block|row-separator|set-comprehension|subtitle|success-block|table-column|table-header|table-row|table-row2|table-separator|thematic-break|title-front-matter|ul-subtitle|warning-block
+space-tab0	space-tab	abstract-el|alignment-separator|blank-line|code-block|code-terminal|error-block|figures-row|float|generator|idea-block|import-alias-operator|info-block|inline-table|inline-table-header|inline-table-row|kind-tuple|map|matrix-column|matrix-comprehension|matrix-row|mechdown-table-header|mechdown-table-row|module-import|parenthetical-term|prompt|question-block|quote-block|row-separator|set-comprehension|subtitle|success-block|table-column|table-header|table-row|table-row2|table-separator|thematic-break|title-front-matter|ul-subtitle|warning-block
 space-tab1	space-tab	import-declaration|inline-table-header|kind-table|mechdown-table-row|table-header|table-row|ul-subtitle
 spaced-subtract	raw-subtract|ws1e	subtract
 spread-operator	spread-operator-a|spread-operator-u	pattern-array-token
@@ -511,7 +511,7 @@ transition-operator-a	whitespace0	transition-operator
 transition-operator-u	whitespace0	transition-operator
 transpose	apostrophe	factor
 true-literal	check-mark|english-true-literal	boolean
-tuple	expression|left-parenthesis|list-separator|right-parenthesis|whitespace0	structure
+tuple	expression|left-parenthesis|list-separator|right-parenthesis|whitespace0	factor|structure
 tuple-destructure	define-operator|expression|identifier|left-parenthesis|list-separator|right-parenthesis	statement
 tuple-struct	colon|expression|identifier|left-parenthesis|right-parenthesis|whitespace0	structure
 typed-integer	digit-sequence|identifier	integer-literal

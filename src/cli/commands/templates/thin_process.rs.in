@@ -9,6 +9,7 @@ pub(super) fn output(bytes: &[u8]) -> Result<(), String> {
     platform::write_all(STDOUT, bytes)
 }
 
+#[cfg(not(mech_thin_jit))]
 pub(super) fn run() -> u8 {
     match super::execute() {
         Ok(()) => 0,
@@ -32,12 +33,11 @@ pub(super) fn text_line(text: &str) -> Result<(), String> {
         inline[text.len()] = b'\n';
         output(&inline[..=text.len()])
     } else {
-        output(text.as_bytes())?;
-        output(b"\n")
+        platform::write_line(STDOUT, text.as_bytes())
     }
 }
 
-pub(super) use platform::{read_bytes, read_input};
+pub(super) use platform::{read_bytes, read_input, read_input_with_capacity};
 
 #[cfg(mech_thin_inline_input)]
 pub(super) use platform::{capture_bytes, decode_input};
@@ -241,7 +241,7 @@ mod platform {
         }
     }
 
-    fn read_prefixed(prefix: &[u8]) -> Result<Vec<u8>, String> {
+    fn read_prefixed(prefix: &[u8], requested: usize) -> Result<Vec<u8>, String> {
         let mut input = Vec::new();
         // Start with capacity for a modest stream and still grow through EOF.
         #[cfg(target_arch = "aarch64")]
@@ -251,8 +251,9 @@ mod platform {
             let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
             usize::try_from(page).ok().filter(|size| *size != 0).unwrap_or(4096)
         };
-        input
-            .try_reserve_exact(initial_capacity.max(prefix.len().saturating_mul(2)))
+        let default = initial_capacity.max(prefix.len().saturating_mul(2));
+        input.try_reserve_exact(default.max(requested))
+            .or_else(|_| input.try_reserve_exact(default))
             .map_err(|_| "stdin is too large")?;
         input.extend_from_slice(prefix);
         loop {
@@ -269,7 +270,7 @@ mod platform {
     }
 
     pub(crate) fn read_bytes() -> Result<Vec<u8>, String> {
-        read_prefixed(&[])
+        read_prefixed(&[], 0)
     }
 
     #[cfg(mech_thin_inline_input)]
@@ -286,11 +287,15 @@ mod platform {
         }
         // Each successful read initialized exactly the bytes it returned.
         let prefix = unsafe { core::slice::from_raw_parts(buffer.as_ptr().cast(), length) };
-        read_prefixed(prefix).map(super::CapturedBytes::Owned)
+        read_prefixed(prefix, 0).map(super::CapturedBytes::Owned)
     }
 
     pub(crate) fn read_input() -> Result<InputText, String> {
         decode_input(read_bytes()?)
+    }
+
+    pub(crate) fn read_input_with_capacity(requested: usize) -> Result<InputText, String> {
+        decode_input(read_prefixed(&[], requested)?)
     }
 
     pub(crate) fn decode_input(input: Vec<u8>) -> Result<InputText, String> {
@@ -323,6 +328,38 @@ mod platform {
             bytes = &bytes[size as usize..];
         }
         Ok(())
+    }
+
+    pub(super) fn write_line(fd: i32, bytes: &[u8]) -> Result<(), String> {
+        let parts = [
+            libc::iovec {
+                iov_base: bytes.as_ptr().cast_mut().cast(),
+                iov_len: bytes.len(),
+            },
+            libc::iovec {
+                iov_base: b"\n".as_ptr().cast_mut().cast(),
+                iov_len: 1,
+            },
+        ];
+        loop {
+            // Both slices remain valid until the write returns.
+            let size = unsafe { libc::writev(fd, parts.as_ptr(), 2) };
+            if size < 0 {
+                let error = errno();
+                if error == libc::EINTR {
+                    continue;
+                }
+                return Err(system_error(error));
+            }
+            if size == 0 {
+                return Err("could not write the complete output".to_owned());
+            }
+            if let Some(unwritten) = bytes.get(size as usize..) {
+                write_all(fd, unwritten)?;
+                return write_all(fd, b"\n");
+            }
+            return Ok(());
+        }
     }
 
     #[cfg(any(mech_thin_inline_input, all(target_arch = "aarch64", mech_thin_byte_entry)))]
@@ -597,7 +634,12 @@ mod platform {
     }
 
     pub(crate) fn read_input() -> Result<InputText, String> {
+        read_input_with_capacity(0)
+    }
+
+    pub(crate) fn read_input_with_capacity(requested: usize) -> Result<InputText, String> {
         let mut text = String::new();
+        let _ = text.try_reserve_exact(requested);
         Descriptor(super::STDIN)
             .read_to_string(&mut text)
             .map_err(|error| error.to_string())?;
@@ -608,5 +650,10 @@ mod platform {
         Descriptor(fd)
             .write_all(bytes)
             .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn write_line(fd: i32, bytes: &[u8]) -> Result<(), String> {
+        write_all(fd, bytes)?;
+        write_all(fd, b"\n")
     }
 }

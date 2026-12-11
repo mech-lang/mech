@@ -30,18 +30,30 @@ pub(super) struct Indices {
 }
 
 impl Indices {
-    pub(super) fn derive(plan: &Plan, builder: &mut FunctionBuilder<'_>) -> Self {
-        let facts = plan.facts();
+    pub(super) fn derive(facts: &NativeProgramFacts<'_>, builder: &mut FunctionBuilder<'_>) -> Self {
+        let plan = facts.plan();
         let values = plan.values().len();
         let mut queries = vec![None; plan.iterations().len()];
         let mut results = vec![None; values];
+        let mut repeated = vec![false; values];
+        let mut projections = Vec::new();
         for (id, item) in plan.collections().iter().enumerate() {
             let &[iteration] = item.generators() else {
                 continue;
             };
-            let found = query(plan, &facts, id as u32, iteration);
-            queries[iteration as usize] = found;
-            results[item.output().get() as usize] = found;
+            if let Some(query) = query(plan, facts, id as u32, iteration) {
+                let row = query.row.get() as usize;
+                repeated[row] |= plan.iterations()[iteration as usize].as_ref().parent().is_some();
+                projections.push((iteration, item.output(), query));
+            }
+        }
+        // A one-off projection can scan its source. Once a repeated
+        // projection needs an index, all proved readers can reuse it.
+        for (iteration, output, query) in projections {
+            if repeated[query.row.get() as usize] {
+                queries[iteration as usize] = Some(query);
+                results[output.get() as usize] = Some(query);
+            }
         }
         let unconstrained = |value: Id| {
             matches!(
@@ -202,11 +214,11 @@ impl Indices {
 }
 
 pub(super) fn prebuilt_indexes(
-    plan: &Plan,
+    facts: &NativeProgramFacts<'_>,
     indices: &Indices,
     pairs: &super::pair_text::Batches,
 ) -> Vec<bool> {
-    let facts = plan.facts();
+    let plan = facts.plan();
     let mut prebuilt = vec![false; plan.values().len()];
     for collection in plan.collections() {
         let [first, ..] = collection.generators() else {
@@ -221,7 +233,7 @@ pub(super) fn prebuilt_indexes(
                 ..
             })
         ) || indices.active[row] != [false, false, true]
-            || indices.order_irrelevant[row] != Some(true)
+            || indices.order_irrelevant[row].is_none()
         {
             continue;
         }
@@ -245,6 +257,59 @@ pub(super) fn prebuilt_indexes(
     prebuilt
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PackedIndex {
+    Adjacency,
+    CheckRectangle,
+}
+
+/// Packed neighbors may replace a borrowed index only when every projection
+/// of that index is consumed by a fused count or frontier expansion.
+pub(super) fn packed_indexes(
+    facts: &NativeProgramFacts<'_>,
+    indices: &Indices,
+    prebuilt: &[bool],
+    expansions: &[Option<Expansion>],
+    filters: &[Option<CountFilter>],
+    searches: &[Option<super::layer_search::Search>],
+) -> Vec<Option<PackedIndex>> {
+    let plan = facts.plan();
+    let mut absorbed = vec![false; plan.values().len()];
+    for (outer, expansion) in expansions.iter().enumerate() {
+        let Some(expansion) = expansion else { continue };
+        let Loop::Collection(generator) = &plan.iterations()[outer] else { continue };
+        let [_, inner] = plan.collections()[generator.collection() as usize].generators()
+        else { continue };
+        absorbed[expansion.neighbors.get() as usize] = matches!(
+            facts.read_roles(expansion.neighbors),
+            Ok([Read::CollectionSource(reader)]) if reader == inner
+        );
+    }
+    for filter in filters.iter().flatten() {
+        // count_filter proved that its SetSize is the only reader.
+        absorbed[filter.neighbors.get() as usize] = true;
+    }
+
+    let mut packed = prebuilt.to_vec();
+    for (output, query) in indices.unions.iter().enumerate() {
+        let Some(query) = query else { continue };
+        let row = query.row.get() as usize;
+        packed[row] &= absorbed[output] && indices.order_irrelevant[row] == Some(true);
+    }
+    let mut search_counts = vec![0u8; plan.values().len()];
+    for search in searches.iter().flatten() {
+        let count = &mut search_counts[search.relation().get() as usize];
+        *count = count.saturating_add(1);
+    }
+    packed.into_iter().zip(search_counts).map(|(can_pack, count)| {
+        can_pack.then_some(if count > 1 {
+            PackedIndex::CheckRectangle
+        } else {
+            PackedIndex::Adjacency
+        })
+    }).collect()
+}
+
 fn query(plan: &Plan, facts: &NativeProgramFacts<'_>, id: u32, iteration: u32) -> Option<Query> {
     let collection = &plan.collections()[id as usize];
     let Loop::Collection(generator) = &plan.iterations()[iteration as usize] else {
@@ -260,7 +325,6 @@ fn query(plan: &Plan, facts: &NativeProgramFacts<'_>, id: u32, iteration: u32) -
     if collection.kind() != ComprehensionKind::Set
         || !matches!(collection.result(), NativeCollectionResult::Materialized)
         || generator.collection() != id
-        || generator.parent().is_none()
         || !aggregate_buffer(body(*row))
         || !matches!(element.as_ref(), S::Tuple(fields) if fields.as_ref() == [U64, U64])
         || !matches!(body(collection.output()), S::Set { element, .. } if **element == U64)
@@ -429,11 +493,13 @@ impl Flow<'_, '_, '_> {
         Ok(())
     }
 
-    pub(super) fn prebuilt_index(&self, value: Id) -> Option<Value> {
+    pub(super) fn prebuilt_index(&self, value: Id) -> Option<(Value, bool)> {
         let value = value.get() as usize;
-        self.prebuilt_indexes[value]
-            .then(|| self.pair_indices.handles[value][2])
-            .flatten()
+        if !self.prebuilt_indexes[value] {
+            return None;
+        }
+        let ordered = !self.pair_indices.order_irrelevant[value]?;
+        Some((self.pair_indices.handles[value][2]?, ordered))
     }
 
     pub(super) fn query_pair_index(&mut self, query: Query, output: Id) -> Result<()> {
@@ -447,8 +513,7 @@ impl Flow<'_, '_, '_> {
             let index = self.pair_indices.index_data[query.row.get() as usize][query.column]
                 .ok_or_else(|| backend("missing thin pair index view"))?;
             let index = self.body.b.use_var(index);
-            let fixed = self.pair_indices.order_irrelevant[query.row.get() as usize] == Some(true);
-            let (data, count) = self.pair_range(index, handle, probe, fixed)?;
+            let (data, count) = self.pair_range(index, handle, probe, query.column == 2)?;
             self.body.b.def_var(pointer, data);
             self.body.b.def_var(length, count);
         } else {
@@ -573,18 +638,19 @@ fn projection_union(facts: &NativeProgramFacts<'_>, body: u32, view: Id) -> Opti
 
 #[derive(Clone, Copy)]
 pub(super) struct Expansion {
-    frontier: Id,
-    source: Id,
+    pub(super) frontier: Id,
+    pub(super) source: Id,
     column: usize,
-    membership: Id,
+    pub(super) membership: Id,
+    neighbors: Id,
 }
 
 pub(super) fn expansions(
-    plan: &Plan,
+    facts: &NativeProgramFacts<'_>,
     indices: &Indices,
     seen: &super::seen_sets::Edits,
 ) -> Vec<Option<Expansion>> {
-    let facts = plan.facts();
+    let plan = facts.plan();
     let mut work = vec![None; plan.iterations().len()];
     for collection in plan.collections() {
         let &[outer_id, inner_id] = collection.generators() else {
@@ -617,7 +683,7 @@ pub(super) fn expansions(
         {
             continue;
         }
-        let Some(site) = projection_union(&facts, outer.body(), *view) else {
+        let Some(site) = projection_union(facts, outer.body(), *view) else {
             continue;
         };
         if after(plan, site) != Some(inner.initialize()) {
@@ -628,15 +694,20 @@ pub(super) fn expansions(
             source: query.row,
             column: query.column,
             membership,
+            neighbors: *view,
         });
     }
     work
 }
 
 impl Flow<'_, '_, '_> {
+    pub(super) fn expansion_index(&self, expansion: Expansion) -> Result<Value> {
+        self.pair_indices.handles[expansion.source.get() as usize][expansion.column]
+            .ok_or_else(|| backend("missing thin relation index"))
+    }
+
     pub(super) fn expand_pair_frontier(&mut self, expansion: Expansion, output: Id) -> Result<()> {
-        let handle = self.pair_indices.handles[expansion.source.get() as usize][expansion.column]
-            .ok_or_else(|| backend("missing thin relation index"))?;
+        let handle = self.expansion_index(expansion)?;
         let frontier = self.word(expansion.frontier)?;
         let membership = self.word(expansion.membership)?;
         let target = self.buffer(output)?;
@@ -654,20 +725,21 @@ pub(super) struct CountFilter {
     labels: Id,
     index: Query,
     limit: Id,
+    neighbors: Id,
 }
 
 /// Recognize the identity filter of a canonical set by indexed projection
 /// cardinality. Checked parsing and the projection's general index remain in
 /// the original order. Only the pure filter loop is replaced.
 pub(super) fn count_filters(
-    plan: &Plan, indices: &Indices, seen: &super::seen_sets::Edits,
+    facts: &NativeProgramFacts<'_>, indices: &Indices, seen: &super::seen_sets::Edits,
 ) -> Vec<Option<CountFilter>> {
-    let facts = plan.facts();
+    let plan = facts.plan();
     let mut filters = vec![None; plan.iterations().len()];
     for collection in plan.collections() {
         let &[iteration] = collection.generators() else { continue };
         if seen.collecting(collection.output()).is_none() {
-            filters[iteration as usize] = count_filter(&facts, indices, collection, iteration);
+            filters[iteration as usize] = count_filter(facts, indices, collection, iteration);
         }
     }
     filters
@@ -733,7 +805,7 @@ fn count_filter(
     {
         return None;
     }
-    Some(CountFilter { labels: *labels, index, limit })
+    Some(CountFilter { labels: *labels, index, limit, neighbors })
 }
 
 impl Flow<'_, '_, '_> {

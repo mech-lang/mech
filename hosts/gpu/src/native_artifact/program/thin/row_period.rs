@@ -15,7 +15,7 @@ pub(super) struct Query {
     pub(super) masks: [u8; 256],
 }
 
-impl Matcher<'_> {
+impl Matcher<'_, '_> {
     pub(super) fn line_period_sum(&self, period: ResidueQuery) -> Option<Query> {
         if period.missing != 0 {
             return None;

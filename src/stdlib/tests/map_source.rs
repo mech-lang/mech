@@ -342,6 +342,42 @@ fn ordinary_histogram_counts_unicode_strings_and_projects_aligned_canonical_rows
 }
 
 #[test]
+fn map_comprehensions_and_pair_conversion_keep_independent_set_sizes() {
+    let definitions = [
+        "graph := {i: {j | j <- nodes, j < i} | i <- nodes}",
+        "pairs := [(i, {j | j <- nodes, j < i}) | i <- nodes]\ngraph<{u64:{u64}}> := pairs",
+    ];
+    for definition in definitions {
+        let source = format!("nodes := 1..=3u64\n{definition}\ngraph\n");
+        let (artifact, output) = compile(&source);
+        let mut instance = activate(
+            ReactiveInstanceId::new(0x4d63, 0),
+            &artifact,
+            &mech_stdlib::source_catalog(),
+            &ActivationFacts::default(),
+        )
+        .unwrap();
+        instance.turn(&[]).unwrap();
+        let value = instance.copied_output(output).unwrap();
+        let ValueData::Map(graph) = value.data() else {
+            panic!("expected a map, got {value:?}");
+        };
+        let entries = graph.entries();
+        assert_eq!(entries.len(), 3);
+        for (i, entry) in entries.iter().enumerate() {
+            let &ValueData::U64(key) = entry.key().data() else {
+                panic!("expected an unsigned graph key");
+            };
+            assert_eq!(key, i as u64 + 1);
+            let ValueData::Set(neighbors) = entry.value() else {
+                panic!("expected a neighbor set");
+            };
+            assert_eq!(neighbors.elements().len(), i);
+        }
+    }
+}
+
+#[test]
 fn projections_preserve_large_u64_counts_and_resize_to_one_by_zero() {
     let (artifact, output) =
         compile("+> map\n(map/keys(counts<{string:u64}>), map/values(counts))\n");

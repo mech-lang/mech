@@ -28,8 +28,8 @@ pub(super) struct Edits {
 }
 
 impl Edits {
-    pub(super) fn derive(plan: &Plan) -> Self {
-        let facts = plan.facts();
+    pub(super) fn derive(facts: &NativeProgramFacts<'_>) -> Self {
+        let plan = facts.plan();
         let values = plan.values().len();
         let mut edits = Self {
             carriers: vec![None; plan.iterations().len()],
@@ -48,7 +48,7 @@ impl Edits {
                 continue;
             }
             let Some((difference, union, membership, lane, producer)) =
-                update(&facts, tail, iteration, site as u32)
+                update(facts, tail, iteration, site as u32)
             else {
                 continue;
             };

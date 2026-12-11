@@ -254,7 +254,7 @@ fn source_module_runtime_builder(
     roots: &[PathBuf],
 ) -> MResult<(RuntimeBuilder, Vec<PathBuf>)> {
     let canonical_roots = canonical_source_roots(roots)?;
-    let mut resolver = FileSourceResolver::empty();
+    let mut resolver = FileSourceResolver::empty().with_bundled_modules(mech_stdlib::SOURCE_MODULES);
     for root in resolver_roots(&canonical_roots)? {
         resolver.add_root(root);
     }

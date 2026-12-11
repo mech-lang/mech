@@ -54,12 +54,14 @@ pub(super) fn install(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
         feature = "map_ops",
         feature = "sequence_buffers"
     )))]
-    builder.insert_resident_factory(
-        ["convert"],
-        "set",
-        ImplementationMemoryClass::CanonicalSortUnique,
-        bind,
-    )
+    {
+        builder.insert_resident_factory(
+            ["convert"], "set", ImplementationMemoryClass::CanonicalSortUnique, bind,
+        )?;
+        builder.insert_resident_factory(
+            ["convert"], "map", ImplementationMemoryClass::CanonicalSortUnique, bind_map,
+        )
+    }
 }
 
 struct Plan {
@@ -77,6 +79,21 @@ struct Plan {
 pub(crate) fn conversion_plan(
     source: &Schema,
     target: &Schema,
+) -> Result<ConversionPlan, ResidentKernelBindError> {
+    collection_conversion_plan(source, target, ConversionStep::contains_matrix_to_set)
+}
+
+pub(crate) fn map_conversion_plan(
+    source: &Schema,
+    target: &Schema,
+) -> Result<ConversionPlan, ResidentKernelBindError> {
+    collection_conversion_plan(source, target, ConversionStep::contains_matrix_to_map)
+}
+
+fn collection_conversion_plan(
+    source: &Schema,
+    target: &Schema,
+    selected: fn(&ConversionStep) -> bool,
 ) -> Result<ConversionPlan, ResidentKernelBindError> {
     fn resolved(schema: &Schema) -> Result<ResolvedType, ResidentKernelBindError> {
         let parameters = schema
@@ -96,7 +113,7 @@ pub(crate) fn conversion_plan(
     }
     let conversion = plan_explicit_cast(&resolved(source)?, &resolved(target)?)
         .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
-    if !conversion.step.contains_matrix_to_set() {
+    if !selected(&conversion.step) {
         return Err(ResidentKernelBindError::UnsupportedLayout);
     }
     Ok(conversion)
@@ -105,19 +122,33 @@ pub(crate) fn conversion_plan(
 pub(super) fn bind(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_set(request, false)
+    bind_collection(request, Form::Set)
+}
+
+pub(super) fn bind_map(
+    request: &ResidentKernelBindRequest<'_>,
+) -> Result<BoundResidentKernel, ResidentKernelBindError> {
+    bind_collection(request, Form::Map)
 }
 
 #[cfg(feature = "pure_text")]
 pub(super) fn bind_joined_graphemes(
     request: &ResidentKernelBindRequest<'_>,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
-    bind_set(request, true)
+    bind_collection(request, Form::JoinedGraphemes)
 }
 
-fn bind_set(
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Form {
+    Set,
+    Map,
+    #[cfg(feature = "pure_text")]
+    JoinedGraphemes,
+}
+
+fn bind_collection(
     request: &ResidentKernelBindRequest<'_>,
-    joined: bool,
+    form: Form,
 ) -> Result<BoundResidentKernel, ResidentKernelBindError> {
     let [input] = request.inputs else {
         return Err(ResidentKernelBindError::UnsupportedLayout);
@@ -125,7 +156,8 @@ fn bind_set(
     let ResolvedOperationContract::Declared(actual) = request.contract else {
         return Err(ResidentKernelBindError::UnsupportedContract);
     };
-    let expected = maintained_operation_contract("convert/set", 1, false).unwrap();
+    let operation = if form == Form::Map { "convert/map" } else { "convert/set" };
+    let expected = maintained_operation_contract(operation, 1, false).unwrap();
     let inputs = expected
         .inputs
         .resolve(1)
@@ -154,11 +186,14 @@ fn bind_set(
         .get(request.output.schema_id)
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
     #[cfg(feature = "pure_text")]
-    if source.body() == &SchemaBody::String {
-        return graphemes::bind(request, target, joined);
-    }
-    if joined {
-        return Err(ResidentKernelBindError::UnsupportedLayout);
+    {
+        let joined = form == Form::JoinedGraphemes;
+        if form != Form::Map && source.body() == &SchemaBody::String {
+            return graphemes::bind(request, target, joined);
+        }
+        if joined {
+            return Err(ResidentKernelBindError::UnsupportedLayout);
+        }
     }
     let snapshot =
         input.kind == ResidentValueKind::Snapshot && input.shape == ResidentShape::SCALAR;
@@ -195,7 +230,11 @@ fn bind_set(
                 .into_boxed_slice(),
         )
         .map_err(|_| ResidentKernelBindError::UnsupportedLayout)?;
-    let conversion = conversion_plan(source, target)?;
+    let conversion = if form == Form::Map {
+        map_conversion_plan(source, target)?
+    } else {
+        conversion_plan(source, target)?
+    };
     let metadata = conversion_schema_staging_bound(source, target)
         .ok_or(ResidentKernelBindError::UnsupportedLayout)?;
     let phases = conversion_materialization_phases(&conversion.step);

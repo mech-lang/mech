@@ -776,13 +776,13 @@ impl MechRuntime {
             })
             .collect();
 
-        let mut staged_events: Vec<RuntimeEvent> = transaction.staged_events().cloned().collect();
-        staged_events.push(commit_event.clone());
-
-        let mut transaction_snapshot = transaction.clone();
-        transaction_snapshot.record_event(commit_event.id)?;
-        let transaction_record = transaction_snapshot
-            .into_record()?
+        let staged_events = transaction
+            .staged_events()
+            .cloned()
+            .chain(core::iter::once(commit_event.clone()))
+            .collect();
+        let transaction_record = transaction
+            .record_for_commit(commit_event.id)?
             .with_effects(envelope.effects.records()?);
 
         #[cfg(feature = "source")]

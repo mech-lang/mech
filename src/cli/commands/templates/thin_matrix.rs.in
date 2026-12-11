@@ -1,0 +1,768 @@
+//! Column-major matrix operations called by typed native instructions.
+use super::{Context, Handle, Value, dense_solve, flow, positional, sparse_matrix, text_row};
+use alloc::vec::Vec;
+
+pub(super) fn blank(count: usize) -> Option<Vec<u64>> {
+    let mut words = Vec::new();
+    words.try_reserve_exact(count).ok()?;
+    words.resize(count, 0);
+    Some(words)
+}
+
+pub(super) fn store(ctx: &mut Context, words: Vec<u64>, rows: usize, columns: usize) -> Handle {
+    let (Ok(rows), Ok(columns)) = (u32::try_from(rows), u32::try_from(columns)) else {
+        return ctx.fail("matrix dimensions exceed the portable limit");
+    };
+    ctx.insert(Value::Matrix {
+        words,
+        rows,
+        columns,
+    })
+}
+
+pub(super) fn matrix(
+    ctx: &Context,
+    handle: Handle,
+    rows: u64,
+    columns: u64,
+) -> Option<(&[u64], usize, usize)> {
+    let rows = usize::try_from(rows).ok()?;
+    let columns = usize::try_from(columns).ok()?;
+    let words = ctx.words(handle)?;
+    (rows.checked_mul(columns)? == words.len()).then_some((words, rows, columns))
+}
+
+pub(super) fn axis(word: u64, kind: u64, size: usize) -> Option<usize> {
+    let position = match kind {
+        0 => i64::try_from(word).ok()?,
+        1 => word as i64,
+        2 => {
+            let value = f64::from_bits(word);
+            let magnitude = positional::float_ordinal(value.abs()).ok()? as i64;
+            if value.is_sign_negative() {
+                -magnitude
+            } else {
+                magnitude
+            }
+        }
+        _ => return None,
+    };
+    positional::relative_positional_index(position, size).ok()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_geometry(ctx: &Context, handle: Handle) -> u64 {
+    match ctx.get(handle) {
+        Some(Value::Matrix { rows, columns, .. }) => (u64::from(*rows) << 32) | u64::from(*columns),
+        Some(Value::SparseMatrix(matrix)) => {
+            let (rows, columns) = matrix.geometry();
+            (rows as u64) << 32 | columns as u64
+        }
+        _ => u64::MAX,
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_zeroed(ctx: &mut Context, rows: u64, columns: u64) -> Handle {
+    let (Ok(rows), Ok(columns)) = (u32::try_from(rows), u32::try_from(columns)) else {
+        return ctx.fail("matrix dimensions exceed the portable limit");
+    };
+    let (r, c) = (rows as usize, columns as usize);
+    let Some(words) = r.checked_mul(c).and_then(blank) else {
+        return ctx.fail("matrix storage is too large");
+    };
+    ctx.insert(Value::Matrix {
+        words,
+        rows,
+        columns,
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_reset_blocks(ctx: &mut Context, target: Handle, rows: u64) -> u64 {
+    let Ok(rows) = u32::try_from(rows) else { return flow_failed(ctx, "matrix block rows exceed the portable limit") };
+    let Some(Value::Matrix { words, rows: height, columns }) =
+        Context::index(target).and_then(|index| ctx.values.get_mut(index))
+    else {
+        return flow_failed(ctx, "invalid thin matrix block builder");
+    };
+    words.clear();
+    *height = rows;
+    *columns = 0;
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_append_block(
+    ctx: &mut Context, target: Handle, source: Handle, rows: u64, columns: u64, rows_known: u64,
+) -> u64 {
+    let (Ok(rows), Ok(columns), Some(index)) = (
+        u32::try_from(rows), u32::try_from(columns), Context::index(target),
+    ) else {
+        return flow_failed(ctx, "invalid thin matrix block dimensions");
+    };
+    if target == source {
+        return flow_failed(ctx, "thin matrix block aliases the destination");
+    }
+    let Some(Value::Matrix { words, rows: height, columns: width }) = ctx.values.get_mut(index) else {
+        return flow_failed(ctx, "invalid thin matrix block builder");
+    };
+    if rows_known != 0 && *height != rows {
+        return flow_failed(ctx, "incompatible matrix block row counts");
+    }
+    let Some(new_width) = width.checked_add(columns) else {
+        return flow_failed(ctx, "too many matrix block columns");
+    };
+    let previous = (*height, *width);
+    let mut words = core::mem::take(words);
+    let appended = (|| {
+        let (block, _, _) = matrix(ctx, source, u64::from(rows), u64::from(columns))?;
+        words.try_reserve(block.len()).ok()?;
+        words.extend_from_slice(block);
+        Some(())
+    })().is_some();
+    // The source borrow cannot change this slot. Restore the builder even
+    // when admission or the block's geometry check failed.
+    let (rows, columns) = if appended { (rows, new_width) } else { previous };
+    *ctx.values.get_mut(index).expect("matrix block builder retains its slot") =
+        Value::Matrix { words, rows, columns };
+    if appended { 0 } else { flow_failed(ctx, "invalid or oversized thin matrix block") }
+}
+
+fn flow_failed(ctx: &mut Context, message: &str) -> u64 {
+    ctx.fail(message);
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_coordinate_indices(
+    ctx: &mut Context,
+    rows: u64,
+    columns: u64,
+    source: Handle,
+    row_kind: u64,
+    column_kind: u64,
+) -> Handle {
+    let (Ok(rows), Ok(columns), Some(pairs)) = (
+        usize::try_from(rows),
+        usize::try_from(columns),
+        ctx.words(source),
+    ) else {
+        return ctx.fail("invalid matrix coordinates");
+    };
+    let (pairs, remainder) = pairs.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return ctx.fail("invalid matrix coordinate width");
+    }
+    let Some(mut result) = blank(pairs.len()) else {
+        return ctx.fail("too many matrix coordinates");
+    };
+    for (&[row, column], target) in pairs.iter().zip(&mut result) {
+        let position = axis(row, row_kind, rows)
+            .zip(axis(column, column_kind, columns))
+            .and_then(|(row, column)| column.checked_mul(rows)?.checked_add(row))
+            .and_then(|index| u64::try_from(index).ok()?.checked_add(1))
+            .filter(|index| *index <= positional::PORTABLE_SELECTOR_INDEX_MAX);
+        let Some(position) = position else {
+            return ctx.fail("matrix coordinate out of range");
+        };
+        *target = position;
+    }
+    ctx.insert(Value::Words(result))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_axis_index(_ctx: &Context, word: u64, kind: u64, size: u64) -> u64 {
+    usize::try_from(size)
+        .ok()
+        .and_then(|size| axis(word, kind, size))
+        .map_or(u64::MAX, |index| index as u64)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_transpose(
+    ctx: &mut Context,
+    source: Handle,
+    rows: u64,
+    columns: u64,
+) -> Handle {
+    if let Some(result) = sparse_matrix::transpose(ctx, source, rows, columns) {
+        return result;
+    }
+    let Some((source, rows, columns)) = matrix(ctx, source, rows, columns) else {
+        return ctx.fail("invalid matrix storage");
+    };
+    let Some(mut result) = blank(source.len()) else {
+        return ctx.fail("matrix storage is too large");
+    };
+    for column in 0..columns {
+        for row in 0..rows {
+            result[row * columns + column] = source[column * rows + row];
+        }
+    }
+    store(ctx, result, columns, rows)
+}
+
+fn concatenation_block<'a>(
+    ctx: &'a Context,
+    block: &'a [u64; 3],
+) -> Result<(&'a [u64], usize, usize), &'static str> {
+    let [source, rows, columns] = *block;
+    if rows == u64::MAX {
+        return Ok((core::slice::from_ref(&block[0]), 1, 1));
+    }
+    matrix(ctx, source, rows, columns).ok_or("invalid matrix concatenation input")
+}
+
+fn concatenate(
+    ctx: &Context,
+    blocks: &[[u64; 3]],
+    vertical: bool,
+) -> Result<(Vec<u64>, usize, usize), &'static str> {
+    let mut shared = None;
+    let mut joined = 0_usize;
+    for block in blocks {
+        let (_, rows, columns) = concatenation_block(ctx, block)?;
+        let (common, extent) = if vertical { (columns, rows) } else { (rows, columns) };
+        if *shared.get_or_insert(common) != common {
+            return Err("incompatible matrix concatenation dimensions");
+        }
+        joined = joined.checked_add(extent).ok_or("matrix concatenation extent overflow")?;
+    }
+    let shared = shared.unwrap_or(0);
+    let (rows, columns) = if vertical { (joined, shared) } else { (shared, joined) };
+    if u32::try_from(rows).is_err() || u32::try_from(columns).is_err() {
+        return Err("matrix dimensions exceed the portable limit");
+    }
+    let mut result = rows.checked_mul(columns).and_then(blank)
+        .ok_or("matrix storage is too large")?;
+    let mut offset = 0;
+    for block in blocks {
+        let (words, block_rows, _) = concatenation_block(ctx, block)?;
+        if vertical {
+            if block_rows != 0 {
+                for (column, values) in words.chunks_exact(block_rows).enumerate() {
+                    let start = column * rows + offset;
+                    result[start..start + block_rows].copy_from_slice(values);
+                }
+            }
+            offset += block_rows;
+        } else {
+            let end = offset + words.len();
+            result[offset..end].copy_from_slice(words);
+            offset = end;
+        }
+    }
+    Ok((result, rows, columns))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_matrix_concatenate(
+    ctx: &mut Context,
+    blocks: *const [u64; 3],
+    count: u64,
+    vertical: u64,
+) -> Handle {
+    let Ok(count) = usize::try_from(count) else {
+        return ctx.fail("invalid matrix concatenation block count");
+    };
+    // SAFETY: the compiler passes an aligned stack array with exactly count
+    // initialized triples of handles or scalars and their two extents.
+    let blocks = unsafe { core::slice::from_raw_parts(blocks, count) };
+    match concatenate(ctx, blocks, vertical != 0) {
+        Ok((words, rows, columns)) => store(ctx, words, rows, columns),
+        Err(error) => ctx.fail(error),
+    }
+}
+
+fn floating_binary(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+    op: impl Fn(f64, f64) -> f64,
+) -> Handle {
+    if let Some(result) = sparse_matrix::binary(ctx, [left, lr, lc], [right, rr, rc], &op) {
+        return result;
+    }
+    for (handle, rows) in [(left, lr), (right, rr)] {
+        if rows != u64::MAX && let Err(error) = sparse_matrix::materialize(ctx, handle) {
+            return ctx.fail(error);
+        }
+    }
+    word_binary(ctx, [left, lr, lc], [right, rr, rc], |left, right| {
+        op(f64::from_bits(left), f64::from_bits(right)).to_bits()
+    })
+}
+
+fn word_binary(
+    ctx: &mut Context,
+    [left, lr, lc]: [u64; 3],
+    [right, rr, rc]: [u64; 3],
+    op: impl Fn(u64, u64) -> u64,
+) -> Handle {
+    let left_scalar = [left];
+    let right_scalar = [right];
+    let left = if lr == u64::MAX {
+        Some((&left_scalar[..], 1, 1))
+    } else {
+        matrix(ctx, left, lr, lc)
+    };
+    let right = if rr == u64::MAX {
+        Some((&right_scalar[..], 1, 1))
+    } else {
+        matrix(ctx, right, rr, rc)
+    };
+    let (Some(left), Some(right)) = (left, right) else {
+        return ctx.fail("invalid matrix storage");
+    };
+    let result = broadcast_elements(left, right, op);
+    match result {
+        Ok((words, rows, columns)) => store(ctx, words, rows, columns),
+        Err(error) => ctx.fail(error),
+    }
+}
+
+fn broadcast_elements<T: Copy>(
+    (left, lr, lc): (&[T], usize, usize),
+    (right, rr, rc): (&[T], usize, usize),
+    op: impl Fn(T, T) -> u64,
+) -> Result<(Vec<u64>, usize, usize), &'static str> {
+    let broadcast = |left, right| {
+        if left == 1 || left == right {
+            Some(right)
+        } else if right == 1 {
+            Some(left)
+        } else {
+            None
+        }
+    };
+    let (rows, columns) = broadcast(lr, rr)
+        .zip(broadcast(lc, rc))
+        .ok_or("incompatible matrix broadcast dimensions")?;
+    let mut result = rows.checked_mul(columns).and_then(blank)
+        .ok_or("matrix storage is too large")?;
+    for column in 0..columns {
+        let left_start = if lc == 1 { 0 } else { column * lr };
+        let right_start = if rc == 1 { 0 } else { column * rr };
+        for row in 0..rows {
+            let x = left[left_start + if lr == 1 { 0 } else { row }];
+            let y = right[right_start + if rr == 1 { 0 } else { row }];
+            result[column * rows + row] = op(x, y);
+        }
+    }
+    Ok((result, rows, columns))
+}
+
+macro_rules! binary {
+    ($name:ident, $op:expr) => {
+        #[unsafe(no_mangle)]
+        extern "C" fn $name(
+            ctx: &mut Context,
+            left: Handle,
+            lr: u64,
+            lc: u64,
+            right: Handle,
+            rr: u64,
+            rc: u64,
+        ) -> Handle {
+            floating_binary(ctx, [left, lr, lc], [right, rr, rc], $op)
+        }
+    };
+}
+
+binary!(mech_thin_matrix_add, |x, y| x + y);
+binary!(mech_thin_matrix_subtract, |x, y| x - y);
+binary!(mech_thin_matrix_multiply_elements, |x, y| x * y);
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_equal(
+    ctx: &mut Context,
+    left: Handle,
+    lr: u64,
+    lc: u64,
+    right: Handle,
+    rr: u64,
+    rc: u64,
+    floating: u64,
+) -> Handle {
+    match floating {
+        0 => word_binary(ctx, [left, lr, lc], [right, rr, rc], |x, y| u64::from(x == y)),
+        1 => word_binary(ctx, [left, lr, lc], [right, rr, rc], |x, y| {
+            u64::from(f64::from_bits(x) == f64::from_bits(y))
+        }),
+        _ => ctx.fail("invalid thin matrix equality kind"),
+    }
+}
+
+fn text_elements(
+    ctx: &Context, span: [u64; 3], mode: u64, shape: u64,
+) -> Result<(Vec<&str>, usize, usize), &'static str> {
+    let mut elements = Vec::new();
+    if shape == 0 {
+        let [owner, start, length] = span;
+        let value = flow::span(ctx, owner, start, length).ok_or("invalid thin text storage")?;
+        elements.try_reserve_exact(1).map_err(|_| "thin text vector is too large")?;
+        elements.push(value);
+        return Ok((elements, 1, 1));
+    }
+    text_row::visit(ctx, span, mode, |text| {
+        elements.try_reserve(1).map_err(|_| "thin text vector is too large")?;
+        elements.push(text);
+        Ok(())
+    })?;
+    let length = elements.len();
+    match shape {
+        1 => Ok((elements, 1, length)),
+        2 => Ok((elements, length, 1)),
+        _ => Err("invalid thin text vector shape"),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_equal_text(
+    ctx: &mut Context,
+    left_owner: Handle, left_start: u64, left_length: u64, left_mode: u64,
+    right_owner: Handle, right_start: u64, right_length: u64, right_mode: u64,
+    left_shape: u64, right_shape: u64,
+) -> Handle {
+    let result = (|| {
+        let (left, lr, lc) = text_elements(ctx, [left_owner, left_start, left_length], left_mode, left_shape)?;
+        let (right, rr, rc) = text_elements(ctx, [right_owner, right_start, right_length], right_mode, right_shape)?;
+        broadcast_elements((&left, lr, lc), (&right, rr, rc), |x, y| u64::from(x == y))
+    })();
+    match result {
+        Ok((words, rows, columns)) => store(ctx, words, rows, columns),
+        Err(error) => ctx.fail(error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_bool_to_f64(
+    ctx: &mut Context, source: Handle, rows: u64, columns: u64,
+) -> Handle {
+    let Some((source, rows, columns)) = matrix(ctx, source, rows, columns) else {
+        return ctx.fail("invalid Boolean matrix storage");
+    };
+    let Some(mut output) = blank(source.len()) else {
+        return ctx.fail("matrix storage is too large");
+    };
+    for (&value, converted) in source.iter().zip(&mut output) {
+        *converted = match value {
+            0 => 0.0_f64.to_bits(),
+            1 => 1.0_f64.to_bits(),
+            _ => return ctx.fail("invalid Boolean matrix element"),
+        };
+    }
+    store(ctx, output, rows, columns)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_multiply(
+    ctx: &mut Context,
+    left: Handle,
+    lr: u64,
+    lc: u64,
+    right: Handle,
+    rr: u64,
+    rc: u64,
+) -> Handle {
+    if let Some(result) = sparse_matrix::multiply(ctx, [left, lr, lc], [right, rr, rc]) {
+        return result;
+    }
+    for handle in [left, right] {
+        if let Err(error) = sparse_matrix::materialize(ctx, handle) {
+            return ctx.fail(error);
+        }
+    }
+    let (Some((left, rows, inner)), Some((right, right_rows, columns))) =
+        (matrix(ctx, left, lr, lc), matrix(ctx, right, rr, rc))
+    else {
+        return ctx.fail("invalid matrix storage");
+    };
+    if inner != right_rows {
+        return ctx.fail("incompatible matrix product dimensions");
+    }
+    let Some(mut result) = rows.checked_mul(columns).and_then(blank) else {
+        return ctx.fail("matrix storage is too large");
+    };
+    for column in 0..columns {
+        let output = &mut result[column * rows..][..rows];
+        for k in 0..inner {
+            let value = f64::from_bits(right[column * inner + k]);
+            let lhs = &left[k * rows..][..rows];
+            for (target, &left) in output.iter_mut().zip(lhs) {
+                *target = (f64::from_bits(*target) + f64::from_bits(left) * value).to_bits();
+            }
+        }
+    }
+    store(ctx, result, rows, columns)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_multiply_for_solve(
+    ctx: &mut Context,
+    left: Handle, lr: u64, lc: u64,
+    right: Handle, rr: u64, rc: u64,
+) -> Handle {
+    sparse_matrix::product_for_solve(ctx, [left, lr, lc], [right, rr, rc])
+        .unwrap_or_else(|| mech_thin_matrix_multiply(ctx, left, lr, lc, right, rr, rc))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_matrix_dot(
+    ctx: &mut Context,
+    left: Handle,
+    lr: u64,
+    lc: u64,
+    right: Handle,
+    rr: u64,
+    rc: u64,
+    result: *mut u64,
+) -> u64 {
+    let (Some((left, lr, lc)), Some((right, rr, rc))) =
+        (matrix(ctx, left, lr, lc), matrix(ctx, right, rr, rc))
+    else {
+        ctx.fail("invalid matrix storage");
+        return 1;
+    };
+    if (lr, lc) != (rr, rc) {
+        ctx.fail("incompatible dot product dimensions");
+        return 1;
+    }
+    let sum = left.iter().zip(right).fold(0.0, |sum, (&x, &y)| {
+        sum + f64::from_bits(x) * f64::from_bits(y)
+    });
+    // SAFETY: the native caller provides one aligned result word.
+    unsafe { result.write(sum.to_bits()) };
+    0
+}
+
+pub(super) fn copy_values(values: &[u64]) -> Option<Vec<f64>> {
+    let mut data = Vec::new();
+    data.try_reserve_exact(values.len()).ok()?;
+    data.extend(values.iter().copied().map(f64::from_bits));
+    Some(data)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_solve(
+    ctx: &mut Context,
+    left: Handle,
+    lr: u64,
+    lc: u64,
+    rhs: Handle,
+    rr: u64,
+    rc: u64,
+) -> Handle {
+    if let Some(output) = sparse_matrix::solve(ctx, [left, lr, lc], [rhs, rr, rc]) {
+        return output;
+    }
+    for handle in [left, rhs] {
+        if let Err(error) = sparse_matrix::materialize(ctx, handle) {
+            return ctx.fail(error);
+        }
+    }
+    let (Some((left, rows, columns)), Some((rhs, rhs_rows, rhs_columns))) =
+        (matrix(ctx, left, lr, lc), matrix(ctx, rhs, rr, rc))
+    else {
+        return ctx.fail("invalid matrix storage");
+    };
+    if rows != columns || rows != rhs_rows {
+        return ctx.fail("incompatible matrix solve dimensions");
+    }
+    let Some((left, rhs)) = copy_values(left).zip(copy_values(rhs)) else {
+        return ctx.fail("matrix solve storage is too large");
+    };
+    let mut factors = Vec::new();
+    if rows >= 32 {
+        let sparse_limit = left.len() / 8;
+        let nonzeros = left.iter().filter(|&&value| value != 0.0).take(sparse_limit + 1).count();
+        if nonzeros <= sparse_limit {
+            let _ = factors.try_reserve_exact(rows);
+        }
+    }
+    let Ok(solution) = dense_solve::solve_dense_with_factors(left, rhs, rows, rhs_columns, factors) else {
+        return ctx.fail("matrix solve has no finite unique solution");
+    };
+    let Some(mut words) = blank(solution.len()) else {
+        return ctx.fail("matrix solve result is too large");
+    };
+    for (target, value) in words.iter_mut().zip(solution) {
+        *target = value.to_bits();
+    }
+    store(ctx, words, rows, rhs_columns)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_column(
+    ctx: &mut Context,
+    source: Handle,
+    rows: u64,
+    columns: u64,
+    column: u64,
+    kind: u64,
+) -> Handle {
+    if let Err(error) = sparse_matrix::materialize(ctx, source) {
+        return ctx.fail(error);
+    }
+    let Some((source, rows, columns)) = matrix(ctx, source, rows, columns) else {
+        return ctx.fail("invalid matrix storage");
+    };
+    let Some(column) = axis(column, kind, columns) else {
+        return ctx.fail("matrix column out of range");
+    };
+    let Some(mut result) = blank(rows) else {
+        return ctx.fail("matrix column storage is too large");
+    };
+    result.copy_from_slice(&source[column * rows..][..rows]);
+    ctx.insert(Value::Words(result))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_columns(
+    ctx: &mut Context,
+    source: Handle,
+    rows: u64,
+    columns: u64,
+    selector: Handle,
+    kind: u64,
+) -> Handle {
+    if let Some(result) = sparse_matrix::columns(ctx, source, rows, columns, selector, kind) {
+        return result;
+    }
+    let Some(((source, rows, columns), indices)) =
+        matrix(ctx, source, rows, columns).zip(ctx.words(selector))
+    else {
+        return ctx.fail("invalid matrix or column selector storage");
+    };
+    let count = indices.len();
+    if u32::try_from(count).is_err() {
+        return ctx.fail("too many selected matrix columns");
+    }
+    let Some(mut result) = rows.checked_mul(count).and_then(blank) else {
+        return ctx.fail("matrix column storage is too large");
+    };
+    for (output, &index) in indices.iter().enumerate() {
+        let Some(column) = axis(index, kind, columns) else {
+            return ctx.fail("matrix column out of range");
+        };
+        result[output * rows..][..rows].copy_from_slice(&source[column * rows..][..rows]);
+    }
+    store(ctx, result, rows, count)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_matrix_gather(
+    ctx: &mut Context,
+    source: Handle,
+    positions: Handle,
+    kind: u64,
+) -> Handle {
+    let Some((source, positions)) = ctx.words(source).zip(ctx.words(positions)) else {
+        return ctx.fail("invalid matrix or selector storage");
+    };
+    let Some(mut result) = blank(positions.len()) else {
+        return ctx.fail("matrix selector storage is too large");
+    };
+    for (&position, target) in positions.iter().zip(&mut result) {
+        let Some(position) = axis(position, kind, source.len()) else {
+            return ctx.fail("matrix position out of range");
+        };
+        *target = source[position];
+    }
+    ctx.insert(Value::Words(result))
+}
+
+fn update(
+    ctx: &mut Context,
+    [source, rows, columns]: [u64; 3],
+    [replacement, rr, rc]: [u64; 3],
+    selector: u64,
+    kind: u64,
+    flags: u64,
+    apply: impl Fn(u64, u64) -> u64,
+) -> Handle {
+    let selector_word = [selector];
+    let replacement_word = [replacement];
+    let indices = if flags & 1 == 0 {
+        Some(&selector_word[..])
+    } else {
+        ctx.words(selector)
+    };
+    let incoming = if rr == u64::MAX {
+        Some((&replacement_word[..], 1, 1))
+    } else {
+        matrix(ctx, replacement, rr, rc)
+    };
+    let (Some((source, rows, columns)), Some(indices), Some((incoming, rr, rc))) =
+        (matrix(ctx, source, rows, columns), indices, incoming)
+    else {
+        return ctx.fail("invalid matrix update storage");
+    };
+    if !matches!(incoming.len(), 1)
+        && incoming.len() != indices.len()
+        && incoming.len() != source.len()
+    {
+        return ctx.fail("incompatible matrix update dimensions");
+    }
+    let Some(mut result) = blank(source.len()) else {
+        return ctx.fail("matrix update storage is too large");
+    };
+    result.copy_from_slice(source);
+    let dense = flags & 2 != 0;
+    let compact = incoming.len() == indices.len() && (dense || incoming.len() != source.len());
+    for (ordinal, &index) in indices.iter().enumerate() {
+        let Some(index) = axis(index, kind, source.len()) else {
+            return ctx.fail("matrix position out of range");
+        };
+        let next = if incoming.len() == 1 {
+            incoming[0]
+        } else if !compact {
+            incoming[index]
+        } else if dense {
+            incoming[ordinal]
+        } else {
+            let row = ordinal / rc;
+            let column = ordinal % rc;
+            incoming[column * rr + row]
+        };
+        result[index] = apply(result[index], next);
+    }
+    store(ctx, result, rows, columns)
+}
+
+macro_rules! update {
+    ($name:ident, $op:expr) => {
+        #[unsafe(no_mangle)]
+        extern "C" fn $name(
+            ctx: &mut Context,
+            base: Handle,
+            rows: u64,
+            columns: u64,
+            replacement: u64,
+            replacement_rows: u64,
+            replacement_columns: u64,
+            selector: u64,
+            kind: u64,
+            flags: u64,
+        ) -> Handle {
+            update(
+                ctx,
+                [base, rows, columns],
+                [replacement, replacement_rows, replacement_columns],
+                selector,
+                kind,
+                flags,
+                $op,
+            )
+        }
+    };
+}
+
+update!(mech_thin_matrix_replace, |_, y| y);
+update!(mech_thin_matrix_add_at, |x, y| (f64::from_bits(x)
+    + f64::from_bits(y))
+.to_bits());
+update!(mech_thin_matrix_subtract_at, |x, y| (f64::from_bits(x)
+    - f64::from_bits(y))
+.to_bits());

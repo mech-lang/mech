@@ -7,12 +7,49 @@ use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
 pub(super) fn span(ctx: &Context, owner: Handle, start: u64, length: u64) -> Option<&str> {
     let start = usize::try_from(start).ok()?;
     let length = usize::try_from(length).ok()?;
+    if owner == u64::MAX || owner == super::ASCII_SPAN_OWNER {
+        if start == 0 || length > isize::MAX as usize {
+            return None;
+        }
+        // SAFETY: this tag is emitted only for validated spans backed by
+        // an immutable value retained for the entire native invocation.
+        let bytes = unsafe { core::slice::from_raw_parts(start as *const u8, length) };
+        return Some(unsafe { core::str::from_utf8_unchecked(bytes) });
+    }
     ctx.text(owner)?.get(start..start.checked_add(length)?)
 }
 
-fn failed(ctx: &mut Context, reason: &str) -> u64 {
+pub(super) fn failed(ctx: &mut Context, reason: &str) -> u64 {
     ctx.fail(reason);
     1
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_stdin_span(ctx: &mut Context, output: *mut u64) -> Handle {
+    let owner = super::stdin_text(ctx, 0);
+    let Some(text) = ctx.text(owner) else { return super::FAILED };
+    // SAFETY: the linked entry supplies one aligned scratch word.
+    unsafe { output.write(text.len() as u64) };
+    owner
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_span_data(
+    ctx: &Context, owner: Handle, start: u64, length: u64,
+) -> *const u8 {
+    // The context retains the immutable text until the native entry returns.
+    span(ctx, owner, start, length).map_or(core::ptr::null(), str::as_ptr)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_equal_short_text(
+    ctx: &Context, owner: Handle, start: u64, length: u64, expected: u64,
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else { return u64::MAX };
+    if let Some(key) = small_text_key(text.as_bytes()) {
+        return u64::from(key == (expected | ((text.len() as u64) << 56)));
+    }
+    u64::from(expected.to_le_bytes().get(..text.len()) == Some(text.as_bytes()))
 }
 
 #[unsafe(no_mangle)]
@@ -48,6 +85,69 @@ unsafe extern "C" fn mech_thin_flow_parse_u64(
     u64::from(parsed.is_some())
 }
 
+macro_rules! parse_text_word {
+    ($name:ident, $kind:ident) => {
+        #[unsafe(no_mangle)]
+        unsafe extern "C" fn $name(
+            ctx: &Context, owner: Handle, start: u64, bytes: u64, output: *mut u64,
+        ) -> u64 {
+            let Some(text) = span(ctx, owner, start, bytes) else {
+                return u64::MAX;
+            };
+            let parsed = super::text_number::TextNumberKind::$kind.parse_word(text);
+            // SAFETY: The linked entry supplies one aligned output word.
+            unsafe { output.write(parsed.unwrap_or(0)) };
+            u64::from(parsed.is_some())
+        }
+    };
+}
+parse_text_word!(mech_thin_flow_parse_i64, I64);
+parse_text_word!(mech_thin_flow_parse_f64, F64);
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_ascii_head(ctx: &Context, owner: Handle, start: u64, length: u64) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else { return u64::MAX };
+    let Some((&first, rest)) = text.as_bytes().split_first() else { return u64::MAX };
+    if !first.is_ascii() || (first == b'\r' && rest.first() == Some(&b'\n')) {
+        return 256;
+    }
+    if rest.first().is_none_or(u8::is_ascii) || text.graphemes(true).next().is_some_and(|word| word.len() == 1) {
+        u64::from(first)
+    } else {
+        256
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_parse_u64_suffix(
+    ctx: &Context, owner: Handle, start: u64, length: u64, first: u64, output: *mut u64,
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else { return u64::MAX };
+    if length > positional::PORTABLE_SELECTOR_INDEX_MAX
+        && text.graphemes(true).count() as u64 > positional::PORTABLE_SELECTOR_INDEX_MAX
+    {
+        return u64::MAX;
+    }
+    let Some(first) = first.checked_sub(1).and_then(|first| usize::try_from(first).ok()) else {
+        return u64::MAX;
+    };
+    let input = if first == 0 {
+        Some(text)
+    } else if first < text.len()
+        && text.as_bytes()[..=first].is_ascii()
+        && !text.as_bytes()[..first].contains(&b'\r')
+    {
+        Some(&text[first..])
+    } else {
+        text.grapheme_indices(true).nth(first).map(|(start, _)| &text[start..])
+    };
+    let Some(input) = input.filter(|input| !input.is_empty()) else { return u64::MAX };
+    let number = decimal_word(input);
+    // SAFETY: The emitted decimal parse provides an aligned scratch word.
+    unsafe { output.write(number.unwrap_or(0)) };
+    u64::from(number.is_some())
+}
+
 /// Returns the first separator's byte offset, one sentinel for a missing
 /// separator and another for an invalid span. Both views belong to the host.
 #[unsafe(no_mangle)]
@@ -66,7 +166,15 @@ extern "C" fn mech_thin_flow_split_once(
     ) else {
         return u64::MAX;
     };
-    text.find(separator).map_or(u64::MAX - 1, |offset| offset as u64)
+    let offset = match separator.as_bytes() {
+        [] => Some(0),
+        [first, ..] if separator.len() <= 8 => {
+            memchr::memchr_iter(*first, text.as_bytes())
+                .find(|&offset| text.as_bytes()[offset..].starts_with(separator.as_bytes()))
+        }
+        _ => text.find(separator),
+    };
+    offset.map_or(u64::MAX - 1, |offset| offset as u64)
 }
 
 #[unsafe(no_mangle)]
@@ -147,7 +255,18 @@ extern "C" fn mech_thin_flow_string_concat_into(
     })
 }
 
-fn replace_text(
+pub(super) fn replace_text(
+    ctx: &mut Context,
+    target: Handle,
+    transform: impl FnOnce(&Context, &mut String) -> Result<(), &'static str>,
+) -> u64 {
+    update_text(ctx, target, |ctx, text| {
+        text.clear();
+        transform(ctx, text)
+    })
+}
+
+fn update_text(
     ctx: &mut Context,
     target: Handle,
     transform: impl FnOnce(&Context, &mut String) -> Result<(), &'static str>,
@@ -155,11 +274,10 @@ fn replace_text(
     let Some(index) = Context::index(target) else {
         return failed(ctx, "missing thin text buffer");
     };
-    let Some(Value::Text(buffer)) = ctx.values.get_mut(index) else {
+    let Some(Value::Text(buffer) | Value::AsciiText(buffer)) = ctx.values.get_mut(index) else {
         return failed(ctx, "invalid thin text buffer");
     };
     let mut text = mem::take(buffer);
-    text.clear();
     let result = transform(ctx, &mut text);
     *ctx.values.get_mut(index).expect("a borrowed context does not remove text slots") = Value::Text(text);
     match result {
@@ -168,7 +286,43 @@ fn replace_text(
     }
 }
 
-fn store_text(source: &str, output: &mut String) -> Result<(), &'static str> {
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_clear_text(ctx: &mut Context, target: Handle) -> u64 {
+    replace_text(ctx, target, |_, _| Ok(()))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_text_join_push(
+    ctx: &mut Context,
+    target: Handle,
+    item: Handle,
+    item_start: u64,
+    item_length: u64,
+    separator: Handle,
+    separator_start: u64,
+    separator_length: u64,
+    has_items: u64,
+) -> u64 {
+    if target == item || target == separator {
+        return failed(ctx, "thin text join aliases its input");
+    }
+    update_text(ctx, target, |ctx, joined| {
+        let item = span(ctx, item, item_start, item_length).ok_or("invalid thin text join item")?;
+        let separator = if has_items == 0 {
+            ""
+        } else {
+            span(ctx, separator, separator_start, separator_length)
+                .ok_or("invalid thin text join separator")?
+        };
+        let bytes = item.len().checked_add(separator.len()).ok_or("thin text join is too large")?;
+        joined.try_reserve(bytes).map_err(|_| "thin text join is too large")?;
+        joined.push_str(separator);
+        joined.push_str(item);
+        Ok(())
+    })
+}
+
+pub(super) fn store_text(source: &str, output: &mut String) -> Result<(), &'static str> {
     output.try_reserve_exact(source.len()).map_err(|_| "thin text is too large")?;
     output.push_str(source);
     Ok(())
@@ -182,8 +336,16 @@ extern "C" fn mech_thin_flow_copy_text(
     start: u64,
     length: u64,
 ) -> u64 {
+    if start == super::text_row::MATERIALIZED {
+        return super::text_row::copy(ctx, target, owner);
+    }
     if target == owner {
         return failed(ctx, "thin text buffer aliases its input");
+    }
+    if let Some(slot @ Value::TextRow(_)) =
+        Context::index(target).and_then(|index| ctx.values.get_mut(index))
+    {
+        *slot = Value::Text(String::new());
     }
     replace_text(ctx, target, |ctx, text| {
         store_text(span(ctx, owner, start, length).ok_or("invalid thin text span")?, text)
@@ -196,6 +358,49 @@ extern "C" fn mech_thin_flow_format_u64(ctx: &mut Context, target: Handle, word:
     let digits = decimal_line(word, &mut bytes);
     let digits = core::str::from_utf8(&digits[..digits.len() - 1]).expect("decimal is ASCII");
     replace_text(ctx, target, |_, text| store_text(digits, text))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_format_f64(ctx: &mut Context, target: Handle, word: u64) -> u64 {
+    let value = f64::from_bits(word);
+    if value.abs() < 9007199254740992.0 && word != (-0.0f64).to_bits() {
+        let integer = value as i64;
+        if integer as f64 == value {
+            return mech_thin_flow_format_i64(ctx, target, integer as u64);
+        }
+    }
+    struct Writer<'a>(&'a mut String);
+
+    impl core::fmt::Write for Writer<'_> {
+        fn write_str(&mut self, chunk: &str) -> core::fmt::Result {
+            store_text(chunk, self.0).map_err(|_| core::fmt::Error)
+        }
+    }
+
+    replace_text(ctx, target, |_, text| {
+        core::fmt::write(&mut Writer(text), format_args!("{}", value))
+            .map_err(|_| "thin text is too large")
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_format_decimal(
+    ctx: &mut Context, target: Handle, word: u64, digits: u64,
+) -> u64 {
+    if digits > 12 {
+        return failed(ctx, "decimal precision exceeds 12");
+    }
+    struct Writer<'a>(&'a mut String);
+    impl core::fmt::Write for Writer<'_> {
+        fn write_str(&mut self, chunk: &str) -> core::fmt::Result {
+            store_text(chunk, self.0).map_err(|_| core::fmt::Error)
+        }
+    }
+    let value = f64::from_bits(word);
+    replace_text(ctx, target, |_, text| {
+        core::fmt::write(&mut Writer(text), format_args!("{:.*}", digits as usize, value))
+            .map_err(|_| "thin text is too large")
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -298,7 +503,193 @@ extern "C" fn mech_thin_flow_format_radix(
 
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_line_count(ctx: &Context, owner: Handle, start: u64, length: u64) -> u64 {
-    span(ctx, owner, start, length).map_or(u64::MAX, |text| text.lines().count() as u64)
+    if start == super::text_row::MATERIALIZED {
+        return length;
+    }
+    span(ctx, owner, start, length).map_or(u64::MAX, |text| {
+        let bytes = text.as_bytes();
+        let newlines = memchr::memchr_iter(b'\n', bytes).count();
+        (newlines + usize::from(!bytes.is_empty() && bytes.last() != Some(&b'\n'))) as u64
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_cache_lines(
+    ctx: &Context, owner: Handle, start: u64, length: u64, limit: u64, flags: u64,
+    output: *mut u64,
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else { return u64::MAX };
+    let borrowed_ascii = owner == super::ASCII_SPAN_OWNER
+        || (ctx.input == Some(owner) && ctx.input_ascii == Some(true));
+    // SAFETY: the compiler supplies output space for this projection.
+    unsafe { cache_line_fields(text, start, borrowed_ascii, limit, flags, output) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_cache_stdin_lines(
+    ctx: &mut Context, limit: u64, flags: u64, output: *mut u64, input: *mut [u64; 2],
+) -> u64 {
+    let owner = super::stdin_text(ctx, 0);
+    let Some(text) = ctx.text(owner) else { return u64::MAX };
+    // SAFETY: the compiler reserves both the input descriptor and projected fields.
+    unsafe {
+        input.write([owner, text.len() as u64]);
+        cache_line_fields(text, 0, ctx.input_ascii == Some(true), limit, flags, output)
+    }
+}
+
+unsafe fn cache_line_fields(
+    text: &str, start: u64, borrowed_ascii: bool, limit: u64, flags: u64, output: *mut u64,
+) -> u64 {
+    let origin = text.as_ptr() as usize;
+    let require_total = flags & 1 != 0;
+    let word_mask = (flags >> 8) as u8;
+    let decimal_mask = (flags >> 16) as u8;
+    let stride = if word_mask == 0 { 2 } else { 6 };
+    let mut lines = text.lines();
+    let mut ascii = text.as_bytes();
+    let mut count = 0;
+    while count < limit {
+        let line = if borrowed_ascii {
+            let Some(line) = next_ascii_line(&mut ascii) else { return count };
+            line
+        } else {
+            let Some(line) = lines.next() else { return count };
+            line
+        };
+        let offset = (line.as_ptr() as usize - origin) as u64;
+        // SAFETY: the entry reserves one slot per projected line and
+        // supplies the mask used to choose its layout.
+        let field = unsafe { output.add(count as usize * stride) };
+        unsafe { field.cast::<[u64; 2]>().write([start + offset, line.len() as u64]) };
+        let bit = 1u8 << (count as u32);
+        if word_mask & bit != 0 {
+            let parse = decimal_mask & bit != 0;
+            let (word, number) = if parse && borrowed_ascii {
+                ascii_decimal_suffix(line)
+            } else {
+                let word = if borrowed_ascii { last_ascii_word(line) } else { last_word(line, 256) };
+                (word, if parse { word.and_then(decimal_word) } else { None })
+            };
+            let (position, length) = word.map_or((0, 0), |word| {
+                let pointer = word.as_ptr() as usize;
+                if borrowed_ascii {
+                    // An ASCII word has one byte per grapheme and contains no CRLF.
+                    (pointer as u64, (1 << 63) | word.len() as u64)
+                } else {
+                    (start + (pointer - origin) as u64, word.len() as u64)
+                }
+            });
+            unsafe {
+                field.add(2).cast::<[u64; 4]>().write([
+                    position, length, number.unwrap_or(0), u64::from(number.is_some()),
+                ]);
+            }
+        }
+        count += 1;
+    }
+    if require_total {
+        count += if borrowed_ascii {
+            memchr::memchr_iter(b'\n', ascii).count() as u64
+                + u64::from(!ascii.is_empty() && ascii.last() != Some(&b'\n'))
+        } else {
+            lines.count() as u64
+        };
+    }
+    count
+}
+
+#[inline]
+fn next_ascii_line<'a>(bytes: &mut &'a [u8]) -> Option<&'a str> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let newline = if bytes.len() < 128 {
+        let (words, tail) = bytes.as_chunks::<8>();
+        words.iter().enumerate().find_map(|(index, word)| {
+            let different = u64::from_le_bytes(*word) ^ 0x0a0a_0a0a_0a0a_0a0a;
+            let matches = different.wrapping_sub(0x0101_0101_0101_0101)
+                & !different & 0x8080_8080_8080_8080;
+            // Any borrow can only affect a later byte, so the first mark is exact.
+            (matches != 0).then(|| 8 * index + (matches.trailing_zeros() as usize / 8))
+        })
+        .or_else(|| tail.iter().position(|&ch| ch == b'\n').map(|byte| 8 * words.len() + byte))
+    } else {
+        memchr::memchr(b'\n', bytes)
+    };
+    let line = if let Some(newline) = newline {
+        let (line, tail) = bytes.split_at(newline);
+        *bytes = &tail[1..];
+        line.strip_suffix(b"\r").unwrap_or(line)
+    } else {
+        mem::take(bytes)
+    };
+    // The cached input is already validated ASCII and line separators are single bytes.
+    Some(unsafe { core::str::from_utf8_unchecked(line) })
+}
+
+#[inline]
+fn last_ascii_word(line: &str) -> Option<&str> {
+    let separator = |ch: u8| matches!(ch, b' ' | 0x09..=0x0d);
+    let bytes = line.as_bytes();
+    let end = bytes.iter().rposition(|&ch| !separator(ch))? + 1;
+    let start = bytes[..end].iter().rposition(|&ch| separator(ch)).map_or(0, |i| i + 1);
+    // Every byte boundary in an ASCII line is a valid character boundary.
+    Some(unsafe { line.get_unchecked(start..end) })
+}
+
+#[inline]
+fn ascii_decimal_suffix(line: &str) -> (Option<&str>, Option<u64>) {
+    let separator = |ch: u8| matches!(ch, b' ' | 0x09..=0x0d);
+    let bytes = line.as_bytes();
+    let end = match bytes.last().copied() {
+        Some(last) if !separator(last) => bytes.len(),
+        _ => match bytes.iter().rposition(|&ch| !separator(ch)) {
+            Some(last) => last + 1,
+            None => return (None, None),
+        },
+    };
+    // The place value and sum fit for the first 19 digits. Longer words
+    // go through the general parser, including words with leading zeroes.
+    let stop = end.saturating_sub(19);
+    let mut begin = end;
+    let mut number = 0u64;
+    let mut place = 1u64;
+    // Four fixed place values let the compiler unroll short suffixes.
+    if let Some(tail) = bytes[..end].last_chunk::<4>() {
+        for (ch, power) in tail.iter().rev().copied().zip([1u64, 10, 100, 1000]) {
+            let digit = ch.wrapping_sub(b'0');
+            if digit > 9 {
+                if separator(ch) && begin != end {
+                    // The source has already been checked to contain only ASCII.
+                    return (Some(unsafe { line.get_unchecked(begin..end) }), Some(number));
+                }
+                return (last_ascii_word(line), None);
+            }
+            number += u64::from(digit) * power;
+            begin -= 1;
+        }
+        place = 10_000;
+    }
+    while begin > stop {
+        let ch = bytes[begin - 1];
+        let digit = ch.wrapping_sub(b'0');
+        if digit > 9 {
+            if separator(ch) && begin != end {
+                return (Some(unsafe { line.get_unchecked(begin..end) }), Some(number));
+            }
+            let word = last_ascii_word(line);
+            return (word, None);
+        }
+        number += u64::from(digit) * place;
+        place *= 10;
+        begin -= 1;
+    }
+    if begin == 0 || separator(bytes[begin - 1]) {
+        return (Some(unsafe { line.get_unchecked(begin..end) }), Some(number));
+    }
+    let word = last_ascii_word(line);
+    (word, word.and_then(decimal_word))
 }
 
 #[unsafe(no_mangle)]
@@ -306,6 +697,25 @@ unsafe extern "C" fn mech_thin_flow_line_at(
     ctx: &mut Context, owner: Handle, start: u64, length: u64, ordinal: i64,
     output: *mut [u64; 3],
 ) -> u64 {
+    if start == super::text_row::MATERIALIZED {
+        let Some(selected) = super::text_row::indexed_span(ctx, owner, ordinal) else {
+            return failed(ctx, "thin text row position is out of range");
+        };
+        // SAFETY: The linked entry supplies three aligned output words.
+        unsafe { output.write(selected) };
+        return 0;
+    }
+    if ordinal == 1 {
+        let Some(text) = span(ctx, owner, start, length).filter(|text| !text.is_empty()) else {
+            return failed(ctx, "thin text row position is out of range");
+        };
+        let size = memchr::memchr(b'\n', text.as_bytes()).map_or(text.len(), |end| {
+            end - usize::from(end > 0 && text.as_bytes()[end - 1] == b'\r')
+        });
+        // The linked entry supplies three aligned output words.
+        unsafe { output.write([owner, start, size as u64]) };
+        return 0;
+    }
     let selected = span(ctx, owner, start, length).and_then(|text| {
         let mut lines = text.lines();
         let line = if ordinal < 0 {
@@ -326,6 +736,187 @@ unsafe extern "C" fn mech_thin_flow_line_at(
     0
 }
 
+fn last_word(text: &str, separator: u64) -> Option<&str> {
+    let bytes = text.as_bytes();
+    let delimiter = |byte| matches!(byte, b' ' | 0x09..=0x0d) || u64::from(byte) == separator;
+    let end = bytes.iter().rposition(|&byte| !delimiter(byte))? + 1;
+    let before = bytes[..end].iter().rposition(|&byte| !byte.is_ascii() || delimiter(byte));
+    if before.is_some_and(|index| !bytes[index].is_ascii()) {
+        return text.rsplit(|ch: char| ch.is_whitespace() || (separator < 128 && u64::from(u32::from(ch)) == separator))
+            .find(|word| !word.is_empty());
+    }
+    let first = before.map_or(0, |index| index + 1);
+    text.get(first..end)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_parse_last_decimal_word(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64, separator: u64, output: *mut u64,
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else {
+        failed(ctx, "invalid thin word row");
+        return u64::MAX;
+    };
+    let Some(word) = last_word(text, separator) else {
+        failed(ctx, "thin word row position is out of range");
+        return u64::MAX;
+    };
+    let value = decimal_word(word);
+    // SAFETY: the entry provides one aligned output word.
+    unsafe { output.write(value.unwrap_or(0)) };
+    u64::from(value.is_some())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_word_at(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64, ordinal: i64,
+    separator: u64, output: *mut [u64; 3],
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else {
+        return failed(ctx, "invalid thin word row");
+    };
+    let Some(ordinal_magnitude) = usize::try_from(ordinal.unsigned_abs()).ok().filter(|&i| i != 0)
+    else {
+        return failed(ctx, "thin word row position is out of range");
+    };
+    let index = ordinal_magnitude - 1;
+    let word: Option<&[u8]> = if ordinal == -1 {
+        last_word(text, separator).map(str::as_bytes)
+    } else if text.is_ascii() {
+        let mut words = text.as_bytes().split(|byte| {
+            byte.is_ascii_whitespace() || *byte == 0x0b || u64::from(*byte) == separator
+        }).filter(|word| !word.is_empty());
+        if ordinal < 0 { words.nth_back(index) } else { words.nth(index) }
+    } else {
+        let mut words = text.split(|character: char| {
+            character.is_whitespace() || (separator < 128 && u64::from(u32::from(character)) == separator)
+        }).filter(|word| !word.is_empty());
+        if ordinal < 0 { words.nth_back(index) } else { words.nth(index) }.map(str::as_bytes)
+    };
+    let Some(word) = word else {
+        return failed(ctx, "thin word row position is out of range");
+    };
+    let offset = word.as_ptr() as usize - text.as_ptr() as usize;
+    // SAFETY: The emitter supplies three writable lanes for the borrowed span.
+    unsafe { output.write([owner, start + offset as u64, word.len() as u64]) };
+    0
+}
+
+fn cache_long_ascii_spans(bytes: &[u8], start: u64, separator: u64, output: &mut [[u64; 2]]) -> bool {
+    let delimiter = |byte| matches!(byte, b' ' | 0x09..=0x0d) || u64::from(byte) == separator;
+    let mut cursor = 0;
+    for slot in output {
+        while bytes.get(cursor).is_some_and(|&byte| delimiter(byte)) {
+            cursor += 1;
+        }
+        let first = cursor;
+        while let Some(&byte) = bytes.get(cursor) {
+            if !byte.is_ascii() {
+                return false;
+            }
+            if delimiter(byte) {
+                break;
+            }
+            cursor += 1;
+        }
+        *slot = [start + first as u64, (cursor - first) as u64];
+    }
+    true
+}
+
+// Find exact byte matches without letting carries run between lanes.
+// The caller has already established that both operands are ASCII.
+const BYTE_HIGH_BITS: u64 = 0x8080_8080_8080_8080;
+const REPEATED_BYTE: u64 = 0x0101_0101_0101_0101;
+
+fn byte_equal_high_bits(word: u64, byte: u8) -> u64 {
+    let differences = word ^ (u64::from(byte) * REPEATED_BYTE);
+    !((differences + 0x7f7f_7f7f_7f7f_7f7f) | differences) & BYTE_HIGH_BITS
+}
+
+fn whitespace_mask(word: u64, separator: u64) -> Option<u64> {
+    if word & BYTE_HIGH_BITS != 0 {
+        return None;
+    }
+    // Tab through carriage return, including vertical tab.
+    let control = (word + 0x7777_7777_7777_7777) & !(word + 0x7272_7272_7272_7272);
+    let mut delimiters = byte_equal_high_bits(word, b' ') | (control & BYTE_HIGH_BITS);
+    if separator < 128 {
+        delimiters |= byte_equal_high_bits(word, separator as u8);
+    }
+    // Collect the high bit from each byte into its corresponding bit index.
+    Some(((delimiters >> 7).wrapping_mul(0x0102_0408_1020_4080)) >> 56)
+}
+
+fn cache_ascii_spans(bytes: &[u8], start: u64, separator: u64, output: &mut [[u64; 2]]) -> bool {
+    let len = bytes.len();
+    if len >= 64 {
+        return cache_long_ascii_spans(bytes, start, separator, output);
+    }
+    let (chunks, tail) = bytes.as_chunks::<8>();
+    let mut delimiters = 0;
+    for (index, chunk) in chunks.iter().enumerate() {
+        let Some(mask) = whitespace_mask(u64::from_le_bytes(*chunk), separator) else {
+            return false;
+        };
+        delimiters |= mask << (index * 8);
+    }
+    if !tail.is_empty() {
+        let mut last = [0; 8];
+        last[..tail.len()].copy_from_slice(tail);
+        let Some(mask) = whitespace_mask(u64::from_le_bytes(last), separator) else {
+            return false;
+        };
+        delimiters |= mask << (len - tail.len());
+    }
+    // Padding ends the final word without requiring an extra bounds check.
+    delimiters |= u64::MAX << len;
+
+    let mut cursor = 0;
+    for slot in output {
+        cursor += (delimiters >> cursor).trailing_ones() as usize;
+        if cursor >= len {
+            *slot = [0, 0];
+            cursor = len;
+            continue;
+        }
+        let width = (delimiters >> cursor).trailing_zeros() as usize;
+        *slot = [start + cursor as u64, width as u64];
+        cursor += width;
+    }
+    true
+}
+
+fn cache_word_spans<'a>(
+    text: &'a [u8], start: u64, output: &mut [[u64; 2]],
+    words: impl Iterator<Item = &'a [u8]>,
+) {
+    output.fill([0, 0]);
+    for (word, slot) in words.zip(output) {
+        let offset = word.as_ptr() as usize - text.as_ptr() as usize;
+        *slot = [start + offset as u64, word.len() as u64];
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_cache_words(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64,
+    separator: u64, count: u64, output: *mut [u64; 2],
+) -> u64 {
+    let Some(text) = span(ctx, owner, start, length) else {
+        return failed(ctx, "invalid thin word row");
+    };
+    // SAFETY: The emitted projection owns count writable pairs until its next visit.
+    let output = unsafe { core::slice::from_raw_parts_mut(output, count as usize) };
+    if !cache_ascii_spans(text.as_bytes(), start, separator, output) {
+        let words = text.split(|character: char| {
+            character.is_whitespace() || (separator < 128 && u64::from(u32::from(character)) == separator)
+        }).filter(|word| !word.is_empty()).map(str::as_bytes);
+        cache_word_spans(text.as_bytes(), start, output, words);
+    }
+    0
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_ascii_key(
     ctx: &Context,
@@ -341,6 +932,10 @@ extern "C" fn mech_thin_flow_ascii_key(
 }
 
 fn grapheme_slice(text: &str, first: i64, last: i64) -> Option<(usize, usize)> {
+    grapheme_slice_info(text, first, last).map(|(start, bytes, _)| (start, bytes))
+}
+
+fn grapheme_slice_info(text: &str, first: i64, last: i64) -> Option<(usize, usize, bool)> {
     let extent = if first < 0 || last < 0 {
         text.graphemes(true).count()
     } else {
@@ -356,7 +951,7 @@ fn grapheme_slice(text: &str, first: i64, last: i64) -> Option<(usize, usize)> {
     // following non-ASCII combining mark could otherwise extend the span.
     let probe = &text.as_bytes()[..last.saturating_add(2).min(text.len())];
     if last < text.len() && probe.is_ascii() && !probe.contains(&b'\r') {
-        return Some((first, last - first + 1));
+        return Some((first, last - first + 1, true));
     }
     let mut graphemes = text.grapheme_indices(true);
     let (start, head) = graphemes.nth(first)?;
@@ -365,7 +960,384 @@ fn grapheme_slice(text: &str, first: i64, last: i64) -> Option<(usize, usize)> {
     } else {
         graphemes.nth(last - first - 1)?
     };
-    Some((start, end + tail.len() - start))
+    Some((start, end + tail.len() - start, false))
+}
+
+/// A descending contiguous range is valid only if it stays on one side of
+/// zero. Resolve both endpoints against the same original grapheme index.
+fn reverse_chunk(text: &str, first: i64, last: i64) -> Option<(usize, usize, bool)> {
+    if (first < 0) != (last < 0) {
+        return None;
+    }
+    let (start, bytes, ascii) = grapheme_slice_info(text, last, first)?;
+    Some((start, bytes, ascii))
+}
+
+fn flat_reverse_chunk(length: usize, first: i64, last: i64) -> Option<(usize, usize, bool)> {
+    if (first < 0) != (last < 0) {
+        return None;
+    }
+    let first = positional::relative_positional_index(first, length).ok()?;
+    let last = positional::relative_positional_index(last, length).ok()?;
+    Some((last, first.checked_sub(last)? + 1, true))
+}
+
+fn reverse_into(source: &str, ascii: bool, target: &mut String) {
+    if ascii {
+        // SAFETY: this selection is ASCII, so reversing its bytes keeps UTF-8.
+        unsafe { target.as_mut_vec().extend(source.bytes().rev()) };
+    } else {
+        for grapheme in source.graphemes(true).rev() {
+            target.push_str(grapheme);
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_reverse_text(
+    ctx: &mut Context, target: Handle, owner: Handle, start: u64, length: u64,
+    first: i64, last: i64, bytes_out: *mut u64,
+) -> Handle {
+    if target != 0 && target == owner {
+        return ctx.fail("thin reverse selection aliases its input");
+    }
+    let mut actual_bytes = 0;
+    let mut write = |ctx: &Context, result: &mut String| {
+        let text = span(ctx, owner, start, length).ok_or("invalid thin text span")?;
+        let selected = if owner == super::ASCII_SPAN_OWNER {
+            flat_reverse_chunk(text.len(), first, last)
+        } else {
+            reverse_chunk(text, first, last)
+        };
+        let (start, bytes, ascii) = selected.ok_or("thin text position is out of range")?;
+        result.try_reserve(bytes.saturating_add(1))
+            .or_else(|_| result.try_reserve(bytes))
+            .map_err(|_| "thin text is too large")?;
+        reverse_into(&text[start..start + bytes], ascii, result);
+        actual_bytes = bytes;
+        Ok(())
+    };
+    let owner = if target == 0 {
+        let mut result = String::new();
+        if let Err(reason) = write(ctx, &mut result) {
+            return ctx.fail(reason);
+        }
+        ctx.insert(Value::Text(result))
+    } else {
+        if replace_text(ctx, target, write) != 0 {
+            return super::FAILED;
+        }
+        target
+    };
+    // SAFETY: the emitted reverse selection supplies an aligned size word.
+    unsafe { bytes_out.write(actual_bytes as u64) };
+    owner
+}
+
+/// Root selections can lend a separate, compiler-counted output slot to
+/// short ASCII reversals. Longer and Unicode selections use the text owner.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_reverse_root_text(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64,
+    first: i64, last: i64, slot: u64, output: *mut [u64; 2],
+) -> Handle {
+    if owner == super::ASCII_SPAN_OWNER
+        && let Some(text) = span(ctx, owner, start, length)
+        && let Some((start, bytes, _)) = flat_reverse_chunk(text.len(), first, last)
+        && bytes <= 32
+        && let Some(destination) = ctx.inline_text_address(slot as usize)
+    {
+        let source = &text.as_bytes()[start..start + bytes];
+        // SAFETY: The compiler assigned a distinct output slot, with room
+        // for every byte. Both buffers live through stdout publication.
+        unsafe {
+            reverse_short_ascii(source, destination);
+            output.write([destination as u64, bytes as u64]);
+        }
+        // This byte sequence is valid UTF-8. Later consumers can still
+        // check grapheme boundaries, including any newly adjacent CRLF.
+        return u64::MAX;
+    }
+    let mut bytes = 0;
+    // SAFETY: The linked entry provides two aligned descriptor words.
+    unsafe {
+        let result = mech_thin_flow_reverse_text(ctx, 0, owner, start, length, first, last, &mut bytes);
+        output.write([0, bytes]);
+        result
+    }
+}
+
+#[inline]
+unsafe fn reverse_short_ascii(source: &[u8], destination: *mut u8) {
+    let count = source.len();
+    let start = source.as_ptr();
+    // SAFETY: The destination is private and can hold count bytes. Read
+    // from both ends and write overlapping words of identical bytes.
+    unsafe {
+        if count >= 16 {
+            let tail = count - 16;
+            let first = start.add(tail).cast::<u128>().read_unaligned().swap_bytes();
+            let last = start.cast::<u128>().read_unaligned().swap_bytes();
+            destination.cast::<u128>().write_unaligned(first);
+            destination.add(tail).cast::<u128>().write_unaligned(last);
+        } else if count >= 8 {
+            let tail = count - 8;
+            let first = start.add(tail).cast::<u64>().read_unaligned().swap_bytes();
+            let last = start.cast::<u64>().read_unaligned().swap_bytes();
+            destination.cast::<u64>().write_unaligned(first);
+            destination.add(tail).cast::<u64>().write_unaligned(last);
+        } else {
+            for (index, &byte) in source.iter().rev().enumerate() {
+                destination.add(index).write(byte);
+            }
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_seed_reverse_text(
+    ctx: &mut Context, owner: Handle, start: u64, length: u64, slot: u64,
+    output: *mut [u64; 2],
+) -> Handle {
+    let Some(seed) = span(ctx, owner, start, length) else {
+        failed(ctx, "invalid thin reverse append seed");
+        return 0;
+    };
+    let ascii = owner == super::ASCII_SPAN_OWNER
+        || (seed.is_ascii() && memchr::memchr(b'\r', seed.as_bytes()).is_none());
+    let length = seed.len();
+    if ascii && length <= super::INLINE_TEXT_BYTES
+        && let Some(address) = ctx.inline_text_address(slot as usize)
+    {
+        // SAFETY: the selected slot is private and disjoint from the seed.
+        // The first word can be read later even if the seed was shorter.
+        unsafe {
+            address.cast::<u64>().write_unaligned(0);
+            core::ptr::copy_nonoverlapping(seed.as_ptr(), address, length);
+            output.write([address as u64, super::INLINE_TEXT_BYTES as u64]);
+        }
+        return ctx.insert(Value::InlineText { slot: slot as usize, length });
+    }
+    let mut text = String::new();
+    let capacity = if ascii { length.max(128) } else { length };
+    if text.try_reserve(capacity).is_err() {
+        failed(ctx, "thin text is too large");
+        return 0;
+    }
+    text.push_str(seed);
+    let (value, data) = if ascii {
+        // The first word is initialized even if the seed was shorter.
+        let bytes = unsafe { text.as_mut_vec() };
+        for byte in &mut bytes.spare_capacity_mut()[..size_of::<u64>().saturating_sub(length)] {
+            byte.write(0);
+        }
+        let data = [text.as_mut_ptr() as u64, text.capacity() as u64];
+        (Value::AsciiText(text), data)
+    } else {
+        (Value::Text(text), [0, 0])
+    };
+    // SAFETY: the entry provides two aligned scratch words.
+    unsafe { output.write(data) };
+    ctx.insert(value)
+}
+
+// The linked direct writer initialized the first `written` bytes. For
+// handle-based calls, the builder was sealed before arriving here.
+unsafe fn promote_inline_text(
+    ctx: &mut Context, handle: Handle, written: u64, extra: usize,
+) -> Result<(), &'static str> {
+    let Some(Value::InlineText { slot, .. }) = ctx.get(handle) else { return Ok(()) };
+    let length = usize::try_from(written).ok().filter(|&len| len <= super::INLINE_TEXT_BYTES)
+        .ok_or("invalid thin reverse append length")?;
+    let source = ctx.inline_text_address(*slot).ok_or("invalid thin reverse append slot")?;
+    let total = length.checked_add(extra).ok_or("concatenated thin text is too large")?;
+    let mut text = String::new();
+    text.try_reserve_exact(total.max(super::INLINE_TEXT_BYTES * 2))
+        .map_err(|_| "concatenated thin text is too large")?;
+    // SAFETY: only the private ASCII writer can promote this buffer.
+    let bytes = unsafe { core::slice::from_raw_parts(source, length) };
+    text.push_str(unsafe { core::str::from_utf8_unchecked(bytes) });
+    let slot = Context::index(handle).and_then(|index| ctx.values.get_mut(index))
+        .ok_or("missing thin reverse append buffer")?;
+    *slot = Value::AsciiText(text);
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_finish_reverse_text(
+    ctx: &mut Context, target: Handle, written: u64,
+) -> u64 {
+    if let Some(Value::InlineText { length, .. }) =
+        Context::index(target).and_then(|index| ctx.values.get_mut(index))
+    {
+        if written > super::INLINE_TEXT_BYTES as u64 {
+            return failed(ctx, "invalid thin reverse append length");
+        }
+        *length = written as usize;
+        return 0;
+    }
+    unsafe { mech_thin_flow_finish_ascii_join(ctx, target, written) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_grow_reverse_text(
+    ctx: &mut Context, target: Handle, written: u64, extra: u64, output: *mut [u64; 2],
+) -> u64 {
+    let extra = (extra as usize).max(size_of::<u64>());
+    if let Err(reason) = unsafe { promote_inline_text(ctx, target, written, extra) } {
+        return failed(ctx, reason);
+    }
+    let Some(bytes) = (unsafe { ascii_join_buffer(ctx, target, written) }) else {
+        return failed(ctx, "invalid thin reverse append buffer");
+    };
+    if bytes.try_reserve(extra).is_err() {
+        return failed(ctx, "concatenated thin text is too large");
+    }
+    // SAFETY: the entry provides two aligned scratch words.
+    unsafe { output.write([bytes.as_mut_ptr() as u64, bytes.capacity() as u64]) };
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_reverse_concat(
+    ctx: &mut Context, target: Handle, owner: Handle, start: u64, length: u64, first: i64, last: i64,
+) -> u64 {
+    if target == owner {
+        if let Err(reason) = unsafe { promote_inline_text(ctx, target, length, 0) } {
+            failed(ctx, reason);
+            return u64::MAX;
+        }
+        let (text, flat) = match Context::index(target).and_then(|index| ctx.values.get_mut(index)) {
+            Some(Value::AsciiText(text)) => (text, true),
+            Some(Value::Text(text)) => (text, false),
+            _ => {
+                failed(ctx, "invalid thin reverse append buffer");
+                return u64::MAX;
+            }
+        };
+        if start != 0 || text.len() as u64 != length {
+            failed(ctx, "thin reverse append requires the full owned input");
+            return u64::MAX;
+        }
+        let selected = if flat && first > 0 && last > 0 {
+            if first >= last && first as u64 <= length && first as u64 <= positional::PORTABLE_SELECTOR_INDEX_MAX {
+                Some((last as usize - 1, (first - last + 1) as usize, true))
+            } else {
+                None
+            }
+        } else {
+            reverse_chunk(text, first, last)
+        };
+        let Some((start, bytes, ascii)) = selected else {
+            failed(ctx, "thin text position is out of range");
+            return u64::MAX;
+        };
+        if text.try_reserve(bytes).is_err() {
+            failed(ctx, "concatenated thin text is too large");
+            return u64::MAX;
+        }
+        // SAFETY: the new bytes consist of complete valid graphemes.
+        let output = unsafe { text.as_mut_vec() };
+        let old = output.len();
+        if ascii {
+            output.extend_from_within(start..start + bytes);
+            output[old..].reverse();
+        } else {
+            output.resize(old + bytes, 0);
+            let (source, mut dest) = output.split_at_mut(old);
+            // SAFETY: the source range was resolved at grapheme boundaries.
+            let selected = unsafe { core::str::from_utf8_unchecked(&source[start..start + bytes]) };
+            for grapheme in selected.graphemes(true).rev() {
+                let (head, tail) = dest.split_at_mut(grapheme.len());
+                head.copy_from_slice(grapheme.as_bytes());
+                dest = tail;
+            }
+        }
+        return output.len() as u64;
+    }
+
+    let status = replace_text(ctx, target, |ctx, result| {
+        let text = span(ctx, owner, start, length).ok_or("invalid thin text span")?;
+        let (start, bytes, ascii) = reverse_chunk(text, first, last)
+            .ok_or("thin text position is out of range")?;
+        let count = text.len().checked_add(bytes).ok_or("concatenated thin text is too large")?;
+        result.try_reserve(count).map_err(|_| "concatenated thin text is too large")?;
+        result.push_str(text);
+        reverse_into(&text[start..start + bytes], ascii, result);
+        Ok(())
+    });
+    if status != 0 { u64::MAX } else { mech_thin_flow_text_bytes(ctx, target) }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_ascii_graphemes(
+    ctx: &Context, owner: Handle, start: u64, length: u64,
+) -> *const u8 {
+    // A carriage return can begin a two-byte CRLF grapheme even in ASCII.
+    span(ctx, owner, start, length)
+        .filter(|text| text.is_ascii() && memchr::memchr(b'\r', text.as_bytes()).is_none())
+        .map_or(core::ptr::null(), str::as_ptr)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_text_join_indexed(
+    ctx: &mut Context, target: Handle, owner: Handle, start: u64, length: u64, ordinal: i64,
+) -> u64 {
+    if target == owner {
+        return failed(ctx, "thin text join aliases its input");
+    }
+    update_text(ctx, target, |ctx, joined| {
+        let text = span(ctx, owner, start, length).ok_or("invalid thin text span")?;
+        let (first, bytes) = grapheme_slice(text, ordinal, ordinal)
+            .ok_or("thin text position is out of range")?;
+        let item = &text[first..first + bytes];
+        joined.try_reserve(item.len()).map_err(|_| "thin text join is too large")?;
+        joined.push_str(item);
+        Ok(())
+    })
+}
+
+// The entry owns this builder until the join finishes. It writes every byte
+// through the returned allocation pointer, using in-bounds ASCII loads.
+unsafe fn ascii_join_buffer(ctx: &mut Context, target: Handle, written: u64) -> Option<&mut Vec<u8>> {
+    let initialized = usize::try_from(written).ok()?;
+    let Some(Value::Text(text) | Value::AsciiText(text)) = ctx.values.get_mut(Context::index(target)?) else {
+        return None;
+    };
+    let bytes = unsafe { text.as_mut_vec() };
+    if initialized < bytes.len() || initialized > bytes.capacity() {
+        return None;
+    }
+    // SAFETY: the sole writer initialized these bytes with ASCII.
+    unsafe { bytes.set_len(initialized) };
+    Some(bytes)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_grow_ascii_join(
+    ctx: &mut Context, target: Handle, written: u64, upper: u64, output: *mut [u64; 2],
+) -> u64 {
+    let Some(bytes) = (unsafe { ascii_join_buffer(ctx, target, written) }) else {
+        return failed(ctx, "invalid thin ASCII join buffer");
+    };
+    // Bound the speculative reservation because predicates can skip items.
+    let reserve = if written == 0 { upper.clamp(1, 256) as usize } else { 1 };
+    if bytes.try_reserve(reserve).is_err() {
+        return failed(ctx, "thin text join is too large");
+    }
+    // SAFETY: the linked entry supplies two aligned scratch words.
+    unsafe { output.write([bytes.as_mut_ptr() as u64, bytes.capacity() as u64]) };
+    0
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_finish_ascii_join(
+    ctx: &mut Context, target: Handle, written: u64,
+) -> u64 {
+    if unsafe { ascii_join_buffer(ctx, target, written) }.is_none() {
+        return failed(ctx, "invalid thin ASCII join buffer");
+    }
+    0
 }
 
 #[unsafe(no_mangle)]
@@ -378,9 +1350,26 @@ unsafe extern "C" fn mech_thin_flow_string_slice(
     last: i64,
     output: *mut [u64; 2],
 ) -> u64 {
-    let Some((offset, selected)) = span(ctx, owner, start, length)
-        .and_then(|text| grapheme_slice(text, first, last))
-    else {
+    let flat_length = match ctx.get(owner) {
+        Some(Value::AsciiText(text)) => Some(text.len()),
+        Some(Value::InlineText { length, .. }) => Some(*length),
+        _ => None,
+    };
+    let selected = if let Some(total) = flat_length {
+        let flat = || {
+            if start.checked_add(length)? > total as u64 {
+                return None;
+            }
+            let first = positional::relative_positional_index(first, length as usize).ok()?;
+            let last = positional::relative_positional_index(last, length as usize).ok()?;
+            let distance = last.checked_sub(first)?;
+            Some((first, distance + 1))
+        };
+        flat()
+    } else {
+        span(ctx, owner, start, length).and_then(|text| grapheme_slice(text, first, last))
+    };
+    let Some((offset, selected)) = selected else {
         return failed(ctx, "thin text position is out of range");
     };
     // SAFETY: the linked entry provides two aligned scratch words.
@@ -416,6 +1405,14 @@ unsafe extern "C" fn mech_thin_flow_text_element(
     mode: u64,
     output: *mut [u64; 3],
 ) -> u64 {
+    if mode == 1 && first == super::text_row::MATERIALIZED {
+        let Some(selected) = super::text_row::zero_based_span(ctx, owner, cursor) else {
+            return ctx.fail("thin text row cursor is out of range");
+        };
+        // SAFETY: The linked entry supplies three aligned output words.
+        unsafe { output.write(selected) };
+        return cursor + 1;
+    }
     let Some(text) = limit
         .checked_sub(first)
         .and_then(|len| span(ctx, owner, first, len))
@@ -438,9 +1435,9 @@ unsafe extern "C" fn mech_thin_flow_text_element(
         let bytes = rest.find(|character| word_delimiter(character, separator)).unwrap_or(rest.len());
         (bytes, bytes + first_word(&rest[bytes..], separator))
     } else if mode == 1 {
-        match rest.find('\n') {
+        match memchr::memchr(b'\n', rest.as_bytes()) {
             Some(newline) => {
-                let content = newline - usize::from(rest[..newline].ends_with('\r'));
+                let content = newline - usize::from(newline > 0 && rest.as_bytes()[newline - 1] == b'\r');
                 (content, newline + 1)
             }
             None => (rest.len(), rest.len()),
@@ -649,6 +1646,30 @@ extern "C" fn mech_thin_flow_deduplicate_words(ctx: &mut Context, buffer: Handle
     0
 }
 
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_deduplicate_pairs(ctx: &mut Context, buffer: Handle) -> u64 {
+    let Some(Value::Words(words)) = Context::index(buffer).and_then(|i| ctx.values.get_mut(i))
+    else {
+        return failed(ctx, "invalid thin pair set buffer");
+    };
+    let (pairs, remainder) = words.as_chunks_mut::<2>();
+    if !remainder.is_empty() {
+        return failed(ctx, "incomplete thin pair set element");
+    }
+    if !pairs.windows(2).all(|two| two[0] < two[1]) {
+        pairs.sort_unstable();
+        let mut count = 0;
+        for index in 0..pairs.len() {
+            if count == 0 || pairs[count - 1] != pairs[index] {
+                pairs[count] = pairs[index];
+                count += 1;
+            }
+        }
+        words.truncate(count * 2);
+    }
+    0
+}
+
 // A bitmap keeps canonical order over dense ranges, even when the
 // actual keys start high in U64. Wide sparse ranges use the general sort.
 fn deduplicate_dense_words(words: &mut Vec<u64>) -> bool {
@@ -762,11 +1783,264 @@ fn index_pair_words<const MODE: u8>(ctx: &mut Context, target: Handle, source: H
 }
 
 const THIN_SMALL_PAIR_FLAG: u64 = 1 << 63;
+
+// Each packed group holds four 16-bit lanes. Store label + 1 so a
+// zero lane means no neighbor. Packed indexes only serve order-insensitive
+// projections, so a new neighbor can be inserted in the low lane.
+const THIN_PACKED_PAIR_FLAG: u64 = 1 << 62;
+const THIN_PACKED_PAIR_LIMIT: usize = 4095;
+const PACKED_LANE_ONES: u64 = 0x0001_0001_0001_0001;
+const PACKED_LANE_HIGH: u64 = 0x8000_8000_8000_8000;
+
+fn packed_groups(index: &[u64]) -> Option<&[u64]> {
+    let [0, count, groups @ ..] = index else { return None };
+    let slots = *count ^ THIN_PACKED_PAIR_FLAG;
+    if slots > THIN_PACKED_PAIR_LIMIT as u64 { return None; }
+    groups.get(..slots as usize)
+}
+
+#[inline]
+fn packed_contains(group: u64, key: u64) -> bool {
+    let difference = group ^ (key * PACKED_LANE_ONES);
+    difference.wrapping_sub(PACKED_LANE_ONES) & PACKED_LANE_HIGH != 0
+}
+
+#[inline]
+fn push_packed(group: &mut u64, key: u64) -> Option<()> {
+    if *group >> 48 != 0 {
+        return None;
+    }
+    *group = (*group << 16) | key;
+    Some(())
+}
+
+#[inline]
+fn packed_degree(group: u64) -> u64 {
+    u64::from((79 - group.leading_zeros()) >> 4)
+}
+
+
+// Certify a Cartesian product of two paths in one connected component.
+// The layout is published only after checking all of that component's
+// edges, so distance and boundary observations can use its coordinates.
+// Most packed indexes fit a smaller scratch array. Both paths use
+// the same certificate with a workspace sized for the actual extent.
+fn try_pair_grid(index: &mut Vec<u64>, extent: usize) -> Option<()> {
+    if extent <= 2048 {
+        return certify_pair_grid::<2048>(index, extent);
+    }
+    certify_pair_grid::<4096>(index, extent)
+}
+
+fn certify_pair_grid<const CAPACITY: usize>(index: &mut Vec<u64>, extent: usize) -> Option<()> {
+    let groups = &index[2..2 + extent];
+    let corner = groups.iter().position(|&group| packed_degree(group) == 2)?;
+    let mut row_order = [0u16; CAPACITY];
+    let mut ranks = [0u16; CAPACITY];
+    row_order[0] = corner as u16 + 1;
+    row_order[1] = groups[corner] as u16;
+    let mut width = 2;
+    while packed_degree(*groups.get(usize::from(row_order[width - 1]).checked_sub(1)?)?) != 2 {
+        let current = row_order[width - 1];
+        let previous = row_order[width - 2];
+        let group = groups[usize::from(current - 1)];
+        if packed_degree(group) != 3 || width == groups.len() { return None; }
+        row_order[width] = [group as u16, (group >> 16) as u16, (group >> 32) as u16]
+            .into_iter()
+            .find(|&key| key != 0 && key != previous
+                && packed_degree(groups[usize::from(key - 1)]) < 4)?;
+        width += 1;
+    }
+    if width < 3 { return None; }
+
+    let mut begin = 0;
+    let height = loop {
+        let end = begin + width;
+        let last = end + width;
+        let allow_next = last <= groups.len();
+        let first_key = row_order[begin];
+        let first_degree = packed_degree(groups[usize::from(first_key - 1)]);
+        let up = usize::from(begin != 0);
+        let continue_row = match first_degree.checked_sub(1 + up as u64)? {
+            0 => false,
+            1 if allow_next => true,
+            _ => return None,
+        };
+        let row_basis = up + usize::from(continue_row);
+
+        // The preceding row already proved the upward edges. Verify each
+        // horizontal edge at its right end. Once those edges are accounted
+        // for, the degree and XOR determine the only possible downward edge.
+        for column in 0..width {
+            let order = begin + column;
+            let key = row_order[order];
+            let lookup = usize::from(key.checked_sub(1)?);
+            if *ranks.get(lookup)? != 0 { return None; }
+            ranks[lookup] = (order + 1) as u16;
+            let group = *groups.get(lookup)?;
+
+            let mut needed = row_basis;
+            let mut xored = group ^ (group >> 32);
+            xored ^= xored >> 16;
+            let mut down = xored as u16;
+            if up != 0 {
+                down ^= row_order[order - width];
+            }
+            if column != 0 {
+                let left = row_order[order - 1];
+                if !packed_contains(group, u64::from(left)) { return None; }
+                down ^= left;
+                needed += 1;
+            }
+            if column + 1 != width {
+                down ^= row_order[order + 1];
+                needed += 1;
+            }
+            if packed_degree(group) != needed as u64 { return None; }
+            if continue_row {
+                if down == 0 || usize::from(down) > groups.len() { return None; }
+                row_order[end + column] = down;
+            } else if down != 0 {
+                return None;
+            }
+        }
+        if !continue_row {
+            break end / width;
+        }
+        begin = end;
+    };
+    if height < 3 { return None; }
+
+    let inward = (width.min(height) - 1) / 2;
+    let mut terminal_sum = 0;
+    for y in inward..height - inward {
+        let band = &row_order[y * width + inward..(y + 1) * width - inward];
+        terminal_sum += band.iter().map(|&key| u64::from(key - 1)).sum::<u64>();
+    }
+    let bottom = (height - 1) * width;
+    for &key in row_order[..width].iter().chain(&row_order[bottom..bottom + width]) {
+        ranks[usize::from(key - 1)] |= 0x8000;
+    }
+    for row in row_order[width..bottom].chunks_exact(width) {
+        ranks[usize::from(row[0] - 1)] |= 0x8000;
+        ranks[usize::from(row[width - 1] - 1)] |= 0x8000;
+    }
+    index.try_reserve_exact(3 + extent.div_ceil(4)).ok()?;
+    index.extend_from_slice(&[width as u64, height as u64, terminal_sum]);
+    // A rank fits in twelve bits. Use its high bit to cache whether
+    // the vertex lies on the verified rectangle's perimeter.
+    let (full, remainder) = ranks[..extent].as_chunks::<4>();
+    index.extend(full.iter().map(|&[a, b, c, d]| {
+        u64::from(a) | (u64::from(b) << 16) | (u64::from(c) << 32) | (u64::from(d) << 48)
+    }));
+    if !remainder.is_empty() {
+        let mut tail = 0;
+        for (lane, &rank) in remainder.iter().enumerate() {
+            tail |= u64::from(rank) << (lane * 16);
+        }
+        index.push(tail);
+    }
+    Some(())
+}
+
+#[derive(Clone, Copy)]
+struct PairGrid<'a> {
+    width: usize,
+    height: usize,
+    ranks: &'a [u64],
+    terminal_sum: u64,
+}
+
+impl<'a> PairGrid<'a> {
+    fn get(index: &'a [u64], extent: usize) -> Option<Self> {
+        let [width, height, terminal_sum, ranks @ ..] = index.get(2 + extent..)?
+        else { return None };
+        Some(Self {
+            width: *width as usize,
+            height: *height as usize,
+            terminal_sum: *terminal_sum,
+            ranks,
+        })
+    }
+
+    fn rank(self, key: u64) -> Option<u16> {
+        let packed = *self.ranks.get(usize::try_from(key >> 2).ok()?)?;
+        Some((packed >> ((key & 3) * 16)) as u16)
+    }
+
+    fn coordinates(self, key: u64) -> Option<(usize, usize)> {
+        let rank = self.rank(key)? & 4095;
+        let slot = rank.checked_sub(1)? as usize;
+        Some((slot % self.width, slot / self.width))
+    }
+
+    fn terminal_boundary_sum(self, seeds: &[u64]) -> Option<u64> {
+        if seeds.len() != 2 * (self.width + self.height) - 4 { return None; }
+        for &label in seeds {
+            if self.rank(label)? >> 15 == 0 { return None; }
+        }
+        Some(self.terminal_sum)
+    }
+}
+
+fn compact_packed_pair_index<const WITH_LABELS: bool>(
+    text: &[u8], line_separator: u8, word_separator: u8, check_rectangle: bool,
+) -> Option<(Vec<u64>, Vec<u64>)> {
+    if !line_separator.is_ascii_punctuation() || !word_separator.is_ascii_punctuation()
+        || line_separator == word_separator
+    {
+        return None;
+    }
+    let count = pair_slot_estimate(text.len()).min(THIN_PACKED_PAIR_LIMIT);
+    let extra = if check_rectangle { 3 + count.div_ceil(4) } else { 0 };
+    let mut index = zero_pair_buffer(2 + count + extra)?;
+    let mut labels = Vec::new();
+    let mut extent = 0;
+    let groups = &mut index[2..2 + count];
+    scan_compact_pairs::<false>(text, line_separator, word_separator, |source, target| {
+        let Some(target) = target else {
+            if WITH_LABELS {
+                labels.try_reserve(1).ok()?;
+                labels.push(source);
+            }
+            return Some(());
+        };
+        let last = usize::try_from(source.max(target)).ok()?;
+        if last >= groups.len() {
+            return None;
+        }
+        let from = source as usize;
+        let to = target as usize;
+        if !packed_contains(groups[from], target + 1) {
+            push_packed(&mut groups[from], target + 1)?;
+            if from != to {
+                push_packed(&mut groups[to], source + 1)?;
+            }
+        }
+        extent = extent.max(last + 1);
+        Some(())
+    })?;
+    if WITH_LABELS {
+        labels.try_reserve(extent).ok()?;
+        for (key, &group) in groups[..extent].iter().enumerate() {
+            if group != 0 {
+                labels.push(key as u64);
+            }
+        }
+    }
+    index[1] = THIN_PACKED_PAIR_FLAG | extent as u64;
+    index.truncate(2 + extent);
+    if check_rectangle {
+        let _ = try_pair_grid(&mut index, extent);
+    }
+    Some((index, labels))
+}
+
 const THIN_SMALL_PAIR_VALUES: usize = 4;
 const THIN_SMALL_PAIR_WIDTH: usize = THIN_SMALL_PAIR_VALUES + 1;
 
 fn index_small_pairs(
-    index: &mut Vec<u64>, rows: &[[u64; 2]], first: u64, keys: usize,
+    index: &mut Vec<u64>, rows: &[[u64; 2]], first: u64, keys: usize, ordered: bool,
 ) -> bool {
     let Some(size) = keys.checked_mul(THIN_SMALL_PAIR_WIDTH).and_then(|size| size.checked_add(2))
     else { return false };
@@ -779,6 +2053,9 @@ fn index_small_pairs(
         insert_small_undirected_pair(groups, (a - first) as usize, (b - first) as usize, a, b)
     });
     if fit {
+        if ordered {
+            order_dense_groups(groups);
+        }
         index[0] = first;
         index[1] = keys as u64 | THIN_SMALL_PAIR_FLAG;
     } else {
@@ -844,14 +2121,14 @@ fn build_pair_index<const MODE: u8>(
         .filter(|&difference| difference < count.saturating_mul(2));
     if let Some(difference) = range {
         let keys = difference + 1;
-        if MODE == 3 && count <= keys.saturating_mul(THIN_SMALL_PAIR_VALUES)
-            && index_small_pairs(index, rows, first, keys)
+        if MODE >= 2 && count <= keys.saturating_mul(THIN_SMALL_PAIR_VALUES)
+            && index_small_pairs(index, rows, first, keys, MODE == 2)
         {
             return Ok(());
         }
         index_dense_pairs::<MODE>(index, rows, count, first, keys)
     } else {
-        if MODE == 3 && index_small_sparse_pairs(index, rows, count)? {
+        if MODE >= 2 && index_small_sparse_pairs(index, rows, count, MODE == 2)? {
             return Ok(());
         }
         let pairs = rows.iter().flat_map(|&pair| {
@@ -953,10 +2230,22 @@ fn sort_small_group(values: &mut [u64]) {
     }
 }
 
+fn order_dense_groups(groups: &mut [[u64; THIN_SMALL_PAIR_WIDTH]]) {
+    for [length, values @ ..] in groups {
+        sort_small_group(&mut values[..*length as usize]);
+    }
+}
+
 const THIN_SMALL_SPARSE_WIDTH: usize = THIN_SMALL_PAIR_WIDTH + 1;
 
+fn order_sparse_groups(index: &mut [u64]) {
+    for [_, length, values @ ..] in index[3..].as_chunks_mut::<THIN_SMALL_SPARSE_WIDTH>().0 {
+        sort_small_group(&mut values[..*length as usize]);
+    }
+}
+
 fn index_small_sparse_pairs(
-    index: &mut Vec<u64>, rows: &[[u64; 2]], count: usize,
+    index: &mut Vec<u64>, rows: &[[u64; 2]], count: usize, ordered: bool,
 ) -> Result<bool, &'static str> {
     let mut capacity = (count / 4).max(8).checked_next_power_of_two()
         .ok_or("thin pair index is too large")?;
@@ -969,6 +2258,9 @@ fn index_small_sparse_pairs(
             index.clear();
             return Ok(false);
         }
+    }
+    if ordered {
+        order_sparse_groups(index);
     }
     index[0] = 1;
     index[2] = capacity as u64;
@@ -1115,40 +2407,31 @@ extern "C" fn mech_thin_flow_split_pair_lines(
     })
 }
 
+// Kept in sync with the compiler's pair parser ABI.
+const SKIP_INVALID_PAIRS: u64 = 1 << 19;
+
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_parse_pair_rows(
-    ctx: &mut Context, target: Handle, source: Handle, separator: u64,
+    ctx: &mut Context, target: Handle, source: Handle, parser: u64,
 ) -> u64 {
+    let separator = parser as u8;
+    let skip_invalid = parser & SKIP_INVALID_PAIRS != 0;
     write_words(ctx, target, source, |ctx, words, output| {
         let (rows, rest) = words.as_chunks::<6>();
-        let Ok(separator) = u8::try_from(separator) else { return Err("invalid thin word delimiter") };
         if !rest.is_empty() {
             return Err("invalid thin String pair row");
         }
         let estimate = rows.len().checked_mul(4).ok_or("thin word pairs are too large")?;
         output.try_reserve(estimate).map_err(|_| "thin word pairs are too large")?;
         for &[left, start, length, right, tail, remaining] in rows {
-            let Some(key) = span(ctx, left, start, length).and_then(decimal_word)
-            else { return Err("thin native entry failed") };
+            let left = span(ctx, left, start, length).ok_or("invalid thin word source")?;
+            let Some(key) = read_pair_word(left, skip_invalid)? else { continue };
             let row = span(ctx, right, tail, remaining).ok_or("invalid thin word source")?;
-            if row.is_ascii() {
-                for value in row.as_bytes().split(|&byte| {
-                    byte == separator || byte.is_ascii_whitespace() || byte == b'\x0b'
-                }).filter(|value| !value.is_empty()) {
-                    // SAFETY: ASCII was checked on the enclosing span.
-                    let word = unsafe { core::str::from_utf8_unchecked(value) };
-                    let value = decimal_word(word).ok_or("thin native entry failed")?;
-                    output.try_reserve(2).map_err(|_| "thin word pairs are too large")?;
-                    output.extend_from_slice(&[key, value]);
-                }
-            } else {
-                let separator = char::from(separator);
-                for word in row.split(|character| word_delimiter(character, separator)).filter(|word| !word.is_empty()) {
-                    let value = decimal_word(word).ok_or("thin native entry failed")?;
-                    output.try_reserve(2).map_err(|_| "thin word pairs are too large")?;
-                    output.extend_from_slice(&[key, value]);
-                }
-            }
+            parse_pair_words(row, separator, row.is_ascii(), skip_invalid, |value| {
+                output.try_reserve(2).map_err(|_| "thin word pairs are too large")?;
+                output.extend_from_slice(&[key, value]);
+                Ok(())
+            })?;
         }
         Ok(())
     })
@@ -1162,39 +2445,66 @@ extern "C" fn mech_thin_flow_parse_flat_pairs(
     let parsed = (|| {
         let line_separator = char::from((delimiters & 255) as u8);
         let word_separator = ((delimiters >> 8) & 255) as u8;
-        let include_targets = delimiters >> 16 != 0;
+        let include_targets = delimiters & (1 << 16) != 0;
+        let skip_invalid = delimiters & SKIP_INVALID_PAIRS != 0;
+        let keep_labels = labels != 0;
         let text = span(ctx, owner, start, length).ok_or("invalid thin word source")?;
         let ascii = ctx.text_with_ascii(owner).is_some_and(|(_, ascii)| ascii);
         let mut pairs = Vec::new();
         let mut keys = Vec::new();
         let _ = pairs.try_reserve(text.len() / 2);
-        let _ = keys.try_reserve(text.len() / 4);
+        if !keep_labels && ascii
+            && (line_separator as u8).is_ascii_punctuation()
+            && word_separator.is_ascii_punctuation()
+            && line_separator as u8 != word_separator
+        {
+            // The normalized form can scan a digit stream directly. The
+            // ordinary path below also accepts whitespace and wider IDs.
+            let compact = scan_compact_pairs::<false>(
+                text.as_bytes(), line_separator as u8, word_separator, |left, right| {
+                    if let Some(right) = right {
+                        pairs.try_reserve(2).ok()?;
+                        pairs.push(left);
+                        pairs.push(right);
+                    }
+                    Some(())
+                },
+            );
+            if compact.is_some() {
+                let Some(Value::Words(output)) = Context::index(links).and_then(|i| ctx.values.get_mut(i))
+                else { return Err("invalid thin pair output") };
+                *output = pairs;
+                return Ok(());
+            }
+            pairs.clear();
+        }
+        if keep_labels {
+            let _ = keys.try_reserve(text.len() / 4);
+        }
         for line in text.lines() {
-            let Some((key, right)) = parse_decimal_prefix(line, line_separator, ascii)?
+            let Some((key, right)) = parse_decimal_prefix(line, line_separator, ascii, skip_invalid)?
             else { continue };
-            keys.try_reserve(1).map_err(|_| "thin label set is too large")?;
-            keys.push(key);
-            let mut append = |value| {
-                if include_targets {
+            if keep_labels {
+                keys.try_reserve(1).map_err(|_| "thin label set is too large")?;
+                keys.push(key);
+            }
+            parse_pair_words(right, word_separator, ascii, skip_invalid, |value| {
+                if keep_labels && include_targets {
                     keys.try_reserve(1).map_err(|_| "thin label set is too large")?;
                     keys.push(value);
                 }
                 pairs.try_reserve(2).map_err(|_| "thin word pairs are too large")?;
                 pairs.extend_from_slice(&[key, value]);
-                Ok::<(), &'static str>(())
-            };
-            if ascii {
-                parse_ascii_words(right.as_bytes(), word_separator, &mut append)?;
-            } else {
-                let separator = char::from(word_separator);
-                for word in right.split(|character| word_delimiter(character, separator))
-                    .filter(|word| !word.is_empty())
-                {
-                    append(decimal_word(word).ok_or("thin native entry failed")?)?;
-                }
-            }
+                Ok(())
+            })?;
         }
         let links = Context::index(links).ok_or("invalid thin pair output")?;
+        if !keep_labels {
+            let Some(Value::Words(output)) = ctx.values.get_mut(links)
+            else { return Err("invalid thin pair output") };
+            *output = pairs;
+            return Ok(());
+        }
         let labels = Context::index(labels).ok_or("invalid thin label output")?;
         let Some((Value::Words(link_output), Value::Words(label_output))) =
             ctx.values.two_mut(links, labels)
@@ -1214,12 +2524,36 @@ extern "C" fn mech_thin_flow_parse_indexed_pairs(
     ctx: &mut Context, index: Handle, links: Handle, labels: Handle, owner: Handle,
     start: u64, length: u64, delimiters: u64,
 ) -> u64 {
+    parse_pair_text_index(ctx, index, links, labels, owner, start, length, delimiters, false)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_parse_packed_pairs(
+    ctx: &mut Context, index: Handle, links: Handle, labels: Handle, owner: Handle,
+    start: u64, length: u64, delimiters: u64,
+) -> u64 {
+    parse_pair_text_index(ctx, index, links, labels, owner, start, length, delimiters, true)
+}
+
+fn parse_pair_text_index(
+    ctx: &mut Context, index: Handle, links: Handle, labels: Handle, owner: Handle,
+    start: u64, length: u64, delimiters: u64, prefer_packed: bool,
+) -> u64 {
     let Some(text) = span(ctx, owner, start, length) else {
         return failed(ctx, "invalid thin word source");
     };
     let ascii = ctx.text_with_ascii(owner).is_some_and(|(_, ascii)| ascii);
-    let parsed = if ascii && delimiters >> 16 != 0 {
-        compact_pair_index(text.as_bytes(), delimiters as u8, (delimiters >> 8) as u8)
+    let ordered = delimiters & (1 << 17) != 0;
+    let parsed = if ascii && delimiters & (1 << 16) != 0 {
+        let line = delimiters as u8;
+        let word = (delimiters >> 8) as u8;
+        let packed = if prefer_packed && !ordered {
+            let check_rectangle = delimiters & (1 << 18) != 0;
+            compact_packed_pair_index::<true>(text.as_bytes(), line, word, check_rectangle)
+        } else {
+            None
+        };
+        packed.or_else(|| compact_pair_index(text.as_bytes(), line, word, ordered))
     } else {
         None
     };
@@ -1237,6 +2571,8 @@ extern "C" fn mech_thin_flow_parse_indexed_pairs(
             let status = mech_thin_flow_parse_flat_pairs(ctx, links, labels, owner, start, length, delimiters);
             if status != 0 {
                 status
+            } else if ordered {
+                index_pair_words::<2>(ctx, index, links)
             } else {
                 index_pair_words::<3>(ctx, index, links)
             }
@@ -1247,7 +2583,7 @@ extern "C" fn mech_thin_flow_parse_indexed_pairs(
 // Delimited ASCII rows can be read directly from the input cursor. Unusual
 // rows are handled before any index or set is published.
 fn compact_pair_index(
-    text: &[u8], line_separator: u8, word_separator: u8,
+    text: &[u8], line_separator: u8, word_separator: u8, ordered: bool,
 ) -> Option<(Vec<u64>, Vec<u64>)> {
     let is_delimiter = |value: u8| value.is_ascii_punctuation();
     if !is_delimiter(line_separator) || !is_delimiter(word_separator) || line_separator == word_separator {
@@ -1277,6 +2613,9 @@ fn compact_pair_index(
             }
             Some(())
         })?;
+        if ordered {
+            order_dense_groups(&mut groups[..extent]);
+        }
         index[1] = extent as u64 | THIN_SMALL_PAIR_FLAG;
         index.truncate(2 + extent * THIN_SMALL_PAIR_WIDTH);
         collect_dense_labels(&index, extent, &mut labels)?;
@@ -1314,6 +2653,9 @@ fn compact_pair_index(
         }
         Some(())
     })?;
+    if ordered {
+        order_sparse_groups(&mut index);
+    }
     index[0] = 1;
     index[2] = slots as u64;
     collect_sparse_labels(&index, keys, &mut labels)?;
@@ -1503,8 +2845,16 @@ fn insert_sparse_slot(
     Some(slot)
 }
 
+fn read_pair_word(text: &str, skip_invalid: bool) -> Result<Option<u64>, &'static str> {
+    let value = decimal_word(text);
+    if value.is_none() && !skip_invalid {
+        return Err("thin native entry failed");
+    }
+    Ok(value)
+}
+
 fn parse_decimal_prefix(
-    line: &str, separator: char, ascii: bool,
+    line: &str, separator: char, ascii: bool, skip_invalid: bool,
 ) -> Result<Option<(u64, &str)>, &'static str> {
     if ascii && !separator.is_ascii_digit() {
         let separator = separator as u8;
@@ -1528,8 +2878,23 @@ fn parse_decimal_prefix(
         }
     }
     let Some((left, rest)) = line.split_once(separator) else { return Ok(None) };
-    let key = decimal_word(left).ok_or("thin native entry failed")?;
-    Ok(Some((key, rest)))
+    Ok(read_pair_word(left, skip_invalid)?.map(|key| (key, rest)))
+}
+
+fn parse_pair_words(
+    row: &str, separator: u8, ascii: bool, skip_invalid: bool,
+    mut append: impl FnMut(u64) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    if ascii && !skip_invalid {
+        return parse_ascii_words(row.as_bytes(), separator, append);
+    }
+    let separator = char::from(separator);
+    for word in row.split(|c| word_delimiter(c, separator)).filter(|word| !word.is_empty()) {
+        if let Some(value) = read_pair_word(word, skip_invalid)? {
+            append(value)?;
+        }
+    }
+    Ok(())
 }
 
 fn parse_ascii_words(
@@ -1626,6 +2991,23 @@ extern "C" fn mech_thin_flow_filter_pair_counts(
         let index = ctx.words(index).ok_or("invalid thin pair index")?;
         let [first, count, entries @ ..] = index else { return Err("invalid thin pair index") };
         let (first, count) = (*first, *count);
+        if let Some(groups) = packed_groups(index) {
+            if limit == 0 {
+                return Ok(());
+            }
+            // The limit-th lane is populated exactly when the degree
+            // reaches the limit. Higher limits admit every label.
+            let mask = if limit <= 4 { 0xffff << ((limit - 1) * 16) } else { 0 };
+            for &label in labels {
+                let group = usize::try_from(label).ok().and_then(|slot| groups.get(slot))
+                    .copied().unwrap_or(0);
+                if group & mask == 0 {
+                    output.try_reserve(1).map_err(|_| "thin degree filter is too large")?;
+                    output.push(label);
+                }
+            }
+            return Ok(());
+        }
         if count & THIN_SMALL_PAIR_FLAG != 0 {
             let (groups, _) = entries.as_chunks::<THIN_SMALL_PAIR_WIDTH>();
             return select_pair_counts(labels, output, limit, |key| {
@@ -1690,7 +3072,26 @@ unsafe extern "C" fn mech_thin_flow_query_pair_range(
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_resize_words(ctx: &mut Context, handle: Handle, length: u64) -> u64 {
+    let Ok(length) = usize::try_from(length) else {
+        return failed(ctx, "thin word buffer is too large");
+    };
+    let Some(Value::Words(words)) = Context::index(handle).and_then(|index| ctx.values.get_mut(index))
+    else {
+        return failed(ctx, "invalid thin word buffer");
+    };
+    if words.try_reserve_exact(length.saturating_sub(words.len())).is_err() {
+        return failed(ctx, "thin word buffer is too large");
+    }
+    words.resize(length, 0);
+    0
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_copy_words(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    if super::string_map::is_map(ctx, source) {
+        return super::string_map::copy(ctx, target, source);
+    }
     write_words(ctx, target, source, |_, input, output| {
         output
             .try_reserve_exact(input.len())
@@ -1698,6 +3099,525 @@ extern "C" fn mech_thin_flow_copy_words(ctx: &mut Context, target: Handle, sourc
         output.extend_from_slice(input);
         Ok(())
     })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_concat_words(
+    ctx: &mut Context,
+    target: Handle,
+    inputs: *const Handle,
+    count: u64,
+) -> u64 {
+    let Ok(count) = usize::try_from(count) else {
+        return failed(ctx, "invalid thin vector concatenation input count");
+    };
+    // SAFETY: the compiler supplies a stack array of count initialized handles.
+    let inputs = unsafe { core::slice::from_raw_parts(inputs, count) };
+    if inputs.contains(&target) {
+        return failed(ctx, "thin vector concatenation aliases its input");
+    }
+    replace_words(ctx, target, |ctx, output| {
+        for &input in inputs {
+            let words = ctx.words(input).ok_or("invalid thin concatenation input")?;
+            output.try_reserve(words.len()).map_err(|_| "thin vector concatenation is too large")?;
+            output.extend_from_slice(words);
+        }
+        Ok(())
+    })
+}
+
+// A collected entry stores its two key words, the payload word count and
+// the owned set words. The map keeps a sorted four-word index over payloads.
+fn pair_map_entry(words: &[u64]) -> Option<([u64; 2], &[u64], &[u64])> {
+    let (&[x, y, length], tail) = words.split_first_chunk::<3>()?;
+    let (members, remaining) = tail.split_at_checked(usize::try_from(length).ok()?)?;
+    Some(([x, y], members, remaining))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_push_pair_set_entry(
+    ctx: &mut Context, target: Handle, x: u64, y: u64, set: Handle,
+) -> u64 {
+    let append = (|| {
+        let target = Context::index(target).ok_or("invalid coordinate map entries")?;
+        let set = Context::index(set).ok_or("invalid coordinate map set")?;
+        let Some((Value::Words(entries), Value::Words(set))) = ctx.values.two_mut(target, set)
+        else {
+            return Err("coordinate map entry needs a separate set buffer");
+        };
+        let extra = set.len().checked_add(3).ok_or("coordinate map entry is too large")?;
+        entries.try_reserve(extra).map_err(|_| "coordinate map entries are too large")?;
+        entries.extend([x, y, set.len() as u64]);
+        entries.extend_from_slice(set);
+        Ok(())
+    })();
+    match append {
+        Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_index_pair_set_entries(
+    ctx: &mut Context, target: Handle, source: Handle, set_lanes: u64,
+) -> u64 {
+    write_words(ctx, target, source, |_, entries, output| {
+        if !matches!(set_lanes, 1 | 2) {
+            return Err("invalid coordinate map set width");
+        }
+        let mut remaining = entries;
+        let mut count = 0;
+        while !remaining.is_empty() {
+            let (_, members, rest) = pair_map_entry(remaining).ok_or("invalid coordinate map entry")?;
+            if members.len() % set_lanes as usize != 0 {
+                return Err("invalid coordinate map set storage");
+            }
+            count += 1;
+            remaining = rest;
+        }
+        let index_words = count * 4;
+        let payload_words = entries.len() - count * 3;
+        let size = 1usize.checked_add(index_words).and_then(|n| n.checked_add(payload_words))
+            .ok_or("coordinate map is too large")?;
+        output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
+        output.resize(1 + index_words, 0);
+        output[0] = count as u64;
+        let mut remaining = entries;
+        for slot in 0..count {
+            let ([x, y], members, rest) = pair_map_entry(remaining).ok_or("invalid coordinate map entry")?;
+            let start = output.len() - (1 + index_words);
+            let at = 1 + 4 * slot;
+            output[at..at + 4].copy_from_slice(&[x, y, start as u64, (start + members.len()) as u64]);
+            output.extend_from_slice(members);
+            remaining = rest;
+        }
+        let (index, _) = output[1..1 + index_words].as_chunks_mut::<4>();
+        if !index.is_sorted_by_key(|[x, y, _, _]| (*x, *y)) {
+            index.sort_unstable_by_key(|[x, y, _, _]| (*x, *y));
+        }
+        if index.windows(2).any(|pair| pair[0][..2] == pair[1][..2]) {
+            return Err("duplicate coordinate map key");
+        }
+        // The sorted index remains the canonical key order. Add direct
+        // positions only when the coordinate rectangle is sufficiently dense.
+        append_dense_coordinate_slots(output, count);
+        Ok(())
+    })
+}
+
+const DENSE_COORDINATE_SLOTS: u64 = 1 << 63;
+
+fn dense_coordinate_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]]) -> Option<(u64, u64, usize, usize)> {
+    let first = index.first()?;
+    let last = index.last()?;
+    let min_x = first[0];
+    let rows = usize::try_from(last[0].checked_sub(min_x)?.checked_add(1)?).ok()?;
+    let (min_y, max_y) = coordinate_column_bounds(index, first[1]);
+    let columns = usize::try_from(max_y.checked_sub(min_y)?.checked_add(1)?).ok()?;
+    let area = rows.checked_mul(columns)?;
+    (area <= index.len().saturating_mul(2)).then_some((min_x, min_y, columns, area))
+}
+
+fn coordinate_column_bounds<const WIDTH: usize>(index: &[[u64; WIDTH]], first: u64) -> (u64, u64) {
+    index.iter().fold((first, first), |(lo, hi), entry| {
+        (lo.min(entry[1]), hi.max(entry[1]))
+    })
+}
+
+fn append_dense_coordinate_slots(words: &mut Vec<u64>, count: usize) {
+    let index_end = 1 + count * 4;
+    let Some((min_x, min_y, columns, area)) =
+        dense_coordinate_bounds(words[1..index_end].as_chunks::<4>().0)
+    else { return };
+    let Some(extra) = area.checked_add(4) else { return };
+    if words.try_reserve(extra).is_err() {
+        // Either representation supports the same lookups and updates.
+        return;
+    }
+    let start = words.len();
+    words.resize(start + area, 0);
+    let (prefix, slots) = words.split_at_mut(start);
+    for (slot, &[x, y, _, _]) in prefix[1..index_end].as_chunks::<4>().0.iter().enumerate() {
+        let position = (x - min_x) as usize * columns + (y - min_y) as usize;
+        slots[position] = slot as u64 + 1;
+    }
+    words.extend([min_x, min_y, columns as u64, area as u64]);
+    words[0] |= DENSE_COORDINATE_SLOTS;
+}
+
+struct DenseCoordinateSlots<'a> {
+    slots: &'a [u64],
+    min_x: u64,
+    min_y: u64,
+    columns: usize,
+}
+
+impl DenseCoordinateSlots<'_> {
+    fn find(&self, x: u64, y: u64) -> Option<usize> {
+        let row = usize::try_from(x.checked_sub(self.min_x)?).ok()?;
+        let column = usize::try_from(y.checked_sub(self.min_y)?).ok()?;
+        if column >= self.columns {
+            return None;
+        }
+        let position = row.checked_mul(self.columns)?.checked_add(column)?;
+        usize::try_from(self.slots.get(position)?.checked_sub(1)?).ok()
+    }
+}
+
+struct CoordinateSetMap<'a> {
+    index: &'a [[u64; 4]],
+    data: &'a [u64],
+    dense: Option<DenseCoordinateSlots<'a>>,
+}
+
+impl<'a> CoordinateSetMap<'a> {
+    fn parse(words: &'a [u64]) -> Result<Self, &'static str> {
+        let (&header, tail) = words.split_first().ok_or("invalid coordinate map")?;
+        let count = header & !DENSE_COORDINATE_SLOTS;
+        let index_words = usize::try_from(count).ok().and_then(|n| n.checked_mul(4))
+            .ok_or("invalid coordinate map index")?;
+        let (index, tail) = tail.split_at_checked(index_words).ok_or("invalid coordinate map index")?;
+        let index = index.as_chunks::<4>().0;
+        if header == count {
+            return Ok(Self { index, data: tail, dense: None });
+        }
+        let (payload, &[min_x, min_y, columns, area]) = tail.split_last_chunk::<4>()
+            .ok_or("invalid dense coordinate map footer")?;
+        let columns = usize::try_from(columns).map_err(|_| "invalid dense coordinate map width")?;
+        let area = usize::try_from(area).map_err(|_| "invalid dense coordinate map area")?;
+        if columns == 0 || area == 0 || !area.is_multiple_of(columns) {
+            return Err("invalid dense coordinate map geometry");
+        }
+        let data_end = payload.len().checked_sub(area).ok_or("invalid dense coordinate map slots")?;
+        let (data, slots) = payload.split_at(data_end);
+        let dense = DenseCoordinateSlots { slots, min_x, min_y, columns };
+        Ok(Self { index, data, dense: Some(dense) })
+    }
+
+    fn slot(&self, x: u64, y: u64) -> Option<usize> {
+        if let Some(dense) = &self.dense {
+            return dense.find(x, y).filter(|&slot| slot < self.index.len());
+        }
+        self.index.binary_search_by_key(&(x, y), |[x, y, _, _]| (*x, *y)).ok()
+    }
+}
+
+fn pair_set_map_span(entry: [u64; 4], data: &[u64]) -> Result<core::ops::Range<usize>, &'static str> {
+    let [_, _, start, end] = entry;
+    let start = usize::try_from(start).map_err(|_| "invalid coordinate map set start")?;
+    let end = usize::try_from(end).map_err(|_| "invalid coordinate map set end")?;
+    data.get(start..end).map(|_| start..end).ok_or("invalid coordinate map set range")
+}
+
+fn pair_set_map_find(words: &[u64], x: u64, y: u64) -> Result<Option<&[u64]>, &'static str> {
+    let map = CoordinateSetMap::parse(words)?;
+    map.slot(x, y)
+        .map(|slot| Ok(&map.data[pair_set_map_span(map.index[slot], map.data)?]))
+        .transpose()
+}
+
+// A scalar coordinate map stores either sorted triples or a dense rectangle.
+// A complete rectangle can store only its values. Partial rectangles have
+// presence words so every u64 remains available as a payload.
+// The native dense-read path uses these five fields before the payload.
+const COORDINATE_WORD_HEADER: usize = 5;
+
+fn store_coordinate_words(entries: &[[u64; 3]], output: &mut Vec<u64>) -> Result<(), &'static str> {
+    if entries.windows(2).any(|pair| pair[0][..2] == pair[1][..2]) {
+        return Err("duplicate coordinate map key");
+    }
+    if let Some((min_x, min_y, columns, area)) = dense_coordinate_bounds(entries) {
+        let complete = area == entries.len();
+        let presence = if complete { 0 } else { area.div_ceil(u64::BITS as usize) };
+        let size = COORDINATE_WORD_HEADER.checked_add(area)
+            .and_then(|n| n.checked_add(presence)).ok_or("coordinate map is too large")?;
+        output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
+        output.extend([area as u64, min_x, min_y, columns as u64, (area / columns) as u64]);
+        output.resize(size, 0);
+        for &[x, y, value] in entries {
+            let position = (x - min_x) as usize * columns + (y - min_y) as usize;
+            output[COORDINATE_WORD_HEADER + position] = value;
+            if !complete {
+                let presence = COORDINATE_WORD_HEADER + area + position / u64::BITS as usize;
+                output[presence] |= 1 << (position % u64::BITS as usize);
+            }
+        }
+    } else {
+        let size = COORDINATE_WORD_HEADER.checked_add(entries.len() * 3)
+            .ok_or("coordinate map is too large")?;
+        output.try_reserve(size).map_err(|_| "coordinate map is too large")?;
+        output.extend([0; COORDINATE_WORD_HEADER]);
+        output.extend_from_slice(entries.as_flattened());
+    }
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_index_word_entries(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    write_words(ctx, target, source, |_, words, output| {
+        let (entries, tail) = words.as_chunks::<2>();
+        if !tail.is_empty() { return Err("invalid word map entries"); }
+        // The same index handles sparse keys, dense ranges with holes, and
+        // complete ranges. The first axis is constant for a scalar key.
+        let mut sorted = Vec::new();
+        sorted.try_reserve(entries.len()).map_err(|_| "word map is too large")?;
+        sorted.extend(entries.iter().map(|&[key, value]| [0, key, value]));
+        if !sorted.is_sorted_by_key(|entry| entry[1]) {
+            sorted.sort_unstable_by_key(|entry| entry[1]);
+        }
+        store_coordinate_words(&sorted, output)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_index_pair_word_entries(ctx: &mut Context, target: Handle, source: Handle) -> u64 {
+    write_words(ctx, target, source, |_, words, output| {
+        let (entries, tail) = words.as_chunks::<3>();
+        if !tail.is_empty() { return Err("invalid scalar coordinate map entries"); }
+        if entries.is_sorted_by_key(|[x, y, _]| (*x, *y)) {
+            return store_coordinate_words(entries, output);
+        }
+        let mut sorted = Vec::new();
+        sorted.try_reserve(entries.len()).map_err(|_| "coordinate map is too large")?;
+        sorted.extend_from_slice(entries);
+        sorted.sort_unstable_by_key(|[x, y, _]| (*x, *y));
+        store_coordinate_words(&sorted, output)
+    })
+}
+
+fn coordinate_word_offset(words: &[u64], x: u64, y: u64) -> Option<usize> {
+    let (&[area, min_x, min_y, columns, rows], values) = words.split_first_chunk::<COORDINATE_WORD_HEADER>()?;
+    if area == 0 {
+        let entries = values.as_chunks::<3>().0;
+        let slot = entries.binary_search_by_key(&(x, y), |[x, y, _]| (*x, *y)).ok()?;
+        return Some(COORDINATE_WORD_HEADER + 3 * slot + 2);
+    }
+    let column = y.checked_sub(min_y)?;
+    let row = x.checked_sub(min_x)?;
+    if row >= rows || column >= columns { return None; }
+    let position = row * columns + column;
+    let (values, presence) = values.split_at_checked(usize::try_from(area).ok()?)?;
+    let position = usize::try_from(position).ok()?;
+    if !presence.is_empty()
+        && presence.get(position / u64::BITS as usize)? & (1 << (position % u64::BITS as usize)) == 0
+    {
+        return None;
+    }
+    (position < values.len()).then_some(COORDINATE_WORD_HEADER + position)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_pair_word_address(ctx: &Context, map: Handle, x: u64, y: u64) -> *const u64 {
+    let Some(words) = ctx.words(map) else { return core::ptr::null(); };
+    coordinate_word_offset(words, x, y).map_or(core::ptr::null(), |offset| &words[offset])
+}
+
+// Only a private map lane may take this view. Its native replacements
+// write values in place, with the same keys and allocation for the whole loop.
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_pair_word_dense_mut(ctx: &mut Context, map: Handle) -> *mut u64 {
+    let Some(Value::Words(words)) = Context::index(map).and_then(|slot| ctx.values.get_mut(slot)) else {
+        return core::ptr::null_mut();
+    };
+    if words.first().is_some_and(|&area| {
+        area != 0 && words.len().checked_sub(COORDINATE_WORD_HEADER) == usize::try_from(area).ok()
+    }) {
+        words.as_mut_ptr()
+    } else {
+        core::ptr::null_mut()
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_replace_pair_word(
+    ctx: &mut Context, target: Handle, source: Handle, x: u64, y: u64, value: u64,
+) -> u64 {
+    if target != source {
+        return write_words(ctx, target, source, |_, words, output| {
+            let offset = coordinate_word_offset(words, x, y).ok_or("coordinate map key is absent")?;
+            output.try_reserve(words.len()).map_err(|_| "coordinate map is too large")?;
+            output.extend_from_slice(words);
+            output[offset] = value;
+            Ok(())
+        });
+    }
+    let Some(Value::Words(words)) = Context::index(source).and_then(|slot| ctx.values.get_mut(slot)) else {
+        return failed(ctx, "invalid scalar coordinate map");
+    };
+    let Some(offset) = coordinate_word_offset(words, x, y) else {
+        return failed(ctx, "coordinate map key is absent");
+    };
+    words[offset] = value;
+    0
+}
+
+struct PairSetReplacement {
+    slot: usize,
+    payload: usize,
+    span: core::ops::Range<usize>,
+}
+
+impl PairSetReplacement {
+    fn locate(words: &[u64], x: u64, y: u64) -> Result<Self, &'static str> {
+        let map = CoordinateSetMap::parse(words)?;
+        let slot = map.slot(x, y).ok_or("coordinate map key is absent")?;
+        let payload = 1 + map.index.len() * 4;
+        Ok(Self { slot, payload, span: pair_set_map_span(map.index[slot], map.data)? })
+    }
+
+    fn overwrite(&self, words: &mut [u64], members: &[u64]) {
+        let start = self.payload + self.span.start;
+        words[start..start + members.len()].copy_from_slice(members);
+        words[4 + self.slot * 4] = (self.span.start + members.len()) as u64;
+    }
+
+    fn repack(&self, words: &[u64], members: &[u64], output: &mut Vec<u64>) -> Result<(), &'static str> {
+        let map = CoordinateSetMap::parse(words)?;
+        let (index, data) = (map.index, map.data);
+        let capacity = words.len().checked_add(members.len()).ok_or("coordinate map is too large")?;
+        output.try_reserve(capacity).map_err(|_| "coordinate map is too large")?;
+        output.extend_from_slice(&words[..self.payload]);
+        for (slot, &entry) in index.iter().enumerate() {
+            let set = if slot == self.slot { members } else { &data[pair_set_map_span(entry, data)?] };
+            let start = output.len() - self.payload;
+            output.extend_from_slice(set);
+            let offset = 1 + slot * 4;
+            output[offset + 2] = start as u64;
+            output[offset + 3] = (start + set.len()) as u64;
+        }
+        output.extend_from_slice(&words[self.payload + data.len()..]);
+        Ok(())
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_replace_pair_set(
+    ctx: &mut Context, target: Handle, source: Handle, x: u64, y: u64, set: Handle, lanes: u64,
+) -> u64 {
+    let replace = (|| {
+        let members = ctx.words(set).ok_or("invalid coordinate map set")?;
+        if target == set || !matches!(lanes, 1 | 2) || members.len() % lanes as usize != 0 {
+            return Err("invalid coordinate map replacement");
+        }
+        PairSetReplacement::locate(ctx.words(source).ok_or("invalid coordinate map")?, x, y)
+    })();
+    let entry = match replace {
+        Ok(entry) => entry,
+        Err(error) => return failed(ctx, error),
+    };
+    if target != source {
+        return write_words(ctx, target, source, |ctx, input, output| {
+            let members = ctx.words(set).ok_or("invalid coordinate map set")?;
+            if members.len() > entry.span.len() {
+                return entry.repack(input, members, output);
+            }
+            output.try_reserve(input.len()).map_err(|_| "coordinate map is too large")?;
+            output.extend_from_slice(input);
+            entry.overwrite(output, members);
+            Ok(())
+        });
+    }
+    let result = (|| {
+        let map = Context::index(target).ok_or("invalid coordinate map")?;
+        let set = Context::index(set).ok_or("invalid coordinate map set")?;
+        let Some((Value::Words(map), Value::Words(members))) = ctx.values.two_mut(map, set) else {
+            return Err("coordinate map replacement needs a separate set buffer");
+        };
+        // Replacing with an equally sized or smaller set keeps the original
+        // payload slot. A larger set repacks live ranges, reclaiming holes.
+        if members.len() <= entry.span.len() {
+            entry.overwrite(map, members);
+        } else {
+            let mut grown = Vec::new();
+            entry.repack(map, members, &mut grown)?;
+            *map = grown;
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_read_pair_set(
+    ctx: &mut Context, target: Handle, map: Handle, x: u64, y: u64,
+) -> u64 {
+    write_words(ctx, target, map, |_, input, output| {
+        let members = pair_set_map_find(input, x, y)?.ok_or("coordinate map key is absent")?;
+        output.try_reserve(members.len()).map_err(|_| "coordinate map set is too large")?;
+        output.extend_from_slice(members);
+        Ok(())
+    })
+}
+
+fn observe_coordinate_set(
+    ctx: &mut Context, map: Handle, x: u64, y: u64,
+    observe: impl FnOnce(&[u64]) -> Option<u64>,
+) -> u64 {
+    let result = (|| {
+        let words = ctx.words(map).ok_or("invalid coordinate map")?;
+        let set = pair_set_map_find(words, x, y)?.ok_or("coordinate map key is absent")?;
+        observe(set).ok_or("invalid coordinate map set")
+    })();
+    match result {
+        Ok(value) => value,
+        Err(error) => {
+            ctx.fail(error);
+            u64::MAX
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_coordinate_set_size(
+    ctx: &mut Context, map: Handle, x: u64, y: u64, lanes: u64,
+) -> u64 {
+    observe_coordinate_set(ctx, map, x, y, |words| {
+        let length = words.len() as u64;
+        (matches!(lanes, 1 | 2) && length.is_multiple_of(lanes)).then(|| length / lanes)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_coordinate_set_contains_word(
+    ctx: &mut Context, map: Handle, x: u64, y: u64, word: u64,
+) -> u64 {
+    observe_coordinate_set(ctx, map, x, y, |words| Some(u64::from(words.binary_search(&word).is_ok())))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_coordinate_set_contains_pair(
+    ctx: &mut Context, map: Handle, x: u64, y: u64, first: u64, second: u64,
+) -> u64 {
+    observe_coordinate_set(ctx, map, x, y, |words| {
+        let (pairs, remainder) = words.as_chunks::<2>();
+        remainder.is_empty().then(|| u64::from(pairs.binary_search(&[first, second]).is_ok()))
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_pair_set_has_key(ctx: &mut Context, map: Handle, x: u64, y: u64) -> u64 {
+    match ctx.words(map).ok_or("invalid coordinate map").and_then(|words| pair_set_map_find(words, x, y)) {
+        Ok(found) => u64::from(found.is_some()),
+        Err(error) => {
+            ctx.fail(error);
+            u64::MAX
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_pair_set_contains(ctx: &mut Context, set: Handle, x: u64, y: u64) -> u64 {
+    if let Some(words) = ctx.words(set) {
+        let (pairs, tail) = words.as_chunks::<2>();
+        if tail.is_empty() {
+            return u64::from(pairs.binary_search(&[x, y]).is_ok());
+        }
+    }
+    ctx.fail("invalid thin pair set");
+    u64::MAX
 }
 
 #[unsafe(no_mangle)]
@@ -1859,6 +3779,77 @@ unsafe extern "C" fn mech_thin_flow_push_unseen(
     }
 }
 
+const THIN_FRONTIER_BITMAP_WORDS: usize = 64;
+
+fn visit_unseen_dense_neighbors(
+    frontier: &[u64],
+    start: u64,
+    groups: &[[u64; THIN_SMALL_PAIR_WIDTH]],
+    base: u64,
+    seen: &mut [u64],
+    mut visit: impl FnMut(u64, usize, u64) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    for &key in frontier {
+        let Some([count, values @ ..]) = key.checked_sub(start)
+            .and_then(|slot| usize::try_from(slot).ok())
+            .and_then(|slot| groups.get(slot))
+        else { continue };
+        for &next in &values[..*count as usize] {
+            let delta = next - base;
+            let slot = (delta >> 6) as usize;
+            let mask = 1 << (delta & 63);
+            let word = &mut seen[slot];
+            let unseen = mask & !*word;
+            *word |= mask;
+            visit(next, slot, unseen)?;
+        }
+    }
+    Ok(())
+}
+
+fn expand_dense_frontier(
+    output: &mut Vec<u64>,
+    frontier: &[u64],
+    start: u64,
+    groups: &[[u64; THIN_SMALL_PAIR_WIDTH]],
+    base: u64,
+    seen: &mut [u64],
+) -> Result<(), &'static str> {
+    if groups.is_empty() || frontier.is_empty() {
+        return Ok(());
+    }
+    let offset = start - base;
+    let first = (offset >> 6) as usize;
+    let last = ((offset + groups.len() as u64 - 1) >> 6) as usize;
+    let mut layer = [0u64; THIN_FRONTIER_BITMAP_WORDS];
+    if let Some(layer) = layer.get_mut(..=last - first) {
+        visit_unseen_dense_neighbors(frontier, start, groups, base, seen, |_, slot, unseen| {
+            layer[slot - first] |= unseen;
+            Ok(())
+        })?;
+        let count = layer.iter().map(|bits| bits.count_ones() as usize).sum::<usize>();
+        output.try_reserve(count).map_err(|_| "thin frontier is too large")?;
+        for (slot, &bits) in layer.iter().enumerate() {
+            let mut bits = bits;
+            let first_key = base + ((first + slot) as u64 * 64);
+            while bits != 0 {
+                output.push(first_key + u64::from(bits.trailing_zeros()));
+                bits &= bits - 1;
+            }
+        }
+    } else {
+        visit_unseen_dense_neighbors(frontier, start, groups, base, seen, |key, _, unseen| {
+            if unseen != 0 {
+                output.try_reserve(1).map_err(|_| "thin frontier is too large")?;
+                output.push(key);
+            }
+            Ok(())
+        })?;
+        output.sort_unstable();
+    }
+    Ok(())
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn mech_thin_flow_expand_pair_frontier(
     ctx: &mut Context, output: Handle, frontier: Handle, index: Handle, membership: Handle,
@@ -1870,9 +3861,28 @@ extern "C" fn mech_thin_flow_expand_pair_frontier(
         else { return Err("invalid thin frontier buffers") };
         let mut words = mem::take(words);
         let mut seen = mem::take(seen);
+        // This builder is private to one expansion. Every emitted key is
+        // new to the visited set, and each path publishes canonical order.
+        words.clear();
         let result = (|| {
             let frontier = ctx.words(frontier).ok_or("invalid thin frontier input")?;
             let index = ctx.words(index).ok_or("invalid thin pair index")?;
+
+            if let Some(groups) = packed_groups(index) {
+                for &key in frontier {
+                    let group = usize::try_from(key).ok()
+                        .and_then(|slot| groups.get(slot)).copied().unwrap_or(0);
+                    words.try_reserve(4).map_err(|_| "thin frontier is too large")?;
+                    for lane in 0..4 {
+                        let id = (group >> (lane * 16)) & 65535;
+                        if id != 0 && insert_member(&mut seen, id - 1)? {
+                            words.push(id - 1);
+                        }
+                    }
+                }
+                words.sort_unstable();
+                return Ok(());
+            }
             if let [tag, base, members, bits @ ..] = seen.as_mut_slice()
                 && *tag == DENSE_MEMBERSHIP
                 && let [start, count, groups @ ..] = index
@@ -1885,26 +3895,8 @@ extern "C" fn mech_thin_flow_expand_pair_frontier(
                 });
                 if covered {
                     let (groups, _) = groups.as_chunks::<THIN_SMALL_PAIR_WIDTH>();
-                    let _ = words.try_reserve(frontier.len().saturating_mul(THIN_SMALL_PAIR_VALUES));
-                    let initial = words.len();
-                    for &key in frontier {
-                        let Some(slot) = key.checked_sub(*start).filter(|&slot| slot < slots)
-                        else { continue };
-                        let [count, values @ ..] = &groups[slot as usize];
-                        for &next in &values[..*count as usize] {
-                            let delta = next - *base;
-                            let bits = &mut bits[(delta >> 6) as usize];
-                            let mask = 1 << (delta & 63);
-                            if *bits & mask == 0 {
-                                if words.len() == words.capacity() {
-                                    words.try_reserve(1).map_err(|_| "thin frontier is too large")?;
-                                }
-                                words.push(next);
-                                *bits |= mask;
-                            }
-                        }
-                    }
-                    *members += (words.len() - initial) as u64;
+                    expand_dense_frontier(&mut words, frontier, *start, groups, *base, bits)?;
+                    *members += words.len() as u64;
                     return Ok(());
                 }
             }
@@ -1918,6 +3910,7 @@ extern "C" fn mech_thin_flow_expand_pair_frontier(
                     }
                 }
             }
+            words.sort_unstable();
             Ok(())
         })();
         let Some((Value::Words(target), Value::Words(state))) = ctx.values.two_mut(output, membership)
@@ -1928,6 +3921,269 @@ extern "C" fn mech_thin_flow_expand_pair_frontier(
     })();
     match run {
         Ok(()) => 0,
+        Err(error) => failed(ctx, error),
+    }
+}
+
+// The packed index bounds the dense traversal's workspace.
+// Larger or sparse relations keep the per-layer lowering.
+const THIN_DENSE_SEARCH_LIMIT: usize = 4096;
+
+fn dense_search_index(index: &[u64]) -> Option<(u64, &[[u64; THIN_SMALL_PAIR_WIDTH]])> {
+    let [base, tagged_count, groups @ ..] = index else { return None };
+    if tagged_count & THIN_SMALL_PAIR_FLAG == 0 {
+        return None;
+    }
+    let width = tagged_count & !THIN_SMALL_PAIR_FLAG;
+    let count = usize::try_from(width).ok()?;
+    let (groups, rest) = groups.as_chunks::<THIN_SMALL_PAIR_WIDTH>();
+    base.checked_add(width.saturating_sub(1))?;
+    (count <= THIN_DENSE_SEARCH_LIMIT && rest.is_empty() && groups.len() == count)
+        .then_some((*base, groups))
+}
+
+#[inline]
+fn dense_offset(base: u64, count: usize, key: u64) -> Option<usize> {
+    let offset = key.checked_sub(base)?;
+    (offset < count as u64).then_some(offset as usize)
+}
+
+fn dense_layers<R>(
+    base: u64,
+    groups: &[[u64; THIN_SMALL_PAIR_WIDTH]],
+    initial: &[u64],
+    probes: Option<&[u64]>,
+    finish: impl FnOnce(&[u16], &[u16]) -> R,
+) -> Result<R, &'static str> {
+    const LIMIT: usize = THIN_DENSE_SEARCH_LIMIT;
+    // Each index slot is visited once. A spare queue entry allows writing
+    // a candidate before testing whether it should advance the tail.
+    const QUEUE_SIZE: usize = 2 * LIMIT;
+    let mut distances = [0u16; LIMIT];
+    let mut queue = [0u16; QUEUE_SIZE];
+    let mut start = 0;
+    let mut end = 0;
+    for &key in initial {
+        let slot = dense_offset(base, groups.len(), key).ok_or("invalid thin search seed")?;
+        distances[slot] = 1;
+        queue[end] = slot as u16;
+        end += 1;
+    }
+
+    let mut next_depth = 2u16;
+    while start < end {
+        if probes.is_some_and(|requested| requested.iter().all(|&key| {
+            dense_offset(base, groups.len(), key).is_some_and(|slot| distances[slot] != 0)
+        })) {
+            break;
+        }
+        let previous_end = end;
+        for position in start..previous_end {
+            let slot = usize::from(queue[position]);
+            let [count, neighbors @ ..] = &groups[slot];
+            let mut visit = |key: u64| {
+                // The packed index contains only labels in its checked
+                // range. The masks make both bounds constant in the hot loop.
+                let neighbor = ((key - base) as usize) & (LIMIT - 1);
+                let distance = &mut distances[neighbor];
+                let old = *distance;
+                let fresh = old == 0;
+                *distance = if fresh { next_depth } else { old };
+                queue[end & (QUEUE_SIZE - 1)] = neighbor as u16;
+                end += usize::from(fresh);
+            };
+            if *count == 4 {
+                let [a, b, c, d] = *neighbors;
+                visit(a);
+                visit(b);
+                visit(c);
+                visit(d);
+            } else {
+                for &key in &neighbors[..*count as usize] {
+                    visit(key);
+                }
+            }
+        }
+        if end == previous_end {
+            break;
+        }
+        start = previous_end;
+        next_depth += 1;
+    }
+    Ok(finish(&distances, &queue[start..end]))
+}
+
+
+fn packed_layers<R>(
+    groups: &[u64], initial: &[u64], probes: Option<&[u64]>,
+    finish: impl FnOnce(&[u16], &[u16]) -> R,
+) -> Result<R, &'static str> {
+    const LIMIT: usize = THIN_PACKED_PAIR_LIMIT + 1;
+    const QUEUE_SIZE: usize = 2 * LIMIT;
+    let mut distances = [0u16; LIMIT];
+    // A zero neighbor slot represents no edge, so mark it visited.
+    distances[0] = 1;
+    let mut queue = [0u16; QUEUE_SIZE];
+    let mut start = 0;
+    let mut end = 0;
+    for &key in initial {
+        let slot = dense_offset(0, groups.len(), key).ok_or("invalid thin search seed")? + 1;
+        distances[slot] = 1;
+        queue[end] = slot as u16;
+        end += 1;
+    }
+
+    let mut next_depth = 2;
+    while start < end {
+        if probes.is_some_and(|requested| requested.iter().all(|&key| {
+            dense_offset(0, groups.len(), key).is_some_and(|slot| distances[slot + 1] != 0)
+        })) {
+            break;
+        }
+        let previous_end = end;
+        for position in start..previous_end {
+            let slot = usize::from(queue[position]) - 1;
+            let neighbors = groups[slot];
+            let mut visit = |neighbor: usize| {
+                let value = &mut distances[neighbor];
+                let previous = *value;
+                let fresh = previous == 0;
+                *value = if fresh { next_depth } else { previous };
+                queue[end & (QUEUE_SIZE - 1)] = neighbor as u16;
+                end += usize::from(fresh);
+            };
+            const MASK: u64 = THIN_PACKED_PAIR_LIMIT as u64;
+            visit((neighbors & MASK) as usize);
+            visit(((neighbors >> 16) & MASK) as usize);
+            visit(((neighbors >> 32) & MASK) as usize);
+            visit(((neighbors >> 48) & MASK) as usize);
+        }
+        if end == previous_end {
+            break;
+        }
+        start = previous_end;
+        next_depth += 1;
+    }
+    Ok(finish(&distances[1..], &queue[start..end]))
+}
+
+fn packed_probe_distances(
+    ctx: &mut Context, target: Handle, index: Handle, initial: Handle, seen: Handle, probes: Handle,
+) -> u64 {
+    let (Some(seeds), Some(visited), Some(requested), Some(groups)) = (
+        ctx.words(initial), ctx.words(seen), ctx.words(probes), ctx.words(index).and_then(packed_groups),
+    ) else { return u64::MAX };
+    if seeds != visited || requested.len() > 64
+        || !seeds.iter().all(|&key| key < groups.len() as u64)
+        || [index, initial, seen, probes].contains(&target)
+    {
+        return u64::MAX;
+    }
+    write_words(ctx, target, probes, |ctx, requested, output| {
+        let initial = ctx.words(initial).ok_or("invalid thin search seed")?;
+        let index = ctx.words(index).ok_or("invalid thin packed index")?;
+        let groups = packed_groups(index).ok_or("invalid thin packed groups")?;
+        output.try_reserve_exact(requested.len() * 2).map_err(|_| "thin probe set is too large")?;
+        if let [seed] = initial
+            && let Some(grid) = PairGrid::get(index, groups.len())
+            && let Some((x0, y0)) = grid.coordinates(*seed)
+        {
+            for &key in requested {
+                if let Some((x, y)) = grid.coordinates(key) {
+                    output.extend_from_slice(&[key, (x0.abs_diff(x) + y0.abs_diff(y)) as u64]);
+                }
+            }
+            return Ok(());
+        }
+        packed_layers(groups, initial, Some(requested), |distances, _| {
+            for &key in requested {
+                if let Some(slot) = dense_offset(0, groups.len(), key)
+                    && distances[slot] != 0
+                {
+                    output.extend_from_slice(&[key, u64::from(distances[slot] - 1)]);
+                }
+            }
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_probe_distances(
+    ctx: &mut Context, target: Handle, index: Handle, initial: Handle, seen: Handle, probes: Handle,
+) -> u64 {
+    if ctx.words(index).and_then(packed_groups).is_some() {
+        return packed_probe_distances(ctx, target, index, initial, seen, probes);
+    }
+    let (Some(seeds), Some(visited), Some(requested), Some((base, groups))) = (
+        ctx.words(initial), ctx.words(seen), ctx.words(probes), ctx.words(index).and_then(dense_search_index),
+    ) else { return u64::MAX };
+    if seeds != visited
+        || requested.len() > 64
+        || !seeds.iter().all(|&key| dense_offset(base, groups.len(), key).is_some())
+    {
+        return u64::MAX;
+    }
+    if [index, initial, seen, probes].contains(&target) {
+        return u64::MAX;
+    }
+    write_words(ctx, target, probes, |ctx, requested, output| {
+        let initial = ctx.words(initial).ok_or("invalid thin search seed")?;
+        let (base, groups) = ctx.words(index).and_then(dense_search_index).ok_or("invalid thin probe index")?;
+        output.try_reserve_exact(requested.len() * 2).map_err(|_| "thin probe set is too large")?;
+        dense_layers(base, groups, initial, Some(requested), |distances, _| {
+            for &key in requested {
+                if let Some(slot) = dense_offset(base, groups.len(), key)
+                    && distances[slot] != 0
+                {
+                    output.extend_from_slice(&[key, u64::from(distances[slot] - 1)]);
+                }
+            }
+        })
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_last_layer_sum(
+    ctx: &mut Context, result: &mut mem::MaybeUninit<u64>, index: Handle, initial: Handle, seen: Handle,
+) -> u64 {
+    if let Some(groups) = ctx.words(index).and_then(packed_groups) {
+        let (Some(seeds), Some(visited)) = (ctx.words(initial), ctx.words(seen))
+        else { return u64::MAX };
+        if seeds != visited || !seeds.iter().all(|&key| key < groups.len() as u64) {
+            return u64::MAX;
+        }
+        if let Some(sum) = ctx.words(index).and_then(|index| PairGrid::get(index, groups.len()))
+            .and_then(|grid| grid.terminal_boundary_sum(seeds))
+        {
+            result.write(sum);
+            return 0;
+        }
+        return match packed_layers(groups, seeds, None, |_, layer| {
+            // Both labels and the number of labels fit in 12 bits.
+            layer.iter().map(|&slot| u64::from(slot - 1)).sum::<u64>()
+        }) {
+            Ok(sum) => {
+                result.write(sum);
+                0
+            }
+            Err(error) => failed(ctx, error),
+        };
+    }
+    let (Some(seeds), Some(visited), Some((base, groups))) = (
+        ctx.words(initial), ctx.words(seen), ctx.words(index).and_then(dense_search_index),
+    ) else { return u64::MAX };
+    if seeds != visited || !seeds.iter().all(|&key| dense_offset(base, groups.len(), key).is_some()) {
+        return u64::MAX;
+    }
+    let sum = dense_layers(base, groups, seeds, None, |_, layer| {
+        layer.iter().try_fold(0u64, |sum, &offset| sum.checked_add(base + u64::from(offset)))
+    });
+    match sum {
+        Ok(Some(sum)) => {
+            result.write(sum);
+            0
+        }
+        Ok(None) => 2,
         Err(error) => failed(ctx, error),
     }
 }
@@ -1978,6 +4234,134 @@ extern "C" fn mech_thin_flow_merge_sets(
         }
         if union {
             output.extend_from_slice(right);
+        }
+        Ok(())
+    })
+}
+
+fn merge_pair_sets(
+    output: &mut Vec<u64>,
+    left: &[[u64; 2]],
+    right: impl ExactSizeIterator<Item = [u64; 2]>,
+    union: bool,
+) -> Result<(), &'static str> {
+    let upper = left.len()
+        .checked_add(if union { right.len() } else { 0 })
+        .and_then(|pairs| pairs.checked_mul(2))
+        .ok_or("thin pair set is too large")?;
+    output.try_reserve_exact(upper).map_err(|_| "thin pair set is too large")?;
+    if right.len() == 0 {
+        output.extend_from_slice(left.as_flattened());
+        return Ok(());
+    }
+    let mut right = right.peekable();
+    for value in left {
+        while let Some(next) = right.next_if(|next| next < value) {
+            if union {
+                output.extend_from_slice(&next);
+            }
+        }
+        if right.next_if_eq(value).is_some() && !union {
+            continue;
+        }
+        output.extend_from_slice(value);
+    }
+    if union {
+        output.extend(right.flatten());
+    }
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_merge_pair_sets(
+    ctx: &mut Context,
+    target: Handle,
+    left: Handle,
+    right: Handle,
+    union: u64,
+) -> u64 {
+    if target == right {
+        return failed(ctx, "thin pair output aliases its input");
+    }
+    write_words(ctx, target, left, |ctx, left, output| {
+        let right = ctx.words(right).ok_or("invalid thin pair set operand")?;
+        let (left_pairs, left_tail) = left.as_chunks::<2>();
+        let (right_pairs, right_tail) = right.as_chunks::<2>();
+        if !left_tail.is_empty() || !right_tail.is_empty() {
+            return Err("incomplete thin pair set element");
+        }
+        merge_pair_sets(output, left_pairs, right_pairs.iter().copied(), union != 0)
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_merge_tagged_pairs(
+    ctx: &mut Context, target: Handle, prior: Handle, keys: Handle, tag: u64, tag_first: u64,
+) -> u64 {
+    if target == keys {
+        return failed(ctx, "thin pair output aliases its keys");
+    }
+    write_words(ctx, target, prior, |ctx, prior, output| {
+        let keys = ctx.words(keys).ok_or("invalid thin set keys")?;
+        let (pairs, tail) = prior.as_chunks::<2>();
+        if !tail.is_empty() {
+            return Err("incomplete thin pair set element");
+        }
+        if tag_first == 0 {
+            merge_pair_sets(output, pairs, keys.iter().map(|&key| [key, tag]), true)
+        } else {
+            merge_pair_sets(output, pairs, keys.iter().map(|&key| [tag, key]), true)
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_word_subset(ctx: &mut Context, left: Handle, right: Handle) -> u64 {
+    let (Some(left), Some(mut right)) = (ctx.words(left), ctx.words(right)) else {
+        return failed(ctx, "invalid thin set operand").saturating_add(1);
+    };
+    if left.len() > right.len() {
+        return 0;
+    }
+    for key in left {
+        while let Some((first, tail)) = right.split_first()
+            && first < key
+        {
+            right = tail;
+        }
+        let Some((first, tail)) = right.split_first() else { return 0 };
+        if first != key {
+            return 0;
+        }
+        right = tail;
+    }
+    1
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_intersect_words(
+    ctx: &mut Context,
+    target: Handle,
+    left: Handle,
+    right: Handle,
+) -> u64 {
+    if target == right {
+        return failed(ctx, "thin word output aliases its input");
+    }
+    write_words(ctx, target, left, |ctx, left, output| {
+        let mut right = ctx.words(right).ok_or("invalid thin set operand")?;
+        output.try_reserve_exact(left.len().min(right.len())).map_err(|_| "thin set is too large")?;
+        for key in left {
+            while let Some((first, tail)) = right.split_first()
+                && first < key
+            {
+                right = tail;
+            }
+            let Some((first, tail)) = right.split_first() else { break };
+            if first == key {
+                output.push(*key);
+                right = tail;
+            }
         }
         Ok(())
     })
@@ -2045,14 +4429,15 @@ extern "C" fn mech_thin_flow_stdout(
     start: u64,
     length: u64,
 ) -> u64 {
-    if span(ctx, owner, start, length).is_none() {
-        return failed(ctx, "stdout/line requires a valid text span");
-    }
-    ctx.pending_lines.push(OutputLine::Span {
-        owner,
-        start,
-        length,
-    });
+    let line = if start == 0 && ctx.text(owner).is_some_and(|text| text.len() as u64 == length) {
+        OutputLine::Text(owner)
+    } else {
+        if span(ctx, owner, start, length).is_none() {
+            return failed(ctx, "stdout/line requires a valid text span");
+        }
+        OutputLine::Span { owner, start, length }
+    };
+    ctx.pending_lines.push(line);
     0
 }
 
@@ -2126,12 +4511,334 @@ extern "C" fn mech_thin_flow_join(
     length: u64,
     separator: Handle,
 ) -> Handle {
-    let (Some(text), Some(separator)) = (span(ctx, owner, start, length), ctx.text(separator))
-    else {
+    let Some(separator_bytes) = ctx.text(separator).map(str::len) else {
+        return ctx.fail("join requires a valid separator");
+    };
+    mech_thin_flow_join_spans(ctx, owner, start, length, separator, 0, separator_bytes as u64)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_join_spans(
+    ctx: &mut Context,
+    owner: Handle,
+    start: u64,
+    length: u64,
+    separator: Handle,
+    separator_start: u64,
+    separator_length: u64,
+) -> Handle {
+    let Some(separator) = span(ctx, separator, separator_start, separator_length) else {
+        return ctx.fail("join requires a valid separator");
+    };
+    if start == super::text_row::MATERIALIZED {
+        let mut joined = String::new();
+        let mut first = true;
+        let result = super::text_row::visit(ctx, [owner, start, length], 0, |item| {
+            if !first {
+                store_text(separator, &mut joined)?;
+            }
+            first = false;
+            store_text(item, &mut joined)
+        });
+        return match result {
+            Ok(()) => ctx.insert(Value::Text(joined)),
+            Err(error) => ctx.fail(error),
+        };
+    }
+    let Some(text) = span(ctx, owner, start, length) else {
         return ctx.fail("join requires valid thin text");
     };
     match super::text::join_lines(text, separator) {
         Some(joined) => ctx.insert(Value::Text(joined)),
         None => ctx.fail("joined thin text is too large"),
     }
+}
+
+// Encode short UTF-8 keys without allocating or calling a generic string hasher.
+pub(super) fn small_text_key(bytes: &[u8]) -> Option<u64> {
+    if bytes.len() > 7 {
+        return None;
+    }
+    let (head, tail) = bytes.split_at(bytes.len().min(4));
+    let lower = if let Ok(head) = <&[u8; 4]>::try_from(head) {
+        u64::from(u32::from_le_bytes(*head))
+    } else {
+        match head {
+            [] => 0, [a] => u64::from(*a),
+            [a,b] => u64::from(u16::from_le_bytes([*a,*b])),
+            [a,b,c] => u64::from(u16::from_le_bytes([*a,*b])) | (u64::from(*c) << 16),
+            _ => unreachable!(),
+        }
+    };
+    let upper = match tail {
+        [] => 0, [a] => u64::from(*a),
+        [a,b] => u64::from(u16::from_le_bytes([*a,*b])),
+        [a,b,c] => u64::from(u16::from_le_bytes([*a,*b])) | (u64::from(*c) << 16),
+        _ => unreachable!(),
+    };
+    Some(lower | (upper << 32) | ((bytes.len() as u64) << 56))
+}
+
+// Rows in one set share a width, including when that width is selected at
+// runtime. The first two words retain the width and count independently so
+// an empty row can be a key. This owned flat buffer uses the ordinary thin
+// carrier copying rules, while individual rows can use ordinary word slots.
+struct RowSetView<'a> {
+    width: usize,
+    count: usize,
+    cells: &'a [u64],
+}
+
+impl<'a> RowSetView<'a> {
+    fn read(words: &'a [u64]) -> Option<Self> {
+        if words.is_empty() {
+            return Some(Self { width: 0, count: 0, cells: words });
+        }
+        let (&[width, count], cells) = words.split_first_chunk::<2>()?;
+        let (width, count) = (usize::try_from(width).ok()?, usize::try_from(count).ok()?);
+        (width.checked_mul(count)? == cells.len()).then_some(Self { width, count, cells })
+    }
+
+    fn at(&self, index: usize) -> Option<&'a [u64]> {
+        if index >= self.count {
+            return None;
+        }
+        let start = index * self.width;
+        self.cells.get(start..start + self.width)
+    }
+
+    fn iter(&self) -> impl ExactSizeIterator<Item = &'a [u64]> + '_ {
+        (0..self.count).map(|index| self.at(index).expect("verified row geometry"))
+    }
+
+    // Find a run of smaller rows in a sorted suffix. Exponential search
+    // keeps short interleaved runs cheap and skips long runs in logarithmic time.
+    fn lower_bound(&self, start: usize, key: &[u64]) -> usize {
+        let mut lo = start;
+        let mut hi = start;
+        while hi < self.count && self.at(hi).expect("bounded row search") < key {
+            lo = hi + 1;
+            hi = lo.saturating_add(hi - start);
+        }
+        hi = hi.min(self.count);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if self.at(mid).expect("bounded row search") < key {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    fn contains(&self, key: &[u64], tag: Option<u64>) -> bool {
+        if self.width != key.len() + usize::from(tag.is_some()) {
+            return false;
+        }
+        let (mut first, mut end) = (0, self.count);
+        while first < end {
+            let middle = first + (end - first) / 2;
+            let row = self.at(middle).expect("bounded row search");
+            let order = match tag {
+                Some(tag) => row[0].cmp(&tag).then_with(|| row[1..].cmp(key)),
+                None => row.cmp(key),
+            };
+            match order {
+                core::cmp::Ordering::Less => first = middle + 1,
+                core::cmp::Ordering::Greater => end = middle,
+                core::cmp::Ordering::Equal => return true,
+            }
+        }
+        false
+    }
+}
+
+const INVALID_ROW_SET: &str = "invalid thin U64 row set";
+const ROW_SET_TOO_LARGE: &str = "thin U64 row set is too large";
+
+fn append_row_key(set: &mut Vec<u64>, row: &[u64], tag: Option<u64>) -> Result<(), &'static str> {
+    let width = row.len() + usize::from(tag.is_some());
+    let header = usize::from(set.is_empty()) * 2;
+    let next_count = if set.is_empty() {
+        1
+    } else {
+        let &[declared, count, ..] = set.as_slice() else { return Err(INVALID_ROW_SET) };
+        if width as u64 != declared {
+            return Err("thin set keys must have the same row length");
+        }
+        count.checked_add(1).ok_or(ROW_SET_TOO_LARGE)?
+    };
+    set.try_reserve(width.checked_add(header).ok_or(ROW_SET_TOO_LARGE)?)
+        .map_err(|_| ROW_SET_TOO_LARGE)?;
+    if header != 0 {
+        set.extend([width as u64, next_count]);
+    } else {
+        set[1] = next_count;
+    }
+    set.extend(tag);
+    set.extend_from_slice(row);
+    Ok(())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_push_row_key(
+    ctx: &mut Context, set: Handle, row: Handle, tag: u64, tagged: u64,
+) -> u64 {
+    let (Some(set), Some(row)) = (Context::index(set), Context::index(row)) else {
+        return failed(ctx, INVALID_ROW_SET);
+    };
+    let Some((Value::Words(set), Value::Words(row))) = ctx.values.two_mut(set, row)
+    else {
+        return failed(ctx, INVALID_ROW_SET);
+    };
+    match append_row_key(set, row, (tagged != 0).then_some(tag)) {
+        Ok(()) => 0,
+        Err(reason) => failed(ctx, reason),
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_finish_row_set(ctx: &mut Context, set: Handle) -> u64 {
+    let Some(Value::Words(words)) = Context::index(set).and_then(|index| ctx.values.get_mut(index))
+    else {
+        return failed(ctx, INVALID_ROW_SET);
+    };
+    let Some(rows) = RowSetView::read(words) else { return failed(ctx, INVALID_ROW_SET) };
+    if rows.count < 2 {
+        return 0;
+    }
+    if rows.width == 0 {
+        words[1] = 1;
+        return 0;
+    }
+    if rows.iter().zip(rows.iter().skip(1)).all(|(a, b)| a < b) {
+        return 0;
+    }
+    let mut order = Vec::new();
+    let mut sorted = Vec::new();
+    if order.try_reserve_exact(rows.count).is_err()
+        || sorted.try_reserve_exact(words.len()).is_err()
+    {
+        return failed(ctx, ROW_SET_TOO_LARGE);
+    }
+    order.extend(0..rows.count);
+    order.sort_unstable_by(|&a, &b| rows.at(a).cmp(&rows.at(b)));
+    sorted.extend([rows.width as u64, 0]);
+    let mut previous = None;
+    for index in order {
+        let row = rows.at(index).expect("ordered row index");
+        if previous != Some(row) {
+            sorted.extend_from_slice(row);
+            sorted[1] += 1;
+            previous = Some(row);
+        }
+    }
+    *words = sorted;
+    0
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_row_set_len(ctx: &Context, set: Handle) -> u64 {
+    ctx.words(set).and_then(RowSetView::read).map_or(u64::MAX, |rows| rows.count as u64)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn mech_thin_flow_read_row_key(
+    ctx: &mut Context, target: Handle, set: Handle, index: u64, prefix: *mut u64,
+) -> u64 {
+    write_words(ctx, target, set, |_, set, output| {
+        let index = usize::try_from(index).map_err(|_| INVALID_ROW_SET)?;
+        let row = RowSetView::read(set).and_then(|set| set.at(index)).ok_or(INVALID_ROW_SET)?;
+        let row = if prefix.is_null() {
+            row
+        } else {
+            let (&tag, row) = row.split_first().ok_or(INVALID_ROW_SET)?;
+            // SAFETY: the emitted tuple projection supplies an aligned scratch word.
+            unsafe { prefix.write(tag) };
+            row
+        };
+        output.try_reserve_exact(row.len()).map_err(|_| ROW_SET_TOO_LARGE)?;
+        output.extend_from_slice(row);
+        Ok(())
+    })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_row_set_contains(
+    ctx: &Context, set: Handle, key: Handle, tag: u64, tagged: u64,
+) -> u64 {
+    let (Some(set), Some(key)) = (ctx.words(set).and_then(RowSetView::read), ctx.words(key)) else {
+        return u64::MAX;
+    };
+    u64::from(set.contains(key, (tagged != 0).then_some(tag)))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_row_set_subset(ctx: &Context, left: Handle, right: Handle) -> u64 {
+    let (Some(left), Some(right)) = (ctx.words(left).and_then(RowSetView::read),
+        ctx.words(right).and_then(RowSetView::read)) else {
+        return u64::MAX;
+    };
+    u64::from(left.iter().all(|row| right.contains(row, None)))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn mech_thin_flow_merge_row_sets(
+    ctx: &mut Context, target: Handle, left: Handle, right: Handle, operation: u64,
+) -> u64 {
+    if target == right || operation > 2 {
+        return failed(ctx, INVALID_ROW_SET);
+    }
+    write_words(ctx, target, left, |ctx, left_words, output| {
+        let right_words = ctx.words(right).ok_or(INVALID_ROW_SET)?;
+        let left = RowSetView::read(left_words).ok_or(INVALID_ROW_SET)?;
+        let right = RowSetView::read(right_words).ok_or(INVALID_ROW_SET)?;
+        let union = operation == 1;
+        let intersection = operation == 2;
+        if left.count == 0 || right.count == 0 || left.width != right.width {
+            let source = if union && left.count == 0 {
+                right_words
+            } else if (union && right.count == 0) || (!union && !intersection) {
+                left_words
+            } else if intersection {
+                &[]
+            } else {
+                return Err("thin set keys must have the same row length");
+            };
+            output.try_reserve_exact(source.len()).map_err(|_| ROW_SET_TOO_LARGE)?;
+            output.extend_from_slice(source);
+            return Ok(());
+        }
+        let capacity = left.cells.len()
+            .checked_add(if union { right.cells.len() } else { 0 })
+            .and_then(|size| size.checked_add(2)).ok_or(ROW_SET_TOO_LARGE)?;
+        output.try_reserve_exact(capacity).map_err(|_| ROW_SET_TOO_LARGE)?;
+        output.extend([left.width as u64, 0]);
+        // Iterate the smaller set. For difference only unmatched rows
+        // from the original left operand survive, regardless of its size.
+        let larger_is_left = left.count >= right.count;
+        let (large, small) = if larger_is_left { (left, right) } else { (right, left) };
+        let keep_large = union || (!intersection && larger_is_left);
+        let keep_small = union || (!intersection && !larger_is_left);
+        let mut start = 0;
+        for key in small.iter() {
+            let end = large.lower_bound(start, key);
+            if keep_large && start < end {
+                output.extend_from_slice(&large.cells[start * large.width..end * large.width]);
+                output[1] += (end - start) as u64;
+            }
+            let matched = large.at(end) == Some(key);
+            if (matched && (union || intersection)) || (!matched && keep_small) {
+                output.extend_from_slice(key);
+                output[1] += 1;
+            }
+            start = end + usize::from(matched);
+        }
+        if keep_large && start < large.count {
+            output.extend_from_slice(&large.cells[start * large.width..]);
+            output[1] += (large.count - start) as u64;
+        }
+        Ok(())
+    })
 }

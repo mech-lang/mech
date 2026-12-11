@@ -17,6 +17,12 @@ pub enum NativeCollectionPrimitive {
     MatrixVertical(usize),
     MatrixTranspose,
     MatrixMatmul,
+    MatrixDot,
+    MatrixSolve,
+    MatrixColumns,
+    MatrixCoordinateIndices,
+    MatrixIndexedAdd,
+    MatrixIndexedSubtract,
     MatrixAdd,
     MatrixSubtract,
     MatrixMultiply,
@@ -79,6 +85,8 @@ pub enum NativeCollectionPrimitive {
     UnsignedWordConversion,
     #[cfg(feature = "convert")]
     MatrixToSetConversion,
+    #[cfg(feature = "convert")]
+    MatrixToMapConversion,
     #[cfg(all(
         feature = "convert",
         feature = "pure_text",
@@ -117,6 +125,10 @@ pub enum NativeCollectionPrimitive {
     NumberParseU64,
     #[cfg(all(feature = "convert", feature = "native-artifact"))]
     OptionalU64Conversion,
+    #[cfg(all(feature = "convert", feature = "native-artifact"))]
+    OptionalI64Conversion,
+    #[cfg(all(feature = "convert", feature = "native-artifact"))]
+    OptionalF64Conversion,
     #[cfg(feature = "sequence_sort")]
     TableSortIndices,
     #[cfg(all(feature = "sequence_sort", feature = "native-artifact"))]
@@ -132,6 +144,15 @@ pub enum NativeCollectionPrimitive {
     #[cfg(feature = "pure_text")]
     TextSplitOnce,
     SetSize,
+    SetIntersection,
+    SetSubset,
+    SetPack(usize),
+    MatrixEqual,
+    #[cfg(feature = "pure_text")]
+    TextByteLength,
+    MapReplace,
+    #[cfg(all(feature = "convert", feature = "native-artifact"))]
+    SetExtentConversion,
 }
 
 // The complete catalog and the selected linked catalog install the same
@@ -268,6 +289,20 @@ pub mod linkage_factories {
         super::super::set_conversion::bind,
         NativeCollectionPrimitive::MatrixToSetConversion
     );
+    #[cfg(feature = "convert")]
+    factory!(
+        @features CONVERT_MAP, &["pure_text", "convert"],
+        &["convert"], "map", ImplementationMemoryClass::CanonicalSortUnique,
+        super::super::set_conversion::bind_map, NativeCollectionPrimitive::MatrixToMapConversion
+    );
+    factory!(
+        SET_DEFINE,
+        &["set"],
+        "define",
+        ImplementationMemoryClass::CanonicalSortUnique,
+        super::super::set::bind_set_define,
+        NativeCollectionPrimitive::SetPack(0)
+    );
     factory!(
         SET_UNION,
         &["set"],
@@ -283,6 +318,22 @@ pub mod linkage_factories {
         ImplementationMemoryClass::CanonicalSortUnique,
         super::super::set::bind_difference,
         NativeCollectionPrimitive::SetDifference
+    );
+    factory!(
+        SET_INTERSECTION,
+        &["set"],
+        "intersection",
+        ImplementationMemoryClass::CanonicalSortUnique,
+        super::super::set::bind_intersection,
+        NativeCollectionPrimitive::SetIntersection
+    );
+    factory!(
+        SET_SUBSET,
+        &["set"],
+        "subset",
+        NoAdditionalScratch,
+        super::super::set::bind_subset,
+        NativeCollectionPrimitive::SetSubset
     );
     factory!(
         SET_SIZE,
@@ -463,6 +514,15 @@ pub mod linkage_factories {
         super::super::pure_text::bind_length,
         NativeCollectionPrimitive::SequenceLength
     );
+    #[cfg(feature = "pure_text")]
+    factory!(
+        TEXT_BYTE_LENGTH,
+        &["text"],
+        "byte-length",
+        CanonicalFinalize,
+        super::super::pure_text::bind_byte_length,
+        NativeCollectionPrimitive::TextByteLength
+    );
     #[cfg(feature = "sequence_buffers")]
     factory!(@features SEQUENCE_WITH_CAPACITY, &["sequence_buffers"], &["sequence"], "with-capacity", CanonicalFinalize,
         super::super::sequence_buffers::bind_with_capacity, NativeCollectionPrimitive::SequenceWithCapacity);
@@ -572,14 +632,18 @@ pub(super) fn register_conversion(builder: &mut FunctionCatalogBuilder) -> MResu
 #[cfg(feature = "convert")]
 pub(super) fn register_set_conversion(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     CONVERT_SET.install(builder)?;
+    CONVERT_MAP.install(builder)?;
     #[cfg(feature = "pure_text")]
     JOINED_GRAPHEME_SET.install(builder)?;
     Ok(())
 }
 
 pub(super) fn register_set_operations(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
+    SET_DEFINE.install(builder)?;
     SET_UNION.install(builder)?;
     SET_DIFFERENCE.install(builder)?;
+    SET_INTERSECTION.install(builder)?;
+    SET_SUBSET.install(builder)?;
     SET_SIZE.install(builder)?;
     SET_ELEMENT_OF.install(builder)?;
     SET_NOT_ELEMENT_OF.install(builder)
@@ -635,6 +699,7 @@ pub(in crate::resident) fn make_entry(
         #[cfg(feature = "convert")]
         {
             matches!(primitive, NativeCollectionPrimitive::MatrixToSetConversion
+                | NativeCollectionPrimitive::MatrixToMapConversion
                 | NativeCollectionPrimitive::JoinedGraphemeSetConversion)
         }
         #[cfg(not(feature = "convert"))]
@@ -682,7 +747,8 @@ pub(super) fn register_text(builder: &mut FunctionCatalogBuilder) -> MResult<()>
 pub(crate) fn register_pure_text(builder: &mut FunctionCatalogBuilder) -> MResult<()> {
     NUMBER_PARSE_U64.install(builder)?;
     NUMBER_FORMAT.install(builder)?;
-    SEQUENCE_LENGTH.install(builder)
+    SEQUENCE_LENGTH.install(builder)?;
+    TEXT_BYTE_LENGTH.install(builder)
 }
 
 #[cfg(feature = "sequence_buffers")]

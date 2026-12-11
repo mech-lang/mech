@@ -182,7 +182,7 @@ impl Continuation {
                         self.finish_comment(parser, marker);
                     } else if !self.matched
                         || parser.offset() == before.cursor.offset
-                        || parser.state.diagnostics.len() != before.diagnostics
+                        || parser.state.diagnostics.len() != before.diagnostics()
                     {
                         // Rich markup is speculative inside a physical comment.
                         // An incomplete opener remains inert text, not a source

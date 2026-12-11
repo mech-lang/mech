@@ -113,6 +113,7 @@ pub(crate) struct ParserState {
     base_storage: canonical::base::continuation::FrameStorage,
     literal_storage: canonical::literals::FrameStorage,
     operator_storage: canonical::operators::FrameStorage,
+    operator_prediction: Option<alloc::boxed::Box<canonical::prediction::OperatorCache>>,
     open_markers: Vec<usize>,
     peak_open_markers: usize,
     peak_events: usize,
@@ -170,6 +171,7 @@ impl ParserState {
             base_storage: canonical::base::continuation::FrameStorage::default(),
             literal_storage: canonical::literals::FrameStorage::default(),
             operator_storage: canonical::operators::FrameStorage::default(),
+            operator_prediction: None,
             open_markers: Vec::new(),
             peak_open_markers: 0,
             peak_events: 0,
@@ -369,7 +371,7 @@ impl<'a> Parser<'a> {
     pub(crate) fn start(&mut self) -> Marker {
         if self.state.halted || self.state.resource_finalizing {
             return Marker {
-                position: usize::MAX,
+                position: u32::MAX,
                 offset: self.offset(),
             };
         }
@@ -384,8 +386,9 @@ impl<'a> Parser<'a> {
                 .peak_open_markers
                 .max(self.state.open_markers.len());
         }
+        // Accepted positions are always smaller than the u32 event limit.
         Marker {
-            position,
+            position: position as u32,
             offset: self.offset(),
         }
     }
@@ -396,28 +399,28 @@ impl<'a> Parser<'a> {
         kind: SyntaxKind,
         flags: NodeFlags,
     ) -> CompletedMarker {
-        if marker.position == usize::MAX {
+        let Some(position) = marker.index() else {
             return CompletedMarker {
-                position: usize::MAX,
+                position: u32::MAX,
                 kind,
             };
-        }
+        };
         if self.state.halted && !self.state.resource_finalizing {
             self.consume_resource_remainder();
         }
         if self.state.open_markers.is_empty() {
             return CompletedMarker {
-                position: usize::MAX,
+                position: u32::MAX,
                 kind,
             };
         }
         assert_eq!(
             self.state.open_markers.last().copied(),
-            Some(marker.position),
+            Some(position),
             "parser markers must complete in strict LIFO order"
         );
         let identity = self.ids.node();
-        if let Some(event) = self.state.events.get_mut(marker.position) {
+        if let Some(event) = self.state.events.get_mut(position) {
             *event = Event::Start {
                 kind,
                 flags,
@@ -439,7 +442,7 @@ impl<'a> Parser<'a> {
         if self.state.retain_completed_nodes {
             self.state.tree_cache.enqueue(
                 &self.state.events,
-                marker.position,
+                position,
                 marker.offset,
                 identity,
             );
@@ -451,22 +454,22 @@ impl<'a> Parser<'a> {
     }
 
     pub(crate) fn abandon_marker(&mut self, marker: Marker) {
-        if marker.position == usize::MAX {
+        let Some(position) = marker.index() else {
             return;
-        }
+        };
         assert!(
             !self.state.resource_finalizing,
             "resource finalization cannot abandon an enclosing parser marker"
         );
         assert_eq!(
             self.state.open_markers.last().copied(),
-            Some(marker.position),
+            Some(position),
             "parser markers must abandon in strict LIFO order"
         );
         self.state.open_markers.pop();
-        if marker.position + 1 == self.state.events.len() {
+        if position + 1 == self.state.events.len() {
             self.state.events.pop();
-        } else if let Some(event) = self.state.events.get_mut(marker.position) {
+        } else if let Some(event) = self.state.events.get_mut(position) {
             *event = Event::Tombstone;
         }
     }
@@ -474,9 +477,9 @@ impl<'a> Parser<'a> {
     pub(crate) fn checkpoint(&self) -> ParserCheckpoint {
         ParserCheckpoint {
             cursor: self.cursor.checkpoint(),
-            events: self.state.events.len(),
-            diagnostics: self.state.diagnostics.len(),
-            open_markers: self.state.open_markers.len(),
+            events: self.state.events.len() as u32,
+            diagnostics: self.state.diagnostics.len() as u32,
+            open_markers: self.state.open_markers.len() as u32,
             covered_end: self.state.covered_end,
             rule_depth: self.state.rules.len(),
             nesting: self.state.nesting,
@@ -490,7 +493,7 @@ impl<'a> Parser<'a> {
             // The rejected candidate may have left provisional markers for its
             // transaction to discard. Keep finalized children and source, but
             // remove those unselected wrappers before its enclosing owner ends.
-            while self.state.open_markers.len() > checkpoint.open_markers {
+            while self.state.open_markers.len() > checkpoint.open_markers() {
                 let position = self
                     .state
                     .open_markers
@@ -504,9 +507,9 @@ impl<'a> Parser<'a> {
         self.state.rewound_bytes +=
             u64::from(self.offset().0.saturating_sub(checkpoint.cursor.offset.0));
         self.cursor.rewind(checkpoint.cursor);
-        self.state.events.truncate(checkpoint.events);
-        self.state.diagnostics.truncate(checkpoint.diagnostics);
-        self.state.open_markers.truncate(checkpoint.open_markers);
+        self.state.events.truncate(checkpoint.events());
+        self.state.diagnostics.truncate(checkpoint.diagnostics());
+        self.state.open_markers.truncate(checkpoint.open_markers());
         self.state.covered_end = checkpoint.covered_end;
         self.state.rules.truncate(checkpoint.rule_depth);
         self.state.nesting = checkpoint.nesting;
@@ -518,15 +521,15 @@ impl<'a> Parser<'a> {
         end: ParserCheckpoint,
     ) -> Option<CleanSubtree> {
         if start.cursor.offset >= end.cursor.offset
-            || start.events >= end.events
-            || start.diagnostics != end.diagnostics
-            || start.open_markers != end.open_markers
+            || start.events() >= end.events()
+            || start.diagnostics() != end.diagnostics()
+            || start.open_markers() != end.open_markers()
             || start.rule_depth != end.rule_depth
             || start.nesting != end.nesting
         {
             return None;
         }
-        let mut at = start.events;
+        let mut at = start.events();
         while matches!(self.state.events.get(at), Some(Event::Tombstone)) {
             at += 1;
         }
@@ -537,7 +540,7 @@ impl<'a> Parser<'a> {
         else {
             return None;
         };
-        if cached.end_event != end.events {
+        if cached.end_event != end.events() {
             return None;
         }
         let node = cached.node.clone();
@@ -938,6 +941,17 @@ impl ParsedDocumentTree {
         is_strictly_clean_tree(&self.root, &self.diagnostics, self.stats)
     }
 
+    /// View the document with the canonical parser's recovery status.
+    pub fn document(&self) -> super::DocumentSyntax {
+        use super::{AstNode, SyntaxNode};
+        super::DocumentSyntax::cast(SyntaxNode::from_parsed_document(
+            self.root.clone(),
+            self.source.clone(),
+            self.is_strictly_clean(),
+        ))
+        .expect("canonical document parser owns the document root")
+    }
+
     pub fn into_snapshot(self) -> SyntaxSnapshot {
         let mut snapshot = SyntaxSnapshot::new(self.source, self.root, self.diagnostics);
         snapshot.stats = self.stats;
@@ -1165,6 +1179,35 @@ fn leading_indentation(source: &TextSnapshot, range: TextRange) -> u32 {
 mod tests {
     use super::*;
     use crate::document::{DocumentId, ExpectedSyntax, Revision};
+
+    #[test]
+    fn clean_parse_belongs_to_parser_views() {
+        use crate::document::{AstNode, SyntaxElement, SyntaxNode};
+
+        let parse = |text| {
+            parse_canonical_document_tree(
+                TextSnapshot::new(DocumentId(1), Revision(0), text).unwrap(),
+                ParseConfig::default(),
+            )
+        };
+        let parsed = parse("value := 1\n");
+        let document = parsed.document();
+        let root = document.syntax();
+        assert!(root.has_clean_parse());
+        assert!(root.children().next().unwrap().has_clean_parse());
+        for child in root.children_with_tokens() {
+            if let SyntaxElement::Node(node) = child {
+                assert!(node.has_clean_parse());
+            }
+        }
+
+        let root = SyntaxNode::new_root(parsed.root().clone(), parsed.source().clone());
+        assert!(!root.has_clean_parse());
+        assert!(!root.children().next().unwrap().has_clean_parse());
+
+        let malformed = parse("  value := [1, 2\n");
+        assert!(!malformed.document().syntax().has_clean_parse());
+    }
 
     #[test]
     fn one_shot_cache_accounting_preserves_trees_and_diagnostics() {

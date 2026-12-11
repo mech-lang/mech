@@ -309,8 +309,12 @@ fn visit_role_reads<'a>(
                     read(value, usage)?;
                 }
             }
+            Action::CollectionBegin { collection } => {
+                if let Some(source) = plan.block_row_source(*collection) {
+                    read(source, usage)?;
+                }
+            }
             Action::Scalar(Scalar::None)
-            | Action::CollectionBegin { .. }
             | Action::CollectionElement { .. }
             | Action::CollectionFinish { .. }
             | Action::Initialize { .. }
