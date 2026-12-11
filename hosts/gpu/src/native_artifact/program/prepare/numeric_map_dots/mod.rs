@@ -6,7 +6,7 @@ mod affine;
 pub(in crate::native_artifact) use affine::{Expr, Index, Operand};
 mod cells;
 pub(in crate::native_artifact) use cells::uniform_comparison;
-pub(in crate::native_artifact) use cells::{CellPath, CellProgram, CellValue, FixedCellWindows, RowPrefix, RowSelection};
+pub(in crate::native_artifact) use cells::{CellPath, CellProgram, CellValue, FixedCellWindows, Grouping, RowPrefix, RowSelection};
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) use cells::{TriangleMap, TriangleStorage};
 mod batch;

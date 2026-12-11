@@ -124,14 +124,14 @@ impl<'a> Builder<'a> {
             .contains(&value)
             .then(|| Index::leaf(Expr::Capture(value), None))
     }
-    pub(super) fn read(&mut self, value: u32, depth: usize) -> Option<Operand> {
+    pub(super) fn selectors(&mut self, value: u32, depth: usize) -> Option<(usize, &'a [u32], usize)> {
         if depth > 32 || !self.kind(value, NativeScalarKind::F64) {
             return None;
         }
         let &(site, action) = self.definitions.get(&value)?;
         self.used.insert(site);
         if let Action::Scalar(Scalar::Copy { source, .. }) = action {
-            return self.read(source.get(), depth + 1);
+            return self.selectors(source.get(), depth + 1);
         }
         let read = self
             .region
@@ -174,15 +174,16 @@ impl<'a> Builder<'a> {
         {
             return None;
         }
-        let indices = read
-            .indices
+        Some((read.matrix, &read.indices, depth))
+    }
+
+    pub(super) fn read(&mut self, value: u32, depth: usize) -> Option<Operand> {
+        let (matrix, indices, depth) = self.selectors(value, depth)?;
+        let indices = indices
             .iter()
             .map(|&v| self.index(v, depth + 1))
             .collect::<Option<Vec<_>>>()?;
-        Some(Operand {
-            matrix: read.matrix,
-            indices,
-        })
+        Some(Operand { matrix, indices })
     }
     pub fn product(&mut self, value: u32, depth: usize) -> Option<[Operand; 2]> {
         if depth > 32 || !self.kind(value, NativeScalarKind::F64) {
