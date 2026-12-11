@@ -4,7 +4,7 @@ use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
     level6_progress::{Guards, Stride, Window, index, lengths, suffix, windows},
-    level6_bit_groups, level6_maps, level6_scopes, match_blocks,
+    level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
     shapes::Site,
@@ -132,6 +132,7 @@ impl<'a> Coverage<'a> {
             proof.include(shape, dag, scopes);
         }
         let indexes = index::derive(&rows, &guards, dag, scopes);
+        let alphabets = level6_alphabets::derive(shape, dag, scopes);
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
             scopes.include_counted(shape, dag, id, proof.active);
@@ -201,7 +202,8 @@ impl<'a> Coverage<'a> {
                 // The exact typed effects are retained separately.
             } else if !complete && let Some(proof) = RowAction::derive(
                 dag, &rows, &guards, &known, site, phase_reads, phase_writes,
-                self.token_selectors.get(&site).copied(), block.iteration().and_then(|id| indexes.get(&id)),
+                self.token_selectors.get(&site).or_else(|| alphabets.selectors.get(&site)).copied(),
+                block.iteration().and_then(|id| indexes.get(&id)),
             ) {
                 current_rows.insert(site, proof);
             } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
@@ -217,7 +219,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, suffixes, indexes, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, mapped_actions, suffixes, indexes, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -228,6 +230,7 @@ impl<'a> Coverage<'a> {
 pub(super) struct Assessment {
     suffixes: BTreeMap<u32, suffix::Suffix>,
     indexes: BTreeMap<u32, index::Scan>,
+    alphabets: level6_alphabets::Alphabets,
     groups: BTreeMap<u32, level6_bit_groups::Groups>,
     bisections: BTreeMap<u32, NativeMatchValue>,
     tiles: BTreeMap<u32, windows::Tile>,
@@ -268,6 +271,7 @@ impl Assessment {
             .collect::<BTreeSet<_>>().len();
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
+            "alphabets": self.alphabets,
             "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "bit_groups": self.groups, "bisections": self.bisections,
             "tiles": self.tiles, "strides": self.strides, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
@@ -375,7 +379,7 @@ impl RowAction {
     fn derive(
         dag: &mut WorkDag, rows: &Transport<'_, '_>, guards: &Guards, known: &BTreeMap<u32, RowFact>, site: Site,
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
-        token_selector: Option<u64>,
+        proved_maximum: Option<u64>,
         index: Option<&index::Scan>,
     ) -> Option<Self> {
         let shape = rows.shape;
@@ -397,7 +401,7 @@ impl RowAction {
                 }),
                 _ => None,
             };
-            let initialized = token_selector.map(|maximum| scan_selectors::Range { minimum: 1, maximum })
+            let initialized = proved_maximum.map(|maximum| scan_selectors::Range { minimum: 1, maximum })
                 .or_else(|| scan_selectors::range(rows, selector, site, None))
                 .filter(|range| range.minimum > 0 && range.maximum <= current.row.extent.minimum)
                 .map(SelectorBound::Initialized);
