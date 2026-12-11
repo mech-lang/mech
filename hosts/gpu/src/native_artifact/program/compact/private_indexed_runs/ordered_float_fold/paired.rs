@@ -218,15 +218,98 @@ impl<'a> Plan<'a> {
         b.block_params(done).to_vec()
     }
 
-    fn accumulate(
+    // Each lane is a separate row. Compute two terms per trip, checking
+    // all four initialized keys before the first gather. The terms still
+    // enter each row's accumulator one at a time in source order.
+    pub(super) fn reduce_rows(
+        &self,
+        k: &Kernel,
+        b: &mut FunctionBuilder<'_>,
+        terms: u64,
+        row_stride_bytes: i64,
+        seeds: &[Value],
+        inputs: &Inputs,
+        retry: Block,
+    ) -> Vec<Value> {
+        debug_assert!(terms >= 2 && terms.is_multiple_of(2));
+        let first = b.ins().iconst(types::I64, 0);
+        let body = b.create_block();
+        let done = b.create_block();
+        let at = b.append_block_param(body, types::I64);
+        let mut sums = seeds
+            .iter()
+            .map(|_| b.append_block_param(body, types::F64X2))
+            .collect::<Vec<_>>();
+        let initial = std::iter::once(first.into())
+            .chain(
+                seeds
+                    .iter()
+                    .map(|&seed| BlockArg::Value(b.ins().splat(types::F64X2, seed))),
+            )
+            .collect::<Vec<_>>();
+        b.ins().jump(body, &initial);
+        b.switch_to_block(body);
+        let flags = MemFlags::new();
+        let offset = b.ins().ishl_imm(at, 3);
+        let keys = b.ins().iadd(inputs.keys.expect("proved first row"), offset);
+        let across = b.ins().iadd_imm(keys, row_stride_bytes);
+        let pairs = [keys, across].map(|address| load_key_pair(b, address, 0));
+        guard_keys(
+            b,
+            &pairs,
+            inputs.key_limit.expect("proved key limit"),
+            retry,
+        );
+
+        for term in 0..2 {
+            let mut cells = Vec::with_capacity(k.reads.len());
+            for (read, &fixed) in k.reads.iter().zip(&inputs.stable) {
+                let base = inputs.pointers[&read.source.get()];
+                let value = match read.address {
+                    Address::Indirect => {
+                        let [a, c] = pairs.map(|pair| {
+                            let bytes = b.ins().ishl_imm(pair[term], 3);
+                            let ptr = b.ins().iadd(base, bytes);
+                            b.ins().load(types::F64, flags, ptr, 0)
+                        });
+                        let low = b.ins().scalar_to_vector(types::F64X2, a);
+                        b.ins().insertlane(low, c, 1)
+                    }
+                    Address::Cursor => {
+                        let address = b.ins().iadd(base, offset);
+                        let item = b.ins().load(types::F64, flags, address, (term * 8) as i32);
+                        b.ins().splat(types::F64X2, item)
+                    }
+                    Address::Fixed(_) => fixed.expect("proved fixed row values"),
+                };
+                cells.push(value);
+            }
+            let values = self.evaluate(b, k, inputs, &cells);
+            for (sum, &(op, term)) in sums.iter_mut().zip(&self.reductions) {
+                *sum = f64_arithmetic(b, op, *sum, values[term].expect("packed contribution"));
+            }
+        }
+        let next = b.ins().iadd_imm(at, 2);
+        let more = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, next, terms as i64);
+        let advance = std::iter::once(next.into())
+            .chain(sums.iter().copied().map(BlockArg::Value))
+            .collect::<Vec<_>>();
+        b.ins().brif(more, body, &advance, done, &[]);
+        b.seal_block(body);
+        b.switch_to_block(done);
+        b.seal_block(done);
+        sums
+    }
+
+    fn evaluate(
         &self,
         b: &mut FunctionBuilder<'_>,
         k: &Kernel,
         inputs: &Inputs,
         cells: &[Value],
-        sums: &mut [Value],
-        rows: Option<&OrderedRows>,
-    ) {
+    ) -> Vec<Option<Value>> {
         let mut values = vec![None; self.arm.ops.len()];
         for (i, op) in self.arm.ops.iter().enumerate() {
             if self.is_update[i] {
@@ -250,6 +333,19 @@ impl<'a> Plan<'a> {
             });
             values[i] = Some(f64_arithmetic(b, op.op, left, right));
         }
+        values
+    }
+
+    fn accumulate(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        k: &Kernel,
+        inputs: &Inputs,
+        cells: &[Value],
+        sums: &mut [Value],
+        rows: Option<&OrderedRows>,
+    ) {
+        let values = self.evaluate(b, k, inputs, cells);
         let mut terms = self
             .reductions
             .iter()
@@ -301,27 +397,35 @@ fn checked_pairs(
     limit: Value,
     ordinary: Block,
 ) -> Vec<(i32, [Value; 2])> {
-    let flags = MemFlags::new();
+    let pairs = (0..(width * 8) as i32)
+        .step_by(16)
+        .map(|displacement| (displacement, load_key_pair(b, addr, displacement)))
+        .collect::<Vec<_>>();
+    let keys = pairs.iter().map(|&(_, pair)| pair).collect::<Vec<_>>();
+    guard_keys(b, &keys, limit, ordinary);
+    pairs
+}
+
+fn load_key_pair(b: &mut FunctionBuilder<'_>, base: Value, displacement: i32) -> [Value; 2] {
+    let raw = b
+        .ins()
+        .load(types::I128, MemFlags::new(), base, displacement);
+    let (low, high) = b.ins().isplit(raw);
+    [low, high]
+}
+
+fn guard_keys(b: &mut FunctionBuilder<'_>, pairs: &[[Value; 2]], limit: Value, ordinary: Block) {
     // Admission and divisibility guarantee every key in the group
     // is initialized. A failed check resumes the untouched carrier
     // before any indirect access, preserving the first error.
-    let mut pairs = Vec::new();
-    for displacement in (0..(width * 8) as i32).step_by(16) {
-        let raw = b.ins().load(types::I128, flags, addr, displacement);
-        let (low, high) = b.ins().isplit(raw);
-        pairs.push((displacement, [low, high]));
-    }
-    let valid = if width == 2 {
-        let [low, high] = pairs[0].1;
-        let largest = b.ins().umax(low, high);
+    let valid = if let [[low, high]] = pairs {
+        let largest = b.ins().umax(*low, *high);
         b.ins().icmp(IntCC::UnsignedLessThan, largest, limit)
     } else {
         let mut valid = b.ins().iconst(types::I8, 1);
-        for &(_, keys) in &pairs {
-            for key in keys {
-                let ok = b.ins().icmp(IntCC::UnsignedLessThan, key, limit);
-                valid = b.ins().band(valid, ok);
-            }
+        for &key in pairs.iter().flatten() {
+            let ok = b.ins().icmp(IntCC::UnsignedLessThan, key, limit);
+            valid = b.ins().band(valid, ok);
         }
         valid
     };
@@ -329,7 +433,6 @@ fn checked_pairs(
     b.ins().brif(valid, admitted, &[], ordinary, &[]);
     b.switch_to_block(admitted);
     b.seal_block(admitted);
-    pairs
 }
 
 fn splat(b: &mut FunctionBuilder<'_>, bits: Value) -> Value {

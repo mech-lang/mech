@@ -1,12 +1,13 @@
 //! Keep adjacent, independent gather rows in one private loop. At a row
 //! boundary only the row counter and cells in disjoint output vectors change.
 //! Failed key checks replay the current row from its original seed.
-use super::super::{ARRAY_OWNER, ARRAY_WORDS, guard_sole_owner};
+use super::super::{ARRAY_OWNER, ARRAY_WORDS, Span, guard_sole_owner};
 use super::{
     Address, Analysis, FLOAT, FunctionBuilder, INDEX, Inputs, InstBuilder, IntCC, Kernel,
     LayoutKind, Limit, MemFlags, Path, Pattern, Run, State, Tail, Value, Word, Words, cell_pointer,
     paired, span, types,
 };
+use cranelift_codegen::ir::Block;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Cycle {
@@ -211,6 +212,88 @@ impl Cycle {
         })
     }
 
+    fn emit_pairs(
+        &self,
+        k: &Kernel,
+        b: &mut FunctionBuilder<'_>,
+        words: &Words,
+        first: Value,
+        seeds: &[Value],
+        outputs: &[(Span, usize)],
+        pointers: &BTreeMap<u32, Value>,
+        external: &BTreeMap<u32, Value>,
+        limit: Value,
+        finished: Block,
+    ) -> Value {
+        let gather = k.gather.expect("proved gather");
+        let stride_bytes = (gather.stride * 8) as i64;
+        let flags = MemFlags::new();
+        let body = b.create_block();
+        let row = b.append_block_param(body, types::I64);
+        let tail = b.create_block();
+        let next_single = b.append_block_param(tail, types::I64);
+        let pair_guard = |b: &mut FunctionBuilder<'_>, row| {
+            b.ins()
+                .icmp_imm(IntCC::UnsignedLessThan, row, (self.last - 1) as i64)
+        };
+
+        let fits = pair_guard(b, first);
+        b.ins()
+            .brif(fits, body, &[first.into()], tail, &[first.into()]);
+        b.switch_to_block(body);
+        let ordinal = b.ins().iadd_imm(row, -1);
+        let offset = b.ins().imul_imm(ordinal, stride_bytes);
+        let keys = b.ins().iadd(pointers[&gather.table.get()], offset);
+        let stable = k
+            .reads
+            .iter()
+            .map(|read| {
+                read.fixed().map(|index| {
+                    let base = pointers[&read.source.get()];
+                    if index == gather.row {
+                        let ptr = cell_pointer(b, base, row);
+                        // Both rows fit every admitted immutable span.
+                        b.ins().load(types::F64X2, flags, ptr, 0)
+                    } else {
+                        let cell = index.emit(b, words, k);
+                        let ptr = cell_pointer(b, base, cell);
+                        let fixed = b.ins().load(types::F64, flags, ptr, 0);
+                        b.ins().splat(types::F64X2, fixed)
+                    }
+                })
+            })
+            .collect();
+        let inputs = Inputs {
+            pointers: pointers.clone(),
+            external: external.clone(),
+            keys: Some(keys),
+            key_limit: Some(limit),
+            stable,
+        };
+        let retry = b.create_block();
+        let sums = paired::Plan::prove(k)
+            .expect("proved ordered reductions")
+            .reduce_rows(k, b, self.end - 1, stride_bytes, seeds, &inputs, retry);
+        // Neither row publishes until all its terms and the adjacent row
+        // have succeeded. On a miss, ordinary replay starts at this pair's
+        // first row, with the original seeds and the previous pairs intact.
+        for (view, index) in outputs {
+            let out = cell_pointer(b, view.data, row);
+            b.ins().store(flags, sums[*index], out, 0);
+        }
+        let next = b.ins().iadd_imm(row, 2);
+        let fits = pair_guard(b, next);
+        b.ins()
+            .brif(fits, body, &[next.into()], tail, &[next.into()]);
+        b.seal_block(body);
+        b.switch_to_block(retry);
+        b.seal_block(retry);
+        b.ins().jump(finished, &[row.into()]);
+        b.switch_to_block(tail);
+        b.seal_block(tail);
+        next_single
+    }
+
     pub(super) fn emit(
         &self,
         k: &Kernel,
@@ -304,7 +387,16 @@ impl Cycle {
         let retry = b.create_block();
         let finished = b.create_block();
         let resume = b.append_block_param(finished, types::I64);
-        b.ins().jump(body, &[first.into()]);
+        if self.last > 2 && self.end >= 5 && self.seeds.len() > 1 {
+            let next = self.emit_pairs(
+                k, b, words, first, &seeds, &outputs, &pointers, &external, limit, finished,
+            );
+            let more = valid_row(b, next);
+            b.ins()
+                .brif(more, body, &[next.into()], finished, &[next.into()]);
+        } else {
+            b.ins().jump(body, &[first.into()]);
+        }
         b.switch_to_block(body);
         let ordinal = b.ins().iadd_imm(row, -1);
         let offset = b.ins().imul_imm(ordinal, gather.stride as i64);
