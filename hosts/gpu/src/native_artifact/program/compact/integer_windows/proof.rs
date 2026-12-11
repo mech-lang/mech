@@ -1,5 +1,7 @@
 //! Derive a finite, side-effect-free integer window from the sealed source CFG.
 //! Only the checked ordinary route can report a source failure.
+mod sums;
+
 use super::super::{layout::Layout, owner_flow::OwnerFlow, recipes::Recipe};
 use crate::native_artifact::program::prepare::numeric_maps::immutable_before;
 use mech_core::{DimensionExpr, SchemaBody, ValueData};
@@ -901,6 +903,12 @@ impl Window {
             })
             .collect::<Option<Vec<_>>>()?;
         let magnitude = magnitude(cells)?;
+        let mut expression = interior.expression;
+        if cfg!(target_arch = "aarch64")
+            && let Some(split) = expression.split_products(magnitude)
+        {
+            expression = split;
+        }
         Some(Self {
             collection: cursor.collection(),
             first,
@@ -908,7 +916,7 @@ impl Window {
             packing: Packing::plan(count, &axes, packed_bytes),
             axes,
             inputs,
-            interior: interior.expression,
+            interior: expression,
             edge: edge_cell,
             magnitude,
         })
