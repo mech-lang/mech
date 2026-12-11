@@ -28,6 +28,12 @@ pub(in super::super::super) struct Phase {
     counts: Option<Result<super::counts::Counts, Missing>>,
 }
 
+impl Phase {
+    pub(in super::super::super) fn has_exact_counts(&self) -> bool {
+        self.counts.as_ref().is_some_and(Result::is_ok)
+    }
+}
+
 pub(in super::super::super) fn derive(
     rows: &Transport<'_, '_>,
     guards: &Guards,

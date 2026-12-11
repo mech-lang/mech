@@ -2,7 +2,7 @@
 //! positive whenever a fill can run. A request is at most cursor+1,
 //! and the aligned fill crosses it by at most one tile. Monotone
 //! cursors therefore exclude a ring wrap at every cursor < 32768.
-use super::super::super::huffman_tree::scalar;
+use super::super::super::{Branch, Term, huffman_tree::scalar};
 use super::super::{fill::Fill, operands_for};
 use super::*;
 use super::{blocks::Blocks, phase::Phase, probe::Probe};
@@ -34,9 +34,79 @@ pub(in super::super::super) struct EpochHistory {
     port: usize,
     seed_writes: [Site; 2],
     fills: BTreeMap<u32, epoch::FillProof>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::native_artifact::program::compact) prepared_scan: Option<PreparedScan>,
+}
+
+/// A complete prepared phase over the same input and history as the caller.
+/// Its source carry supplies all twelve inputs and returns a seven-field step.
+#[derive(Clone, Copy, Serialize)]
+pub(in crate::native_artifact::program::compact) struct PreparedScan {
+    pub port: usize,
+    pub iteration: u32,
+    pub initialize: Site,
+    pub header: Site,
+    pub stop: Site,
+    pub seed: Value,
+    pub carrier: Value,
+    pub result: Value,
+    pub token_limit: u64,
+    pub overrun: u64,
 }
 
 impl EpochHistory {
+    pub(in super::super::super) fn bind_prepared_scan(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        block: &Blocks,
+        phases: &BTreeMap<u32, Result<Phase, Missing>>,
+        routes: &BTreeMap<u32, Result<Route, Missing>>,
+        probes: &BTreeMap<u32, Result<Probe, Missing>>,
+        links: &BTreeMap<u32, Result<links::Chain, Missing>>,
+    ) {
+        self.prepared_scan = (|| {
+            let phase = phases.get(&block.full)?.as_ref().ok()?;
+            let route = routes.get(&phase.seek)?.as_ref().ok()?;
+            let Loop::Tail(body) = &shape.plan().iterations()[block.full as usize] else {
+                return None;
+            };
+            let init = body.initialize();
+            let fields = shape.pack(body.seed(), init)?;
+            let source = shape.plan().inputs().get(self.port)?;
+            if fields.len() != 12
+                || route.reserve != 258
+                || route.port != self.port
+                || route.public != source.value()
+                || shape.borrowed_row(fields[0], init) != Some(source.value())
+                || !phase.has_exact_counts()
+                || !route.scopes.iter().all(|scope| {
+                    probes.get(&scope.source).and_then(|probe| probe.as_ref().ok())
+                        .and_then(|probe| links.get(&probe.search))
+                        .is_some_and(Result::is_ok)
+                })
+            {
+                return None;
+            }
+            shape.tail_geometry(block.full, body)?;
+            let Term::Scalar(Branch::Jump(stop)) = shape.term(body.exit()) else {
+                return None;
+            };
+            Some(PreparedScan {
+                port: self.port,
+                iteration: block.full,
+                initialize: init,
+                header: body.header(),
+                stop,
+                seed: body.seed(),
+                carrier: body.carrier(),
+                result: body.result(),
+                token_limit: phase.cap,
+                overrun: phase::OVERRUN,
+            })
+        })();
+    }
+
+
     pub(in super::super::super) fn packet_headers(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
         self.fills.values().map(|fill| (fill.header, fill.port))
     }
@@ -136,6 +206,7 @@ impl Check<'_, '_> {
                 port: b.port,
                 seed_writes,
                 fills: BTreeMap::new(),
+                prepared_scan: None,
             }),
         };
         let first = self.tail(b.full).ok_or(bad)?;

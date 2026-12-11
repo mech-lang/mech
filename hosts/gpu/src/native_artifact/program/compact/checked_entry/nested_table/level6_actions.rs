@@ -198,7 +198,7 @@ impl<'a> Coverage<'a> {
         let probes = sliding::probe::derive(&rows, &guards, &sliding);
         let sliding_phases = sliding::phase::derive(&rows, &guards, dag, &sliding, &probes);
         let sliding_blocks = sliding::blocks::derive(&rows, &guards, dag, &sliding, &sliding_phases, fills, intervals);
-        let sliding_history = sliding::history::derive(&rows, &guards, &sliding_blocks, &sliding, &sliding_phases, &probes, fills);
+        let mut sliding_history = sliding::history::derive(&rows, &guards, &sliding_blocks, &sliding, &sliding_phases, &probes, fills);
         for history in sliding_history.values().filter_map(|h| h.as_ref().ok()) {
             for id in &history.fills {
                 scopes.correlate_fills(shape, dag, &fills[id]);
@@ -214,6 +214,12 @@ impl<'a> Coverage<'a> {
         scopes.include(shape, dag, sliding_phases.values().filter_map(|r| Some(r.as_ref().ok()?.scope))
             .filter(|scope| !covered_seeks.contains(&scope.source)));
         let sliding_links = sliding::history::links::derive(&rows, &guards, dag, &sliding_history, &probes, &attempts);
+        for (&scope, history) in &mut sliding_history {
+            let Some((epoch, block)) = history.as_mut().ok().and_then(|proof| proof.epoch.as_mut())
+                .zip(sliding_blocks.get(&scope).and_then(|proof| proof.as_ref().ok()))
+            else { continue };
+            epoch.bind_prepared_scan(shape, block, &sliding_phases, &sliding, &probes, &sliding_links);
+        }
         let mut slide_reads = BTreeMap::new();
         for chain in sliding_links.values().filter_map(|result| result.as_ref().ok()) {
             slide_reads.extend(chain.reads.iter().map(|(&site, &access)| (site, access)));

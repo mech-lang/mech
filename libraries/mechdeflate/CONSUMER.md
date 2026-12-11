@@ -73,5 +73,4 @@ target/release/mech --no-config build dist/mechdeflate_level6.mec \
 ```
 
 The Level 6 entry takes the same input row and output prefix as the Level 12
-source. Checked static-library admission for Level 6 still requires a proof
-for its nested scans before it can be used through the C interface above.
+source.
