@@ -46,6 +46,8 @@ pub(super) mod index;
 pub(super) mod lengths;
 #[path = "level6_regular_blocks.rs"]
 pub(super) mod regular;
+#[path = "level6_sliding_seek.rs"]
+pub(super) mod sliding;
 #[path = "level6_suffix.rs"]
 pub(super) mod suffix;
 #[path = "level6_windows.rs"]

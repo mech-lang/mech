@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, adaptive, attempts, chain, extensions, index, indexed, indexed_blocks, lengths, matches, medium, packets, phase, seek, suffix, windows},
+    level6_progress::{Guards, Stride, Window, adaptive, attempts, chain, extensions, index, indexed, indexed_blocks, lengths, matches, medium, packets, phase, seek, sliding, suffix, windows},
     level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -78,6 +78,7 @@ impl<'a> Coverage<'a> {
         &self, shape: &Shape<'_, '_>, mut guards: Guards, scopes: &mut level6_scopes::Coverage, dag: &mut WorkDag,
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
         alphabets: level6_alphabets::Alphabets, planning: &super::Planning,
+        intervals: &BTreeMap<u32, super::level6_progress::interval::Interval>,
     ) -> Assessment {
         let mut actions = BTreeMap::new();
         let mut missing = Vec::new();
@@ -204,6 +205,15 @@ impl<'a> Coverage<'a> {
         for (&id, proof) in &strides {
             scopes.include_counted(shape, dag, id, proof.active);
         }
+        let sliding = sliding::derive(&rows, &guards, dag, intervals);
+        let probes = sliding::probe::derive(&rows, &guards, &sliding);
+        let sliding_phases = sliding::phase::derive(&rows, &guards, dag, &sliding, &probes);
+        scopes.include(shape, dag, sliding_phases.values().filter_map(|r| Some(r.as_ref().ok()?.scope)));
+        let mut slide_reads = BTreeMap::new();
+        for route in sliding.values().filter_map(|r| r.as_ref().ok()) {
+            scopes.include(shape, dag, route.scopes.iter().copied());
+            slide_reads.extend(route.reads.iter().map(|(&site, &access)| (site, access)));
+        }
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
             scopes.include_counted(shape, dag, id, proof.active);
@@ -279,6 +289,7 @@ impl<'a> Coverage<'a> {
                 seek_reads.get(&site).copied(),
                 slots.get(&site).copied(),
                 link_reads.get(&site).copied(),
+                slide_reads.get(&site).copied(),
             ) {
                 current_rows.insert(site, proof);
             } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
@@ -294,7 +305,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexed, indexed_blocks, indexes, distances, matches, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, mapped_actions, attempts, seeks, sliding, probes, sliding_phases, cursors, suffixes, indexed, indexed_blocks, indexes, distances, matches, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer, counted,
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -305,6 +316,9 @@ impl<'a> Coverage<'a> {
 pub(super) struct Assessment {
     suffixes: BTreeMap<u32, suffix::Suffix>,
     indexes: BTreeMap<u32, index::Scan>,
+    sliding: BTreeMap<u32, Result<sliding::Route, super::Missing>>,
+    probes: BTreeMap<u32, Result<sliding::probe::Probe, super::Missing>>,
+    sliding_phases: BTreeMap<u32, Result<sliding::phase::Phase, super::Missing>>,
     indexed_blocks: BTreeMap<u32, Result<indexed_blocks::Blocks, super::Missing>>,
     matches: BTreeMap<u32, Result<matches::Matches, super::Missing>>,
     distances: BTreeMap<u32, index::distances::Distances>,
@@ -361,7 +375,7 @@ impl Assessment {
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
             "alphabets": self.alphabets,
             "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "epoch_distances": self.distances, "indexed_matches": self.matches, "indexed_blocks": self.indexed_blocks, "indexed_cursors": self.indexed, "predecessors": self.predecessors, "linked_searches": self.searches, "match_packets": self.packets, "match_phases": self.phases, "medium_blocks": self.medium, "counted_writers": self.counted, "bit_groups": self.groups, "bisections": self.bisections,
-            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
+            "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "sliding_seeks": self.sliding, "sliding_probes": self.probes, "sliding_phases": self.sliding_phases, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
     }
@@ -465,6 +479,7 @@ pub(super) enum SelectorBound {
     Seek(seek::Access),
     TokenSlot(medium::TokenSlots),
     Indexed(indexed::Access),
+    Sliding(sliding::Access),
     Adaptive(adaptive::Access),
     ForwardIndex(index::Access),
     PhaseRead,
@@ -481,6 +496,7 @@ impl RowAction {
         seek: Option<seek::Access>,
         slot: Option<medium::TokenSlots>,
         link: Option<indexed::Access>,
+        sliding: Option<sliding::Access>,
     ) -> Option<Self> {
         let shape = rows.shape;
         let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
@@ -510,6 +526,8 @@ impl RowAction {
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
                     .or_else(|| seek.map(SelectorBound::Seek))
+                    .or_else(|| sliding.filter(|proof| current.row.kind == CompactPortKind::U8
+                        && current.row.extent.exact == Some(proof.length)).map(SelectorBound::Sliding))
                     .or_else(|| link.filter(|proof| current.row.kind == proof.kind
                         && current.row.extent.exact == Some(proof.length)).map(SelectorBound::Indexed))
                     .or_else(|| slot.filter(|slot| current.row.kind == CompactPortKind::U64Row
