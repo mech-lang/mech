@@ -128,6 +128,44 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
         }
         assert_ne!(run(&keys, &[0, 1, 2, 3, 4, u64::MAX]).0, 0);
         assert_eq!(run(&keys, &[u64::MAX; 6]), (0, [0.25; 5]));
+
+        // Exhaust every span, including an unaligned pair and a final
+        // singleton. Out-of-range keys in skipped rows must not be read.
+        for first in 0..=keys.len() {
+            for last in first..=keys.len() {
+                let mut ranged = [u64::MAX; 9];
+                ranged[first..last].copy_from_slice(&keys[first..last]);
+                let bounds = [u64::MAX, first as u64, last as u64, 0, 0, 0];
+                let expected =
+                    (first..last).fold(0.25, |sum, i| sum + data[i] * samples[keys[i] as usize]);
+                let (status, result) = run(&ranged, &bounds);
+                assert_eq!(status, 0);
+                assert_eq!(result, [0.25, expected, 0.25, 0.25, 0.25]);
+                for i in first..last {
+                    for invalid in [4, 1u64 << 32, u64::MAX] {
+                        ranged[i] = invalid;
+                        assert_ne!(run(&ranged, &bounds).0, 0);
+                    }
+                    ranged[i] = keys[i];
+                }
+            }
+        }
+        // Summing the products before the seed would retain 0.25.
+        let factors = [1.0e20, -1.0e20, 1.0, -0.0, 0.0, 1.0, -1.0, 2.0, -2.0];
+        let ones = [1.0; 4];
+        let mut result = [f64::NAN; 5];
+        // The four input slices have the exact lengths proved above.
+        let status = unsafe {
+            call(
+                result.as_mut_ptr(),
+                factors.as_ptr(),
+                keys.as_ptr(),
+                ones.as_ptr(),
+                [0, 2, 5, 5, 6, 9].as_ptr(),
+            )
+        };
+        assert_eq!(status, 0);
+        assert_eq!(result, [0.0, 1.25, 0.25, 1.25, -0.75]);
     }
 }
 
