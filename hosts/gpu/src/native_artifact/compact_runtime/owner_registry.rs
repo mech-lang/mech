@@ -11,6 +11,10 @@ pub(super) const BOUNDED_OWNERS: usize = 1 + INLINE;
 pub(super) struct OwnerRegistry {
     inline: [*mut Owner; INLINE],
     live: u32,
+    // Set only by checked byte-output invocations. Numeric temporaries cannot
+    // become caller-owned Vecs in this mode.
+    #[cfg(feature = "canonical-native-program-runtime")]
+    pub(super) private_zero_pages: bool,
     overflow: Vec<*mut Owner>,
     free: Vec<usize>,
     pub(super) scratch: SmallScratch,

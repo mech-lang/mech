@@ -7,6 +7,10 @@ use std::{
 
 use super::backing_probe::measured;
 
+#[cfg(target_os = "macos")]
+#[path = "private_page_tests.rs"]
+mod private_pages;
+
 thread_local! {
     static DENY_AFTER: Cell<Option<usize>> = const { Cell::new(None) };
 }

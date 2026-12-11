@@ -251,7 +251,11 @@ impl<'storage> Heap<'storage> {
         } else {
             None
         };
-        let mapping = if !bounded && small.is_none() && zeroed && stride != 1 {
+        #[cfg(feature = "canonical-native-program-runtime")]
+        let allow_mapping = admission.as_ref().is_none_or(|a| a.private_zero_pages);
+        #[cfg(not(feature = "canonical-native-program-runtime"))]
+        let allow_mapping = true;
+        let mapping = if allow_mapping && small.is_none() && zeroed && stride != 1 {
             zero_pages::reserve(layout)?
         } else {
             None
@@ -395,14 +399,25 @@ impl<'storage> Heap<'storage> {
         let slot = record.slot;
         let data = record.data;
         #[cfg(feature = "canonical-native-program-runtime")]
-        let reservation = match self.bounded_mut() {
-            Some(bounded) => {
+        let reservation = match self.registry.as_deref_mut() {
+            Some(registry) if registry.is_bounded() => {
+                let bounded = registry.bounded.as_deref_mut().ok_or(INVALID)?;
                 if record.is_mapped() {
-                    return Err(INVALID);
+                    if !registry.private_zero_pages
+                        || slot >= owner_storage::RECORDS
+                        || record.stride == 1
+                    {
+                        return Err(INVALID);
+                    }
+                    // Keep both the registered owner and its full capacity
+                    // claim intact until the operating system accepts release.
+                    bounded.check_retirement(slot, bytes)?;
+                    None
+                } else {
+                    Some(bounded.take_owner(slot, bytes)?)
                 }
-                Some(bounded.take_owner(slot, bytes)?)
             }
-            None => None,
+            _ => None,
         };
         if record.stride == 4 && record.capacity == CACHE_WORDS && record.is_mapped() {
             self.scratch_audit.releases += 1;
@@ -431,9 +446,22 @@ impl<'storage> Heap<'storage> {
             if record.is_mapped() {
                 // SAFETY: this exact mapping is live, exclusive and registered.
                 unsafe { zero_pages::release(data, bytes)? };
+                #[cfg(feature = "canonical-native-program-runtime")]
+                if let Some(bounded) = self.bounded_mut() {
+                    // The exclusive heap and registered descriptor have not
+                    // changed since check_retirement above.
+                    drop(
+                        bounded
+                            .take_owner(slot, bytes)
+                            .expect("validated mapped owner"),
+                    );
+                }
                 #[cfg(test)]
                 {
-                    self.counters.live_mapped_payload_bytes -= bytes as u64;
+                    self.counters.live_mapped_payload_bytes = self
+                        .counters
+                        .live_mapped_payload_bytes
+                        .saturating_sub(bytes as u64);
                 }
             } else {
                 // SAFETY: this pointer retains its original allocator layout.

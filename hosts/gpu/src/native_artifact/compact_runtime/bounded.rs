@@ -75,6 +75,7 @@ pub(super) struct Bounded {
 
 pub(super) struct OwnerAdmission {
     slot: usize,
+    pub(super) private_zero_pages: bool,
     reservation: ManagedMemoryReservation,
     next_live_payload_bytes: u64,
 }
@@ -134,6 +135,10 @@ impl Bounded {
         }
     }
 
+    pub(super) fn check_retirement(&self, slot: usize, bytes: usize) -> Result<(), u64> {
+        self.payload_after_retirement(slot, bytes).map(|_| ())
+    }
+
     pub(super) fn take_owner(
         &mut self,
         slot: usize,
@@ -176,6 +181,16 @@ impl<'storage> Heap<'storage> {
         storage: &'storage mut OwnerStorage,
         budget: &ManagedMemoryBudget,
     ) -> Result<Self, u64> {
+        Self::try_with_private_scratch(storage, budget, false)
+    }
+
+    /// Only a bound byte result makes every non-byte allocation private.
+    /// Keep typed result heaps on allocator-compatible backing.
+    pub(in crate::native_artifact) fn try_with_private_scratch(
+        storage: &'storage mut OwnerStorage,
+        budget: &ManagedMemoryBudget,
+        private_zero_pages: bool,
+    ) -> Result<Self, u64> {
         let bytes = size_of::<OwnerRegistry>()
             .checked_add(size_of::<Bounded>())
             .ok_or(ALLOCATION)?;
@@ -187,6 +202,7 @@ impl<'storage> Heap<'storage> {
             live_payload_bytes: 0,
         })?;
         bounded.infrastructure = Some(reservation);
+        registry.private_zero_pages = private_zero_pages;
         registry.bounded = Some(bounded);
         let mut heap = Self::with_owner_storage(storage);
         heap.registry = Some(registry);
@@ -218,6 +234,9 @@ impl<'storage> Heap<'storage> {
         let reservation = reserve(&budget, bytes)?;
         Ok(Some(OwnerAdmission {
             slot,
+            // With an inline descriptor installation cannot need another
+            // allocation after a successful mapping. Other slots stay ordinary.
+            private_zero_pages: registry.private_zero_pages && slot < RECORDS,
             reservation,
             next_live_payload_bytes,
         }))
@@ -233,7 +252,9 @@ impl<'storage> Heap<'storage> {
             slot,
             reservation,
             next_live_payload_bytes,
+            private_zero_pages,
         } = admission;
+        debug_assert!(!record.is_mapped() || private_zero_pages);
         record.slot = slot;
         let data = record.data;
         // The admission was just acquired for this vacant slot. It holds the
@@ -242,6 +263,12 @@ impl<'storage> Heap<'storage> {
         // created. The exclusive heap borrow spans allocation and registration.
         let owner = match unsafe { self.store_inline_owner(record, slot) } {
             Ok(owner) => owner,
+            Err(record) if record.is_mapped() => {
+                // SAFETY: a mapping has no registered owner yet. Its claim
+                // remains live through rollback of an invalid inline slot.
+                unsafe { super::zero_pages::release(data, layout.size())? };
+                return Err(INVALID);
+            }
             Err(record) => match try_box(record) {
                 Ok(owner) => Box::into_raw(owner),
                 Err(status) => {

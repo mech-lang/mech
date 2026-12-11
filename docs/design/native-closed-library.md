@@ -71,11 +71,17 @@ result into `CompactOwnedBytes`. The result retains the payload's full capacity
 claim after the heap and its owner storage are gone. Its backing is freed and
 the capacity is released when the result drops. [Rust contract](../../hosts/gpu/src/native_artifact/compact_runtime/bounded.rs)
 
-Bounded heaps use ordinary fallible backing and the existing native phase
-fallback. Native parallel entry returns checked refusal. This foundation
-covers heap-owned backing capacity. The checked Rust entry adds typed scalar and
-byte loans, cumulative work admission and a bound on generated stack for finite
-acyclic Programs. Foreign library packaging and loop admission remain open.
+General bounded heaps use ordinary fallible backing and the native phase
+fallback. A production v9 module with the checked two-byte-row adapter can
+also use fresh anonymous zero pages for large, private numeric tables on
+macOS. The runtime reserves the full logical capacity first and requires an
+inline owner slot. It keeps the reservation through unmapping. Byte buffers,
+transferable typed results and overflow descriptors use the ordinary allocator.
+A failed mapping leaves the owner slot vacant and returns the reservation.
+
+Native parallel entry still returns checked refusal on bounded heaps. The
+checked Rust entry enforces cumulative work and a generated-stack limit in
+addition to the heap-owned backing limit.
 [Checked compact invocation](native-compact-checked-invocation-review.md)
 
 ## Guarantee and test-gap matrix
