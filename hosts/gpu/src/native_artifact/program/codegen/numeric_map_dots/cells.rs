@@ -270,9 +270,9 @@ fn evaluate_node(
     Ok(value)
 }
 
-/// Consume two consecutive F64 packs per iteration. A packed inner
-/// stride and the full group bound are checked once per row. Remaining
-/// columns keep their existing pair/scalar path and its ordered carry.
+/// Consume full four-cell tiles over the proved packed inner strides.
+/// An outlined map shares the row addresses across two tiles per backedge.
+/// The checked pair/scalar tail retains the same ordered accumulator.
 fn square_prefix(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
@@ -288,7 +288,8 @@ fn square_prefix(
     output: Value,
 ) -> Result<Value, NativeCompileError> {
     let zero = b.ins().iconst(types::I64, 0);
-    let full = b.ins().band_imm(columns, -4);
+    let group_bytes = squares.packed_tiles * 32;
+    let full = b.ins().band_imm(columns, -(group_bytes / 8));
     let count = b.ins().select(packed, full, zero);
     let bytes = b.ins().ishl_imm(count, 3);
     let group = b.create_block();
@@ -314,28 +315,35 @@ fn square_prefix(
     b.ins().brif(active, group, &[zero.into(), seed.into()], done, &[]);
     b.switch_to_block(group);
     let flags = MemFlags::new();
-    let inputs = bases
-        .iter()
-        .map(|&(broadcast, value)| {
-            if broadcast {
-                [value; 2]
-            } else {
-                let ptr = b.ins().iadd(value, at);
-                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, flags, ptr, 0);
-                [first, second]
-            }
-        })
-        .collect::<Vec<_>>();
-    let first = evaluate(b, context.captures, path, true, |_, i| inputs[i][0])?;
-    let second = evaluate(b, context.captures, path, true, |_, i| inputs[i][1])?;
+    let mut addresses = vec![None; bases.len()];
+    let mut destination_address = None;
+    let mut sum = sum;
     debug_assert!(masks.high_words);
-    masks.push_high_words(b, first, second);
-    let address = b.ins().iadd(destination, at);
-    b.ins().store_f64x2_pair(flags, first, second, address, 0);
-    let sum = super::paired_terms::add_pair(b, sum, first, first);
-    let sum = super::paired_terms::add_pair(b, sum, second, second);
+    for offset in (0..group_bytes as i32).step_by(32) {
+        let inputs = bases
+            .iter()
+            .zip(&mut addresses)
+            .map(|(&(broadcast, value), address)| {
+                if broadcast {
+                    [value; 2]
+                } else {
+                    let pointer = *address.get_or_insert_with(|| b.ins().iadd(value, at));
+                    let (first, second) =
+                        b.ins().load_f64x2_pair(types::F64X2, flags, pointer, offset);
+                    [first, second]
+                }
+            })
+            .collect::<Vec<_>>();
+        let first = evaluate(b, context.captures, path, true, |_, i| inputs[i][0])?;
+        let second = evaluate(b, context.captures, path, true, |_, i| inputs[i][1])?;
+        masks.push_high_words(b, first, second);
+        let address = *destination_address.get_or_insert_with(|| b.ins().iadd(destination, at));
+        b.ins().store_f64x2_pair(flags, first, second, address, offset);
+        sum = super::paired_terms::add_pair(b, sum, first, first);
+        sum = super::paired_terms::add_pair(b, sum, second, second);
+    }
     b.def_var(squares.sum, sum);
-    let next = b.ins().iadd_imm(at, 32);
+    let next = b.ins().iadd_imm(at, group_bytes);
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bytes);
     b.ins().brif(more, group, &[next.into(), sum.into()], done, &[]);
     b.switch_to_block(done);

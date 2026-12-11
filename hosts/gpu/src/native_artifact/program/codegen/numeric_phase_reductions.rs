@@ -673,13 +673,22 @@ fn emit_from_views_inner(
 pub(in crate::native_artifact) struct MapSquares {
     pub sum: cranelift_frontend::Variable,
     pub valid: cranelift_frontend::Variable,
+    pub(super) packed_tiles: i64,
 }
 
 impl MapSquares {
     pub fn declare(b: &mut FunctionBuilder<'_>) -> Self {
+        Self::with_tiles(b, 1)
+    }
+
+    pub fn declare_outlined(b: &mut FunctionBuilder<'_>) -> Self {
+        Self::with_tiles(b, 2)
+    }
+
+    fn with_tiles(b: &mut FunctionBuilder<'_>, packed_tiles: i64) -> Self {
         let sum = b.declare_var(types::F64);
         let valid = b.declare_var(types::I8);
-        let state = Self { sum, valid };
+        let state = Self { sum, valid, packed_tiles };
         state.reset(b);
         state
     }
