@@ -49,6 +49,13 @@ impl Range {
         })
     }
 
+    fn difference(self, rhs: Self) -> Option<Self> {
+        Some(Self {
+            minimum: self.minimum.checked_sub(rhs.maximum)?,
+            maximum: self.maximum.checked_sub(rhs.minimum)?,
+        })
+    }
+
     fn product(self, rhs: Self) -> Option<Self> {
         Some(Self {
             minimum: self.minimum.checked_mul(rhs.minimum)?,
@@ -297,6 +304,9 @@ impl Solver<'_, '_, '_> {
         }
         if let Some([a, b]) = operands(Op::U64Add).or_else(|| operands(Op::U64WrappingAdd)) {
             return self.at(a, site)?.sum(self.at(b, site)?);
+        }
+        if let Some([a, b]) = operands(Op::U64Sub).or_else(|| operands(Op::U64WrappingSub)) {
+            return self.at(a, site)?.difference(self.at(b, site)?);
         }
         if let Some([a, b]) = operands(Op::U64Mul).or_else(|| operands(Op::U64WrappingMul)) {
             return self.at(a, site)?.product(self.at(b, site)?);

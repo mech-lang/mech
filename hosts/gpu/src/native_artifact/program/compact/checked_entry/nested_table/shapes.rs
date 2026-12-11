@@ -292,6 +292,19 @@ impl<'a, 'p> Shape<'a, 'p> {
         (*output == value).then_some((*source, *ordinal))
     }
 
+    /// An unguarded scalar observation has a field ordinal only for
+    /// a flat record. Tagged payload offsets must keep their tag guards.
+    pub(super) fn scalar_record_field(&self, value: Value) -> Option<(Value, usize)> {
+        let (source, offset) = match_blocks::project(self, value)?;
+        let schema = self.plan().values().get(source.get() as usize)?.definition().body();
+        let mech_core::SchemaBody::Record(fields) = schema else { return None };
+        if fields.iter().any(|field| Kind::from_schema_body(&field.schema).is_none()) {
+            return None;
+        }
+        let kind = Kind::from_schema_body(&fields.get(offset)?.schema)?;
+        (self.kind(value) == Some(kind)).then_some((source, offset))
+    }
+
     /// A two-arm minimum bounds both operands. Unlike a literal-only cap,
     /// the relation requires the other arm of the same comparison as well.
     pub(super) fn clipped_limit(
