@@ -225,6 +225,9 @@ impl Plan {
         let start = b.ins().load(types::I64, flags, record, 0);
         let stop = b.ins().load(types::I64, flags, record, 8);
         let sums = match &packed {
+            Some(packed) if cache.packed.is_some() => {
+                packed.reduce_batches(fold, b, start..stop, carried, &inputs)
+            }
             Some(packed) => packed.reduce(fold, b, start..stop, carried, &inputs),
             None => fold.reduce_range(b, start, stop, carried, &inputs, ordinary),
         };
