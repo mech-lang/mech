@@ -173,9 +173,25 @@ impl PhaseAccessAnchor {
     pub(in crate::native_artifact::program::compact) fn before_collection_compaction(
         self, function: &ir::Function,
     ) -> Result<CompactedCollectionRead, Error> {
-        let address = Words::before_compaction(function, [self.address])
-            .ok_or_else(|| invalid("collection read lost its selected address"))?;
-        Ok(CompactedCollectionRead { anchor: self, address })
+        let operands = Words::before_compaction(function, [self.address, self.value.unwrap_or(self.address)])
+            .ok_or_else(|| invalid("collection access lost its selected operands"))?;
+        Ok(CompactedCollectionRead { anchor: self, operands })
+    }
+
+    /// Each vector access belongs to one certified source read or builder push.
+    /// Keep the expected address, byte displacement and store value independent
+    /// of the operands that survive selection.
+    pub(in crate::native_artifact::program::compact) fn collection_group(
+        site: u32, scope: u32, lane: usize, instruction: ir::Inst, address: ir::Value,
+        value: Option<ir::Value>,
+    ) -> Result<Self, Error> {
+        let marker = production_marks::grouped_access(site, lane)
+            .ok_or_else(|| invalid("collection group exceeds its source identity range"))?;
+        Ok(Self {
+            instruction, marker, address, value, division: None, scope: Some(scope),
+            width: 16, write: value.is_some(), flags: MemFlags::new(), offset: (lane * 16) as i32,
+            group_parent: None, fused_stores: None,
+        })
     }
 
     pub fn grouped(
@@ -255,14 +271,15 @@ impl PhaseAccessAnchor {
 
 pub(in crate::native_artifact::program::compact) struct CompactedCollectionRead {
     anchor: PhaseAccessAnchor,
-    address: Words<1>,
+    operands: Words<2>,
 }
 
 impl CompactedCollectionRead {
     pub fn observe(self, context: &mut Context) -> Result<PhaseAccess, Error> {
-        let [address] = self.address.after_compaction(&context.func)
-            .ok_or_else(|| invalid("collection read address did not survive value compaction"))?;
-        Ok(PhaseAccessAnchor { address, ..self.anchor }.observe(context))
+        let [address, stored] = self.operands.after_compaction(&context.func)
+            .ok_or_else(|| invalid("collection operands did not survive value compaction"))?;
+        let value = self.anchor.value.map(|_| stored);
+        Ok(PhaseAccessAnchor { address, value, ..self.anchor }.observe(context))
     }
 }
 
@@ -617,6 +634,48 @@ mod tests {
     use super::*;
     use cranelift_codegen::ir::{AbiParam, InstBuilder};
     use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+
+    #[test]
+    fn grouped_collection_preserves_both_rows_and_the_current_vector_across_compaction() {
+        let mut context = Context::new();
+        context.func.signature.params.extend([AbiParam::new(types::I64); 2]);
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [src, dst]: [_; 2] = b.block_params(entry).try_into().unwrap();
+        let v = b.ins().load(types::I16X8, MemFlags::new(), src, 48);
+        let load = b.func.dfg.value_def(v).unwrap_inst();
+        let threshold = b.ins().iconst(types::I16, 123);
+        let threshold = b.ins().splat(types::I16X8, threshold);
+        let out = b.ins().usub_sat(v, threshold);
+        let store = b.ins().store(MemFlags::new(), out, dst, 48);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let input = PhaseAccessAnchor::collection_group(11, 4, 3, load, src, None).unwrap()
+            .before_collection_compaction(&context.func).unwrap();
+        let output = PhaseAccessAnchor::collection_group(17, 4, 3, store, dst, Some(out)).unwrap()
+            .before_collection_compaction(&context.func).unwrap();
+        context.func.dfg.compact_values();
+        let input = input.observe(&mut context).unwrap();
+        let output = output.observe(&mut context).unwrap();
+        context.flowgraph();
+        assert_eq!(input.bind_selected(&context).unwrap(), [(load, production_marks::grouped_access(11, 3).unwrap())]);
+        assert_eq!(output.bind_selected(&context).unwrap(), [(store, production_marks::grouped_access(17, 3).unwrap())]);
+        let [src, dst]: [_; 2] = context.func.dfg.block_params(entry).try_into().unwrap();
+        let v = context.func.dfg.inst_results(load)[0];
+        let out = context.func.dfg.inst_args(store)[0];
+        for (address, value, offset) in [(src, out, 48), (dst, out, 32), (dst, v, 48)] {
+            context.func.dfg.replace(store).store(MemFlags::new(), value, address, offset);
+            assert!(output.bind_selected(&context).is_err());
+        }
+        for (address, offset) in [(dst, 48), (src, 64)] {
+            context.func.dfg.replace(load).load(types::I16X8, MemFlags::new(), address, offset);
+            assert!(input.bind_selected(&context).is_err());
+        }
+    }
 
     #[test]
     fn displaced_phase_store_keeps_the_original_byte_address_and_value() {

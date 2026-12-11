@@ -205,6 +205,20 @@ fn define_with_captures<M: Module>(
     let stack = crate::native_artifact::compiler::compiled_stack_bytes(&compiled.buffer)?;
     Ok((function, stack, compiled.code_info().total_size as u64))
 }
+/// Reuse the same total-CFG proof for a checked group inside a scalar traversal.
+pub(in crate::native_artifact::program) fn constant_halfword_subtract(
+    code: CodePlan<'_>,
+    region: &Region,
+) -> Option<u16> {
+    if region.input_width != 2 || region.output_width != 2 {
+        return None;
+    }
+    match saturating::select(code, region)? {
+        saturating::Threshold::Constant(value) => u16::try_from(value).ok(),
+        saturating::Threshold::Capture(_) => None,
+    }
+}
+
 #[cfg(test)]
 pub(in crate::native_artifact) fn vector_selected(code: CodePlan<'_>, region: &Region) -> bool {
     saturating::select(code, region).is_some()

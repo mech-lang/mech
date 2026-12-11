@@ -1611,7 +1611,7 @@ fn define_entry<M: ResourceModule>(
                                 error,
                                 checked_push,
                                 shared.bounded.as_ref().filter(|proof| proof.is_production()).map(|sites| {
-                                    super::collections::CheckedCollectionRead { site, sites, reads: &mut collection_reads }
+                                    super::collections::CheckedCollectionRead { site, sites, prepared, reads: &mut collection_reads }
                                 }),
                             )?
                         } else {

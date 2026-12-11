@@ -34,6 +34,9 @@ struct Cursor {
     count: Variable,
     index: Variable,
 }
+#[path = "collection_groups.rs"]
+mod groups;
+
 pub(super) struct CheckedCollectionPush<'a> {
     pub scope: Option<u32>,
     pub append: CheckedAppend<'a>,
@@ -44,6 +47,7 @@ pub(super) struct CheckedCollectionPush<'a> {
 pub(super) struct CheckedCollectionRead<'a> {
     pub site: usize,
     pub sites: &'a super::checked_entry::provenance::LoopSites,
+    pub prepared: &'a PreparedNativeProgram,
     pub reads: &'a mut Vec<super::checked_entry::resources::PhaseAccessAnchor>,
 }
 
@@ -406,9 +410,22 @@ impl Collections {
                 if let Some(checked) = checked_push {
                     let site = checked.append.site;
                     let next = arrays.append_collection(b, &view, &values, element, error, Some(checked.append))?;
+                    // The builder already holds one reference. An in-place push
+                    // keeps that reference, even when the initialized length changes.
+                    // Only a new backing needs to be acquired before releasing the old one.
+                    let changed = b.create_block();
+                    let done = b.create_block();
+                    let same = b.ins().icmp(IntCC::Equal, view[5], next[5]);
+                    b.ins().brif(same, done, &[], changed, &[]);
+                    b.switch_to_block(changed);
                     arrays.retain_checked(b, next[5], checked.scope, checked.owners)?;
-                    self.set(b, *collection, &next);
                     arrays.release_checked(b, view[5], error, (site, checked.scope), checked.retirements)?;
+                    b.ins().jump(done, &[]);
+                    b.switch_to_block(done);
+                    self.set(b, *collection, &next);
+                    if let Some(access) = checked_read {
+                        self.checked_group(b, words, layout, *collection, &next, access)?;
+                    }
                 } else {
                     let next = arrays.append_collection(b, &view, &values, element, error, None)?;
                     self.replace(b, arrays, *collection, &next, error);
