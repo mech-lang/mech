@@ -634,6 +634,22 @@ fn sample_tile(
             && shape.true_edge_precedes(site, latch)
             && shape.branch_edge_precedes(site, false, scan.finish())
     })?;
+    let reads = stride_reads(shape, iteration, cursor, step, guard, input, actions)?;
+    Some(SampleTile { iteration, step, guard, continuation, reads })
+}
+
+/// Bind each byte of one complete stride to the actual carried row and
+/// the branch that established enough remaining space for the stride.
+pub(super) fn stride_reads(
+    shape: &Shape<'_, '_>,
+    iteration: u32,
+    cursor: Value,
+    step: u64,
+    guard: Site,
+    input: RowFact,
+    actions: &mut BTreeMap<Site, ActionProof>,
+) -> Option<BTreeMap<u64, Site>> {
+    let scan = tail(shape, iteration)?;
     let mut reads = BTreeMap::new();
     for (site, block) in shape.plan().blocks().iter().enumerate() {
         let site = site as Site;
@@ -662,9 +678,7 @@ fn sample_tile(
             guard_taken: true,
         }).ok()?;
     }
-    (reads.len() as u64 == step).then_some(SampleTile {
-        iteration, step, guard, continuation, reads,
-    })
+    (reads.len() as u64 == step).then_some(reads)
 }
 
 fn sampler_seed_limits(

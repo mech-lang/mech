@@ -52,6 +52,8 @@ pub(super) mod screening_anchors;
 pub(super) mod screening_repeat;
 #[path = "screening_samples.rs"]
 pub(super) mod screening_samples;
+#[path = "screening_words.rs"]
+pub(super) mod screening_words;
 #[path = "screening_store.rs"]
 pub(super) mod screening_store;
 #[path = "reduced_stored_entry.rs"]

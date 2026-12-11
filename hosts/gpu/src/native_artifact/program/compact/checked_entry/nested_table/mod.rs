@@ -185,7 +185,7 @@ impl Planning {
         use super::super::super::compact_invocation::production_work::WorkDag;
         use reduced_literal_entry::{
             match_block_screening, match_dense_continuation, match_dense_interior, match_entry_samples, match_histogram, match_history_seed, match_parser_dispatch, match_parser_pricing, match_refill, match_sampled_bounds, match_sampled_complete, match_stored_resources, match_wide_resources, screening_anchors,
-            screening_repeat, screening_samples, screening_store,
+            screening_repeat, screening_samples, screening_store, screening_words,
         };
         use writer_resources::{LiteralPublication, standalone::{StandaloneStored, derive_standalone}};
 
@@ -316,6 +316,9 @@ impl Planning {
                 Some((id, screening_samples::derive(&shape, &mut dag, self, id).ok()?))
             })
             .collect();
+        let word_scans: BTreeMap<_, _> = scopes.clone().filter_map(|id| {
+            Some((id, screening_words::derive(&shape, &mut dag, id)?))
+        }).collect();
         let short_samples: BTreeMap<_, _> = scopes.clone().filter_map(|id| {
             let proof = screening.values().find_map(|long| {
                 screening_samples::derive_short(&shape, &mut dag, self, long, id).ok()
@@ -369,6 +372,7 @@ impl Planning {
             }
 
             let screening_scopes = screening.values().flat_map(|proof| proof.scopes.iter().copied())
+                .chain(word_scans.values().flat_map(|proof| proof.scopes))
                 .chain(short_samples.values().flat_map(|proof| proof.scopes.iter().copied()))
                 .chain(anchors.values().flat_map(|proof| proof.scopes.iter().copied()))
                 .chain(sparse_controllers.values().filter_map(|result| result.as_ref().ok())
@@ -474,6 +478,7 @@ impl Planning {
             actions.include_many(parser_pricing.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
             actions.include_many(wide_resources.values().filter_map(|(proof, _)| proof.as_ref().ok().map(|proof| &proof.actions)));
             actions.include_many(screening.values().map(|proof| &proof.actions));
+            actions.include_many(word_scans.values().map(|proof| &proof.actions));
             actions.include_many(short_samples.values().map(|proof| &proof.actions));
             actions.include_many(anchors.values().map(|proof| &proof.actions));
             actions.include_many(sparse_controllers.values().filter_map(|proof| proof.as_ref().ok().map(|proof| &proof.actions)));
@@ -538,7 +543,7 @@ impl Planning {
                 "wide_resources": wide_resources, "dense_interiors": dense_interiors,
                 "dense_clipped": dense_clipped, "parser_dispatch": parser_dispatch,
                 "parser_pricing": parser_pricing,
-                "screening": screening, "short_samples": short_samples, "repeated_anchors": anchors,
+                "screening": screening, "word_scans": word_scans, "short_samples": short_samples, "repeated_anchors": anchors,
                 "stored_controllers": stored_controllers, "sparse_controllers": sparse_controllers,
                 "expressions": dag.records(), "selected_code": "pending",
             });
