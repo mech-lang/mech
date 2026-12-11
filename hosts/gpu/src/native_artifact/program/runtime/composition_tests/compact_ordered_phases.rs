@@ -372,6 +372,108 @@ fn compact_range_clipping_requires_a_complete_grid_and_an_infallible_empty_arm()
 }
 
 #[test]
+fn adjacent_span_cycles_require_the_full_handoff_and_unchanged_owners() {
+    let source = r#"#Adjacent(xs<[i64]:1,12>, ys<[i64]:1,12>, step<u64>, start<u64>, mode<u64>) => <([i64]:1,12, [i64]:1,12, u64)>
+  | :Init
+  | :Outer(a<[i64]:1,12>, b<[i64]:1,12>, w<u64>, f<u64>)
+  | :Reflect(a<[i64]:1,12>, b<[i64]:1,12>, w<u64>, f<u64>, k<u64>)
+  | :Pick(a<[i64]:1,12>, b<[i64]:1,12>, w<u64>, f<u64>, k<u64>, l<u64>, h<u64>)
+  | :Stop(a<[i64]:1,12>, b<[i64]:1,12>, next<u64>).
+#Adjacent(xs, ys, step, start, mode) -> :Init
+  :Init
+    | mode == 0u64 -> :Outer([xs[i] | i <- 1u64..=12u64], [ys[j] | j <- 1u64..=12u64], step, start)
+    | * -> :Outer(xs, ys, step, start)
+  :Outer(a, b, w, f)
+    | w >= 8u64 -> :Stop(a, b, f)
+    | f > 12u64 -> :Stop(a, b, f)
+    | * -> :Reflect(a, b, w, f, f)
+  :Reflect(a, b, w, f, k)
+    | k < f + w * 2u64 -> {
+        mid := f + w
+        last := f + w * 2u64 - 1u64
+        from := (k < mid? | true => k | false => last - (k - mid))
+        ~tmp := b
+        tmp[k] = a[from]
+      } -> :Reflect(a, tmp, w, f, k + 1u64)
+    | * -> :Pick(a, b, w, f, f, f, f + w * 2u64 - 1u64)
+  :Pick(a, b, w, f, k, l, h)
+    | k < f + w * 2u64 -> {
+        right := b[h] <= b[l]
+        cell := (right? | true => b[h] | false => b[l])
+        low := (right? | true => l | false => l + 1u64)
+        high := (right? | true => h - 1u64 | false => h)
+        ~tmp := a
+        tmp[k] = cell
+      } -> :Pick(tmp, b, w, f, k + 1u64, low, high)
+    | * -> :Outer(a, b, w, k)
+  :Stop(a, b, next) => (a, b, next).
+#Adjacent(xs<[i64]:1,12>, ys<[i64]:1,12>, step<u64>, start<u64>, mode<u64>)
+"#;
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    for (program, expected) in [
+        (source.to_owned(), true),
+        (
+            source
+                .replace("i64", "u64")
+                .replace("b[h] <= b[l]", "b[h] > b[l]"),
+            true,
+        ),
+        (
+            source.replace(":Reflect(a, b, w, f, f)", ":Reflect(a, b, w, f, 1u64)"),
+            false,
+        ),
+        (
+            source.replace("w, f, f, f, f +", "w, f, f, 1u64, f +"),
+            false,
+        ),
+        (
+            source.replace("w, f, f, f, f +", "w, f, f, f, 1u64 +"),
+            false,
+        ),
+        (
+            source.replace(":Outer(a, b, w, k)", ":Outer(b, a, w, k)"),
+            false,
+        ),
+        (
+            source.replace(":Outer(a, b, w, k)", ":Outer(a, b, w, k + 1u64)"),
+            false,
+        ),
+        (
+            source.replace(":Outer(a, b, w, k)", ":Outer(a, b, w, l)"),
+            false,
+        ),
+        (
+            source.replace(":Outer(a, b, w, k)", ":Outer(a, b, w + 1u64, k)"),
+            false,
+        ),
+    ] {
+        for artifact in super::artifacts(&program) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            let cycles = meta["adjacent_span_cycles"]
+                .as_array()
+                .map_or(&[][..], |v| v.as_slice());
+            assert_eq!(cycles.len(), usize::from(expected), "{program}");
+            if expected {
+                assert_eq!(cycles[0]["last"], 12);
+                assert_eq!(cycles[0]["maximum_width"], 6);
+                assert_eq!(
+                    cycles[0]["copy_entry"],
+                    meta["mirrored_copy_runs"][0]["entry"]
+                );
+                assert_eq!(
+                    cycles[0]["selection_entry"],
+                    meta["ordered_selection_runs"][0]["entry"]
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn compact_range_producers_must_round_trip_every_cursor_and_accumulator() {
     let source = REDUCE_RANGES;
     let config = NativeCompilerConfiguration::capture([]);

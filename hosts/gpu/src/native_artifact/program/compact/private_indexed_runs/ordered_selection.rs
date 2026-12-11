@@ -374,6 +374,18 @@ pub(super) struct Kernel {
 }
 
 impl Kernel {
+    pub(super) fn adjacent(&self, first: usize, width: usize) -> Option<(usize, usize, IntCC)> {
+        (self.end
+            == Limit::Affine {
+                first,
+                width: Scale {
+                    lane: width,
+                    factor: 2,
+                },
+            })
+        .then_some((self.low, self.high, self.take_high))
+    }
+
     pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
         let cursor = words.read(b, run.cursor);
         let lo = words.read(b, self.base + self.low);
@@ -437,42 +449,15 @@ impl Kernel {
         b.seal_block(inspect);
         guard_sole_owner(b, output.owner, ordinary);
 
-        // Each store consumes one cell of the admitted source interval.
-        // The next visit reads only if a cell is still needed.
-        let data = b.ins().iadd_imm(input.data, -8);
-        let body = b.create_block();
-        let done = b.create_block();
-        for _ in 0..3 {
-            b.append_block_param(body, types::I64);
-        }
-        b.ins()
-            .jump(body, &[lo.into(), hi.into(), output.lower.into()]);
-        b.switch_to_block(body);
-        let [lo, hi, address] = b
-            .block_params(body)
-            .try_into()
-            .expect("merge cursors and output");
-        let lo_offset = b.ins().ishl_imm(lo, 3);
-        let hi_offset = b.ins().ishl_imm(hi, 3);
-        let lo_address = b.ins().iadd(data, lo_offset);
-        let hi_address = b.ins().iadd(data, hi_offset);
-        let flags = MemFlags::new();
-        let low = b.ins().load(types::I64, flags, lo_address, 0);
-        let high = b.ins().load(types::I64, flags, hi_address, 0);
-        let take_high = b.ins().icmp(self.take_high, high, low);
-        let selected = b.ins().select(take_high, high, low);
-        let advanced = b.ins().iadd_imm(lo, 1);
-        let retreated = b.ins().iadd_imm(hi, -1);
-        let lo = b.ins().select(take_high, lo, advanced);
-        let hi = b.ins().select(take_high, retreated, hi);
-        b.ins().store(flags, selected, address, 0);
-        let next = b.ins().iadd_imm(address, 8);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, output.limit);
-        b.ins()
-            .brif(more, body, &[lo.into(), hi.into(), next.into()], done, &[]);
-        b.seal_block(body);
-        b.switch_to_block(done);
-        b.seal_block(done);
+        let (lo, hi) = emit_range(
+            b,
+            self.take_high,
+            input.data,
+            lo,
+            hi,
+            output.lower,
+            output.limit,
+        );
         words.write(b, self.base + self.low, lo);
         words.write(b, self.base + self.high, hi);
         words.write(b, run.cursor, end);
@@ -480,4 +465,51 @@ impl Kernel {
         b.switch_to_block(ordinary);
         b.seal_block(ordinary);
     }
+}
+
+pub(super) fn emit_range(
+    b: &mut FunctionBuilder<'_>,
+    comparison: IntCC,
+    data: Value,
+    lo: Value,
+    hi: Value,
+    output: Value,
+    limit: Value,
+) -> (Value, Value) {
+    // Each store consumes one cell of the admitted source interval.
+    // The next visit reads only if a cell is still needed.
+    let data = b.ins().iadd_imm(data, -8);
+    let body = b.create_block();
+    let done = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(body, types::I64);
+    }
+    b.ins().jump(body, &[lo.into(), hi.into(), output.into()]);
+    b.switch_to_block(body);
+    let [lo, hi, address] = b
+        .block_params(body)
+        .try_into()
+        .expect("merge cursors and output");
+    let lo_offset = b.ins().ishl_imm(lo, 3);
+    let hi_offset = b.ins().ishl_imm(hi, 3);
+    let lo_address = b.ins().iadd(data, lo_offset);
+    let hi_address = b.ins().iadd(data, hi_offset);
+    let flags = MemFlags::new();
+    let low = b.ins().load(types::I64, flags, lo_address, 0);
+    let high = b.ins().load(types::I64, flags, hi_address, 0);
+    let take_high = b.ins().icmp(comparison, high, low);
+    let selected = b.ins().select(take_high, high, low);
+    let advanced = b.ins().iadd_imm(lo, 1);
+    let retreated = b.ins().iadd_imm(hi, -1);
+    let lo = b.ins().select(take_high, lo, advanced);
+    let hi = b.ins().select(take_high, retreated, hi);
+    b.ins().store(flags, selected, address, 0);
+    let next = b.ins().iadd_imm(address, 8);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, limit);
+    b.ins()
+        .brif(more, body, &[lo.into(), hi.into(), next.into()], done, &[]);
+    b.seal_block(body);
+    b.switch_to_block(done);
+    b.seal_block(done);
+    (lo, hi)
 }
