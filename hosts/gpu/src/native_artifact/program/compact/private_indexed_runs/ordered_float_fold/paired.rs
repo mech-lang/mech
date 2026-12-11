@@ -241,8 +241,13 @@ impl<'a> Plan<'a> {
                         .expect("proved read")]
                 }
                 Word::Bits(bits) => {
-                    let raw = b.ins().iconst(types::I64, bits as i64);
-                    splat(b, raw)
+                    // The proof admits only floating operands here. A typed
+                    // literal lets the backend select a vector immediate
+                    // without moving its bits through an integer register.
+                    let scalar = b
+                        .ins()
+                        .f64const(cranelift_codegen::ir::immediates::Ieee64::with_bits(bits));
+                    b.ins().splat(types::F64X2, scalar)
                 }
                 Word::FoldExternal(v) => splat(b, inputs.external[&v.get()]),
                 Word::FoldExpression(j) => values[j - self.prefix].expect("independent term"),
