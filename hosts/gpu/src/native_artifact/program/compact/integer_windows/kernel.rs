@@ -257,7 +257,7 @@ struct Bank<'a> {
     output: Value,
     pointers: BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
-    invariants: Vec<Option<[Value; 2]>>,
+    invariants: Vec<Option<Value>>,
     expression: &'a Expression,
     edge: Cell,
 }
@@ -277,7 +277,6 @@ impl Bank<'_> {
         input: u32,
         index: Index,
         at: Value,
-        vector: bool,
         origins: &mut BTreeMap<u32, (Value, i64)>,
     ) -> Value {
         if let (Index::Offset(delta), Some(&(base, start))) = (index, self.packed.get(&input)) {
@@ -295,29 +294,24 @@ impl Bank<'_> {
                 (origin, delta)
             });
             let (pointer, displacement) = offset(b, origin, (delta - first) * 4);
-            let ty = if vector { types::I32X4 } else { types::I32 };
             // The preceding scan initialized this private bank.
-            return b.ins().load(ty, MemFlags::new(), pointer, displacement);
+            return b
+                .ins()
+                .load(types::I32X4, MemFlags::new(), pointer, displacement);
         }
         let flags = MemFlags::new().with_readonly();
         let (base, bytes) = self.load(b, input, index, at);
         let (pointer, displacement) = offset(b, base, bytes);
-        if vector {
-            let lo = b.ins().load(types::I64X2, flags, pointer, displacement);
-            let (pointer, displacement) = offset(b, base, bytes + 16);
-            let hi = b.ins().load(types::I64X2, flags, pointer, displacement);
-            b.ins().snarrow(lo, hi)
-        } else {
-            let value = b.ins().load(types::I64, flags, pointer, displacement);
-            b.ins().ireduce(types::I32, value)
-        }
+        let lo = b.ins().load(types::I64X2, flags, pointer, displacement);
+        let (pointer, displacement) = offset(b, base, bytes + 16);
+        let hi = b.ins().load(types::I64X2, flags, pointer, displacement);
+        b.ins().snarrow(lo, hi)
     }
 
     fn evaluate(
         &self,
         b: &mut FunctionBuilder<'_>,
         at: Value,
-        packed: bool,
         previous: Option<(&RowPair, &[Value])>,
     ) -> Vec<Value> {
         let mut results: Vec<Value> = Vec::with_capacity(self.expression.cells.len());
@@ -327,12 +321,12 @@ impl Bank<'_> {
                 && let Some(index) = pair.from_first[i]
             {
                 values[index]
-            } else if let Some([word, lanes]) = self.invariants[i] {
-                if packed { lanes } else { word }
+            } else if let Some(lanes) = self.invariants[i] {
+                lanes
             } else {
                 match *cell {
                     Cell::Load(input, index) => {
-                        self.narrow(b, input.get(), index, at, packed, &mut origins)
+                        self.narrow(b, input.get(), index, at, &mut origins)
                     }
                     Cell::Add(a, c) => b.ins().iadd(results[a], results[c]),
                     Cell::Sub(a, c) => b.ins().isub(results[a], results[c]),
@@ -345,27 +339,21 @@ impl Bank<'_> {
         results
     }
 
-    fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value, vector: bool) {
-        if vector {
-            let lo = b.ins().swiden_low(value);
-            let hi = b.ins().swiden_high(value);
-            let destination = address(b, self.output, at);
-            b.ins().store(MemFlags::new(), lo, destination, 0);
-            b.ins().store(MemFlags::new(), hi, destination, 16);
-        } else {
-            let word = b.ins().sextend(types::I64, value);
-            let destination = address(b, self.output, at);
-            b.ins().store(MemFlags::new(), word, destination, 0);
-        }
+    fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value) {
+        let lo = b.ins().swiden_low(value);
+        let hi = b.ins().swiden_high(value);
+        let destination = address(b, self.output, at);
+        b.ins().store(MemFlags::new(), lo, destination, 0);
+        b.ins().store(MemFlags::new(), hi, destination, 16);
     }
 
-    fn group(&self, b: &mut FunctionBuilder<'_>, at: Value, vector: bool, pair: Option<&RowPair>) {
-        let first = self.evaluate(b, at, vector, None);
-        self.store(b, at, first[self.expression.result], vector);
+    fn group(&self, b: &mut FunctionBuilder<'_>, at: Value, pair: Option<&RowPair>) {
+        let first = self.evaluate(b, at, None);
+        self.store(b, at, first[self.expression.result]);
         if let Some(pair) = pair {
             let next = b.ins().iadd_imm(at, pair.stride);
-            let second = self.evaluate(b, next, vector, Some((pair, &first)));
-            self.store(b, next, second[self.expression.result], vector);
+            let second = self.evaluate(b, next, Some((pair, &first)));
+            self.store(b, next, second[self.expression.result]);
         }
     }
 
@@ -376,12 +364,15 @@ impl Bank<'_> {
         count: u64,
         pair: Option<&RowPair>,
     ) {
-        let tail = chunks(b, start, count, LANES, |b, at| {
-            self.group(b, at, true, pair);
-        });
-        for i in 0..count % LANES {
-            let at = b.ins().iadd_imm(tail, i as i64);
-            self.group(b, at, false, pair);
+        // Window::derive requires at least one full group per interior row.
+        debug_assert!(count >= LANES);
+        chunks(b, start, count, LANES, |b, at| self.group(b, at, pair));
+        if count % LANES != 0 {
+            // End the last group exactly at the interior boundary. Overlap
+            // is safe because all reads come from checked immutable inputs
+            // and repeated stores write identical bits to private output.
+            let last = b.ins().iadd_imm(start, (count - LANES) as i64);
+            self.group(b, last, pair);
         }
     }
 
@@ -623,8 +614,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 }
                 _ => return None,
             };
-            let lanes = b.ins().splat(types::I32X4, word);
-            Some([word, lanes])
+            Some(b.ins().splat(types::I32X4, word))
         })
         .collect();
     let bank = Bank {
@@ -708,25 +698,14 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         edge: Cell::Literal(0),
     };
     // Interleave two banks, read on both sides of each first tap, then
-    // advance to a scalar tail. Some displacements exceed signed imm9.
+    // overlap the final group. Some displacements exceed signed imm9.
     let taps = [(0, 75), (1, -46), (0, -10), (1, 43), (0, 26), (1, -91)];
-    for vector in [true, false] {
+    for shift in 0..4 {
         let mut origins = BTreeMap::new();
-        let at = if vector {
-            cursor
-        } else {
-            b.ins().iadd_imm(cursor, 4)
-        };
+        let at = b.ins().iadd_imm(cursor, shift);
         for (slot, (input, delta)) in taps.into_iter().enumerate() {
-            let value = bank.narrow(
-                &mut b,
-                input,
-                Index::Offset(delta),
-                at,
-                vector,
-                &mut origins,
-            );
-            let offset = slot * 20 + if vector { 0 } else { 16 };
+            let value = bank.narrow(&mut b, input, Index::Offset(delta), at, &mut origins);
+            let offset = slot * 28 + shift as usize * 4;
             b.ins().store(MemFlags::new(), value, output, offset as i32);
         }
         assert_eq!(origins.len(), 2);
@@ -741,7 +720,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
     let first: Vec<i32> = (0..192).map(|i| 1000 - i).collect();
     let second: Vec<i32> = (0..192).map(|i| i - 1000).collect();
     for at in 131..180 {
-        let mut output = [i32::MIN; 30];
+        let mut output = [i32::MIN; 42];
         unsafe { read(first.as_ptr(), second.as_ptr(), output.as_mut_ptr(), at) };
         for (slot, (input, delta)) in taps.into_iter().enumerate() {
             let (words, start) = if input == 0 {
@@ -750,7 +729,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
                 (&second, 40)
             };
             let from = (at + delta - start) as usize;
-            assert_eq!(&output[slot * 5..][..5], &words[from..][..5]);
+            assert_eq!(&output[slot * 7..][..7], &words[from..][..7]);
         }
     }
 }
