@@ -171,8 +171,8 @@ pub(super) enum ActionProof {
     Allocate {
         result: RowFact,
     },
-    /// The reservation is a maximum. Track the exact capacity selected
-    /// by the source branch through the lowerer's allocation observation.
+    /// Carry the source capacity through the lowerer's allocation
+    /// observation, independently of the reservation bound.
     AllocateObserved {
         result: RowFact,
         requested: Value,

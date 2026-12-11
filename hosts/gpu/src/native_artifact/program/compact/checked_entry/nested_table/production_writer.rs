@@ -29,6 +29,17 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Certificate
     Full(Box<Full>),
 }
 
+fn verify_capacity_request(
+    actions: &[Recipe], result: RowVersion, requested: mech_engine::native_artifact::NativeMatchValue,
+) -> Result<(), NativeCompileError> {
+    match actions.get(result.at as usize) {
+        Some(Recipe::Buffer { operation: Primitive::SequenceWithCapacity, operands, output })
+            if matches!(operands.as_ref(), [_, capacity] if *capacity == requested)
+                && *output == result.value => Ok(()),
+        _ => Err(invalid("prepared allocation changed its certified capacity request")),
+    }
+}
+
 impl Certificate {
     pub(super) fn admit(shape: &Shape<'_, '_>, planning: &Planning) -> Option<ProductionEntry> {
         let mut dag = WorkDag::default();
@@ -241,6 +252,9 @@ impl Certificate {
         plan: &NativeProgramArtifactPlan,
     ) -> Result<LoopSites, NativeCompileError> {
         for (&site, backing) in self.backing() {
+            if let Some(ActionProof::AllocateObserved { result, requested }) = self.actions().get(&site) {
+                verify_capacity_request(actions, result.row, *requested)?;
+            }
             verify_buffer_recipe(
                 actions,
                 site,
@@ -463,5 +477,30 @@ impl Certificate {
             },
             "production_writer": certificate,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mech_engine::native_artifact::NativeMatchValue;
+    use serde::de::value::{Error, U32Deserializer};
+
+    #[test]
+    fn observed_allocation_requires_the_original_request_and_result() {
+        let [element, requested, value, other] = [0, 1, 2, 3].map(|ordinal| {
+            // SAFETY: These ordinals only identify words in this local recipe.
+            unsafe { NativeMatchValue::from_build_owned_image_reader(U32Deserializer::<Error>::new(ordinal)) }
+                .unwrap()
+        });
+        let result = RowVersion { at: 0, value };
+        let verify = |operation, capacity, output| {
+            let recipe = Recipe::Buffer { operation, operands: Box::new([element, capacity]), output };
+            verify_capacity_request(&[recipe], result, requested).is_ok()
+        };
+        assert!(verify(Primitive::SequenceWithCapacity, requested, value));
+        assert!(!verify(Primitive::SequenceWithCapacity, other, value));
+        assert!(!verify(Primitive::SequenceWithCapacity, requested, other));
+        assert!(!verify(Primitive::SequenceReserve, requested, value));
     }
 }

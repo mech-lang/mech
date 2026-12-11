@@ -426,7 +426,13 @@ fn capacity_action(
     match (template.primitive(), operands.as_ref()) {
         (Primitive::SequenceWithCapacity, &[element, amount]) => {
             let result = scan_rows::empty(dag, shape, result, element, amount)?;
-            Some(ActionProof::Allocate { result })
+            // Selection can turn a division into a multiply-high and a shift.
+            // Track the actual requested word independently of its work bound.
+            if dag.constant_value(result.extent.reservation?).is_some() {
+                Some(ActionProof::Allocate { result })
+            } else {
+                Some(ActionProof::AllocateObserved { result, requested: amount })
+            }
         }
         (Primitive::SequenceReserve, &[value, amount]) => {
             let row = scan_rows::derive(dag, rows, RowVersion { value, at: site }, Place::value(value, site), known)?.row;

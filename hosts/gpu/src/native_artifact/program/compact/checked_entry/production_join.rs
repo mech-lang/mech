@@ -516,9 +516,9 @@ impl Ledger {
         let bound = row.extent.reservation
             .ok_or_else(|| invalid("empty source allocation lacks a checked capacity request"))?;
         let capacity = if observed_request {
-            // A branch-dependent request cannot be reconstructed from the
-            // public maximum. The collection observer checked the actual
-            // capacity word across compaction and selection at this call.
+            // The allocation observer checked the exact capacity word
+            // across compaction and selection at this call. A reservation
+            // bound alone cannot identify the selected argument.
             facts.production.allocation_counts.get(&marker).cloned()
                 .ok_or_else(|| invalid("empty allocation lost its selected capacity word"))?
         } else {
