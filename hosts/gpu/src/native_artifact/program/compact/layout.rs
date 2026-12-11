@@ -2,13 +2,39 @@
 use crate::native_artifact::NativeCompileError;
 use crate::native_artifact::compiler::backend;
 use crate::native_artifact::program::prepare::PreparedNativeProgram;
-use mech_core::{CardinalitySpec, DimensionExpr};
-use mech_core::{FloatWidth, IntegerWidth, SchemaBody};
-use mech_engine::native_artifact::{NativeControlLoop, NativeProgramArtifactPlan};
+use mech_core::{CardinalitySpec, DimensionExpr, FloatWidth, IntegerWidth, SchemaBody};
 use mech_engine::native_artifact::{
-    NativeCollectionPrimitive as Primitive, NativeIterationAction as Action,
+    NativeCollectionPrimitive as Primitive, NativeControlLoop, NativeIterationAction as Action,
+    NativeProgramArtifactPlan,
 };
 use std::sync::Arc;
+
+/// Exact source dimensions, including parameters with singleton bounds.
+/// Users still have to admit the corresponding runtime storage.
+pub(super) fn fixed_input_shape(plan: &NativeProgramArtifactPlan, id: u32) -> Option<[u64; 2]> {
+    let schema = plan.values().get(id as usize)?.definition();
+    let SchemaBody::Matrix { dimensions, .. } = schema.body() else {
+        return None;
+    };
+    let [rows, columns] = dimensions.as_ref() else {
+        return None;
+    };
+    let exact = |axis: &DimensionExpr| match axis {
+        DimensionExpr::Constant(value) => Some(*value),
+        DimensionExpr::Parameter(id) => {
+            let parameter = schema.dimension_parameters().get(id.get() as usize)?;
+            let DimensionExpr::Constant(lo) = parameter.lower_bound() else {
+                return None;
+            };
+            let Some(DimensionExpr::Constant(hi)) = parameter.upper_bound() else {
+                return None;
+            };
+            (lo == hi).then_some(*lo)
+        }
+        _ => None,
+    };
+    Some([exact(rows)?, exact(columns)?])
+}
 
 // pointer, initialized length, capacity, rows, columns, concrete owner
 pub(in crate::native_artifact) const ARRAY_WORDS: usize = 6;
@@ -571,70 +597,6 @@ impl crate::native_artifact::codegen::common::aggregates::AggregateLayout for La
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn tagged(payloads: &[Arc<Type>]) -> Type {
-        let mut words = 1;
-        let mut owners = Vec::new();
-        let variants = payloads
-            .iter()
-            .enumerate()
-            .map(|(ordinal, payload)| {
-                let offset = words;
-                owners.extend(payload.owners.iter().map(|lane| offset + lane));
-                words += payload.words;
-                Variant {
-                    name: format!("State{ordinal}"),
-                    offset,
-                    ty: Some(Arc::clone(payload)),
-                }
-            })
-            .collect();
-        Type {
-            kind: LayoutKind::Tagged(variants),
-            words,
-            owners,
-            packed_bytes: None,
-            packed_align: 8,
-        }
-    }
-
-    #[test]
-    fn shared_payload_preserves_the_owner_mask_for_every_variant() {
-        let scalar = |width| SchemaBody::UnsignedInteger(width);
-        let matrix = SchemaBody::Matrix {
-            element: Box::new(scalar(IntegerWidth::W16)),
-            dimensions: vec![
-                mech_core::DimensionExpr::Constant(7),
-                mech_core::DimensionExpr::Constant(11),
-            ]
-            .into_boxed_slice(),
-        };
-        let mut fields = vec![matrix.clone(), matrix];
-        let short = Type::derive(&SchemaBody::Tuple(fields[..1].into())).unwrap();
-        let long = Type::derive(&SchemaBody::Tuple(fields.clone().into())).unwrap();
-        let shared = tagged(&[Arc::clone(&short), Arc::clone(&long)])
-            .shared_tagged_payload()
-            .unwrap();
-        assert_eq!(shared.words, 1 + 2 * ARRAY_WORDS);
-        assert_eq!(
-            shared.owners,
-            [1 + ARRAY_OWNER, 1 + ARRAY_WORDS + ARRAY_OWNER]
-        );
-        let LayoutKind::Tagged(variants) = shared.kind else {
-            panic!("expected tagged layout");
-        };
-        assert!(variants.iter().all(|variant| variant.offset == 1));
-
-        // A scalar in the narrower variant must never be retired as an owner.
-        fields[0] = scalar(IntegerWidth::W64);
-        let conflict = Type::derive(&SchemaBody::Tuple(fields.into())).unwrap();
-        assert!(tagged(&[long, conflict]).shared_tagged_payload().is_none());
-    }
-}
-
 /// A fixed table assembled from scalar cells already has one SSA lane per
 /// cell in column order. Keep column projections in that same layout. This
 /// is a property of these edges, never of all matrices of the same shape.
@@ -736,4 +698,68 @@ fn inline_tables(
         layouts.insert(output.get(), Arc::clone(&field.ty));
     }
     Ok(layouts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tagged(payloads: &[Arc<Type>]) -> Type {
+        let mut words = 1;
+        let mut owners = Vec::new();
+        let variants = payloads
+            .iter()
+            .enumerate()
+            .map(|(ordinal, payload)| {
+                let offset = words;
+                owners.extend(payload.owners.iter().map(|lane| offset + lane));
+                words += payload.words;
+                Variant {
+                    name: format!("State{ordinal}"),
+                    offset,
+                    ty: Some(Arc::clone(payload)),
+                }
+            })
+            .collect();
+        Type {
+            kind: LayoutKind::Tagged(variants),
+            words,
+            owners,
+            packed_bytes: None,
+            packed_align: 8,
+        }
+    }
+
+    #[test]
+    fn shared_payload_preserves_the_owner_mask_for_every_variant() {
+        let scalar = |width| SchemaBody::UnsignedInteger(width);
+        let matrix = SchemaBody::Matrix {
+            element: Box::new(scalar(IntegerWidth::W16)),
+            dimensions: vec![
+                mech_core::DimensionExpr::Constant(7),
+                mech_core::DimensionExpr::Constant(11),
+            ]
+            .into_boxed_slice(),
+        };
+        let mut fields = vec![matrix.clone(), matrix];
+        let short = Type::derive(&SchemaBody::Tuple(fields[..1].into())).unwrap();
+        let long = Type::derive(&SchemaBody::Tuple(fields.clone().into())).unwrap();
+        let shared = tagged(&[Arc::clone(&short), Arc::clone(&long)])
+            .shared_tagged_payload()
+            .unwrap();
+        assert_eq!(shared.words, 1 + 2 * ARRAY_WORDS);
+        assert_eq!(
+            shared.owners,
+            [1 + ARRAY_OWNER, 1 + ARRAY_WORDS + ARRAY_OWNER]
+        );
+        let LayoutKind::Tagged(variants) = shared.kind else {
+            panic!("expected tagged layout");
+        };
+        assert!(variants.iter().all(|variant| variant.offset == 1));
+
+        // A scalar in the narrower variant must never be retired as an owner.
+        fields[0] = scalar(IntegerWidth::W64);
+        let conflict = Type::derive(&SchemaBody::Tuple(fields.into())).unwrap();
+        assert!(tagged(&[long, conflict]).shared_tagged_payload().is_none());
+    }
 }
