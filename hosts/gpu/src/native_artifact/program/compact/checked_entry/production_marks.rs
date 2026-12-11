@@ -10,19 +10,25 @@ const TERMINAL_ROUTE: u32 = 1 << 27;
 const OUTLINE_CALL: u32 = 1 << 26;
 const ALLOCATION_OWNER: u32 = 1 << 25;
 const SPAN_COPY: u32 = 1 << 24;
-const SCALAR_STORE: u32 = TERMINAL_ROUTE | (1 << 20);
 const SPAN_WRITABLE: u32 = 1 << 23;
 const INDEXED_READ: u32 = 1 << 22;
 const PACKED_READ: u32 = 1 << 21;
 const SPAN_OWNER: u32 = 1 << 20;
 const RETIREMENT: u32 = 1 << 19;
 const CONTINUATION: u32 = 1 << 18;
-const PHASE_ACCESS: u32 = 1 << 17;
-const PRIVATE_REPLACEMENT: u32 = 1 << 16;
-const MOVABLE_ACCESS: u32 = 0x0900_0000;
+// The terminal packet uses the first 128 IDs at 0x0800_0000.
+// Keep 17 site bits for large checked sources. Grouped and moved
+// instructions also use eight lane bits, so each needs a whole
+// 25-bit range. All ranges remain inside the 29-bit memory payload.
+const SOURCE_SITES: u32 = 1 << 17;
+const PRIVATE_REPLACEMENT: u32 = 0x0802_0000;
+const PHASE_ACCESS: u32 = 0x0804_0000;
+const DOT_CALL: u32 = 0x0808_0000;
+const GAP_SORT: u32 = 0x080a_0000;
+const SCALAR_STORE: u32 = 0x0820_0000;
 const GROUPED_ACCESS: u32 = 0x0a00_0000;
-const DOT_CALL: u32 = 0x0b00_0000;
 const HISTOGRAM_CALL: u32 = 0x0d00_0000;
+const MOVABLE_ACCESS: u32 = 0x0e00_0000;
 
 pub(in crate::native_artifact::program::compact) fn owner_access(id: u32) -> Option<[SourceLoc; 2]> {
     (id < 1 << 19).then(|| {
@@ -51,7 +57,7 @@ pub(super) fn is_frame_retirement(marker: u32) -> bool {
 }
 
 pub(in crate::native_artifact::program::compact) fn scalar_store(site: u32, lane: usize) -> Option<SourceLoc> {
-    (site < (1 << 16) && lane < 16)
+    (site < SOURCE_SITES && lane < 16)
         .then(|| SourceLoc::new(MASK | SCALAR_STORE | (site << 4) | lane as u32))
 }
 
@@ -79,35 +85,35 @@ pub(in crate::native_artifact::program::compact) fn indexed_read(site: u32) -> O
 }
 
 pub(super) fn private_replacement(site: u32) -> Option<SourceLoc> {
-    (site < PRIVATE_REPLACEMENT).then(|| SourceLoc::new(MASK | PRIVATE_REPLACEMENT | site))
+    (site < SOURCE_SITES).then(|| SourceLoc::new(MASK | PRIVATE_REPLACEMENT | site))
 }
 
 pub(super) fn grouped_access(site: u32, lane: usize) -> Option<u32> {
-    (site < (1 << 16) && lane < 256).then(|| MASK | GROUPED_ACCESS | (site << 8) | lane as u32)
+    (site < SOURCE_SITES && lane < 256).then(|| MASK | GROUPED_ACCESS | (site << 8) | lane as u32)
 }
 
 pub(super) fn movable_access(site: u32, lane: usize) -> Option<u32> {
-    (site < (1 << 16) && lane < 256).then(|| MASK | MOVABLE_ACCESS | (site << 8) | lane as u32)
+    (site < SOURCE_SITES && lane < 256).then(|| MASK | MOVABLE_ACCESS | (site << 8) | lane as u32)
 }
 
 pub(in crate::native_artifact::program::compact) fn dot_call(site: u32) -> Option<u32> {
-    (site < 1 << 16).then_some(MASK | DOT_CALL | site)
+    (site < SOURCE_SITES).then_some(MASK | DOT_CALL | site)
 }
 
 pub(super) fn histogram_call(site: u32, variant: u8) -> Option<u32> {
-    (site < 1 << 16 && variant < 4).then_some(MASK | HISTOGRAM_CALL | (site << 2) | u32::from(variant))
+    (site < SOURCE_SITES && variant < 4).then_some(MASK | HISTOGRAM_CALL | (site << 2) | u32::from(variant))
 }
 
 pub(super) fn gap_sort(site: u32) -> Option<u32> {
-    (site < 1 << 16).then_some(MASK | 0x0e00_0000 | site)
+    (site < SOURCE_SITES).then_some(MASK | GAP_SORT | site)
 }
 
 pub(super) fn is_grouped_access(marker: u32) -> bool {
-    marker & !0x00ff_ffff == MASK | GROUPED_ACCESS
+    marker & !((SOURCE_SITES << 8) - 1) == MASK | GROUPED_ACCESS
 }
 
 pub(super) fn phase_access(site: u32, write: bool) -> Option<u32> {
-    (site < PHASE_ACCESS / 2).then(|| MASK | PHASE_ACCESS | (site << 1) | u32::from(write))
+    (site < SOURCE_SITES).then(|| MASK | PHASE_ACCESS | (site << 1) | u32::from(write))
 }
 
 pub(in crate::native_artifact::program::compact) fn packed_read(site: u32) -> Option<SourceLoc> {
@@ -123,8 +129,8 @@ pub(in crate::native_artifact::program::compact) fn span_writable(site: u32) -> 
 }
 
 pub(super) fn phase_access_site(marker: u32) -> Option<u32> {
-    (marker & !(PHASE_ACCESS - 1) == MASK | PHASE_ACCESS)
-        .then_some((marker & (PHASE_ACCESS - 1)) >> 1)
+    let payload = (SOURCE_SITES << 1) - 1;
+    (marker & !payload == MASK | PHASE_ACCESS).then_some((marker & payload) >> 1)
 }
 
 pub(in crate::native_artifact::program::compact) fn span_uniqueness(writable: SourceLoc) -> Option<SourceLoc> {
@@ -227,5 +233,60 @@ impl RowJoinMarks {
 
     pub fn publishes_at(self, site: usize) -> bool {
         self.publication as usize == site
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn wide_source_marks_preserve_site_lane_and_role() {
+        let mut seen = BTreeSet::new();
+        for site in [0, 65_535, 65_536, SOURCE_SITES - 1] {
+            for write in [false, true] {
+                let marker = phase_access(site, write).unwrap();
+                assert_eq!(phase_access_site(marker), Some(site));
+                assert_eq!(marker & 1, u32::from(write));
+                assert!(seen.insert(marker));
+            }
+            let mut others = vec![
+                private_replacement(site).unwrap().bits(),
+                dot_call(site).unwrap(),
+                gap_sort(site).unwrap(),
+                owner_access(site).unwrap()[0].bits(),
+                continuation(site as usize).unwrap().bits(),
+                indexed_read(site).unwrap().bits(),
+                span_owner(site).unwrap()[4].bits(),
+                allocation(site).unwrap().bits(),
+            ];
+            for lane in [0, 255] {
+                let grouped = grouped_access(site, lane).unwrap();
+                assert!(is_grouped_access(grouped));
+                assert_eq!(phase_access_site(grouped), None);
+                assert!(seen.insert(grouped));
+                others.push(movable_access(site, lane).unwrap());
+            }
+            others.extend([0, 15].map(|lane| scalar_store(site, lane).unwrap().bits()));
+            others.extend([0, 3].map(|lane| histogram_call(site, lane).unwrap()));
+            for marker in others {
+                assert!(!is_grouped_access(marker));
+                assert_eq!(phase_access_site(marker), None);
+                assert!(seen.insert(marker));
+            }
+        }
+        assert!(phase_access(SOURCE_SITES, false).is_none());
+        assert!(private_replacement(SOURCE_SITES).is_none());
+        assert!(scalar_store(SOURCE_SITES, 0).is_none());
+        assert!(scalar_store(0, 16).is_none());
+        assert!(grouped_access(SOURCE_SITES, 0).is_none());
+        assert!(grouped_access(0, 256).is_none());
+        assert!(movable_access(SOURCE_SITES, 0).is_none());
+        assert!(movable_access(0, 256).is_none());
+        assert!(histogram_call(SOURCE_SITES, 0).is_none());
+        assert!(histogram_call(0, 4).is_none());
+        assert!(dot_call(SOURCE_SITES).is_none());
+        assert!(gap_sort(SOURCE_SITES).is_none());
     }
 }
