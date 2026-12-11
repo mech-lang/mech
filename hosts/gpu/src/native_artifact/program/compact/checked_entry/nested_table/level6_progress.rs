@@ -11,6 +11,9 @@ use super::{
     stored_writer::operands_for,
 };
 use serde::Serialize;
+
+#[path = "level6_windows.rs"]
+pub(super) mod windows;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Serialize)]
@@ -51,7 +54,23 @@ impl Guards {
                 let mut pending = vec![(condition, branch, taken)];
                 let mut visited = BTreeSet::new();
                 while let Some((test, at, truth)) = pending.pop() {
+                    if !visited.insert((test.get(), at, truth)) {
+                        continue;
+                    }
                     let Some(comparison) = shape.site(test) else {
+                        // A constant fallback which contradicts the observed
+                        // result rules out that edge. The other edge's test
+                        // must have held in this activation.
+                        if let Some((join, condition, [(yes, _), (no, _)])) =
+                            shape.conditional_copies(test, at)
+                        {
+                            if shape.boolean(no) == Some(!truth) {
+                                pending.push((condition, join, true));
+                            }
+                            if shape.boolean(yes) == Some(!truth) {
+                                pending.push((condition, join, false));
+                            }
+                        }
                         continue;
                     };
                     let Action::Scalar(Scalar::Primitive {
@@ -62,10 +81,7 @@ impl Guards {
                     else {
                         continue;
                     };
-                    if *output != test
-                        || !shape.definition_precedes(comparison, at)
-                        || !visited.insert((test.get(), truth))
-                    {
+                    if *output != test || !shape.definition_precedes(comparison, at) {
                         continue;
                     }
                     let (lower, upper, strict) = match (*op, operands.as_ref(), truth) {
@@ -319,6 +335,27 @@ impl Step {
         })
     }
 
+    /// For a wrapped endpoint below the initial cursor the strict
+    /// continuation cannot fire. Otherwise exact divisibility ensures
+    /// that the final update reaches the endpoint without passing it.
+    fn relative_width(self, shape: &Shape<'_, '_>, tail: &Tail, upper: Value) -> Option<u64> {
+        let lane = shape.lane(tail.carrier(), upper)?;
+        if !shape.invariant_lane(tail, lane) {
+            return None;
+        }
+        let init = tail.initialize();
+        let end = *shape.pack(tail.seed(), init)?.get(lane as usize)?;
+        let width = if let Some([start, amount]) = binary(shape, end, Op::U64WrappingAdd, init) {
+            (start == self.initial).then_some(())?;
+            shape.u64(amount)?
+        } else {
+            let [length, amount] = binary(shape, self.initial, Op::U64WrappingSub, init)?;
+            (length == end).then_some(())?;
+            shape.u64(amount)?
+        };
+        (width % self.stride == 0).then_some(width)
+    }
+
     fn bound(
         self,
         rows: &Transport<'_, '_>,
@@ -342,6 +379,11 @@ impl Step {
         }
         let start = shape.u64(self.initial).unwrap_or(0);
         if guard.lower == self.cursor {
+            if guard.strict
+                && let Some(width) = self.relative_width(shape, tail, guard.upper)
+            {
+                return Some(width / self.stride);
+            }
             let maximum = bound(guard.upper, guard.comparison)?;
             let end = maximum.checked_add(u64::from(!guard.strict))?;
             end.saturating_sub(1).checked_add(self.stride)?;

@@ -1,0 +1,222 @@
+//! Bound reads in fixed windows of a borrowed row. Length facts follow
+//! the actual entry edge to a child and are valid only for that loan.
+use super::super::super::production_entry::{RowExtent, RowFact, RowVersion};
+use super::super::{
+    CompactPortKind, Kind, Loop, Op, Primitive, Shape, Site, Tail, Value,
+    huffman_tree::binary,
+    reduced_literal_entry::{ActionProof, screening_samples::stride_reads},
+    repeat_scan,
+    stored_writer::operands_for,
+};
+use super::{Guard, Guards, Stride};
+use crate::native_artifact::program::compact_invocation::production_work::WorkDag;
+use serde::Serialize;
+use std::collections::BTreeMap;
+
+#[derive(Serialize)]
+struct Minimum {
+    loan: Value,
+    measure: Site,
+    length: Value,
+    guard: Guard,
+    minimum: u64,
+}
+
+fn minimum(
+    shape: &Shape<'_, '_>,
+    guards: &Guards,
+    loan: Value,
+    mut at: Site,
+    needed: u64,
+) -> Option<Minimum> {
+    for _ in 0..=shape.plan().iterations().len() {
+        let scope = shape.scope(at);
+        for guard in guards.within(scope) {
+            let Some(n) = guard.minimum(shape, guard.upper) else {
+                continue;
+            };
+            if n < needed {
+                continue;
+            }
+            let Some((measure, [row])) = operands_for(
+                shape,
+                guard.upper,
+                Primitive::SequenceLength,
+                guard.comparison,
+            ) else {
+                continue;
+            };
+            if shape.borrowed_row(row, measure) == Some(loan) && guard.reaches(shape, at) {
+                return Some(Minimum {
+                    loan,
+                    measure,
+                    length: guard.upper,
+                    guard,
+                    minimum: n,
+                });
+            }
+        }
+        let parent = shape.plan().iterations().get(scope? as usize)?.as_ref();
+        if shape.scope(parent.initialize()) != parent.parent() {
+            return None;
+        }
+        at = parent.initialize();
+    }
+    None
+}
+
+#[derive(Serialize)]
+pub(in super::super) struct Read {
+    loan: Minimum,
+    guard: Guard,
+    offset: u64,
+    maximum_selector: u64,
+}
+
+pub(in super::super) fn read(
+    shape: &Shape<'_, '_>,
+    guards: &Guards,
+    row: Value,
+    selector: Value,
+    at: Site,
+) -> Option<Read> {
+    guards.within(shape.scope(at)).find_map(|guard| {
+        let maximum = shape
+            .u64(guard.upper)?
+            .checked_sub(u64::from(guard.strict))?;
+        let offset = repeat_scan::offset(shape, selector, guard.lower, at)?;
+        if offset == 0 || !guard.reaches(shape, at) {
+            return None;
+        }
+        let maximum_selector = maximum.checked_add(offset)?;
+        let public = shape.borrowed_row(row, at)?;
+        let loan = minimum(shape, guards, public, at, maximum_selector)?;
+        Some(Read {
+            loan,
+            guard,
+            offset,
+            maximum_selector,
+        })
+    })
+}
+
+#[derive(Serialize)]
+pub(in super::super) struct Tile {
+    loan: Minimum,
+    width: u64,
+    read_guard: Site,
+    pub(in super::super) actions: BTreeMap<Site, ActionProof>,
+}
+
+pub(in super::super) fn tiles(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    guards: &Guards,
+    strides: &BTreeMap<u32, Stride>,
+) -> BTreeMap<u32, Tile> {
+    strides
+        .iter()
+        .filter_map(|(&id, proof)| {
+            let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else {
+                return None;
+            };
+            Some((id, tile(shape, dag, guards, id, tail, *proof)?))
+        })
+        .collect()
+}
+
+fn tile(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    guards: &Guards,
+    id: u32,
+    tail: &Tail,
+    stride: Stride,
+) -> Option<Tile> {
+    let step = stride.step;
+    let guard = stride.guard;
+    if step.decreasing
+        || !guard.strict
+        || guard.lower != step.cursor
+        || shape.kind(tail.result()) != Some(Kind::Bool)
+        || shape.lane(tail.carrier(), step.cursor) != Some(1)
+        || shape.lane(tail.carrier(), guard.upper) != Some(2)
+        || !shape.invariant_lane(tail, 0)
+        || !shape.invariant_lane(tail, 2)
+    {
+        return None;
+    }
+    let init = tail.initialize();
+    let [row, start, end, ..] = *shape.pack(tail.seed(), init)? else {
+        return None;
+    };
+    let public = shape.borrowed_row(row, init)?;
+    let port = shape
+        .plan()
+        .inputs()
+        .iter()
+        .position(|p| p.value() == public)?;
+    let width = stride.active.checked_mul(step.stride)?;
+    if width == 0 {
+        return None;
+    }
+    let loan = if let Some(first) = shape.u64(start) {
+        let limit = first.checked_add(width)?;
+        if shape.u64(end) != Some(limit)
+            && step.relative_width(shape, tail, guard.upper) != Some(width)
+        {
+            return None;
+        }
+        minimum(shape, guards, public, init, limit)?
+    } else {
+        let [n, distance] = binary(shape, start, Op::U64Sub, init)
+            .or_else(|| binary(shape, start, Op::U64WrappingSub, init))?;
+        let loan = minimum(shape, guards, public, shape.site(start)?, width)?;
+        if loan.length != n
+            || shape.u64(distance) != Some(width)
+            || (end != n && step.relative_width(shape, tail, guard.upper) != Some(width))
+        {
+            return None;
+        }
+        loan
+    };
+    let n = dag.row_length(port, CompactPortKind::U8)?;
+    let input = RowFact {
+        row: RowVersion {
+            value: public,
+            at: loan.measure,
+        },
+        kind: CompactPortKind::U8,
+        extent: RowExtent {
+            exact: Some(n),
+            minimum: 0,
+            upper: n,
+            reservation: None,
+        },
+    };
+    guards
+        .within(Some(id))
+        .find_map(|edge| {
+            if !edge.taken || !edge.strict || edge.lower != step.cursor || edge.upper != guard.upper
+            {
+                return None;
+            }
+            let mut actions = BTreeMap::new();
+            stride_reads(
+                shape,
+                id,
+                step.cursor,
+                step.stride,
+                edge.branch,
+                input,
+                &mut actions,
+            )?;
+            Some((edge.branch, actions))
+        })
+        .map(|(read_guard, actions)| Tile {
+            loan,
+            width,
+            read_guard,
+            actions,
+        })
+}

@@ -640,7 +640,7 @@ fn sample_tile(
 
 /// Bind each byte of one complete stride to the actual carried row and
 /// the branch that established enough remaining space for the stride.
-pub(super) fn stride_reads(
+pub(in super::super) fn stride_reads(
     shape: &Shape<'_, '_>,
     iteration: u32,
     cursor: Value,
