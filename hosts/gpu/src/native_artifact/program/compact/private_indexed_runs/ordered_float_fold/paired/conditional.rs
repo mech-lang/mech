@@ -7,7 +7,8 @@ use cranelift_codegen::ir::{
 };
 use cranelift_frontend::FunctionBuilder;
 
-struct Guard<'a> {
+pub(in super::super) struct Guard<'a> {
+    kernel: &'a Kernel,
     plan: Plan<'a>,
     test: Op,
     cells: [usize; 2],
@@ -39,6 +40,7 @@ impl<'a> Guard<'a> {
             k.prefix.len(),
         )?;
         Some(Self {
+            kernel: k,
             plan,
             test: first.op,
             cells: [
@@ -51,8 +53,21 @@ impl<'a> Guard<'a> {
 }
 
 impl Kernel {
-    pub(in super::super) fn reduce_range(
+    /// Only literal bits can be prepared before the first nonempty range.
+    /// Fixed-cell loads and arithmetic stay under their original guards.
+    pub(in super::super) fn prepare_ranges(
         &self,
+        b: &mut FunctionBuilder<'_>,
+    ) -> Option<Guard<'_>> {
+        let mut guard = Guard::prove(self)?;
+        guard.plan.prepare_literals(b);
+        Some(guard)
+    }
+}
+
+impl Guard<'_> {
+    pub(in super::super) fn reduce_range(
+        self,
         b: &mut FunctionBuilder<'_>,
         cursor: Value,
         end: Value,
@@ -60,9 +75,6 @@ impl Kernel {
         inputs: &Inputs,
         ordinary: Block,
     ) -> Vec<Value> {
-        let Some(guard) = Guard::prove(self) else {
-            return self.reduce(b, cursor, end, seeds, inputs, ordinary);
-        };
         let body = b.create_block();
         let update = b.create_block();
         let scalar = b.create_block();
@@ -91,6 +103,7 @@ impl Kernel {
         b.switch_to_block(body);
         let offset = b.ins().ishl_imm(at, 3);
         let cells: Vec<_> = self
+            .kernel
             .reads
             .iter()
             .zip(&inputs.stable)
@@ -104,12 +117,12 @@ impl Kernel {
                 Address::Indirect => unreachable!("contiguous range"),
             })
             .collect();
-        let [left, right] = guard.cells.map(|i| cells[i]);
-        let mask = f64_comparison(b, guard.test, left, right);
+        let [left, right] = self.cells.map(|i| cells[i]);
+        let mask = f64_comparison(b, self.test, left, right);
         // Divisions and all other branch-local arithmetic execute only after
         // both lanes have selected the same certified contribution.
         let resume = args(at, &sums);
-        if guard.take_if_true {
+        if self.take_if_true {
             let both = b.ins().vall_true(mask);
             b.ins().brif(both, update, &[], scalar, &resume);
         } else {
@@ -118,7 +131,8 @@ impl Kernel {
         }
         b.switch_to_block(update);
         b.seal_block(update);
-        guard.plan.accumulate(b, self, inputs, &cells, &mut sums, None);
+        self.plan
+            .accumulate(b, self.kernel, inputs, &cells, &mut sums, None);
         let next = b.ins().iadd_imm(at, 2);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, last);
         let forward = args(next, &sums);
@@ -134,7 +148,9 @@ impl Kernel {
         b.seal_block(scalar);
         let rest = b.ins().iadd_imm(tail, 1);
         let previous = b.block_params(scalar)[1..].to_vec();
-        let values = self.reduce(b, rest, end, &previous, inputs, ordinary);
+        let values = self
+            .kernel
+            .reduce(b, rest, end, &previous, inputs, ordinary);
         let values = values.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(done, &values);
         b.switch_to_block(done);

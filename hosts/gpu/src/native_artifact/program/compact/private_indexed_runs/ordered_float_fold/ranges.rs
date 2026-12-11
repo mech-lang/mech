@@ -492,6 +492,7 @@ impl Plan {
             Some(grid) => grid.intervals(b, &params, first, ordinary),
             None => vec![(first, last)],
         };
+        let guarded = fold.prepare_ranges(b);
         let head = b.create_block();
         let advance = b.create_block();
         let mut seed = Vec::new();
@@ -586,7 +587,10 @@ impl Plan {
             keys: None,
             key_limit: None,
         };
-        let sums = fold.reduce_range(b, start, end, carried, &inputs, ordinary);
+        let sums = match guarded {
+            Some(guard) => guard.reduce_range(b, start, end, carried, &inputs, ordinary),
+            None => fold.reduce(b, start, end, carried, &inputs, ordinary),
+        };
         let sums = sums.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(advance, &sums);
         b.switch_to_block(advance);

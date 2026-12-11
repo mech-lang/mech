@@ -9,6 +9,7 @@ use cranelift_codegen::ir::{
     Block, BlockArg, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
 };
 use cranelift_frontend::FunctionBuilder;
+use std::collections::BTreeMap;
 
 mod conditional;
 
@@ -17,6 +18,7 @@ pub(super) struct Plan<'a> {
     prefix: usize,
     reductions: Vec<(Op, usize)>,
     is_update: Vec<bool>,
+    literals: BTreeMap<u64, Value>,
 }
 
 impl<'a> Plan<'a> {
@@ -78,6 +80,7 @@ impl<'a> Plan<'a> {
             prefix,
             reductions,
             is_update,
+            literals: BTreeMap::new(),
         })
     }
 
@@ -218,6 +221,25 @@ impl<'a> Plan<'a> {
         b.block_params(done).to_vec()
     }
 
+    fn prepare_literals(&mut self, b: &mut FunctionBuilder<'_>) {
+        // Limit extra loop-carried registers to an eighth of the AArch64 SIMD bank.
+        for op in &self.arm.ops {
+            for &word in &op.inputs {
+                if let Word::Bits(bits) = word {
+                    self.literals.entry(bits).or_insert_with(|| {
+                        let raw = b.ins().iconst(types::I64, bits as i64);
+                        let pair = splat(b, raw);
+                        b.func.preserve_value_placement(pair);
+                        pair
+                    });
+                    if self.literals.len() == 4 {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
     fn accumulate(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -240,10 +262,10 @@ impl<'a> Plan<'a> {
                         .position(|&r| r == read)
                         .expect("proved read")]
                 }
-                Word::Bits(bits) => {
+                Word::Bits(bits) => self.literals.get(&bits).copied().unwrap_or_else(|| {
                     let raw = b.ins().iconst(types::I64, bits as i64);
                     splat(b, raw)
-                }
+                }),
                 Word::FoldExternal(v) => splat(b, inputs.external[&v.get()]),
                 Word::FoldExpression(j) => values[j - self.prefix].expect("independent term"),
                 _ => unreachable!("checked packed operand"),
@@ -365,6 +387,46 @@ mod tests {
         assert_eq!((packed[0], packed[3]), (seeds[0], seeds[5]));
         assert_eq!(b.func.dfg.value_type(packed[1]), types::F64X2);
         assert_eq!(b.func.dfg.value_type(packed[2]), types::F64X2);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
+
+    #[test]
+    fn range_literals_reuse_bits_and_bound_the_live_vectors() {
+        use cranelift_codegen::ir::Function;
+        use cranelift_frontend::FunctionBuilderContext;
+        let mut function = Function::new();
+        let mut context = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut function, &mut context);
+        let entry = b.create_block();
+        b.switch_to_block(entry);
+        let binary = |op, a, b| Expression {
+            op,
+            inputs: vec![a, b],
+        };
+        let neg_zero = (-0.0f64).to_bits();
+        let arm = Arm {
+            ops: vec![
+                binary(Op::F64Add, Bits(0), Bits(neg_zero)),
+                binary(Op::F64Mul, Expr(0), Bits(0)),
+                binary(Op::F64Add, Expr(1), Bits(1)),
+                binary(Op::F64Add, Expr(2), Bits(2)),
+                binary(Op::F64Add, Expr(3), Bits(3)),
+                binary(Op::F64Add, Carrier(1), Expr(4)),
+            ],
+            outputs: vec![Expr(5)],
+        };
+        let mut plan = Plan::derive(&arm, &[1], 0).unwrap();
+        assert!(plan.literals.is_empty());
+        plan.prepare_literals(&mut b);
+        assert_eq!(plan.literals.len(), 4);
+        assert_ne!(plan.literals[&0], plan.literals[&neg_zero]);
+        assert!(plan.literals.contains_key(&1) && plan.literals.contains_key(&2));
+        assert!(!plan.literals.contains_key(&3));
+        for &value in plan.literals.values() {
+            assert_eq!(b.func.dfg.value_type(value), types::F64X2);
+        }
         b.ins().return_(&[]);
         b.seal_all_blocks();
         b.finalize();
