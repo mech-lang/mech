@@ -7,7 +7,7 @@ use crate::native_artifact::{
     compiler::{backend, f64_arithmetic},
 };
 use cranelift_codegen::ir::{
-    AbiParam, Block, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
+    AbiParam, Block, Endianness, InstBuilder, MemFlags, Value, condcodes::IntCC, types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Module};
@@ -30,7 +30,87 @@ struct Streams {
     decline: Block,
 }
 
+// A fixed segment visits every key exactly once. For short segments
+// validate the immutable key stream in one vector pass before the first
+// indirect load. Dynamic segments may skip keys, so keep per-key checks.
+#[derive(Clone, Copy)]
+enum KeyBounds {
+    PerTerm,
+    CheckedSpan,
+}
+
+const KEYS_PER_STEP: u64 = 16;
+
+fn key_peaks(b: &mut FunctionBuilder<'_>, base: Value, mut peaks: [Value; 4]) -> [Value; 4] {
+    let flags = MemFlags::new().with_readonly();
+    let little = MemFlags::new().with_endianness(Endianness::Little);
+    for pair in 0..4 {
+        // Paired vector transfers carry bits, with no numeric conversion.
+        let (first, second) = b
+            .ins()
+            .load_f64x2_pair(types::F64X2, flags, base, pair * 32);
+        let index = (pair as usize % 2) * 2;
+        for (lane, value) in [first, second].into_iter().enumerate() {
+            let halves = b.ins().bitcast(types::I32X4, little, value);
+            let peak = &mut peaks[index + lane];
+            *peak = b.ins().umax(*peak, halves);
+        }
+    }
+    peaks
+}
+
 impl Streams {
+    fn guard_fixed_keys(&self, b: &mut FunctionBuilder<'_>, terms: u64) -> KeyBounds {
+        if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            || !(1..=(1u64 << 32)).contains(&self.length)
+            || terms < 2 * KEYS_PER_STEP
+        {
+            return KeyBounds::PerTerm;
+        }
+
+        // Each U64 key has a low U32 lane and a high U32 lane. Since
+        // length - 1 fits in U32, all high lanes must be zero and all low
+        // lanes must be at most length - 1. Unsigned maxima prove both.
+        let zero = b.ins().iconst(types::I32, 0);
+        let initial = b.ins().splat(types::I32X4, zero);
+        let groups = b.ins().iconst(types::I64, (terms / KEYS_PER_STEP) as i64);
+        let body = b.create_block();
+        let finish = b.create_block();
+        let ptr = b.append_block_param(body, types::I64);
+        let left = b.append_block_param(body, types::I64);
+        let peaks = [(); 4].map(|_| b.append_block_param(body, types::I32X4));
+        let args = |ptr, n, [w, x, y, z]: [Value; 4]| [ptr, n, w, x, y, z].map(Into::into);
+        b.ins().jump(body, &args(self.keys, groups, [initial; 4]));
+        b.switch_to_block(body);
+        let mut peaks = key_peaks(b, ptr, peaks);
+        let next = b.ins().iadd_imm(ptr, (8 * KEYS_PER_STEP) as i64);
+        let remaining = b.ins().iadd_imm(left, -1);
+        b.ins()
+            .brif(remaining, body, &args(next, remaining, peaks), finish, &[]);
+        b.switch_to_block(finish);
+        if !terms.is_multiple_of(KEYS_PER_STEP) {
+            // Overlap is harmless for a maximum. End at the last *used*
+            // key, even when the input arrays have additional capacity.
+            let tail = b
+                .ins()
+                .iadd_imm(self.keys, ((terms - KEYS_PER_STEP) * 8) as i64);
+            peaks = key_peaks(b, tail, peaks);
+        }
+        let lo = b.ins().umax(peaks[0], peaks[1]);
+        let hi = b.ins().umax(peaks[2], peaks[3]);
+        let peak = b.ins().umax(lo, hi);
+        let max = b.ins().iconst(types::I64, (self.length - 1) as i64);
+        let repeated = b.ins().splat(types::I64X2, max);
+        let flags = MemFlags::new().with_endianness(Endianness::Little);
+        let limit = b.ins().bitcast(types::I32X4, flags, repeated);
+        let invalid = b.ins().icmp(IntCC::UnsignedGreaterThan, peak, limit);
+        let bad = b.ins().vany_true(invalid);
+        let ok = b.create_block();
+        b.ins().brif(bad, self.decline, &[], ok, &[]);
+        b.switch_to_block(ok);
+        KeyBounds::CheckedSpan
+    }
+
     fn term(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -38,17 +118,20 @@ impl Streams {
         keys: Value,
         offset: i32,
         sum: Value,
+        bounds: KeyBounds,
     ) -> Value {
         let flags = MemFlags::new().with_readonly();
         let key = b.ins().load(types::I64, flags, keys, offset);
         // key < length also proves key + 1 cannot overflow in the
         // original one-based subscript. Never issue an unchecked gather.
-        let valid = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64);
-        let load = b.create_block();
-        b.ins().brif(valid, load, &[], self.decline, &[]);
-        b.switch_to_block(load);
+        if let KeyBounds::PerTerm = bounds {
+            let valid = b
+                .ins()
+                .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64);
+            let load = b.create_block();
+            b.ins().brif(valid, load, &[], self.decline, &[]);
+            b.switch_to_block(load);
+        }
         let ptr = address(b, self.values, key);
         let right = b.ins().load(types::F64, flags, ptr, 0);
         let left = b.ins().load(types::F64, flags, weights, offset);
@@ -66,6 +149,7 @@ impl Streams {
         width: u64,
         count: u64,
     ) {
+        let bounds = self.guard_fixed_keys(b, width * count);
         let row = b.create_block();
         let done = b.create_block();
         let weights = b.append_block_param(row, types::I64);
@@ -77,7 +161,7 @@ impl Streams {
         b.switch_to_block(row);
         let mut sum = seed;
         for lane in 0..width {
-            sum = self.term(b, weights, keys, (lane * 8) as i32, sum);
+            sum = self.term(b, weights, keys, (lane * 8) as i32, sum, bounds);
         }
         b.ins().store(MemFlags::new(), sum, out, 0);
         let stride = (width * 8) as i64;
@@ -105,7 +189,7 @@ impl Streams {
         b.switch_to_block(body);
         let weights = address(b, self.weights, index);
         let keys = address(b, self.keys, index);
-        let updated = self.term(b, weights, keys, 0, sum);
+        let updated = self.term(b, weights, keys, 0, sum, KeyBounds::PerTerm);
         let next = b.ins().iadd_imm(index, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
         b.ins().brif(

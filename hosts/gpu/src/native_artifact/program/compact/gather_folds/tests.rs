@@ -133,10 +133,11 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
 
 #[test]
 fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
-    for width in [1usize, 3, 16, 17] {
+    for width in [1usize, 3, 10, 11, 12, 15, 16, 17] {
         let size = width * 3;
+        let capacity = size + 3;
         let source = format!(
-            r#"#Block(data<[f64]:{size},1>, keys<[u64]:{size},1>, samples<[f64]:3,1>, first<u64>) => <f64>
+            r#"#Block(data<[f64]:{size},1>, keys<[u64]:{capacity},1>, samples<[f64]:3,1>, first<u64>) => <f64>
   | :Step(at<u64>, sum<f64>)
   | :Done(sum<f64>).
 #Block(data, keys, samples, first) -> :Step(first, 0.5)
@@ -147,7 +148,7 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
     | * -> :Done(sum)
   :Done(sum) => sum.
 
-[#Block(data<[f64]:{size},1>, keys<[u64]:{size},1>, samples<[f64]:3,1>, (i - 1u64) * {width}u64 + 1u64) | i <- 1u64..=3u64]
+[#Block(data<[f64]:{size},1>, keys<[u64]:{capacity},1>, samples<[f64]:3,1>, (i - 1u64) * {width}u64 + 1u64) | i <- 1u64..=3u64]
 "#
         );
         for form in forms(&source) {
@@ -166,12 +167,14 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                 .map(|i| [1.0e20, 1.0, -1.0e20, 3.0][i % 4])
                 .collect::<Vec<_>>();
             let mut keys = (0..size as u64).map(|i| i % 3).collect::<Vec<_>>();
+            // Invalid spare keys must never be included in the checked prefix.
+            keys.resize(capacity, u64::MAX);
             let samples = [1.0, 2.0, 1.0];
             let mut out = [f64::NAN; 3];
             let run = |out: &mut [f64; 3], keys: &[u64]| {
                 // The generated call sees only the proved spans, including the
                 // invalid-key check before any indirect dereference.
-                assert_eq!(keys.len(), size);
+                assert_eq!(keys.len(), capacity);
                 unsafe {
                     call(
                         out.as_mut_ptr(),
@@ -187,8 +190,15 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                     .fold(0.5f64, |sum, i| sum + data[i] * samples[keys[i] as usize]);
                 assert_eq!(actual.to_bits(), expected.to_bits());
             }
-            keys[size - 1] = u64::MAX;
-            assert_ne!(run(&mut out, &keys), 0);
+            for at in 0..size {
+                let old = keys[at];
+                for bad in [3, 1_u64 << 32, 1_u64 << 63, u64::MAX] {
+                    keys[at] = bad;
+                    assert_ne!(run(&mut out, &keys), 0, "width={width} at={at} key={bad}");
+                }
+                keys[at] = old;
+            }
+            assert_eq!(run(&mut out, &keys), 0);
         }
     }
 }
