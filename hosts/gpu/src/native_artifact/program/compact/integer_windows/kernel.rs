@@ -234,6 +234,18 @@ pub(super) fn chunks(
         return b.ins().iadd_imm(start, width as i64);
     }
     let stop = b.ins().iadd_imm(start, end as i64);
+    chunk_loop(b, start, stop, width, body);
+    stop
+}
+
+// Both endpoints must describe at least one complete chunk.
+fn chunk_loop(
+    b: &mut FunctionBuilder<'_>,
+    start: Value,
+    stop: Value,
+    width: u64,
+    mut body: impl FnMut(&mut FunctionBuilder<'_>, Value),
+) {
     let loop_body = b.create_block();
     let done = b.create_block();
     let at = b.append_block_param(loop_body, types::I64);
@@ -244,7 +256,6 @@ pub(super) fn chunks(
     let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
     b.ins().brif(more, loop_body, &[next.into()], done, &[]);
     b.switch_to_block(done);
-    stop
 }
 
 // For an immutable window, read (input, delta + stride) of row r
@@ -292,6 +303,51 @@ impl RowBatch {
         })
     }
 
+    fn for_window(window: &Window) -> Option<Self> {
+        let [columns, rows] = window.axes.as_slice() else {
+            return None;
+        };
+        if !cfg!(target_arch = "aarch64")
+            || rows.valid.end - rows.valid.start < 2
+            || columns.size != rows.stride
+            || window.interior.cells.len() > 48
+        {
+            return None;
+        }
+        let offsets = window
+            .interior
+            .cells
+            .iter()
+            .map(|cell| match *cell {
+                Cell::Load(input, Index::Offset(delta)) => Some((input.get(), delta)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        // Folded-away literals have no machine register. Count only
+        // invariant lanes referenced by the emitted arithmetic.
+        let mut used = vec![false; window.interior.cells.len()];
+        for cell in &window.interior.cells {
+            if let Cell::Add(a, c) | Cell::Sub(a, c) | Cell::Mul(a, c) = *cell {
+                used[a] = true;
+                used[c] = true;
+            }
+        }
+        let invariants = window
+            .interior
+            .cells
+            .iter()
+            .zip(used)
+            .filter(|(cell, live)| {
+                *live && matches!(cell, Cell::Literal(_) | Cell::Load(_, Index::Literal(_)))
+            })
+            .count();
+        let mut batch = RowBatch::plan(rows.stride as i64, &offsets, invariants)?;
+        if batch.bulk_rows(rows.valid.end - rows.valid.start, window.packing) == 0 {
+            batch.rows = 2;
+        }
+        Some(batch)
+    }
+
     fn bulk_rows(&self, height: u64, packing: Packing) -> u64 {
         // output_offset proves a pair can finish at the last interior row.
         // Ending a batch one row earlier frees eight bytes per column of
@@ -303,6 +359,60 @@ impl RowBatch {
             0
         };
         height.saturating_sub(reserve) / self.rows * self.rows
+    }
+}
+
+// Keep one short run of checked rows close to its consumers. The moving
+// span is exactly the original contiguous scan cut at complete row batches.
+struct RowBands {
+    input: u32,
+    scan_start: u64,
+    overlap: u64,
+    height: u64,
+    bytes: u32,
+    batch: RowBatch,
+}
+
+impl RowBands {
+    fn plan(window: &Window) -> Option<Self> {
+        if window.lane != Lane::I16 || !matches!(window.packing, Packing::Output { .. }) {
+            return None;
+        }
+        let batch = RowBatch::for_window(window)?;
+        let [columns, rows] = window.axes.as_slice() else {
+            return None;
+        };
+        let mut moving = window
+            .inputs
+            .iter()
+            .filter(|input| input.packed_offset.is_some());
+        let input = moving.next()?;
+        if moving.next().is_some()
+            || window.interior.cells.iter().any(|cell| {
+                matches!(cell, Cell::Load(source, Index::Literal(_)) if *source == input.value)
+            })
+        {
+            // Invariant inputs must have already passed an independent check.
+            return None;
+        }
+        let scan = input.scan.as_ref()?;
+        let total_rows = rows.valid.end - rows.valid.start;
+        let width = columns.size;
+        let overlap = (scan.end - scan.start).checked_sub(total_rows * width)?;
+        let capacity = super::proof::LOCAL_PACKED_BYTES / window.lane.bytes();
+        let height = capacity.checked_sub(overlap)? / width / batch.rows * batch.rows;
+        let body = height * width;
+        if height >= total_rows || height < 2 * batch.rows || overlap > body / 8 {
+            return None;
+        }
+        Some(Self {
+            input: input.value.get(),
+            scan_start: scan.start,
+            overlap,
+            height,
+            bytes: ((body + overlap) * window.lane.bytes()) as u32,
+            batch,
+        })
     }
 }
 
@@ -528,46 +638,132 @@ impl Bank<'_> {
         self.edge(b, after, columns.size - columns.valid.end);
     }
 
-    fn row_batch(&self, window: &Window) -> Option<RowBatch> {
-        let [columns, rows] = window.axes.as_slice() else {
-            return None;
+    fn row_group(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        row: Value,
+        columns: &Extent,
+        batch: &RowBatch,
+    ) {
+        for i in 0..batch.rows {
+            let at = if i == 0 {
+                row
+            } else {
+                b.ins().iadd_imm(row, i as i64 * batch.stride)
+            };
+            self.edge(b, at, columns.valid.start);
+            let after = b.ins().iadd_imm(at, columns.valid.end as i64);
+            self.edge(b, after, columns.size - columns.valid.end);
+        }
+        let inside = b.ins().iadd_imm(row, columns.valid.start as i64);
+        self.interior(
+            b,
+            inside,
+            columns.valid.end - columns.valid.start,
+            Some(batch),
+        );
+    }
+
+    fn banded_rows(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        window: &Window,
+        bands: &RowBands,
+        scratch: Value,
+        miss: cranelift_codegen::ir::Block,
+    ) {
+        let columns = &window.axes[0];
+        let rows = &window.axes[1].valid;
+        let width = columns.size;
+        let height = rows.end - rows.start;
+        let first = rows.start * width;
+        let end = rows.end * width;
+        let remainder = height % bands.height;
+        let tail = height % bands.batch.rows;
+
+        let zero = b.ins().iconst(types::I64, 0);
+        self.edge(b, zero, first);
+        let first = b.ins().iconst(types::I64, first as i64);
+        let end_at = b.ins().iconst(types::I64, end as i64);
+        let advance = b.create_block();
+        let at = b.append_block_param(advance, types::I64);
+        let prepared = b.create_block();
+        let band_end = b.append_block_param(prepared, types::I64);
+        let done = b.create_block();
+        b.ins().jump(advance, &[first.into()]);
+        b.switch_to_block(advance);
+        let shift = b.ins().isub(at, first);
+        let from = b.ins().iadd_imm(shift, bands.scan_start as i64);
+        let source = address(b, self.pointers[&bands.input], from);
+        let full_end = b.ins().iadd_imm(at, (bands.height * width) as i64);
+        let pack = |b: &mut FunctionBuilder<'_>, nrows, finish| {
+            let count = nrows * width + bands.overlap;
+            let bad = scan(
+                b,
+                source,
+                0..count,
+                window.magnitude,
+                Some(scratch),
+                self.lane,
+            );
+            // The caller discards the entire private output on a miss, even
+            // when earlier bands already filled part of it.
+            b.ins().brif(bad, miss, &[], prepared, &[finish]);
         };
-        if !cfg!(target_arch = "aarch64")
-            || rows.valid.end - rows.valid.start < 2
-            || columns.size != rows.stride
-            || self.expression.cells.len() > 48
-        {
-            return None;
+        if remainder == 0 {
+            pack(b, bands.height, full_end.into());
+        } else {
+            let full = b.create_block();
+            let last = b.create_block();
+            let fits = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, full_end, end_at);
+            b.ins().brif(fits, full, &[], last, &[]);
+            b.switch_to_block(full);
+            pack(b, bands.height, full_end.into());
+            b.switch_to_block(last);
+            pack(b, remainder, end_at.into());
         }
-        let offsets = self
-            .expression
-            .cells
-            .iter()
-            .map(|cell| match *cell {
-                Cell::Load(input, Index::Offset(delta)) => Some((input.get(), delta)),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
-        // Folded-away literals have no machine register. Count only
-        // invariant lanes referenced by the emitted arithmetic.
-        let mut used = vec![false; self.expression.cells.len()];
-        for cell in &self.expression.cells {
-            if let Cell::Add(a, c) | Cell::Sub(a, c) | Cell::Mul(a, c) = *cell {
-                used[a] = true;
-                used[c] = true;
-            }
+
+        b.switch_to_block(prepared);
+        // Rebase once per band. This is an integer address calculation
+        // only. Every reached load still lands inside the initialized slot.
+        let shift_bytes = b.ins().imul_imm(shift, self.lane.bytes() as i64);
+        let packed = b.ins().isub(scratch, shift_bytes);
+        self.packed.insert(bands.input, (packed, bands.scan_start));
+        let bulk_at = b.ins().iconst(types::I64, (end - tail * width) as i64);
+        let group_end = if tail == 0 {
+            band_end
+        } else {
+            let full = b.ins().icmp(IntCC::UnsignedLessThan, band_end, bulk_at);
+            b.ins().select(full, band_end, bulk_at)
+        };
+
+        // A final partial band can have fewer rows than one complete group.
+        let after_groups = if remainder > 0 && remainder < bands.batch.rows {
+            let groups = b.create_block();
+            let after = b.create_block();
+            let any = b.ins().icmp(IntCC::UnsignedLessThan, at, group_end);
+            b.ins().brif(any, groups, &[], after, &[]);
+            b.switch_to_block(groups);
+            Some(after)
+        } else {
+            None
+        };
+        chunk_loop(b, at, group_end, bands.batch.rows * width, |b, row| {
+            self.row_group(b, row, columns, &bands.batch);
+        });
+        if let Some(after) = after_groups {
+            b.ins().jump(after, &[]);
+            b.switch_to_block(after);
         }
-        let invariants = self
-            .invariants
-            .iter()
-            .zip(used)
-            .filter(|(value, live)| value.is_some() && *live)
-            .count();
-        let mut batch = RowBatch::plan(rows.stride as i64, &offsets, invariants)?;
-        if batch.bulk_rows(rows.valid.end - rows.valid.start, window.packing) == 0 {
-            batch.rows = 2;
-        }
-        Some(batch)
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, band_end, end_at);
+        b.ins().brif(more, advance, &[band_end.into()], done, &[]);
+        b.switch_to_block(done);
+        chunks(b, bulk_at, tail * width, width, |b, row| {
+            self.row(b, row, window);
+        });
+        self.edge(b, end_at, window.count - end);
     }
 
     fn batched_rows(
@@ -589,23 +785,7 @@ impl Bank<'_> {
         let base = b.ins().iadd_imm(start, first as i64);
         let bulk = batch.bulk_rows(height, window.packing);
         let tail = chunks(b, base, bulk * width, batch.rows * width, |b, row| {
-            for i in 0..batch.rows {
-                let at = if i == 0 {
-                    row
-                } else {
-                    b.ins().iadd_imm(row, i as i64 * batch.stride)
-                };
-                self.edge(b, at, columns.valid.start);
-                let after = b.ins().iadd_imm(at, columns.valid.end as i64);
-                self.edge(b, after, width - columns.valid.end);
-            }
-            let inside = b.ins().iadd_imm(row, columns.valid.start as i64);
-            self.interior(
-                b,
-                inside,
-                columns.valid.end - columns.valid.start,
-                Some(batch),
-            );
+            self.row_group(b, row, columns, batch);
         });
         chunks(b, tail, (height - bulk) * width, width, |b, row| {
             self.row(b, row, window);
@@ -616,7 +796,7 @@ impl Bank<'_> {
     }
 
     fn rows(&self, b: &mut FunctionBuilder<'_>, window: &Window, start: Value) {
-        if let Some(batch) = self.row_batch(window) {
+        if let Some(batch) = RowBatch::for_window(window) {
             return self.batched_rows(b, window, start, &batch);
         }
         let width = window.axes[0].size;
@@ -688,7 +868,13 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .zip(&b.block_params(entry)[1..input_words])
         .map(|(input, &pointer)| (input.value.get(), pointer))
         .collect();
-    let scratch = match window.packing {
+    let bands = RowBands::plan(window);
+    let packing = bands
+        .as_ref()
+        .map_or(window.packing, |bands| Packing::Stack {
+            bytes: bands.bytes,
+        });
+    let scratch = match packing {
         Packing::None => None,
         // Only the private, unpublished result can hold packed words.
         // output_offset and RowBatch::bulk_rows together bound stores
@@ -706,6 +892,12 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     };
     let mut packed = BTreeMap::new();
     for input in &window.inputs {
+        if bands
+            .as_ref()
+            .is_some_and(|bands| bands.input == input.value.get())
+        {
+            continue;
+        }
         if let Some(span) = &input.scan {
             let id = input.value.get();
             let destination = input.packed_offset.map(|offset| {
@@ -748,7 +940,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             Some(b.ins().splat(ty, word))
         })
         .collect();
-    let bank = Bank {
+    let mut bank = Bank {
         output,
         lane: window.lane,
         pointers,
@@ -757,8 +949,18 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         expression: &window.interior,
         edge: window.edge,
     };
-    let zero = b.ins().iconst(types::I64, 0);
-    bank.rows(&mut b, window, zero);
+    if let Some(bands) = &bands {
+        bank.banded_rows(
+            &mut b,
+            window,
+            bands,
+            scratch.expect("planned row band"),
+            miss,
+        );
+    } else {
+        let zero = b.ins().iconst(types::I64, 0);
+        bank.rows(&mut b, window, zero);
+    }
     let success = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[success]);
     b.switch_to_block(miss);

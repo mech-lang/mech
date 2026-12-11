@@ -21,7 +21,7 @@ const MAX_OPERATIONS: usize = 128;
 const MAX_AXES: usize = 4;
 const MAX_INPUTS: usize = 8;
 const MAX_PACKED_BYTES: u64 = 1024 * 1024;
-const LOCAL_PACKED_BYTES: u64 = 8 * 1024;
+pub(super) const LOCAL_PACKED_BYTES: u64 = 8 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Index {
