@@ -282,7 +282,9 @@ pub(in crate::native_artifact::program::compact::checked_entry) fn bind_retireme
     let provider = declarations?.get_function_decl(target);
     match (provider.linkage, provider.name.as_deref()) {
         (Linkage::Import, Some("mech_compact_release_owner")) => {
-            guarded_by(f, &context.cfg, block, true, released)?;
+            // A private phase can check several owners before the shared
+            // releases. Its non-null edge must dominate this exact call.
+            dominating_owner_guard(context, block, released)?;
             Some(Helper::ReleaseOwner)
         }
         (Linkage::Import, Some("mech_compact_release_nullable")) => Some(Helper::ReleaseNullable),
@@ -360,6 +362,61 @@ mod tests {
         let ValueDef::Result(select, 0) = context.func.dfg.value_def(owner) else { unreachable!() };
         context.func.dfg.replace(select).select(test, first, alternative);
         assert!(owner_effects.null_owner_guards(&context).next().is_none());
+    }
+
+    #[test]
+    fn shared_release_needs_a_dominating_guard_for_the_same_owner() {
+        let mut context = Context::new();
+        let word = AbiParam::new(types::I64);
+        context.func.signature.params.extend([word; 3]);
+        let mut signature = Signature::new(context.func.signature.call_conv);
+        signature.params.extend([word; 2]);
+        signature.returns.push(word);
+        let mut declarations = ModuleDeclarations::default();
+        let (provider, _) = declarations
+            .declare_function("mech_compact_release_owner", Linkage::Import, &signature).unwrap();
+        let name = context.func.declare_imported_user_function(ir::UserExternalName {
+            namespace: 0, index: provider.as_u32(),
+        });
+        let signature = context.func.import_signature(signature);
+        let callee = context.func.import_function(ExtFuncData {
+            name: ExternalName::user(name), signature, colocated: false, patchable: false,
+        });
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let [entry, check_other, release, done] = core::array::from_fn(|_| b.create_block());
+        b.switch_to_block(entry);
+        b.append_block_params_for_function_params(entry);
+        let [heap, owner, other]: [_; 3] = b.block_params(entry).try_into().unwrap();
+        let guard = b.ins().brif(owner, check_other, &[], done, &[]);
+        b.switch_to_block(check_other);
+        b.ins().brif(other, release, &[], done, &[]);
+        b.switch_to_block(release);
+        let call = b.ins().call(callee, &[heap, owner]);
+        b.ins().jump(done, &[]);
+        b.switch_to_block(done);
+        b.ins().return_(&[]);
+        b.seal_all_blocks();
+        b.finalize();
+        let markers = super::super::super::production_marks::retirement(0).unwrap();
+        context.func.set_srcloc(call, markers[2]);
+        let bind = |context: &mut Context| {
+            context.flowgraph();
+            bind_retirement(
+                context, [None; 2], call, markers, Some(&declarations), &BTreeMap::new(),
+                |value| value == heap, |value| value == owner,
+            )
+        };
+        assert_eq!(bind(&mut context), Some(Helper::ReleaseOwner));
+        context.func.dfg.inst_args_mut(call)[1] = other;
+        assert_eq!(bind(&mut context), None);
+        context.func.dfg.inst_args_mut(call)[1] = owner;
+        context.func.dfg.replace(guard).brif(other, check_other, &[], done, &[]);
+        assert_eq!(bind(&mut context), None);
+        context.func.dfg.replace(guard).brif(owner, check_other, &[], release, &[]);
+        assert_eq!(bind(&mut context), None);
+        context.func.dfg.replace(guard).brif(owner, done, &[], check_other, &[]);
+        assert_eq!(bind(&mut context), None);
     }
 
     #[test]
