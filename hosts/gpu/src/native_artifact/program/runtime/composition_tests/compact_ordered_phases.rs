@@ -230,6 +230,33 @@ fn compact_projection_stack_map_requires_every_read_to_stay_inside_the_consumer(
 }
 
 #[test]
+fn compact_pointwise_results_can_take_a_finished_collection_owner_at_last_use() {
+    let source = "xs := values<[f64]:1,17>\nfresh := [xs[i] + 2.0 | i <- 1u64..=17u64]\nscaled := fresh / divisor<f64>\nscaled\n";
+    let catalog = mech_stdlib::source_catalog();
+    let config = NativeCompilerConfiguration::capture([]);
+    for (program, expected) in [
+        (source.to_owned(), Some(0)),
+        (source.replace("fresh / divisor<f64>", "divisor<f64> / fresh"), Some(1)),
+        (source.replace("fresh / divisor<f64>", "fresh * divisor<f64>"), Some(0)),
+        (source.replace("\nscaled\n", "\n(fresh, scaled)\n"), None),
+        (source.replace("fresh /", "xs /"), None),
+    ] {
+        for artifact in super::artifacts(&program) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            let reuses = ["pointwise_division_reuse", "pointwise_matrix_reuse"]
+                .into_iter()
+                .flat_map(|key| meta[key].as_array().into_iter().flatten())
+                .map(|site| site["operand"].as_u64().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(reuses, expected.into_iter().collect::<Vec<_>>(), "{program}");
+        }
+    }
+}
+
+#[test]
 fn private_gather_rows_require_the_same_owner_lanes_and_exact_state_reentry() {
     let source = r#"#RowSums(xs<[f64]:1,7>, keys<[u64]:1,42>) => <[f64]:1,7>
   | :Start

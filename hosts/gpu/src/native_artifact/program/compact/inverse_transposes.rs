@@ -7,60 +7,7 @@ use super::*;
 use crate::native_artifact::program::prepare::PreparedNativeProgram;
 use cranelift_codegen::ir::FuncRef;
 use cranelift_frontend::Variable;
-use mech_engine::native_artifact::{
-    NativeIterationAction as Action, NativeProgramFacts, NativeProgramProducerRole as Producer,
-    NativeProgramReadRole as Read,
-};
-
-/// A collection's builder and its finished value share a logical home. The
-/// finish must be the only completed producer and dominate the first use.
-fn local_backing_site(facts: &NativeProgramFacts<'_>, value: Source) -> Option<u32> {
-    let plan = facts.plan();
-    match facts.definition_sites(value.get()).ok()? {
-        [definition] if definition.role() == Producer::Library => {
-            let site = definition.site()?;
-            let Action::LibraryCall {
-                template, output, ..
-            } = plan.blocks()[site as usize].action()
-            else {
-                return None;
-            };
-            (*output == value
-                && (template.f64_matrix_product()
-                    || template.f64_matrix_unary_op().is_some()
-                    || template.f64_matrix_sum_axis().is_some()
-                    || template.f64_matrix_binary_op().is_some()))
-            .then_some(site)
-        }
-        [a, b] => {
-            let (builder, finish) = if a.role() == Producer::CollectionBuilder {
-                (a, b)
-            } else {
-                (b, a)
-            };
-            if builder.role() != Producer::CollectionBuilder
-                || finish.role() != Producer::MaterializedCollection
-            {
-                return None;
-            }
-            let start = builder.site()?;
-            let site = finish.site()?;
-            let Action::CollectionBegin { collection } = plan.blocks()[start as usize].action()
-            else {
-                return None;
-            };
-            let Action::CollectionFinish {
-                collection: completed,
-            } = plan.blocks()[site as usize].action()
-            else {
-                return None;
-            };
-            (collection == completed && plan.collections()[*collection as usize].output() == value)
-                .then_some(site)
-        }
-        _ => None,
-    }
-}
+use mech_engine::native_artifact::NativeProgramReadRole as Read;
 
 #[derive(Clone, Copy)]
 enum Site {

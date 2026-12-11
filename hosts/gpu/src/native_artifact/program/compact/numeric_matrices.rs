@@ -24,7 +24,8 @@ use cranelift_codegen::ir::{Block, FuncRef, InstBuilder, MemFlags, Value, condco
 use cranelift_frontend::FunctionBuilder;
 use mech_core::{DimensionExpr, SchemaBody};
 use mech_engine::native_artifact::{
-    NativeMatchValue as Source, NativeProgramLibraryTemplate, NativeScalarOp,
+    NativeIterationAction as Action, NativeMatchValue as Source, NativeProgramFacts,
+    NativeProgramLibraryTemplate, NativeProgramProducerRole as Producer, NativeScalarOp,
 };
 use std::collections::BTreeMap;
 
@@ -529,6 +530,56 @@ impl MatrixReuse {
     }
 }
 
+/// A collection's builder and its finished value share a logical home. The
+/// finish must be the only completed producer and dominate the first use.
+fn local_backing_site(facts: &NativeProgramFacts<'_>, value: Source) -> Option<u32> {
+    let plan = facts.plan();
+    match facts.definition_sites(value.get()).ok()? {
+        [definition] if definition.role() == Producer::Library => {
+            let site = definition.site()?;
+            let Action::LibraryCall {
+                template, output, ..
+            } = plan.blocks()[site as usize].action()
+            else {
+                return None;
+            };
+            (*output == value
+                && (template.f64_matrix_product()
+                    || template.f64_matrix_unary_op().is_some()
+                    || template.f64_matrix_sum_axis().is_some()
+                    || template.f64_matrix_binary_op().is_some()))
+            .then_some(site)
+        }
+        [a, b] => {
+            let (builder, finish) = if a.role() == Producer::CollectionBuilder {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            if builder.role() != Producer::CollectionBuilder
+                || finish.role() != Producer::MaterializedCollection
+            {
+                return None;
+            }
+            let start = builder.site()?;
+            let site = finish.site()?;
+            let Action::CollectionBegin { collection } = plan.blocks()[start as usize].action()
+            else {
+                return None;
+            };
+            let Action::CollectionFinish {
+                collection: completed,
+            } = plan.blocks()[site as usize].action()
+            else {
+                return None;
+            };
+            (collection == completed && plan.collections()[*collection as usize].output() == value)
+                .then_some(site)
+        }
+        _ => None,
+    }
+}
+
 /// Select a final payload use whose held reference can move to the result.
 /// Execution checks that the selected backing is exclusive before writing it.
 pub(super) fn matrix_reuses(
@@ -579,19 +630,24 @@ pub(super) fn matrix_reuses(
                     [left, right],
                 ) if left != right => operands.iter().enumerate().find_map(|(operand, source)| {
                     let proof = last_use(operand, *source)?;
-                    let [definition] = facts.definition_sites(source.get()).ok()? else {
-                        return None;
-                    };
-                    let producer = definition.site()?;
-                    // A transpose can be a borrowed view. Keep the pointwise
-                    // rule restricted to independently produced backing.
+                    let producer = local_backing_site(&facts, *source)?;
                     if flow.skip_action[producer as usize]
                         || !facts.strictly_dominates(producer, site as u32).ok()?
-                        || !matches!(&actions[producer as usize],
-                            Recipe::Numeric { operation, output, .. }
-                                if output == source && operation.kernel != Kernel::Transpose)
                     {
                         return None;
+                    }
+                    // Finishing a materialized collection publishes a canonical
+                    // matrix. A transpose may only be a borrowed view. Reuse
+                    // still requires the current shape, disjointness, exclusive
+                    // ownership and automatic allocation mode at execution.
+                    match &actions[producer as usize] {
+                        Recipe::Numeric { operation, output, .. }
+                            if output == source && operation.kernel != Kernel::Transpose => {}
+                        Recipe::None if matches!(
+                            prepared.plan().blocks()[producer as usize].action(),
+                            Action::CollectionFinish { .. }
+                        ) => {}
+                        _ => return None,
                     }
                     Some(proof)
                 }),
