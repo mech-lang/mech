@@ -16,7 +16,7 @@ use super::{
     arrays::{self, Arrays},
     constants::Initial,
     flow::Flow,
-    integer_windows,
+    checked_maps,
     layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
     owner_flow::OwnerFlow,
     packed,
@@ -1090,7 +1090,7 @@ impl Collections {
         Ok(())
     }
 
-    pub(super) fn integer_window<M: Module>(
+    pub(super) fn checked_map<M: Module>(
         &self,
         module: &mut M,
         b: &mut FunctionBuilder<'_>,
@@ -1098,7 +1098,7 @@ impl Collections {
         layout: &Layout,
         arrays: &Arrays,
         plan: &Plan,
-        window: &integer_windows::Window,
+        map: &checked_maps::Map,
         iteration: u32,
         exit: Block,
         error: Block,
@@ -1114,13 +1114,13 @@ impl Collections {
         let index = b.use_var(cursor.index);
         let first = b.use_var(cursor.start);
         let count = b.use_var(cursor.count);
-        let view = self.view(b, window.collection);
+        let view = self.view(b, map.collection);
         let mut fresh = b.ins().icmp_imm(IntCC::Equal, index, 0);
         for word in [view[1], view[2], view[5]] {
             let empty = b.ins().icmp_imm(IntCC::Equal, word, 0);
             fresh = b.ins().band(fresh, empty);
         }
-        for (word, expected) in [(first, window.first), (count, window.count)] {
+        for (word, expected) in [(first, map.first), (count, map.count)] {
             let same = b.ins().icmp_imm(IntCC::Equal, word, expected as i64);
             fresh = b.ins().band(fresh, same);
         }
@@ -1130,26 +1130,36 @@ impl Collections {
         let automatic = b.create_block();
         b.ins().brif(ordered, ordinary, &[], automatic, &[]);
         b.switch_to_block(automatic);
-        let mut inputs = Vec::with_capacity(window.inputs.len());
-        for input in &window.inputs {
-            let slot = layout.slot(input.value.get());
+        let mut inputs = Vec::with_capacity(map.inputs.len());
+        for &(value, end) in &map.inputs {
+            let slot = layout.slot(value.get());
             let [pointer, length, capacity] = [0, 1, 2].map(|lane| words.read(b, slot + lane));
             let coherent = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, length, capacity);
-            let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, input.end as i64);
+            let enough = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, length, end as i64);
             let present = b.ins().icmp_imm(IntCC::NotEqual, pointer, 0);
-            let last = u64::MAX - input.end * 8;
+            let last = u64::MAX - end * 8;
             let span_fits = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, pointer, last as i64);
             let shape = b.ins().band(coherent, enough);
             let storage = b.ins().band(present, span_fits);
             let valid = b.ins().band(shape, storage);
+            let valid = if map.requires_vector() {
+                let rows = words.read(b, slot + 3);
+                let columns = words.read(b, slot + 4);
+                let row = b.ins().icmp_imm(IntCC::Equal, rows, 1);
+                let column = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+                let vector = b.ins().bor(row, column);
+                b.ins().band(valid, vector)
+            } else {
+                valid
+            };
             let ready = b.create_block();
             b.ins().brif(valid, ready, &[], ordinary, &[]);
             b.switch_to_block(ready);
             inputs.push(pointer);
         }
-        let element = layout.ty(plan.collections()[window.collection as usize].output().get()).element()?;
+        let element = layout.ty(plan.collections()[map.collection as usize].output().get()).element()?;
         let mut result = arrays.allocate(b, count, element, false, declined)?;
-        let scratch = if let Some(bytes) = window.heap_scratch_bytes() {
+        let scratch = if let Some(bytes) = map.heap_scratch_bytes() {
             let words = b.ins().iconst(types::I64, (bytes / 8) as i64);
             let unavailable = b.create_block();
             b.append_block_param(unavailable, types::I64);
@@ -1164,7 +1174,7 @@ impl Collections {
         } else {
             None
         };
-        let leaf = integer_windows::define(module, window)?;
+        let leaf = map.define(module)?;
         let leaf = module.declare_func_in_func(leaf, b.func);
         let mut arguments = vec![result[0]];
         arguments.extend(inputs);
@@ -1182,7 +1192,7 @@ impl Collections {
         arrays.work(b, arrays::work_events::CELLS, |_| count);
         result[1] = count;
         result[4] = count;
-        self.replace(b, arrays, window.collection, &result, error);
+        self.replace(b, arrays, map.collection, &result, error);
         b.def_var(cursor.index, count);
         b.ins().jump(exit, &[]);
 

@@ -1105,6 +1105,7 @@ fn define_entry<M: Module>(
         let mut omitted_copy_owners = Vec::new();
         let first_rectangle_sites;
         let indexed_runs;
+        let mut gather_folds = Vec::new();
         let inverse_sites;
         {
             let mut b = FunctionBuilder::new(&mut context.func, &mut fb);
@@ -2625,15 +2626,19 @@ fn define_entry<M: Module>(
                         }
                         if !observe && worker.is_none() && module.isa().name() == "aarch64"
                             && !owns_specialized_map(site)
-                            && let Some(window) = super::integer_windows::Window::derive(
-                                plan, layout, &actions, &owner_flow, &owns_source, iteration,
+                            && let Some(map) = super::checked_maps::Map::derive(
+                                plan, layout, actions, &owner_flow, &owns_source, iteration,
                             )
                         {
-                            eprintln!("compact checked integer window at header {site}");
-                            collections.integer_window(
+                            if let Some(summary) = map.gather_summary(site) {
+                                gather_folds.push(summary);
+                            } else {
+                                eprintln!("compact checked integer window at header {site}");
+                            }
+                            collections.checked_map(
                                 module, &mut b, &words, layout,
-                                arrays.as_ref().expect("checked window has a concrete allocator"),
-                                plan, &window, iteration, target(exit), error,
+                                arrays.as_ref().expect("checked map has a concrete allocator"),
+                                plan, &map, iteration, target(exit), error,
                             )?;
                         }
                         collections.header(
@@ -3737,6 +3742,9 @@ fn define_entry<M: Module>(
             if !reductions.is_empty() {
                 report["widening_reductions"] =
                     serde_json::json!(reductions.keys().collect::<Vec<_>>());
+            }
+            if !gather_folds.is_empty() {
+                report["ordered_gather_folds"] = serde_json::json!(gather_folds);
             }
             if !square_folds.is_empty() {
                 report["ordered_square_folds"] = serde_json::json!(square_folds.keys().collect::<Vec<_>>());
