@@ -2955,6 +2955,13 @@
 
 ;;; Rules for `insertlane` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; The overwritten lane of scalar_to_vector need not be cleared. ZIP1.2D
+;; reads only the low doubleword of each scalar register, even when the
+;; upper bits are unspecified. A separate use still gets its zero lane.
+(rule 2 (lower (has_type $F64X2
+                (insertlane _ (scalar_to_vector _ lo) hi (u8_from_uimm8 1))))
+      (vec_zip1 lo hi (VectorSize.Size64x2)))
+
 (rule 1 (lower (insertlane _ vec @ (value_type vty)
                          val @ (value_type (ty_int _))
                          (u8_from_uimm8 lane)))
