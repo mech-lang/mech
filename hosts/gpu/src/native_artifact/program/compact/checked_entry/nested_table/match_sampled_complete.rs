@@ -231,7 +231,7 @@ fn token_append(
     })
 }
 
-pub(super) fn bounded_append(
+pub(in super::super) fn bounded_append(
     dag: &mut WorkDag,
     at: Site,
     count: Expr,

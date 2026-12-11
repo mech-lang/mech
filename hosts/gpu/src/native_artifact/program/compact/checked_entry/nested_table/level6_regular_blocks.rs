@@ -1,0 +1,457 @@
+//! Disjoint runs of fixed-width matches. The last block rounds down.
+//! An interior block may finish beyond its soft limit only when the
+//! checked input reserve accommodates the last complete match.
+use super::super::super::production_entry::RowExtent;
+use super::super::{
+    Branch, CompactPortKind, Initializer, Term, collection,
+    header_runs::branches,
+    huffman_tree::add_is,
+    reduced_literal_entry::{
+        ActionProof, InitializerBudget, cover_counted_initializer,
+        match_sampled_complete::bounded_append,
+    },
+    writer_resources::{VisitDomain, WriterScope},
+};
+use super::{
+    Action, Guards, Loop, Op, Primitive, Shape, Site, Tail, Transport, Value, binary, operands_for,
+    windows,
+};
+use crate::native_artifact::program::{
+    compact_invocation::production_work::{Op as WorkOp, WorkDag},
+    prepare::collection_progress::CollectionProgress,
+};
+use mech_engine::native_artifact::NativeCollectionSource;
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+const WIDTH: u64 = 258;
+
+#[derive(Serialize)]
+pub(in super::super) struct Blocks {
+    geometry: Geometry,
+    tokens: Value,
+    append: Site,
+    maximum_tokens: u64,
+    pub(in super::super) scopes: Vec<WriterScope>,
+    pub(in super::super) actions: BTreeMap<Site, ActionProof>,
+}
+
+#[derive(Serialize)]
+struct Geometry {
+    port: usize,
+    begin: Value,
+    length: Value,
+    first: Value,
+    prefix_maximum: u64,
+    full: Value,
+    next: Value,
+    last: Value,
+    end: Value,
+    period: Option<Value>,
+    minimum_advance: u64,
+    maximum_span: u64,
+}
+
+pub(in super::super) fn derive(
+    shape: &Shape<'_, '_>,
+    guards: &Guards,
+    dag: &mut WorkDag,
+) -> BTreeMap<u32, Blocks> {
+    let rows = Transport::new(shape);
+    shape
+        .plan()
+        .iterations()
+        .iter()
+        .enumerate()
+        .filter_map(|(id, cycle)| {
+            let Loop::Tail(tail) = cycle else { return None };
+            let id = id as u32;
+            let geometry = geometry(&rows, guards, id, tail)?;
+            let proof = tokens(shape, dag, id, tail, geometry)?;
+            Some((id, proof))
+        })
+        .collect()
+}
+
+fn geometry(rows: &Transport<'_, '_>, guards: &Guards, id: u32, tail: &Tail) -> Option<Geometry> {
+    let shape = rows.shape;
+    let init = tail.initialize();
+    let latch = tail.latch();
+    if tail.parent().is_some() {
+        return None;
+    }
+    let seed = shape.pack(tail.seed(), init)?;
+    if !matches!(seed.len(), 8 | 9) {
+        return None;
+    }
+    let rank = seed.len() - 2;
+    let next_fields = shape.pack(tail.next(), latch)?;
+    let &[end, length] = next_fields.get(rank..)? else {
+        return None;
+    };
+    if shape.u64(seed[rank])? != 0 || shape.lane(tail.carrier(), length)? as usize != rank + 1 {
+        return None;
+    }
+    shape.tail_geometry(id, tail)?;
+    let (_, last, [(final_end, _), (next, next_at)]) = shape.conditional_copies(end, latch)?;
+    let [limit, total] = binary(shape, last, Op::U64Eq, next_at)?;
+    let (test, near, [(all, _), (soft, soft_at)]) =
+        shape.conditional_copies(limit, shape.site(last)?)?;
+    let [remaining, threshold] = binary(shape, near, Op::U64Lt, test)?;
+    let [size, begin] = binary(shape, remaining, Op::U64Sub, test)?;
+    let [origin, advance] = binary(shape, soft, Op::U64Add, soft_at)?;
+    let minimum_advance = shape.u64(advance)?;
+    let cutoff = shape.u64(threshold)?;
+    if [total, all, size, final_end] != [length; 4]
+        || origin != begin
+        || shape.lane(tail.carrier(), begin)? as usize != rank
+        || minimum_advance == 0
+        || cutoff.checked_sub(minimum_advance)? < WIDTH
+        || cutoff > 1 << 39
+        || !branches(shape, id).any(|(site, predicate)| {
+            predicate == last
+                && shape.true_edge_precedes(site, tail.finish())
+                && shape.branch_edge_precedes(site, false, latch)
+        })
+    {
+        return None;
+    }
+    let [first, covered] = binary(shape, next, Op::U64Add, next_at)?;
+    let [full, unit] = binary(shape, covered, Op::U64Mul, next_at)?;
+    let (_, [(rounded_down, floor_at), (rounded_up, ceil_at)]) =
+        shape.values_selected_by(full, last, shape.site(covered)?)?;
+    let [available, divisor] = binary(shape, rounded_down, Op::U64Div, floor_at)?;
+    let [rounded, by] = binary(shape, rounded_up, Op::U64Div, ceil_at)?;
+    if [unit, divisor, by].map(|v| shape.u64(v)) != [Some(WIDTH); 3]
+        || !add_is(shape, rounded, available, WIDTH - 1, ceil_at)
+        || binary(shape, available, Op::U64Sub, floor_at)? != [limit, first]
+    {
+        return None;
+    }
+    let (branch, initial, [(prefix, at), (again, _)]) =
+        shape.conditional_copies(first, shape.site(available)?)?;
+    let [position, zero] = binary(shape, initial, Op::U64Eq, branch)?;
+    if position != begin || again != begin || shape.u64(zero)? != 0 {
+        return None;
+    }
+    let (_, _, [(a, _), (b, right_at)]) = shape.conditional_copies(prefix, at)?;
+    let (prefix_maximum, period) = if let (Some(x), Some(y)) = (shape.u64(a), shape.u64(b)) {
+        if x.min(y) == 0 {
+            return None;
+        }
+        (x.max(y), None)
+    } else {
+        let lane = shape.lane(tail.carrier(), a)?;
+        let candidate = *seed.get(lane as usize)?;
+        let cap = guards.ceiling(rows, candidate, init)?;
+        if !add_is(shape, b, a, 1, right_at)
+            || !shape.invariant_lane(tail, lane)
+            || cap > 32768
+            || !guards.within(None).any(|guard| {
+                guard
+                    .minimum(shape, candidate)
+                    .is_some_and(|floor| floor >= 1)
+                    && guard.reaches(shape, init)
+            })
+        {
+            return None;
+        }
+        (cap.checked_add(1)?, Some(a))
+    };
+    let (measure, [measured]) =
+        operands_for(shape, seed[rank + 1], Primitive::SequenceLength, init)?;
+    let input = shape.borrowed_row(measured, measure)?;
+    if prefix_maximum > minimum_advance
+        || shape.borrowed_row(seed[0], init)? != input
+        || !shape.invariant_lane(tail, 0)
+    {
+        return None;
+    }
+    windows::minimum(shape, guards, input, init, prefix_maximum)?;
+    let port = shape
+        .plan()
+        .inputs()
+        .iter()
+        .position(|p| p.value() == input)?;
+    // From a zero seed every nonterminal step covers at least advance
+    // and stops strictly before length. The cutoff includes space for
+    // rounding and the last block is strictly shorter than the cutoff.
+    Some(Geometry {
+        port,
+        begin,
+        length,
+        first,
+        prefix_maximum,
+        full,
+        next,
+        last,
+        end,
+        period,
+        minimum_advance,
+        maximum_span: cutoff - 1,
+    })
+}
+
+// Match a packed relative start, distance and length. The distance is
+// positive and no larger than the first match position. A full token
+// starts exactly where the preceding token ended.
+fn packed(
+    shape: &Shape<'_, '_>,
+    geometry: &Geometry,
+    value: Value,
+    at: Site,
+) -> Option<(Value, Value)> {
+    let [high, low] = binary(shape, value, Op::U64BitOr, at)?;
+    let [position, offset] = binary(shape, high, Op::U64ShlWrap, at)?;
+    let [distance, length] = binary(shape, low, Op::U64BitOr, at)?;
+    if shape.u64(offset)? != 25 {
+        return None;
+    }
+    if let Some(period) = geometry.period {
+        let [actual, shift] = binary(shape, distance, Op::U64ShlWrap, at)?;
+        if actual != period || shape.u64(shift)? != 9 {
+            return None;
+        }
+    } else if shape.u64(distance)? != 1 << 9 {
+        return None;
+    }
+    Some((position, length))
+}
+
+fn full_tokens(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    geometry: &Geometry,
+) -> Option<(Initializer, Value)> {
+    let (index, builder) = shape.plan().collections().iter().enumerate().find(|(_, builder)| {
+        if builder.parent() != Some(id) { return false; }
+        let &[cursor] = builder.generators() else { return false };
+        let Loop::Collection(c) = &shape.plan().iterations()[cursor as usize] else { return false };
+        matches!(c.source(), NativeCollectionSource::U64Range(range) if range.operands()[1] == geometry.full)
+    })?;
+    let &[cursor] = builder.generators() else {
+        return None;
+    };
+    let Loop::Collection(c) = &shape.plan().iterations()[cursor as usize] else {
+        return None;
+    };
+    let NativeCollectionSource::U64Range(range) = c.source() else {
+        return None;
+    };
+    let collection = index as u32;
+    let progress = CollectionProgress::derive(shape.facts, cursor).ok()?;
+    let push = builder.push();
+    let rank = c.element()?;
+    if collection::verify_builder(shape.plan(), collection).ok()? != CompactPortKind::U64Row
+        || c.parent() != Some(id)
+        || range.template().primitive() != Primitive::RangeInclusive
+        || shape.u64(range.operands()[0])? != 0
+        || shape
+            .conditional_copies(geometry.full, range.prepare())
+            .is_none()
+        || !shape.current_precedes(&[builder.begin()], progress.initialize, Some(id))
+        || !shape.current_precedes(&[progress.exit], builder.finish(), Some(id))
+        || shape.facts.predecessors(progress.exit).ok()? != [progress.header]
+    {
+        return None;
+    }
+    // Follow the actual push corridor. The false filter edge goes
+    // directly to the latch and every true edge pushes exactly once.
+    let mut at = progress.body;
+    let mut seen = BTreeSet::new();
+    let mut filter = false;
+    let mut emitted = false;
+    while at != progress.latch {
+        if !seen.insert(at) || shape.scope(at) != Some(cursor) {
+            return None;
+        }
+        match shape.action(at) {
+            Action::CollectionElement { iteration }
+                if at == progress.body && *iteration == cursor =>
+            {
+                ()
+            }
+            Action::Scalar(_) => (),
+            Action::CollectionPush {
+                collection: target, ..
+            } if *target == collection && at == push && filter => {
+                emitted = true;
+            }
+            _ => return None,
+        }
+        match shape.term(at) {
+            Term::Scalar(Branch::Jump(next)) => at = next,
+            Term::Scalar(Branch::Branch { condition, yes, no })
+                if !filter && no == progress.latch =>
+            {
+                let (compare, args) = shape.primitive(condition, Op::U64Lt)?;
+                if !seen.contains(&compare) || args != [rank, geometry.full] {
+                    return None;
+                }
+                filter = true;
+                at = yes;
+            }
+            _ => return None,
+        }
+    }
+    if !emitted {
+        return None;
+    }
+    let Action::CollectionPush { value, .. } = shape.action(push) else {
+        return None;
+    };
+    let (position, length) = packed(shape, geometry, *value, push)?;
+    let [prefix, stride] = binary(shape, position, Op::U64Add, push)?;
+    let [index, width] = binary(shape, stride, Op::U64Mul, push)?;
+    if index != rank
+        || shape.u64(length)? != WIDTH
+        || shape.u64(width)? != WIDTH
+        || binary(shape, prefix, Op::U64Sub, push)? != [geometry.first, geometry.begin]
+    {
+        return None;
+    }
+    let yields = geometry.maximum_span / WIDTH;
+    let visits = yields.checked_add(1)?;
+    if visits > crate::native_artifact::program::prepare::collection_progress::range_maximum() {
+        return None;
+    }
+    Some((
+        Initializer {
+            collection,
+            cursor,
+            begin: builder.begin(),
+            header: progress.header,
+            push,
+            finish: builder.finish(),
+            yields,
+            visits,
+            maximum_copy_bytes_per_push: yields.checked_mul(8)?,
+            filter_sites: [1, 1],
+        },
+        builder.output(),
+    ))
+}
+
+fn tokens(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    id: u32,
+    tail: &Tail,
+    geometry: Geometry,
+) -> Option<Blocks> {
+    let (init, row) = full_tokens(shape, id, &geometry)?;
+    let (append, updated, token) =
+        shape
+            .plan()
+            .blocks()
+            .iter()
+            .enumerate()
+            .find_map(|(site, block)| {
+                let Action::LibraryCall {
+                    template,
+                    operands,
+                    output,
+                } = block.action()
+                else {
+                    return None;
+                };
+                let &[prior, word] = operands.as_ref() else {
+                    return None;
+                };
+                (block.iteration() == Some(id)
+                    && template.primitive() == Primitive::SequenceAppend
+                    && prior == row)
+                    .then_some((site as Site, *output, word))
+            })?;
+    let (position, length) = packed(shape, &geometry, token, append)?;
+    if binary(shape, position, Op::U64Sub, append)? != [geometry.next, geometry.begin]
+        || !shape.definition_precedes(init.finish, append)
+    {
+        return None;
+    }
+    let (_, [(remainder, at), (absent, _)]) =
+        shape.values_selected_by(length, geometry.last, append)?;
+    if binary(shape, remainder, Op::U64Sub, at)? != [geometry.length, geometry.next]
+        || shape.u64(absent)? != 0
+    {
+        return None;
+    }
+    let ready = branches(shape, id).find_map(|(branch, test)| {
+        if !shape.true_edge_precedes(branch, append) {
+            return None;
+        }
+        let eligible = binary(shape, test, Op::BoolAnd, branch).map_or(test, |pair| pair[1]);
+        let [actual, minimum] = binary(shape, eligible, Op::U64Ge, branch)?;
+        (actual == length && shape.u64(minimum)? >= 4).then_some(test)
+    })?;
+    let tokens = shape
+        .plan()
+        .blocks()
+        .iter()
+        .enumerate()
+        .find_map(|(site, block)| {
+            let Action::LibraryCall {
+                template, operands, ..
+            } = block.action()
+            else {
+                return None;
+            };
+            let &[joined] = operands.as_ref() else {
+                return None;
+            };
+            if block.iteration() != Some(id) || template.primitive() != Primitive::SequenceLength {
+                return None;
+            }
+            let (_, [(new, used), (prior, idle)]) =
+                shape.values_selected_by(joined, ready, site as Site)?;
+            (new == updated
+                && prior == row
+                && shape.definition_precedes(append, used)
+                && shape.definition_precedes(init.finish, idle))
+            .then_some(joined)
+        })?;
+    let input = dag.row_length(geometry.port, CompactPortKind::U8)?;
+    let last = dag.with_constant(WorkOp::SaturatingSubtract, input, 1)?;
+    let active = dag.with_constant(WorkOp::FloorDivide, last, geometry.minimum_advance)?;
+    let mut scopes = vec![WriterScope {
+        source: id,
+        parent: None,
+        header: tail.header(),
+        latch: tail.latch(),
+        active,
+        terminal: dag.constant(1),
+        domain: VisitDomain::WholeCall,
+    }];
+    let mut actions = BTreeMap::new();
+    let budget = InitializerBudget {
+        extent: RowExtent {
+            exact: None,
+            minimum: 0,
+            upper: dag.constant(init.yields),
+            reservation: None,
+        },
+        visits: dag.constant(init.visits),
+        copy_bytes: dag.constant(init.maximum_copy_bytes_per_push),
+    };
+    cover_counted_initializer(
+        shape,
+        dag,
+        &mut scopes,
+        &mut actions,
+        &init,
+        CompactPortKind::U64Row,
+        budget,
+    )
+    .ok()?;
+    let maximum_tokens = init.yields.checked_add(1)?;
+    let count = dag.constant(maximum_tokens);
+    bounded_append(dag, append, count, [row, updated, token], &mut actions).ok()?;
+    Some(Blocks {
+        geometry,
+        tokens,
+        append,
+        maximum_tokens,
+        scopes,
+        actions,
+    })
+}

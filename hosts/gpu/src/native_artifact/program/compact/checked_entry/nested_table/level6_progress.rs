@@ -16,6 +16,8 @@ use serde::Serialize;
 pub(super) mod index;
 #[path = "level6_lengths.rs"]
 pub(super) mod lengths;
+#[path = "level6_regular_blocks.rs"]
+pub(super) mod regular;
 #[path = "level6_suffix.rs"]
 pub(super) mod suffix;
 #[path = "level6_windows.rs"]
