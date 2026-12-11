@@ -507,26 +507,36 @@ impl Proof {
                 .imul_imm(digit, self.index.stride.wrapping_mul(8) as i64);
             let counter = b.ins().iadd(row_base, offset);
             let position = b.ins().load(types::I64, flags, counter, 0);
-            // An in-bounds scatter position also proves the increment fits.
-            // A standalone counter needs its own checked increment.
-            let fits = if let Some((_, length)) = output {
-                b.ins().icmp(IntCC::UnsignedLessThan, position, length)
-            } else {
-                b.ins().icmp_imm(IntCC::NotEqual, position, -1)
-            };
             let put = b.create_block();
-            b.ins().brif(fits, put, &[], failed, &[]);
-            b.switch_to_block(put);
-            b.seal_block(put);
-            let target = output.map(|(dst, _)| {
+            if let Some((dst, length)) = output {
+                // An in-bounds scatter position also proves the increment fits.
+                let fits = b.ins().icmp(IntCC::UnsignedLessThan, position, length);
+                b.ins().brif(fits, put, &[], failed, &[]);
+                b.switch_to_block(put);
+                b.seal_block(put);
                 let bytes = b.ins().ishl_imm(position, 3);
-                b.ins().iadd(dst, bytes)
-            });
-            let next_count = b.ins().iadd_imm(position, 1);
-            if let Some(target) = target {
+                let target = b.ins().iadd(dst, bytes);
+                let next = b.ins().iadd_imm(position, 1);
                 b.ins().store(flags, item, target, 0);
+                b.ins().store(flags, next, counter, 0);
+            } else {
+                // A histogram has a single, exclusively owned destination.
+                // Store and test the same increment in this block. Zero can
+                // only come from MAX, so the failure edge can restore this
+                // cell exactly, even if a previous lane updated it.
+                let next = b.ins().iadd_imm(position, 1);
+                b.ins().store(flags, next, counter, 0);
+                let restore = b.create_block();
+                b.set_cold_block(restore);
+                b.ins().brif(next, put, &[], restore, &[]);
+                b.switch_to_block(restore);
+                b.seal_block(restore);
+                let previous = b.ins().iconst(types::I64, -1);
+                b.ins().store(flags, previous, counter, 0);
+                b.ins().jump(failed, &[]);
+                b.switch_to_block(put);
+                b.seal_block(put);
             }
-            b.ins().store(flags, next_count, counter, 0);
         }
         let next = b.ins().iadd_imm(ordinal, width as i64);
         let more = b
