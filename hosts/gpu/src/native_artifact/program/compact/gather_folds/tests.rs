@@ -329,7 +329,17 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                     };
                     (status, dst)
                 };
-                for first in [-2.0, -0.0, 0.0, 2.0, f64::MAX, f64::INFINITY, f64::NAN] {
+                for first in [
+                    -2.0,
+                    -0.0,
+                    0.0,
+                    2.0,
+                    f64::MAX,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NAN,
+                    f64::from_bits(0x7ff0_0000_0000_1234),
+                ] {
                     let (status, values) = check(&padded, &indices, first);
                     assert_eq!(status, 0);
                     for value in values {
@@ -369,7 +379,16 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                 for row in 0..3 {
                     ids[row * width..row * width + 4].fill(1);
                 }
-                for first in [-1.0_f64, 1.0] {
+                for first in [
+                    -1.0_f64,
+                    1.0,
+                    -0.0,
+                    0.0,
+                    f64::MIN,
+                    f64::MAX,
+                    f64::from_bits(1),
+                    -f64::from_bits(1),
+                ] {
                     let values = [first, -1.0, 0.0];
                     let status = unsafe {
                         negative_call(
