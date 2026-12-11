@@ -103,6 +103,11 @@ enum Word {
     },
     FoldExternal(SourceValue),
     FoldArray(SourceValue, usize),
+    FoldRowOrdinal,
+    FoldRowBase,
+    FoldKeySlot,
+    FoldKey,
+    FoldOneBased,
     FoldCell(ordered_float_fold::Read),
     FoldExpression(usize),
     FoldThrough {
@@ -309,9 +314,8 @@ impl Trace<'_> {
                     return None;
                 }
                 if let Some(fold) = &mut self.fold {
-                    (self.layout.ty(output.get()).kind == ordered_float_fold::FLOAT)
-                        .then_some(())?;
-                    let result = fold.read(&view, index)?;
+                    let kind = &self.layout.ty(output.get()).kind;
+                    let result = fold.read(&view, index, kind)?;
                     self.read.get_or_insert(site);
                     self.values.insert(output.get(), vec![result]);
                     return Some(());
@@ -1352,7 +1356,8 @@ impl Run {
                 "ordered_float_range_folds",
                 serde_json::json!({
                     "entry":self.entry,"guard":self.guard,"tag":tag,
-                    "streams":fold.array_slots().count(),"accumulators":fold.accumulators()
+                    "streams":fold.array_slots().count(),"accumulators":fold.accumulators(),
+                    "indexed_stride":fold.indexed_stride()
                 }),
             ),
         }

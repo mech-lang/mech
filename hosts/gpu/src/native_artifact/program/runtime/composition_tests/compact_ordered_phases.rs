@@ -228,3 +228,65 @@ fn compact_projection_stack_map_requires_every_read_to_stay_inside_the_consumer(
         }
     }
 }
+
+#[test]
+fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
+    let source = r#"#Accumulate(xs<[f64]:1,8>, ys<[f64]:1,8>, keys<[u64]:1,32>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>) => <(f64, f64, u64, [f64]:1,3)>
+  | :Start
+  | :Carry(payload<[f64]:1,3>, row<u64>, q<u64>, upper<u64>, a<f64>, b<f64>)
+  | :Done(a<f64>, b<f64>, q<u64>, payload<[f64]:1,3>).
+#Accumulate(xs, ys, keys, point, start, end, sx, sy, scale) -> :Start
+  :Start -> {
+    payload := [scale | i <- 1u64..=3u64]
+  } -> :Carry(payload, point, start, end, sx, sy)
+  :Carry(payload, row, q, upper, a, b)
+    | q >= upper -> :Done(a, b, q, payload)
+    | * -> {
+        k := keys[(row - 1u64) * 4u64 + q]
+        dx := xs[row] - xs[k + 1u64]
+        dy := ys[k + 1u64] - ys[row]
+        term := scale / (dx * dx + dy * dy)
+      } -> :Carry(payload, row, q + 1u64, upper, a + term * dx, b - term * dy)
+  :Done(a, b, q, payload) => (a, b, q, payload).
+#Accumulate(xs<[f64]:1,8>, ys<[f64]:1,8>, keys<[u64]:1,32>, point<u64>, start<u64>, end<u64>, sx<f64>, sy<f64>, scale<f64>)
+"#;
+    let config = NativeCompilerConfiguration::capture([]);
+    let catalog = mech_stdlib::source_catalog();
+    for (program, expected) in [
+        (source.to_owned(), true),
+        (
+            source.replace("keys[(row - 1u64)", "keys[(point - 1u64)"),
+            true,
+        ),
+        (source.replace("ys[k + 1u64]", "ys[k + 2u64]"), false),
+        (
+            source.replace("ys[k + 1u64]", "ys[keys[(row - 1u64) * 3u64 + q] + 1u64]"),
+            false,
+        ),
+        (
+            source.replace("payload, row, q + 1u64", "payload, row + 1u64, q + 1u64"),
+            false,
+        ),
+        (
+            source.replace("payload, row, q + 1u64", "payload, row, q + 2u64"),
+            false,
+        ),
+    ] {
+        for artifact in super::artifacts(&program) {
+            let (_, meta) = emit_compact_closed_object_with_configuration_for_diagnostic(
+                // The phase observer disables indexed runs to preserve every source visit.
+                &artifact, &catalog, &config, false, None,
+            )
+            .unwrap();
+            let folds = meta["ordered_float_range_folds"]
+                .as_array()
+                .map_or(&[][..], |v| v.as_slice());
+            assert_eq!(folds.len(), usize::from(expected), "{program}");
+            if expected {
+                assert_eq!(folds[0]["indexed_stride"], 4);
+                assert_eq!(folds[0]["streams"], 3);
+                assert_eq!(folds[0]["accumulators"], 2);
+            }
+        }
+    }
+}

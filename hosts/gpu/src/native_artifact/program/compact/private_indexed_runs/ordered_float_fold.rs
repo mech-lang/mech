@@ -54,9 +54,76 @@ impl Limit {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Address {
+    Cursor,
+    Fixed(Limit),
+    Indirect,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Read {
     source: SourceValue,
-    fixed: Option<Limit>,
+    address: Address,
+}
+
+impl Read {
+    fn fixed(self) -> Option<Limit> {
+        match self.address {
+            Address::Fixed(index) => Some(index),
+            _ => None,
+        }
+    }
+}
+
+/// A row of zero-based keys reached through (row - 1) * stride + cursor.
+/// All occurrences must name the same checked address calculation and stream.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Gather {
+    row: Limit,
+    stride: u64,
+    table: SourceValue,
+}
+
+#[derive(Default)]
+struct GatherTrace {
+    row: Option<Limit>,
+    stride: Option<u64>,
+    table: Option<SourceValue>,
+}
+
+fn agree<T: Copy + Eq>(slot: &mut Option<T>, value: T) -> Option<()> {
+    (*slot.get_or_insert(value) == value).then_some(())
+}
+
+impl GatherTrace {
+    fn address(&mut self, op: Op, inputs: &[Word]) -> Option<Word> {
+        use Word::*;
+        Some(match (op, inputs) {
+            (Op::U64Sub, [row, Bits(1)]) => {
+                agree(&mut self.row, Limit::from_word(*row)?)?;
+                FoldRowOrdinal
+            }
+            (Op::U64Mul, [FoldRowOrdinal, Bits(stride)] | [Bits(stride), FoldRowOrdinal]) => {
+                agree(&mut self.stride, *stride)?;
+                FoldRowBase
+            }
+            (Op::U64Add, [FoldRowBase, Cursor] | [Cursor, FoldRowBase]) => FoldKeySlot,
+            (Op::U64Add, [FoldKey, Bits(1)] | [Bits(1), FoldKey]) => FoldOneBased,
+            _ => return None,
+        })
+    }
+
+    fn finish(&self, reads: &[Read]) -> Option<Option<Gather>> {
+        let indirect = reads.iter().any(|read| read.address == Address::Indirect);
+        // Even an otherwise dead partial chain can fail in checked arithmetic.
+        match (self.row, self.stride, self.table, indirect) {
+            (None, None, None, false) => Some(None),
+            (Some(row), Some(stride), Some(table), true) => {
+                Some(Some(Gather { row, stride, table }))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -96,6 +163,7 @@ fn float_word(word: Word) -> bool {
 #[derive(Default)]
 pub(super) struct Visit {
     limit: Option<Limit>,
+    gather: GatherTrace,
     reads: Vec<Read>,
     ops: Vec<Expression>,
     branch: Option<Branch>,
@@ -112,7 +180,7 @@ impl Visit {
         let LayoutKind::Array { element } = kind else {
             return None;
         };
-        (element.kind == FLOAT).then(|| {
+        (element.kind == FLOAT || element.kind == INDEX).then(|| {
             (0..ARRAY_WORDS)
                 .map(|lane| Word::FoldArray(value, lane))
                 .collect()
@@ -156,6 +224,7 @@ impl Visit {
                 });
                 FoldExpression(expression)
             }
+            _ if self.limit.is_some() => self.gather.address(op, inputs)?,
             _ => return None,
         })
     }
@@ -181,19 +250,24 @@ impl Visit {
         Some(choice)
     }
 
-    pub(super) fn read(&mut self, view: &[Word], index: Word) -> Option<Word> {
+    pub(super) fn read(&mut self, view: &[Word], index: Word, kind: &LayoutKind) -> Option<Word> {
         let Word::FoldArray(source, 0) = *view.first()? else {
             return None;
         };
         if view != std::array::from_fn::<_, ARRAY_WORDS, _>(|lane| Word::FoldArray(source, lane)) {
             return None;
         }
-        let fixed = if index == Word::Cursor {
-            None
-        } else {
-            Some(Limit::from_word(index)?)
+        if *kind == INDEX && index == Word::FoldKeySlot {
+            agree(&mut self.gather.table, source)?;
+            return Some(Word::FoldKey);
+        }
+        (*kind == FLOAT).then_some(())?;
+        let address = match index {
+            Word::Cursor => Address::Cursor,
+            Word::FoldOneBased => Address::Indirect,
+            other => Address::Fixed(Limit::from_word(other)?),
         };
-        let read = Read { source, fixed };
+        let read = Read { source, address };
         if !self.reads.contains(&read) {
             if self.reads.len() == MAX_READS {
                 return None;
@@ -209,7 +283,7 @@ impl Visit {
         basis: &[Word],
         reached: &[Word],
     ) -> Option<()> {
-        if !self.reads.iter().any(|read| read.fixed.is_none())
+        if !self.reads.iter().any(|read| read.fixed().is_none())
             || reached.len() != basis.len()
             || reached
                 .iter()
@@ -251,9 +325,8 @@ pub(super) fn derive(
     ty: &Type,
 ) -> Option<Run> {
     let fields = ty.fields().ok()?;
-    let carrier = analysis.layout.ty(tail.carrier().get());
     let float_count = fields.iter().filter(|field| field.ty.kind == FLOAT).count();
-    if !carrier.owners.is_empty() || !(1..=MAX_ACCUMULATORS).contains(&float_count) {
+    if !(1..=MAX_ACCUMULATORS).contains(&float_count) {
         return None;
     }
     let square = analysis.square_folds.get(&(tail.header() as usize));
@@ -304,6 +377,7 @@ struct Arm {
 pub(super) struct Kernel {
     base: usize,
     limit: Limit,
+    gather: Option<Gather>,
     accumulators: Vec<usize>,
     streams: BTreeMap<u32, usize>,
     captures: BTreeMap<u32, usize>,
@@ -318,6 +392,12 @@ impl Kernel {
         let primary = paths.first()?;
         let first = primary.fold.as_ref()?;
         let limit = first.limit?;
+        let gather = first.gather.finish(&first.reads)?;
+        // Carried owners may cross an indexed fold only when every other
+        // lane is invariant and Analysis::finish proves the full owner cycle.
+        if gather.is_none() && !analysis.layout.ty(tail.carrier().get()).owners.is_empty() {
+            return None;
+        }
         let prefix = first.branch.map_or(0, |branch| branch.prefix);
         let mut reads = Vec::new();
         let mut captures = Vec::new();
@@ -325,6 +405,8 @@ impl Kernel {
         for path in paths {
             let fold = path.fold.as_ref()?;
             if fold.limit != Some(limit)
+                || fold.gather.finish(&fold.reads)? != gather
+                || (gather.is_some() && fold.branch.is_some())
                 || fold.branch != first.branch
                 || fold.ops.get(..prefix)? != &first.ops[..prefix]
                 || fold.accumulators != first.accumulators
@@ -357,8 +439,12 @@ impl Kernel {
             return None;
         }
         captures.extend(limit.external());
-        captures.extend(reads.iter().filter_map(|read| read.fixed?.external()));
-        let arrays = reads.iter().map(|read| read.source).collect::<Vec<_>>();
+        captures.extend(reads.iter().filter_map(|read| read.fixed()?.external()));
+        let mut arrays = reads.iter().map(|read| read.source).collect::<Vec<_>>();
+        if let Some(gather) = gather {
+            captures.extend(gather.row.external());
+            arrays.push(gather.table);
+        }
         let facts = analysis.plan.facts();
         let iteration = analysis.plan.blocks()[tail.header() as usize].iteration();
         for &value in captures.iter().chain(&arrays) {
@@ -380,6 +466,7 @@ impl Kernel {
         Some(Self {
             base: analysis.layout.slot(tail.carrier().get()),
             limit,
+            gather,
             accumulators: first.accumulators.clone(),
             streams: slots(arrays),
             captures: slots(captures),
@@ -396,6 +483,10 @@ impl Kernel {
 
     pub(super) fn accumulators(&self) -> usize {
         self.accumulators.len()
+    }
+
+    pub(super) fn indexed_stride(&self) -> Option<u64> {
+        self.gather.map(|gather| gather.stride)
     }
 
     pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
@@ -415,24 +506,52 @@ impl Kernel {
         let fixed: Vec<_> = self
             .reads
             .iter()
-            .map(|read| read.fixed.map(|index| index.emit(b, words, self)))
+            .map(|read| read.fixed().map(|index| index.emit(b, words, self)))
             .collect();
+        let row = self.gather.map(|gather| {
+            let index = gather.row.emit(b, words, self);
+            let one_based = b.ins().icmp_imm(IntCC::NotEqual, index, 0);
+            let ordinal = b.ins().iadd_imm(index, -1);
+            let stride = b.ins().iconst(types::I64, gather.stride as i64);
+            let (base, mul_overflow) = b.ins().umul_overflow(ordinal, stride);
+            let (through, add_overflow) = b.ins().uadd_overflow(base, last);
+            let overflow = b.ins().bor(mul_overflow, add_overflow);
+            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+            valid = b.ins().band(valid, one_based);
+            valid = b.ins().band(valid, fits);
+            (gather.table.get(), base, through)
+        });
+        let mut key_limit = None;
         for (&source, &slot) in &self.streams {
-            let mut needed = zero;
+            let mut needed = match row {
+                Some((table, _, through)) if table == source => through,
+                _ => zero,
+            };
             for (&read, &index) in self
                 .reads
                 .iter()
                 .zip(&fixed)
                 .filter(|(read, _)| read.source.get() == source)
             {
-                if read.fixed.is_some() {
-                    let index = index.expect("fixed read");
-                    let one_based = b.ins().icmp_imm(IntCC::NotEqual, index, 0);
-                    valid = b.ins().band(valid, one_based);
-                    needed = b.ins().umax(needed, index);
-                } else {
-                    needed = b.ins().umax(needed, last);
-                }
+                let through = match read.address {
+                    Address::Fixed(_) => {
+                        let index = index.expect("fixed read");
+                        let one_based = b.ins().icmp_imm(IntCC::NotEqual, index, 0);
+                        valid = b.ins().band(valid, one_based);
+                        index
+                    }
+                    Address::Cursor => last,
+                    Address::Indirect => {
+                        // Prove the initialized span, never spare capacity.
+                        let length = words.read(b, slot + 1);
+                        key_limit = Some(match key_limit {
+                            None => length,
+                            Some(previous) => b.ins().umin(previous, length),
+                        });
+                        length
+                    }
+                };
+                needed = b.ins().umax(needed, through);
             }
             let bounded = b.ins().icmp_imm(
                 IntCC::UnsignedLessThanOrEqual,
@@ -472,6 +591,10 @@ impl Kernel {
             .iter()
             .map(|(&id, &slot)| (id, words.read(b, slot)))
             .collect();
+        let keys = row.map(|(table, base, _)| {
+            let byte_offset = b.ins().ishl_imm(base, 3);
+            b.ins().iadd(source_ptrs[&table], byte_offset)
+        });
         let body = b.create_block();
         let latch = b.create_block();
         let done = b.create_block();
@@ -489,14 +612,41 @@ impl Kernel {
         b.switch_to_block(body);
         let args = b.block_params(body).to_vec();
         let cursor = args[0];
+        let key_bytes = keys.map(|keys| {
+            let ptr = cell_pointer(b, keys, cursor);
+            let key = b.ins().load(types::I64, flags, ptr, 0);
+            // One check covers key + 1 and every gathered stream. The
+            // original carrier is untouched until the last term succeeds,
+            // so a late bad key replays with its precise source failure.
+            let in_bounds = b.ins().icmp(
+                IntCC::UnsignedLessThan,
+                key,
+                key_limit.expect("gathered stream"),
+            );
+            let admitted = b.create_block();
+            b.ins().brif(in_bounds, admitted, &[], ordinary, &[]);
+            b.switch_to_block(admitted);
+            b.seal_block(admitted);
+            b.ins().ishl_imm(key, 3)
+        });
         let cells = self
             .reads
             .iter()
             .zip(stable)
             .map(|(read, value)| {
                 value.unwrap_or_else(|| {
-                    let ptr = cell_pointer(b, source_ptrs[&read.source.get()], cursor);
-                    b.ins().load(types::I64, flags, ptr, 0)
+                    let base = source_ptrs[&read.source.get()];
+                    let ptr = match read.address {
+                        Address::Indirect => b.ins().iadd(base, key_bytes.expect("proved gather")),
+                        Address::Cursor => cell_pointer(b, base, cursor),
+                        Address::Fixed(_) => unreachable!("loaded before the loop"),
+                    };
+                    if read.address == Address::Indirect {
+                        let value = b.ins().load(types::F64, flags, ptr, 0);
+                        b.ins().bitcast(types::I64, flags, value)
+                    } else {
+                        b.ins().load(types::I64, flags, ptr, 0)
+                    }
                 })
             })
             .collect::<Vec<_>>();
