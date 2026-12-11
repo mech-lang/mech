@@ -15,7 +15,8 @@ struct Axis {
 
 pub(super) struct Grid {
     axes: Vec<Axis>,
-    pub(super) active: Arm,
+    active: Arm,
+    counted: Option<Counted>,
 }
 
 // Prove that the discarded producer has no observable action. Even a
@@ -139,10 +140,53 @@ impl Bounds {
     }
 }
 
+// A range ending in start + table[index] can share a single dynamic
+// bound. The coordinate proof supplies limits for both one-based indices.
+// Every other operation in the producer retains its original checks.
+struct Counted {
+    table: u32,
+    index: Word,
+    max_index: u64,
+    max_offset: u64,
+}
+
+impl Counted {
+    fn prove(active: &Arm, limits: &[Option<Bounds>]) -> Option<Self> {
+        use Word::{Bits, FoldExpression as Expr};
+        let [
+            ..,
+            Step::Read(source, index),
+            Step::Scalar(Op::U64Add, args),
+        ] = active.steps.as_slice()
+        else {
+            return None;
+        };
+        let [start, end] = active.bounds;
+        let count = Expr(limits.len().checked_sub(2)?);
+        if end != Expr(limits.len() - 1) || (*args != [start, count] && *args != [count, start]) {
+            return None;
+        }
+        let positive_max = |word| {
+            let Bounds(lo, hi) = match word {
+                Bits(k) => Bounds(k, k),
+                Expr(i) => limits.get(i).copied().flatten()?,
+                _ => return None,
+            };
+            (lo != 0 && hi <= (isize::MAX / 8) as u64).then_some(hi)
+        };
+        Some(Self {
+            table: source.get(),
+            index: *index,
+            max_index: positive_max(*index)?,
+            max_offset: positive_max(start)? - 1,
+        })
+    }
+}
+
 // Keep the active arm's original evaluation order. A reference into the
 // discarded prefix must be exactly one of the carried coordinates. After
 // a table read, a dynamic count still goes through checked arithmetic.
-fn rebase(arm: &Arm, offset: usize, axes: &[Axis]) -> Option<Arm> {
+fn rebase(arm: &Arm, offset: usize, axes: &[Axis]) -> Option<(Arm, Option<Counted>)> {
     use Word::{Bits, Cursor, FoldExpression as Expr};
     let remap = |word| match word {
         Expr(i) if i >= offset => Some(Expr(axes.len() + (i - offset))),
@@ -180,10 +224,12 @@ fn rebase(arm: &Arm, offset: usize, axes: &[Axis]) -> Option<Arm> {
         steps.push(step);
         limits.push(bound);
     }
-    Some(Arm {
+    let active = Arm {
         steps,
         bounds: [remap(arm.bounds[0])?, remap(arm.bounds[1])?],
-    })
+    };
+    let counted = Counted::prove(&active, &limits);
+    Some((active, counted))
 }
 
 impl Grid {
@@ -198,12 +244,78 @@ impl Grid {
         };
         empty(inactive, prefix.len())?;
         let axes = axes(prefix, branch?.expression, end)?;
-        let active = rebase(active, prefix.len(), &axes)?;
-        Some(Self { axes, active })
+        let (active, counted) = rebase(active, prefix.len(), &axes)?;
+        Some(Self {
+            axes,
+            active,
+            counted,
+        })
     }
 
     pub(super) fn rank(&self) -> usize {
         self.axes.len()
+    }
+
+    pub(super) fn admit_counts(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        tables: &BTreeMap<u32, (Value, Value)>,
+        bound: Value,
+        ordinary: Block,
+    ) {
+        if let Some(proof) = &self.counted {
+            let length = tables[&proof.table].1;
+            let readable = b.ins().icmp_imm(
+                IntCC::UnsignedGreaterThanOrEqual,
+                length,
+                proof.max_index as i64,
+            );
+            let starts = b.ins().icmp_imm(
+                IntCC::UnsignedGreaterThanOrEqual,
+                bound,
+                proof.max_offset as i64,
+            );
+            let valid = b.ins().band(readable, starts);
+            require(b, valid, ordinary);
+        }
+    }
+
+    pub(super) fn produce(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        env: &Environment,
+        coordinates: &[Value],
+        bound: Value,
+        failure: Block,
+        ordinary: Block,
+    ) -> ([Value; 2], Option<Value>) {
+        let mut values = coordinates.to_vec();
+        let Some(proof) = &self.counted else {
+            env.emit(b, &self.active.steps, &mut values, failure, ordinary);
+            return (
+                self.active.bounds.map(|word| env.value(b, &values, word)),
+                None,
+            );
+        };
+        let prefix = &self.active.steps[..self.active.steps.len() - 2];
+        env.emit(b, prefix, &mut values, failure, ordinary);
+        let ptr = env.tables[&proof.table].0;
+        let index = env.value(b, &values, proof.index);
+        let address = cell_pointer(b, ptr, index);
+        let count = b.ins().load(types::I64, MemFlags::new(), address, 0);
+        let start = env.value(b, &values, self.active.bounds[0]);
+        // The entry check proves 0 <= start - 1 <= bound. The bound is
+        // at most isize::MAX / 8. Thus this comparison proves both that
+        // start + count cannot wrap and that its last read is in range.
+        let offset = b.ins().iadd_imm(start, -1);
+        let remaining = b.ins().isub(bound, offset);
+        let fits = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, count, remaining);
+        require(b, fits, ordinary);
+        let end = b.ins().iadd(start, count);
+        let nonempty = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
+        ([start, end], Some(nonempty))
     }
 
     pub(super) fn intervals(
