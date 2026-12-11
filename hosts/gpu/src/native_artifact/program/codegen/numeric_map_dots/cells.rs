@@ -777,7 +777,6 @@ fn emit_inner(
         frame.is_some()
             && transaction.is_none()
             && selection.is_none()
-            && grouping.is_none()
             && region.rectangle.is_some()
             && region.transpose.is_none()
             && matches!(recipe.paths.as_slice(), [path] if path.predicates.is_empty())
@@ -872,6 +871,8 @@ fn emit_inner(
     // quotient and remainder of its row-major ordinal. The rectangular
     // storage is unchanged. Only the private stream descriptors and loop
     // bounds use the new grouping, after checking current geometry.
+    // A carried sum still consumes consecutive cells. Even for odd group
+    // widths the scalar tail precedes the next group's first pair.
     let mut views;
     let (matrices, source_count, inner_count) = if let Some(grouping) = grouping {
         for (coordinate, expected) in [(start, 1), (inner_start, 1), (source_count, grouping.columns)] {
@@ -1041,9 +1042,12 @@ mod tests {
         let region = layout
             .regions
             .iter()
-            .find(|r| r.rectangle.is_some() && CellProgram::derive(&plan, r).is_some())
+            .find(|r| r.rectangle.is_some() && (CellProgram::derive(&plan, r).is_some()
+                || Grouping::derive(&plan, r).is_some()))
             .unwrap();
-        let recipe = CellProgram::derive(&plan, region).unwrap();
+        let recipe = CellProgram::derive(&plan, region)
+            .or_else(|| Grouping::derive(&plan, region).map(|(recipe, _)| recipe))
+            .unwrap();
         assert_eq!(recipe.paths.len(), if reduce { 1 } else { 2 });
         let mut f = Function::new();
         f.signature.params = vec![AbiParam::new(types::I64); 10];
@@ -1206,6 +1210,52 @@ mod tests {
                     assert_eq!(result, sum.to_bits(), "{rows} x {cols}");
                     assert_eq!(frame.next, a.len() as u64);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn affine_map_cells_fold_regrouped_rows_in_physical_order() {
+        let sentinel = 0xfeed_face_dead_beef;
+        for width in [3usize, 5, 10] {
+            let ordinal = "((i - 1u64) * 6u64 + j - 1u64)";
+            let cell = format!(
+                "(a[i,j] - x[{ordinal} / {width}u64 + 1u64] * y[{ordinal} % {width}u64 + 1u64])"
+            );
+            let source = SOURCE.replace(
+                "((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j])",
+                &cell,
+            );
+            let (_module, kernel, _asm) = compile_map(&source, true);
+            let mut a = [1.0; 30];
+            a[4] = 134_217_728.0;
+            let x = (0..30 / width).map(|i| (i + 1) as f64 * 0.125).collect::<Vec<_>>();
+            let y = (0..width).map(|i| i as f64 - 0.375).collect::<Vec<_>>();
+            // The middle calls have a different source width, a partial
+            // group or a short vector. None may publish a completed sum.
+            for (rows, cols, len) in [(5, 6, width), (6, 5, width), (4, 6, width), (5, 6, width - 1), (5, 6, width)] {
+                let mut frame = Frame::default();
+                let mut dst = [sentinel; 32];
+                // SAFETY: every declared input span fits its separate array.
+                let bits = unsafe {
+                    kernel(
+                        &mut frame, a.as_ptr(), x.as_ptr(), y.as_ptr(), dst.as_mut_ptr().add(1),
+                        rows, cols, 0, x.len() as u64, len as u64,
+                    )
+                };
+                assert_eq!([dst[0], dst[31]], [sentinel; 2]);
+                if cols != 6 || (rows * cols) % width as u64 != 0 || len != width {
+                    assert_eq!((bits, frame.next), (1, 0));
+                    continue;
+                }
+                let mut sum = 0.0f64;
+                for i in 0..(rows * cols) as usize {
+                    let cell = a[i] - std::hint::black_box(x[i / width] * y[i % width]);
+                    assert_eq!(dst[i + 1], cell.to_bits());
+                    sum += std::hint::black_box(cell * cell);
+                }
+                assert_eq!(bits, sum.to_bits());
+                assert_eq!(frame.next, rows * cols);
             }
         }
     }

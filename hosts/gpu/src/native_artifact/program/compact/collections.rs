@@ -1642,7 +1642,10 @@ impl Collections {
         prepared: &PreparedNativeProgram,
         folds: &BTreeMap<usize, super::ordered_square_folds::Fold>,
     ) -> BTreeMap<usize, MapSquares> {
-        use crate::native_artifact::program::prepare::numeric_maps::{dots::CellProgram, immutable_before};
+        use crate::native_artifact::program::prepare::numeric_maps::{
+            dots::{CellProgram, Grouping},
+            immutable_before,
+        };
         let mut bound = BTreeMap::new();
         if folds.is_empty() {
             return bound;
@@ -1676,9 +1679,17 @@ impl Collections {
                     && immutable_before(
                         &facts, output, header as u32, plan.blocks()[header].iteration(),
                     ) == Ok(true)
-                    && CellProgram::derive(plan, region).is_some_and(|recipe| {
-                        matches!(recipe.paths.as_slice(), [path] if path.predicates.is_empty())
-                    })
+                    && CellProgram::derive(plan, region)
+                        .or_else(|| {
+                            // Regrouping changes the loop bounds but visits
+                            // exactly the same contiguous row-major ordinals.
+                            let (recipe, grid) = Grouping::derive(plan, region)?;
+                            (columns == grid.columns && rows.checked_mul(columns)? % grid.width == 0)
+                                .then_some(recipe)
+                        })
+                        .is_some_and(|recipe| {
+                            matches!(recipe.paths.as_slice(), [path] if path.predicates.is_empty())
+                        })
                 {
                     let state = *rect.squares.get_or_insert_with(|| MapSquares::declare(b));
                     bound.insert(header, state);
