@@ -7,6 +7,7 @@ use super::{
     flow::Flow,
     guards::Guards,
     layout::{Layout, LayoutKind},
+    numeric_matrices::scalar_division,
     owner_flow::OwnerFlow,
     ordered_square_folds, packed, phase_storage, phases,
     private_indexed_runs,
@@ -689,11 +690,14 @@ fn define_entry<M: Module>(
             .is_some();
     #[cfg(feature = "early-region-emission")]
     let use_seed = use_seed && early.is_none();
-    let square_folds_allowed = worker.is_none() && workers.is_empty() && !observe
+    let numeric_leaves_allowed = worker.is_none() && workers.is_empty() && !observe
         && route_sites.is_empty() && !route_locations;
     #[cfg(feature = "early-region-emission")]
-    let square_folds_allowed = square_folds_allowed && early.is_none();
-    let mut square_folds = if square_folds_allowed {
+    let numeric_leaves_allowed = numeric_leaves_allowed && early.is_none();
+    let division_function = (numeric_leaves_allowed && scalar_division::repeated(&flow, layout, actions))
+        .then(|| scalar_division::declare(module))
+        .transpose()?;
+    let mut square_folds = if numeric_leaves_allowed {
         ordered_square_folds::derive(plan, layout, &flow, actions, initial)
     } else {
         BTreeMap::new()
@@ -1212,6 +1216,8 @@ fn define_entry<M: Module>(
                 .map(|id| module.declare_func_in_func(id, b.func));
             let classified_histogram = shared
                 .classified_histogram
+                .map(|id| module.declare_func_in_func(id, b.func));
+            let scalar_division = division_function
                 .map(|id| module.declare_func_in_func(id, b.func));
             let scalar_math: BTreeMap<_, _> = shared
                 .scalar_math
@@ -1892,6 +1898,7 @@ fn define_entry<M: Module>(
                             right_loan,
                             paired,
                             reuse_matrix.map(|(mode, proof)| (mode, proof.operand)),
+                            scalar_division,
                             error,
                         )?;
                     }
@@ -3836,6 +3843,9 @@ fn define_entry<M: Module>(
     }
     if let Some(function) = square_fold_function {
         ordered_square_folds::define(module, function)?;
+    }
+    if let Some(function) = division_function {
+        scalar_division::define(module, function)?;
     }
     if let Some(proofs) = seed_proofs {
         report["seeded_histogram_proofs"] = serde_json::json!(proofs);

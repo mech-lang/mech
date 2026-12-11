@@ -14,7 +14,8 @@ use crate::native_artifact::{
     compiler::{backend, guard},
     program::{
         codegen::{
-            numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum, numeric_transpose,
+            numeric_binary, numeric_broadcast_rows, numeric_pointwise, numeric_product, numeric_sum,
+            numeric_transpose,
         },
         prepare::{PreparedNativeProgram, numeric_product_epilogues::{Candidate, Source as ProductSource, Step as ProductStep}},
     },
@@ -26,6 +27,9 @@ use mech_engine::native_artifact::{
     NativeMatchValue as Source, NativeProgramLibraryTemplate, NativeScalarOp,
 };
 use std::collections::BTreeMap;
+
+#[path = "scalar_division.rs"]
+pub(super) mod scalar_division;
 
 #[path = "inverse_transposes.rs"]
 pub(super) mod inverse;
@@ -617,6 +621,7 @@ pub(super) fn emit(
     right_loan: Option<Value>,
     paired: Option<Value>,
     reuse: Option<(FuncRef, usize)>,
+    scalar_division: Option<FuncRef>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -788,6 +793,26 @@ pub(super) fn emit(
         Computation::Sum(axis, input) => {
             let inner = if axis == 0 { input.rows } else { input.columns };
             numeric_sum::emit(b, input.data, result[0], count, inner, axis, done);
+        }
+        // With one scalar, broadcast_axis leaves the matrix shape unchanged.
+        // Pairs may cross a row boundary, including on an exclusive in-place
+        // result. Both lanes read their cells before either is overwritten.
+        Computation::Binary(op, Operand::Matrix(matrix), Operand::Scalar(bits)) => {
+            if let (NativeScalarOp::F64Div, Some(function)) = (op, scalar_division) {
+                b.ins().call(function, &[matrix.data, bits, result[0], count]);
+                b.ins().jump(done, &[]);
+            } else {
+                let zero = b.ins().iconst(types::I64, 0);
+                numeric_binary::flat(
+                    b, op, matrix.data, zero, zero, bits, result[0], count, false, true, None, done,
+                );
+            }
+        }
+        Computation::Binary(op, Operand::Scalar(bits), Operand::Matrix(matrix)) => {
+            let zero = b.ins().iconst(types::I64, 0);
+            numeric_binary::flat(
+                b, op, zero, matrix.data, bits, zero, result[0], count, true, false, None, done,
+            );
         }
         Computation::Binary(op, left, right) => {
             let [left_ptr, left_scalar, left_mode] = left.broadcast(b, rows, columns);
