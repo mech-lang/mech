@@ -192,7 +192,7 @@ fn scan_wide(
 
 // The literal length is part of the rectangular proof. Strip mining leaves
 // only the statically known tail for the caller to emit.
-fn chunks(
+pub(super) fn chunks(
     b: &mut FunctionBuilder<'_>,
     start: Value,
     count: u64,

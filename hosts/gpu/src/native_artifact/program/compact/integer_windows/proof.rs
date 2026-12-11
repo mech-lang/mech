@@ -640,6 +640,50 @@ fn magnitude(cells: &[Cell]) -> Option<i64> {
     Some(good)
 }
 
+pub(super) fn fixed_range<'a>(
+    plan: &'a Plan,
+    layout: &Layout,
+    iteration: u32,
+) -> Option<(
+    &'a mech_engine::native_artifact::NativeCollectionLoop,
+    u64,
+    u64,
+    u32,
+)> {
+    let Control::Collection(cursor) = plan.iterations().get(iteration as usize)? else {
+        return None;
+    };
+    let collection = plan.collections().get(cursor.collection() as usize)?;
+    if collection.kind() != ComprehensionKind::Matrix || collection.generators() != [iteration] {
+        return None;
+    }
+    let element = layout.ty(collection.output().get()).element().ok()?;
+    if element.packed_bytes != Some(8) || !element.owners.is_empty() {
+        return None;
+    }
+    let Source::U64Range(range) = cursor.source() else {
+        return None;
+    };
+    let [first, last] = range.operands().map(|v| {
+        let c = plan.constants().iter().find(|c| c.value() == v)?;
+        match c.constant().data() {
+            ValueData::U64(bits) => Some(*bits),
+            _ => None,
+        }
+    });
+    let (first, last) = (first?, last?);
+    let mut count = last.checked_sub(first)?;
+    match range.template().primitive() {
+        Primitive::RangeInclusive => count = count.checked_add(1)?,
+        Primitive::RangeExclusive => {}
+        _ => return None,
+    }
+    if count < 128 || count > (isize::MAX / 8) as u64 {
+        return None;
+    }
+    Some((cursor, first, count, collection.push()))
+}
+
 impl Window {
     pub(in crate::native_artifact::program::compact) fn heap_scratch_bytes(&self) -> Option<u64> {
         (self.packed_bytes > LOCAL_PACKED_BYTES).then_some(self.packed_bytes)
@@ -659,38 +703,7 @@ impl Window {
         owns: &impl Fn(usize) -> bool,
         iteration: u32,
     ) -> Option<Self> {
-        let Control::Collection(cursor) = plan.iterations().get(iteration as usize)? else {
-            return None;
-        };
-        let collection = plan.collections().get(cursor.collection() as usize)?;
-        if collection.kind() != ComprehensionKind::Matrix || collection.generators() != [iteration]
-        {
-            return None;
-        }
-        let element = layout.ty(collection.output().get()).element().ok()?;
-        if element.packed_bytes != Some(8) || !element.owners.is_empty() {
-            return None;
-        }
-        let Source::U64Range(range) = cursor.source() else {
-            return None;
-        };
-        let [first, last] = range.operands().map(|v| {
-            let c = plan.constants().iter().find(|c| c.value() == v)?;
-            match c.constant().data() {
-                ValueData::U64(bits) => Some(*bits),
-                _ => None,
-            }
-        });
-        let (first, last) = (first?, last?);
-        let mut count = last.checked_sub(first)?;
-        match range.template().primitive() {
-            Primitive::RangeInclusive => count = count.checked_add(1)?,
-            Primitive::RangeExclusive => {}
-            _ => return None,
-        }
-        if count < 128 || count > (isize::MAX / 8) as u64 {
-            return None;
-        }
+        let (cursor, first, count, push) = fixed_range(plan, layout, iteration)?;
 
         let follow = |take| {
             trace(
@@ -710,7 +723,7 @@ impl Window {
                 cursor,
                 iteration,
                 i64::try_from(first).ok()?,
-                collection.push(),
+                push,
                 owns,
                 owners,
             )
