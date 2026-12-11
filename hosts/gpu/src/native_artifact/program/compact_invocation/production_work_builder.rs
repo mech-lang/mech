@@ -3,6 +3,9 @@ use super::{MAX_NODES, NODE_BYTES, fixed_work};
 use crate::native_artifact::CompactPortKind;
 use std::collections::BTreeMap;
 
+#[path = "production_work_sums.rs"]
+mod sums;
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize)]
 pub(in crate::native_artifact::program) struct Expr(usize);
 
@@ -221,6 +224,16 @@ impl WorkDag {
         if count > MAX_NODES {
             return None;
         }
+        // Keep the existing encoding when factoring does not save work.
+        // The initial cap also bounds the number of input expressions seen
+        // by the sum pass, including heavily shared subgraphs.
+        let (factored, needed) = dag.factor_sums(&live)?;
+        let reduced = needed.iter().filter(|&&needed| needed).count();
+        let (dag, live, count) = if reduced < count {
+            (&factored, needed, reduced)
+        } else {
+            (dag, live, count)
+        };
         let fixed = fixed_work(ports, heap, count, selected_fixed)?;
         let mut records = Vec::with_capacity(24 + count * NODE_BYTES);
         for header in [count as u64, count as u64 - 1, selected_fixed] {
