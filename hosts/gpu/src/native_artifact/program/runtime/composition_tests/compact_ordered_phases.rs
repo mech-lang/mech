@@ -265,6 +265,13 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
             true,
         ),
         (source.replace("q >= upper", "q >= 7u64"), true),
+        (
+            source.replace("q >= upper", "q >= 9u64").replace(
+                "dy := ys[k + 1u64] - ys[row]",
+                "dy := (ys[k + 1u64] - ys[row]) + xs[q]",
+            ),
+            true,
+        ),
         (source.replace("q >= upper", "q >= 34u64"), true),
         (source.replace("ys[k + 1u64]", "ys[k + 2u64]"), false),
         (
@@ -300,7 +307,7 @@ fn compact_indexed_folds_require_one_key_and_an_invariant_carrier() {
                 assert_eq!(folds[0]["key_extent"], shortest);
                 let rows = if program.contains("q >= 5u64") {
                     Some(shortest)
-                } else if program.contains("q >= 7u64") {
+                } else if program.contains("q >= 7u64") || program.contains("q >= 9u64") {
                     Some(7)
                 } else {
                     None
