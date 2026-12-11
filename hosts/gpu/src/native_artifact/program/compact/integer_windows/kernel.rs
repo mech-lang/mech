@@ -1,5 +1,5 @@
 //! Emit packed signed arithmetic after checking the current immutable loans.
-use super::proof::{Cell, Expression, Extent, Index, Window};
+use super::proof::{Cell, Expression, Extent, Index, Packing, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
     AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
@@ -566,14 +566,21 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .zip(&b.block_params(entry)[1..input_words])
         .map(|(input, &pointer)| (input.value.get(), pointer))
         .collect();
-    let scratch = if let Some(bytes) = window.stack_scratch_bytes() {
-        // Only the synchronous numerical leaf needs the checked, packed loan.
-        // Its storage expires before any result is published or replay begins.
-        let slot =
-            b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 4));
-        Some(b.ins().stack_addr(types::I64, slot, 0))
-    } else {
-        b.block_params(entry).get(input_words).copied()
+    let scratch = match window.packing {
+        Packing::None => None,
+        // Only the private, unpublished result can hold packed words.
+        // Keep the order of rows and the maximum batch size in sync with
+        // the proof in output_offset.
+        Packing::Output { offset } => Some(b.ins().iadd_imm(output, offset as i64)),
+        Packing::Stack { bytes } => {
+            let slot = b.create_sized_stack_slot(StackSlotData::new(
+                StackSlotKind::ExplicitSlot,
+                bytes,
+                4,
+            ));
+            Some(b.ins().stack_addr(types::I64, slot, 0))
+        }
+        Packing::Heap { .. } => Some(b.block_params(entry)[input_words]),
     };
     let mut packed = BTreeMap::new();
     for input in &window.inputs {
