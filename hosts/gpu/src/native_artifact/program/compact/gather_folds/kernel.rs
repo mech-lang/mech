@@ -31,28 +31,41 @@ struct Streams {
 }
 
 impl Streams {
-    fn term(
+    // The initialized key span is proved before the leaf is entered.
+    // Validate a short group in flags before the first indirect access.
+    // A miss discards the private bank and replays the original cursor,
+    // even when the failing key was the last in this group.
+    fn terms(
         &self,
         b: &mut FunctionBuilder<'_>,
         weights: Value,
-        key: Value,
+        keys: &[Value],
         offset: i32,
-        sum: Value,
+        mut sum: Value,
     ) -> Value {
         let flags = MemFlags::new().with_readonly();
-        // key < length also proves key + 1 cannot overflow in the
-        // original one-based subscript. Never issue an unchecked gather.
-        let valid = b
-            .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64);
+        let in_range = |b: &mut FunctionBuilder<'_>, key| {
+            b.ins()
+                .icmp_imm(IntCC::UnsignedLessThan, key, self.length as i64)
+        };
+        let mut valid = in_range(b, keys[0]);
+        for &key in &keys[1..] {
+            let next = in_range(b, key);
+            valid = b.ins().band(valid, next);
+        }
         let load = b.create_block();
         b.ins().brif(valid, load, &[], self.decline, &[]);
         b.switch_to_block(load);
-        let ptr = address(b, self.values, key);
-        let right = b.ins().load(types::F64, flags, ptr, 0);
-        let left = b.ins().load(types::F64, flags, weights, offset);
-        let product = f64_arithmetic(b, Op::F64Mul, left, right);
-        f64_arithmetic(b, Op::F64Add, sum, product)
+        for (lane, &key) in keys.iter().enumerate() {
+            let ptr = address(b, self.values, key);
+            let right = b.ins().load(types::F64, flags, ptr, 0);
+            let left = b
+                .ins()
+                .load(types::F64, flags, weights, offset + lane as i32 * 8);
+            let product = f64_arithmetic(b, Op::F64Mul, left, right);
+            sum = f64_arithmetic(b, Op::F64Add, sum, product);
+        }
+        sum
     }
 
     // Carry the two linear bases rather than reconstructing a shifted
@@ -78,22 +91,30 @@ impl Streams {
         let flags = MemFlags::new().with_readonly();
         let mut lane = 0;
         if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
-            // Both adjacent key slots lie within the proved fixed segment.
-            // Pair their raw reads without assuming wider alignment. Keep
-            // each indirect load behind its own check and update in order.
-            while lane + 1 < width {
+            // Limit the live gathers and the dependent comparison chain
+            // to two pairs. Neither paired read needs stronger alignment.
+            let pair = |b: &mut FunctionBuilder<'_>, offset| {
+                let raw = b.ins().load(types::I128, flags, keys, offset);
+                b.ins().isplit(raw)
+            };
+            while lane + 3 < width {
                 let offset = (lane * 8) as i32;
-                let pair = b.ins().load(types::I128, flags, keys, offset);
-                let (first, second) = b.ins().isplit(pair);
-                sum = self.term(b, weights, first, offset, sum);
-                sum = self.term(b, weights, second, offset + 8, sum);
+                let (first, second) = pair(b, offset);
+                let (third, fourth) = pair(b, offset + 16);
+                sum = self.terms(b, weights, &[first, second, third, fourth], offset, sum);
+                lane += 4;
+            }
+            if lane + 1 < width {
+                let offset = (lane * 8) as i32;
+                let (first, second) = pair(b, offset);
+                sum = self.terms(b, weights, &[first, second], offset, sum);
                 lane += 2;
             }
         }
         for at in lane..width {
             let offset = (at * 8) as i32;
             let key = b.ins().load(types::I64, flags, keys, offset);
-            sum = self.term(b, weights, key, offset, sum);
+            sum = self.terms(b, weights, &[key], offset, sum);
         }
         b.ins().store(MemFlags::new(), sum, out, 0);
         let stride = (width * 8) as i64;
@@ -124,7 +145,7 @@ impl Streams {
         let key = b
             .ins()
             .load(types::I64, MemFlags::new().with_readonly(), keys, 0);
-        let updated = self.term(b, weights, key, 0, sum);
+        let updated = self.terms(b, weights, &[key], 0, sum);
         let next = b.ins().iadd_imm(index, 1);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, end);
         b.ins().brif(
