@@ -4441,6 +4441,84 @@ fn test_aarch64_binemit() {
 
     insns.push((
         Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size8x8,
+        },
+        "0294250E",
+        "mla v2.8b, v2.8b, v0.8b, v5.8b",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size8x16,
+        },
+        "0294254E",
+        "mla v2.16b, v2.16b, v0.16b, v5.16b",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size16x4,
+        },
+        "0294650E",
+        "mla v2.4h, v2.4h, v0.4h, v5.4h",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size16x8,
+        },
+        "0294654E",
+        "mla v2.8h, v2.8h, v0.8h, v5.8h",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size32x2,
+        },
+        "0294A50E",
+        "mla v2.2s, v2.2s, v0.2s, v5.2s",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size32x4,
+        },
+        "0294A54E",
+        "mla v2.4s, v2.4s, v0.4s, v5.4s",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
             alu_op: VecALUModOp::Fmla,
             rd: writable_vreg(2),
             ri: vreg(2),

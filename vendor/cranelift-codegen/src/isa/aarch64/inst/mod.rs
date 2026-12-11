@@ -2523,6 +2523,7 @@ impl Inst {
             } => {
                 let (op, size) = match alu_op {
                     VecALUModOp::Bsl => ("bsl", VectorSize::Size8x16),
+                    VecALUModOp::Mla => ("mla", size),
                     VecALUModOp::Fmla => ("fmla", size),
                     VecALUModOp::Fmls => ("fmls", size),
                 };

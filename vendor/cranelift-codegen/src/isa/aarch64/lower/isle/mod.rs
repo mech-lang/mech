@@ -937,6 +937,10 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
         function.source_placed_insts.contains(&inst).then_some(())
     }
 
+    fn single_mla_product(&mut self, value: Value) -> Option<Unit> {
+        self.lower_ctx.has_one_direct_use(value).then_some(())
+    }
+
     fn fmul_scalar_register(&mut self, value: Value) -> Option<Unit> {
         use crate::ir::ValueDef;
         let dfg = &self.lower_ctx.f.dfg;

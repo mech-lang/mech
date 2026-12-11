@@ -1657,6 +1657,8 @@
   (enum
     ;; Bitwise select
     (Bsl)
+    ;; Integer vector multiply-accumulate with modular arithmetic
+    (Mla)
     ;; Floating-point fused multiply-add vectors
     (Fmla)
     ;; Floating-point fused multiply-subtract vectors

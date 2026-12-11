@@ -2880,9 +2880,13 @@ impl Inst {
                 size,
             } => {
                 debug_assert_eq!(rd.to_reg(), ri);
-                let (q, _enc_size) = size.enc_size();
+                let (q, enc_size) = size.enc_size();
 
                 let (top11, bit15_10) = match alu_op {
+                    VecALUModOp::Mla => {
+                        debug_assert!(enc_size < 3);
+                        (0b000_01110_00_1 | (enc_size << 1), 0b100101)
+                    }
                     VecALUModOp::Bsl => (0b001_01110_01_1, 0b000111),
                     VecALUModOp::Fmla => {
                         (0b000_01110_00_1 | (size.enc_float_size() << 1), 0b110011)

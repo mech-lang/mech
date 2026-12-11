@@ -103,6 +103,21 @@
       (msub ty y z x))
 
 ;; vectors
+;; AdvSIMD MLA truncates each lane modulo its width, exactly as imul
+;; followed by iadd. Fold only a single-use product. A shared product
+;; should remain available, and doubleword lanes have no MLA encoding.
+(decl pure partial single_mla_product (Value) Unit)
+(extern constructor single_mla_product single_mla_product)
+(rule iadd_vec_product_rhs 9
+      (lower (has_type (lane_fits_in_32 ty @ (multi_lane _ _))
+                       (iadd _ acc product @ (imul _ x y))))
+      (if-let _ (single_mla_product product))
+      (vec_rrr_mod (VecALUModOp.Mla) acc x y (vector_size ty)))
+(rule iadd_vec_product_lhs 8
+      (lower (has_type (lane_fits_in_32 ty @ (multi_lane _ _))
+                       (iadd _ product @ (imul _ x y) acc)))
+      (if-let _ (single_mla_product product))
+      (vec_rrr_mod (VecALUModOp.Mla) acc x y (vector_size ty)))
 
 (rule -2 (lower (has_type ty @ (multi_lane _ _) (iadd _ x y)))
       (add_vec x y (vector_size ty)))
