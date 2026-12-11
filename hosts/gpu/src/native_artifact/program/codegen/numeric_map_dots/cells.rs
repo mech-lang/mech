@@ -13,7 +13,7 @@ pub(in crate::native_artifact::program::codegen) use selected_row::Recipe as Sel
 use crate::native_artifact::compiler::f64_arithmetic;
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{
-    CellPath, CellProgram, CellValue,
+    CellPath, CellProgram, CellValue, Grouping,
 };
 use mech_engine::native_artifact::NativeScalarOp;
 
@@ -735,17 +735,22 @@ fn emit_inner(
     complete: Block,
 ) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
     let skip_identity = frame.is_none();
+    let mut grouping = None;
     let recipe = if let Some((authority, abort)) = transaction {
         if !authority.matches(plan, region) {
             b.ins().jump(abort, &[]);
             return Ok(Vec::new());
         }
         authority.recipe.clone()
-    } else {
-        let Some(recipe) = CellProgram::derive(plan, region) else {
-            return Ok(Vec::new());
-        };
+    } else if let Some(recipe) = CellProgram::derive(plan, region) {
         recipe
+    } else if selection.is_none() && recorded.is_none() && frame.is_some()
+        && let Some((recipe, grid)) = Grouping::derive(plan, region)
+    {
+        grouping = Some(grid);
+        recipe
+    } else {
+        return Ok(Vec::new());
     };
     // Selection already proves one exact source edge. Keep only compatible
     // complete paths; no runtime coordinate or arbitrary predicate is trusted.
@@ -833,6 +838,36 @@ fn emit_inner(
         }
         require(b, good, slow);
     }
+    // An exact rectangular source can index a pair of vectors by the
+    // quotient and remainder of its row-major ordinal. The rectangular
+    // storage is unchanged. Only the private stream descriptors and loop
+    // bounds use the new grouping, after checking current geometry.
+    let mut views;
+    let (matrices, source_count, inner_count) = if let Some(grouping) = grouping {
+        for (coordinate, expected) in [(start, 1), (inner_start, 1), (source_count, grouping.columns)] {
+            let exact = b.ins().icmp_imm(IntCC::Equal, coordinate, expected as i64);
+            require(b, exact, slow);
+        }
+        let remaining = b.ins().urem_imm(count, grouping.width as i64);
+        let whole = b.ins().icmp_imm(IntCC::Equal, remaining, 0);
+        require(b, whole, slow);
+        let rows = b.ins().udiv_imm(count, grouping.width as i64);
+        let columns = b.ins().iconst(types::I64, grouping.width as i64);
+        views = matrices.to_vec();
+        for operand in &recipe.paths[0].reads {
+            if operand.indices.len() == 2 {
+                let (ptr, cells, r, c) = matrices[operand.matrix];
+                let exact_rows = b.ins().icmp(IntCC::Equal, r, inner_count);
+                let exact_columns = b.ins().icmp(IntCC::Equal, c, source_count);
+                let full = b.ins().band(exact_rows, exact_columns);
+                require(b, full, slow);
+                views[operand.matrix] = (ptr, cells, rows, columns);
+            }
+        }
+        (views.as_slice(), columns, rows)
+    } else {
+        (matrices, source_count, inner_count)
+    };
     let zero = b.ins().iconst(types::I64, 0);
     let one = b.ins().iconst(types::I64, 1);
     let rectangular = region.rectangle.is_some();
