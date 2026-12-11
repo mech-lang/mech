@@ -12,8 +12,8 @@ mod tagged;
 #[derive(Serialize)]
 pub(in super::super) struct Countdown {
     pub(in super::super) initial: u64,
-    rank: Value,
-    guard: Guard,
+    pub(super) rank: Value,
+    pub(super) guard: Guard,
     decrement: Site,
     pub(in super::super) nested: BTreeMap<u32, Walk>,
 }
@@ -23,7 +23,7 @@ pub(in super::super) struct Walk {
     rank: Value,
     decrement: Site,
     guard: Guard,
-    returns: Vec<Site>,
+    pub(super) returns: Vec<Site>,
     // Zero denotes an untagged Tail with an immediate terminal exit.
     pub(in super::super) transitions: u64,
     #[serde(skip_serializing_if = "Option::is_none")]

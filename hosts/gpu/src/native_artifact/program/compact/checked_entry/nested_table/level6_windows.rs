@@ -200,6 +200,46 @@ pub(in super::super) fn tiles(
         .collect()
 }
 
+// A block prefix may be sampled only on the edge where the checked
+// span is long enough. For a soft stop, the other arm must still be
+// within the measured row. A wrapping difference cannot prove this.
+fn block_tile(
+    rows: &Transport<'_, '_>, guards: &Guards, public: Value, init: Site, begin: Value, width: u64,
+) -> Option<Minimum> {
+    let shape = rows.shape;
+    guards.within(shape.scope(init)).find_map(|guard| {
+        let minimum = guard.minimum(shape, guard.upper)?;
+        if minimum < width || !guard.reaches(shape, init) {
+            return None;
+        }
+        let [stop, base] = binary(shape, guard.upper, Op::U64Sub, guard.comparison)?;
+        if base != begin {
+            return None;
+        }
+        let used = shape.site(guard.upper)?;
+        let length = if let Some((test, near, [(end, _), (soft, at)])) =
+            shape.conditional_copies(stop, used)
+        {
+            let [span, cutoff] = binary(shape, near, Op::U64Lt, test)?;
+            let [position, count] = binary(shape, soft, Op::U64Add, at)?;
+            if binary(shape, span, Op::U64Sub, test)? != [end, begin]
+                || position != begin || shape.u64(count)? > shape.u64(cutoff)?
+            {
+                return None;
+            }
+            end
+        } else {
+            stop
+        };
+        let sources = rows.sources(super::Place::value(length, used))?;
+        let [source] = sources.as_slice() else { return None };
+        let (measure, [row]) =
+            operands_for(shape, source.value, Primitive::SequenceLength, source.at)?;
+        (source.fields.is_empty() && shape.borrowed_row(row, measure) == Some(public))
+            .then_some(Minimum { loan: public, measure, length: source.value, guard, minimum })
+    })
+}
+
 fn tile(
     rows: &Transport<'_, '_>,
     dag: &mut WorkDag,
@@ -226,7 +266,12 @@ fn tile(
     let [row, start, end, ..] = *shape.pack(tail.seed(), init)? else {
         return None;
     };
-    let public = shape.borrowed_row(row, init)?;
+    let public = shape.borrowed_row(row, init).or_else(|| {
+        let sources = rows.sources(super::Place::value(row, init))?;
+        let public = sources.first()?.value;
+        (sources.iter().all(|source| source.fields.is_empty() && source.value == public)
+            && shape.borrowed_row(public, init) == Some(public)).then_some(public)
+    })?;
     let port = shape
         .plan()
         .inputs()
@@ -259,7 +304,8 @@ fn tile(
         if step.relative_width(shape, tail, guard.upper) != Some(width) {
             return None;
         }
-        grid::prove(rows, guards, public, tail, start, width)?
+        grid::prove(rows, guards, public, tail, start, width)
+            .or_else(|| block_tile(rows, guards, public, init, start, width))?
     };
     let n = dag.row_length(port, CompactPortKind::U8)?;
     let input = RowFact {

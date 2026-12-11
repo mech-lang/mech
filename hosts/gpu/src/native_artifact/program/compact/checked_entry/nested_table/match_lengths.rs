@@ -214,7 +214,7 @@ fn literal_difference(
     })
 }
 
-pub(super) fn extend_byte(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<()> {
+pub(in super::super::super) fn extend_byte(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<()> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
     let finish = tail.finish();

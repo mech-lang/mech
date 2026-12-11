@@ -15,6 +15,9 @@ use crate::native_artifact::program::compact_invocation::production_work::{
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_predecessors.rs"]
+pub(in super::super) mod predecessors;
+
 #[derive(Serialize)]
 pub(in super::super) struct Scan {
     step: Step,

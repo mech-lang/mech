@@ -58,7 +58,7 @@ pub(in super::super) fn derive(
         .collect()
 }
 
-fn saturating_sub(shape: &Shape<'_, '_>, value: Value, amount: u64, at: Site) -> Option<Value> {
+pub(super) fn saturating_sub(shape: &Shape<'_, '_>, value: Value, amount: u64, at: Site) -> Option<Value> {
     let (edge, test, [(zero, _), (difference, used)]) = shape.conditional_copies(value, at)?;
     let [a, b] = binary(shape, test, Op::U64Lt, edge)?;
     (shape.u64(zero) == Some(0)

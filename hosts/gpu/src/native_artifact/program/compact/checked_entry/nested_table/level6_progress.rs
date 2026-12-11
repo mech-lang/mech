@@ -26,6 +26,14 @@ pub(super) mod attempts;
 pub(super) mod extensions;
 #[path = "level6_history_fill.rs"]
 pub(super) mod fill;
+#[path = "level6_medium_blocks.rs"]
+pub(super) mod medium;
+#[path = "level6_match_phase.rs"]
+pub(super) mod phase;
+#[path = "level6_medium_packets.rs"]
+pub(super) mod packets;
+#[path = "level6_medium_chain.rs"]
+pub(super) mod chain;
 #[path = "level6_index.rs"]
 pub(super) mod index;
 #[path = "level6_lengths.rs"]

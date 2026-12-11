@@ -26,7 +26,7 @@ pub(super) mod packing;
 mod tokens;
 pub(super) use tokens::dense::{DenseWindow, ProducerArm, direct, limits::ProbeLimit};
 pub(super) use tokens::wide::WideWindow;
-pub(super) use tokens::extend_words;
+pub(super) use tokens::{extend_byte, extend_words};
 
 const GRID: u64 = 8192;
 const SAMPLE_BYTES: u64 = 512;

@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, adaptive, attempts, extensions, index, lengths, seek, suffix, windows},
+    level6_progress::{Guards, Stride, Window, adaptive, attempts, chain, extensions, index, lengths, medium, packets, phase, seek, suffix, windows},
     level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -145,7 +145,19 @@ impl<'a> Coverage<'a> {
             }
         }
         let seeks = seek::derive(&rows, &guards, dag, scopes);
-        scopes.include(shape, dag, seeks.values().map(|proof| proof.scope));
+        let indexes = index::derive(&rows, &guards, dag, scopes);
+        let predecessors = index::predecessors::derive(&rows, &indexes);
+        let searches = chain::derive(&rows, &guards, &seeks, &predecessors, &attempts);
+        let packets = packets::derive(&rows, &guards, &seeks, &searches);
+        let phases = phase::derive(&rows, &guards, dag, &seeks, &packets);
+        let medium = medium::derive(shape, &guards, dag, &seeks, &phases);
+        let completed: Vec<_> = medium.values().filter_map(|proof| proof.as_ref().ok()).collect();
+        let slots: BTreeMap<_, _> = completed.iter().map(|b| (b.tokens.site, b.tokens)).collect();
+        let correlated: BTreeSet<_> = completed.iter().flat_map(|b| b.scopes.iter().map(|s| s.source)).collect();
+        scopes.include(shape, dag, completed.iter().flat_map(|b| b.scopes.iter().copied()));
+        scopes.include(shape, dag, seeks.values().map(|p| p.scope)
+            .chain(phases.values().filter_map(|p| Some(p.as_ref().ok()?.scope)))
+            .filter(|s| !correlated.contains(&s.source)));
         let seek_reads: BTreeMap<_, _> = seeks.values().flat_map(|seek| &seek.reads)
             .map(|(&site, &access)| (site, access)).collect();
         let cursors = adaptive::derive(&rows, &guards, dag, scopes);
@@ -154,7 +166,6 @@ impl<'a> Coverage<'a> {
         for proof in suffixes.values() {
             proof.include(shape, dag, scopes);
         }
-        let indexes = index::derive(&rows, &guards, dag, scopes);
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
             scopes.include_counted(shape, dag, id, proof.active);
@@ -228,6 +239,7 @@ impl<'a> Coverage<'a> {
                 block.iteration().and_then(|id| indexes.get(&id)),
                 block.iteration().and_then(|id| cursors.get(&id)),
                 seek_reads.get(&site).copied(),
+                slots.get(&site).copied(),
             ) {
                 current_rows.insert(site, proof);
             } else if !complete && let Some(proof) = capacity_action(dag, &rows, &known, site) {
@@ -243,7 +255,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexes, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexes, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -254,6 +266,11 @@ impl<'a> Coverage<'a> {
 pub(super) struct Assessment {
     suffixes: BTreeMap<u32, suffix::Suffix>,
     indexes: BTreeMap<u32, index::Scan>,
+    medium: BTreeMap<u32, Result<medium::Blocks, super::Missing>>,
+    phases: BTreeMap<u32, Result<phase::Phase,super::Missing>>,
+    packets: BTreeMap<u32, Result<packets::Packet,super::Missing>>,
+    searches: BTreeMap<u32, chain::Search>,
+    predecessors: BTreeMap<u32, index::predecessors::Links>,
     alphabets: level6_alphabets::Alphabets,
     groups: BTreeMap<u32, level6_bit_groups::Groups>,
     bisections: BTreeMap<u32, NativeMatchValue>,
@@ -299,7 +316,7 @@ impl Assessment {
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
             "alphabets": self.alphabets,
-            "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "bit_groups": self.groups, "bisections": self.bisections,
+            "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "predecessors": self.predecessors, "linked_searches": self.searches, "match_packets": self.packets, "match_phases": self.phases, "medium_blocks": self.medium, "bit_groups": self.groups, "bisections": self.bisections,
             "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
@@ -402,6 +419,7 @@ pub(super) enum SelectorBound {
     Trailing(windows::Trailing),
     Leading(windows::Minimum),
     Seek(seek::Access),
+    TokenSlot(medium::TokenSlots),
     Adaptive(adaptive::Access),
     ForwardIndex(index::Access),
     PhaseRead,
@@ -416,6 +434,7 @@ impl RowAction {
         index: Option<&index::Scan>,
         cursor: Option<&adaptive::Cursor>,
         seek: Option<seek::Access>,
+        slot: Option<medium::TokenSlots>,
     ) -> Option<Self> {
         let shape = rows.shape;
         let Action::LibraryCall { template, operands, output } = shape.action(site) else { return None };
@@ -445,6 +464,10 @@ impl RowAction {
                     .or_else(|| guards.window(shape, site, row, selector).map(SelectorBound::Window))
                     .or_else(|| windows::read(rows, guards, row, selector, site).map(SelectorBound::BorrowedWindow))
                     .or_else(|| seek.map(SelectorBound::Seek))
+                    .or_else(|| slot.filter(|slot| current.row.kind == CompactPortKind::U64Row
+                        && current.row.extent.exact == Some(slot.extent)
+                        && template.primitive() == Primitive::MatrixIndexedReplace)
+                        .map(SelectorBound::TokenSlot))
                     .or_else(|| cursor?.access(shape, guards, row, selector, site).map(SelectorBound::Adaptive))
                     .or_else(|| windows::remaining(rows, guards, row, selector, site).map(SelectorBound::Remaining))
                     .or_else(|| windows::trailing(shape, guards, row, selector, site).map(SelectorBound::Trailing))

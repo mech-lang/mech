@@ -6,7 +6,7 @@ use super::*;
 
 #[derive(Serialize)]
 pub(super) struct Lookahead {
-    source: u32,
+    pub(super) source: u32,
     cursor: Value,
     pub(super) remaining: Value,
     decision: Site,
@@ -76,8 +76,8 @@ pub(super) fn derive(
             return None;
         }
         let [masked, zero] = binary(shape, live, Op::U64Ne, test)?;
-        let [value, _] = binary(shape, masked, Op::U64BitAnd, test)?;
-        if shape.u64(zero) != Some(0) || value != packet {
+        let [value, mask] = binary(shape, masked, Op::U64BitAnd, test)?;
+        if shape.u64(zero) != Some(0) || value != packet || shape.u64(mask) != Some(65535) {
             return None;
         }
         let (branch, _, [_, (absent, _)]) = shape.conditional_copies(value, shape.site(masked)?)?;

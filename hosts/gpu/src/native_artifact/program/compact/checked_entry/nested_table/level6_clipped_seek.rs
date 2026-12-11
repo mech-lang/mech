@@ -22,13 +22,13 @@ mod lazy;
 
 #[derive(Serialize)]
 pub(in super::super) struct Seek {
-    public: Value,
-    length: Value,
-    limit: Value,
-    cursor: Value,
-    room: u64,
+    pub(super) public: Value,
+    pub(super) length: Value,
+    pub(super) limit: Value,
+    pub(super) cursor: Value,
+    pub(super) room: u64,
     lookahead: Option<lazy::Lookahead>,
-    guard: Guard,
+    pub(super) guard: Guard,
     pub(in super::super) scope: WriterScope,
     pub(in super::super) reads: BTreeMap<Site, Access>,
 }
@@ -199,6 +199,10 @@ fn prove(
 }
 
 impl Seek {
+    pub(super) fn deferred_from(&self) -> Option<u32> {
+        Some(self.lookahead.as_ref()?.source)
+    }
+
     fn collect_reads(&mut self, shape: &Shape<'_, '_>, guards: &Guards) {
         let id = self.scope.source;
         for (i, block) in shape.plan().blocks().iter().enumerate() {
@@ -240,7 +244,7 @@ impl Seek {
         }
     }
 
-    fn active(&self, shape: &Shape<'_, '_>, guards: &Guards, at: Site) -> Option<Guard> {
+    pub(super) fn active(&self, shape: &Shape<'_, '_>, guards: &Guards, at: Site) -> Option<Guard> {
         if self.lookahead.is_some() {
             return self.guard.reaches(shape, at).then_some(self.guard);
         }
@@ -249,7 +253,12 @@ impl Seek {
         })
     }
 
-    fn remaining(&self, shape: &Shape<'_, '_>, available: Value, at: Site) -> bool {
+    pub(super) fn ending_proved(&self, shape: &Shape<'_, '_>, child: u32) -> bool {
+        self.reads.iter().any(|(&at, access)| shape.scope(at)==Some(child) && access.ending.is_some()
+            && access.bound.minimum(shape, access.bound.upper).is_some_and(|width|width>=8))
+    }
+
+    pub(super) fn remaining(&self, shape: &Shape<'_, '_>, available: Value, at: Site) -> bool {
         let Some([end, position]) = binary(shape, available, Op::U64WrappingSub, at) else {
             return false;
         };
