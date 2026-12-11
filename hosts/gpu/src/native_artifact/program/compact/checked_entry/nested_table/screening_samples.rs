@@ -1,6 +1,7 @@
 //! Bound a top-level sampled screening walk and its current owned sample row.
 
 use super::match_block_screening::{Activation, Span};
+use super::super::{Kind, repeat_scan};
 use super::{
     Action, ActionProof, Backing, CompactPortKind, Decision, Missing, Op, Planning, Primitive,
     Region, RowFact, RowVersion, Scalar, Shape, Site, Tail, Value, VisitDomain, WorkDag,
@@ -18,6 +19,8 @@ pub(in super::super) struct Certificate {
     length: RowVersion,
     entry_guard: Site,
     sampler: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tile: Option<SampleTile>,
     sample_bytes: u64,
     position: Value,
     last: Value,
@@ -185,7 +188,7 @@ fn certify(
         outer.latch(),
         "screening must advance its current position by the clipped remaining span",
     ))?;
-    let sampler = sample_child(
+    let (sampler, mandatory) = sample_child(
         shape,
         plan,
         outer,
@@ -237,6 +240,17 @@ fn certify(
         domain,
     }];
     let mut actions = BTreeMap::new();
+    let tile = if mandatory {
+        None
+    } else {
+        let tile = sample_tile(shape, outer, root, progress.position, sample_bytes, input, &mut actions)
+            .ok_or((outer.header(), "optional sampling requires a bounded read-only prefilter"))?;
+        let scan = tail(shape, tile.iteration).ok_or(missing)?;
+        scopes.push(super::local_scope(
+            dag, tile.iteration, scan.header(), scan.latch(), Some(root), sample_bytes / tile.step,
+        ));
+        Some(tile)
+    };
     cover_sampling(
         shape,
         dag,
@@ -266,6 +280,7 @@ fn certify(
         length: source.length,
         entry_guard: source.guard,
         sampler,
+        tile,
         sample_bytes,
         position: progress.position,
         last: progress.last,
@@ -298,6 +313,8 @@ pub(in super::super) struct ShortSample {
     sampler: u32,
     reductions: [u32; 2],
     inactive_anchor_guard: Site,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in super::super) inactive_prefilter: Option<Site>,
     returned: RowVersion,
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) actions: BTreeMap<Site, ActionProof>,
@@ -354,9 +371,16 @@ pub(in super::super) fn derive_short(
         returned.at,
         "short screening must reduce both uses of the current sampled row",
     );
+    let (comparison, inactive_prefilter) = if binary(shape, returned.value, Op::BoolAnd, returned.at).is_some() {
+        (returned, None)
+    } else {
+        let (comparison, guard) = short_prefilter(shape, long, returned, sampler.initialize())
+            .ok_or(missing)?;
+        (comparison, Some(guard))
+    };
     let [diverse, anchors] =
-        binary(shape, returned.value, Op::BoolAnd, returned.at).ok_or(missing)?;
-    let compared = shape.site(returned.value).ok_or(missing)?;
+        binary(shape, comparison.value, Op::BoolAnd, comparison.at).ok_or(missing)?;
+    let compared = shape.site(comparison.value).ok_or(missing)?;
     let [used, _] = binary(shape, diverse, Op::U64Ge, compared).ok_or(missing)?;
     let (inactive_anchor_guard, selected, selected_at) = shape
         .plan()
@@ -434,11 +458,34 @@ pub(in super::super) fn derive_short(
         sampler: id,
         reductions,
         inactive_anchor_guard,
+        inactive_prefilter,
         returned,
         scopes,
         actions,
         backing,
     })
+}
+
+// The sample-width equality is false on the short length edge. Bind
+// both joins to the very predicate which skips the sampled comparison.
+fn short_prefilter(
+    shape: &Shape<'_, '_>,
+    long: &Certificate,
+    returned: RowVersion,
+    initialize: Site,
+) -> Option<(RowVersion, Site)> {
+    let (decision, reject, [(early, _), (comparison, at)]) =
+        shape.conditional_copies(returned.value, returned.at)?;
+    let (guard, test, [_, (bypass, _)]) = shape.conditional_copies(reject, decision)?;
+    let [equal, _] = binary(shape, test, Op::BoolAnd, guard)?;
+    let [length, width] = binary(shape, equal, Op::U64Eq, guard)?;
+    (length == long.length.value
+        && shape.u64(width) == Some(long.sample_bytes)
+        && shape.branch_edge_precedes(long.entry_guard, false, guard)
+        && shape.boolean(bypass) == Some(false)
+        && shape.boolean(early) == Some(false)
+        && shape.branch_edge_precedes(decision, false, initialize))
+        .then_some((version(comparison, at), guard))
 }
 
 struct Progress {
@@ -502,7 +549,7 @@ fn sample_child(
     input: Value,
     width: u64,
     position: Value,
-) -> Option<u32> {
+) -> Option<(u32, bool)> {
     let mut children = plan.decisions.iter().filter_map(|(&id, decision)| {
         let Decision::Certified(proof) = decision else {
             return None;
@@ -516,14 +563,108 @@ fn sample_child(
     let sampler = tail(shape, id)?;
     let (start, cap) = sampler_seed_limits(shape, sampler, proof)?;
     let at = shape.site(start)?;
-    (start == position
-        && shape.lane(outer.carrier(), start) == Some(1)
-        && shape.definition_precedes(at, sampler.initialize())
-        && shape.u64(cap) == Some(width)
-        && [outer.latch(), outer.finish()]
-            .into_iter()
-            .all(|frontier| shape.current_precedes(&[sampler.exit()], frontier, Some(root))))
-    .then_some(id)
+    if start != position
+        || shape.lane(outer.carrier(), start) != Some(1)
+        || !shape.definition_precedes(at, sampler.initialize())
+        || shape.u64(cap) != Some(width)
+    {
+        return None;
+    }
+    let mandatory = [outer.latch(), outer.finish()]
+        .into_iter()
+        .all(|frontier| shape.current_precedes(&[sampler.exit()], frontier, Some(root)));
+    Some((id, mandatory))
+}
+
+#[derive(Serialize)]
+struct SampleTile {
+    iteration: u32,
+    step: u64,
+    guard: Site,
+    continuation: Site,
+    reads: BTreeMap<u64, Site>,
+}
+
+// A prefilter may finish early and bypass the sampler. Both children are
+// charged per parent activation, including a terminal test for each child.
+// The parent proves position + width <= input length. A stride dividing
+// width leaves at least one complete stride on every active child visit.
+fn sample_tile(
+    shape: &Shape<'_, '_>,
+    outer: &Tail,
+    root: u32,
+    position: Value,
+    width: u64,
+    input: RowFact,
+    actions: &mut BTreeMap<Site, ActionProof>,
+) -> Option<SampleTile> {
+    let (iteration, scan) = shape.plan().iterations().iter().enumerate().find_map(|(id, child)| {
+        if child.as_ref().parent() != Some(root) {
+            return None;
+        }
+        let scan = tail(shape, id as u32)?;
+        let init = scan.initialize();
+        let &[row, start, limit] = shape.pack(scan.seed(), init)? else { return None };
+        let [base, span] = binary(shape, limit, Op::U64WrappingAdd, init)?;
+        (start == position && base == start && shape.u64(span) == Some(width)
+            && shape.lane(outer.carrier(), row) == Some(0)
+            && shape.borrowed_row(row, init) == Some(input.row.value)
+            && shape.kind(scan.result()) == Some(Kind::Bool))
+            .then_some((id as u32, scan))
+    })?;
+    let latch = scan.latch();
+    let &[_, next, end] = shape.pack(scan.next(), latch)? else { return None };
+    let [cursor, stride] = binary(shape, next, Op::U64WrappingAdd, latch)?;
+    let step = shape.u64(stride)?;
+    if step == 0 || width == 0 || width % step != 0
+        || shape.lane(scan.carrier(), cursor) != Some(1)
+        || shape.lane(scan.carrier(), end) != Some(2)
+        || !shape.invariant_lane(scan, 0)
+        || !shape.invariant_lane(scan, 2)
+    {
+        return None;
+    }
+    let (guard, below) = header_runs::branches(shape, iteration).find(|&(site, test)| {
+        binary(shape, test, Op::U64Lt, site) == Some([cursor, end])
+    })?;
+    let update = shape.site(next)?;
+    let (continuation, _) = header_runs::branches(shape, iteration).find(|&(site, test)| {
+        binary(shape, test, Op::BoolAnd, site).is_some_and(|args| args.contains(&below))
+            && shape.true_edge_precedes(site, update)
+            && shape.true_edge_precedes(site, latch)
+            && shape.branch_edge_precedes(site, false, scan.finish())
+    })?;
+    let mut reads = BTreeMap::new();
+    for (site, block) in shape.plan().blocks().iter().enumerate() {
+        let site = site as Site;
+        if block.iteration() != Some(iteration) || shape.facts.is_reachable(site) != Ok(true) {
+            continue;
+        }
+        let Some(([row, selector], result)) =
+            super::operation(shape, site, Primitive::MatrixScalarAccess)
+        else { continue };
+        let offset = repeat_scan::offset(shape, selector, cursor, site)?;
+        if !(1..=step).contains(&offset)
+            || shape.lane(scan.carrier(), row) != Some(0)
+            || shape.kind(result) != Some(Kind::U8)
+            || !shape.true_edge_precedes(guard, site)
+            || reads.insert(offset, site).is_some()
+        {
+            return None;
+        }
+        super::record(actions, site, ActionProof::SpanRead {
+            row: row_fact(row, site, CompactPortKind::U8, input.extent),
+            result: version(result, site),
+            selector,
+            word: cursor,
+            one_based_offset: offset,
+            guard,
+            guard_taken: true,
+        }).ok()?;
+    }
+    (reads.len() as u64 == step).then_some(SampleTile {
+        iteration, step, guard, continuation, reads,
+    })
 }
 
 fn sampler_seed_limits(

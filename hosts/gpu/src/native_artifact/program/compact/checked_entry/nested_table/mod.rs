@@ -176,7 +176,9 @@ impl Planning {
         mut report: Option<&mut serde_json::Value>,
     ) -> Option<super::production_entry::ProductionEntry> {
         use serde_json::json;
-        if self.literal_prefixes.is_empty() {
+        if self.literal_prefixes.is_empty()
+            && (self.stored_writers.is_empty() || self.header_item_writers.is_empty() || self.decisions.is_empty())
+        {
             return None;
         }
         use super::super::super::compact_invocation::production_work::WorkDag;
@@ -335,7 +337,7 @@ impl Planning {
         }).collect();
         let mut scope_coverage = level6_scopes::Coverage::default();
         let mut complete = None;
-        if !matches.is_empty() {
+        if !matches.is_empty() || !screening.is_empty() {
             scope_coverage.include_phases(&shape, &mut dag, self);
             for geometry in matches.values().filter_map(|result| result.as_ref().ok()) {
                 scope_coverage.include_match(&shape, &mut dag, geometry);
@@ -373,6 +375,9 @@ impl Planning {
                 .chain(stored_controllers.values().filter_map(|(result, _)| result.as_ref().ok())
                     .flat_map(|proof| proof.scopes));
             scope_coverage.include(&shape, &mut dag, screening_scopes);
+            for guard in short_samples.values().filter_map(|proof| proof.inactive_prefilter) {
+                scope_coverage.include_inactive_edge(&shape, None, guard);
+            }
 
             for (seed, boundaries, repeated) in match_entry.values() {
                 if let Ok(seed) = seed {
@@ -500,7 +505,7 @@ impl Planning {
                 actions.publication(publication);
             }
             let assessment = actions.assess(
-                &shape, &scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
+                &shape, &mut scope_coverage, &mut dag, &self.phase_reads(), &self.phase_writes(),
             );
             if let Some(report) = &mut report {
                 report["writer_action_coverage"] = assessment.report();

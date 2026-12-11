@@ -41,6 +41,30 @@ impl Coverage {
         }
     }
 
+    /// Preserve stronger phase-correlated budgets supplied by existing proofs.
+    pub(super) fn include_counted(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        dag: &mut WorkDag,
+        id: u32,
+        length: u64,
+    ) {
+        if self.covers(id) {
+            return;
+        }
+        let cursor = shape.plan().iterations()[id as usize].as_ref();
+        let scope = WriterScope {
+            source: id,
+            header: cursor.header(),
+            latch: cursor.latch(),
+            parent: cursor.parent(),
+            active: dag.constant(length),
+            terminal: dag.constant(1),
+            domain: VisitDomain::PerActivation,
+        };
+        self.include(shape, dag, [scope]);
+    }
+
     pub(super) fn include_match(&mut self, shape: &Shape<'_, '_>, dag: &mut WorkDag, geometry: &Geometry) {
         let terminal = dag.constant(1);
         self.include(shape, dag, [WriterScope {
@@ -187,7 +211,16 @@ impl Coverage {
         proof: &super::literal_terminal::Prefix,
     ) {
         let Some(guard) = proof.inactive_coded_branch else { return };
-        if shape.scope(guard) != Some(parent) {
+        self.include_inactive_edge(shape, Some(parent), guard);
+    }
+
+    pub(super) fn include_inactive_edge(
+        &mut self,
+        shape: &Shape<'_, '_>,
+        parent: Option<u32>,
+        guard: u32,
+    ) {
+        if shape.scope(guard) != parent {
             return;
         }
         for (id, source) in shape.plan().iterations().iter().enumerate() {
@@ -196,7 +229,7 @@ impl Coverage {
             // entry edge and the child's only ways into the header separately.
             let inactive_parent = source.parent()
                 .is_some_and(|parent| self.inactive.get(&parent) == Some(&guard));
-            let starts_under_guard = source.parent() == Some(parent)
+            let starts_under_guard = source.parent() == parent
                 && shape.true_edge_precedes(guard, source.initialize());
             if (inactive_parent || starts_under_guard)
                 && shape.facts.predecessors(source.header()).is_ok_and(|edges| {

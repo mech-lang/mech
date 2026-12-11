@@ -364,6 +364,26 @@ impl<'a, 'p> Shape<'a, 'p> {
             && self.current_precedes(&[selected], site, scope)
     }
 
+    /// Recover a join when one of its arms has a straight-line path
+    /// from the predicate. Validate both incoming definitions at the use.
+    pub(super) fn conditional_copies(
+        &self,
+        value: Value,
+        use_site: Site,
+    ) -> Option<(Site, Value, [(Value, Site); 2])> {
+        let scope = self.scope(use_site);
+        let definitions = self.facts.definition_sites(value.get()).ok()?;
+        if definitions.len() != 2 {
+            return None;
+        }
+        definitions.iter().find_map(|definition| {
+            let (branch, _) = self.parent_branch(definition.site()?, scope)?;
+            let (test, _, _) = self.branch(branch)?;
+            let (guard, arms) = self.values_selected_by(value, test, use_site)?;
+            Some((guard, test, arms))
+        })
+    }
+
     /// The two definitions may occur after nested branches in either arm.
     pub(super) fn values_selected_by(
         &self,
@@ -614,6 +634,36 @@ impl<'a, 'p> Shape<'a, 'p> {
         let Source::U64Range(range) = cursor.source() else { return None };
         let end = range.operands()[1];
         self.bounded_zero_row(id, kind, scope, use_site, end, last)
+    }
+
+    /// One materialized element per visit. Element computation, including
+    /// all nested reads and calls, remains subject to normal action coverage.
+    pub(super) fn unfiltered_length(&self, index: usize) -> Option<u64> {
+        let plan = self.plan();
+        let builder = plan.collections().get(index)?;
+        let &[id] = builder.generators() else { return None };
+        let Loop::Collection(cursor) = &plan.iterations()[id as usize] else { return None };
+        let Source::U64Range(range) = cursor.source() else { return None };
+        let progress = CollectionProgress::derive(self.facts, id).ok()?;
+        let [start, end] = *range.operands();
+        let length = self.u64(end)?.checked_sub(self.u64(start)?)?.checked_add(1)?;
+        let parent = builder.parent();
+        if cursor.parent() != parent
+            || range.template().primitive() != Primitive::RangeInclusive
+            || length > crate::native_artifact::program::prepare::collection_progress::range_maximum()
+            || !self.corridor(builder.begin(), range.prepare(), parent)
+            || !self.corridor(range.prepare(), progress.initialize, parent)
+            || !self.current_precedes(&[builder.begin()], progress.initialize, parent)
+            || self.facts.predecessors(progress.exit).ok() != Some(&[progress.header])
+            || !self.corridor(progress.exit, builder.finish(), parent)
+            || !self.current_precedes(&[progress.exit], builder.finish(), parent)
+            || self.scope(builder.push()) != Some(id)
+            || !self.current_precedes(&[progress.body], builder.push(), Some(id))
+            || !self.current_precedes(&[builder.push()], progress.latch, Some(id))
+        {
+            return None;
+        }
+        Some(length)
     }
 
     /// Validate the builder and actual range/filter identity under a proved cap.

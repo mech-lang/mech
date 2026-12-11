@@ -74,7 +74,7 @@ impl<'a> Coverage<'a> {
     }
 
     pub(super) fn assess(
-        &self, shape: &Shape<'_, '_>, scopes: &level6_scopes::Coverage, dag: &mut WorkDag,
+        &self, shape: &Shape<'_, '_>, scopes: &mut level6_scopes::Coverage, dag: &mut WorkDag,
         phase_reads: &BTreeSet<Site>, phase_writes: &BTreeMap<Site, (CompactPortKind, u64)>,
     ) -> Assessment {
         let mut actions = BTreeMap::new();
@@ -83,12 +83,11 @@ impl<'a> Coverage<'a> {
         let mut current_rows = BTreeMap::new();
         let mut capacity_actions = BTreeMap::new();
         let rows = Transport::new(shape);
-        let zero_actions = zero_initializers(dag, &rows, &self.actions);
+        let zero_actions = zero_initializers(dag, &rows, &self.actions, scopes);
         let mut computed_actions = BTreeMap::new();
         let mut computed_rows = Vec::new();
-        for (&collection, &length) in &self.code_tables {
-            let Some(length) = length else { continue };
-            let Some(builder) = shape.plan().collections().get(collection as usize) else { continue };
+        for (index, builder) in shape.plan().collections().iter().enumerate() {
+            let collection = index as u32;
             if self.actions.contains_key(&builder.finish()) || zero_actions.contains_key(&builder.finish()) {
                 continue;
             }
@@ -96,9 +95,15 @@ impl<'a> Coverage<'a> {
             let Loop::Collection(cursor) = &shape.plan().iterations()[iteration as usize] else { continue };
             let NativeCollectionSource::U64Range(range) = cursor.source() else { continue };
             let Ok(kind) = super::super::collection::verify_builder(shape.plan(), collection) else { continue };
-            if !scopes.covers(iteration) {
-                continue;
-            }
+            let length = match self.code_tables.get(&collection) {
+                Some(Some(length)) if scopes.covers(iteration) => *length,
+                Some(_) => continue,
+                None => {
+                    let Some(length) = shape.unfiltered_length(index) else { continue };
+                    scopes.include_counted(shape, dag, iteration, length);
+                    length
+                }
+            };
             let Some(bytes) = kind.element_bytes().and_then(|width| length.checked_mul(width)) else { continue };
             let extent = dag.constant(length);
             let finished = RowFact {
@@ -262,6 +267,7 @@ fn zero_initializers(
     dag: &mut WorkDag,
     rows: &Transport<'_, '_>,
     known: &BTreeMap<Site, &ActionProof>,
+    coverage: &mut level6_scopes::Coverage,
 ) -> BTreeMap<Site, ActionProof> {
     let shape = rows.shape;
     let mut actions = BTreeMap::new();
@@ -294,6 +300,11 @@ fn zero_initializers(
         let mut local = BTreeMap::new();
         if cover_counted_initializer(shape, dag, &mut scopes, &mut local, &initializer, kind, budget).is_ok() {
             actions.extend(local);
+        }
+    }
+    for scope in scopes {
+        if !coverage.covers(scope.source) {
+            coverage.include(shape, dag, [scope]);
         }
     }
     actions
