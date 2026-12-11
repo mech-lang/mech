@@ -571,7 +571,15 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         // Only the private, unpublished result can hold packed words.
         // Keep the order of rows and the maximum batch size in sync with
         // the proof in output_offset.
-        Packing::Output { offset } => Some(b.ins().iadd_imm(output, offset as i64)),
+        Packing::Output { offset } => {
+            let base = b.ins().iadd_imm(output, offset as i64);
+            if cfg!(target_arch = "aarch64") {
+                // The same address feeds the initial scan and every row.
+                // Keep it available instead of rebuilding it per vector.
+                b.func.preserve_value_placement(base);
+            }
+            Some(base)
+        }
         Packing::Stack { bytes } => {
             let slot = b.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
