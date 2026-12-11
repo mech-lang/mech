@@ -14,8 +14,26 @@ pub(in super::super::super) fn derive(
     parent: u32,
     blocks: &Blocks,
 ) -> BTreeMap<u32, Result<Writer, super::Missing>> {
-    let resolver = Resolver::new(shape);
     let geometry = &blocks.geometry;
+    writers(
+        shape,
+        Some(parent),
+        geometry.port,
+        [geometry.begin, geometry.end],
+        |row, _| row == blocks.tokens,
+    )
+}
+
+/// Bind the count and the writer lane to the same certified producer.
+/// Separate projections of a returned frame may name the same field.
+pub(in super::super::super) fn writers(
+    shape: &Shape<'_, '_>,
+    parent: Option<u32>,
+    port: usize,
+    interval: [Value; 2],
+    current: impl Fn(Value, Site) -> bool,
+) -> BTreeMap<u32, Result<Writer, super::Missing>> {
+    let resolver = Resolver::new(shape);
     shape
         .plan()
         .iterations()
@@ -24,7 +42,7 @@ pub(in super::super::super) fn derive(
         .filter_map(|(index, cycle)| {
             let Loop::Tail(tail) = cycle else { return None };
             let id = index as u32;
-            if tail.parent() != Some(parent) {
+            if tail.parent() != parent {
                 return None;
             }
             let init = tail.initialize();
@@ -35,20 +53,21 @@ pub(in super::super::super) fn derive(
             let (rank, count) = shape.rank_guard(id, tail)?;
             let (_, [tokens]) =
                 operands_for(shape, *seed.last()?, Primitive::SequenceLength, init)?;
+            if !current(tokens, init) {
+                return None;
+            }
             let proof = (|| {
-                if tokens != blocks.tokens
-                    || seed[7] != tokens
+                if seed[7] != tokens
                     || shape.lane(tail.carrier(), rank)? as usize != seed.len() - 2
                     || shape.lane(tail.carrier(), count)? as usize != seed.len() - 1
-                    || shape.borrowed_row(seed[3], init)?
-                        != shape.plan().inputs()[geometry.port].value()
+                    || shape.borrowed_row(seed[3], init)? != shape.plan().inputs()[port].value()
                 {
                     return None;
                 }
                 super::prove(
                     shape,
                     &resolver,
-                    super::Encoding::Relative(blocks),
+                    super::Encoding::Relative(interval),
                     id,
                     tail,
                     rank,

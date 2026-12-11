@@ -342,13 +342,17 @@ fn selection(
 }
 
 pub(super) fn branches<'a>(shape: &'a Shape<'_, '_>, id: u32) -> impl Iterator<Item = (Site, Value)> + 'a {
+    scoped_branches(shape, Some(id))
+}
+
+pub(super) fn scoped_branches<'a>(shape: &'a Shape<'_, '_>, parent: Option<u32>) -> impl Iterator<Item = (Site, Value)> + 'a {
     shape
         .plan()
         .blocks()
         .iter()
         .enumerate()
         .filter_map(move |(site, block)| {
-            if block.iteration() != Some(id) {
+            if block.iteration() != parent {
                 return None;
             }
             let site = site as Site;

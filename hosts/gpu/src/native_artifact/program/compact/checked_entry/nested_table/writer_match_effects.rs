@@ -8,7 +8,7 @@ use super::super::{
     Action, CompactPortKind, Loop, Missing, Planning, Primitive, Value,
     latest_write::Resolver,
     literal_quad,
-    match_blocks::{Geometry, output::{Caller, MatchOutput}},
+    match_blocks::{Geometry, consumers::Writer, output::{Caller, CompressedOutput, MatchOutput}},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
 };
 use mech_engine::native_artifact::NativeIterationValueScope;
@@ -31,10 +31,35 @@ pub(in super::super) fn compose(
     output: &MatchOutput,
     planning: &Planning,
 ) -> Result<Vec<WriterEffect>, Missing> {
+    emit(shape, dag, planning, Encoding {
+        input: blocks.input, block_bytes: blocks.block_bytes,
+        token_limit: blocks.token_limit, writers: blocks.writers,
+        initialized: output.initialized, compressed: &output.compressed, at: output.result.at,
+    })
+}
+
+/// Both block traversals and one-shot writers have these same
+/// obligations at the point where the token row is consumed.
+pub(super) struct Encoding<'a> {
+    pub(super) input: RowExtent,
+    pub(super) block_bytes: super::Expr,
+    pub(super) token_limit: super::Expr,
+    pub(super) writers: &'a BTreeMap<u32, Result<Writer, Missing>>,
+    pub(super) initialized: RowExtent,
+    pub(super) compressed: &'a [CompressedOutput],
+    pub(super) at: super::Site,
+}
+
+pub(super) fn emit(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    planning: &Planning,
+    output: Encoding<'_>,
+) -> Result<Vec<WriterEffect>, Missing> {
     let mut effects = Vec::new();
     let resolver = Resolver::new(shape);
     let transport = Transport::new(shape);
-    for proof in blocks.writers.values() {
+    for proof in output.writers.values() {
         let writer = proof.as_ref().map_err(|&missing| missing)?;
         for site in [writer.run_effects.append, writer.append, writer.terminal_flush] {
             append(shape, dag, &mut effects, site, output.initialized, 8)?;
@@ -49,7 +74,7 @@ pub(in super::super) fn compose(
             return Err((writer.token_read, "matched writer changed its counted token row"));
         }
         let token_extent = RowExtent {
-            exact: None, minimum: 0, upper: blocks.token_limit, reservation: None,
+            exact: None, minimum: 0, upper: output.token_limit, reservation: None,
         };
         effects.push(read(shape, dag, writer.token_read,
             row(tokens, writer.token_read, CompactPortKind::U64Row, token_extent), selector, writer.token_bound));
@@ -57,10 +82,10 @@ pub(in super::super) fn compose(
             .chain(writer.split.iter().map(|arms| &arms.input_read))
         {
             let (input, selector) = read_operands(shape, site)?;
-            let current = row(input, site, CompactPortKind::U8, blocks.input);
+            let current = row(input, site, CompactPortKind::U8, output.input);
             let span = InputSpan {
                 row: current, begin: writer.start, end: writer.next_match,
-                maximum_bytes: blocks.block_bytes, whole_call_maximum_bytes: blocks.input.upper,
+                maximum_bytes: output.block_bytes, whole_call_maximum_bytes: output.input.upper,
             };
             effects.push(read(shape, dag, site, current, selector, ReadBound::Clipped(span)));
         }
@@ -131,7 +156,7 @@ pub(in super::super) fn compose(
     // Bind each shared source write once, with its maximum across the callers.
     let mut fixed = BTreeMap::<_, u64>::new();
     let mut dynamic = BTreeSet::new();
-    for compressed in &output.compressed {
+    for compressed in output.compressed {
         if let Some(site) = compressed.fixed_header {
             let maximum = fixed.entry(site).or_default();
             *maximum = (*maximum).max(compressed.maximum_header_growth.min(8));
@@ -143,7 +168,7 @@ pub(in super::super) fn compose(
     }
     for scope in dynamic {
         let proof = planning.header_length_writers.get(&scope)
-            .ok_or((output.result.at, "match header lost its checked length writer"))?;
+            .ok_or((output.at, "match header lost its checked length writer"))?;
         let item = planning.header_item_writers.get(&proof.item_writer)
             .ok_or((proof.header, "match header lost its checked precode items"))?;
         for (site, bytes) in proof.flush_appends.into_iter().zip(proof.maximum_flush_bytes) {

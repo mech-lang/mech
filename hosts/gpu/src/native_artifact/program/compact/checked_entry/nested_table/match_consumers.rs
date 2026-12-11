@@ -94,7 +94,7 @@ pub(super) fn derive(
 #[derive(Clone, Copy)]
 enum Encoding<'a> {
     Packed(&'a Geometry, &'a super::TokenBudget),
-    Relative(&'a super::super::level6_progress::regular::Blocks),
+    Relative([Value; 2]),
 }
 
 fn prove(
@@ -116,7 +116,7 @@ fn prove(
     let width = seed.len();
     let (start, stop) = match encoding {
         Encoding::Packed(blocks, _) => (blocks.begin, blocks.end),
-        Encoding::Relative(blocks) => (blocks.geometry.begin, blocks.geometry.end),
+        Encoding::Relative([begin, end]) => (begin, end),
     };
     let relative = matches!(encoding, Encoding::Relative(_));
     if next.len() != width

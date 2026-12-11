@@ -31,7 +31,7 @@ pub(super) struct Closed {
     coverage: RowVersion,
     end: RowVersion,
     #[serde(skip_serializing_if = "Option::is_none")]
-    recipe: Option<Recipe>,
+    pub(super) recipe: Option<Recipe>,
     pub(super) reindex: Reindex,
 }
 

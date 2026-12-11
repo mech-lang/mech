@@ -48,6 +48,10 @@ pub(in super::super) struct Certificate {
 }
 
 impl Certificate {
+    pub(in super::super) fn direct_result(&self) -> Option<RowVersion> {
+        (self.predecessors.is_none() && self.result.recipe.is_none()).then_some(self.result.result)
+    }
+
     pub(super) fn clipped_return(&self) -> Option<RowVersion> {
         self.predecessors.map(|_| self.result.result)
     }

@@ -261,7 +261,7 @@ fn prefix(
     let &[row, bits, count, ..] = seeds else {
         return None;
     };
-    let [fixed, dynamic] = headers(shape, id, [row, bits, count], store.prefix, init, lengths)?;
+    let [fixed, dynamic] = headers(shape, Some(id), [row, bits, count], store.prefix, init, lengths)?;
     let carried = *shape
         .pack(outer.next(), outer.latch())?
         .get(store.parent_prefix_lane)?;
@@ -339,7 +339,7 @@ fn prefix(
 /// literal loop. The reduced witness passes that row straight through.
 pub(super) fn headers(
     shape: &Shape<'_, '_>,
-    id: u32,
+    parent: Option<u32>,
     [row, bits, count]: [Value; 3],
     prefix: Value,
     init: Site,
@@ -349,7 +349,7 @@ pub(super) fn headers(
         return Some([None, None]);
     }
     let frame = state_frame(shape, [row, bits, count])?;
-    header_runs::branches(shape, id).find_map(|(_, test)| {
+    header_runs::scoped_branches(shape, parent).find_map(|(_, test)| {
         let (_, [(fixed, fixed_at), (dynamic, dynamic_at)]) =
             shape.values_selected_by(frame, test, init)?;
         let first = flush(shape, fixed, fixed_at)?;

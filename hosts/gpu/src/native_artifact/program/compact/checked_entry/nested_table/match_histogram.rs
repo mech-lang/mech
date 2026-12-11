@@ -337,27 +337,32 @@ pub(in super::super) struct ParsedTraversal {
     pub(in super::super) selectors: BTreeMap<Site, u64>,
 }
 
-pub(in super::super) fn parsed_visits(
-    shape: &Shape<'_, '_>,
-    dag: &mut WorkDag,
-    blocks: &Geometry,
-    seed: &ParsedSeed,
-) -> Option<ParsedTraversal> {
-    let tokens = blocks.token_budget.as_ref()?;
-    let id = seed.consumer;
+#[derive(Clone, Copy)]
+enum Layout {
+    Packed,
+    Relative,
+}
+
+fn intervals(
+    shape: &Shape<'_, '_>, id: u32, parent: Option<u32>, layout: Layout,
+) -> Option<(u32, Value, Value)> {
     let consumer = tail(shape, id)?;
     let latch = consumer.latch();
     let finish = consumer.finish();
     shape.tail_geometry(id, consumer)?;
     let (rank, count) = shape.rank_guard(id, consumer)?;
     let next = shape.pack(consumer.next(), latch)?;
-    let &[input, row, _, next_position, begin, end, advanced, _] = next else {
+    let &[input, row, _, first, second, end, advanced, _] = next else {
         return None;
     };
     let lane = |value| shape.lane(consumer.carrier(), value);
-    if consumer.parent() != Some(blocks.iteration)
+    let (begin, next_position, begin_lane, position_lane) = match layout {
+        Layout::Packed => (second, first, 4, 3),
+        Layout::Relative => (first, second, 3, 4),
+    };
+    if consumer.parent() != parent
         || lane(rank) != Some(6) || lane(count) != Some(7)
-        || ![0, 1, 4, 5, 7].into_iter().all(|lane| shape.invariant_lane(consumer, lane))
+        || ![0, 1, begin_lane, 5, 7].into_iter().all(|lane| shape.invariant_lane(consumer, lane))
         || !add_is(shape, advanced, rank, 1, latch)
     {
         return None;
@@ -388,21 +393,88 @@ pub(in super::super) fn parsed_visits(
     let [stop, subtract] = binary(shape, extent, Op::U64Sub, init)?;
     let (guard, [(matched, match_at), (terminal, _)]) = shape.values_selected_by(stop, more, init)?;
     let [base, offset] = binary(shape, matched, Op::U64Add, match_at)?;
-    let [shifted, offset_mask] = binary(shape, offset, Op::U64BitAnd, match_at)?;
+    let shifted = match layout {
+        Layout::Packed => {
+            let [shifted, mask] = binary(shape, offset, Op::U64BitAnd, match_at)?;
+            if shape.u64(mask) != Some(131_071) { return None; }
+            shifted
+        }
+        Layout::Relative => offset,
+    };
     let [token, shift] = binary(shape, shifted, Op::U64ShrWrap, match_at)?;
     let [position, length] = binary(shape, next_position, Op::U64Add, latch)?;
     let [length_token, length_mask] = binary(shape, length, Op::U64BitAnd, latch)?;
     if source != input || lane(source) != Some(0)
-        || from != subtract || lane(from) != Some(3)
+        || from != subtract || lane(from) != Some(position_lane)
         || base != begin || terminal != end
         || token != loaded || length_token != loaded
-        || shape.u64(shift) != Some(25) || shape.u64(offset_mask) != Some(131_071)
+        || shape.u64(shift) != Some(25)
         || shape.u64(length_mask) != Some(511) || shape.u64(zero) != Some(0)
         || shape.packed_source(position, latch) != shape.packed_source(stop, init)
         || shape.scope(guard) != Some(id)
     {
         return None;
     }
+    Some((child, loaded, more))
+}
+
+/// A single parsed block visits the token row once, then processes
+/// its final literal gap. Every child runs from zero up to that gap.
+pub(in super::super) fn direct_visits(
+    shape: &Shape<'_, '_>, dag: &mut WorkDag, input: Value, end: Value, bytes: Expr,
+    current: impl Fn(Value, Site) -> bool,
+) -> Option<[WriterScope; 2]> {
+    let mut candidates = shape.plan().iterations().iter().enumerate().filter_map(|(id, cycle)| {
+        let Loop::Tail(body) = cycle else { return None };
+        let init = body.initialize();
+        let &[source, row, _, begin, position, limit, zero, count] = shape.pack(body.seed(), init)?
+            else { return None };
+        let (at, [measured]) = operands_for(shape, count, Primitive::SequenceLength, init)?;
+        (body.parent().is_none() && shape.borrowed_row(source, init) == Some(input)
+            && [begin, position, zero].map(|word| shape.u64(word)) == [Some(0); 3]
+            && end == limit && current(row, init) && current(measured, at))
+            .then_some((id as u32, body))
+    });
+    let (id, body) = candidates.next()?;
+    if candidates.next().is_some() { return None; }
+    let (child, _, _) = intervals(shape, id, None, Layout::Relative)?;
+    let run = tail(shape, child)?;
+    shape.tail_geometry(child, run)?;
+    let (rank, limit) = shape.rank_guard(child, run)?;
+    let &[_, _, _, after, _] = shape.pack(run.next(), run.latch())? else { return None };
+    if shape.lane(run.carrier(), rank) != Some(3)
+        || shape.lane(run.carrier(), limit) != Some(2)
+        || !shape.invariant_lane(run, 2) || !add_is(shape, after, rank, 1, run.latch())
+        || !branches(shape, child).any(|(site, test)| {
+            binary(shape, test, Op::U64Lt, site) == Some([rank, limit])
+                && shape.true_edge_precedes(site, run.latch())
+        })
+    {
+        return None;
+    }
+    let tokens = dag.with_constant(WorkOp::FloorDivide, bytes, 4)?;
+    let terminal = dag.constant(1);
+    let gaps = dag.binary(WorkOp::Add, tokens, terminal)?;
+    Some([
+        WriterScope { source: id, header: body.header(), latch: body.latch(), parent: None,
+            active: tokens, terminal, domain: VisitDomain::WholeCall },
+        WriterScope { source: child, header: run.header(), latch: run.latch(), parent: Some(id),
+            active: bytes, terminal: gaps, domain: VisitDomain::WholeCall },
+    ])
+}
+
+pub(in super::super) fn parsed_visits(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    blocks: &Geometry,
+    seed: &ParsedSeed,
+) -> Option<ParsedTraversal> {
+    let tokens = blocks.token_budget.as_ref()?;
+    let id = seed.consumer;
+    let (child, loaded, more) = intervals(shape, id, Some(blocks.iteration), Layout::Packed)?;
+    let consumer = tail(shape, id)?;
+    let latch = consumer.latch();
+    let run = tail(shape, child)?;
     // Check the actual unit traversal and current carried counter row. The
     // ordered parser intervals then bound the total active child visits by K.
     let mut scopes = Vec::new();

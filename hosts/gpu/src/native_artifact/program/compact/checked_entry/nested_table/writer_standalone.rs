@@ -252,10 +252,11 @@ pub(super) fn chunks(
 
 #[derive(Serialize)]
 pub(in super::super) struct FullSpan {
-    input_port: usize,
-    prefix_port: usize,
-    result: FrameRow,
-    extent: RowExtent,
+    pub(super) input_port: usize,
+    pub(super) prefix_port: usize,
+    pub(super) prefix: Value,
+    pub(super) result: FrameRow,
+    pub(super) extent: RowExtent,
     pub(in super::super) scope: WriterScope,
     pub(in super::super) effects: Vec<WriterEffect>,
 }
@@ -305,6 +306,7 @@ pub(in super::super) fn full_spans(
         Some((id, FullSpan {
             input_port,
             prefix_port,
+            prefix: step.initial_prefix,
             result: frame(step.result, step.exit),
             extent,
             scope: scope(id, tail, active, one, VisitDomain::WholeCall),

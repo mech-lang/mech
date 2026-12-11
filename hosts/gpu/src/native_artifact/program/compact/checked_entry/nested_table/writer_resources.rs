@@ -17,6 +17,8 @@ use header_runs::precode::writer as header_lengths;
 pub(super) mod reduced_stored;
 #[path = "writer_standalone.rs"]
 pub(super) mod standalone;
+#[path = "writer_direct.rs"]
+pub(super) mod direct;
 #[path = "writer_regular.rs"]
 pub(super) mod regular;
 use serde::Serialize;

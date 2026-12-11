@@ -155,7 +155,7 @@ pub(in super::super) fn compose(
             }
             if let Some(result) = blocks.writers.get(&id) {
                 let certificate = result.as_ref().map_err(|failure| *failure)?;
-                compressed.push(header(shape, blocks.iteration, writer, certificate, carrier_prefix, lengths)
+                compressed.push(header(shape, writer, certificate, carrier_prefix, lengths)
                     .ok_or((writer.initialize(), "compressed match writer must start from its current fixed or dynamic header"))?);
             } else {
                 stored.push(stored_arm(shape, dag, blocks, id, writer, carrier_prefix, loan)
@@ -219,9 +219,8 @@ pub(in super::super) fn compose(
     })
 }
 
-fn header(
+pub(in super::super) fn header(
     shape: &Shape<'_, '_>,
-    id: u32,
     writer: &super::super::Tail,
     proof: &consumers::Writer,
     prefix: Value,
@@ -239,7 +238,7 @@ fn header(
             (Some(fixed.site), None, 8)
         } else {
             let [fixed, dynamic] =
-                literal_terminal::headers(shape, id, initial, prefix, init, lengths)?;
+                literal_terminal::headers(shape, writer.parent(), initial, prefix, init, lengths)?;
             let (fixed, fixed_bytes) = fixed?;
             let (dynamic, dynamic_bytes) = dynamic?;
             (Some(fixed), Some(dynamic), fixed_bytes.max(dynamic_bytes))
