@@ -18,6 +18,21 @@ use mech_engine::native_artifact::NativeScalarOp as Op;
 // loop as dynamically delimited segments.
 const MAX_UNROLLED_TERMS: u64 = 16;
 
+// Leave short streams alone. For longer ones issue both hints about four
+// cache lines ahead, rounded up to the next row boundary. The fixed fold
+// has already proved count * width accessible words in each linear bank.
+// The returned limit is exclusive, so the final hint names the first word
+// of the last complete row. No key is used to compute a hint address.
+pub(super) fn read_ahead(width: u64, count: u64) -> Option<(u64, u64)> {
+    const LINE_BYTES: u64 = 128;
+    if !(4..=MAX_UNROLLED_TERMS).contains(&width) {
+        return None;
+    }
+    let stride = width * 8;
+    let lead = (4 * LINE_BYTES).div_ceil(stride);
+    (count >= 2 * lead).then(|| (count - lead, lead * stride))
+}
+
 fn address(b: &mut FunctionBuilder<'_>, base: Value, index: Value) -> Value {
     let bytes = b.ins().ishl_imm(index, 3);
     b.ins().iadd(base, bytes)
@@ -207,6 +222,7 @@ impl Streams {
         seed: Value,
         width: u64,
         count: u64,
+        prefetch: bool,
     ) {
         let row = b.create_block();
         let done = b.create_block();
@@ -214,12 +230,29 @@ impl Streams {
         let keys = b.append_block_param(row, types::I64);
         let out = b.append_block_param(row, types::I64);
         let stop = b.ins().iadd_imm(output, (count * 8) as i64);
+        let lookahead = prefetch
+            .then(|| read_ahead(width, count))
+            .flatten()
+            .map(|(rows, bytes)| (b.ins().iadd_imm(output, (rows * 8) as i64), bytes));
         let zero_product = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
             && width >= 8)
             .then(|| self.zero_product(b));
         b.ins()
             .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
         b.switch_to_block(row);
+        if let Some((cutoff, bytes)) = lookahead {
+            let hint = b.create_block();
+            let compute = b.create_block();
+            let valid = b.ins().icmp(IntCC::UnsignedLessThan, out, cutoff);
+            b.ins().brif(valid, hint, &[], compute, &[]);
+            b.switch_to_block(hint);
+            for base in [weights, keys] {
+                let future = b.ins().iadd_imm(base, bytes as i64);
+                b.ins().prefetch_read(future);
+            }
+            b.ins().jump(compute, &[]);
+            b.switch_to_block(compute);
+        }
         let mut sum = seed;
         let mut padded = None;
         let flags = MemFlags::new().with_readonly();
@@ -456,7 +489,9 @@ impl Fold {
         let entry = b.create_block();
         b.append_block_params_for_function_params(entry);
         b.switch_to_block(entry);
-        self.emit(&mut b, entry);
+        let prefetch = cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().name() == "aarch64";
+        self.emit(&mut b, entry, prefetch);
         b.seal_all_blocks();
         b.finalize();
         context.verify(module.isa()).map_err(backend)?;
@@ -466,7 +501,7 @@ impl Fold {
         Ok(function)
     }
 
-    fn emit(&self, b: &mut FunctionBuilder<'_>, entry: Block) {
+    fn emit(&self, b: &mut FunctionBuilder<'_>, entry: Block, prefetch: bool) {
         let decline = b.create_block();
         b.set_cold_block(decline);
         let args = b.block_params(entry);
@@ -486,7 +521,7 @@ impl Fold {
         if let Segments::Fixed(width) = self.segments
             && width <= MAX_UNROLLED_TERMS
         {
-            streams.fixed(b, out, seed, width, self.count);
+            streams.fixed(b, out, seed, width, self.count, prefetch);
         } else {
             let start = match offsets {
                 Some(table) => b.ins().load(types::I64, flags, table, 0),
