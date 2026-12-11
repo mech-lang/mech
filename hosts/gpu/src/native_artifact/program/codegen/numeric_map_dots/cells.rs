@@ -1119,7 +1119,8 @@ mod tests {
         let (_module, kernel, _assembly) = compile(SOURCE);
         let sentinel = 0xbad0_bad0_bad0_bad0;
         for rows in [0, 1, 2, 3, 5] {
-            for columns in [0, 1, 2, 3, 5, 8] {
+            // Exercise every pair and scalar tail, including shifted windows.
+            for columns in 0..=13 {
                 for cut in [0, 1, 3, 8, u64::MAX] {
                     let a = (0..rows * columns)
                         .map(|i| i as f64 * 0.25 - 1.0)
