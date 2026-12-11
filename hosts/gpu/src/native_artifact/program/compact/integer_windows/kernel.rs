@@ -343,8 +343,19 @@ impl Bank<'_> {
         let lo = b.ins().swiden_low(value);
         let hi = b.ins().swiden_high(value);
         let destination = address(b, self.output, at);
-        b.ins().store(MemFlags::new(), lo, destination, 0);
-        b.ins().store(MemFlags::new(), hi, destination, 16);
+        if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            // A complete group always owns four consecutive wide cells.
+            // Transfer both halves together, preserving the sign-extended bits.
+            use cranelift_codegen::ir::Endianness;
+            let lanes = MemFlags::new().with_endianness(Endianness::Little);
+            let lo = b.ins().bitcast(types::F64X2, lanes, lo);
+            let hi = b.ins().bitcast(types::F64X2, lanes, hi);
+            b.ins()
+                .store_f64x2_pair(MemFlags::new(), lo, hi, destination, 0);
+        } else {
+            b.ins().store(MemFlags::new(), lo, destination, 0);
+            b.ins().store(MemFlags::new(), hi, destination, 16);
+        }
     }
 
     fn group(&self, b: &mut FunctionBuilder<'_>, at: Value, pair: Option<&RowPair>) {
