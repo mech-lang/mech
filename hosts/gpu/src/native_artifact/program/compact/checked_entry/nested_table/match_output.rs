@@ -303,8 +303,18 @@ fn stored_arm(
         }).ok_or((init, "stored block lost its current chunk traversal"))?;
     let (_, [(yes, _), (no, _)]) = shape.values_selected_by(step.final_flag, blocks.terminal, init)
         .ok_or((init, "stored block final flag must follow its own terminal comparison"))?;
-    if step.initial_prefix != prefix || shape.borrowed_row(step.input, init) != Some(loan) {
-        return Err((span, "stored block must consume the same prefix and input loan"));
+    if step.initial_prefix != prefix {
+        return Err((span, "stored block must consume the current prefix"));
+    }
+    // Resolve the original field at the call. Its packed source can
+    // still belong to a child activation which ended before this call.
+    if shape.borrowed_row(step.input, init) != Some(loan) {
+        let rows = super::super::scanned_cursor::induction::resources::scan_values::Transport::new(shape);
+        let origins = rows.sources(Place::value(step.input_seed, init))
+            .ok_or((span, "stored input must trace every returned frame field"))?;
+        if origins.iter().any(|p| !p.fields.is_empty() || p.value != loan) {
+            return Err((span, "stored input must have the same loan on every path"));
+        }
     }
     // The stored step resolves the seed projections before recording
     // them. Compare both endpoints at this same activation frontier.

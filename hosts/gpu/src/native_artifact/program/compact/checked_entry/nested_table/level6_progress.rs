@@ -34,6 +34,10 @@ pub(super) mod phase;
 pub(super) mod packets;
 #[path = "level6_medium_chain.rs"]
 pub(super) mod chain;
+#[path = "level6_indexed_blocks.rs"]
+pub(super) mod indexed_blocks;
+#[path = "level6_indexed_matches.rs"]
+pub(super) mod matches;
 #[path = "level6_indexed_cursor.rs"]
 pub(super) mod indexed;
 #[path = "level6_index.rs"]

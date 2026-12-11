@@ -77,6 +77,8 @@ pub(super) enum ReadBound {
     Initialized {
         maximum_selector: u64,
     },
+    /// The producer certified this many written tokens in the current row.
+    PopulatedPrefix { count: RowVersion, guard: Site },
     /// This branch proves ordinal < length of this exact row at the read.
     CurrentLength {
         length: RowVersion,

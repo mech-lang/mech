@@ -3,7 +3,7 @@
 use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
-    level6_progress::{Guards, Stride, Window, adaptive, attempts, chain, extensions, index, indexed, lengths, medium, packets, phase, seek, suffix, windows},
+    level6_progress::{Guards, Stride, Window, adaptive, attempts, chain, extensions, index, indexed, indexed_blocks, lengths, matches, medium, packets, phase, seek, suffix, windows},
     level6_alphabets, level6_bit_groups, level6_maps, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
@@ -143,13 +143,14 @@ impl<'a> Coverage<'a> {
         }
         let seeks = seek::derive(&rows, &guards, dag, scopes);
         let indexes = index::derive(&rows, &guards, dag, scopes);
+        let distances = index::distances::derive(shape, &indexes);
         let predecessors = index::predecessors::derive(&rows, &indexes);
         let searches = chain::derive(&rows, &guards, &seeks, &predecessors, &attempts);
         let packets = packets::derive(&rows, &guards, &seeks, &searches);
         let phases = phase::derive(&rows, &guards, dag, &seeks, &packets);
         let medium = medium::derive(shape, &guards, dag, &seeks, &phases);
         let completed: Vec<_> = medium.values().filter_map(|proof| proof.as_ref().ok()).collect();
-        let slots: BTreeMap<_, _> = completed.iter().map(|b| (b.tokens.site, b.tokens)).collect();
+        let mut slots: BTreeMap<_, _> = completed.iter().map(|b| (b.tokens.site, b.tokens)).collect();
         let correlated: BTreeSet<_> = completed.iter().flat_map(|b| b.scopes.iter().map(|s| s.source)).collect();
         scopes.include(shape, dag, completed.iter().flat_map(|b| b.scopes.iter().copied()));
         scopes.include(shape, dag, seeks.values().map(|p| p.scope)
@@ -163,10 +164,32 @@ impl<'a> Coverage<'a> {
         for proof in suffixes.values() {
             proof.include(shape, dag, scopes);
         }
-        let counted: BTreeMap<_, _> = medium.iter().filter_map(|(&id, proof)| {
+        let mut indexed = indexed::derive(&rows, &guards, dag, scopes);
+        indexed::links::derive(&rows, &guards, &attempts, &distances, &mut indexed);
+        let matches = matches::derive(&rows, &guards, &indexed);
+        let indexed_blocks = indexed_blocks::derive(shape, &guards, dag, &indexed, &matches);
+        let mut link_reads = BTreeMap::new();
+        let mut covered_seeks = BTreeSet::new();
+        for blocks in indexed_blocks.values().filter_map(|proof| proof.as_ref().ok()) {
+            scopes.include(shape, dag, blocks.scopes.iter().copied());
+            covered_seeks.extend(blocks.scopes.iter().map(|scope| scope.source));
+            slots.insert(blocks.tokens.site, blocks.tokens);
+        }
+        for (&id, scan) in &indexed {
+            let Ok(scan) = scan else { continue };
+            if !covered_seeks.contains(&id) {
+                scopes.include(shape, dag, scan.scopes.iter().copied());
+            }
+            link_reads.extend(scan.reads.iter().map(|(&site, &access)| (site, access)));
+        }
+        let mut counted: BTreeMap<_, _> = medium.iter().filter_map(|(&id, proof)| {
             let proof = proof.as_ref().ok()?;
             Some((id, super::writer_resources::regular::counted(shape, dag, id, proof, planning, &alphabets)))
         }).collect();
+        counted.extend(indexed_blocks.iter().filter_map(|(&id,proof)| {
+            let blocks = proof.as_ref().ok()?;
+            Some((id, super::writer_resources::regular::indexed_output(shape, dag, id, blocks, planning)))
+        }));
         let mut writer: BTreeMap<_, _> = self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect();
         for report in counted.values() {
             let Ok(joined) = &report.result else { continue };
@@ -180,12 +203,6 @@ impl<'a> Coverage<'a> {
         }
         for (&id, proof) in &strides {
             scopes.include_counted(shape, dag, id, proof.active);
-        }
-        let indexed = indexed::derive(&rows, &guards, dag, scopes);
-        let mut link_reads = BTreeMap::new();
-        for scan in indexed.values().filter_map(|proof| proof.as_ref().ok()) {
-            scopes.include(shape, dag, scan.scopes.iter().copied());
-            link_reads.extend(scan.reads.iter().map(|(&site, &access)| (site, access)));
         }
         let groups = level6_bit_groups::derive(shape, scopes);
         for (&id, proof) in &groups {
@@ -277,7 +294,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexed, indexes, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, mapped_actions, attempts, seeks, cursors, suffixes, indexed, indexed_blocks, indexes, distances, matches, predecessors, searches, packets, phases, medium, alphabets, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer, counted,
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -288,6 +305,9 @@ impl<'a> Coverage<'a> {
 pub(super) struct Assessment {
     suffixes: BTreeMap<u32, suffix::Suffix>,
     indexes: BTreeMap<u32, index::Scan>,
+    indexed_blocks: BTreeMap<u32, Result<indexed_blocks::Blocks, super::Missing>>,
+    matches: BTreeMap<u32, Result<matches::Matches, super::Missing>>,
+    distances: BTreeMap<u32, index::distances::Distances>,
     indexed: BTreeMap<u32, Result<indexed::Indexed, super::Missing>>,
     medium: BTreeMap<u32, Result<medium::Blocks, super::Missing>>,
     counted: BTreeMap<u32, super::writer_resources::regular::Report>,
@@ -340,7 +360,7 @@ impl Assessment {
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
             "alphabets": self.alphabets,
-            "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "indexed_cursors": self.indexed, "predecessors": self.predecessors, "linked_searches": self.searches, "match_packets": self.packets, "match_phases": self.phases, "medium_blocks": self.medium, "counted_writers": self.counted, "bit_groups": self.groups, "bisections": self.bisections,
+            "mapped_actions": self.mapped_actions, "suffixes": self.suffixes, "forward_indexes": self.indexes, "epoch_distances": self.distances, "indexed_matches": self.matches, "indexed_blocks": self.indexed_blocks, "indexed_cursors": self.indexed, "predecessors": self.predecessors, "linked_searches": self.searches, "match_packets": self.packets, "match_phases": self.phases, "medium_blocks": self.medium, "counted_writers": self.counted, "bit_groups": self.groups, "bisections": self.bisections,
             "tiles": self.tiles, "strides": self.strides, "attempts": self.attempts, "clipped_seeks": self.seeks, "adaptive_cursors": self.cursors, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })

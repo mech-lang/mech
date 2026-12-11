@@ -21,15 +21,19 @@ use std::collections::BTreeMap;
 #[path = "level6_indexed_ending.rs"]
 mod endings;
 
+#[path = "level6_indexed_links.rs"]
+pub(in super::super) mod links;
+
 #[derive(Serialize)]
 pub(in super::super) struct Indexed {
+    pub(super) chains: BTreeMap<u32, links::Chain>,
     endings: BTreeMap<u32, endings::Ending>,
-    position: Value,
-    stop: Value,
-    length: Value,
-    loan: Value,
-    test: Value,
-    more: Guard,
+    pub(super) position: Value,
+    pub(super) stop: Value,
+    pub(super) length: Value,
+    pub(super) loan: Value,
+    pub(super) test: Value,
+    pub(super) more: Guard,
     group: [Guard; 2],
     pub(in super::super) scopes: Vec<WriterScope>,
     pub(in super::super) reads: BTreeMap<Site, Access>,
@@ -170,6 +174,7 @@ impl<'a, 'p> Check<'a, 'p> {
             return Err(bad);
         }
         let mut proof = Indexed {
+            chains: BTreeMap::new(),
             endings: BTreeMap::new(),
             position,
             stop,

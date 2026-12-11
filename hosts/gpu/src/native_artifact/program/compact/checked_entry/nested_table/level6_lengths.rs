@@ -69,7 +69,7 @@ pub(in super::super) fn count(
     Some((range, exact))
 }
 
-fn public_bounds(shape: &Shape<'_, '_>, guards: &Guards, public: Value, at: Site) -> Option<Range> {
+pub(super) fn public_bounds(shape: &Shape<'_, '_>, guards: &Guards, public: Value, at: Site) -> Option<Range> {
     let mut minimum = 0;
     let mut maximum = isize::MAX as u64;
     for guard in guards.within(shape.scope(at)) {

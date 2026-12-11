@@ -144,7 +144,16 @@ pub(super) fn ordinary(
     more: Value,
     token: Value,
     words: Value,
+    relative: bool,
 ) -> Option<Vec<OrdinaryRead>> {
+    let distance_slot = |index, at| {
+        if relative {
+            slot(shape, index, token, at)
+        } else {
+            binary(shape, index, Op::U64ShrWrap, at)
+                .is_some_and(|[word, by]| word == token && shape.u64(by) == Some(57))
+        }
+    };
     let mut reads = [None, None, None];
     for (index, block) in shape.plan().blocks().iter().enumerate() {
         let at = index as Site;
@@ -182,14 +191,14 @@ pub(super) fn ordinary(
                 (0, symbol.checked_add(1)?, None)
             } else {
                 let [base, index] = binary(shape, ordinal, Op::U64WrappingAdd, at)?;
-                if shape.u64(base)? != 288 || !slot(shape, index, token, at) {
+                if shape.u64(base)? != 288 || !distance_slot(index, at) {
                     return None;
                 }
                 (1, 318, None)
             }
         } else if let Some([base, index]) = binary(shape, selector, Op::U64WrappingAdd, at)
             && shape.u64(base) == Some(260)
-            && slot(shape, index, token, at)
+            && distance_slot(index, at)
         {
             let [_, _, size] = packing::recipe_extent(shape, row)?;
             if size < 289 {

@@ -4,10 +4,10 @@ use super::super::{
     Planning, Value,
     header_runs::precode::writer::state_frame,
     level6_alphabets::Alphabets,
-    level6_progress::medium,
     level6_progress::regular::Blocks,
+    level6_progress::{indexed_blocks, medium},
     match_blocks::{
-        consumers::{Writer, relative, slots},
+        consumers::{Writer, indexed, relative, slots},
         output::{self, Caller, MatchOutput},
     },
 };
@@ -49,6 +49,7 @@ pub(in super::super) fn derive(
         maximum_span: geometry.maximum_span,
         prefix: 1,
         token_limit: dag.constant(blocks.maximum_tokens),
+        match_width: 258,
         direct: None,
     };
     let result = join(shape, dag, parent, &traversal, planning, &writers);
@@ -64,6 +65,7 @@ struct Traversal<'a> {
     maximum_span: u64,
     prefix: usize,
     token_limit: super::Expr,
+    match_width: u64,
     direct: Option<&'a Alphabets>,
 }
 
@@ -96,7 +98,50 @@ pub(in super::super) fn counted(
             maximum_span: 65538,
             prefix: 2,
             token_limit: blocks.tokens.extent,
+            match_width: 4,
             direct: Some(alphabet),
+        };
+        join(shape, dag, parent, &traversal, planning, &writers)
+    })();
+    Report { writers, result }
+}
+
+pub(in super::super) fn indexed_output(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    parent: u32,
+    blocks: &indexed_blocks::Blocks,
+    planning: &Planning,
+) -> Report {
+    let writers = indexed::derive(shape, parent, blocks);
+    let result = (|| {
+        let missing = (
+            blocks.tokens.site,
+            "indexed output requires both current token writers",
+        );
+        let mut writer_ids = writers.keys();
+        let first = tail(shape, *writer_ids.next().ok_or(missing)?).ok_or(missing)?;
+        let second = tail(shape, *writer_ids.next().ok_or(missing)?).ok_or(missing)?;
+        let seed = shape
+            .pack(first.seed(), first.initialize())
+            .ok_or(missing)?;
+        let other = shape
+            .pack(second.seed(), second.initialize())
+            .ok_or(missing)?;
+        if writer_ids.next().is_some() || seed.len() == other.len() || seed[5] != other[5] {
+            return Err(missing);
+        }
+        let traversal = Traversal {
+            port: blocks.port,
+            begin: blocks.begin,
+            end: seed[5],
+            last: blocks.last,
+            minimum_advance: blocks.minimum_advance,
+            maximum_span: blocks.maximum_span,
+            prefix: 1,
+            token_limit: blocks.tokens.extent,
+            match_width: 4,
+            direct: None,
         };
         join(shape, dag, parent, &traversal, planning, &writers)
     })();
@@ -205,9 +250,10 @@ fn join(
         one,
         VisitDomain::PerActivation,
     )];
-    let total = if geometry.direct.is_some() {
+    let total = if geometry.match_width == 4 {
         // The high count advances only on complete, disjoint matches.
-        geometry.token_limit
+        dag.with_constant(WorkOp::FloorDivide, n, geometry.match_width)
+            .ok_or(missing)?
     } else {
         // Complete matches consume WIDTH bytes. Only the final block
         // can add one short match.

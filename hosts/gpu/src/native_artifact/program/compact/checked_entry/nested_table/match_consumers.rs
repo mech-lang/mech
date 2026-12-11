@@ -15,6 +15,8 @@ use mech_engine::native_artifact::NativeCollectionSource as Source;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[path = "level6_indexed_writer.rs"]
+pub(in super::super) mod indexed;
 #[path = "level6_written_slots.rs"]
 pub(in super::super) mod slots;
 #[path = "relative_writers.rs"]
@@ -98,6 +100,7 @@ enum Encoding<'a> {
     Packed(&'a Geometry, &'a super::TokenBudget),
     Relative([Value; 2]),
     Slots([Value; 2], u64),
+    Indexed([Value; 2]),
 }
 
 fn prove(
@@ -119,7 +122,7 @@ fn prove(
     let width = seed.len();
     let (start, stop) = match encoding {
         Encoding::Packed(blocks, _) => (blocks.begin, blocks.end),
-        Encoding::Relative([begin, end]) | Encoding::Slots([begin, end], _) => (begin, end),
+        Encoding::Indexed([begin, end]) | Encoding::Relative([begin, end]) | Encoding::Slots([begin, end], _) => (begin, end),
     };
     let relative = matches!(encoding, Encoding::Relative(_));
     if next.len() != width
@@ -139,7 +142,9 @@ fn prove(
         (test == more && shape.true_edge_precedes(site, token_read)).then_some(site)
     })?;
     let length = RowVersion { value: count, at: shape.site(count)? };
-    let token_bound = if matches!(encoding, Encoding::Slots(..)) {
+    let token_bound = if matches!(encoding, Encoding::Indexed(_)) {
+        super::super::writer_resources::ReadBound::PopulatedPrefix { count: length, guard }
+    } else if matches!(encoding, Encoding::Slots(..)) {
         let Action::LibraryCall { operands, .. } = shape.action(token_read) else { return None };
         super::super::writer_resources::current_length_guard(shape, token_read, tokens, *operands.get(1)?)?
     } else {
@@ -158,6 +163,10 @@ fn prove(
     }
     let (_, [(offset, used), (to, _)]) = shape.values_selected_by(match_at, more, latch)?;
     let position_ok = match encoding {
+        Encoding::Indexed(_) => {
+            let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
+            base == begin && masked_token(shape, amount, loaded, 25, u64::from(u32::MAX), used)
+        }
         Encoding::Slots(..) => masked_token(shape, offset, loaded, 24, 65535, used),
         Encoding::Relative(_) | Encoding::Packed(..) => {
             let [base, amount] = binary(shape, offset, Op::U64Add, used)?;
@@ -233,7 +242,7 @@ fn prove(
             [next[9], next[10]],
             [seed[9], seed[10]],
             init,
-            relative,
+            encoding,
         )?
     } else {
         Vec::new()
@@ -241,7 +250,9 @@ fn prove(
     let ordinary_reads = match (width, encoding) {
         (11, Encoding::Packed(_, legacy)) => ordinary(shape, id, more, loaded, next[8], legacy)?,
         (11, Encoding::Slots(_, symbol)) => slots::ordinary(shape, id, more, loaded, next[8], symbol)?,
-        (11, Encoding::Relative(_)) => relative::ordinary(shape, id, more, loaded, next[8])?,
+        (11, Encoding::Relative(_) | Encoding::Indexed(_)) => {
+            relative::ordinary(shape, id, more, loaded, next[8], relative)?
+        }
         _ => Vec::new(),
     };
     // Empty, single and long gaps can each have their own accumulator.
@@ -419,7 +430,7 @@ fn coded(
     rows: [Value; 2],
     sources: [Value; 2],
     init: Site,
-    relative: bool,
+    encoding: Encoding<'_>,
 ) -> Option<Vec<CodedRead>> {
     let collection_ids = [
         exact_collection(shape, sources[0], init, 259)?,
@@ -451,12 +462,12 @@ fn coded(
         let ordinal = add_one(shape, selector, site)?;
         let exact = if slot == 0 {
             ordinal == length && shape.kind(*output) == Some(Kind::U32)
-        } else if relative {
+        } else if matches!(encoding, Encoding::Relative(_)) {
             relative::slot(shape, ordinal, token, site) && shape.kind(*output) == Some(Kind::U64)
         } else {
             let [packed, shift] = binary(shape, ordinal, Op::U64ShrWrap, site)?;
             packed == token
-                && shape.u64(shift) == Some(59)
+                && shape.u64(shift) == Some(if matches!(encoding, Encoding::Indexed(_)) {57} else {59})
                 && shape.kind(*output) == Some(Kind::U64)
         };
         if !exact || !edge(shape, id, more, true, site) {

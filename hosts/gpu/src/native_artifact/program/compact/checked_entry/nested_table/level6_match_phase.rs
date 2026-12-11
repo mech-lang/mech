@@ -114,29 +114,6 @@ impl<'a, 'p> Check<'a, 'p> {
         Some(())
     }
 
-    fn floor(&self, value: Value, at: Site) -> Option<()> {
-        let shape = self.shape;
-        let raised = |p: &Place| {
-            if shape.u64(p.value).is_some_and(|n| n >= 4) {
-                return true;
-            }
-            let Some((branch, test, [raised, raw])) = shape.boolean_selection(p.value, p.at) else {
-                return false;
-            };
-            shape.u64(raised).is_some_and(|n| n >= 4)
-                && binary(shape, test, Op::U64Lt, branch) == Some([raw, raised])
-        };
-        let leaves = self.rows.sources_until(
-            Place::value(value, at),
-            |p| p.fields.is_empty() && raised(p),
-            |_| Some(()),
-        )?;
-        leaves
-            .iter()
-            .all(|p| p.fields.is_empty() && raised(p))
-            .then_some(())
-    }
-
     fn minimum(&self, body: &Tail, packet: &Packet, cursor: Value, limit: Value) -> Option<()> {
         let shape = self.shape;
         let init = body.initialize();
@@ -167,7 +144,7 @@ impl<'a, 'p> Check<'a, 'p> {
         if shape.u64(one)? != 1 {
             return None;
         }
-        self.floor(minimum, parent.initialize())
+        raised(self.rows, minimum, parent.initialize())
     }
 
     fn seek(&self, body: &Tail, seek: &Seek, packet: &Packet) -> Option<()> {
@@ -365,4 +342,27 @@ impl<'a, 'p> Check<'a, 'p> {
             written,
         })
     }
+}
+
+pub(super) fn raised(rows: &Transport<'_, '_>, value: Value, at: Site) -> Option<()> {
+    let shape = rows.shape;
+    let raised = |p: &Place| {
+        if shape.u64(p.value).is_some_and(|n| n >= 4) {
+            return true;
+        }
+        let Some((branch, test, [raised, raw])) = shape.boolean_selection(p.value, p.at) else {
+            return false;
+        };
+        shape.u64(raised).is_some_and(|n| n >= 4)
+            && binary(shape, test, Op::U64Lt, branch) == Some([raw, raised])
+    };
+    let leaves = rows.sources_until(
+        Place::value(value, at),
+        |p| p.fields.is_empty() && raised(p),
+        |_| Some(()),
+    )?;
+    leaves
+        .iter()
+        .all(|p| p.fields.is_empty() && raised(p))
+        .then_some(())
 }

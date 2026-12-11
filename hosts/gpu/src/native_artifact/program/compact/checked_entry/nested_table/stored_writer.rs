@@ -104,6 +104,7 @@ fn prove(
 }
 
 pub(super) struct WriteStep {
+    pub(super) input_seed: Value,
     pub(super) initial_prefix: Value,
     pub(super) headers: [Site; 4],
     pub(super) chunk: u64,
@@ -303,6 +304,7 @@ fn write_step(
     let init = tail.initialize();
     let from = |lane: usize| shape.packed_source(seed[lane], init);
     Some(WriteStep {
+        input_seed: seed[input_lane],
         initial_prefix: from(prefix_lane),
         headers,
         chunk,
