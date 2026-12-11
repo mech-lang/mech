@@ -338,31 +338,107 @@ impl Kernel {
 
         let group = b.create_block();
         let done = b.create_block();
+        let resumed = b.append_block_param(done, types::I64);
         b.append_block_param(group, types::I64);
         b.ins().jump(group, &[first.into()]);
         b.switch_to_block(group);
         let first = b.block_params(group)[0];
-        let end = b.ins().iadd(first, double);
-        let last = b.ins().iadd_imm(end, -1);
-        let middle = b.ins().iadd(first, width);
-        let data = cell_pointer(b, input.data, first);
-        let out = cell_pointer(b, scratch.data, first);
-        emit_span(b, data, out, width, Direction::Forward);
-        let reflected = cell_pointer(b, input.data, last);
-        let out = cell_pointer(b, scratch.data, middle);
-        emit_span(b, reflected, out, width, Direction::Reflected);
+        let mirror = |b: &mut FunctionBuilder<'_>, start: Value| {
+            let end = b.ins().iadd(start, double);
+            let last = b.ins().iadd_imm(end, -1);
+            let middle = b.ins().iadd(start, width);
+            let data = cell_pointer(b, input.data, start);
+            let out = cell_pointer(b, scratch.data, start);
+            emit_span(b, data, out, width, Direction::Forward);
+            let reflected = cell_pointer(b, input.data, last);
+            let tail = cell_pointer(b, scratch.data, middle);
+            emit_span(b, reflected, tail, width, Direction::Reflected);
+            (data, out, last, end)
+        };
+        let (data, out, last, end) = mirror(b, first);
         let stop = cell_pointer(b, input.data, end);
+        if cfg!(target_arch = "aarch64") {
+            // In both banks [first,end) is disjoint from [end,after).
+            // Complete the second copy early only after proving both
+            // spans fit. No state between them escapes or can fail.
+            let paired = b.create_block();
+            let single = b.create_block();
+            let adjacent = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, end, final_start);
+            b.ins().brif(adjacent, paired, &[], single, &[]);
+            b.switch_to_block(paired);
+            let (_, next, _, after) = mirror(b, end);
+            let past = cell_pointer(b, scratch.data, after);
+            emit_neighbor_ranges(b, self.comparison, [out, next, past], [data, stop]);
+            let more = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, after, final_start);
+            b.ins()
+                .brif(more, group, &[after.into()], done, &[after.into()]);
+            b.switch_to_block(single);
+        }
         ordered_selection::emit_range(b, self.comparison, scratch.data, first, last, data, stop);
         let more = b
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, end, final_start);
-        b.ins().brif(more, group, &[end.into()], done, &[]);
+        b.ins()
+            .brif(more, group, &[end.into()], done, &[end.into()]);
         b.seal_block(group);
         b.switch_to_block(done);
-        words.write(b, run.cursor, end);
+        words.write(b, run.cursor, resumed);
         b.ins().jump(ordinary, &[]);
         b.switch_to_block(ordinary);
     }
+}
+
+// Both ranges have the same positive length. The next address of one
+// selection depends on its comparison, but the other selection can
+// advance independently. Each cursor is used only inside its own range.
+fn emit_neighbor_ranges(
+    b: &mut FunctionBuilder<'_>,
+    comparison: IntCC,
+    sources: [Value; 3],
+    outputs: [Value; 2],
+) {
+    let [low, second, end] = sources;
+    let high = b.ins().iadd_imm(second, -8);
+    let last = b.ins().iadd_imm(end, -8);
+    let body = b.create_block();
+    let done = b.create_block();
+    let params = [(); 6].map(|_| b.append_block_param(body, types::I64));
+    b.ins().jump(
+        body,
+        &[low, high, second, last, outputs[0], outputs[1]].map(Into::into),
+    );
+    b.switch_to_block(body);
+    let [lo1, hi1, lo2, hi2, out1, out2] = params;
+    let step = |b: &mut FunctionBuilder<'_>, lo: Value, hi: Value, out: Value| {
+        let flags = MemFlags::new();
+        let left = b.ins().load(types::I64, flags, lo, 0);
+        let right = b.ins().load(types::I64, flags, hi, 0);
+        let take_high = b.ins().icmp(comparison, right, left);
+        let selected = b.ins().select(take_high, right, left);
+        let forward = b.ins().iadd_imm(lo, 8);
+        let backward = b.ins().iadd_imm(hi, -8);
+        let lo = b.ins().select(take_high, lo, forward);
+        let hi = b.ins().select(take_high, backward, hi);
+        b.ins().store(flags, selected, out, 0);
+        (lo, hi, b.ins().iadd_imm(out, 8))
+    };
+    let (lo1, hi1, out1) = step(b, lo1, hi1, out1);
+    let (lo2, hi2, out2) = step(b, lo2, hi2, out2);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, out1, outputs[1]);
+    b.ins().brif(
+        more,
+        body,
+        &[lo1, hi1, lo2, hi2, out1, out2].map(Into::into),
+        done,
+        &[],
+    );
+    b.seal_block(body);
+    b.switch_to_block(done);
+    b.seal_block(done);
 }
 
 // When each side has a single cell the reflection is the identity.
@@ -481,6 +557,82 @@ fn unit_pairs_preserve_both_views_and_stop_before_an_incomplete_pair() {
                 assert_eq!(data, expected);
                 assert_eq!(scratch, copied);
             }
+        }
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+#[test]
+fn neighboring_selections_stay_inside_their_own_slices() {
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Module, default_libcall_names};
+
+    let builder =
+        JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
+    let mut module = JITModule::new(builder);
+    let mut context = module.make_context();
+    context.func.signature = module.make_signature();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 5];
+    let function = module
+        .declare_anonymous_function(&context.func.signature)
+        .unwrap();
+    let mut frontend = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let [lo, next, end, out1, out2] = b.block_params(entry).try_into().unwrap();
+    emit_neighbor_ranges(&mut b, IntCC::SignedLessThan, [lo, next, end], [out1, out2]);
+    b.ins().return_(&[]);
+    b.seal_all_blocks();
+    b.finalize();
+    module.define_function(function, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    type Apply = unsafe extern "C" fn(*const i64, *const i64, *const i64, *mut i64, *mut i64);
+    let apply: Apply = unsafe { std::mem::transmute(module.get_finalized_function(function)) };
+    for len in 1..=35 {
+        for seed in 0..8 {
+            let mut input = vec![0i64; len * 2 + 2];
+            for (i, word) in input.iter_mut().enumerate() {
+                *word = match seed {
+                    0 => i as i64,
+                    1 => -(i as i64),
+                    2 => i64::MIN,
+                    3 => {
+                        if i <= len {
+                            i64::MAX
+                        } else {
+                            i64::MIN
+                        }
+                    }
+                    _ => (i * seed % 11) as i64 - 5,
+                };
+            }
+            let mut expected = vec![101; input.len()];
+            for start in [1, 1 + len] {
+                let mut lo = start;
+                let mut hi = start + len - 1;
+                for result in &mut expected[start..start + len] {
+                    *result = if input[hi] < input[lo] {
+                        hi -= 1;
+                        input[hi + 1]
+                    } else {
+                        lo += 1;
+                        input[lo - 1]
+                    };
+                }
+            }
+            let mut actual = vec![101; input.len()];
+            // Inputs and outputs have two adjacent ranges of len words and
+            // one guard cell on each side. Neither range is empty.
+            unsafe {
+                let src = input.as_ptr().add(1);
+                let dst = actual.as_mut_ptr().add(1);
+                apply(src, src.add(len), src.add(2 * len), dst, dst.add(len));
+            }
+            assert_eq!(actual, expected);
         }
     }
 }
