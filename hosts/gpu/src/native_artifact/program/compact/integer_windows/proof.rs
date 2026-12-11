@@ -741,6 +741,14 @@ impl Packing {
         if bytes == 0 {
             return Self::None;
         }
+        // Paired halfword transfers fill two vectors at once. For banks
+        // within the local budget, keep those stores on a 16-byte-aligned
+        // slot independent of the progressing result writes.
+        if lane == Lane::I16 && bytes <= LOCAL_PACKED_BYTES {
+            return Self::Stack {
+                bytes: bytes as u32,
+            };
+        }
         // When disjoint bands of interior rows are separated by edge-only
         // rows, keep a large packed input independent of the output sweep.
         // Reusing the result still removes a local frame for small banks.
@@ -1016,6 +1024,22 @@ fn packed_banks_fit_only_above_every_unfinished_row() {
     // Narrowing the packed bank halves its advance as well as its size.
     assert_eq!(output_offset(128, &rows, 320, Lane::I16), Some(704));
     assert_eq!(output_offset(128, &rows, 336, Lane::I16), None);
+    assert_eq!(
+        Packing::plan(128, &rows, 320, Lane::I16),
+        Packing::Stack { bytes: 320 }
+    );
+    assert_eq!(Packing::plan(128, &rows, 0, Lane::I16), Packing::None);
+    let wide = [axis(1, 128, 0..126), axis(128, 64, 0..62)];
+    assert_eq!(
+        Packing::plan(8192, &wide, LOCAL_PACKED_BYTES, Lane::I16),
+        Packing::Stack {
+            bytes: LOCAL_PACKED_BYTES as u32
+        }
+    );
+    assert!(matches!(
+        Packing::plan(8192, &wide, LOCAL_PACKED_BYTES + 16, Lane::I16),
+        Packing::Output { .. }
+    ));
     let volume = [
         axis(1, 12, 1..11),
         axis(12, 15, 1..14),
