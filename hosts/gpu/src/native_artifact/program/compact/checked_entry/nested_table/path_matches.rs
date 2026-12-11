@@ -109,6 +109,14 @@ impl LiveGroups {
     }
 }
 
+/// The live prefix contains exactly one bounded group per position since
+/// the current block began, including groups preserved by a checkpoint peel.
+pub(super) fn minimum_cache_span(production: &Production, step: &Step) -> Option<u64> {
+    let groups = LiveGroups::prove(production, step)?;
+    let threshold = production.ordinary.as_ref()?.exclusive_pointer_bound;
+    Some(threshold.div_ceil(groups.maximum_records.checked_add(1)?))
+}
+
 #[derive(Serialize)]
 pub(super) struct Lengths {
     pub(super) iteration: u32,

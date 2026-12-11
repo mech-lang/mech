@@ -92,6 +92,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) enum Visits {
 pub(in crate::native_artifact::program::compact::checked_entry) struct Extents {
     input_port: usize,
     input_elements: Expr,
+    minimum_nonterminal_advance: Option<u64>,
     cache_elements: Expr,
     cache_bytes: Expr,
     table_elements: u64,
@@ -163,6 +164,19 @@ impl IndexedEffect {
     }
 }
 
+fn block_visits(graph: &mut WorkDag, input: Expr, minimum: Option<u64>) -> Option<Expr> {
+    let Some(advance) = minimum else { return Some(input) };
+    // Every nonterminal position limit is the extended endpoint, since
+    // reaching the actual input end prevents reentry. The other possible
+    // cuts are bounded by the cache and checkpoint proofs. The terminal
+    // block may be shorter. All intervals are disjoint.
+    let before_last = graph.with_constant(WorkOp::SaturatingSubtract, input, 1)?;
+    let preceding = graph.with_constant(WorkOp::FloorDivide, before_last, advance)?;
+    let one = graph.constant(1);
+    let visits = graph.binary(WorkOp::Add, preceding, one)?;
+    graph.binary(WorkOp::Minimum, input, visits)
+}
+
 impl Bounds {
     fn derive(
         production: &Production,
@@ -211,9 +225,14 @@ impl Bounds {
         let advances_per_byte = graph.constant(cursor.advances_per_input_byte);
         let advances = graph.binary(WorkOp::Multiply, input, advances_per_byte)?;
         let outer = loop_id(shape, caller.outer_backedge)?;
+        let minimum_nonterminal_advance = carry.checkpoint_progress
+            .zip(path_matches::minimum_cache_span(production, step))
+            .map(|(checkpoint, cache)| checkpoint.min(cache).min(caller.maximum_end_extension))
+            .filter(|&minimum| minimum > 0);
+        let blocks = block_visits(&mut graph, input, minimum_nonterminal_advance)?;
         let (carry_edge, carry_read, carry_write) = carry.resource_sites();
         let domains = [
-            (outer, input),
+            (outer, blocks),
             (scan, advances),
             (allocation.initializer.cursor, initialization),
             (loop_id(shape, rebase.backedge)?, table_visits),
@@ -319,6 +338,7 @@ impl Bounds {
             extents: Extents {
                 input_port: caller.public_input,
                 input_elements: input,
+                minimum_nonterminal_advance,
                 cache_elements,
                 cache_bytes,
                 table_elements: rebase.elements,
@@ -2958,6 +2978,17 @@ pub(super) fn derive_inventory(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_block_visits_cover_the_terminal_interval_and_keep_the_unproved_bound() {
+        let mut dag = WorkDag::default();
+        for (bytes, expected) in [(0, 0), (1, 1), (4999, 1), (5000, 1), (5001, 2), (10000, 2)] {
+            let input = dag.constant(bytes);
+            let visits = block_visits(&mut dag, input, Some(5000)).unwrap();
+            assert_eq!(dag.constant_value(visits), Some(expected));
+            assert_eq!(block_visits(&mut dag, input, None), Some(input));
+        }
+    }
 
     #[test]
     fn phase_children_scale_with_blocks_and_whole_call_scan_stops_at_its_own_budget() {

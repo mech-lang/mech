@@ -96,6 +96,8 @@ struct Caller {
     outer_cache_lane: u32,
     outer_pointer_lane: u32,
     outer_begin_lane: u32,
+    #[serde(skip)]
+    scan_begin_lane: u32,
     initial_position: u64,
     initial_skip: u64,
     initial_pointer: u64,
@@ -458,6 +460,7 @@ fn caller(
         outer_cache_lane: cache,
         outer_pointer_lane: pointer,
         outer_begin_lane: begin_lane,
+        scan_begin_lane: scan_begin,
         initial_position: 0,
         initial_skip: 0,
         initial_pointer: 0,

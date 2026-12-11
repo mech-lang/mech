@@ -12,6 +12,7 @@ use serde::Serialize;
 pub(super) struct Proof {
     checkpoint_write: Site,
     changed_under_limit: Vec<Site>,
+    pub(super) checkpoint_progress: Option<u64>,
     rewind_selected: Site,
     carry_backedge: [Site; 2],
     carry_read: Site,
@@ -81,11 +82,12 @@ pub(super) fn derive(
                 .true_edge_precedes(site, init)
                 .then_some((site, test, changed, have))
         })?;
-    let (checkpoint_write, changed_under_limit) = checkpoint(
+    let (checkpoint_write, changed_under_limit, checkpoint_progress) = checkpoint(
         shape,
         resolve,
         scan,
         ordinary,
+        caller.scan_begin_lane,
         position,
         previous,
         changed,
@@ -125,6 +127,7 @@ pub(super) fn derive(
     Some(Proof {
         checkpoint_write,
         changed_under_limit,
+        checkpoint_progress,
         rewind_selected,
         carry_backedge,
         carry_read,
@@ -150,11 +153,12 @@ fn checkpoint(
     resolve: &Resolver<'_, '_>,
     scan: &Tail,
     ordinary: &Ordinary,
+    begin_lane: u32,
     position: Value,
     previous: Value,
     changed: Value,
     has_checkpoint: Value,
-) -> Option<(Site, Vec<Site>)> {
+) -> Option<(Site, Vec<Site>, Option<u64>)> {
     let at = scan.finish();
     let previous = resolve.resolve(Place::value(previous, at));
     let have = resolve.resolve(Place::value(has_checkpoint, at));
@@ -221,7 +225,7 @@ fn checkpoint(
     // Only a decision reached with !at_limit can return a nonzero change.
     let pending_change = field(&ordinary_changed, idle);
     let mut observed = Vec::new();
-    let mut pending = vec![pending_change];
+    let mut pending = vec![pending_change.clone()];
     let mut seen = std::collections::BTreeSet::new();
     while let Some(value) = pending.pop() {
         let use_site = value.at;
@@ -244,7 +248,77 @@ fn checkpoint(
             pending.extend(resolve.copies(&value)?);
         }
     }
-    (!observed.is_empty()).then_some((commit, observed))
+    if observed.is_empty() {
+        return None;
+    }
+    let checkpoint_progress = (|| {
+        let stop = shape.branch(ordinary.keep_going)?.0;
+        let keep = resolve.resolve(Place::value(stop, ordinary.keep_going));
+        if keep.value != previous.value || keep.fields.len() != 1 {
+            return None;
+        }
+        let ordinary_keep = field(&keep, ordinary_arm);
+        if ordinary_keep.value != ordinary_previous.value
+            || shape.boolean(field(&ordinary_keep, advance).value) != Some(true)
+        {
+            return None;
+        }
+        let idle_keep = field(&ordinary_keep, idle);
+        let &[inside, unchanged] = operands(shape, idle_keep.value, Op::BoolAnd, idle_keep.at)? else {
+            return None;
+        };
+        let at = shape.site(idle_keep.value)?;
+        let &[change, zero] = operands(shape, unchanged, Op::U64Eq, at)? else { return None };
+        if operands(shape, inside, Op::BoolNot, at) != Some(&[ordinary.at_limit])
+            || shape.u64(zero) != Some(0)
+            || !resolve.resolve(Place::value(change, shape.site(unchanged)?)).same(&pending_change)
+        {
+            return None;
+        }
+
+        // A stop below both hard limits requires a nonzero change. Prove
+        // progress on every change path, and at every stored checkpoint
+        // that a later rewind may use in place of the current position.
+        let progress = |site| guarded_progress(shape, resolve, scan, &now, begin_lane, site);
+        let mut minimum = progress(commit)?;
+        for &check in &observed {
+            minimum = minimum.min(progress(check)?);
+        }
+        (minimum > 0).then_some(minimum)
+    })();
+    Some((commit, observed, checkpoint_progress))
+}
+
+fn guarded_progress(
+    shape: &Shape<'_, '_>,
+    resolve: &Resolver<'_, '_>,
+    scan: &Tail,
+    position: &Place,
+    begin_lane: u32,
+    branch: Site,
+) -> Option<u64> {
+    let mut terms = vec![(shape.branch(branch)?.0, branch)];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some((term, at)) = terms.pop() {
+        if !seen.insert((term.get(), at)) {
+            continue;
+        }
+        if let Some(children) = operands(shape, term, Op::BoolAnd, at) {
+            let definition = shape.site(term)?;
+            terms.extend(children.iter().map(|&value| (value, definition)));
+            continue;
+        }
+        let Some(&[distance, floor]) = operands(shape, term, Op::U64Ge, at) else { continue };
+        let Some(&[end, begin]) = operands(shape, distance, Op::U64WrappingSub, shape.site(term)?) else {
+            continue;
+        };
+        if shape.lane(scan.carrier(), begin) == Some(begin_lane)
+            && resolve.resolve(Place::value(end, shape.site(distance)?)).same(position)
+        {
+            return shape.u64(floor);
+        }
+    }
+    None
 }
 
 fn returned_extent(
