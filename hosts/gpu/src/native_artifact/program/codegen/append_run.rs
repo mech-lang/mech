@@ -13,6 +13,7 @@ mod packet_reloads;
 mod pairs;
 #[path = "append_previous.rs"]
 mod previous;
+pub(in crate::native_artifact) use pairs::PacketSpans;
 pub(in crate::native_artifact) use previous::{Hint as Previous, SeededRead};
 #[path = "append_run_trace.rs"]
 mod trace;
@@ -330,7 +331,7 @@ pub(in crate::native_artifact) fn optimize_with_previous(
         header,
         packet,
         pair_appends,
-        contract.permits_append_value_forwarding().then_some(hint),
+        contract.permits_append_value_forwarding().then_some((contract, hint)),
         record,
     )
 }
@@ -341,7 +342,7 @@ fn optimize_inner(
     header: Block,
     packet: Option<(usize, bool)>,
     pair_appends: bool,
-    forward_previous: Option<&mut Option<Previous>>,
+    forward_previous: Option<(&crate::native_artifact::program::compact::NoGrowth, &mut Option<Previous>)>,
     record: impl FnOnce(Selection),
 ) -> Result<(usize, usize, usize, bool), &'static str> {
     context.compute_cfg();
@@ -360,12 +361,14 @@ fn optimize_inner(
     });
     let count = reloads.as_ref().map_or(0, packet_reloads::Reloads::count);
     let entry_proved_guards = if trace.window.is_some() { 2 } else { 0 };
-    let paired = if pair_appends {
+    let mut paired = if pair_appends {
         match pairs::Pair::derive(
             context,
             &trace,
             &old_params,
             pairs::Options {
+                output_capacity_words: forward_previous.as_ref()
+                    .and_then(|(contract, _)| contract.append_capacity_words()),
                 allow_biased_costs: compiler_inputs.var_os("MECH_PAIR_BIASED_APPENDS").is_some(),
                 rebase_costs: compiler_inputs
                     .var_os("MECH_PAIR_REBASE_LITERAL_COSTS")
@@ -392,6 +395,12 @@ fn optimize_inner(
     } else {
         None
     };
+    if let Some(pair) = &mut paired
+        && let Some(spans) = pair.packet_spans
+        && !forward_previous.as_ref().is_some_and(|(contract, _)| contract.bind_append_spans(spans))
+    {
+        pair.packet_spans = None;
+    }
     let first = context.func.dfg.num_insts();
     let (words, stores, loops) = emit(
         &mut context.func,
@@ -417,7 +426,7 @@ fn optimize_inner(
             issued(at) && (op.can_load() || op.can_store()) || stores.contains(&at)
         }).collect();
     record(Selection { loops, returns, accesses });
-    if let Some(hint) = forward_previous {
+    if let Some((_, hint)) = forward_previous {
         *hint = Some(Previous::new(previous_load, stores, append_base));
     }
     Ok((words, count, entry_proved_guards, paired.is_some()))

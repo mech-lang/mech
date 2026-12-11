@@ -175,6 +175,7 @@ fn compile(bias: i64, mode: u8) -> (JITModule, Run) {
                 &trace,
                 &params,
                 Options {
+                    output_capacity_words: None,
                     allow_biased_costs: true,
                     rebase_costs: options & 1 != 0,
                     check_literal_bytes: options & 2 != 0,
@@ -340,6 +341,52 @@ fn biased_pair_recognition_requires_the_exact_cost_index_guard() {
                 ));
             }
         }
+    }
+}
+
+#[test]
+fn caller_spans_require_disjoint_nonwrapping_buffers() {
+    let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+    let mut context = module.make_context();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 5];
+    context.func.signature.returns = vec![AbiParam::new(types::I64)];
+    let mut frontend = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let [out, cap, cache, length, literals] = b.block_params(entry).try_into().unwrap();
+    let spans = PacketSpans {
+        output: [0, 1],
+        cache: [2, 3],
+        literals: 4,
+        literal_bytes: 1024,
+    };
+    b.ins().iconst(types::I64, 0);
+    let mut cursor = FuncCursor::new(b.func).at_bottom(entry);
+    let ready = spans.guard(&mut cursor, [out, cache, literals], cap, length);
+    let ready = b.ins().uextend(types::I64, ready);
+    b.ins().return_(&[ready]);
+    b.seal_all_blocks();
+    b.finalize();
+    let id = module
+        .declare_function("check_append_packet", Linkage::Export, &context.func.signature)
+        .unwrap();
+    module.define_function(id, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    let check: unsafe extern "C" fn(u64, u64, u64, u64, u64) -> u64 =
+        unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+    for ([out, cap, cache, length, literals], expected) in [
+        ([0x1000, 32, 0x1100, 64, 0x2000], 1),
+        ([0x1100, 32, 0x1000, 64, 0x2000], 1),
+        ([0x1000, 33, 0x1100, 64, 0x2000], 0),
+        ([0x1000, 32, 0x2000, 64, 0x0e00], 0),
+        ([0x1000, u64::MAX / 8 + 1, 0x2000, 64, 0x3000], 0),
+        ([u64::MAX - 7, 1, 0x2000, 64, 0x3000], 0),
+        ([0x1000, 32, u64::MAX - 3, 1, 0x3000], 0),
+        ([0x1000, 32, 0x2000, 64, u64::MAX - 511], 0),
+    ] {
+        assert_eq!(unsafe { check(out, cap, cache, length, literals) }, expected);
     }
 }
 

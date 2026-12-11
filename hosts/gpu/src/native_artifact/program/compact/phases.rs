@@ -21,7 +21,7 @@ use crate::native_artifact::codegen::{
     options::{CompilationControls, OptimizationOptions},
 };
 use crate::native_artifact::program::{
-    codegen::{cfg_cleanup, numeric_minimal},
+    codegen::{append_run::PacketSpans, cfg_cleanup, numeric_minimal},
     prepare::{PreparedNativeProgram, readonly_numeric::Operation},
 };
 use crate::native_artifact::{
@@ -97,6 +97,8 @@ pub(in crate::native_artifact) struct NoGrowth {
     pub(super) array: usize,
     countdown: usize,
     append_value_forwarding: bool,
+    append_capacity_words: Option<[usize; 2]>,
+    append_spans: std::cell::Cell<Option<PacketSpans>>,
 }
 impl NoGrowth {
     fn derive(
@@ -154,15 +156,34 @@ impl NoGrowth {
                 .frames
                 .iter()
                 .all(|frame| frame.scalar_slots().all(|slot| slot < proof.scalar_words));
+        let append_capacity_words = (|| {
+            let packet = numeric_minimal::input_words(proof, region.tail.carrier().get()).ok()?;
+            let word = |slot| packet.iter().position(|&candidate| candidate == slot);
+            Some([word(proof.view(array))?, word(proof.capacity(array)?)?])
+        })();
         Some(Self {
             array,
             countdown,
             append_value_forwarding,
+            append_capacity_words,
+            append_spans: std::cell::Cell::new(None),
         })
     }
 
     pub(in crate::native_artifact) fn permits_append_value_forwarding(&self) -> bool {
         self.append_value_forwarding
+    }
+
+    pub(in crate::native_artifact) fn append_capacity_words(&self) -> Option<[usize; 2]> {
+        self.append_capacity_words
+    }
+
+    pub(in crate::native_artifact) fn bind_append_spans(&self, spans: PacketSpans) -> bool {
+        if self.append_spans.get().is_some_and(|current| current != spans) {
+            return false;
+        }
+        self.append_spans.set(Some(spans));
+        true
     }
 
     pub(in crate::native_artifact) fn proves_append(&self, array: usize, maximum: usize) -> bool {
@@ -175,6 +196,7 @@ struct NoGrowthAlternative {
     countdown_slot: usize,
     composed: Option<function::Composed>,
     refuse_growth: bool,
+    append_spans: Option<PacketSpans>,
 }
 
 enum Output {
@@ -399,7 +421,19 @@ impl Phase {
         let fits = b
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, remaining, available);
-        let enough = b.ins().band(valid, fits);
+        let mut enough = b.ins().band(valid, fits);
+        if let Some(spans) = no_growth.append_spans {
+            use cranelift_codegen::cursor::{Cursor, FuncCursor};
+
+            let [output, cache, literals] = [spans.output[0], spans.cache[0], spans.literals]
+                .map(|word| words.read(b, self.inputs[word]));
+            let cache_length = words.read(b, self.inputs[spans.cache[1]]);
+            let block = b.current_block().expect("phase guard has a current block");
+            let mut cursor = FuncCursor::new(b.func).at_bottom(block);
+            let separated =
+                spans.guard(&mut cursor, [output, cache, literals], capacity, cache_length);
+            enough = b.ins().band(enough, separated);
+        }
         (remaining, enough)
     }
 
@@ -1883,6 +1917,15 @@ pub(super) fn define<M: ResourceModule>(
             if refuse_growth {
                 summary["general_growth_uses_checked_continuation"] = serde_json::json!(true);
             }
+            let append_spans = contract.append_spans.get();
+            if let Some(spans) = append_spans {
+                let base = arrays[contract.array].0;
+                if spans.output.map(|at| inputs.get(at).copied()) != [Some(base), Some(base + 2)]
+                    || spans.cache.into_iter().chain([spans.literals]).any(|at| at >= inputs.len())
+                {
+                    return Err(backend("append guard lost its original packet views"));
+                }
+            }
             Some(NoGrowthAlternative {
                 refuse_growth,
                 function,
@@ -1891,6 +1934,7 @@ pub(super) fn define<M: ResourceModule>(
                 countdown_slot: *bindings
                     .get(&contract.countdown)
                     .ok_or_else(|| backend("no-growth countdown lacks current binding"))?,
+                append_spans,
             })
         } else {
             None

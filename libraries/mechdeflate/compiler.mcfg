@@ -247,8 +247,8 @@ config := {
       }
       {
         symbol: :mech_compact_numeric_3009_no_growth_composed
-        path: "profiles/069b98a9e53752e75cbe56873ef6e370b7a280bb773aac195536b37d39dab6b7.json"
-        sha256: "069b98a9e53752e75cbe56873ef6e370b7a280bb773aac195536b37d39dab6b7"
+        path: "profiles/13e99977f77d58aff301db316c29e87a24950ac09454059580775989cc3068ff.json"
+        sha256: "13e99977f77d58aff301db316c29e87a24950ac09454059580775989cc3068ff"
       }
     ]
     phase_register_weights: [
@@ -259,8 +259,8 @@ config := {
       }
       {
         symbol: :mech_compact_numeric_3009_no_growth_composed
-        path: "profiles/c1acb158a41536816386146f55e5be5e2ea9e8607c1dc78df41f900e40671bcd.json"
-        sha256: "c1acb158a41536816386146f55e5be5e2ea9e8607c1dc78df41f900e40671bcd"
+        path: "profiles/14d545d17424141c0181411bc3aa29224118c5a66c66737f7c985e4ada9cac5f.json"
+        sha256: "14d545d17424141c0181411bc3aa29224118c5a66c66737f7c985e4ada9cac5f"
       }
     ]
     root_tail: {

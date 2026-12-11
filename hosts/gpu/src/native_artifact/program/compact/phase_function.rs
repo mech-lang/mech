@@ -4093,6 +4093,8 @@ mod lifecycle_tests {
             array: 0,
             countdown: 0,
             append_value_forwarding: false,
+            append_capacity_words: None,
+            append_spans: std::cell::Cell::new(None),
         };
         let mut family = PhaseFamily::default();
         assert!(
