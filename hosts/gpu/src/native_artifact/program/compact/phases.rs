@@ -1217,6 +1217,13 @@ pub(super) fn define<M: ResourceModule>(
             candidates.push((id, private));
         }
     }
+    if certified_production
+        && !observe
+        && module.isa().name() == "aarch64"
+        && compiler_inputs.var_os("MECH_PHASE_VECTOR_FAST").is_some()
+    {
+        private::prefer_complete_writers(&closed.regions, &mut candidates, &refuse_general);
+    }
     candidates.sort_by_key(|(id, _)| {
         (
             std::cmp::Reverse(closed.regions[*id].numeric.as_ref().unwrap().sites.len()),

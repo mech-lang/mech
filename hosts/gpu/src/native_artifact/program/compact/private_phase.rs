@@ -250,6 +250,86 @@ fn scalar(
     outputs.insert(target, Output::Stack(at));
 }
 
+/// A partial outer phase stops before an unsupported operation. If all
+/// its writes belong to one complete child, selecting the outer phase
+/// hides that child on paths which resume in the caller. Keep the child
+/// callable from both sides of the handoff. This only ranks existing
+/// candidates. Their entry checks and selected effects are unchanged.
+pub(super) fn prefer_complete_writers(
+    regions: &[Region],
+    candidates: &mut Vec<(usize, Option<PrivatePhase>)>,
+    required: &BTreeSet<usize>,
+) {
+    if !candidates
+        .iter()
+        .any(|(_, contract)| contract.as_ref().is_some_and(|p| !p.handoffs.is_empty()))
+    {
+        return;
+    }
+    let mut children = BTreeMap::new();
+    for &(id, _) in candidates.iter() {
+        let region = &regions[id];
+        let Some(parent) = region.tail.parent() else {
+            continue;
+        };
+        let proof = region.numeric.as_ref().unwrap();
+        if proof.exits.is_empty()
+            && proof.prepaid_sites.is_empty()
+            && proof.writes()
+            && !proof.arrays.iter().any(|array| array.appends)
+        {
+            children
+                .entry(parent)
+                .and_modify(|slot| *slot = None)
+                .or_insert(Some(id));
+        }
+    }
+    candidates.retain(|(id, private)| {
+        let outer = &regions[*id];
+        let Some(&Some(child)) = children.get(&outer.iteration) else {
+            return true;
+        };
+        if !private.as_ref().is_some_and(|p| !p.handoffs.is_empty())
+            || required.contains(&(outer.tail.header() as usize))
+        {
+            return true;
+        }
+        let parent = outer.numeric.as_ref().unwrap();
+        let inner = regions[child].numeric.as_ref().unwrap();
+        let complete = owns_updates(&parent.sites, &parent.actions, &inner.sites);
+        if complete {
+            eprintln!(
+                "compact complete writer {} selected inside resumable phase {}",
+                regions[child].tail.header(),
+                outer.tail.header()
+            );
+        }
+        !complete
+    });
+}
+
+fn owns_updates(outer: &[usize], actions: &[(usize, Operation)], inner: &[usize]) -> bool {
+    if inner.is_empty()
+        || inner.len() >= outer.len()
+        || inner.iter().any(|site| outer.binary_search(site).is_err())
+    {
+        return false;
+    }
+    let mut writes = false;
+    for (site, action) in actions {
+        if action.grows() {
+            return false;
+        }
+        if matches!(action, Operation::Write { .. }) {
+            if inner.binary_search(site).is_err() {
+                return false;
+            }
+            writes = true;
+        }
+    }
+    writes
+}
+
 #[cfg(all(test, feature = "canonical-native-program-runtime"))]
 #[path = "private_phase_tests.rs"]
 mod tests;

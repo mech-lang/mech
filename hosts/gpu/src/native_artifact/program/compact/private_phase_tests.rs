@@ -175,3 +175,79 @@ fn private_immutable_default_views_require_the_exact_fixed_source_loan() {
         );
     }
 }
+
+#[test]
+fn complete_writer_must_contain_every_update_of_the_resumable_parent() {
+    let outer = [1, 2, 3, 4, 5, 6, 7];
+    let inner = [3, 4, 5, 6];
+    let write = Operation::Write {
+        array: 0,
+        index: 1,
+        incoming: 2,
+    };
+    let mut actions = vec![
+        (1, Operation::Fallback),
+        (4, write.clone()),
+        (6, write.clone()),
+    ];
+    assert!(owns_updates(&outer, &actions, &inner));
+    assert!(!owns_updates(&outer, &actions, &[3, 4, 5, 6, 8]));
+    assert!(!owns_updates(&outer, &actions, &outer));
+    assert!(!owns_updates(&outer, &actions, &[3, 4, 5]));
+    assert!(!owns_updates(&outer, &actions[..1], &inner));
+    actions.push((7, write));
+    assert!(!owns_updates(&outer, &actions, &inner));
+    actions.pop();
+    actions.push((
+        5,
+        Operation::Append {
+            array: 0,
+            incoming: 2,
+        },
+    ));
+    assert!(!owns_updates(&outer, &actions, &inner));
+}
+
+#[test]
+fn full_writer_is_available_after_a_partial_parent_hands_off() {
+    let example = include_str!("../../../../tests/fixtures/native/numeric-nested-rebase.mec");
+    let (child, _) = example.split_once("\nwalk(").unwrap();
+    let source = format!(
+        "{child}\nanswer := child(nodes<[u16]>, 0u64, steps<u64>, checkpoint<u64>, reject<u64>)\nanswer"
+    );
+    for artifact in artifacts(&source) {
+        let prepared = prepared(&artifact);
+        let regions = &prepared.metadata().closed_tails.regions;
+        let layout = Layout::derive(prepared.plan()).unwrap();
+        let candidates = || {
+            regions
+                .iter()
+                .enumerate()
+                .filter_map(|(id, region)| {
+                    let proof = region.numeric.as_ref()?;
+                    let contract = PrivatePhase::derive(&prepared, region, &layout, false).unwrap();
+                    (proof.writes() && (contract.is_some() || proof.exits.is_empty()))
+                        .then_some((id, contract))
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut selected = candidates();
+        let parent = selected
+            .iter()
+            .find(|(_, p)| p.as_ref().is_some_and(|p| !p.handoffs.is_empty()))
+            .expect("the remap returns control to the caller")
+            .0;
+        let child = selected
+            .iter()
+            .find(|(i, _)| regions[*i].tail.parent() == Some(regions[parent].iteration))
+            .expect("the child has its own complete proof")
+            .0;
+        prefer_complete_writers(regions, &mut selected, &BTreeSet::new());
+        assert!(selected.iter().all(|(id, _)| *id != parent));
+        assert!(selected.iter().any(|(id, _)| *id == child));
+        let required = BTreeSet::from([regions[parent].tail.header() as usize]);
+        let mut pinned = candidates();
+        prefer_complete_writers(regions, &mut pinned, &required);
+        assert!(pinned.iter().any(|(id, _)| *id == parent));
+    }
+}
