@@ -741,8 +741,10 @@ fn contiguous_rows(axes: &[Extent]) -> bool {
 // A load at a fixed displacement moves forward four packed bytes per cell
 // since the first interior row. Every bank starts at or after the scratch
 // base, and the first such load is within its bank. The output advances
-// eight bytes per cell, so the final batch has the least separation. Bound
-// even a single final row as a pair when pairing is possible.
+// eight bytes per cell. With an even height, the last pair has the least
+// separation. With an odd height, the final row runs alone. The preceding
+// pair starts two rows earlier and finishes one row earlier, losing exactly
+// as many packed bytes as it saves in output bytes.
 fn output_offset(count: u64, axes: &[Extent], bytes: u64) -> Option<u64> {
     let (columns, outer) = axes.split_first()?;
     let first: u64 = outer
@@ -754,7 +756,9 @@ fn output_offset(count: u64, axes: &[Extent], bytes: u64) -> Option<u64> {
         .map(|axis| axis.stride * (axis.valid.end - 1))
         .sum();
     let batch_start = match outer {
-        [rows] if rows.valid.end - rows.valid.start >= 2 => last.checked_sub(columns.size)?,
+        [rows] if (rows.valid.end - rows.valid.start).is_multiple_of(2) => {
+            last.checked_sub(columns.size)?
+        }
         _ => last,
     };
     let offset = (count * 8).checked_sub(bytes)?;
@@ -984,4 +988,27 @@ fn separate_long_bands_keep_independent_storage() {
         Packing::plan(4320, &axes, 12288),
         Packing::Output { offset: 22272 }
     );
+}
+
+#[test]
+fn last_single_row_and_preceding_pair_have_equal_packing_margins() {
+    let columns = Extent {
+        stride: 1,
+        size: 9,
+        valid: 0..7,
+    };
+    let rows = Extent {
+        stride: 9,
+        size: 17,
+        valid: 0..15,
+    };
+    let mut axes = [columns, rows];
+    // 15 rows of nine outputs, with two rows left beyond the interior.
+    // The final row and the preceding pair both allow 648 bytes.
+    assert_eq!(output_offset(153, &axes, 648), Some(576));
+    assert_eq!(output_offset(153, &axes, 649), None);
+    // Starting one row later turns the last batch into a pair.
+    axes[1].valid.start = 1;
+    assert_eq!(output_offset(153, &axes, 576), Some(648));
+    assert_eq!(output_offset(153, &axes, 577), None);
 }
