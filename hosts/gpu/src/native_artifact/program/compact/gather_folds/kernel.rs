@@ -56,6 +56,38 @@ impl Streams {
         let load = b.create_block();
         b.ins().brif(valid, load, &[], self.decline, &[]);
         b.switch_to_block(load);
+        // Each consecutive pair of weights is already in source order.
+        // Only the products are independent. Extract both before adding
+        // them to the scalar carry in the original order.
+        if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && matches!(keys.len(), 2 | 4)
+        {
+            let (first, second) = if keys.len() == 4 {
+                let (low, high) = b
+                    .ins()
+                    .load_f64x2_pair(types::F64X2, flags, weights, offset);
+                (low, Some(high))
+            } else {
+                (b.ins().load(types::F64X2, flags, weights, offset), None)
+            };
+            for (left, pair) in std::iter::once(first)
+                .chain(second)
+                .zip(keys.chunks_exact(2))
+            {
+                let a = address(b, self.values, pair[0]);
+                let c = address(b, self.values, pair[1]);
+                let low = b.ins().load(types::F64, flags, a, 0);
+                let high = b.ins().load(types::F64, flags, c, 0);
+                let right = b.ins().scalar_to_vector(types::F64X2, low);
+                let right = b.ins().insertlane(right, high, 1);
+                let products = f64_arithmetic(b, Op::F64Mul, left, right);
+                for lane in 0..2 {
+                    let product = b.ins().extractlane(products, lane);
+                    sum = f64_arithmetic(b, Op::F64Add, sum, product);
+                }
+            }
+            return sum;
+        }
         for (lane, &key) in keys.iter().enumerate() {
             let ptr = address(b, self.values, key);
             let right = b.ins().load(types::F64, flags, ptr, 0);
