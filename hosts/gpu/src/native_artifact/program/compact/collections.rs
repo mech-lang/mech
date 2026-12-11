@@ -26,7 +26,9 @@ use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{
         copy_diagonal_rows,
-        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, MapSquares, emit_compact_map},
+        numeric_phase_reductions::{
+            CompactMapInput, CompactMapOutput, CompactMapWork, MapSquares, emit_compact_map,
+        },
         numeric_transpose,
     },
     prepare::{
@@ -238,6 +240,7 @@ struct RectangularMap {
     rows: RectangleRows,
     row_major: Variable,
     squares: Option<MapSquares>,
+    square_packet: Option<StackSlot>,
     mask: Option<Mask>,
     reuse: Option<MaskedReuse>,
     row_reuse: Option<RowReuse>,
@@ -482,6 +485,7 @@ impl Collections {
                     rows,
                     row_major: variable(b, zero),
                     squares: None,
+                    square_packet: None,
                     mask,
                     reuse,
                     row_reuse,
@@ -1102,7 +1106,7 @@ impl Collections {
         } else {
             linear_map_body::call(
                 module, b, plan, region, self.linear_packet.expect("proved scalar map packet"),
-                input, &views, &captures, result[0], failed,
+                input, &views, &captures, result[0], None, failed,
             )?;
         }
         arrays.work(b, arrays::work_events::CELLS, |_| count);
@@ -1495,24 +1499,35 @@ impl Collections {
             b.switch_to_block(fallback);
             (done, evaluated)
         });
-        let work = emit_compact_map(
-            b,
-            region,
-            plan,
-            CompactMapInput::Range { first, count: columns },
-            &views,
-            &captures,
-            Some(CompactMapOutput {
-                data,
-                bytes,
-                write_back,
-                deferred: false,
-                current_rectangle,
-                squares: rectangle.squares,
-            }),
-            rectangle.mask.as_ref(),
-            failed,
-        )?;
+        let input = CompactMapInput::Range { first, count: columns };
+        let work = if let Some((slot, squares)) = rectangle.square_packet.zip(rectangle.squares)
+            && module.isa().name() == "aarch64"
+        {
+            linear_map_body::call(
+                module, b, plan, region, slot, input, &views, &captures, data,
+                Some((bytes, squares)), failed,
+            )?;
+            CompactMapWork { fold: None, selected: None, copied_back: None }
+        } else {
+            emit_compact_map(
+                b,
+                region,
+                plan,
+                input,
+                &views,
+                &captures,
+                Some(CompactMapOutput {
+                    data,
+                    bytes,
+                    write_back,
+                    deferred: false,
+                    current_rectangle,
+                    squares: rectangle.squares,
+                }),
+                rectangle.mask.as_ref(),
+                failed,
+            )?
+        };
         let evaluated = work.selected.unwrap_or(cells);
         let evaluated = if let Some((done, patched_or_current)) = literal_done {
             b.ins().jump(done, &[evaluated.into()]);
@@ -1692,6 +1707,20 @@ impl Collections {
                         })
                 {
                     let state = *rect.squares.get_or_insert_with(|| MapSquares::declare(b));
+                    // A long ordered map benefits from a separate register
+                    // allocation scope. Short maps stay inline to avoid the
+                    // packet and call overhead relative to their cell work.
+                    const MIN_OUTLINED_CELLS: u64 = 1024;
+                    if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+                        && rows.saturating_mul(columns) >= MIN_OUTLINED_CELLS
+                    {
+                        rect.square_packet.get_or_insert_with(|| {
+                            let bytes = linear_map_body::binding_words(region) * 8;
+                            b.create_sized_stack_slot(StackSlotData::new(
+                                StackSlotKind::ExplicitSlot, bytes as u32, 3,
+                            ))
+                        });
+                    }
                     bound.insert(header, state);
                 }
             }
