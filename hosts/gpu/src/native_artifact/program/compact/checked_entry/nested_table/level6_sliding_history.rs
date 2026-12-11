@@ -10,6 +10,9 @@ use std::collections::BTreeSet;
 
 #[path = "level6_sliding_epoch.rs"]
 mod epoch;
+#[path = "level6_sliding_queries.rs"]
+mod queries;
+pub(in crate::native_artifact::program::compact) use queries::Query;
 #[path = "level6_sliding_links.rs"]
 pub(in super::super::super) mod links;
 #[path = "level6_sliding_updates.rs"]
@@ -40,7 +43,7 @@ pub(in super::super::super) struct EpochHistory {
 
 /// A complete prepared phase over the same input and history as the caller.
 /// Its source carry supplies all twelve inputs and returns a seven-field step.
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Serialize)]
 pub(in crate::native_artifact::program::compact) struct PreparedScan {
     pub port: usize,
     pub iteration: u32,
@@ -52,6 +55,8 @@ pub(in crate::native_artifact::program::compact) struct PreparedScan {
     pub result: Value,
     pub token_limit: u64,
     pub overrun: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queries: Option<[Query; 2]>,
 }
 
 impl EpochHistory {
@@ -102,10 +107,10 @@ impl EpochHistory {
                 result: body.result(),
                 token_limit: phase.cap,
                 overrun: phase::OVERRUN,
+                queries: queries::derive(shape, phase, route, probes),
             })
         })();
     }
-
 
     pub(in super::super::super) fn packet_headers(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
         self.fills.values().map(|fill| (fill.header, fill.port))

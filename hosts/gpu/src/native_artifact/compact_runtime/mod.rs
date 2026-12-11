@@ -86,7 +86,10 @@ mod owner_storage;
 #[cfg(feature = "canonical-native-program-runtime")]
 mod sliding_history;
 #[cfg(feature = "canonical-native-program")]
-pub(in crate::native_artifact) use sliding_history::{HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE};
+pub(in crate::native_artifact) use sliding_history::{
+    HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE,
+    PREPARED_APPLY_WORK, PREPARED_CALL_STACK, PREPARED_PAGE_WORK,
+};
 mod small_scratch;
 #[cfg(feature = "canonical-native-program-runtime")]
 pub use bounded::{CompactOwnedBytes, CompactOwnedU16Row, CompactOwnedU32Row, CompactOwnedU64Row};

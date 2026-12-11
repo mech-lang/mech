@@ -84,6 +84,15 @@ impl CheckedCompactObject {
         .expect("checked at emission")
     }
 }
+pub(super) fn packet_stack_address(
+    function: &cranelift_codegen::ir::Function,
+    address: cranelift_codegen::ir::Value,
+) -> Option<(cranelift_codegen::ir::StackSlot, i32)> {
+    let production_operands::Operand::LocalAddress(slot, base) =
+        production_operands::Operand::selected(function, address)? else { return None };
+    Some((slot, base))
+}
+
 pub(super) fn invalid(reason: &'static str) -> NativeCompileError {
     NativeCompileError::InvalidPlan { node: None, reason }
 }
@@ -109,6 +118,11 @@ pub(super) struct HistoryWorker {
     pub fill: FuncId,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct PreparedMatchWorker {
+    pub query_bodies: [FuncId; 2],
+}
+
 pub(in crate::native_artifact::program) struct Root {
     pub function: FuncId,
     pub heap_abi: bool,
@@ -117,6 +131,7 @@ pub(in crate::native_artifact::program) struct Root {
     pub output_words: usize,
     pub(super) terminal: Option<production_terminal::SelectedTerminal>,
     pub(super) history_worker: Option<HistoryWorker>,
+    pub(super) prepared_matches: Option<PreparedMatchWorker>,
     pub(super) outline_packets: std::collections::BTreeMap<u32, resources::OutlinePackets>,
     pub(super) continuation_bodies: resources::ContinuationBodies,
 }
@@ -296,6 +311,13 @@ impl CheckedDefinition {
         };
         (&mut self.root, &self.flow, forest)
     }
+    pub(super) fn prepared_scan(&self) -> Option<&nested_table::PreparedScan> {
+        if self.capacity_aware && let Some(CheckedLoop::Production(source, _)) = &self.loop_plan {
+            return source.prepared_scan();
+        }
+        None
+    }
+
     pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, usize> {
         if self.capacity_aware && let Some(CheckedLoop::Production(source, _)) = &self.loop_plan {
             return source.history_packets();

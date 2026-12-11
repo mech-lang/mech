@@ -242,7 +242,9 @@ impl Flow {
     fn prove_initialized(&self, plan: &Plan) -> Result<(), NativeCompileError> {
         let n = plan.values().len();
         let width = n.div_ceil(64);
-        let mut incoming = vec![vec![u64::MAX; width]; plan.blocks().len()];
+        let mut incoming: Vec<_> = self.reachable.iter().map(|&live| {
+            if live { vec![u64::MAX; width] } else { Vec::new() }
+        }).collect();
         let mut predecessors = vec![vec![]; plan.blocks().len()];
         for (site, edges) in self.successors.iter().enumerate() {
             if self.reachable[site] {

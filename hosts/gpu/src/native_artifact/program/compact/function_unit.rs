@@ -24,6 +24,7 @@ pub(super) struct ReadyFunction {
     scalar_stores: Vec<ScalarStores<StoreObservations>>,
     writables: Vec<WritableSpan<ObservedWritable>>,
     continuation_arguments: ContinuationArguments,
+    prepared_matches: Vec<super::prepared_matches::ObservedAccess>,
     moved_effects: BTreeSet<ir::Inst>,
     reads: Vec<ObservedRead>,
     packed_reads: Vec<ObservedPackRead>,
@@ -68,6 +69,7 @@ impl ReadyFunction {
             scalar_stores: Vec::new(),
             writables: Vec::new(),
             continuation_arguments: BTreeMap::new(),
+            prepared_matches: Vec::new(),
             moved_effects: BTreeSet::new(),
             reads: Vec::new(),
             packed_reads: Vec::new(),
@@ -142,6 +144,11 @@ impl ReadyFunction {
         self
     }
 
+    pub(super) fn with_prepared_matches(mut self, accesses: Vec<super::prepared_matches::ObservedAccess>) -> Self {
+        self.prepared_matches = accesses;
+        self
+    }
+
     pub(super) fn with_reads(mut self, reads: Vec<ObservedRead>) -> Self {
         self.reads = reads;
         self
@@ -168,6 +175,7 @@ impl ReadyFunction {
             scalar_stores: &self.scalar_stores,
             writables: &self.writables,
             continuation_arguments: Some(&self.continuation_arguments),
+            prepared_matches: &self.prepared_matches,
             moved_effects: Some(&self.moved_effects),
             reads: &self.reads,
             packed_reads: &self.packed_reads,
@@ -300,7 +308,7 @@ impl ReadyFunction {
         if (!self.loops.is_empty() || !self.spans.is_empty() || !self.retirements.is_empty() || !self.reads.is_empty()
             || !self.packed_reads.is_empty() || !self.allocation_counts.is_empty()
             || !self.owner_accesses.is_empty() || !self.scalar_owners.is_empty() || !self.scalar_stores.is_empty()
-            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some() || self.phase_packet.is_some() || !self.phase_accesses.is_empty()) && module.checked_resources()
+            || !self.writables.is_empty() || self.publication.is_some() || !self.folded_adoptions.is_empty() || self.frame_relays.is_some() || self.phase_packet.is_some() || !self.phase_accesses.is_empty() || !self.prepared_matches.is_empty()) && module.checked_resources()
         {
             let code = self.context.compiled_code()
                 .ok_or_else(|| backend("outlined selected function lacks compiled code"))?;

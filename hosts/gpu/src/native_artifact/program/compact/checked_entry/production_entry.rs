@@ -225,6 +225,11 @@ impl ProductionEntry {
         }
     }
 
+    pub(super) fn prepared_scan(&self) -> Option<&super::nested_table::PreparedScan> {
+        let Source::Writer(writer) = &self.source else { return None };
+        writer.prepared_scan()
+    }
+
     pub(super) fn history_packets(&self) -> std::collections::BTreeMap<u32, usize> {
         match &self.source {
             Source::Writer(writer) => writer.history_packets(),

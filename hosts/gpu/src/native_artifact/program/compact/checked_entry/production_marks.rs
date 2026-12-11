@@ -26,6 +26,17 @@ const PHASE_ACCESS: u32 = 0x0804_0000;
 const DOT_CALL: u32 = 0x0808_0000;
 const GAP_SORT: u32 = 0x080a_0000;
 const PRIVATE_READ: u32 = 0x080c_0000;
+const PREPARED_MATCH_CALL: u32 = 0x0810_0000;
+const PREPARED_MATCH_LANE: u32 = 0x0812_0000;
+
+pub(in crate::native_artifact::program::compact) fn prepared_match_lane(lane: usize) -> SourceLoc {
+    // Packed argument and reply words keep their individual selected claims.
+    SourceLoc::new(MASK | PREPARED_MATCH_LANE | lane as u32)
+}
+
+pub(super) fn prepared_match_call(site: u32) -> Option<u32> {
+    (site < SOURCE_SITES).then_some(MASK | PREPARED_MATCH_CALL | site)
+}
 const SCALAR_STORE: u32 = 0x0820_0000;
 const GROUPED_ACCESS: u32 = 0x0a00_0000;
 const HISTOGRAM_CALL: u32 = 0x0d00_0000;

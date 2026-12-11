@@ -840,6 +840,23 @@ impl Graph<'_> {
                     use crate::native_artifact::compact_runtime::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
                     path.work.fixed = add(path.work.fixed, CHECKED_GAP_SORT_WORK)?;
                     stack = stack.max(CHECKED_GAP_SORT_STACK);
+                } else if let Some(&(_, kind)) = f.production.prepared_calls.get(&call.source) {
+                    use super::super::super::prepared_matches::Use;
+                    use crate::native_artifact::compact_runtime::{PREPARED_APPLY_WORK, PREPARED_CALL_STACK};
+                    let (name, params, work) = match kind {
+                        Use::Pin => ("mech_compact_pin_prepared_matches", 6, 512),
+                        Use::Apply => ("mech_compact_apply_prepared_matches", 3, PREPARED_APPLY_WORK),
+                        _ => return Err(invalid("prepared match call has a noncall access role")),
+                    };
+                    let word = ir::AbiParam::new(ir::types::I64);
+                    if decl.linkage != Linkage::Import || decl.name.as_deref() != Some(name)
+                        || decl.signature.call_conv != self.cc || decl.signature.params != vec![word; params]
+                        || decl.signature.returns != [word]
+                    {
+                        return Err(invalid("prepared match call changed its checked import ABI"));
+                    }
+                    path.work.fixed = add(path.work.fixed, work)?;
+                    stack = stack.max(PREPARED_CALL_STACK);
                 } else if decl.linkage == Linkage::Import {
                     path.sum(&self.imported(id, f, call, decl, scope, marker)?, self.dag)?;
                 } else {

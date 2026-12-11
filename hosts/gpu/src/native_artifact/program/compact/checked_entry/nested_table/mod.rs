@@ -34,6 +34,7 @@ mod tally;
 pub(super) use scanned_cursor::induction::resources::scan_effects::PhaseInitialization;
 pub(super) use entry::FixedEntry;
 pub(super) use production_writer::Certificate as ReducedWriter;
+pub(in crate::native_artifact::program::compact) use level6_progress::sliding::history::{PreparedScan, Query};
 pub(super) use scanned_cursor::induction::resources::{Visits as ScanVisits, scan_inventory::Inventory as ScanInventory};
 
 use super::{admission, bounded::refuse, collection};

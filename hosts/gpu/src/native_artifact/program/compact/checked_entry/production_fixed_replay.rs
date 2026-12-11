@@ -59,6 +59,16 @@ pub(super) fn callback(
     address: ir::Value,
     call: ir::Inst,
 ) -> Option<(ir::Inst, FuncId)> {
+    callback_with_params(f, declarations, address, call, 3)
+}
+
+pub(super) fn callback_with_params(
+    f: &ir::Function,
+    declarations: &ModuleDeclarations,
+    address: ir::Value,
+    call: ir::Inst,
+    params: usize,
+) -> Option<(ir::Inst, FuncId)> {
     let value = f.dfg.try_resolve_aliases(address)?;
     let ValueDef::Result(address, 0) = f.dfg.value_def(value) else { return None };
     let InstructionData::FuncAddr { func_ref: callback, .. } = f.dfg.insts[address]
@@ -67,7 +77,7 @@ pub(super) fn callback(
     let body = declarations.get_function_decl(target);
     let imported = &f.dfg.ext_funcs[callback];
     if body.linkage != Linkage::Local || !imported.colocated || imported.patchable
-        || !packet_signature(f, &body.signature, 3)
+        || !packet_signature(f, &body.signature, params)
         || f.dfg.signatures[imported.signature] != body.signature
     {
         return None;

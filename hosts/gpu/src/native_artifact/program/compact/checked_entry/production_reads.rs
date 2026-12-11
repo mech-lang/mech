@@ -739,7 +739,7 @@ fn proves_bound(
     .then_some(Guard { inst: candidate, condition })
 }
 
-pub(super) fn same_selected_word(
+pub(in crate::native_artifact::program::compact) fn same_selected_word(
     f: &ir::Function, cfg: &ControlFlowGraph, first: ir::Value, second: ir::Value,
 ) -> bool {
     let comparison = f.dfg.try_resolve_aliases(first).zip(f.dfg.try_resolve_aliases(second));

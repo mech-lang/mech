@@ -10,6 +10,7 @@ pub(super) struct Entry {
     pub symbol: String,
     body: usize,
     push: usize,
+    query_scope: Option<u32>,
     output: u32,
     pub inputs: Vec<u32>,
     sites: Vec<u32>,
@@ -35,11 +36,32 @@ impl Entry {
             symbol: format!("mech_compact_worker_{}", region.collection),
             body: region.body as usize,
             push: region.push as usize,
+            query_scope: None,
             output: region.output,
             inputs,
             sites: region.sites.to_vec(),
         })
     }
+    pub(super) fn query(plan: &Plan, query: &super::checked_entry::nested_table::Query) -> Self {
+        let facts = plan.facts();
+        let sites = plan.blocks().iter().enumerate().filter_map(|(id, site)| {
+            facts.lexical_ancestor(Some(query.scope), site.iteration()).then_some(id as u32)
+        }).collect();
+        Self {
+            symbol: format!("mech_compact_prepared_query_{}", query.scope),
+            body: query.start as usize,
+            push: query.stop as usize,
+            query_scope: Some(query.scope),
+            output: query.output,
+            inputs: query.inputs.clone(),
+            sites,
+        }
+    }
+
+    pub(super) fn is_query(&self) -> bool {
+        self.query_scope.is_some()
+    }
+
     pub fn flow(&self, plan: &Plan) -> Result<Flow, NativeCompileError> {
         let flow = Flow::derive_entry(
             plan,
@@ -47,7 +69,7 @@ impl Entry {
             self.inputs.clone(),
             vec![self.output],
             Some(self.push),
-            Some(self.body),
+            self.query_scope.is_none().then_some(self.body),
         )?;
         if flow.reachable.iter().enumerate().any(|(site, &reachable)| {
             reachable && site != self.push && self.sites.binary_search(&(site as u32)).is_err()

@@ -109,6 +109,11 @@ impl Certificate {
             })
     }
 
+    pub(in crate::native_artifact::program::compact::checked_entry) fn prepared_scan(&self) -> Option<&super::PreparedScan> {
+        let Self::Full(proof) = self else { return None };
+        proof.prepared_scan()
+    }
+
     pub(in crate::native_artifact::program::compact::checked_entry) fn history_packets(
         &self,
     ) -> std::collections::BTreeMap<u32, usize> {

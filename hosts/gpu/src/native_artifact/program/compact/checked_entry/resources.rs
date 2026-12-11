@@ -141,6 +141,8 @@ struct ProductionOperands {
     history_fills: BTreeMap<u32, FuncId>,
     history_launch: Option<production_history_call::Launch>,
     history_leaf: bool,
+    query_leaf: bool,
+    prepared_calls: BTreeMap<u32, (u32, super::super::prepared_matches::Use)>,
     scope_origins: BTreeMap<u32, u32>,
     pruned_loops: BTreeSet<u32>,
     matrix_word_work: Option<[MatrixWordWork; 3]>,
@@ -496,6 +498,7 @@ pub(in crate::native_artifact::program::compact) struct SelectedBindings<'a> {
     pub scalar_stores: &'a [ScalarStores<StoreObservations>],
     pub writables: &'a [WritableSpan<ObservedWritable>],
     pub continuation_arguments: Option<&'a ContinuationArguments>,
+    pub prepared_matches: &'a [super::super::prepared_matches::ObservedAccess],
     pub moved_effects: Option<&'a BTreeSet<ir::Inst>>,
     pub reads: &'a [ObservedRead],
     pub packed_reads: &'a [ObservedPackRead],
@@ -520,9 +523,16 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
     declarations: Option<&ModuleDeclarations>,
 ) -> Result<FunctionFacts, Error> {
     let SelectedBindings {
-        outlines, marked_latches, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, dot_calls, phase_packet, capacity_packet, histogram_calls, gap_sort, phase_accesses,
+        outlines, marked_latches, spans: span_bindings, retirements, owner_accesses, scalar_owners, scalar_stores, writables, continuation_arguments, prepared_matches, moved_effects, reads, packed_reads, allocation_counts, loop_variants, publication, folded_adoptions, frame_relays, dot_calls, phase_packet, capacity_packet, histogram_calls, gap_sort, phase_accesses,
     } = bindings;
     let f = &context.func;
+    let mut match_accesses = BTreeMap::new();
+    for access in prepared_matches {
+        let (inst, site, kind) = access.bind(context)?;
+        if match_accesses.insert(inst, (site, kind)).is_some() {
+            return Err(invalid("selected prepared match effect was duplicated"));
+        }
+    }
     if !f.dynamic_stack_slots.is_empty() {
         return Err(invalid("dynamic generated stack"));
     }
@@ -685,6 +695,13 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             return Err(invalid("selected body duplicated its verified gap sort"));
                         }
                         marker
+                    } else if let Some(&(site, kind)) = match_accesses.get(&inst) {
+                        let marker = super::production_marks::prepared_match_call(site)
+                            .ok_or_else(|| invalid("prepared match site exceeds its marker range"))?;
+                        if production.prepared_calls.insert(marker, (site, kind)).is_some() {
+                            return Err(invalid("selected prepared match call was duplicated"));
+                        }
+                        marker
                     } else {
                         f.srcloc(inst).bits()
                     };
@@ -733,12 +750,15 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         }
                         targets.insert(history.target);
                         if let Some(launch) = history.launch {
-                            let worker = history.worker_address.ok_or_else(|| invalid("sliding history worker address is missing"))?;
-                            if !replay_addresses.insert(worker) || production.history_launch.is_some() {
+                            for (address, worker) in history.worker_addresses {
+                                if !replay_addresses.insert(address) {
+                                    return Err(invalid("selected sliding history duplicated a worker address"));
+                                }
+                                targets.insert(worker);
+                            }
+                            if production.history_launch.replace(launch).is_some() {
                                 return Err(invalid("selected sliding history duplicated its launch"));
                             }
-                            targets.insert(launch.fill);
-                            production.history_launch = Some(launch);
                         } else if production.history_fills.insert(marker, history.target).is_some() {
                             return Err(invalid("selected sliding history duplicated a fill"));
                         }
@@ -899,7 +919,8 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                             return Err(invalid("selected owner packet load has no unique successful allocation"));
                         }
                     }
-                    if capacity_packet == Some(inst)
+                    if match_accesses.get(&inst).is_some_and(|(_, kind)| *kind == super::super::prepared_matches::Use::Index)
+                        || capacity_packet == Some(inst)
                         || packet_accesses.as_ref().is_some_and(|(allowed, _)| allowed.contains(&inst))
                         || traced && production.stack_access(f, &owner_cfg, inst)?
                     {
@@ -1039,6 +1060,12 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
         production.history_leaf = !f.layout.blocks().flat_map(|block| f.layout.block_insts(block))
             .any(|inst| f.dfg.insts[inst].opcode().is_call()
                 || f.dfg.inst_values(inst).any(|value| f.dfg.try_resolve_aliases(value) == Some(heap)));
+    }
+    if let Some([input, output]) = production.phase_packet
+        && input <= 128 && output == 8 && f.dfg.block_params(entry).len() == 2
+    {
+        production.query_leaf = blocks.iter().all(|block| block.calls.is_empty())
+            && memory.values().flatten().all(|access| !access.shape.opcode.can_store());
     }
     if function_addresses != replay_addresses {
         return Err(invalid("generated function address escapes call inventory"));
@@ -1912,6 +1939,61 @@ fn bind_source_mutation(
     Ok(())
 }
 
+/// Bound each selected query from its source loop budgets. Every nested
+/// search in the private packet has a constant per-activation rank.
+fn prepared_query_cost(
+    body: &FunctionFacts,
+    query: &super::nested_table::Query,
+    loops: &BTreeMap<u32, production::Loop>,
+    dag: &crate::native_artifact::program::compact_invocation::production_work::WorkDag,
+) -> Result<u64, Error> {
+    use production::Visits;
+    if !body.production.query_leaf || body.unmodeled_effect.is_some()
+        || body.frame > 32 * 1024 || !body.production.owner_accesses.is_empty()
+    {
+        eprintln!("compact-stage: prepared query {} leaf={} frame={} effect={:?}",
+            query.scope, body.production.query_leaf, body.frame, body.unmodeled_effect);
+        return Err(invalid("prepared match query has effects outside its read-only packet"));
+    }
+    let parents = loops.iter().map(|(&id, scope)| (id, scope.parent)).collect();
+    let mut reads = production_join::Ledger::default();
+    reads.indexed_reads(body, &parents)?;
+    if body.memory.values().flatten().any(|access| {
+        !body.production.indexed_reads.contains_key(&access.marker)
+            && !body.production.packed_reads.contains_key(&access.marker)
+            && access.phase_scope.is_none()
+    }) {
+        return Err(invalid("prepared query has an unbound read"));
+    }
+    for cycle in &body.cycles {
+        let id = body.source_scope(cycle.id);
+        let parent = cycle.parent.map_or(query.scope, |p| body.source_scope(p));
+        if !loops.get(&id).is_some_and(|scope| scope.parent == Some(parent)) {
+            return Err(invalid("selected match query changed its certified loop parent"));
+        }
+    }
+    let visits = |id| match loops.get(&id) {
+        Some(production::Loop { parent, visits: Visits::PerActivation(bound) }) =>
+            dag.constant_value(*bound).map(|n| (*parent, n)),
+        _ => None,
+    };
+    body.blocks.iter().try_fold(0, |work, block| {
+        let mut scope = block.scope.map(|id| body.source_scope(id));
+        let mut cost = block.instructions;
+        let mut depth = 0;
+        while let Some(id) = scope.filter(|&id| id != query.scope) {
+            let (parent, n) = visits(id).ok_or_else(|| invalid("match query loop lacks a fixed visit bound"))?;
+            cost = cost.checked_mul(n).ok_or_else(|| invalid("match query work overflows"))?;
+            scope = parent;
+            depth += 1;
+            if scope.is_none() || depth > body.cycles.len() {
+                return Err(invalid("match query escaped its source activation"));
+            }
+        }
+        add(work, cost)
+    })
+}
+
 /// Charge the optional workers separately from the original root activation.
 fn bind_history_launch(
     adapter: FuncId,
@@ -1919,8 +2001,11 @@ fn bind_history_launch(
     definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     source: &mut super::production_entry::ProductionEntry,
     selected: &mut production::SelectedWork,
+    loops: &BTreeMap<u32, production::Loop>,
+    sizes: &BTreeMap<FuncId, u64>,
 ) -> Result<(), Error> {
-    use crate::native_artifact::compact_runtime::{HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE};
+    use crate::native_artifact::compact_runtime::{HISTORY_TILE, HOST_SCOPE_STACK, HOST_WORK_PER_PAGE, PREPARED_PAGE_WORK};
+    use super::super::prepared_matches::Use;
     use crate::native_artifact::program::compact_invocation::production_work::Op;
     use super::production_marks::Role;
 
@@ -1935,6 +2020,7 @@ fn bind_history_launch(
     if !source_ports.values().any(|&port| port == worker.port)
         || worker.port >= 2
         || launch.entry != root.function || launch.fill != worker.fill
+        || launch.queries != root.prepared_matches.map(|scan| scan.query_bodies)
         || launch.data != Operand::Read(Role::AdapterLoad.marker(worker.port * 3))
         || launch.length != Operand::Read(Role::AdapterLoad.marker(worker.port * 3 + 1))
     {
@@ -1973,7 +2059,33 @@ fn bind_history_launch(
         .and_then(|work| work.checked_mul(3))
         .and_then(|work| work.checked_add(HOST_WORK_PER_PAGE))
         .ok_or_else(|| invalid("history worker cost overflows"))?;
-    let per_page = source.dag.constant(calls);
+    let prepared = if let Some([primary, lazy]) = launch.queries {
+        let scan = source.prepared_scan().ok_or_else(|| invalid("selected query lacks a prepared scan proof"))?;
+        let [seek, lookahead] = scan.queries.as_ref().ok_or_else(|| invalid("prepared scan lacks both read-only queries"))?;
+        if scan.port != worker.port || primary == lazy
+            || encoder.production.prepared_calls.len() != 2
+            || !encoder.production.prepared_calls.values().any(|&call| call == (scan.initialize, Use::Pin))
+            || !encoder.production.prepared_calls.values().any(|&call| call == (scan.header, Use::Apply))
+        {
+            return Err(invalid("selected prepared scan changed its source loan or call positions"));
+        }
+        let mut query_work = 0;
+        for (id, query) in [(primary, seek), (lazy, lookahead)] {
+            let body = definitions.get(&id).ok_or_else(|| invalid("prepared query lacks selected facts"))?
+                .as_ref().map_err(Clone::clone)?;
+            query_work = add(query_work, prepared_query_cost(body, query, loops, &source.dag)?)?;
+            selected.code = add(selected.code, *sizes.get(&id)
+                .ok_or_else(|| invalid("prepared query was lost from the object"))?)?;
+        }
+        query_work.checked_mul(HISTORY_TILE).and_then(|work| work.checked_add(PREPARED_PAGE_WORK))
+            .ok_or_else(|| invalid("prepared page work overflows"))?
+    } else {
+        if !encoder.production.prepared_calls.is_empty() {
+            return Err(invalid("prepared match call lacks its scoped worker"));
+        }
+        0
+    };
+    let per_page = source.dag.constant(add(calls, prepared)?);
     let work = source.dag.binary(Op::Multiply, pages, per_page)
         .ok_or_else(|| invalid("history worker cost exceeds the work DAG"))?;
     selected.dynamic = source.dag.binary(Op::Add, selected.dynamic, work)
@@ -1988,8 +2100,10 @@ fn bind_history_launch(
 fn retained_bodies<'a>(
     definitions: &'a BTreeMap<FuncId, Result<FunctionFacts, Error>>,
     sizes: &'a BTreeMap<FuncId, u64>,
+    private_queries: &'a [FuncId],
 ) -> impl Iterator<Item = &'a FunctionFacts> {
-    sizes.keys().filter_map(|id| definitions.get(id)?.as_ref().ok())
+    sizes.keys().filter(|id| !private_queries.contains(id))
+        .filter_map(|id| definitions.get(id)?.as_ref().ok())
 }
 
 pub(in crate::native_artifact::program::compact) fn compose_production(
@@ -2005,6 +2119,10 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
 ) -> Result<production::SelectedWork, Error> {
     let zero = source.dag.constant(0);
     use super::production_entry::Source;
+    // The scoped provider invokes these separately on its own borrowed rows.
+    // Their reads and work are validated when binding the worker launch.
+    let private_queries = root.prepared_matches.map(|worker| worker.query_bodies);
+    let ordinary_bodies = || retained_bodies(definitions, sizes, private_queries.as_slice().as_flattened());
     let mut materialized_collections = BTreeSet::new();
     let (loops, outlines, ledger) = match &source.source {
         Source::Join(join, _) => (
@@ -2049,7 +2167,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                     report["production_unlinked_memory"] = omitted.into();
                 }
                 report["production_selected_packed_reads"] = serde_json::json!(
-                    retained_bodies(definitions, sizes)
+                    ordinary_bodies()
                         .flat_map(|facts| &facts.production.packed_reads)
                         .map(|(marker, read)| serde_json::json!({
                             "marker": marker, "scope": read.scope, "width": read.width,
@@ -2058,7 +2176,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                         }))
                         .collect::<Vec<_>>()
                 );
-                let eliminated = retained_bodies(definitions, sizes)
+                let eliminated = ordinary_bodies()
                     .chain(continued_bodies.iter().map(|&(_, facts)| facts))
                     .flat_map(|facts| &facts.production.eliminated_packs)
                     .map(|(marker, (reason, read))| serde_json::json!({
@@ -2071,13 +2189,13 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                     report["production_eliminated_packed_reads"] = eliminated.into();
                 }
                 report["production_forwarded_reads"] = serde_json::json!(
-                    retained_bodies(definitions, sizes)
+                    ordinary_bodies()
                         .chain(continued_bodies.iter().map(|&(_, facts)| facts))
                         .flat_map(|facts| &facts.production.forwarded_reads)
                         .collect::<Vec<_>>()
                 );
                 report["production_pruned_reads"] = serde_json::json!(
-                    retained_bodies(definitions, sizes)
+                    ordinary_bodies()
                         .flat_map(|facts| &facts.production.pruned_reads)
                         .collect::<Vec<_>>()
                 );
@@ -2108,7 +2226,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
                 Source::Join(..) => unreachable!(),
             };
             let parents = loops.iter().map(|(&id, scope)| (id, scope.parent)).collect();
-            for body in retained_bodies(definitions, sizes)
+            for body in ordinary_bodies()
                 .chain(continued_bodies.iter().map(|&(_, facts)| facts))
             {
                 ledger.indexed_reads(body, &parents)?;
@@ -2135,7 +2253,7 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
             if let Some(report) = observation.as_deref_mut() {
                 report["production_materialized_collections"] = serde_json::json!(materialized);
             }
-            for body in retained_bodies(definitions, sizes)
+            for body in ordinary_bodies()
                 .chain(continued_bodies.iter().map(|&(_, facts)| facts))
             {
                 ledger.last_use_retirements(body, declarations, &parents, zero)?;
@@ -2169,12 +2287,13 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
         &materialized_collections, &outlines, &ledger.effects,
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
-    bind_history_launch(adapter, root, definitions, source, &mut selected)?;
+    bind_history_launch(adapter, root, definitions, source, &mut selected, &loops, sizes)?;
     if let Some(report) = observation {
         if let Some(worker) = root.history_worker {
             report["sliding_history"] = serde_json::json!({
                 "input_port": worker.port,
                 "fill": worker.fill.as_u32(),
+                "prepared_queries": root.prepared_matches.map(|scan| scan.query_bodies.map(FuncId::as_u32)),
             });
         }
         report["production_selected"] = serde_json::json!({

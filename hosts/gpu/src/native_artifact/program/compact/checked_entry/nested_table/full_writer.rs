@@ -8,7 +8,7 @@ use super::super::super::{
 use super::super::{
     Missing, Shape,
     level6_actions::{Assessment, SelectorBound},
-    level6_progress::sliding::history::EpochHistory,
+    level6_progress::sliding::history::{EpochHistory, PreparedScan},
     level6_scopes,
     reduced_literal_entry::{ActionProof, Backing, backing_requests_with},
     writer_resources::{WriterEffect, publication::Publication},
@@ -283,6 +283,12 @@ impl Full {
             epoch_histories,
             publication,
         })
+    }
+
+    pub(super) fn prepared_scan(&self) -> Option<&PreparedScan> {
+        let mut scans = self.epoch_histories.values().filter_map(|epoch| epoch.prepared_scan.as_ref());
+        let scan = scans.next()?;
+        scans.next().is_none().then_some(scan)
     }
 
     pub(super) fn history_packets(&self) -> BTreeMap<u32, usize> {

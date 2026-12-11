@@ -1,14 +1,17 @@
 //! Scoped preparation of complete, source-certified sliding history fills.
-use super::{Heap, NativeStatus};
+use super::{Heap, NativeStatus, Owner};
+#[path = "sliding_match_groups.rs"]
+mod groups;
 use mech_core::{ManagedMemoryBudget, ManagedMemoryReservation};
 use std::{
     alloc::{Layout, alloc_zeroed},
     cell::Cell,
     ffi::c_void,
+    mem::MaybeUninit,
     ptr::{self, NonNull},
     slice,
     sync::{
-        Condvar, Mutex,
+        Condvar, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
@@ -22,12 +25,11 @@ const LARGE_ROUTE_BOUNDARY: usize = 1 << 20;
 const STRIPE_PAGES: usize = 8;
 const LEAD_PAGES: usize = 48;
 const HEAD_META: usize = (ROW + 2 * CHUNK) / 4;
-const PAGE_WORDS: usize = HEAD_META + 1;
+const HISTORY_WORDS: usize = HEAD_META + 1;
 const MAX_HEAD_PATCHES: usize = ROW / 8;
 const HEAD_MARKER: u64 = 0x8000_8000_8000_8000;
 const WORKERS: usize = 3;
 const SCRATCH_WORDS: usize = ROW / 2;
-const STORAGE_WORDS: usize = LEAD_PAGES * PAGE_WORDS + WORKERS * SCRATCH_WORDS;
 const WORKER_STACK: usize = 64 * 1024;
 // The generated fill's selected instruction count is charged separately.
 #[cfg(feature = "canonical-native-program")]
@@ -36,8 +38,15 @@ pub(in crate::native_artifact) const HOST_WORK_PER_PAGE: u64 = 192 * ROW as u64;
 pub(in crate::native_artifact) const HOST_SCOPE_STACK: u64 = 32 * 1024;
 #[cfg(feature = "canonical-native-program")]
 pub(in crate::native_artifact) const HISTORY_TILE: u64 = CHUNK as u64;
+/// Per page, the host walks bounded token, count, and literal rows once.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) const PREPARED_PAGE_WORK: u64 = 256 * HISTORY_TILE;
+/// An apply call can consume the whole prepared page and adjust both edges.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) const PREPARED_APPLY_WORK: u64 = 256 * HISTORY_TILE;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) const PREPARED_CALL_STACK: u64 = 8 * 1024;
 
-const BACKING: u64 = (STORAGE_WORDS * size_of::<u64>() + WORKERS * WORKER_STACK) as u64;
 const _: () = assert!(LEAD_PAGES % (WORKERS * STRIPE_PAGES) == 0 && ROW % 4 == 0);
 
 type Fill = unsafe extern "C" fn(*mut c_void, *const u64, *mut u64) -> NativeStatus;
@@ -71,13 +80,14 @@ struct Storage {
 }
 
 impl Storage {
-    fn new(budget: &ManagedMemoryBudget) -> Option<Self> {
-        let claim = budget.reserve_capacity(BACKING).ok()?;
-        let layout = Layout::array::<u64>(STORAGE_WORDS).ok()?;
+    fn new(budget: &ManagedMemoryBudget, words: usize) -> Option<Self> {
+        let layout = Layout::array::<u64>(words).ok()?;
+        let backing = layout.size().checked_add(WORKERS * WORKER_STACK)?;
+        let claim = budget.reserve_capacity(u64::try_from(backing).ok()?).ok()?;
         // SAFETY: a nonempty, checked array layout. All zeros are valid u64
         // words. The box owns exactly that allocation until storage drops.
         let raw = NonNull::new(unsafe { alloc_zeroed(layout) })?.cast::<u64>();
-        let slice = ptr::slice_from_raw_parts_mut(raw.as_ptr(), STORAGE_WORDS);
+        let slice = ptr::slice_from_raw_parts_mut(raw.as_ptr(), words);
         let words = unsafe { Box::from_raw(slice) };
         Some(Self {
             words,
@@ -127,19 +137,12 @@ impl Shared<'_> {
 struct Consumer<'s, 'a> {
     shared: &'s Shared<'a>,
     input: &'s [u8],
+    pinned: Option<MutexGuard<'s, Slot<'a>>>,
 }
 
-impl Consumer<'_, '_> {
-    /// A borrow cannot escape this callback or overlap the next retirement.
-    /// Missing or late pages take the ordinary scan. No producer can take
-    /// an exclusive loan of these words until the callback returns.
-    fn with_page<R>(
-        &mut self,
-        input: &[u8],
-        page: usize,
-        use_page: impl FnOnce(&[u64]) -> R,
-    ) -> Option<R> {
-        if !ptr::eq(input, self.input) || page < 2 || page >= self.shared.end {
+impl<'s, 'a> Consumer<'s, 'a> {
+    fn page(&self, page: usize) -> Option<MutexGuard<'s, Slot<'a>>> {
+        if page < 2 || page >= self.shared.end {
             return None;
         }
         let shared = self.shared;
@@ -151,9 +154,44 @@ impl Consumer<'_, '_> {
             shared.publish(Some(page));
         }
         let slot = shared.slots[page % LEAD_PAGES].try_lock().ok()?;
-        if slot.page != Some(page) {
+        (slot.page == Some(page)).then_some(slot)
+    }
+
+    fn pin(&mut self, source: *const u8, len: usize, through: usize, position: usize, floor: u64) -> Option<*const u64> {
+        self.pinned.take();
+        let page = position / CHUNK;
+        if !ptr::eq(source, self.input.as_ptr()) || len != self.input.len()
+            || (page + 1).checked_mul(CHUNK) != Some(through)
+        {
             return None;
         }
+        let slot = self.page(page)?;
+        let records = slot.words.get(HISTORY_WORDS..)?;
+        let (&prepared_floor, index) = records.split_first()?;
+        if floor == 0 || prepared_floor != floor {
+            return None;
+        }
+        let index = index.as_ptr();
+        self.pinned = Some(slot);
+        Some(index)
+    }
+
+    /// A borrow cannot escape this callback or overlap the next retirement.
+    /// Missing or late pages take the ordinary scan. No producer can take
+    /// an exclusive loan of these words until the callback returns.
+    fn with_page<R>(
+        &mut self,
+        input: &[u8],
+        page: usize,
+        use_page: impl FnOnce(&[u64]) -> R,
+    ) -> Option<R> {
+        if !ptr::eq(input, self.input) {
+            return None;
+        }
+        if let Some(slot) = self.pinned.as_ref().filter(|slot| slot.page == Some(page)) {
+            return Some(use_page(slot.words));
+        }
+        let slot = self.page(page)?;
         Some(use_page(slot.words))
     }
 }
@@ -172,15 +210,22 @@ fn with_windows<R>(
     data: &[u8],
     budget: &ManagedMemoryBudget,
     refill: Fill,
+    queries: Option<groups::Queries>,
     consume: impl FnOnce(&mut Consumer<'_, '_>) -> R,
 ) -> Option<R> {
     if data.len() <= LARGE_ROUTE_BOUNDARY {
         return None;
     }
     let end = (data.len() - INPUT_RESERVE) / CHUNK;
-    let mut storage = Storage::new(budget)?;
-    let (pages, scratch) = storage.words.split_at_mut(LEAD_PAGES * PAGE_WORDS);
-    let mut pages = pages.chunks_exact_mut(PAGE_WORDS);
+    let (page_words, scratch_words) = if queries.is_some() {
+        (HISTORY_WORDS + groups::WORDS, SCRATCH_WORDS + groups::TOKEN_WORDS)
+    } else {
+        (HISTORY_WORDS, SCRATCH_WORDS)
+    };
+    let page_storage = LEAD_PAGES * page_words;
+    let mut storage = Storage::new(budget, page_storage + WORKERS * scratch_words)?;
+    let (pages, scratch) = storage.words.split_at_mut(page_storage);
+    let mut pages = pages.chunks_exact_mut(page_words);
     let shared = Shared {
         slots: std::array::from_fn(|_| {
             Mutex::new(Slot {
@@ -199,8 +244,8 @@ fn with_windows<R>(
         let close = Close(shared);
         let mut joins: [Option<thread::ScopedJoinHandle<'_, ()>>; WORKERS] =
             std::array::from_fn(|_| None);
-        for (worker, words) in scratch.chunks_exact_mut(SCRATCH_WORDS).enumerate() {
-            let task = move || produce(data, worker, shared, refill, words);
+        for (worker, words) in scratch.chunks_exact_mut(scratch_words).enumerate() {
+            let task = move || produce(data, worker, shared, refill, queries, words);
             // If spawn fails, Close runs before the scope joins earlier workers.
             joins[worker] = Some(
                 thread::Builder::new()
@@ -212,6 +257,7 @@ fn with_windows<R>(
         let answer = consume(&mut Consumer {
             shared,
             input: data,
+            pinned: None,
         });
         drop(close);
         for handle in joins.into_iter().flatten() {
@@ -386,7 +432,15 @@ unsafe fn install_packet(
         .unwrap_or(false)
 }
 
-fn produce(data: &[u8], worker: usize, shared: &Shared<'_>, refill: Fill, words: &mut [u64]) {
+fn produce(
+    data: &[u8],
+    worker: usize,
+    shared: &Shared<'_>,
+    refill: Fill,
+    queries: Option<groups::Queries>,
+    words: &mut [u64],
+) {
+    let (words, tokens) = words.split_at_mut(SCRATCH_WORDS);
     let (heads, links) = {
         // SAFETY: these two exclusive U16 rows exactly cover the worker's
         // initialized word scratch allocation.
@@ -467,6 +521,9 @@ fn produce(data: &[u8], worker: usize, shared: &Shared<'_>, refill: Fill, words:
             };
             snapshot[ROW..ROW + CHUNK].copy_from_slice(&links[long..long + CHUNK]);
             snapshot[ROW + CHUNK..ROW + 2 * CHUNK].copy_from_slice(&links[short..short + CHUNK]);
+            if let Some(queries) = queries {
+                queries.prepare(data, links, begin, through, tokens, &mut page[HISTORY_WORDS..]);
+            }
             slot.page = Some(index);
         }
     }
@@ -490,6 +547,40 @@ pub unsafe extern "C" fn mech_compact_with_sliding_history(
     bytes: *const u8,
     len: usize,
 ) -> NativeStatus {
+    unsafe { with_scope(heap, input, output, entry, fill, bytes, len, None) }
+}
+
+/// Prepare history and complete match groups from the checked byte loan.
+///
+/// # Safety
+/// The adapter binds the root, fill and both read-only query callbacks to
+/// these packets and to this invocation's immutable byte loan.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_with_prepared_matches(
+    heap: *mut c_void,
+    input: *const u64,
+    output: *mut u64,
+    entry: Entry,
+    fill: Fill,
+    primary: groups::Probe,
+    lazy: groups::Probe,
+    bytes: *const u8,
+    len: usize,
+) -> NativeStatus {
+    let queries = groups::Queries { primary, lazy };
+    unsafe { with_scope(heap, input, output, entry, fill, bytes, len, Some(queries)) }
+}
+
+unsafe fn with_scope(
+    heap: *mut c_void,
+    input: *const u64,
+    output: *mut u64,
+    entry: Entry,
+    fill: Fill,
+    bytes: *const u8,
+    len: usize,
+    queries: Option<groups::Queries>,
+) -> NativeStatus {
     let serial = || unsafe { entry(heap, input, output) };
     if len <= LARGE_ROUTE_BOUNDARY || len > isize::MAX as usize || bytes.is_null() {
         return serial();
@@ -504,7 +595,7 @@ pub unsafe extern "C" fn mech_compact_with_sliding_history(
     };
     // SAFETY: the bound loan stays immutable through the final worker join.
     let data = unsafe { slice::from_raw_parts(bytes, len) };
-    with_windows(data, &budget, fill, |window| {
+    with_windows(data, &budget, fill, queries, |window| {
         let window = ptr::from_mut(window).cast();
         let _activation = Activation(ACTIVE.with(|active| active.replace((heap, window))));
         serial()
@@ -539,4 +630,118 @@ pub unsafe extern "C" fn mech_compact_sliding_history_fill(
         }
     }
     unsafe { serial(heap, input, output) }
+}
+
+/// The index belongs to the scope's current pinned page. Its lifetime ends
+/// at the next pin on this heap or when the synchronous scope ends.
+///
+/// # Safety
+/// Generated code may only read the returned index within its checked page.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_pin_prepared_matches(
+    heap: *mut c_void,
+    data: *const u8,
+    length: usize,
+    through: usize,
+    position: usize,
+    floor: u64,
+) -> *const u64 {
+    let (active, reader) = ACTIVE.with(Cell::get);
+    if reader.is_null() || heap != active {
+        return ptr::null();
+    }
+    let consumer = unsafe { &mut *reader.cast::<Consumer<'_, '_>>() };
+    consumer.pin(data, length, through, position, floor).unwrap_or(ptr::null())
+}
+
+const MATCH_PACKET_WORDS: usize = 16;
+
+unsafe fn exclusive_span<T>(
+    heap: &Heap<'_>,
+    address: usize,
+    capacity: usize,
+    owner: usize,
+) -> Option<*mut T> {
+    if address == 0 || address % align_of::<T>() != 0 || owner == 0 || owner % align_of::<Owner>() != 0
+        || capacity > isize::MAX as usize / size_of::<T>()
+    {
+        return None;
+    }
+    let pointer = ptr::with_exposed_provenance_mut::<Owner>(owner);
+    // SAFETY: the compiler proved this is the current live descriptor in
+    // the caller's row. Recheck the writable backing and heap membership.
+    let live = unsafe { &*pointer };
+    (heap.owner_at(live.slot) == Some(pointer)
+        && live.references == 1
+        && live.data.addr() == address
+        && live.capacity >= capacity
+        && live.stride == size_of::<T>())
+        .then(|| live.data.cast::<T>())
+}
+
+unsafe fn apply_packet(
+    heap: &Heap<'_>,
+    consumer: &Consumer<'_, '_>,
+    packet: &[usize; MATCH_PACKET_WORDS],
+) -> Option<groups::State> {
+    let &[
+        data, length, through, position, begin, limit, floor,
+        tokens, size, capacity, token_owner,
+        counts, count_len, count_capacity, count_owner, observations,
+    ] = packet;
+    if data != consumer.input.as_ptr().addr() || length != consumer.input.len()
+        || count_len != groups::ALPHABET || count_capacity < count_len
+        || size > capacity || limit > length || position >= limit || position >= through
+        || token_owner == count_owner
+    {
+        return None;
+    }
+    let page = consumer.pinned.as_ref()?;
+    let base = page.page?.checked_mul(CHUNK)?;
+    let records = page.words.get(HISTORY_WORDS..)?;
+    let page_input = consumer.input.get(base..base.checked_add(CHUNK)?)?;
+    let scan = groups::Scan { begin, stop: limit, indexed_through: through, floor: floor as u64 };
+    let view = groups::PageView::at(records, page_input, base, &scan)?;
+    let token_ptr = unsafe { exclusive_span::<MaybeUninit<u64>>(heap, tokens, capacity, token_owner)? };
+    let count_ptr = unsafe { exclusive_span::<u32>(heap, counts, count_capacity, count_owner)? };
+    let token_end = tokens.checked_add(capacity * size_of::<u64>())?;
+    let count_end = counts.checked_add(count_len * size_of::<u32>())?;
+    let input_end = data.checked_add(length)?;
+    let disjoint = |a, ae, b, be| ae <= b || be <= a;
+    if !disjoint(tokens, token_end, counts, count_end)
+        || !disjoint(tokens, token_end, data, input_end)
+        || !disjoint(counts, count_end, data, input_end)
+    {
+        return None;
+    }
+    let state = groups::State { position, tokens: size, observations: observations as u64 };
+    // SAFETY: the current checked caller loans disjoint exclusive owners.
+    // Token slots beyond size are uninitialized and are only written.
+    let tokens = unsafe { slice::from_raw_parts_mut(token_ptr, capacity) };
+    let counts = unsafe { slice::from_raw_parts_mut(count_ptr, count_len) };
+    view.consume(&scan, state, tokens, counts)
+}
+
+/// Apply only complete matches before the caller's live phase boundary.
+///
+/// # Safety
+/// The checked caller supplies the current row descriptors and an exclusive
+/// three-word reply slot. The input packet is valid for the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mech_compact_apply_prepared_matches(
+    heap: *mut c_void,
+    packet: *const usize,
+    reply: *mut u64,
+) -> u64 {
+    let (active, reader) = ACTIVE.with(Cell::get);
+    if reader.is_null() || heap != active {
+        return 0;
+    }
+    let consumer = unsafe { &*reader.cast::<Consumer<'_, '_>>() };
+    let heap = unsafe { &*heap.cast::<Heap<'_>>() };
+    let packet = unsafe { &*packet.cast::<[usize; MATCH_PACKET_WORDS]>() };
+    let Some(next) = (unsafe { apply_packet(heap, consumer, packet) }) else { return 0 };
+    let result = [next.position as u64, next.tokens as u64, next.observations];
+    unsafe { ptr::copy_nonoverlapping(result.as_ptr(), reply, result.len()) };
+    1
 }

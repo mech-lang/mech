@@ -13,6 +13,7 @@ use super::{
     layout::Layout,
     owner_flow::OwnerFlow,
     packed, phase_storage, phases,
+    prepared_matches::PreparedMatches,
     recipes::{self, Recipe},
     terminal_appends::TerminalAppends,
     vector_guard_facts, widening_reduction, word_collections, word_packs,
@@ -78,6 +79,7 @@ pub(super) struct Shared<'a> {
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
+    prepared_matches: Option<PreparedMatches>,
     pub kernels: Vec<word_collections::Kernel>,
     pub initial: BTreeMap<usize, Initial>,
     pub histogram: Option<cranelift_module::FuncId>,
@@ -256,7 +258,7 @@ fn define_with_pool<M: ResourceModule>(
             .is_some())
     .then(|| word_packs::define_matrix_word(module))
     .transpose()?;
-    let shared = Shared {
+    let mut shared = Shared {
         bounded,
         production,
         production_publication,
@@ -267,6 +269,7 @@ fn define_with_pool<M: ResourceModule>(
         layout,
         actions,
         phases,
+        prepared_matches: None,
         kernels,
         initial,
         histogram,
@@ -274,6 +277,25 @@ fn define_with_pool<M: ResourceModule>(
         matrix_word,
         classes,
     };
+    let scan = checked.as_deref().and_then(CheckedDefinition::prepared_scan).cloned();
+    if !observe && let Some(scan) = scan
+        && shared.phases.iter().filter_map(|phase| phase.history_worker()).any(|worker| worker.port == scan.port)
+        && scan.token_limit == 50_000 && scan.overrun == 623
+        && let Some([primary, lazy]) = &scan.queries
+        && PreparedMatches::check_query(&shared.layout, primary, 3)
+        && PreparedMatches::check_query(&shared.layout, lazy, 4)
+    {
+        let mut emit_query = |query| {
+            let entry = super::parallel::Entry::query(plan, query);
+            define_entry(module, prepared, false, &shared, Some(&entry), &[], false, None)?;
+            match module.declarations().get_name(&entry.symbol) {
+                Some(cranelift_module::FuncOrDataId::Func(id)) => Ok(id),
+                _ => Err(backend("checked match query lacks a local emitted body")),
+            }
+        };
+        let queries = [emit_query(primary)?, emit_query(lazy)?];
+        shared.prepared_matches = Some(PreparedMatches::new(&shared.layout, scan, queries)?);
+    }
     let mut workers = Vec::new();
     for region in prepared
         .metadata()
@@ -474,11 +496,21 @@ fn define_entry<M: ResourceModule>(
         ));
     }
     let actions = &shared.actions;
+    let is_query = worker.is_some_and(super::parallel::Entry::is_query);
     let memory = actions
         .iter()
         .enumerate()
         .any(|(site, a)| flow.reachable[site] && matches!(a, Recipe::Buffer { .. }))
-        || !plan.collections().is_empty();
+        || if is_query {
+            plan.blocks().iter().enumerate().any(|(site, block)| {
+                flow.reachable[site] && matches!(block.action(), Action::CollectionBegin { .. })
+            })
+        } else {
+            !plan.collections().is_empty()
+        };
+    if is_query && memory {
+        return Err(backend("checked match query requires a writable source action"));
+    }
     for (site, recipe) in actions.iter().enumerate() {
         if flow.reachable[site] {
             if let Recipe::Pending(op) = recipe {
@@ -492,7 +524,7 @@ fn define_entry<M: ResourceModule>(
         .phases
         .iter()
         .filter(|p| {
-            flow.reachable[p.header] && p.destinations().iter().all(|&site| flow.reachable[site])
+            !is_query && flow.reachable[p.header] && p.destinations().iter().all(|&site| flow.reachable[site])
         })
         .collect::<Vec<_>>();
     let packs = word_packs::derive(prepared)?
@@ -501,6 +533,14 @@ fn define_entry<M: ResourceModule>(
             flow.reachable[p.first as usize]
                 && flow.reachable[p.last as usize]
                 && flow.reachable[p.next as usize]
+        })
+        .map(|mut pack| {
+            // A private query starts after an outer source guard. Recheck
+            // the packed window using the actual worker packet's row.
+            if is_query {
+                pack.source_window = false;
+            }
+            pack
         })
         .collect::<Vec<_>>();
     let word_kernels = &shared.kernels;
@@ -874,7 +914,7 @@ fn define_entry<M: ResourceModule>(
         } else {
             symbol
         };
-        let production_entry = shared.bounded.as_ref().is_some_and(|proof| proof.is_production());
+        let production_entry = !is_query && shared.bounded.as_ref().is_some_and(|proof| proof.is_production());
         let mut signature = module.make_signature();
         signature.params = vec![AbiParam::new(types::I64); if memory { 3 } else { 2 }];
         signature.returns = vec![AbiParam::new(types::I64); 2];
@@ -997,6 +1037,9 @@ fn define_entry<M: ResourceModule>(
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
         let mut checked_retirements = Vec::new();
+        let prepared_matches = shared.prepared_matches.as_ref()
+            .filter(|_| worker.is_none() && !is_helper && !partitioned && production_entry);
+        let mut prepared_accesses = Vec::new();
         let mut dot_calls = Vec::new();
         let mut owner_accesses = Vec::new();
         let mut allocation_counts = Vec::new();
@@ -1130,9 +1173,11 @@ fn define_entry<M: ResourceModule>(
                     return Ok(Some(zero));
                 }
                 let value = if let Some(&at) = inputs.get(&slot) {
-                    if (shared.production.is_some() || production_entry) && !is_helper {
-                        // The selected adapter independently verifies the
-                        // canonical row and borrowed owner at both loan lanes.
+                    if ((shared.production.is_some() || production_entry) && !is_helper)
+                        || is_query && at < 2 * super::layout::ARRAY_WORDS
+                    {
+                        // The adapter and the private query producer give
+                        // both borrowed rows fixed geometry and no owner.
                         match at % 6 {
                             super::layout::ARRAY_OWNER => return Ok(Some(zero)),
                             super::layout::ARRAY_ROWS => return Ok(Some(b.ins().iconst(types::I64, 1))),
@@ -1823,6 +1868,7 @@ fn define_entry<M: ResourceModule>(
                 }
                 Ok(span_owners)
             };
+            let mut prepared_state = prepared_matches.map(|matches| matches.state(&mut b));
             eprintln!("compact-stage: source CFG");
             for (site, block) in plan.blocks().iter().enumerate() {
                 if site % 4096 == 0 {
@@ -1842,6 +1888,15 @@ fn define_entry<M: ResourceModule>(
                     continue;
                 }
                 b.switch_to_block(native);
+                if let Some((matches, state)) = prepared_matches.zip(prepared_state.as_mut()) {
+                    if site == matches.scan.initialize as usize {
+                        let heap = arrays.as_ref().ok_or_else(|| backend("prepared match scan lacks its invocation heap"))?.heap;
+                        matches.pin(module, &mut b, &words, heap, state)?;
+                    } else if site == matches.scan.header as usize {
+                        let heap = arrays.as_ref().ok_or_else(|| backend("prepared match scan lacks its invocation heap"))?.heap;
+                        matches.apply(module, &mut b, &words, heap, state)?;
+                    }
+                }
                 for ((proof, tail), (rank, seed)) in
                     countdown_tails.iter().zip(&mut countdown_values)
                 {
@@ -2463,6 +2518,9 @@ fn define_entry<M: ResourceModule>(
             }
             eprintln!("compact-stage: finalize SSA");
             capacity_growth = arrays.and_then(|arrays| arrays.capacity_growth);
+            if let Some(state) = prepared_state {
+                prepared_accesses = state.bindings;
+            }
             b.finalize();
             if census_homes.is_some() || direct_homes.is_some() {
                 let proof = words.prove_tracked_homes(&context.func);
@@ -2634,9 +2692,13 @@ fn define_entry<M: ResourceModule>(
         let collection_reads = collection_reads.into_iter()
             .map(|read| read.before_collection_compaction(&context.func))
             .collect::<Result<Vec<_>, _>>()?;
+        let prepared_accesses = prepared_accesses.into_iter()
+            .map(|access| access.before_compaction(&context.func)).collect::<Result<Vec<_>, _>>()?;
         if countdowns.is_empty() {
             context.func.dfg.compact_values();
         }
+        let prepared_accesses = prepared_accesses.into_iter()
+            .map(|access| access.observe(&mut context)).collect::<Result<Vec<_>, _>>()?;
         let collection_reads = collection_reads.into_iter().map(|read| read.observe(&mut context))
             .collect::<Result<Vec<_>, _>>()?;
         let (checked_reads, packed_reads) = if checked_reads.is_empty() && packed_reads.is_empty() {
@@ -3415,7 +3477,9 @@ fn define_entry<M: ResourceModule>(
                 context.eliminate_unreachable_code(module.isa()).map_err(backend)?;
             }
         }
+        let query_packet = is_query.then(|| super::checked_entry::resources::PhasePacket::capture_parameters(&mut context, [0, 1])).flatten();
         let defined = super::function_unit::ReadyFunction::new(function, context)
+            .with_phase_packet(query_packet)
             .with_marked_latches(marked_latches)
             .with_frame_relays(frame_relays)
             .with_spans(checked_spans)
@@ -3426,6 +3490,7 @@ fn define_entry<M: ResourceModule>(
             .with_scalar_stores(checked_scalar_stores)
             .with_writables(checked_writables)
             .with_continuations(continuation_arguments, moved_effects)
+            .with_prepared_matches(prepared_accesses)
             .with_reads(checked_reads)
             .with_phase_accesses(collection_reads)
             .with_packed_reads(packed_reads)
@@ -3483,6 +3548,9 @@ fn define_entry<M: ResourceModule>(
                 output_words,
                 terminal,
                 history_worker: phases.iter().find_map(|phase| phase.history_worker()),
+                prepared_matches: prepared_matches.map(|matches| super::checked_entry::PreparedMatchWorker {
+                    query_bodies: matches.queries,
+                }),
                 outline_packets,
                 continuation_bodies,
             });

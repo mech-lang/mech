@@ -79,17 +79,26 @@ pub(super) fn define<M: Module>(
     let call = if let Some(worker) = root.history_worker {
         let (data, len) = history_loan.filter(|_| root.heap_abi && production && capacity_aware)
             .ok_or_else(|| invalid("sliding history needs its checked byte loan and heap"))?;
-        let mut signature = m.make_signature();
-        signature.params.extend([AbiParam::new(types::I64); 7]);
-        signature.returns.extend([AbiParam::new(types::I64); 2]);
-        let provider = m.declare_function(
-            "mech_compact_with_sliding_history", Linkage::Import, &signature,
-        ).map_err(backend)?;
-        let provider = m.declare_func_in_func(provider, b.func);
         let entry = b.ins().func_addr(types::I64, target);
         let fill = m.declare_func_in_func(worker.fill, b.func);
         let fill = b.ins().func_addr(types::I64, fill);
-        b.ins().call(provider, &[heap, packet, out, entry, fill, data, len])
+        let mut args = vec![heap, packet, out, entry, fill];
+        let name = if let Some(prepared) = root.prepared_matches {
+            for id in prepared.query_bodies {
+                let query = m.declare_func_in_func(id, b.func);
+                args.push(b.ins().func_addr(types::I64, query));
+            }
+            "mech_compact_with_prepared_matches"
+        } else {
+            "mech_compact_with_sliding_history"
+        };
+        args.extend([data, len]);
+        let mut signature = m.make_signature();
+        signature.params = vec![AbiParam::new(types::I64); args.len()];
+        signature.returns.extend([AbiParam::new(types::I64); 2]);
+        let provider = m.declare_function(name, Linkage::Import, &signature).map_err(backend)?;
+        let provider = m.declare_func_in_func(provider, b.func);
+        b.ins().call(provider, &args)
     } else if root.heap_abi {
         b.ins().call(target, &[heap, packet, out])
     } else {
