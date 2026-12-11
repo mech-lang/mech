@@ -2630,6 +2630,12 @@ impl Inst {
                 high_half,
             } => {
                 let (op, dest_size, src_size) = match (alu_op, high_half) {
+                    (VecRRRLongModOp::Smlal16, false) => {
+                        ("smlal", VectorSize::Size32x4, VectorSize::Size16x4)
+                    }
+                    (VecRRRLongModOp::Smlal16, true) => {
+                        ("smlal2", VectorSize::Size32x4, VectorSize::Size16x8)
+                    }
                     (VecRRRLongModOp::Umlal8, false) => {
                         ("umlal", VectorSize::Size16x8, VectorSize::Size8x8)
                     }

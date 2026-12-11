@@ -2739,6 +2739,7 @@ impl Inst {
             } => {
                 debug_assert_eq!(rd.to_reg(), ri);
                 let (u, size, bit14) = match alu_op {
+                    VecRRRLongModOp::Smlal16 => (0b0, 0b01, 0b0),
                     VecRRRLongModOp::Umlal8 => (0b1, 0b00, 0b0),
                     VecRRRLongModOp::Umlal16 => (0b1, 0b01, 0b0),
                     VecRRRLongModOp::Umlal32 => (0b1, 0b10, 0b0),

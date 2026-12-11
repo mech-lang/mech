@@ -1770,6 +1770,8 @@
 
 (type VecRRRLongModOp
   (enum
+    ;; Signed halfword multiply add long
+    (Smlal16)
     ;; Unsigned multiply add long
     (Umlal8)
     (Umlal16)
