@@ -20,6 +20,8 @@ use std::collections::BTreeMap;
 pub(in super::super) mod blocks;
 #[path = "level6_sliding_history.rs"]
 pub(in super::super) mod history;
+#[path = "level6_sliding_counts.rs"]
+mod counts;
 #[path = "level6_sliding_phase.rs"]
 pub(in super::super) mod phase;
 #[path = "level6_sliding_probe.rs"]

@@ -25,6 +25,7 @@ pub(in super::super::super) struct Phase {
     pub(in super::super) cap: u64,
     pub(in super::super) appends: Vec<Site>,
     maximum_overrun: u64,
+    counts: Option<Result<super::counts::Counts, Missing>>,
 }
 
 pub(in super::super::super) fn derive(
@@ -156,7 +157,7 @@ impl Check<'_, '_> {
         let active = dag
             .with_constant(WorkOp::FloorDivide, length, 3)
             .ok_or(bad)?;
-        Ok(Phase {
+        let mut proof = Phase {
             scope: scope(parent, body, active, dag),
             seek,
             result,
@@ -167,7 +168,16 @@ impl Check<'_, '_> {
             cap,
             appends,
             maximum_overrun: OVERRUN,
-        })
+            counts: None,
+        };
+        if route.reserve != 0
+            && let Some(clipped) = route.scopes.get(2).and_then(|scope| self.tail(scope.source))
+        {
+            proof.counts = Some(super::counts::derive(
+                shape, &proof, body, search, lazy, clipped,
+            ));
+        }
+        Ok(proof)
     }
 
     fn miss(&self, body: &Tail, route: &Route) -> Option<()> {

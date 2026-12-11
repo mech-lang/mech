@@ -704,6 +704,18 @@ struct Increase {
     result: Value,
 }
 
+pub(in super::super) fn row_increment(
+    shape: &Shape<'_, '_>,
+    output: Value,
+    use_site: Site,
+) -> Option<(Site, Value, Value)> {
+    let output = shape.packed_source(output, use_site);
+    let at = shape.site(output)?;
+    let step = increment(shape, at)?;
+    (step.result == output && shape.definition_precedes(at, use_site))
+        .then_some((at, step.row, step.ordinal))
+}
+
 fn increment(shape: &Shape<'_, '_>, at: Site) -> Option<Increase> {
     let ([row, value, selector], result) = operation(shape, at, Primitive::MatrixIndexedReplace)?;
     let ordinal = shape.packed_source(add_left(shape, selector, 1, at)?, at);
