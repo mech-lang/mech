@@ -151,7 +151,7 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
             }
         }
         // Exercise every split of two adjacent rows. In particular,
-        // a short second row may put the following pair at an odd row.
+        // an empty second row may put the next pair at an odd row.
         let dot = |range: std::ops::Range<usize>| {
             range.fold(0.25, |sum, i| sum + data[i] * samples[keys[i] as usize])
         };
@@ -193,6 +193,27 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
         };
         assert_eq!(status, 0);
         assert_eq!(result, [0.0, 1.25, 0.25, 1.25, -0.75]);
+
+        // A singleton in either lane must keep the other row's tail
+        // attached to its own ordered prefix, including cancellation.
+        for stops in [[0, 1, 4, 6, 7, 9], [0, 3, 4, 5, 7, 9]] {
+            let status = unsafe {
+                call(
+                    result.as_mut_ptr(),
+                    factors.as_ptr(),
+                    keys.as_ptr(),
+                    ones.as_ptr(),
+                    stops.as_ptr(),
+                )
+            };
+            assert_eq!(status, 0);
+            for (got, limits) in result.iter().zip(stops.windows(2)) {
+                let expected = factors[limits[0] as usize..limits[1] as usize]
+                    .iter()
+                    .fold(0.25_f64, |sum, &term| sum + term);
+                assert_eq!(got.to_bits(), expected.to_bits());
+            }
+        }
     }
 }
 

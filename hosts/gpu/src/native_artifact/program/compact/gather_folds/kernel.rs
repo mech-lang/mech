@@ -175,8 +175,8 @@ impl Streams {
     }
 
     // The caller proves two adjacent offsets are readable. Bound both
-    // spans before reading any elements. A short or descending span
-    // returns to the existing one-row path, including its empty-row rule.
+    // spans before reading any elements. Empty or descending spans
+    // retain the one-row path, including its empty-row rule.
     fn adjacent(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -197,11 +197,16 @@ impl Streams {
         let left = b.ins().icmp(IntCC::UnsignedLessThanOrEqual, first, split);
         let both = b.ins().band(fits, second);
         let valid = b.ins().band(both, left);
-        let together = b.create_block();
-        b.ins().brif(valid, together, &[], single, &[]);
-        b.switch_to_block(together);
-
+        let wide = b.create_block();
+        let short = b.create_block();
+        let tails = b.create_block();
+        let partials = b.append_block_param(tails, types::F64X2);
+        let left_at = b.append_block_param(tails, types::I64);
+        let right_at = b.append_block_param(tails, types::I64);
+        let seeds = b.ins().splat(types::F64X2, seed);
         let flags = MemFlags::new().with_readonly();
+        b.ins().brif(valid, wide, &[], short, &[]);
+        b.switch_to_block(wide);
         let keys = [first, middle].map(|start| {
             let ptr = address(b, self.keys, start);
             let raw = b.ins().load(types::I128, flags, ptr, 0);
@@ -217,11 +222,46 @@ impl Streams {
         // The first two products of each row feed that row's own seed
         // in order. Their remaining spans are independent and may differ.
         let rows = OrderedRows::new(b);
-        let seeds = b.ins().splat(types::F64X2, seed);
         let sums = rows.apply(b, Op::F64Add, seeds, products);
-        [(0, first, middle), (1, middle, end)].map(|(lane, start, stop)| {
-            let partial = b.ins().extractlane(sums, lane);
-            let at = b.ins().iadd_imm(start, 2);
+        let left = b.ins().iadd_imm(first, 2);
+        let right = b.ins().iadd_imm(middle, 2);
+        b.ins()
+            .jump(tails, &[sums.into(), left.into(), right.into()]);
+
+        // If one row is a singleton, consume one term from each row.
+        // No speculative second load across either segment boundary.
+        b.switch_to_block(short);
+        let left = b.ins().icmp(IntCC::UnsignedLessThan, first, middle);
+        let right = b.ins().icmp(IntCC::UnsignedLessThan, middle, end);
+        let fits = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThanOrEqual, end, limit as i64);
+        let active = b.ins().band(left, right);
+        let valid = b.ins().band(active, fits);
+        let narrow = b.create_block();
+        b.ins().brif(valid, narrow, &[], single, &[]);
+        b.switch_to_block(narrow);
+        let keys = [first, middle].map(|start| {
+            let ptr = address(b, self.keys, start);
+            b.ins().load(types::I64, flags, ptr, 0)
+        });
+        self.check_keys(b, &keys);
+        let [lo, hi] = [first, middle].map(|start| {
+            let ptr = address(b, self.weights, start);
+            b.ins().load(types::F64, flags, ptr, 0)
+        });
+        let weights = b.ins().scalar_to_vector(types::F64X2, lo);
+        let weights = b.ins().insertlane(weights, hi, 1);
+        let products = self.pair_products(b, weights, &keys);
+        let sums = f64_arithmetic(b, Op::F64Add, seeds, products);
+        let left = b.ins().iadd_imm(first, 1);
+        let right = b.ins().iadd_imm(middle, 1);
+        b.ins()
+            .jump(tails, &[sums.into(), left.into(), right.into()]);
+
+        b.switch_to_block(tails);
+        [(0, left_at, middle), (1, right_at, end)].map(|(lane, at, stop)| {
+            let partial = b.ins().extractlane(partials, lane);
             let more = b.ins().icmp(IntCC::UnsignedLessThan, at, stop);
             let tail = b.create_block();
             let finish = b.create_block();
