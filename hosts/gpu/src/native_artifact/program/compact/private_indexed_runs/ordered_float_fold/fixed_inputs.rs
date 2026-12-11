@@ -66,8 +66,9 @@ impl Kernel {
         b: &mut FunctionBuilder<'_>,
         words: &Words,
     ) {
+        let rebase_cursor = super::paired::PackedRange::supports_rebased_cursor(self);
         if let Some(outer) = &mut self.outer {
-            outer.admit_schedule(b, words, &self.streams, &self.reads);
+            outer.admit_schedule(b, words, &self.streams, &self.reads, rebase_cursor);
         }
         let Some((last_ordinal, extents)) = self.fixed_rows(plan, flow) else {
             return;
