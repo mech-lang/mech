@@ -1,5 +1,7 @@
 //! Compose an outer, checked range producer with an ordered floating fold.
 //! Neither transition may publish anything except its next scalar carrier.
+mod clipped;
+
 use super::super::ARRAY_OWNER;
 use super::*;
 use std::collections::BTreeSet;
@@ -7,6 +9,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Step {
     Scalar(Op, [Word; 2]),
+    Total(Op, [Word; 2]),
     Read(SourceValue, Word),
 }
 
@@ -109,6 +112,7 @@ pub(super) struct Plan {
     branch: Option<Branch>,
     prefix: Vec<Step>,
     arms: Vec<Arm>,
+    grid: Option<clipped::Grid>,
 }
 
 fn control(returning: bool) -> Option<Visit> {
@@ -242,7 +246,9 @@ impl Plan {
             };
             for step in &c.steps {
                 match *step {
-                    Step::Scalar(_, args) => args.into_iter().for_each(&mut capture),
+                    Step::Scalar(_, args) | Step::Total(_, args) => {
+                        args.into_iter().for_each(&mut capture)
+                    }
                     Step::Read(source, index) => {
                         capture(index);
                         tables.push(source);
@@ -297,7 +303,9 @@ impl Plan {
                 .map(|value| (value.get(), analysis.layout.slot(value.get())))
                 .collect()
         };
+        let grid = clipped::Grid::prove(&decision.steps[..prefix], branch, &arms, end);
         Some(Self {
+            grid,
             entry,
             guard,
             tag,
@@ -358,6 +366,15 @@ impl Environment {
     ) {
         for step in steps {
             let value = match *step {
+                Step::Total(op, args) => {
+                    let [x, y] = args.map(|word| self.value(b, values, word));
+                    match op {
+                        Op::U64Add => b.ins().iadd(x, y),
+                        Op::U64Sub => b.ins().isub(x, y),
+                        Op::U64Mul => b.ins().imul(x, y),
+                        _ => unreachable!("proved integer range operation"),
+                    }
+                }
                 Step::Scalar(op, args) => {
                     let args = args.map(|word| self.value(b, values, word));
                     primitive(b, op, &args, error)
@@ -405,6 +422,10 @@ fn checked_stream(
 }
 
 impl Plan {
+    pub(super) fn clipped_rank(&self) -> Option<usize> {
+        self.grid.as_ref().map(clipped::Grid::rank)
+    }
+
     pub(super) fn emit(
         &self,
         fold: &Kernel,
@@ -467,10 +488,17 @@ impl Plan {
             .iter()
             .map(|(&v, &slot)| (v, words.read(b, slot)))
             .collect();
-        let mut seed = vec![first.into()];
+        let spans = match &self.grid {
+            Some(grid) => grid.intervals(b, &params, first, ordinary),
+            None => vec![(first, last)],
+        };
         let head = b.create_block();
         let advance = b.create_block();
-        b.append_block_param(head, types::I64);
+        let mut seed = Vec::new();
+        for &(start, _) in &spans {
+            seed.push(BlockArg::Value(start));
+            b.append_block_param(head, types::I64);
+        }
         for &slot in &self.lanes {
             let bits = words.read(b, fold.base + slot);
             seed.push(b.ins().bitcast(types::F64, flags, bits).into());
@@ -480,45 +508,52 @@ impl Plan {
         b.ins().jump(head, &seed);
         b.switch_to_block(head);
         let args = b.block_params(head).to_vec();
-        let cursor = args[0];
+        let (coordinates, carried) = args.split_at(spans.len());
         let env = Environment {
-            cursor,
+            cursor: coordinates[0],
             params,
             tables,
         };
-        let mut prefix = Vec::new();
-        env.emit(b, &self.prefix, &mut prefix, failure, ordinary);
-        let join = b.create_block();
-        b.append_block_param(join, types::I64);
-        b.append_block_param(join, types::I64);
-        let branches = self
-            .arms
-            .iter()
-            .map(|_| b.create_block())
-            .collect::<Vec<_>>();
-        if let Some(split) = self.branch {
-            b.ins()
-                .brif(prefix[split.expression], branches[1], &[], branches[0], &[]);
+        let [start, end] = if let Some(grid) = &self.grid {
+            let mut values = coordinates.to_vec();
+            env.emit(b, &grid.active.steps, &mut values, failure, ordinary);
+            grid.active.bounds.map(|word| env.value(b, &values, word))
         } else {
-            b.ins().jump(branches[0], &[]);
-        }
-        for (block, arm) in branches.into_iter().zip(&self.arms) {
-            b.switch_to_block(block);
-            b.seal_block(block);
-            let mut values = prefix.clone();
-            env.emit(b, &arm.steps, &mut values, failure, ordinary);
-            let bounds = arm
-                .bounds
-                .map(|word| BlockArg::Value(env.value(b, &values, word)));
-            b.ins().jump(join, &bounds);
-        }
-        b.switch_to_block(join);
-        b.seal_block(join);
-        let start = b.block_params(join)[0];
-        let end = b.block_params(join)[1];
+            let mut prefix = Vec::new();
+            env.emit(b, &self.prefix, &mut prefix, failure, ordinary);
+            let join = b.create_block();
+            b.append_block_param(join, types::I64);
+            b.append_block_param(join, types::I64);
+            let branches = self
+                .arms
+                .iter()
+                .map(|_| b.create_block())
+                .collect::<Vec<_>>();
+            if let Some(split) = self.branch {
+                b.ins()
+                    .brif(prefix[split.expression], branches[1], &[], branches[0], &[]);
+            } else {
+                b.ins().jump(branches[0], &[]);
+            }
+            for (block, arm) in branches.into_iter().zip(&self.arms) {
+                b.switch_to_block(block);
+                b.seal_block(block);
+                let mut values = prefix.clone();
+                env.emit(b, &arm.steps, &mut values, failure, ordinary);
+                let bounds = arm
+                    .bounds
+                    .map(|word| BlockArg::Value(env.value(b, &values, word)));
+                b.ins().jump(join, &bounds);
+            }
+            b.switch_to_block(join);
+            b.seal_block(join);
+            let start = b.block_params(join)[0];
+            let end = b.block_params(join)[1];
+            [start, end]
+        };
         let nonempty = b.ins().icmp(IntCC::UnsignedLessThan, start, end);
         let check = b.create_block();
-        let pass = args[1..]
+        let pass = carried
             .iter()
             .copied()
             .map(BlockArg::Value)
@@ -551,22 +586,35 @@ impl Plan {
             keys: None,
             key_limit: None,
         };
-        let sums = fold.reduce(b, start, end, &args[1..], &inputs, ordinary);
+        let sums = fold.reduce(b, start, end, carried, &inputs, ordinary);
         let sums = sums.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
         b.ins().jump(advance, &sums);
         b.switch_to_block(advance);
         b.seal_block(advance);
         let sums = b.block_params(advance).to_vec();
-        // The literal exclusive end proves that the increment fits.
-        let next = b.ins().iadd_imm(cursor, 1);
-        let mut resumed = vec![next.into()];
-        resumed.extend(sums.iter().copied().map(BlockArg::Value));
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, last);
-        let done = b.create_block();
-        b.ins().brif(more, head, &resumed, done, &[]);
+        // Carry only at the end of a digit. Each exclusive end proves
+        // its increment fits. The rank-one case is the flat ordinal loop.
+        for i in (0..spans.len()).rev() {
+            let next = b.ins().iadd_imm(coordinates[i], 1);
+            let mut resumed = coordinates[..i]
+                .iter()
+                .copied()
+                .map(BlockArg::Value)
+                .collect::<Vec<_>>();
+            resumed.push(BlockArg::Value(next));
+            resumed.extend(
+                spans[i + 1..]
+                    .iter()
+                    .map(|&(start, _)| BlockArg::Value(start)),
+            );
+            resumed.extend(sums.iter().copied().map(BlockArg::Value));
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, next, spans[i].1);
+            let carry = b.create_block();
+            b.ins().brif(more, head, &resumed, carry, &[]);
+            b.switch_to_block(carry);
+            b.seal_block(carry);
+        }
         b.seal_block(head);
-        b.switch_to_block(done);
-        b.seal_block(done);
         for (&slot, sum) in self.lanes.iter().zip(sums) {
             let bits = b.ins().bitcast(types::I64, flags, sum);
             words.write(b, fold.base + slot, bits);

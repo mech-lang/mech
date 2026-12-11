@@ -1390,6 +1390,7 @@ impl Run {
                     "indexed_stride":fold.indexed_stride(),
                     "key_extent":fold.key_extent,
                     "outer_trip_limit":fold.outer_trip_limit(),
+                    "clipped_rank":fold.clipped_rank(),
                     "direct_comparisons":fold.direct_comparisons()
                 }),
             ),

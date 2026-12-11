@@ -604,6 +604,10 @@ impl Kernel {
         })
     }
 
+    pub(super) fn clipped_rank(&self) -> Option<usize> {
+        self.outer.as_ref().and_then(|outer| outer.clipped_rank())
+    }
+
     pub(super) fn outer_trip_limit(&self) -> Option<u64> {
         self.outer.as_ref().map(|outer| outer.end)
     }
