@@ -1,4 +1,6 @@
 //! Reuse a compact ordered list of admitted ranges across nested folds.
+mod packed;
+
 use super::*;
 use cranelift_codegen::ir::{StackSlot, StackSlotData, StackSlotKind};
 
@@ -15,6 +17,7 @@ struct Cache {
     bound: Value,
     streams: BTreeMap<u32, (Value, Value)>,
     tables: BTreeMap<u32, (Value, Value)>,
+    packed: Option<packed::Span>,
 }
 
 impl Plan {
@@ -53,6 +56,14 @@ impl Plan {
         self.capacity
     }
 
+    pub(super) fn packed_span_bytes(&self) -> Option<u32> {
+        self.cache
+            .as_ref()?
+            .packed
+            .as_ref()
+            .map(packed::Span::bytes)
+    }
+
     pub(super) fn admit(
         &mut self,
         b: &mut FunctionBuilder<'_>,
@@ -61,6 +72,7 @@ impl Plan {
         tables: &BTreeMap<u32, usize>,
         streams: &BTreeMap<u32, usize>,
         reads: &[Read],
+        rebase_cursor: bool,
     ) {
         // Reuse payload-derived bounds only for all-borrowed calls. A
         // borrowed backing remains read-only even through an aliased input.
@@ -97,8 +109,15 @@ impl Plan {
         for axis in 0..grid.rank() {
             b.ins().stack_store(zero, slot, Cache::key_offset(axis));
         }
+        let packed = rebase_cursor
+            .then(|| {
+                let max_members = grid.packed_members(self.capacity)?;
+                packed::Span::reserve(b, max_members, reads)
+            })
+            .flatten();
         self.cache = Some(Cache {
             slot,
+            packed,
             reusable,
             valid,
             bound,
@@ -148,7 +167,7 @@ impl Plan {
             .iter()
             .map(|(&v, &slot)| (v, words.read(b, slot)))
             .collect();
-        let (records, count) = cache.prepare(b, grid, &params, first, ordinary);
+        let (records, count, pointers) = cache.prepare(b, grid, &params, first, ordinary, pointers);
         let packed = paired::PackedRange::prove(b, fold);
         let flags = MemFlags::new();
         let seed = plan
@@ -243,7 +262,8 @@ impl Cache {
         params: &BTreeMap<u32, Value>,
         first: Value,
         ordinary: Block,
-    ) -> (Value, Value) {
+        pointers: BTreeMap<u32, Value>,
+    ) -> (Value, Value, BTreeMap<u32, Value>) {
         let count = b.ins().stack_load(types::I64, self.slot, 0);
         let known = b.ins().icmp_imm(IntCC::NotEqual, count, -1);
         let mut hit = b.ins().band(self.reusable, known);
@@ -261,7 +281,12 @@ impl Cache {
         let build = b.create_block();
         let ready = b.create_block();
         b.append_block_param(ready, types::I64);
-        b.ins().brif(hit, ready, &[count.into()], build, &[]);
+        let mut hit_args = vec![count.into()];
+        if self.packed.is_some() {
+            b.append_block_param(ready, types::I8);
+            hit_args.push(b.ins().iconst(types::I8, 1).into());
+        }
+        b.ins().brif(hit, ready, &hit_args, build, &[]);
         b.switch_to_block(build);
         b.seal_block(build);
         // A failed rebuild leaves the source state and the cache invalid.
@@ -305,9 +330,19 @@ impl Cache {
             b.ins().stack_store(key, self.slot, Self::key_offset(axis));
         }
         b.ins().stack_store(count, self.slot, 0);
-        b.ins().jump(ready, &[count.into()]);
+        let mut build_args = vec![count.into()];
+        if let Some(packed) = &self.packed {
+            packed.reset(b);
+            build_args.push(b.ins().iconst(types::I8, 0).into());
+        }
+        b.ins().jump(ready, &build_args);
         b.switch_to_block(ready);
         b.seal_block(ready);
-        (records, b.block_params(ready)[0])
+        let count = b.block_params(ready)[0];
+        if let Some(packed) = &self.packed {
+            let reused = b.block_params(ready)[1];
+            return packed.choose(b, records, count, reused, pointers);
+        }
+        (records, count, pointers)
     }
 }

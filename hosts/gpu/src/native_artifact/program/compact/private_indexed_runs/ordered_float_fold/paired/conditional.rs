@@ -174,6 +174,30 @@ pub(in super::super) struct PackedRange<'a> {
 
 impl<'a> PackedRange<'a> {
     pub(in super::super) fn prove(b: &mut FunctionBuilder<'_>, fold: &'a Kernel) -> Option<Self> {
+        let guard = Self::independent(fold)?;
+        Some(Self {
+            guard,
+            rows: OrderedRows::new(b),
+            join: fold.comparison_join?,
+        })
+    }
+
+    pub(in super::super) fn supports_rebased_cursor(fold: &'a Kernel) -> bool {
+        Self::independent(fold).is_some()
+            && fold.prefix.iter().all(|test| {
+                test.inputs.iter().all(|word| {
+                    matches!(
+                        word,
+                        Word::FoldCell(_)
+                            | Word::FoldExternal(_)
+                            | Word::Bits(_)
+                            | Word::FoldExpression(_)
+                    )
+                })
+            })
+    }
+
+    fn independent(fold: &'a Kernel) -> Option<Guard<'a>> {
         let guard = Guard::prove(fold)?;
         let unchanged = &fold.arms[usize::from(!guard.take_if_true)];
         // The other arm preserves the carrier. Comparisons observe inputs,
@@ -197,11 +221,7 @@ impl<'a> PackedRange<'a> {
         {
             return None;
         }
-        Some(Self {
-            guard,
-            rows: OrderedRows::new(b),
-            join: fold.comparison_join?,
-        })
+        Some(guard)
     }
 
     pub(in super::super) fn pack(

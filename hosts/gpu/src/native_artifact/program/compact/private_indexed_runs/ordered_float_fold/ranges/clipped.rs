@@ -357,6 +357,17 @@ impl Grid {
         (capacity <= 32).then_some(capacity as u32)
     }
 
+    pub(super) fn packed_members(&self, clipped_capacity: u32) -> Option<u64> {
+        let counted = self.counted.as_ref()?;
+        let clipped_capacity = u64::from(clipped_capacity);
+        // A temporary for the full domain can be as large as the original
+        // cursor stream. Reserve optional packing only for a strict subspan.
+        if clipped_capacity >= counted.max_index {
+            return None;
+        }
+        clipped_capacity.checked_mul(counted.width)
+    }
+
     pub(super) fn schedule_key(&self, params: &BTreeMap<u32, Value>) -> Vec<Value> {
         self.axes.iter().map(|axis| params[&axis.base]).collect()
     }
