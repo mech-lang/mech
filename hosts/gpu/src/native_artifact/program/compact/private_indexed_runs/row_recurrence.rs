@@ -456,6 +456,15 @@ pub(super) struct Kernel {
     codes: [u8; 3],
 }
 
+// Check a seed x with the sign bit of wrapping(x + HEADROOM). This
+// admits exactly [-2^62, 2^62 - 1], leaving 2^62 in either direction.
+const HEADROOM: i64 = 1 << 62;
+
+fn row_adjustments_fit(steps: u64, deltas: [i64; 4]) -> bool {
+    let largest = deltas.into_iter().map(i64::unsigned_abs).max().unwrap();
+    u128::from(largest) * u128::from(steps) <= HEADROOM as u128
+}
+
 impl Kernel {
     pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
         let row = words.read(b, self.row);
@@ -544,6 +553,24 @@ impl Kernel {
         let diagonal = b.ins().load(types::I64, flags, diagonal_address, 0);
         let left = b.ins().load(types::I64, flags, left_address, 0);
 
+        // Each selected score descends from a seed plus at most one
+        // adjustment per visited column. Bound a full row even on re-entry.
+        // Check the two initial seeds here. After that only `up` is new.
+        let bounded = row_adjustments_fit(
+            self.last_column - 1,
+            [self.equal, self.unequal, self.up, self.left],
+        );
+        if bounded {
+            let a = b.ins().iadd_imm(diagonal, HEADROOM);
+            let c = b.ins().iadd_imm(left, HEADROOM);
+            let seeds = b.ins().bor(a, c);
+            let safe = b.ins().icmp_imm(IntCC::SignedGreaterThanOrEqual, seeds, 0);
+            let ready = b.create_block();
+            b.ins().brif(safe, ready, &[], ordinary, &[]);
+            b.switch_to_block(ready);
+            b.seal_block(ready);
+        }
+
         let equal = b.ins().iconst(types::I64, self.equal);
         let unequal = b.ins().iconst(types::I64, self.unequal);
         let up_delta = b.ins().iconst(types::I64, self.up);
@@ -566,11 +593,24 @@ impl Kernel {
         let column_byte = b.ins().load(types::I8, flags, column_address, 0);
         let matched = b.ins().icmp(IntCC::Equal, column_byte, row_byte);
         let delta = b.ins().select(matched, equal, unequal);
-        let (diagonal, failed_diagonal) = b.ins().sadd_overflow(diagonal, delta);
-        let (above, failed_up) = b.ins().sadd_overflow(up, up_delta);
-        let (left, failed_left) = b.ins().sadd_overflow(left, left_delta);
-        let failed = b.ins().bor(failed_diagonal, failed_up);
-        let failed = b.ins().bor(failed, failed_left);
+        let (diagonal, above, left, failed) = if bounded {
+            // A rejected seed resumes at this column, before either store.
+            // On success it also becomes the next column's diagonal.
+            let biased = b.ins().iadd_imm(up, HEADROOM);
+            let failed = b.ins().icmp_imm(IntCC::SignedLessThan, biased, 0);
+            (
+                b.ins().iadd(diagonal, delta),
+                b.ins().iadd(up, up_delta),
+                b.ins().iadd(left, left_delta),
+                failed,
+            )
+        } else {
+            let (diagonal, failed_diagonal) = b.ins().sadd_overflow(diagonal, delta);
+            let (above, failed_up) = b.ins().sadd_overflow(up, up_delta);
+            let (left, failed_left) = b.ins().sadd_overflow(left, left_delta);
+            let failed = b.ins().bor(failed_diagonal, failed_up);
+            (diagonal, above, left, b.ins().bor(failed, failed_left))
+        };
         let put = b.create_block();
         b.ins().brif(failed, resume, &[ordinal.into()], put, &[]);
         b.switch_to_block(put);
@@ -617,4 +657,20 @@ impl Kernel {
 fn offset_pointer(b: &mut FunctionBuilder<'_>, data: Value, index: Value, stride: u64) -> Value {
     let bytes = b.ins().imul_imm(index, stride as i64);
     b.ins().iadd(data, bytes)
+}
+
+#[test]
+fn score_row_margin_covers_all_deltas_and_rejects_wide_steps() {
+    let step = HEADROOM / 4;
+    assert!(row_adjustments_fit(4, [-step, 1, 0, step]));
+    assert!(row_adjustments_fit(1, [0, HEADROOM, 0, 0]));
+    assert!(row_adjustments_fit(u64::MAX, [0; 4]));
+    assert!(!row_adjustments_fit(u64::MAX, [i64::MAX; 4]));
+    for i in 0..4 {
+        let mut deltas = [0; 4];
+        for delta in [-step - 1, step + 1, i64::MIN] {
+            deltas[i] = delta;
+            assert!(!row_adjustments_fit(4, deltas));
+        }
+    }
 }
