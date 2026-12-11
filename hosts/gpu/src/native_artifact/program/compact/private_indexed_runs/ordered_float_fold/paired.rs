@@ -218,9 +218,9 @@ impl<'a> Plan<'a> {
         b.block_params(done).to_vec()
     }
 
-    // Each lane is a separate row. Compute two terms per trip, checking
-    // all four initialized keys before the first gather. The terms still
-    // enter each row's accumulator one at a time in source order.
+    // Each lane is a separate row. Check the two key pairs just before
+    // using them. A wider trip shares the loop backedge and completes
+    // the first pair of terms before loading keys for the second.
     pub(super) fn reduce_rows(
         &self,
         k: &Kernel,
@@ -232,6 +232,24 @@ impl<'a> Plan<'a> {
         retry: Block,
     ) -> Vec<Value> {
         debug_assert!(terms >= 2 && terms.is_multiple_of(2));
+        // Amortize the loop backedge for short expressions with complete
+        // groups. Keep the existing two-term trip for other shapes.
+        let width = if terms.is_multiple_of(4)
+            && k.reads.len() <= 6
+            && k.reads
+                .iter()
+                .filter(|read| read.address == Address::Indirect)
+                .count()
+                <= 3
+            && self.arm.ops.len() <= 28
+        {
+            4
+        } else {
+            2
+        };
+        let flags = MemFlags::new();
+        let row_base = inputs.keys.expect("proved first row");
+        let next_base = b.ins().iadd_imm(row_base, row_stride_bytes);
         let first = b.ins().iconst(types::I64, 0);
         let body = b.create_block();
         let done = b.create_block();
@@ -249,50 +267,52 @@ impl<'a> Plan<'a> {
             .collect::<Vec<_>>();
         b.ins().jump(body, &initial);
         b.switch_to_block(body);
-        let flags = MemFlags::new();
-        let offset = b.ins().ishl_imm(at, 3);
-        let keys = b.ins().iadd(inputs.keys.expect("proved first row"), offset);
-        let across = b.ins().iadd_imm(keys, row_stride_bytes);
-        let pairs = [keys, across].map(|address| load_key_pair(b, address, 0));
-        guard_keys(
-            b,
-            &pairs,
-            inputs.key_limit.expect("proved key limit"),
-            retry,
-        );
-
-        for term in 0..2 {
-            let mut cells = Vec::with_capacity(k.reads.len());
-            for (read, &fixed) in k.reads.iter().zip(&inputs.stable) {
-                let base = inputs.pointers[&read.source.get()];
-                let value = match read.address {
-                    Address::Indirect => {
-                        let [a, c] = pairs.map(|pair| {
-                            let bytes = b.ins().ishl_imm(pair[term], 3);
-                            let ptr = b.ins().iadd(base, bytes);
-                            b.ins().load(types::F64, flags, ptr, 0)
-                        });
-                        let low = b.ins().scalar_to_vector(types::F64X2, a);
-                        b.ins().insertlane(low, c, 1)
-                    }
-                    Address::Cursor => {
-                        let address = b.ins().iadd(base, offset);
-                        let item = b.ins().load(types::F64, flags, address, (term * 8) as i32);
-                        b.ins().splat(types::F64X2, item)
-                    }
-                    Address::Fixed(_) => fixed.expect("proved fixed row values"),
-                };
-                cells.push(value);
+        let addresses = [row_base, next_base].map(|row| b.ins().iadd(row, at));
+        let limit = inputs.key_limit.expect("proved key limit");
+        for group in (0..width).step_by(2) {
+            let pairs = addresses.map(|row| load_key_pair(b, row, (group * 8) as i32));
+            guard_keys(b, &pairs, limit, retry);
+            for term in group..group + 2 {
+                let mut cells = Vec::with_capacity(k.reads.len());
+                for (read, &fixed) in k.reads.iter().zip(&inputs.stable) {
+                    let base = inputs.pointers[&read.source.get()];
+                    let value = match read.address {
+                        Address::Indirect => {
+                            let [a, c] = pairs.map(|pair| {
+                                let key = pair[term - group];
+                                let bytes = b.ins().ishl_imm(key, 3);
+                                let ptr = b.ins().iadd(base, bytes);
+                                b.ins().load(types::F64, flags, ptr, 0)
+                            });
+                            let low = b.ins().scalar_to_vector(types::F64X2, a);
+                            b.ins().insertlane(low, c, 1)
+                        }
+                        Address::Cursor => {
+                            let address = b.ins().iadd(base, at);
+                            let item = b.ins().load(types::F64, flags, address, (term * 8) as i32);
+                            b.ins().splat(types::F64X2, item)
+                        }
+                        Address::Fixed(_) => fixed.expect("proved fixed row values"),
+                    };
+                    cells.push(value);
+                }
+                let values = self.evaluate(b, k, inputs, &cells);
+                for (sum, &(op, term)) in sums.iter_mut().zip(&self.reductions) {
+                    *sum = f64_arithmetic(b, op, *sum, values[term].expect("packed contribution"));
+                }
             }
-            let values = self.evaluate(b, k, inputs, &cells);
-            for (sum, &(op, term)) in sums.iter_mut().zip(&self.reductions) {
-                *sum = f64_arithmetic(b, op, *sum, values[term].expect("packed contribution"));
+            if group + 2 < width {
+                // Prevent expression rebuilding from carrying the first
+                // group's gathered values through the next key check.
+                for &sum in &sums {
+                    b.func.preserve_value_placement(sum);
+                }
             }
         }
-        let next = b.ins().iadd_imm(at, 2);
+        let next = b.ins().iadd_imm(at, (width * 8) as i64);
         let more = b
             .ins()
-            .icmp_imm(IntCC::UnsignedLessThan, next, terms as i64);
+            .icmp_imm(IntCC::UnsignedLessThan, next, (terms * 8) as i64);
         let advance = std::iter::once(next.into())
             .chain(sums.iter().copied().map(BlockArg::Value))
             .collect::<Vec<_>>();
