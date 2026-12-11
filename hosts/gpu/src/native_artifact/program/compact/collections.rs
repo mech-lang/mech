@@ -26,7 +26,7 @@ use crate::native_artifact::codegen::common::ssa_words::Words;
 use crate::native_artifact::program::{
     codegen::{
         copy_diagonal_rows,
-        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, emit_compact_map},
+        numeric_phase_reductions::{CompactMapInput, CompactMapOutput, MapSquares, emit_compact_map},
         numeric_transpose,
     },
     prepare::{
@@ -237,6 +237,7 @@ enum RectangleRows {
 struct RectangularMap {
     rows: RectangleRows,
     row_major: Variable,
+    squares: Option<MapSquares>,
     mask: Option<Mask>,
     reuse: Option<MaskedReuse>,
     row_reuse: Option<RowReuse>,
@@ -480,6 +481,7 @@ impl Collections {
                 rectangles[region.collection as usize] = Some(RectangularMap {
                     rows,
                     row_major: variable(b, zero),
+                    squares: None,
                     mask,
                     reuse,
                     row_reuse,
@@ -693,6 +695,11 @@ impl Collections {
                 }
                 if let Some(rectangle) = &self.rectangles[*collection as usize] {
                     b.def_var(rectangle.row_major, zero);
+                    // The checked fallback can produce a different result on
+                    // every invocation. Never carry a prior invocation's sum.
+                    if let Some(squares) = rectangle.squares {
+                        squares.reset(b);
+                    }
                 }
                 if let Some(canonical) = self.generators.canonical(*collection) {
                     b.def_var(canonical, zero);
@@ -1501,6 +1508,7 @@ impl Collections {
                 write_back,
                 deferred: false,
                 current_rectangle,
+                squares: rectangle.squares,
             }),
             rectangle.mask.as_ref(),
             failed,
@@ -1623,6 +1631,61 @@ impl Collections {
 
     pub(super) fn gram_diagonal_fill(&self, producer: usize) -> Option<u64> {
         self.diagonal_overwrites.values().find_map(|overwrite| overwrite.gram_fill(producer))
+    }
+
+    /// Pair a complete, immutable matrix value with its ordered consumer.
+    /// The collection's sole finish must dominate the fold. Only the normal
+    /// dense traversal publishes a sum. There is no pointer-based cache.
+    pub(super) fn bind_squares(
+        &mut self,
+        b: &mut FunctionBuilder<'_>,
+        prepared: &PreparedNativeProgram,
+        folds: &BTreeMap<usize, super::ordered_square_folds::Fold>,
+    ) -> BTreeMap<usize, MapSquares> {
+        use crate::native_artifact::program::prepare::numeric_maps::{dots::CellProgram, immutable_before};
+        let mut bound = BTreeMap::new();
+        if folds.is_empty() {
+            return bound;
+        }
+        let plan = prepared.plan();
+        let facts = plan.facts();
+        for region in &prepared.metadata().numeric_maps.regions {
+            let Some(rect) = &mut self.rectangles[region.collection as usize] else { continue };
+            let RectangleRows::Fixed(rows) = rect.rows else { continue };
+            if rect.mask.is_some() || rect.row_reuse.is_some() || rect.literals.is_some()
+                || region.transpose.is_some() || region.rectangle.is_none()
+            {
+                continue;
+            }
+            let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize] else {
+                continue;
+            };
+            let Some(end) = one_based_end(plan, generator) else { continue };
+            let Some(columns) = plan.constants().iter().find_map(|c| {
+                if c.value().get() == end && let mech_core::ValueData::U64(n) = c.constant().data() {
+                    Some(*n)
+                } else {
+                    None
+                }
+            }) else { continue };
+            let output = plan.collections()[region.collection as usize].output();
+            for (&header, fold) in folds {
+                // Use the existing builder/finish and lexical ancestry proof.
+                // Repeated visits reset the private sum at CollectionBegin.
+                if fold.covers_matrix(output.get(), rows, columns)
+                    && immutable_before(
+                        &facts, output, header as u32, plan.blocks()[header].iteration(),
+                    ) == Ok(true)
+                    && CellProgram::derive(plan, region).is_some_and(|recipe| {
+                        matches!(recipe.paths.as_slice(), [path] if path.predicates.is_empty())
+                    })
+                {
+                    let state = *rect.squares.get_or_insert_with(|| MapSquares::declare(b));
+                    bound.insert(header, state);
+                }
+            }
+        }
+        bound
     }
 
     /// The ordinary loop keeps its latch and replay path. Attempt the full

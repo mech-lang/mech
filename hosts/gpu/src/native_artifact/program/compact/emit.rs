@@ -1108,6 +1108,7 @@ fn define_entry<M: Module>(
         let mut direct_shadow_returns = Vec::new();
         let mut omitted_copy_owners = Vec::new();
         let first_rectangle_sites;
+        let map_squares;
         let mut indexed_runs;
         let mut gather_folds = Vec::new();
         let inverse_sites;
@@ -1263,6 +1264,11 @@ fn define_entry<M: Module>(
                 .filter(|u| !u.helper && !share_source_packets)
                 .map(|u| u.split.reserve(&mut b))
                 .transpose()?;
+            map_squares = if phases.is_empty() {
+                collections.bind_squares(&mut b, prepared, &square_folds)
+            } else {
+                BTreeMap::new()
+            };
             row_generators = collections.row_generator_summary(prepared);
             for (&site, view) in &mut product_views {
                 if let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill } = view {
@@ -2455,7 +2461,10 @@ fn define_entry<M: Module>(
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
                 if let Some(fold) = square_folds.get(&site) {
-                    fold.emit(module, &mut b, &words, square_fold_function.expect("declared square fold"));
+                    fold.emit(
+                        module, &mut b, &words, square_fold_function.expect("declared square fold"),
+                        map_squares.get(&site).copied(),
+                    );
                 }
                 if let Some(run) = indexed_runs.get(&site) {
                     run.emit(&mut b, &words);
@@ -3767,6 +3776,9 @@ fn define_entry<M: Module>(
             }
             if !gather_folds.is_empty() {
                 report["ordered_gather_folds"] = serde_json::json!(gather_folds);
+            }
+            if !map_squares.is_empty() {
+                report["map_square_folds"] = serde_json::json!(map_squares.keys().collect::<Vec<_>>());
             }
             if !square_folds.is_empty() {
                 report["ordered_square_folds"] = serde_json::json!(square_folds.keys().collect::<Vec<_>>());

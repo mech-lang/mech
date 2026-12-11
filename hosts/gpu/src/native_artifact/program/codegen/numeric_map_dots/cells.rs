@@ -2,6 +2,7 @@
 //! admission is unchanged. A failed speculative window restarts the checked
 //! DAG over immutable sources; only its private disjoint scratch was touched.
 use super::*;
+use super::super::numeric_phase_reductions::MapSquares;
 mod fixed_line;
 mod fixed_rows;
 pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
@@ -248,6 +249,7 @@ fn window(
     output: Value,
     maximum: Option<[u64; 2]>,
     loop_bounds: &mut Vec<super::super::numeric_transaction::LoopBound>,
+    squares: Option<MapSquares>,
 ) -> Result<(), NativeCompileError> {
     let work = b.create_block();
     let done = b.create_block();
@@ -291,7 +293,9 @@ fn window(
     let has_columns = prepared
         .iter()
         .any(|s| !s.inner_invariant() && s.outer_invariant());
-    let start_row = if rectangular && has_rows && has_columns {
+    // Interleaving rows would reorder the consumer's additions. A paired
+    // column still supplies two adjacent terms of the same ordered fold.
+    let start_row = if squares.is_none() && rectangular && has_rows && has_columns {
         row_pairs::emit(
             b,
             context,
@@ -354,6 +358,16 @@ fn window(
             None => prepared[at].cell(b, at_x, at_y, vector),
         })?;
         masks.push(b, result, vector);
+        if let Some(squares) = squares {
+            let sum = b.use_var(squares.sum);
+            let next = if vector {
+                super::paired_terms::add_pair(b, sum, result, result)
+            } else {
+                let square = f64_arithmetic(b, NativeScalarOp::F64Mul, result, result);
+                f64_arithmetic(b, NativeScalarOp::F64Add, sum, square)
+            };
+            b.def_var(squares.sum, next);
+        }
         let row = b.ins().imul(at_y, source_columns);
         let at = b.ins().iadd(row, at_x);
         let bytes = b.ins().imul_imm(at, 8);
@@ -399,6 +413,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     output: Value,
     selection: Option<&Selection>,
     whole_initialized: Option<Value>,
+    squares: Option<MapSquares>,
     complete: Block,
 ) -> Result<(), NativeCompileError> {
     emit_inner(
@@ -418,6 +433,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         whole_initialized,
         None,
         None,
+        squares,
         complete,
     )
     .map(|_| ())
@@ -457,6 +473,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_recorded(
         whole_initialized,
         None,
         Some(maximum),
+        None,
         complete,
     )
 }
@@ -495,6 +512,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_transactional(
         selection,
         whole_initialized,
         Some((same_cell, abort)),
+        None,
         None,
         complete,
     )
@@ -673,7 +691,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
             window(
                 b, &context, masks, &tile.path, &matrices, [first_col, first_row], count,
-                [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
+                [one, row_start], columns, rectangular, destination, None, &mut Vec::new(), None,
             )?;
         }
         masks.validate(b, miss);
@@ -709,7 +727,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_staged(
     let complete = b.create_block();
     emit_inner(
         b, None, region, plan, captures, matrices, first, elements, columns, inner_start,
-        inner_count, destination, selection, None, Some((same_cell, miss)), None, complete,
+        inner_count, destination, selection, None, Some((same_cell, miss)), None, None, complete,
     )?;
     b.switch_to_block(complete);
     Ok(())
@@ -732,6 +750,7 @@ fn emit_inner(
     whole_initialized: Option<Value>,
     transaction: Option<(&SameCell<'_>, Block)>,
     recorded: Option<[u64; 2]>,
+    squares: Option<MapSquares>,
     complete: Block,
 ) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
     let skip_identity = frame.is_none();
@@ -752,6 +771,17 @@ fn emit_inner(
     } else {
         return Ok(Vec::new());
     };
+    // A reduction can follow one complete, dense traversal. Selected
+    // windows, transposed output and transactional replay keep their own order.
+    let squares = squares.filter(|_| {
+        frame.is_some()
+            && transaction.is_none()
+            && selection.is_none()
+            && grouping.is_none()
+            && region.rectangle.is_some()
+            && region.transpose.is_none()
+            && matches!(recipe.paths.as_slice(), [path] if path.predicates.is_empty())
+    });
     // Selection already proves one exact source edge. Keep only compatible
     // complete paths; no runtime coordinate or arbitrary predicate is trusted.
     let paths = recipe
@@ -934,11 +964,16 @@ fn emit_inner(
                     output,
                     maximum,
                     &mut loop_bounds,
+                    squares,
                 )?;
             }
         }
     }
     masks.validate(b, slow);
+    if let Some(squares) = squares {
+        let ready = b.ins().iconst(types::I8, 1);
+        b.def_var(squares.valid, ready);
+    }
     // Same complete-prefix certificate as the checked selected map. Holes in
     // selected-only scratch never become initialized merely through fast code.
     if let Some(frame) = frame {
@@ -984,7 +1019,7 @@ mod tests {
         u64,
     ) -> u64;
     const SOURCE: &str = "a := left<[f64]>\nx := rows<[f64]>\ny := columns<[f64]>\n[[((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j]) | i <- 1u64..=last_row<u64>]' | j <- 1u64..=last_column<u64>]\n";
-    fn function(source: &str) -> Function {
+    fn function(source: &str, reduce: bool) -> Function {
         let parsed = parse_canonical_document(
             TextSnapshot::new(DocumentId(0x4146434b), Revision(1), source).unwrap(),
             ParseConfig::default(),
@@ -1009,7 +1044,7 @@ mod tests {
             .find(|r| r.rectangle.is_some() && CellProgram::derive(&plan, r).is_some())
             .unwrap();
         let recipe = CellProgram::derive(&plan, region).unwrap();
-        assert_eq!(recipe.paths.len(), 2);
+        assert_eq!(recipe.paths.len(), if reduce { 1 } else { 2 });
         let mut f = Function::new();
         f.signature.params = vec![AbiParam::new(types::I64); 10];
         f.signature.returns = vec![AbiParam::new(types::I64)];
@@ -1044,18 +1079,27 @@ mod tests {
                 });
             }
             let complete = b.create_block();
+            let squares = reduce.then(|| MapSquares::declare(&mut b));
             // The production caller validates complete frames/spans. This
             // wrapper supplies exact live banks and exposes fast/declined
             // status without executing the original checked DAG afterward.
             emit(
                 &mut b, args[0], region, &plan, &captures, &matrices, one, count, args[6], one,
-                args[5], args[4], None, None, complete,
+                args[5], args[4], None, None, squares, complete,
             )
             .unwrap();
             let declined = b.ins().iconst(types::I64, 1);
             b.ins().return_(&[declined]);
             b.switch_to_block(complete);
-            let fast = b.ins().iconst(types::I64, 0);
+            let fast = if let Some(squares) = squares {
+                let valid = b.use_var(squares.valid);
+                let sum = b.use_var(squares.sum);
+                let bits = b.ins().bitcast(types::I64, MemFlags::new(), sum);
+                let invalid = b.ins().iconst(types::I64, -1);
+                b.ins().select(valid, bits, invalid)
+            } else {
+                b.ins().iconst(types::I64, 0)
+            };
             b.ins().return_(&[fast]);
             b.seal_all_blocks();
             b.finalize();
@@ -1063,6 +1107,9 @@ mod tests {
         f
     }
     fn compile(source: &str) -> (cranelift_jit::JITModule, Kernel, String) {
+        compile_map(source, false)
+    }
+    fn compile_map(source: &str, reduce: bool) -> (cranelift_jit::JITModule, Kernel, String) {
         let mut module = cranelift_jit::JITModule::new(
             cranelift_jit::JITBuilder::with_flags(
                 &[("opt_level", "speed")],
@@ -1071,7 +1118,7 @@ mod tests {
             .unwrap(),
         );
         let mut context = module.make_context();
-        context.func = function(source);
+        context.func = function(source, reduce);
         assert_eq!(
             context
                 .func
@@ -1114,6 +1161,55 @@ mod tests {
             unsafe { core::mem::transmute::<*const u8, Kernel>(module.get_finalized_function(id)) };
         (module, kernel, asm)
     }
+    #[test]
+    fn affine_map_cells_fold_published_rows_in_order_with_odd_tails() {
+        let source = SOURCE.replace(
+            "((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j])",
+            "(a[i,j] - x[i] * y[j])",
+        );
+        let (_module, kernel, _asm) = compile_map(&source, true);
+        let sentinel = 0xbad0_bad0_bad0_bad0;
+        for rows in [1, 2, 3, 6] {
+            for cols in 1..=17 {
+                let x = (0..rows).map(|i| i as f64 * 0.125).collect::<Vec<_>>();
+                let y = (0..cols).map(|i| i as f64 - 0.375).collect::<Vec<_>>();
+                let mut a = vec![1.0; rows * cols];
+                // Large terms make splitting the reduction or mixing rows
+                // observable even when every cell result agrees.
+                a[cols - 1] = 134_217_728.0;
+                let mut dst = vec![sentinel; a.len() + 2];
+                let mut frame = Frame::default();
+                for exceptional in [false, true, false] {
+                    let last = a.len() - 1;
+                    a[last] = if exceptional { f64::INFINITY } else { -0.0 };
+                    frame.next = 0;
+                    // SAFETY: all input spans and the disjoint output have
+                    // the exact extents passed to this generated function.
+                    let result = unsafe {
+                        kernel(
+                            &mut frame, a.as_ptr(), x.as_ptr(), y.as_ptr(),
+                            dst.as_mut_ptr().add(1), rows as u64, cols as u64,
+                            0, rows as u64, cols as u64,
+                        )
+                    };
+                    assert_eq!([dst[0], dst[a.len() + 1]], [sentinel; 2]);
+                    if exceptional {
+                        assert_eq!((result, frame.next), (1, 0));
+                        continue;
+                    }
+                    let mut sum = 0.0f64;
+                    for (i, &v) in a.iter().enumerate() {
+                        let cell = v - std::hint::black_box(x[i / cols] * y[i % cols]);
+                        assert_eq!(dst[i + 1], cell.to_bits());
+                        sum += std::hint::black_box(cell * cell);
+                    }
+                    assert_eq!(result, sum.to_bits(), "{rows} x {cols}");
+                    assert_eq!(frame.next, a.len() as u64);
+                }
+            }
+        }
+    }
+
     #[test]
     fn affine_map_cells_direct_dynamic_kernel_simd_tails_null_inactive_bounds_alias_and_canaries() {
         let (_module, kernel, _assembly) = compile(SOURCE);

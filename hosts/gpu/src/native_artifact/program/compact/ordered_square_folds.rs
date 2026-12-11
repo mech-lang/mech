@@ -242,6 +242,7 @@ pub(super) struct Fold {
     index: usize,
     sum: usize,
     constants: Vec<(usize, u64)>,
+    input: u32,
     array: usize,
     geometry: Geometry,
     last: u64,
@@ -366,6 +367,7 @@ pub(super) fn derive(
                 index: base + index,
                 sum: base + sum,
                 constants,
+                input: input.get(),
                 array: layout.slot(input.get()),
                 geometry,
                 last,
@@ -379,6 +381,12 @@ pub(super) fn derive(
 }
 
 impl Fold {
+    pub(super) fn covers_matrix(&self, value: u32, rows: u64, width: u64) -> bool {
+        self.input == value
+            && matches!(self.geometry, Geometry::RowMajor { columns } if columns == width)
+            && rows.checked_mul(width) == Some(self.last)
+    }
+
     pub(super) fn covers_cursor(&self, tag: Option<u64>, index: usize) -> bool {
         self.tag == tag && self.index == index
     }
@@ -389,6 +397,7 @@ impl Fold {
         b: &mut FunctionBuilder<'_>,
         words: &Words,
         kernel: FuncId,
+        squares: Option<crate::native_artifact::program::codegen::numeric_phase_reductions::MapSquares>,
     ) {
         let cursor = words.read(b, self.index);
         let index = b.ins().iadd_imm(cursor, -1);
@@ -433,6 +442,25 @@ impl Fold {
         let resume = b.create_block();
         b.ins().brif(valid, fast, &[], resume, &[]);
         b.switch_to_block(fast);
+        // The producer starts at +0. A resumed cursor or any other seed
+        // still needs the original ordered kernel (including a -0 seed).
+        let cached = squares.map(|squares| {
+            let valid = b.use_var(squares.valid);
+            let first = b.ins().icmp_imm(IntCC::Equal, index, 0);
+            let seed = words.read(b, self.sum);
+            let positive_zero = b.ins().icmp_imm(IntCC::Equal, seed, 0);
+            let whole = b.ins().icmp_imm(IntCC::Equal, length, self.last as i64);
+            let ready = b.ins().band(valid, first);
+            let ready = b.ins().band(ready, positive_zero);
+            let ready = b.ins().band(ready, whole);
+            let joined = b.create_block();
+            let result = b.append_block_param(joined, types::F64);
+            let ordinary = b.create_block();
+            let sum = b.use_var(squares.sum);
+            b.ins().brif(ready, joined, &[sum.into()], ordinary, &[]);
+            b.switch_to_block(ordinary);
+            (joined, result)
+        });
         let offset = b.ins().ishl_imm(index, 3);
         let pointer = b.ins().iadd(data, offset);
         let last = b.ins().iconst(types::I64, self.last as i64);
@@ -442,6 +470,13 @@ impl Fold {
         let kernel = module.declare_func_in_func(kernel, b.func);
         let call = b.ins().call(kernel, &[pointer, count, seed]);
         let result = b.inst_results(call)[0];
+        let result = if let Some((joined, value)) = cached {
+            b.ins().jump(joined, &[result.into()]);
+            b.switch_to_block(joined);
+            value
+        } else {
+            result
+        };
         let result = b.ins().bitcast(types::I64, MemFlags::new(), result);
         let done = b.ins().iconst(types::I64, self.last as i64 + 1);
         words.write(b, self.index, done);
