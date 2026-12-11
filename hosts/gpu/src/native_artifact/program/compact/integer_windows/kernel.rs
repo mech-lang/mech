@@ -292,6 +292,18 @@ impl RowBatch {
         })
     }
 
+    // AArch64 Q stores take a signed nine-bit byte offset or an unsigned
+    // twelve-bit offset scaled by sixteen. Check the last store of the
+    // last row, including both four-cell results from a halfword vector.
+    fn store_stride(&self) -> Option<i32> {
+        let stride = u32::try_from(self.stride).ok()?.checked_mul(8)?;
+        let rows = u32::try_from(self.rows).ok()?;
+        let last = stride.checked_mul(rows.checked_sub(1)?)?.checked_add(48)?;
+        i32::try_from(stride)
+            .ok()
+            .filter(|_| last <= 255 || (stride % 16 == 0 && last <= 4095 * 16))
+    }
+
     fn bulk_rows(&self, height: u64, packing: Packing) -> u64 {
         // output_offset proves a pair can finish at the last interior row.
         // Ending a batch one row earlier frees eight bytes per column of
@@ -420,12 +432,11 @@ impl Bank<'_> {
         results
     }
 
-    fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value) {
+    fn store(&self, b: &mut FunctionBuilder<'_>, base: Value, bytes: i32, value: Value) {
         let lo = b.ins().swiden_low(value);
         let hi = b.ins().swiden_high(value);
-        let destination = address(b, self.output, at);
-        b.ins().store(MemFlags::new(), lo, destination, 0);
-        b.ins().store(MemFlags::new(), hi, destination, 16);
+        b.ins().store(MemFlags::new(), lo, base, bytes);
+        b.ins().store(MemFlags::new(), hi, base, bytes + 16);
     }
 
     fn group<const N: usize>(
@@ -434,6 +445,18 @@ impl Bank<'_> {
         at: Value,
         batch: Option<&RowBatch>,
     ) {
+        // Each halfword vector produces four consecutive wide stores per row.
+        // If the whole group fits, give them a single origin with constant
+        // displacements instead of scaling each four-cell cursor separately.
+        let shared = if N == 2 {
+            batch.map_or(Some(0), RowBatch::store_stride).map(|stride| {
+                let base = address(b, self.output, at);
+                b.func.preserve_value_placement(base);
+                (base, stride)
+            })
+        } else {
+            None
+        };
         let mut values: Option<Vec<[Value; N]>> = None;
         for row in 0..batch.map_or(1, |batch| batch.rows) {
             let row_at = if row == 0 {
@@ -443,12 +466,17 @@ impl Bank<'_> {
             };
             let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
             for (i, value) in next[self.expression.result].into_iter().enumerate() {
-                let cursor = if i == 0 {
-                    row_at
+                if let Some((base, stride)) = shared {
+                    self.store(b, base, row as i32 * stride + 32 * i as i32, value);
                 } else {
-                    b.ins().iadd_imm(row_at, 4 * i as i64)
-                };
-                self.store(b, cursor, value);
+                    let cursor = if i == 0 {
+                        row_at
+                    } else {
+                        b.ins().iadd_imm(row_at, 4 * i as i64)
+                    };
+                    let base = address(b, self.output, cursor);
+                    self.store(b, base, 0, value);
+                }
             }
             values = Some(next);
         }
@@ -770,6 +798,23 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .define_function(function, &mut context)
         .map_err(backend)?;
     Ok(function)
+}
+
+#[test]
+fn batched_wide_stores_must_reach_the_last_vector() {
+    let stride = |stride, rows| {
+        RowBatch {
+            stride,
+            rows,
+            from_previous: Vec::new(),
+        }
+        .store_stride()
+    };
+    assert_eq!(stride(25, 2), Some(200)); // Last unscaled displacement is 248.
+    assert_eq!(stride(27, 2), None);
+    assert_eq!(stride(4092, 3), Some(32736)); // Last scaled displacement is 65520.
+    assert_eq!(stride(4094, 3), None);
+    assert_eq!(stride(i64::MAX, 3), None);
 }
 
 #[test]
