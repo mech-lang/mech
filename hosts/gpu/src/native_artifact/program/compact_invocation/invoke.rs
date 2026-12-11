@@ -65,10 +65,7 @@ impl LinkedCompactProgram {
                 .composition_work()
                 .expect("validated composition work")
                 .required(c.fixed_work(), inputs),
-            9 => c
-                .production_work()
-                .expect("validated production work")
-                .required(c.fixed_work(), inputs),
+            9 => self.production_required(inputs),
             _ => unreachable!("validated compact work policy"),
         }
         .ok_or(Error::ResourceOverflow)?;
@@ -77,6 +74,33 @@ impl LinkedCompactProgram {
             native_stack_bytes: c.native_stack_bytes(),
             uses_heap: c.uses_heap(),
         })
+    }
+
+    fn production_required(&self, inputs: &[CompactInput<'_>]) -> Option<u64> {
+        let c = self.contract;
+        let evaluate = || {
+            c.production_work()
+                .expect("validated production work")
+                .required(c.fixed_work(), inputs)
+        };
+        // The contract can depend on initialized lengths in both ports.
+        // Addresses, contents and spare capacity do not enter its expression.
+        // The normal loan, work, stack and memory checks still run on a hit.
+        if self.capacity_aware && let [input, prefix] = inputs {
+            let lengths = [input.payload[1], prefix.payload[1]];
+            if let Ok(cache) = self.last_byte_work.try_lock()
+                && let Some((previous, required)) = *cache
+                && previous == lengths
+            {
+                return Some(required);
+            }
+            let required = evaluate()?;
+            if let Ok(mut cache) = self.last_byte_work.try_lock() {
+                *cache = Some((lengths, required));
+            }
+            return Some(required);
+        }
+        evaluate()
     }
 
     /// Prepay one finite invocation. A returned failure preserves the previous output.

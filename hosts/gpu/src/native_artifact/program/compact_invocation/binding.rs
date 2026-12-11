@@ -38,6 +38,7 @@ pub struct LinkedCompactProgram {
     pub(super) capacity_aware: bool,
     pub(super) contract: CompactContract<'static>,
     pub(super) entry: AdapterEntry,
+    pub(super) last_byte_work: std::sync::Mutex<Option<([u64; 2], u64)>>,
 }
 impl LinkedCompactProgram {
     /// Bind one compiler-emitted module and verify its contract and runtime layout.
@@ -59,6 +60,7 @@ impl LinkedCompactProgram {
             capacity_aware,
             contract,
             entry: module.entry,
+            last_byte_work: Default::default(),
         })
     }
     pub fn contract(&self) -> CompactContract<'_> {

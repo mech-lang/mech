@@ -203,6 +203,7 @@ fn dynamic_work_and_heap_denial_preserve_the_prior_output_and_allow_retry() {
         contract: CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap(),
         entry: production_byte_probe,
         capacity_aware: false,
+        last_byte_work: Default::default(),
     };
     let memory = ManagedMemoryBudget::new(256 * 1024);
     let first = [CompactInput::bytes(&[31])];
@@ -250,6 +251,42 @@ fn dynamic_work_and_heap_denial_preserve_the_prior_output_and_allow_retry() {
 }
 
 #[test]
+fn remembered_byte_work_checks_both_lengths_and_is_optional_under_contention() {
+    let mut dag = WorkDag::default();
+    let data = dag.row_length(0, CompactPortKind::U8).unwrap();
+    let prefix = dag.row_length(1, CompactPortKind::U8).unwrap();
+    let data = dag.with_constant(Op::FloorDivide, data, 2).unwrap();
+    let multiplier = dag.constant(u64::MAX);
+    let prefix = dag.binary(Op::Multiply, prefix, multiplier).unwrap();
+    let root = dag.binary(Op::Add, data, prefix).unwrap();
+    let mut second = ROW;
+    second[1] = 6;
+    let bytes = encoding(&dag, root, 13, &[ROW, second], ROW);
+    let program = LinkedCompactProgram {
+        contract: CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap(),
+        entry: production_byte_probe,
+        capacity_aware: true,
+        last_byte_work: Default::default(),
+    };
+    let args = |data, prefix| [CompactInput::bytes(data), CompactInput::bytes(prefix)];
+    let fixed = program.contract.fixed_work();
+    for (data, prefix, expected) in [
+        (&[31, 48][..], &[][..], Ok(fixed + 1)),
+        (&[77, 82][..], &[][..], Ok(fixed + 1)),
+        (&[77, 82][..], &[9][..], Err(CompactInvocationError::ResourceOverflow)),
+        (&[77, 82, 91, 9][..], &[][..], Ok(fixed + 2)),
+    ] {
+        let result = program.requirements(&args(data, prefix)).map(|r| r.work);
+        assert_eq!(result, expected);
+    }
+
+    let held = program.last_byte_work.lock().unwrap();
+    assert_eq!(*held, Some(([4, 0], fixed + 2)));
+    let distinct = program.requirements(&args(&[4; 8], &[])).unwrap();
+    assert_eq!(distinct.work, fixed + 4);
+}
+
+#[test]
 fn arithmetic_overflow_refuses_before_entry_and_debit() {
     let mut dag = WorkDag::default();
     let len = dag.row_length(0, CompactPortKind::U8).unwrap();
@@ -260,6 +297,7 @@ fn arithmetic_overflow_refuses_before_entry_and_debit() {
         contract: CompactContract::parse(Box::leak(bytes.into_boxed_slice())).unwrap(),
         entry: production_byte_probe,
         capacity_aware: false,
+        last_byte_work: Default::default(),
     };
     let memory = ManagedMemoryBudget::new(1024);
     let mut meter = NativeWorkMeter::new(u64::MAX).unwrap();
