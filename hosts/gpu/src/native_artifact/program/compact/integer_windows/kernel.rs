@@ -47,19 +47,19 @@ fn packed_peak(
     let src = b.append_block_param(body, types::I64);
     let dst = b.append_block_param(body, types::I64);
     let remaining = b.append_block_param(body, types::I64);
-    let prior = b.append_block_param(body, types::I32X4);
-    let peak = b.append_block_param(done, types::I32X4);
-    b.ins().jump(
-        body,
-        &[base.into(), scratch.into(), count.into(), initial.into()],
-    );
+    // Unsigned maxima are exact and associative. Keep one carry per
+    // packed vector so the next group does not wait on all four updates.
+    let mut peaks = [(); 4].map(|_| b.append_block_param(body, types::I32X4));
+    let args =
+        |src, dst, count, [a, b, c, d]: [Value; 4]| [src, dst, count, a, b, c, d].map(Into::into);
+    b.ins()
+        .jump(body, &args(base, scratch, count, [initial; 4]));
     b.switch_to_block(body);
-    let mut maximum = prior;
     for pair in 0..2 {
-        let [first, second] = [0, 32].map(|offset| {
+        let [first, second] = [2 * pair, 2 * pair + 1].map(|index| {
             let (lo, hi) = b
                 .ins()
-                .load_f64x2_pair(types::F64X2, flags, src, pair * 64 + offset);
+                .load_f64x2_pair(types::F64X2, flags, src, (index * 32) as i32);
             let lo = b.ins().bitcast(types::I64X2, lanes, lo);
             let hi = b.ins().bitcast(types::I64X2, lanes, hi);
             let packed = b.ins().snarrow(lo, hi);
@@ -67,23 +67,21 @@ fn packed_peak(
             // Both endpoints exceed the admitted magnitude. Unsigned max
             // interprets abs(i32::MIN) as 2^31, so it is rejected too.
             let absolute = b.ins().iabs(packed);
-            maximum = b.ins().umax(maximum, absolute);
+            peaks[index] = b.ins().umax(peaks[index], absolute);
             b.ins().bitcast(types::F64X2, lanes, packed)
         });
         b.ins()
-            .store_f64x2_pair(MemFlags::new(), first, second, dst, pair * 32);
+            .store_f64x2_pair(MemFlags::new(), first, second, dst, (pair * 32) as i32);
     }
     let next = b.ins().iadd_imm(src, (PACK_GROUP * 8) as i64);
     let output = b.ins().iadd_imm(dst, (PACK_GROUP * 4) as i64);
     let left = b.ins().iadd_imm(remaining, -1);
-    b.ins().brif(
-        left,
-        body,
-        &[next.into(), output.into(), left.into(), maximum.into()],
-        done,
-        &[maximum.into()],
-    );
+    b.ins()
+        .brif(left, body, &args(next, output, left, peaks), done, &[]);
     b.switch_to_block(done);
+    let low = b.ins().umax(peaks[0], peaks[1]);
+    let high = b.ins().umax(peaks[2], peaks[3]);
+    let peak = b.ins().umax(low, high);
     let bound = b.ins().iconst(types::I32, magnitude);
     let cap = b.ins().splat(types::I32X4, bound);
     let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, peak, cap);
@@ -777,6 +775,7 @@ fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
         (true, 32, 19_000),
         (true, 33, 19_000),
         (true, 47, max - 1),
+        (true, 131, 19_000),
         (true, 67, max),
     ]
     .map(|(pack, count, limit)| {
