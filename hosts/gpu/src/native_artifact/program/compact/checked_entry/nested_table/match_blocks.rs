@@ -559,16 +559,12 @@ fn boundary(
     {
         return None;
     }
-    shape.tail_geometry(iteration, tail)?;
     let init = tail.initialize();
-    let latch = tail.latch();
-    let finish = tail.finish();
-    let &[_, from, low, high, prior] = shape.pack(tail.seed(), init)? else {
+    let &[_, from, _, high, prior] = shape.pack(tail.seed(), init)? else {
         return None;
     };
     if from != begin
         || uniform != prior
-        || shape.u64(low) != Some(0)
         || !valid_high(high, init)
         || ![0, 1, 4]
             .into_iter()
@@ -576,6 +572,32 @@ fn boundary(
     {
         return None;
     }
+    bisect(shape, iteration, tail)?;
+    let maximum_grid = (WIDE_CAP - SAMPLE_BYTES) / GRID + 1;
+    Some(Boundary {
+        iteration,
+        initialize: init,
+        header: tail.header(),
+        latch: tail.latch(),
+        parent: owner,
+        active_visits: maximum_grid.next_power_of_two().ilog2().into(),
+        terminal_visits: 1,
+        result: tail.result(),
+    })
+}
+
+/// With a zero low seed, the U64 interval is always ordered. Whenever
+/// midpoint differs from low, either replacement halves the distance
+/// (rounding up). At most 64 updates suffice even for the full U64 domain.
+/// Validating a particular grid against the input is a separate obligation.
+pub(super) fn bisect(shape: &Shape<'_, '_>, iteration: u32, tail: &Tail) -> Option<Value> {
+    shape.tail_geometry(iteration, tail)?;
+    let &[_, _, low, _, _] = shape.pack(tail.seed(), tail.initialize())? else { return None };
+    if shape.u64(low) != Some(0) {
+        return None;
+    }
+    let latch = tail.latch();
+    let finish = tail.finish();
     let high = shape.packed_source(tail.returned(), finish);
     if shape.lane(tail.carrier(), high) != Some(3)
         || !matches!(shape.action(tail.exit()), Action::Scalar(Scalar::Copy { source, output }) if *source == tail.returned() && *output == tail.result())
@@ -607,17 +629,7 @@ fn boundary(
     {
         return None;
     }
-    let maximum_grid = (WIDE_CAP - SAMPLE_BYTES) / GRID + 1;
-    Some(Boundary {
-        iteration,
-        initialize: init,
-        header: tail.header(),
-        latch,
-        parent: owner,
-        active_visits: maximum_grid.next_power_of_two().ilog2().into(),
-        terminal_visits: 1,
-        result: tail.result(),
-    })
+    Some(midpoint)
 }
 
 fn cleared_tokens(

@@ -4,7 +4,7 @@ use super::{
     Action, Branch, CompactPortKind, Loop, Primitive, Shape, Term,
     latest_write::Place,
     level6_progress::{Guards, Stride, Window, windows},
-    level6_scopes,
+    level6_bit_groups, level6_scopes, match_blocks,
     reduced_literal_entry::{ActionProof, InitializerBudget, Stage, cover_counted_initializer, frame_or_scalar, loop_action},
     scanned_cursor::induction::resources::{scan_rows, scan_selectors, scan_values::Transport},
     shapes::Site,
@@ -128,6 +128,19 @@ impl<'a> Coverage<'a> {
         for (&id, proof) in &strides {
             scopes.include_counted(shape, dag, id, proof.active);
         }
+        let groups = level6_bit_groups::derive(shape, scopes);
+        for (&id, proof) in &groups {
+            scopes.include_counted(shape, dag, id, proof.active);
+        }
+        let mut bisections = BTreeMap::new();
+        for (id, _) in scopes.uncovered(shape) {
+            if let Loop::Tail(tail) = &shape.plan().iterations()[id as usize]
+                && let Some(midpoint) = match_blocks::bisect(shape, id, tail)
+            {
+                scopes.include_counted(shape, dag, id, u64::from(u64::BITS));
+                bisections.insert(id, midpoint);
+            }
+        }
         let tiles = windows::tiles(shape, dag, &guards, &strides);
         let tile_actions: BTreeMap<_, _> = tiles.values().flat_map(|tile| tile.actions.iter())
             .map(|(&site, proof)| (site, proof)).collect();
@@ -195,7 +208,7 @@ impl<'a> Coverage<'a> {
             }
         }
         Assessment {
-            actions, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
+            actions, groups, bisections, tiles, strides, current_rows, capacity_actions, zero_actions, computed_actions, missing, by_operation,
             writer: self.writer.iter().map(|(&site, &effect)| (site, *effect)).collect(),
             code_spans: self.code_spans.clone(),
             token_resets: self.token_resets.iter().map(|(&site, &reset)| (site, *reset)).collect(),
@@ -204,6 +217,8 @@ impl<'a> Coverage<'a> {
 }
 
 pub(super) struct Assessment {
+    groups: BTreeMap<u32, level6_bit_groups::Groups>,
+    bisections: BTreeMap<u32, NativeMatchValue>,
     tiles: BTreeMap<u32, windows::Tile>,
     strides: BTreeMap<u32, Stride>,
     pub(super) actions: BTreeMap<Site, ActionProof>,
@@ -237,6 +252,7 @@ impl Assessment {
             .collect::<BTreeSet<_>>().len();
         serde_json::json!({
             "covered": covered, "uncovered": self.missing, "uncovered_by_operation": self.by_operation,
+            "bit_groups": self.groups, "bisections": self.bisections,
             "tiles": self.tiles, "strides": self.strides, "current_rows": self.current_rows, "zero_actions": self.zero_actions, "capacity_actions": self.capacity_actions,
             "computed_actions": self.computed_actions, "code_spans": self.code_spans, "token_resets": self.token_resets,
         })
