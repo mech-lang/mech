@@ -190,6 +190,52 @@ fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
                     .fold(0.5f64, |sum, i| sum + data[i] * samples[keys[i] as usize]);
                 assert_eq!(actual.to_bits(), expected.to_bits());
             }
+            // Distinct factors in both lanes, including repeated keys.
+            // Keep the low result of a cancellation and round the product
+            // before its addition. A fused multiply-add changes the result.
+            for (factors, values) in [
+                ([-0.5, 1.0e20, 1.0, -1.0e20], [1.0, 1.0, -1.0]),
+                (
+                    [-0.5, -1.0, 1.0 + f64::EPSILON, -0.0],
+                    [1.0, 1.0, 1.0 - f64::EPSILON],
+                ),
+                (
+                    [f64::from_bits(1), -0.5, f64::MIN_POSITIVE, 2.5],
+                    [2.0, -1.0, 3.0],
+                ),
+                ([0.0, -0.0, 2.0, -4.0], [-0.0, 1.0, 0.25]),
+            ] {
+                // Deliberately use an eight-byte displacement for the first
+                // weight. A full vector or pair never needs extra alignment.
+                let varied = (0..size + 1)
+                    .map(|i| factors[(i + 3) % 4])
+                    .collect::<Vec<_>>();
+                let weight = &varied[1..];
+                let keys = (0..size)
+                    .map(|i| [0, 1, 2, 2, 1, 0][i % 6] as u64)
+                    .chain(std::iter::repeat_n(u64::MAX, capacity - size))
+                    .collect::<Vec<_>>();
+                // The test owns all initialized buffers for the duration
+                // of this synchronous call, with a separate output.
+                let status = unsafe {
+                    call(
+                        out.as_mut_ptr(),
+                        weight.as_ptr(),
+                        keys.as_ptr(),
+                        values.as_ptr(),
+                    )
+                };
+                assert_eq!(status, 0);
+                for (row, actual) in out.into_iter().enumerate() {
+                    let expected = (row * width..(row + 1) * width)
+                        .fold(0.5f64, |sum, i| sum + weight[i] * values[keys[i] as usize]);
+                    assert_eq!(
+                        actual.to_bits(),
+                        expected.to_bits(),
+                        "width={width}, row={row}"
+                    );
+                }
+            }
             for at in 0..size {
                 let old = keys[at];
                 for bad in [3, 1_u64 << 32, 1_u64 << 63, u64::MAX] {
