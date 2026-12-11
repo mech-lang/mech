@@ -199,7 +199,7 @@ impl Planning {
                 &self.literal_terminals, &self.header_length_writers, &self.header_item_writers,
             ))
         }).collect();
-        let standalone: Vec<Result<StandaloneStored, Missing>> = literals.values()
+        let mut standalone: Vec<Result<StandaloneStored, Missing>> = literals.values()
             .filter_map(|entry| match &entry.as_ref().ok()?.publication {
                 LiteralPublication::SharedFlush { other_returns, .. } => Some(other_returns),
                 LiteralPublication::Returned { .. } => None,
@@ -207,6 +207,12 @@ impl Planning {
             .flatten()
             .map(|source| derive_standalone(&shape, &mut dag, source))
             .collect();
+        if !standalone.iter().any(Result::is_ok)
+            && let Some(returned) = writer_resources::standalone::direct_return(&shape)
+        {
+            standalone.push(derive_standalone(&shape, &mut dag, &returned));
+        }
+        let full_spans = writer_resources::standalone::full_spans(&shape, &mut dag);
         let matches = match_blocks::derive(&shape, &mut dag);
         let mut match_refills = BTreeMap::new();
         let mut sampled_bounds = BTreeMap::new();
@@ -353,7 +359,8 @@ impl Planning {
             let literal_scopes = literals.values().filter_map(|result| result.as_ref().ok())
                 .flat_map(|proof| proof.scopes.iter().copied());
             let stored_scopes = standalone.iter().filter_map(|result| result.as_ref().ok()).map(|proof| proof.scope);
-            scope_coverage.include(&shape, &mut dag, literal_scopes.chain(stored_scopes));
+            scope_coverage.include(&shape, &mut dag, literal_scopes.chain(stored_scopes)
+                .chain(full_spans.values().map(|proof| proof.scope)));
             for (&id, literal) in &literals {
                 if literal.is_ok()
                     && let Some(prefix) = self.literal_prefixes.get(&id)
@@ -510,6 +517,9 @@ impl Planning {
             for stored in standalone.iter().filter_map(|proof| proof.as_ref().ok()) {
                 actions.writer(&stored.effects);
             }
+            for span in full_spans.values() {
+                actions.writer(&span.effects);
+            }
             for publication in publications.values().filter_map(|proof| proof.as_ref().ok()) {
                 actions.publication(publication);
             }
@@ -545,7 +555,7 @@ impl Planning {
         }
         if let Some(report) = report {
             report["writer_resources"] = json!({
-                "literal": literals, "standalone_stored": standalone, "match_blocks": matches,
+                "literal": literals, "standalone_stored": standalone, "full_span_stored": full_spans, "match_blocks": matches,
                 "match_entry": match_entry, "match_output": match_outputs,
                 "match_stored": match_stored, "match_writers": match_writers, "match_histograms": match_histograms,
                 "publications": publications,

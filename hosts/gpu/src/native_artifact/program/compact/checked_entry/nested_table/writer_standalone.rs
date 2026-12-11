@@ -13,6 +13,28 @@ pub(in super::super) struct StandaloneStored {
     pub(in super::super) extent: RowExtent,
 }
 
+/// Find the direct row projection of the stored branch even when the
+/// compressed arms flush separately. The other alternatives still need
+/// their own writer and publication certificates.
+pub(in super::super) fn direct_return(shape: &Shape<'_, '_>) -> Option<ReturnAlternative> {
+    let [output] = shape.plan().outputs() else { return None };
+    let complete = completion(shape)?;
+    let resolver = Resolver::new(shape);
+    let result = resolver.resolve(Place::value(output.value(), complete));
+    if !result.fields.is_empty() {
+        return None;
+    }
+    let mut branches = resolver.copies(&result)?.into_iter().filter_map(|arm| {
+        let row = resolver.resolve(arm);
+        (row.fields == [0] && shape.scope(row.at).is_none()).then_some(ReturnAlternative {
+            source: RowVersion { value: row.value, at: row.at },
+            fields: row.fields,
+        })
+    });
+    let direct = branches.next()?;
+    branches.next().is_none().then_some(direct)
+}
+
 pub(in super::super) fn derive_standalone(
     shape: &Shape<'_, '_>,
     dag: &mut WorkDag,
@@ -160,8 +182,32 @@ pub(in super::super) fn derive_standalone(
         previous = extent;
     }
     let extent = bounded(peak);
+    chunks(shape, dag, payload, &step, n, extent, &mut effects)?;
+    Ok(StandaloneStored {
+        input_port,
+        prefix_port,
+        scope: scope(id, tail, active, one, VisitDomain::WholeCall),
+        effects,
+        absent: frame(absent.0, absent.1),
+        populated: frame(step.result, step.exit),
+        returned: frame(returned.source.value, returned.source.at),
+        extent,
+    })
+}
+
+fn chunks(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+    payload: Site,
+    step: &stored_writer::WriteStep,
+    n: Expr,
+    extent: RowExtent,
+    effects: &mut Vec<WriterEffect>,
+) -> Result<(), Missing> {
+    let missing = (payload, "stored chunks need the exact clipped count and current row");
+    let id = shape.scope(payload).ok_or(missing)?;
     for (site, bytes) in step.headers.into_iter().zip([1, 1, 2, 2]) {
-        append(shape, dag, &mut effects, site, extent, bytes)?;
+        append(shape, dag, effects, site, extent, bytes)?;
     }
     let (operands, result) =
         operation(shape, payload, Primitive::SequenceAppendSublist).ok_or(missing)?;
@@ -201,16 +247,70 @@ pub(in super::super) fn derive_standalone(
             count,
         },
     ));
-    Ok(StandaloneStored {
-        input_port,
-        prefix_port,
-        scope: scope(id, tail, active, one, VisitDomain::WholeCall),
-        effects,
-        absent: frame(absent.0, absent.1),
-        populated: frame(step.result, step.exit),
-        returned: frame(returned.source.value, returned.source.at),
-        extent,
-    })
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub(in super::super) struct FullSpan {
+    input_port: usize,
+    prefix_port: usize,
+    result: FrameRow,
+    extent: RowExtent,
+    pub(in super::super) scope: WriterScope,
+    pub(in super::super) effects: Vec<WriterEffect>,
+}
+
+/// A separately flushed stored arm starts with the reserved public
+/// prefix. The reserve action must independently prove the capacity
+/// request. It cannot contribute any initialized bytes.
+pub(in super::super) fn full_spans(
+    shape: &Shape<'_, '_>,
+    dag: &mut WorkDag,
+) -> BTreeMap<u32, FullSpan> {
+    shape.plan().blocks().iter().enumerate().filter_map(|(index, block)| {
+        let id = block.iteration()?;
+        let site = index as Site;
+        if !matches!(block.action(), Action::LibraryCall { template, .. }
+            if template.primitive() == Primitive::SequenceAppendSublist) {
+            return None;
+        }
+        let step = stored_writer::standalone(shape, id, site)?;
+        let Loop::Tail(tail) = &shape.plan().iterations()[id as usize] else { return None };
+        let init = tail.initialize();
+        let (measure, [measured]) =
+            stored_writer::operands_for(shape, step.end, Primitive::SequenceLength, init)?;
+        let (reserve, [before, _]) =
+            stored_writer::operands_for(shape, step.initial_prefix, Primitive::SequenceReserve, init)?;
+        let input = shape.borrowed_row(measured, measure)?;
+        let prefix = shape.borrowed_row(before, reserve)?;
+        if shape.borrowed_row(step.input, init) != Some(input)
+            || [step.begin, step.bits, step.count].map(|value| shape.u64(value)) != [Some(0); 3]
+            || shape.u64(step.final_flag) != Some(1)
+        {
+            return None;
+        }
+        let port = |value| shape.plan().inputs().iter().position(|p| p.value() == value);
+        let input_port = port(input)?;
+        let prefix_port = port(prefix)?;
+        let n = dag.row_length(input_port, CompactPortKind::U8)?;
+        let p = dag.row_length(prefix_port, CompactPortKind::U8)?;
+        let one = dag.constant(1);
+        let last = dag.with_constant(WorkOp::SaturatingSubtract, n, 1)?;
+        let active = dag.with_constant(WorkOp::FloorDivide, last, step.chunk)?;
+        let visits = dag.binary(WorkOp::Add, active, one)?;
+        let growth = affine(dag, n, 1, visits, stored_writer::MAXIMUM_HEADER_BYTES)?;
+        let extent = bounded(dag.binary(WorkOp::Add, p, growth)?);
+        let mut effects = Vec::new();
+        chunks(shape, dag, site, &step, n, extent, &mut effects).ok()?;
+        Some((id, FullSpan {
+            input_port,
+            prefix_port,
+            result: frame(step.result, step.exit),
+            extent,
+            scope: scope(id, tail, active, one, VisitDomain::WholeCall),
+            effects,
+        }))
+    }).collect()
 }
 
 fn empty_path(shape: &Shape<'_, '_>, (frame, at): (Value, Site), seed: Value) -> Option<[Site; 2]> {

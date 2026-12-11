@@ -809,14 +809,7 @@ fn initial_reserve(
     ))
 }
 
-fn literal_publication(
-    shape: &Shape<'_, '_>,
-    resolver: &Resolver<'_, '_>,
-    dag: &mut WorkDag,
-    literal: FrameRow,
-    extent: RowExtent,
-) -> Result<LiteralPublication, Site> {
-    let output = shape.plan().outputs()[0].value();
+fn completion(shape: &Shape<'_, '_>) -> Option<Site> {
     let mut complete = shape
         .plan()
         .blocks()
@@ -828,10 +821,22 @@ fn literal_publication(
                 && shape.facts.is_reachable(site) == Ok(true))
             .then_some(site)
         });
-    let at = complete.next().ok_or(literal.frame.at)?;
+    let at = complete.next()?;
     if complete.next().is_some() {
-        return Err(at);
+        return None;
     }
+    Some(at)
+}
+
+fn literal_publication(
+    shape: &Shape<'_, '_>,
+    resolver: &Resolver<'_, '_>,
+    dag: &mut WorkDag,
+    literal: FrameRow,
+    extent: RowExtent,
+) -> Result<LiteralPublication, Site> {
+    let output = shape.plan().outputs()[0].value();
+    let at = completion(shape).ok_or(literal.frame.at)?;
     let output_place = resolver.resolve(Place::value(output, at));
     if is_field(&output_place, literal)
         && shape.definition_precedes(literal.frame.at, output_place.at)
