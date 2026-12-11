@@ -7,7 +7,8 @@ pub(super) const GUARD: usize = 623;
 pub(super) const ALPHABET: usize = 320;
 pub(super) const MATCH_CAP: usize = 50_000;
 pub(super) const TOKEN_WORDS: usize = PAGE / 3 + 1;
-const GROUP_SIZE: usize = 8;
+// Short groups keep adjustment at a live scan boundary small.
+const GROUP_SIZE: usize = 4;
 const MIN_GROUP: usize = 4;
 const TOKEN_SHIFT: u32 = 25;
 const WIDTH_MASK: u64 = 511;
@@ -295,24 +296,39 @@ impl<'a> PageView<'a> {
             return None;
         }
         let observations = state.observations.checked_add(added)?;
+        #[cfg(target_endian = "little")]
+        let lane_words = {
+            // SAFETY: each u64 initialized by the producer holds two
+            // little-endian u32 tally lanes. The packet extent was checked
+            // above, and the read-only u32 view has weaker alignment.
+            unsafe { std::slice::from_raw_parts(updates_raw.as_ptr().cast::<u32>(), updates) }
+        };
+        #[cfg(target_endian = "little")]
+        let update = |i: usize| lane_words[i];
+        #[cfg(target_endian = "big")]
         let update = |i: usize| (updates_raw[i / 2] >> ((i & 1) * 32)) as u32;
-        if (0..updates).any(|i| {
-            let word = update(i);
-            let symbol = (word & WIDTH_MASK as u32) as usize;
+        for slot in 0..updates {
+            let word = update(slot);
             let count = word >> 9;
-            count == 0 || frequencies.get(symbol).is_none_or(|&cell| cell > u32::MAX - count)
-        }) {
-            return None;
+            let next = frequencies.get_mut((word & 511) as usize).and_then(|cell| {
+                let total = cell.checked_add(count)?;
+                *cell = total;
+                Some(())
+            });
+            if count == 0 || next.is_none() {
+                // The earlier lanes all completed before this one. Undo
+                // their additions before returning to the ordinary scan.
+                for lane in 0..slot {
+                    let applied = update(lane);
+                    frequencies[(applied & 511) as usize] -= applied >> 9;
+                }
+                return None;
+            }
         }
         // Rebasing the high field by a constant leaves both match fields untouched.
         let base = (self.base as u64).wrapping_sub(scan.begin as u64) << TOKEN_SHIFT;
         for (slot, &token) in tokens[state.tokens..size].iter_mut().zip(ready) {
             slot.write(token.wrapping_add(base));
-        }
-        for slot in 0..updates {
-            let word = update(slot);
-            let cell = &mut frequencies[(word & 511) as usize];
-            *cell += word >> 9;
         }
         // Remove any portion already observed by the parser and any
         // suffix that reaches the current phase or token boundary.
@@ -353,8 +369,10 @@ fn row<T>(data: &[T]) -> View {
 // scan must have the same floor before it can apply any of these groups.
 fn predicted_floor(data: &[u8]) -> u64 {
     let mut used = [false; 256];
-    for &byte in &data[..4096] {
-        used[byte as usize] = true;
+    for part in data.chunks_exact(64) {
+        for &byte in &part[..16] {
+            used[byte as usize] = true;
+        }
     }
     match used.iter().filter(|&&present| present).count() {
         0..=5 => 9,
@@ -385,13 +403,21 @@ impl Queries {
         through: usize,
         tokens: &mut [u64],
         page: &mut [u64],
+        recent: u64,
     ) -> Option<()> {
         *page.first_mut()? = 0;
         let bytes = data.get(begin..through)?;
         if bytes.len() != PAGE || links.len() != ROW {
             return None;
         }
-        let floor = predicted_floor(bytes);
+        // A nearby live minimum can refine the sample before the page is built.
+        // The caller still requires exact equality with the published floor.
+        let sampled = predicted_floor(bytes);
+        let floor = if sampled > 3 && recent == sampled + 1 {
+            recent
+        } else {
+            sampled
+        };
         let mut input = [0; 16];
         input[..6].copy_from_slice(&row(data));
         input[6..12].copy_from_slice(&row(links));
@@ -475,19 +501,19 @@ mod tests {
     fn prepared_subrange_adds_only_live_tokens_and_tallies() {
         let (bytes, page) = page();
         let base = 2 * PAGE;
-        let scan = Scan { begin: base + 5, stop: base + 25, indexed_through: base + PAGE, floor: 3 };
-        let start = State { position: base + 8, tokens: 1, observations: 55 };
+        let scan = Scan { begin: base + 1, stop: base + 14, indexed_through: base + PAGE, floor: 3 };
+        let start = State { position: base + 4, tokens: 1, observations: 55 };
         let mut tokens = [MaybeUninit::new(17); GROUP_SIZE];
         let mut frequencies = [7; ALPHABET];
         let view = PageView::at(&page, &bytes, base, &scan).unwrap();
         let result = view.consume(&scan, start, &mut tokens, &mut frequencies).unwrap();
-        assert_eq!(result, State { position: base + 24, tokens: 5, observations: 63 });
+        assert_eq!(result, State { position: base + 12, tokens: 3, observations: 59 });
         let tokens = tokens.map(|word| unsafe { word.assume_init() });
         assert_eq!(tokens[0], 17);
-        assert_eq!(tokens[5..], [17; 3]);
-        assert_eq!(tokens[1..5].iter().map(|word| word >> TOKEN_SHIFT).collect::<Vec<_>>(), [4, 8, 12, 16]);
+        assert_eq!(tokens[3..], [17]);
+        assert_eq!(tokens[1..3].iter().map(|word| word >> TOKEN_SHIFT).collect::<Vec<_>>(), [4, 8]);
         for (i, value) in frequencies.into_iter().enumerate() {
-            assert_eq!(value, if [42, 257, 288].contains(&i) { 11 } else { 7 });
+            assert_eq!(value, if [42, 257, 288].contains(&i) { 9 } else { 7 });
         }
     }
 
@@ -499,7 +525,8 @@ mod tests {
         let state = State { position: base, tokens: 0, observations: 0 };
         let mut tokens = [MaybeUninit::new(17); GROUP_SIZE];
         let mut frequencies = [7; ALPHABET];
-        frequencies[42] = u32::MAX;
+        // The literal and length lanes precede the overflowing distance lane.
+        frequencies[288] = u32::MAX;
         let before = frequencies;
         let view = PageView::at(&page, &bytes, base, &scan).unwrap();
         assert_eq!(view.consume(&scan, state, &mut tokens, &mut frequencies), None);

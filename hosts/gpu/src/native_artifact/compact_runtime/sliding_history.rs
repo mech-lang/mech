@@ -103,6 +103,7 @@ struct Slot<'a> {
 struct Shared<'a> {
     slots: [Mutex<Slot<'a>>; LEAD_PAGES],
     frontier: AtomicUsize,
+    floor_hint: AtomicUsize,
     end: usize,
     closed: AtomicBool,
     advance: Mutex<()>,
@@ -138,6 +139,7 @@ struct Consumer<'s, 'a> {
     shared: &'s Shared<'a>,
     input: &'s [u8],
     pinned: Option<MutexGuard<'s, Slot<'a>>>,
+    floor_hint: u64,
 }
 
 impl<'s, 'a> Consumer<'s, 'a> {
@@ -158,22 +160,26 @@ impl<'s, 'a> Consumer<'s, 'a> {
     }
 
     fn pin(&mut self, source: *const u8, len: usize, through: usize, position: usize, floor: u64) -> Option<*const u64> {
-        self.pinned.take();
         let page = position / CHUNK;
         if !ptr::eq(source, self.input.as_ptr()) || len != self.input.len()
             || (page + 1).checked_mul(CHUNK) != Some(through)
         {
+            self.pinned.take();
             return None;
         }
-        let slot = self.page(page)?;
+        if floor != self.floor_hint {
+            self.floor_hint = floor;
+            self.shared.floor_hint.store(floor as usize, Ordering::Relaxed);
+        }
+        // Keep the published slot pinned while this scan stays on its page.
+        if self.pinned.as_ref().and_then(|slot| slot.page) != Some(page) {
+            self.pinned.take();
+            self.pinned = self.page(page);
+        }
+        let slot = self.pinned.as_ref()?;
         let records = slot.words.get(HISTORY_WORDS..)?;
         let (&prepared_floor, index) = records.split_first()?;
-        if floor == 0 || prepared_floor != floor {
-            return None;
-        }
-        let index = index.as_ptr();
-        self.pinned = Some(slot);
-        Some(index)
+        (floor != 0 && prepared_floor == floor).then(|| index.as_ptr())
     }
 
     /// A borrow cannot escape this callback or overlap the next retirement.
@@ -234,6 +240,7 @@ fn with_windows<R>(
             })
         }),
         frontier: AtomicUsize::new(0),
+        floor_hint: AtomicUsize::new(0),
         end,
         closed: AtomicBool::new(false),
         advance: Mutex::new(()),
@@ -258,6 +265,7 @@ fn with_windows<R>(
             shared,
             input: data,
             pinned: None,
+            floor_hint: 0,
         });
         drop(close);
         for handle in joins.into_iter().flatten() {
@@ -522,7 +530,8 @@ fn produce(
             snapshot[ROW..ROW + CHUNK].copy_from_slice(&links[long..long + CHUNK]);
             snapshot[ROW + CHUNK..ROW + 2 * CHUNK].copy_from_slice(&links[short..short + CHUNK]);
             if let Some(queries) = queries {
-                queries.prepare(data, links, begin, through, tokens, &mut page[HISTORY_WORDS..]);
+                let recent = shared.floor_hint.load(Ordering::Relaxed) as u64;
+                queries.prepare(data, links, begin, through, tokens, &mut page[HISTORY_WORDS..], recent);
             }
             slot.page = Some(index);
         }
