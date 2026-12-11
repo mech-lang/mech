@@ -25,6 +25,7 @@ const PRIVATE_REPLACEMENT: u32 = 0x0802_0000;
 const PHASE_ACCESS: u32 = 0x0804_0000;
 const DOT_CALL: u32 = 0x0808_0000;
 const GAP_SORT: u32 = 0x080a_0000;
+const PRIVATE_READ: u32 = 0x080c_0000;
 const SCALAR_STORE: u32 = 0x0820_0000;
 const GROUPED_ACCESS: u32 = 0x0a00_0000;
 const HISTOGRAM_CALL: u32 = 0x0d00_0000;
@@ -82,6 +83,12 @@ pub(super) fn outline_header(marker: u32) -> Option<u32> {
 
 pub(in crate::native_artifact::program::compact) fn indexed_read(site: u32) -> Option<SourceLoc> {
     (site < INDEXED_READ).then(|| SourceLoc::new(MASK | INDEXED_READ | site))
+}
+
+// A private chain emits a guarded copy of a read and its ordinary
+// fallback. Each load has its own address and guard to verify.
+pub(super) fn private_read(site: u32) -> Option<SourceLoc> {
+    (site < SOURCE_SITES).then(|| SourceLoc::new(MASK | PRIVATE_READ | site))
 }
 
 pub(super) fn private_replacement(site: u32) -> Option<SourceLoc> {
@@ -258,6 +265,7 @@ mod tests {
                 owner_access(site).unwrap()[0].bits(),
                 continuation(site as usize).unwrap().bits(),
                 indexed_read(site).unwrap().bits(),
+                private_read(site).unwrap().bits(),
                 span_owner(site).unwrap()[4].bits(),
                 allocation(site).unwrap().bits(),
             ];
@@ -278,6 +286,7 @@ mod tests {
         }
         assert!(phase_access(SOURCE_SITES, false).is_none());
         assert!(private_replacement(SOURCE_SITES).is_none());
+        assert!(private_read(SOURCE_SITES).is_none());
         assert!(scalar_store(SOURCE_SITES, 0).is_none());
         assert!(scalar_store(0, 16).is_none());
         assert!(grouped_access(SOURCE_SITES, 0).is_none());

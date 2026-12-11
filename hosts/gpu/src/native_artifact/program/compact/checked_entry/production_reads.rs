@@ -153,13 +153,20 @@ impl ReadAnchor {
     pub fn record(
         b: &mut FunctionBuilder<'_>,
         source: SourceRead,
+        private: Option<&super::super::private_chains::Admitted<'_>>,
         guard_block: ir::Block,
         values: &[ir::Value],
         stride: usize,
         operands: ReadOperands,
     ) -> Result<Self, NativeCompileError> {
         let bad = || invalid("indexed read lost its physical width, load or guard");
-        let marker = super::production_marks::indexed_read(source.site).ok_or_else(bad)?;
+        let marker = match private {
+            Some(proof) if proof.permits_read(source.site as usize) => {
+                super::production_marks::private_read(source.site)
+            }
+            Some(_) => return Err(invalid("indexed read is outside its private interval")),
+            None => super::production_marks::indexed_read(source.site),
+        }.ok_or_else(bad)?;
         let [value] = values else { return Err(bad()) };
         let ValueDef::Result(load, 0) = b.func.dfg.value_def(*value) else {
             return Err(bad());

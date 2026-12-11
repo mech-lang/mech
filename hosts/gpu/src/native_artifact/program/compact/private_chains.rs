@@ -35,6 +35,10 @@ pub(super) struct Admitted<'chain> {
     chain: &'chain Chain,
 }
 impl Admitted<'_> {
+    pub(super) fn permits_read(&self, site: usize) -> bool {
+        self.chain.scalar_reads.contains(&site)
+    }
+
     pub(super) fn permits(&self, site: usize, source: V, output: V) -> bool {
         self.chain.writes.contains(&(site, source, output))
     }

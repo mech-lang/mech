@@ -1254,7 +1254,7 @@ impl Arrays {
                 let old = packed::load(b, address, element)?;
                 if let Some(source) = proof {
                     checked_reads.push(ReadAnchor::record(
-                        b, source, guard_block, &old, width,
+                        b, source, None, guard_block, &old, width,
                         ReadOperands {
                             data: view[0], selector, length: view[1], rows: view[3],
                             columns: view[4], physical,

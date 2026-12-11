@@ -1490,7 +1490,7 @@ fn define_entry<M: ResourceModule>(
                         let values = packed::load(b, address, element)?;
                         if let Some(source) = shared.bounded.as_ref().and_then(|proof| proof.read(site)) {
                             checked_reads.push(ReadAnchor::record(
-                                b, source, guard_block, &values, stride,
+                                b, source, private, guard_block, &values, stride,
                                 ReadOperands { data, selector, length, rows, columns, physical },
                             )?);
                         }
