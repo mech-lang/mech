@@ -8,14 +8,17 @@ use cranelift_codegen::ir::{
 };
 use cranelift_frontend::FunctionBuilder;
 
+mod conditional;
+
 pub(super) struct Plan<'a> {
     arm: &'a Arm,
+    prefix: usize,
     reductions: Vec<(Op, usize)>,
     is_update: Vec<bool>,
 }
 
 impl<'a> Plan<'a> {
-    fn derive(arm: &'a Arm, lanes: &[usize]) -> Option<Self> {
+    fn derive(arm: &'a Arm, lanes: &[usize], prefix: usize) -> Option<Self> {
         if lanes.is_empty() || lanes.len() != arm.outputs.len() {
             return None;
         }
@@ -25,19 +28,21 @@ impl<'a> Plan<'a> {
             let Word::FoldExpression(index) = out else {
                 return None;
             };
+            let index = index.checked_sub(prefix)?;
             let update = arm.ops.get(index)?;
             let [Word::Carrier(left), Word::FoldExpression(term)] = update.inputs.as_slice() else {
                 return None;
             };
+            let term = term.checked_sub(prefix)?;
             if *left != lane
                 || !matches!(update.op, Op::F64Add | Op::F64Sub)
-                || *term >= index
+                || term >= index
                 || is_update[index]
             {
                 return None;
             }
             is_update[index] = true;
-            reductions.push((update.op, *term));
+            reductions.push((update.op, term));
         }
         // An update is terminal. Reject a carried dependency in a product,
         // a nested update, and every expression using an updated sum.
@@ -56,13 +61,19 @@ impl<'a> Plan<'a> {
             for &word in &op.inputs {
                 match word {
                     Word::FoldCell(_) | Word::FoldExternal(_) | Word::Bits(_) => {}
-                    Word::FoldExpression(n) if n < i && !is_update[n] => {}
+                    Word::FoldExpression(n) => {
+                        let local = n.checked_sub(prefix)?;
+                        if local >= i || is_update[local] {
+                            return None;
+                        }
+                    }
                     _ => return None,
                 }
             }
         }
         Some(Self {
             arm,
+            prefix,
             reductions,
             is_update,
         })
@@ -80,7 +91,7 @@ impl<'a> Plan<'a> {
         let [arm] = k.arms.as_slice() else {
             return None;
         };
-        Self::derive(arm, &k.accumulators)
+        Self::derive(arm, &k.accumulators, 0)
     }
 
     pub(super) fn reduce(
@@ -157,6 +168,26 @@ impl<'a> Plan<'a> {
             };
             cells.push(pair);
         }
+        self.accumulate(b, k, inputs, &cells, &mut sums);
+        let next = b.ins().iadd_imm(at, 2);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
+        let mut args = vec![next.into()];
+        args.extend(sums.into_iter().map(BlockArg::Value));
+        b.ins().brif(more, body, &args, done, &args[1..]);
+        b.seal_block(body);
+        b.switch_to_block(done);
+        b.seal_block(done);
+        b.block_params(done).to_vec()
+    }
+
+    fn accumulate(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        k: &Kernel,
+        inputs: &Inputs,
+        cells: &[Value],
+        sums: &mut [Value],
+    ) {
         let mut values = vec![None; self.arm.ops.len()];
         for (i, op) in self.arm.ops.iter().enumerate() {
             if self.is_update[i] {
@@ -175,7 +206,7 @@ impl<'a> Plan<'a> {
                     splat(b, raw)
                 }
                 Word::FoldExternal(v) => splat(b, inputs.external[&v.get()]),
-                Word::FoldExpression(j) => values[j].expect("independent term"),
+                Word::FoldExpression(j) => values[j - self.prefix].expect("independent term"),
                 _ => unreachable!("checked packed operand"),
             });
             values[i] = Some(f64_arithmetic(b, op.op, left, right));
@@ -187,15 +218,6 @@ impl<'a> Plan<'a> {
                 *sum = f64_arithmetic(b, op, *sum, value);
             }
         }
-        let next = b.ins().iadd_imm(at, 2);
-        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
-        let mut args = vec![next.into()];
-        args.extend(sums.into_iter().map(BlockArg::Value));
-        b.ins().brif(more, body, &args, done, &args[1..]);
-        b.seal_block(body);
-        b.switch_to_block(done);
-        b.seal_block(done);
-        b.block_params(done).to_vec()
     }
 }
 
@@ -209,6 +231,33 @@ mod tests {
     use super::super::Expression;
     use super::*;
     use Word::{Bits, Carrier, FoldExpression as Expr};
+
+    #[test]
+    fn guarded_terms_cannot_depend_on_the_condition_or_an_earlier_sum() {
+        let mut arm = Arm {
+            ops: vec![
+                Expression {
+                    op: Op::F64Mul,
+                    inputs: vec![Bits(0), Bits(0)],
+                },
+                Expression {
+                    op: Op::F64Add,
+                    inputs: vec![Carrier(1), Expr(3)],
+                },
+            ],
+            outputs: vec![Expr(4)],
+        };
+        assert!(Plan::derive(&arm, &[1], 3).is_some());
+        arm.ops[1].inputs[1] = Expr(1);
+        assert!(Plan::derive(&arm, &[1], 3).is_none());
+        arm.ops[1].inputs[1] = Expr(3);
+        for term in [Expr(2), Expr(3), Expr(4), Carrier(1)] {
+            arm.ops[0].inputs[0] = term;
+            assert!(Plan::derive(&arm, &[1], 3).is_none());
+        }
+        arm.outputs[0] = Expr(0);
+        assert!(Plan::derive(&arm, &[1], 3).is_none());
+    }
 
     #[test]
     fn only_independent_terms_feed_ordered_carriers() {
@@ -225,12 +274,12 @@ mod tests {
             ],
             outputs: vec![Expr(1), Expr(3)],
         };
-        let prove = |arm: &Arm| Plan::derive(arm, &[4, 7]).is_some();
+        let prove = |arm: &Arm| Plan::derive(arm, &[4, 7], 0).is_some();
         assert!(prove(&arm));
-        assert!(Plan::derive(&arm, &[7, 4]).is_none());
-        assert!(Plan::derive(&arm, &[4]).is_none());
+        assert!(Plan::derive(&arm, &[7, 4], 0).is_none());
+        assert!(Plan::derive(&arm, &[4], 0).is_none());
         arm.outputs[1] = Expr(1);
-        assert!(Plan::derive(&arm, &[4, 4]).is_none());
+        assert!(Plan::derive(&arm, &[4, 4], 0).is_none());
         arm.outputs[1] = Bits(0);
         assert!(!prove(&arm));
         arm.outputs[1] = Expr(3);
