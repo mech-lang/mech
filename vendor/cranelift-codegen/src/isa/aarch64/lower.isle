@@ -324,6 +324,14 @@
 (rule (lower (has_type $F32X4 (scalar_to_vector _ x)))
       (fpu_extend x (ScalarSize.Size32)))
 
+;; A D-register load zeros the upper 64 bits of its SIMD register.
+(rule 1 (lower (has_type $F64X2
+                 (scalar_to_vector _ x @ (has_type $F64
+                   (load _ (little_or_native_endian flags) address offset)))))
+      (if-let inst (is_sinkable_inst x))
+      (let ((_ Unit (sink_inst inst)))
+        (aarch64_fpuload64 (amode $F64 address offset) flags)))
+
 (rule (lower (has_type $F64X2 (scalar_to_vector _ x)))
       (fpu_extend x (ScalarSize.Size64)))
 
