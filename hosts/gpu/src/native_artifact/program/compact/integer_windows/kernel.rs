@@ -307,6 +307,13 @@ impl RowBatch {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GroupWidth {
+    Full,
+    FirstTwo,
+    LastSix,
+}
+
 struct Bank<'a> {
     output: Value,
     lane: Lane,
@@ -475,14 +482,24 @@ impl Bank<'_> {
             b.ins().store_widened_i32x4_pair(flags, values[0], values[1], destination, 0);
             return;
         }
-        let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
         for (pack, value) in values.into_iter().enumerate() {
-            let lo = b.ins().swiden_low(value);
-            let hi = b.ins().swiden_high(value);
-            let lo = b.ins().bitcast(types::F64X2, bits, lo);
-            let hi = b.ins().bitcast(types::F64X2, bits, hi);
-            b.ins().store_f64x2_pair(flags, lo, hi, destination, (pack * 32) as i32);
+            Self::store_widened_pack(b, destination, (pack * 32) as i32, value);
         }
+    }
+
+    fn store_widened_pack(
+        b: &mut FunctionBuilder<'_>,
+        destination: Value,
+        offset: i32,
+        value: Value,
+    ) {
+        let flags = MemFlags::new();
+        let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
+        let lo = b.ins().swiden_low(value);
+        let hi = b.ins().swiden_high(value);
+        let lo = b.ins().bitcast(types::F64X2, bits, lo);
+        let hi = b.ins().bitcast(types::F64X2, bits, hi);
+        b.ins().store_f64x2_pair(flags, lo, hi, destination, offset);
     }
 
     fn group<const N: usize>(
@@ -490,8 +507,9 @@ impl Bank<'_> {
         b: &mut FunctionBuilder<'_>,
         at: Value,
         batch: Option<&RowBatch>,
-        two_columns: bool,
+        width: GroupWidth,
     ) {
+        let two_columns = width == GroupWidth::FirstTwo;
         debug_assert!(!two_columns || self.lane == Lane::I32);
         let mut values: Option<Vec<[Value; N]>> = None;
         for row in 0..batch.map_or(1, |batch| batch.rows) {
@@ -502,7 +520,17 @@ impl Bank<'_> {
             };
             let next = self.evaluate::<N>(b, row_at, two_columns, batch.zip(values.as_deref()));
             let outputs = next[self.expression.result];
-            if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            if width == GroupWidth::LastSix {
+                debug_assert_eq!(N, 2);
+                // The leading pair was already stored by the full group.
+                // Publish the two remaining lanes of the first pack and
+                // all of the second pack, in their original positions.
+                let destination = address(b, self.output, row_at);
+                b.func.preserve_value_placement(destination);
+                let pair = b.ins().swiden_high(outputs[0]);
+                b.ins().store(MemFlags::new(), pair, destination, 16);
+                Self::store_widened_pack(b, destination, 32, outputs[1]);
+            } else if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
                 let destination = address(b, self.output, row_at);
                 self.store_pair(b, destination, [outputs[0], outputs[1]]);
             } else {
@@ -529,8 +557,8 @@ impl Bank<'_> {
         // Window::derive requires at least one full group per interior row.
         let lanes = self.lane.group();
         let group = |b: &mut FunctionBuilder<'_>, at| match self.lane {
-            Lane::I16 => self.group::<2>(b, at, batch, false),
-            Lane::I32 => self.group::<1>(b, at, batch, false),
+            Lane::I16 => self.group::<2>(b, at, batch, GroupWidth::Full),
+            Lane::I32 => self.group::<1>(b, at, batch, GroupWidth::Full),
         };
         debug_assert!(count >= lanes);
         let tail = chunks(b, start, count, lanes, group);
@@ -538,13 +566,20 @@ impl Bank<'_> {
             && self.lane == Lane::I32
             && cfg!(all(target_arch = "aarch64", target_endian = "little"))
         {
-            self.group::<1>(b, tail, batch, true);
+            self.group::<1>(b, tail, batch, GroupWidth::FirstTwo);
         } else if count % lanes != 0 {
-            // End the last group exactly at the interior boundary. Overlap
-            // is safe because all reads come from checked immutable inputs
-            // and repeated stores write identical bits to private output.
+            // End the last group exactly at the interior boundary. Its
+            // reads stay in the admitted spans and overlapping values
+            // agree with the full group that already covers those cells.
             let last = b.ins().iadd_imm(start, (count - lanes) as i64);
-            group(b, last);
+            if self.lane == Lane::I16
+                && count % lanes == 6
+                && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            {
+                self.group::<2>(b, last, batch, GroupWidth::LastSix);
+            } else {
+                group(b, last);
+            }
         }
     }
 
