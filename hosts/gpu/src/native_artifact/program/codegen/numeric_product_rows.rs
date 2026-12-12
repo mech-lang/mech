@@ -120,28 +120,43 @@ pub(in crate::native_artifact::program) fn emit_complete_column_bands(
     [left, right, output]: [Value; 3],
     [rows, inner]: [Value; 2],
     nonempty_even: bool,
+    bias: Option<Value>,
     done: Block,
 ) {
     let band = b.create_block();
-    for _ in 0..3 {
+    for _ in 0..3 + usize::from(bias.is_some()) {
         b.append_block_param(band, types::I64);
     }
+    let args = |left, output, groups, bias| {
+        [left, output, groups].into_iter().chain(bias).map(Into::into).collect::<Vec<_>>()
+    };
     let pitch = b.ins().ishl_imm(inner, 3);
     let groups = b.ins().ushr_imm(rows, 2);
-    b.ins().jump(band, &[left, output, groups].map(Into::into));
+    b.ins().jump(band, &args(left, output, groups, bias));
     b.switch_to_block(band);
-    let [left, output, groups] = <[Value; 3]>::try_from(b.block_params(band)).unwrap();
+    let [left, output, groups, trailing @ ..] = b.block_params(band) else {
+        unreachable!("complete column band parameters")
+    };
+    let (left, output, groups, bias) = (*left, *output, *groups, trailing.first().copied());
     let row1 = b.ins().iadd(left, pitch);
     let row2 = b.ins().iadd(row1, pitch);
     let row3 = b.ins().iadd(row2, pitch);
     let [first, second] = paired_terms::emit_four_contiguous_packs(
         b, [left, row1, row2, row3], right, inner, nonempty_even,
     );
+    let (first, second) = if let Some(bias) = bias {
+        let (low, high) = b.ins().load_f64x2_pair(types::F64X2, MemFlags::new(), bias, 0);
+        (b.ins().fadd(first, low), b.ins().fadd(second, high))
+    } else {
+        (first, second)
+    };
     b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, 0);
+    let band_bytes = (PRODUCT_TILE_ROWS * 8) as i64;
     let left = b.ins().iadd(row3, pitch);
-    let output = b.ins().iadd_imm(output, (PRODUCT_TILE_ROWS * 8) as i64);
+    let output = b.ins().iadd_imm(output, band_bytes);
     let groups = b.ins().iadd_imm(groups, -1);
-    b.ins().brif(groups, band, &[left, output, groups].map(Into::into), done, &[]);
+    let bias = bias.map(|bias| b.ins().iadd_imm(bias, band_bytes));
+    b.ins().brif(groups, band, &args(left, output, groups, bias), done, &[]);
 }
 
 /// Contract one admitted column, then finish each output in its current

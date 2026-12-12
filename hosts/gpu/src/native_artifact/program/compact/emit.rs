@@ -706,7 +706,7 @@ fn define_entry<M: Module>(
         BTreeSet::new()
     };
     let column_function = (!column_sites.is_empty())
-        .then(|| column_product::declare(module))
+        .then(|| column_product::declare(module, column_product::SYMBOL, false))
         .transpose()?;
     let mut square_folds = if numeric_leaves_allowed {
         ordered_square_folds::derive(plan, layout, &flow, actions, initial)
@@ -924,6 +924,10 @@ fn define_entry<M: Module>(
                     ),
                     super::numeric_matrices::column_epilogues::ColumnEpilogue::derive_all(
                         prepared, actions, layout, &owner_flow, &product_views,
+                        &|product, add| {
+                            column_sites.contains(&product)
+                                && matrix_reuses[add].is_some_and(|proof| proof.operand == 0)
+                        },
                         &source_available, &can_resume,
                     ),
                 )
@@ -1005,6 +1009,17 @@ fn define_entry<M: Module>(
             super::numeric_matrices::connected_outer_products::REPLAY
         } else {
             symbol
+        };
+        let biased_sites = fused_columns.iter()
+            .filter(|column| column.uses_packed_bias())
+            .map(|column| column.entry())
+            .collect::<BTreeSet<_>>();
+        let biased_leaf = if biased_sites.is_empty() {
+            None
+        } else {
+            let name = format!("{checked_symbol}_biased_column_product");
+            let id = column_product::declare(module, &name, true)?;
+            Some((id, name))
         };
         let mut signature = module.make_signature();
         signature.params = vec![AbiParam::new(types::I64); if memory { 3 } else { 2 }];
@@ -1232,6 +1247,8 @@ fn define_entry<M: Module>(
             let scalar_division = division_function
                 .map(|id| module.declare_func_in_func(id, b.func));
             let column_product = column_function.map(|id| module.declare_func_in_func(id, b.func));
+            let biased_column_product = biased_leaf.as_ref()
+                .map(|(id, _)| module.declare_func_in_func(*id, b.func));
             let scalar_math: BTreeMap<_, _> = shared
                 .scalar_math
                 .iter()
@@ -2340,7 +2357,8 @@ fn define_entry<M: Module>(
                     column.emit(
                         &mut b, &words, layout, arrays.as_ref().expect("column epilogue owns a result"),
                         source_allocations.expect("column epilogue preserves workspace reservations"),
-                        right_loan, blocks[exit].expect("column epilogue continuation"), error,
+                        right_loan, biased_column_product,
+                        blocks[exit].expect("column epilogue continuation"), error,
                     )?;
                     remaining[exit] -= 1;
                     if remaining[exit] == 0 {
@@ -3751,6 +3769,10 @@ fn define_entry<M: Module>(
                     fused_columns.iter().map(|column| column.summary()).collect::<Vec<_>>()
                 );
             }
+            if let Some((function, name)) = biased_leaf {
+                report["biased_column_product_leaf"] =
+                    column_product::define(module, function, &biased_sites, &name, true)?;
+            }
             if !triangular_products.is_empty() {
                 report["triangular_products"] = serde_json::json!(
                     triangular_products.iter().map(|product| product.summary()).collect::<Vec<_>>()
@@ -3875,7 +3897,8 @@ fn define_entry<M: Module>(
         scalar_division::define(module, function)?;
     }
     if let Some(function) = column_function {
-        report["column_product_leaf"] = column_product::define(module, function, &column_sites)?;
+        report["column_product_leaf"] =
+            column_product::define(module, function, &column_sites, column_product::SYMBOL, false)?;
     }
     if let Some(proofs) = seed_proofs {
         report["seeded_histogram_proofs"] = serde_json::json!(proofs);

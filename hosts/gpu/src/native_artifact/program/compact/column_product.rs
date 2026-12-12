@@ -10,7 +10,7 @@ use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
 use std::collections::BTreeSet;
 
-const SYMBOL: &str = "mech_compact_column_product";
+pub(in crate::native_artifact::program::compact) const SYMBOL: &str = "mech_compact_column_product";
 
 pub(in crate::native_artifact::program::compact) fn sites(
     plan: &NativeProgramArtifactPlan,
@@ -53,17 +53,19 @@ pub(in crate::native_artifact::program::compact) fn sites(
         .collect()
 }
 
-fn signature<M: Module>(module: &M) -> Signature {
+fn signature<M: Module>(module: &M, biased: bool) -> Signature {
     let mut signature = module.make_signature();
-    signature.params = vec![AbiParam::new(types::I64); 5];
+    signature.params = vec![AbiParam::new(types::I64); 5 + usize::from(biased)];
     signature
 }
 
 pub(in crate::native_artifact::program::compact) fn declare<M: Module>(
     module: &mut M,
+    symbol: &str,
+    biased: bool,
 ) -> Result<FuncId, NativeCompileError> {
     module
-        .declare_function(SYMBOL, Linkage::Local, &signature(module))
+        .declare_function(symbol, Linkage::Local, &signature(module, biased))
         .map_err(backend)
 }
 
@@ -71,18 +73,24 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     module: &mut M,
     function: FuncId,
     sites: &BTreeSet<usize>,
+    symbol: &str,
+    biased: bool,
 ) -> Result<serde_json::Value, NativeCompileError> {
     let mut context = module.make_context();
-    context.func.signature = signature(module);
+    context.func.signature = signature(module, biased);
     let mut frontend = FunctionBuilderContext::new();
     let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
     let entry = b.create_block();
     let done = b.create_block();
     b.append_block_params_for_function_params(entry);
     b.switch_to_block(entry);
-    let [left, right, output, rows, inner] = b.block_params(entry)[..] else {
+    let [left, right, output, rows, inner, trailing @ ..] = b.block_params(entry) else {
         unreachable!("column product signature")
     };
+    let operands = [*left, *right, *output];
+    let extents = [*rows, *inner];
+    let bias = trailing.first().copied();
+    let inner = extents[1];
     // One dispatch covers all bands. Both loops use the same ordered dot.
     let full_pairs = b.create_block();
     let general = b.create_block();
@@ -92,9 +100,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let admitted = b.ins().band(even, nonempty);
     b.ins().brif(admitted, full_pairs, &[], general, &[]);
     b.switch_to_block(full_pairs);
-    emit_complete_column_bands(&mut b, [left, right, output], [rows, inner], true, done);
+    emit_complete_column_bands(&mut b, operands, extents, true, bias, done);
     b.switch_to_block(general);
-    emit_complete_column_bands(&mut b, [left, right, output], [rows, inner], false, done);
+    emit_complete_column_bands(&mut b, operands, extents, false, bias, done);
     b.switch_to_block(done);
     b.ins().return_(&[]);
     b.seal_all_blocks();
@@ -107,7 +115,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .compiled_code()
         .ok_or_else(|| backend("missing column product code"))?;
     Ok(serde_json::json!({
-        "symbol": SYMBOL, "eligible_sites": sites, "code_bytes": code.code_info().total_size,
+        "symbol": symbol, "eligible_sites": sites, "code_bytes": code.code_info().total_size,
         "stack_bytes": compiled_stack_bytes(&code.buffer)?,
     }))
 }
@@ -130,12 +138,18 @@ fn outlined_column_dot_leaf_preserves_order_and_exact_bands() {
         )
         .unwrap(),
     );
-    let id = declare(&mut module).unwrap();
-    define(&mut module, id, &BTreeSet::new()).unwrap();
+    let id = declare(&mut module, SYMBOL, false).unwrap();
+    define(&mut module, id, &BTreeSet::new(), SYMBOL, false).unwrap();
+    let biased_symbol = "biased_test_column_product";
+    let biased = declare(&mut module, biased_symbol, true).unwrap();
+    define(&mut module, biased, &BTreeSet::new(), biased_symbol, true).unwrap();
     module.finalize_definitions().unwrap();
     type Product = unsafe extern "C" fn(*const f64, *const f64, *mut u64, u64, u64);
     // SAFETY: this retained function has the private leaf's exact signature.
     let product: Product = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+    type BiasedProduct = unsafe extern "C" fn(*const f64, *const f64, *mut u64, u64, u64, *const f64);
+    // SAFETY: the biased leaf adds one trailing pointer to the same ABI.
+    let biased: BiasedProduct = unsafe { std::mem::transmute(module.get_finalized_function(biased)) };
     const GUARD: u64 = 0xfedc_ba98_7654_3210;
     let pattern = [
         1e16,
@@ -156,7 +170,9 @@ fn outlined_column_dot_leaf_preserves_order_and_exact_bands() {
             let right: Vec<_> = (0..inner + 1)
                 .map(|i| pattern[(i * 5 + rows) % pattern.len()])
                 .collect();
+            let bias: Vec<_> = (0..rows).map(|row| pattern[row % pattern.len()]).collect();
             let mut output = vec![GUARD; rows + 2];
+            let mut biased_output = output.clone();
             // SAFETY: every reached input and output lies in its allocation,
             // and an empty contraction may not dereference either null input.
             unsafe {
@@ -177,6 +193,14 @@ fn outlined_column_dot_leaf_preserves_order_and_exact_bands() {
                     rows as u64,
                     inner as u64,
                 );
+                biased(
+                    left,
+                    right,
+                    biased_output.as_mut_ptr().add(1),
+                    rows as u64,
+                    inner as u64,
+                    bias.as_ptr(),
+                );
             }
             for row in 0..rows {
                 let mut sum = 0.0f64;
@@ -189,8 +213,14 @@ fn outlined_column_dot_leaf_preserves_order_and_exact_bands() {
                     sum.to_bits(),
                     "{rows} rows, {inner} terms, row {row}"
                 );
+                assert_eq!(
+                    biased_output[row + 1],
+                    black_box(sum + bias[row]).to_bits(),
+                    "biased: {rows} rows, {inner} terms, row {row}"
+                );
             }
             assert_eq!((output[0], output[rows + 1]), (GUARD, GUARD));
+            assert_eq!((biased_output[0], biased_output[rows + 1]), (GUARD, GUARD));
         }
     }
 }
