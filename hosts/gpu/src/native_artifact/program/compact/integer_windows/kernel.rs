@@ -1,8 +1,9 @@
 //! Emit packed signed arithmetic after checking the current immutable loans.
-use super::proof::{Cell, Expression, Extent, Index, Lane, Packing, Window};
+use super::proof::{Cell, Expression, Extent, HalfwordSums, Index, Lane, Packing, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
-    AbiParam, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC, types,
+    AbiParam, Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC,
+    types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Module};
@@ -310,10 +311,11 @@ struct Bank<'a> {
     output: Value,
     lane: Lane,
     interleave_stores: bool,
-    pointers: BTreeMap<u32, Value>,
+    pointers: &'a BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
     invariants: Vec<Option<Value>>,
     expression: &'a Expression,
+    halfword_sums: Option<&'a HalfwordSums>,
     edge: Cell,
 }
 
@@ -381,7 +383,8 @@ impl Bank<'_> {
     // A narrow input load supplies two independent groups of four i32
     // results. Widen at use, so either half of a signed multiply can be
     // folded into an accumulating instruction. Only input values are shared
-    // between rows. Every arithmetic node stays in the proved i32 domain.
+    // between rows. A proved addition subtree can stay narrow until its
+    // first wide consumer. All other operations retain the i32 domain.
     fn evaluate<const N: usize>(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -392,10 +395,15 @@ impl Bank<'_> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
         let mut origins = BTreeMap::new();
+        let mut narrow_values: Vec<Option<Value>> = Vec::new();
+        if self.halfword_sums.is_some() {
+            narrow_values.reserve(self.expression.cells.len());
+        }
         for (i, cell) in self.expression.cells.iter().enumerate() {
             if let Some((batch, values)) = previous
                 && let Some(index) = batch.from_previous[i]
             {
+                debug_assert!(self.halfword_sums.is_none());
                 results.push(values[index]);
                 continue;
             }
@@ -404,6 +412,19 @@ impl Bank<'_> {
                     Some(self.narrow(b, input.get(), index, at, two_columns, &mut origins))
                 }
                 _ => self.invariants[i],
+            };
+            let loaded = if let Some(sums) = self.halfword_sums {
+                let value = match *cell {
+                    Cell::Add(a, c) if sums.additions[i] => Some(
+                        b.ins()
+                            .iadd(narrow_values[a].unwrap(), narrow_values[c].unwrap()),
+                    ),
+                    _ => loaded,
+                };
+                narrow_values.push(value);
+                value
+            } else {
+                loaded
             };
             let result = std::array::from_fn(|half| {
                 if let Some(value) = loaded {
@@ -829,6 +850,46 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         }
         Packing::Heap { .. } => Some(b.block_params(entry)[input_words]),
     };
+    if let Some(sums) = window.halfword_sums() {
+        let wide = b.create_block();
+        b.set_cold_block(wide);
+        // Failure reaches the original i32 packing before any output
+        // cell has been written. The same scratch holds either layout.
+        emit_window(
+            &mut b,
+            window,
+            output,
+            &pointers,
+            scratch,
+            Some(&sums),
+            wide,
+        );
+        b.switch_to_block(wide);
+    }
+    emit_window(&mut b, window, output, &pointers, scratch, None, miss);
+    b.switch_to_block(miss);
+    let declined = b.ins().iconst(types::I64, 1);
+    b.ins().return_(&[declined]);
+    b.seal_all_blocks();
+    b.finalize();
+    module
+        .define_function(function, &mut context)
+        .map_err(backend)?;
+    Ok(function)
+}
+
+fn emit_window(
+    b: &mut FunctionBuilder<'_>,
+    window: &Window,
+    output: Value,
+    pointers: &BTreeMap<u32, Value>,
+    scratch: Option<Value>,
+    halfword_sums: Option<&HalfwordSums>,
+    decline: Block,
+) {
+    let (lane, magnitude) = halfword_sums.map_or((window.lane, window.magnitude), |sums| {
+        (Lane::I16, sums.magnitude)
+    });
     let mut packed = BTreeMap::new();
     for input in &window.inputs {
         if let Some(span) = &input.scan {
@@ -840,16 +901,9 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 packed.insert(id, (base, span.start));
                 base
             });
-            let bad = scan(
-                &mut b,
-                pointers[&id],
-                span.clone(),
-                window.magnitude,
-                destination,
-                window.lane,
-            );
+            let bad = scan(b, pointers[&id], span.clone(), magnitude, destination, lane);
             let next = b.create_block();
-            b.ins().brif(bad, miss, &[], next, &[]);
+            b.ins().brif(bad, decline, &[], next, &[]);
             b.switch_to_block(next);
         }
     }
@@ -858,11 +912,11 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .cells
         .iter()
         .map(|cell| {
-            let ty = window.lane.vector();
+            let ty = lane.vector();
             let word = match *cell {
                 Cell::Literal(bits) => b.ins().iconst(ty.lane_type(), bits),
                 Cell::Load(input, Index::Literal(at)) => {
-                    let (pointer, bytes) = offset(&mut b, pointers[&input.get()], (at * 8) as i64);
+                    let (pointer, bytes) = offset(b, pointers[&input.get()], (at * 8) as i64);
                     let value =
                         b.ins()
                             .load(types::I64, MemFlags::new().with_readonly(), pointer, bytes);
@@ -875,27 +929,19 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         .collect();
     let bank = Bank {
         output,
-        lane: window.lane,
+        lane,
         interleave_stores: prefers_interleaved_stores(window),
         pointers,
         packed,
         invariants,
         expression: &window.interior,
+        halfword_sums,
         edge: window.edge,
     };
     let zero = b.ins().iconst(types::I64, 0);
-    bank.rows(&mut b, window, zero);
+    bank.rows(b, window, zero);
     let success = b.ins().iconst(types::I64, 0);
     b.ins().return_(&[success]);
-    b.switch_to_block(miss);
-    let declined = b.ins().iconst(types::I64, 1);
-    b.ins().return_(&[declined]);
-    b.seal_all_blocks();
-    b.finalize();
-    module
-        .define_function(function, &mut context)
-        .map_err(backend)?;
-    Ok(function)
 }
 
 #[test]
@@ -967,13 +1013,14 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         output,
         lane: Lane::I32,
         interleave_stores: false,
-        pointers: BTreeMap::new(),
+        pointers: &BTreeMap::new(),
         packed: BTreeMap::from([(0, (a, 121)), (1, (c, 40))]),
         invariants: Vec::new(),
         expression: &Expression {
             cells: Vec::new(),
             result: 0,
         },
+        halfword_sums: None,
         edge: Cell::Literal(0),
     };
     // Interleave two banks, read on both sides of each first tap, then

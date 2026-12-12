@@ -817,7 +817,73 @@ fn output_offset(count: u64, axes: &[Extent], bytes: u64, lane: Lane) -> Option<
     (written_end <= first_read).then_some(offset)
 }
 
+pub(super) struct HalfwordSums {
+    pub magnitude: i64,
+    pub additions: Vec<bool>,
+}
+
+impl HalfwordSums {
+    fn prove(cells: &[Cell], admitted_magnitude: i64) -> Option<Self> {
+        let mut terms: Vec<i64> = Vec::with_capacity(cells.len());
+        for cell in cells {
+            let count = match *cell {
+                Cell::Load(..) | Cell::Literal(_) => 1,
+                Cell::Add(a, b) if terms[a] != 0 && terms[b] != 0 => {
+                    terms[a].saturating_add(terms[b])
+                }
+                _ => 0,
+            };
+            terms.push(count);
+        }
+        let longest = terms.iter().copied().max()?;
+        if longest < 3 {
+            return None;
+        }
+        // Bound every partial sum by the triangle inequality. A repeated
+        // operand counts each time it is used. The original i32 proof
+        // still covers the products and the rest of the expression.
+        let magnitude = admitted_magnitude.min((i64::from(i16::MAX) - 1) / longest);
+        if magnitude < 1
+            || cells.iter().any(|cell| {
+                matches!(*cell, Cell::Literal(word) if !(-magnitude..=magnitude).contains(&word))
+            })
+        {
+            return None;
+        }
+        let additions = terms.into_iter().map(|count| count > 1).collect();
+        Some(Self {
+            magnitude,
+            additions,
+        })
+    }
+}
+
 impl Window {
+    pub(super) fn halfword_sums(&self) -> Option<HalfwordSums> {
+        // Keep the same independently allocated scratch and the ordinary
+        // packed schedule for values outside the tighter range. Rectangular
+        // slabs have no cross-row vector carries.
+        if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            || self.lane != Lane::I32
+            || self.axes.len() < 3
+            || self.axes[0].valid.end - self.axes[0].valid.start < 8
+            || !matches!(self.packing, Packing::Stack { .. } | Packing::Heap { .. })
+        {
+            return None;
+        }
+        let cells = &self.interior.cells;
+        if !cells.iter().all(|cell| match *cell {
+            Cell::Load(value, Index::Offset(_)) => self
+                .inputs
+                .iter()
+                .any(|input| input.value == value && input.packed_offset.is_some()),
+            _ => true,
+        }) {
+            return None;
+        }
+        HalfwordSums::prove(cells, self.magnitude)
+    }
+
     pub(in crate::native_artifact::program::compact) fn heap_scratch_bytes(&self) -> Option<u64> {
         match self.packing {
             Packing::Heap { bytes } => Some(bytes),
@@ -1113,4 +1179,24 @@ fn widening_products_require_a_strict_input_bound_and_full_groups() {
         }),
         Lane::I32
     );
+}
+
+#[test]
+fn halfword_sums_count_repeated_inputs_and_leave_products_wide() {
+    let cells = [
+        Cell::Literal(1),
+        Cell::Literal(-1),
+        Cell::Add(0, 1),
+        Cell::Add(2, 2),
+        Cell::Mul(3, 0),
+        Cell::Add(4, 1),
+    ];
+    let proof = HalfwordSums::prove(&cells, 30_000).unwrap();
+    assert_eq!(proof.magnitude, 8_191);
+    assert_eq!(proof.additions, [false, false, true, true, false, false]);
+    assert_eq!(HalfwordSums::prove(&cells, 1_000).unwrap().magnitude, 1_000);
+    let mut larger_literal = cells;
+    larger_literal[0] = Cell::Literal(i16::MIN.into());
+    assert!(HalfwordSums::prove(&larger_literal, 30_000).is_none());
+    assert!(HalfwordSums::prove(&cells[..3], 30_000).is_none());
 }
