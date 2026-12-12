@@ -78,6 +78,10 @@ fn test_module() -> JITModule {
             runtime::mech_compact_allocate_backing as *const u8,
         );
         builder.symbol(
+            "mech_compact_allocate_reusable_backing",
+            runtime::mech_compact_allocate_reusable_backing as *const u8,
+        );
+        builder.symbol(
             "mech_compact_writable_scalar_backing",
             runtime::mech_compact_writable_scalar_backing as *const u8,
         );

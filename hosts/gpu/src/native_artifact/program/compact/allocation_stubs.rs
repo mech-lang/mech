@@ -1,9 +1,9 @@
 //! Share proved literal call setup without cloning the checked allocation policy.
 use crate::native_artifact::{NativeCompileError, compiler::backend};
-use cranelift_codegen::{Context, binemit::Reloc};
 use cranelift_codegen::ir::{
     AbiParam, Function, InstBuilder, InstructionData, Opcode, Value, ValueDef, types,
 };
+use cranelift_codegen::{Context, binemit::Reloc};
 use cranelift_module::{Linkage, Module, ModuleReloc, ModuleRelocTarget};
 use std::collections::BTreeMap;
 
@@ -34,7 +34,11 @@ fn constant_capacity(f: &Function, value: Value, depth: u8) -> Option<u64> {
     // Fixed rectangle lengths are still expressed by the source's checked
     // arithmetic when this pass runs. Read the value result of those same
     // operations. The status and all original guards stay in the function.
-    let InstructionData::Binary { opcode, args: [lhs, rhs] } = f.dfg.insts[inst] else {
+    let InstructionData::Binary {
+        opcode,
+        args: [lhs, rhs],
+    } = f.dfg.insts[inst]
+    else {
         return None;
     };
     let lhs = constant_capacity(f, lhs, depth - 1)?;
@@ -66,26 +70,46 @@ pub(super) fn reuse_in_loops<M: Module>(
             };
             let decl = module.declarations().get_function_decl(target);
             if decl.linkage != Linkage::Import
-                || decl.name.as_deref() != Some("mech_compact_allocate")
                 || decl.signature.call_conv != module.isa().default_call_conv()
-                || decl.signature.params.as_slice() != [word; 6]
-                || decl.signature.returns.as_slice() != [word; 1]
                 || f.dfg.signatures[f.dfg.ext_funcs[func_ref].signature] != decl.signature
             {
                 continue;
             }
-            let Ok(args) = <[Value; 6]>::try_from(f.dfg.inst_args(inst)) else {
+            let args = f.dfg.inst_args(inst);
+            let [_, capacity, stride, alignment, zeroed, ..] = args else {
                 continue;
             };
-            if constant(f, args[2]) == Some(8)
-                && constant(f, args[3]) == Some(8)
-                && constant_capacity(f, args[1], 8)
-                    .and_then(|cells| cells.checked_mul(8))
-                    .and_then(|bytes| usize::try_from(bytes).ok())
-                    .is_some_and(crate::native_artifact::compact_runtime::reusable_payload_size)
-            {
-                calls.push((block, inst, args));
+            if constant(f, *stride) != Some(8) || constant(f, *alignment) != Some(8) {
+                continue;
             }
+            let names = (
+                decl.name.as_deref(),
+                decl.signature.params.as_slice(),
+                decl.signature.returns.as_slice(),
+            );
+            let provider = match names {
+                (Some("mech_compact_allocate"), params, returns)
+                    if params == [word; 6]
+                        && returns == [word]
+                        && constant_capacity(f, *capacity, 8)
+                            .and_then(|cells| cells.checked_mul(8))
+                            .and_then(|bytes| usize::try_from(bytes).ok())
+                            .is_some_and(
+                                crate::native_artifact::compact_runtime::reusable_payload_size,
+                            ) =>
+                {
+                    ("mech_compact_allocate_reusable", 6, 1)
+                }
+                (Some("mech_compact_allocate_backing"), params, returns)
+                    if params == [word; 5]
+                        && returns == [word; 2]
+                        && constant(f, *zeroed) == Some(0) =>
+                {
+                    ("mech_compact_allocate_reusable_backing", 5, 2)
+                }
+                _ => continue,
+            };
+            calls.push((block, inst, provider));
         }
     }
     if calls.is_empty() {
@@ -95,15 +119,22 @@ pub(super) fn reuse_in_loops<M: Module>(
     context.compute_domtree();
     context.compute_loop_analysis();
     calls.retain(|&(block, _, _)| context.loop_analysis.innermost_loop(block).is_some());
-    if calls.is_empty() {
-        return Ok(0);
-    }
-
-    let id = super::arrays::declare_import(module, "mech_compact_allocate_reusable", 6, 1)?;
+    let mut imports = BTreeMap::new();
     let f = &mut context.func;
-    let provider = module.declare_func_in_func(id, f);
-    for &(_, inst, args) in &calls {
-        f.dfg.replace(inst).call(provider, &args);
+    for &(_, inst, (name, params, returns)) in &calls {
+        let provider = match imports.get(name) {
+            Some(&provider) => provider,
+            None => {
+                let id = super::arrays::declare_import(module, name, params, returns)?;
+                let provider = module.declare_func_in_func(id, f);
+                imports.insert(name, provider);
+                provider
+            }
+        };
+        let InstructionData::Call { func_ref, .. } = &mut f.dfg.insts[inst] else {
+            unreachable!("selected allocation call");
+        };
+        *func_ref = provider;
     }
     Ok(calls.len())
 }
