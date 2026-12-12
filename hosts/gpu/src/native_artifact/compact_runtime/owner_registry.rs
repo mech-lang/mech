@@ -20,7 +20,7 @@ pub(super) struct OwnerRegistry {
     pub(super) scratch: SmallScratch,
     pub(super) fixed_transforms: Option<Box<FixedTransforms>>,
     #[cfg(feature = "canonical-native-program-runtime")]
-    pub(super) bounded: Option<Box<super::bounded::Bounded>>,
+    pub(super) bounded: Option<super::bounded::Bounded>,
 }
 
 impl OwnerRegistry {

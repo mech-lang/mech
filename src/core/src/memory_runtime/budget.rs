@@ -329,6 +329,11 @@ impl ManagedMemoryReservation {
         self.budget.clone()
     }
 
+    /// Borrow the accounting view for another reservation on the same account.
+    pub fn budget_ref(&self) -> &ManagedMemoryBudget {
+        &self.budget
+    }
+
     /// Changes admitted capacity, reserving any growth before changing this
     /// token. Rejected growth leaves both the token and account unchanged.
     pub fn resize_capacity(&mut self, bytes: u64) -> MemoryRuntimeResult<()> {

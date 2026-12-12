@@ -240,15 +240,20 @@ fn exact_bookkeeping_admission_and_backing_failure_preserve_the_exclusive_storag
         (0, 0, 7)
     );
     drop(attempt);
-    for successful_steps in 0..=1 {
-        DENY_AFTER.set(Some(successful_steps));
-        let (attempt, backing) =
-            measured(|| Heap::try_with_owner_storage_and_budget(&mut storage, &budget));
-        assert!(matches!(attempt, Err(ALLOCATION)));
-        assert_eq!(backing.allocated, backing.freed);
-        assert_eq!(backing.allocated != 0, successful_steps != 0);
-        assert_eq!(budget.used_bytes(), 7);
-    }
+    DENY_AFTER.set(Some(0));
+    let (attempt, backing) =
+        measured(|| Heap::try_with_owner_storage_and_budget(&mut storage, &budget));
+    assert!(matches!(attempt, Err(ALLOCATION)));
+    assert_eq!((backing.allocated, backing.freed), (0, 0));
+    assert_eq!(budget.used_bytes(), 7);
+    drop(attempt);
+
+    DENY_AFTER.set(Some(1));
+    let heap = Heap::try_with_owner_storage_and_budget(&mut storage, &budget).unwrap();
+    DENY_AFTER.set(None);
+    assert_eq!(budget.used_bytes(), 7 + infrastructure);
+    drop(heap);
+    assert_eq!(budget.used_bytes(), 7);
     let exact = budget.with_limits(7 + infrastructure, 12);
     let mut heap = Heap::try_with_owner_storage_and_budget(&mut storage, &exact).unwrap();
     let mut output = [71; 6];

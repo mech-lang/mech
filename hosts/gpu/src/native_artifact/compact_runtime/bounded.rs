@@ -64,7 +64,7 @@ macro_rules! typed_transfer {
 }
 
 pub(super) struct Bounded {
-    // Taken out before the enclosing registry and sidecar allocations are freed.
+    // Taken out before deallocating the enclosing owner registry.
     pub(super) infrastructure: Option<ManagedMemoryReservation>,
     // Each claim covers the payload and any heap-owned descriptor in that slot.
     owners: [Option<ManagedMemoryReservation>; BOUNDED_OWNERS],
@@ -191,19 +191,15 @@ impl<'storage> Heap<'storage> {
         budget: &ManagedMemoryBudget,
         private_numeric_scratch: bool,
     ) -> Result<Self, u64> {
-        let bytes = size_of::<OwnerRegistry>()
-            .checked_add(size_of::<Bounded>())
-            .ok_or(ALLOCATION)?;
-        let reservation = reserve(budget, bytes)?;
-        let mut registry = try_box(OwnerRegistry::default())?;
-        let mut bounded = try_box(Bounded {
-            infrastructure: None,
+        let reservation = reserve(budget, size_of::<OwnerRegistry>())?;
+        let mut registry = OwnerRegistry::default();
+        registry.private_numeric_scratch = private_numeric_scratch;
+        registry.bounded = Some(Bounded {
+            infrastructure: Some(reservation),
             owners: [const { None }; BOUNDED_OWNERS],
             live_payload_bytes: 0,
-        })?;
-        bounded.infrastructure = Some(reservation);
-        registry.private_numeric_scratch = private_numeric_scratch;
-        registry.bounded = Some(bounded);
+        });
+        let registry = try_box(registry)?;
         let mut heap = Self::with_owner_storage(storage);
         heap.registry = Some(registry);
         Ok(heap)
@@ -213,7 +209,7 @@ impl<'storage> Heap<'storage> {
         let Some(registry) = self.registry.as_deref_mut() else {
             return Ok(None);
         };
-        let Some(bounded) = registry.bounded.as_deref() else {
+        let Some(bounded) = registry.bounded.as_ref() else {
             return Ok(None);
         };
         let slot = if self.first_owner.is_null() {
@@ -230,9 +226,14 @@ impl<'storage> Heap<'storage> {
             .checked_add(payload_bytes)
             .ok_or(ALLOCATION)?;
         let bytes = owner_bytes(slot, layout.size()).ok_or(ALLOCATION)?;
-        let budget = bounded.infrastructure.as_ref().ok_or(INVALID)?.budget();
-        let reservation = match reserve(&budget, bytes) {
-            Err(ALLOCATION) if registry.evict_fixed_transforms() => reserve(&budget, bytes)?,
+        let reserve_owner = |registry: &OwnerRegistry| {
+            let infrastructure = registry.bounded.as_ref()
+                .and_then(|bounded| bounded.infrastructure.as_ref())
+                .ok_or(INVALID)?;
+            reserve(infrastructure.budget_ref(), bytes)
+        };
+        let reservation = match reserve_owner(registry) {
+            Err(ALLOCATION) if registry.evict_fixed_transforms() => reserve_owner(registry)?,
             result => result?,
         };
         Ok(Some(OwnerAdmission {
@@ -361,6 +362,6 @@ impl<'storage> Heap<'storage> {
     }
 
     pub(super) fn bounded_mut(&mut self) -> Option<&mut Bounded> {
-        self.registry.as_mut()?.bounded.as_deref_mut()
+        self.registry.as_mut()?.bounded.as_mut()
     }
 }

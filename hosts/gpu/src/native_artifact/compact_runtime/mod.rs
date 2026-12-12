@@ -414,7 +414,7 @@ impl<'storage> Heap<'storage> {
         #[cfg(feature = "canonical-native-program-runtime")]
         let reservation = match self.registry.as_deref_mut() {
             Some(registry) if registry.is_bounded() => {
-                let bounded = registry.bounded.as_deref_mut().ok_or(INVALID)?;
+                let bounded = registry.bounded.as_mut().ok_or(INVALID)?;
                 if record.is_mapped() {
                     if !registry.private_numeric_scratch
                         || slot >= owner_storage::RECORDS
