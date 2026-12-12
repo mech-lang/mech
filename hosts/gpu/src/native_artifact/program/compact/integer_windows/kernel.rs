@@ -332,6 +332,7 @@ impl Bank<'_> {
         input: u32,
         index: Index,
         at: Value,
+        two_columns: bool,
         origins: &mut BTreeMap<u32, (Value, i64)>,
     ) -> Value {
         if let (Index::Offset(delta), Some(&(base, start))) = (index, self.packed.get(&input)) {
@@ -352,18 +353,28 @@ impl Bank<'_> {
             });
             let (pointer, displacement) =
                 offset(b, origin, (delta - first) * self.lane.bytes() as i64);
-            // The preceding scan initialized this private bank.
-            return b
-                .ins()
-                .load(self.lane.vector(), MemFlags::new(), pointer, displacement);
+            // The preceding scan initialized this private bank. A
+            // two-column group only reads its two initialized lanes.
+            let flags = MemFlags::new();
+            if two_columns {
+                let bits = b.ins().load(types::F64, flags, pointer, displacement);
+                let vector = b.ins().scalar_to_vector(types::F64X2, bits);
+                let lanes = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
+                return b.ins().bitcast(types::I32X4, lanes, vector);
+            }
+            return b.ins().load(self.lane.vector(), flags, pointer, displacement);
         }
         let flags = MemFlags::new().with_readonly();
         debug_assert_eq!(self.lane, Lane::I32);
         let (base, bytes) = self.load(b, input, index, at);
         let (pointer, displacement) = offset(b, base, bytes);
         let lo = b.ins().load(types::I64X2, flags, pointer, displacement);
-        let (pointer, displacement) = offset(b, base, bytes + 16);
-        let hi = b.ins().load(types::I64X2, flags, pointer, displacement);
+        let hi = if two_columns {
+            lo
+        } else {
+            let (pointer, displacement) = offset(b, base, bytes + 16);
+            b.ins().load(types::I64X2, flags, pointer, displacement)
+        };
         b.ins().snarrow(lo, hi)
     }
 
@@ -375,6 +386,7 @@ impl Bank<'_> {
         &self,
         b: &mut FunctionBuilder<'_>,
         at: Value,
+        two_columns: bool,
         previous: Option<(&RowBatch, &[[Value; N]])>,
     ) -> Vec<[Value; N]> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
@@ -389,7 +401,7 @@ impl Bank<'_> {
             }
             let loaded = match *cell {
                 Cell::Load(input, index @ Index::Offset(_)) => {
-                    Some(self.narrow(b, input.get(), index, at, &mut origins))
+                    Some(self.narrow(b, input.get(), index, at, two_columns, &mut origins))
                 }
                 _ => self.invariants[i],
             };
@@ -421,12 +433,14 @@ impl Bank<'_> {
         results
     }
 
-    fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value) {
+    fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value, two_columns: bool) {
         let lo = b.ins().swiden_low(value);
-        let hi = b.ins().swiden_high(value);
+        let hi = (!two_columns).then(|| b.ins().swiden_high(value));
         let destination = address(b, self.output, at);
         b.ins().store(MemFlags::new(), lo, destination, 0);
-        b.ins().store(MemFlags::new(), hi, destination, 16);
+        if let Some(hi) = hi {
+            b.ins().store(MemFlags::new(), hi, destination, 16);
+        }
     }
 
     fn store_pair(
@@ -455,7 +469,9 @@ impl Bank<'_> {
         b: &mut FunctionBuilder<'_>,
         at: Value,
         batch: Option<&RowBatch>,
+        two_columns: bool,
     ) {
+        debug_assert!(!two_columns || self.lane == Lane::I32);
         let mut values: Option<Vec<[Value; N]>> = None;
         for row in 0..batch.map_or(1, |batch| batch.rows) {
             let row_at = if row == 0 {
@@ -463,7 +479,7 @@ impl Bank<'_> {
             } else {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
-            let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
+            let next = self.evaluate::<N>(b, row_at, two_columns, batch.zip(values.as_deref()));
             let outputs = next[self.expression.result];
             if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
                 let destination = address(b, self.output, row_at);
@@ -475,7 +491,7 @@ impl Bank<'_> {
                     } else {
                         b.ins().iadd_imm(row_at, 4 * i as i64)
                     };
-                    self.store(b, cursor, value);
+                    self.store(b, cursor, value, two_columns);
                 }
             }
             values = Some(next);
@@ -492,12 +508,17 @@ impl Bank<'_> {
         // Window::derive requires at least one full group per interior row.
         let lanes = self.lane.group();
         let group = |b: &mut FunctionBuilder<'_>, at| match self.lane {
-            Lane::I16 => self.group::<2>(b, at, batch),
-            Lane::I32 => self.group::<1>(b, at, batch),
+            Lane::I16 => self.group::<2>(b, at, batch, false),
+            Lane::I32 => self.group::<1>(b, at, batch, false),
         };
         debug_assert!(count >= lanes);
-        chunks(b, start, count, lanes, group);
-        if count % lanes != 0 {
+        let tail = chunks(b, start, count, lanes, group);
+        if count % lanes == 2
+            && self.lane == Lane::I32
+            && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        {
+            self.group::<1>(b, tail, batch, true);
+        } else if count % lanes != 0 {
             // End the last group exactly at the interior boundary. Overlap
             // is safe because all reads come from checked immutable inputs
             // and repeated stores write identical bits to private output.
@@ -934,7 +955,8 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         let mut origins = BTreeMap::new();
         let at = b.ins().iadd_imm(cursor, shift);
         for (slot, (input, delta)) in taps.into_iter().enumerate() {
-            let value = bank.narrow(&mut b, input, Index::Offset(delta), at, &mut origins);
+            let value =
+                bank.narrow(&mut b, input, Index::Offset(delta), at, false, &mut origins);
             let offset = slot * 28 + shift as usize * 4;
             b.ins().store(MemFlags::new(), value, output, offset as i32);
         }

@@ -26,7 +26,10 @@ fn pack(ty: Type, lane: u8, shared: bool) -> Vec<u32> {
     }
     let pair = b.ins().insertlane(first, hi, lane);
     b.ins().return_(&[pair]);
+    encodings(function)
+}
 
+fn encodings(function: Function) -> Vec<u32> {
     let isa = isa::lookup("aarch64-apple-darwin".parse().unwrap())
         .unwrap()
         .finish(settings::Flags::new(settings::builder()))
@@ -68,5 +71,23 @@ fn observable_zero_lanes_survive_packing() {
     assert!(pack(types::F64X2, 1, true).into_iter().any(clear_upper));
     for (ty, lane) in [(types::F64X2, 0), (types::F32X4, 1)] {
         assert!(!pack(ty, lane, false).into_iter().any(zip_doublewords));
+    }
+}
+
+#[test]
+fn scalar_load_pads_to_two_doublewords_without_a_move() {
+    for (offset, load) in [(8, 0xfd40_0400), (-8, 0xfc5f_8000)] {
+        let mut signature = Signature::new(CallConv::AppleAarch64);
+        signature.params.push(AbiParam::new(types::I64));
+        signature.returns.push(AbiParam::new(types::F64X2));
+        let mut function = Function::with_name_signature(UserFuncName::user(0, 0), signature);
+        let entry = function.dfg.make_block();
+        function.layout.append_block(entry);
+        let pointer = function.dfg.append_block_param(entry, types::I64);
+        let mut b = FuncCursor::new(&mut function).at_bottom(entry);
+        let low = b.ins().load(types::F64, MemFlags::new(), pointer, offset);
+        let pair = b.ins().scalar_to_vector(types::F64X2, low);
+        b.ins().return_(&[pair]);
+        assert_eq!(encodings(function), [load, 0xd65f_03c0]);
     }
 }
