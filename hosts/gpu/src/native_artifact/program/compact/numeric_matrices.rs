@@ -32,6 +32,9 @@ use std::collections::BTreeMap;
 #[path = "scalar_division.rs"]
 pub(super) mod scalar_division;
 
+#[path = "column_product.rs"]
+pub(super) mod column_product;
+
 #[path = "inverse_transposes.rs"]
 pub(super) mod inverse;
 
@@ -678,6 +681,7 @@ pub(super) fn emit(
     paired: Option<Value>,
     reuse: Option<(FuncRef, usize)>,
     scalar_division: Option<FuncRef>,
+    column_product: Option<FuncRef>,
     error: Block,
 ) -> Result<(), NativeCompileError> {
     let (computation, rows, columns) = match (operation.kernel, operands) {
@@ -813,6 +817,11 @@ pub(super) fn emit(
                     b, left.data, right.data, result[0], [rows, columns, left.columns],
                     right_loan.expect("paired right-transpose admission"), done,
                 );
+            } else if let Some(function) = column_product.filter(|_| view.is_none()) {
+                // The declared output is one column of full quartets. The
+                // source owners and the private result stay live in this entry.
+                b.ins().call(function, &[left.data, right.data, result[0], rows, left.columns]);
+                b.ins().jump(done, &[]);
             } else {
                 numeric_product::emit(
                     b, left.data, right.data, result[0], count, columns, left.columns,

@@ -7,7 +7,7 @@ use super::{
     flow::Flow,
     guards::Guards,
     layout::{Layout, LayoutKind},
-    numeric_matrices::scalar_division,
+    numeric_matrices::{column_product, scalar_division},
     owner_flow::OwnerFlow,
     ordered_square_folds, packed, phase_storage, phases,
     private_indexed_runs,
@@ -697,6 +697,17 @@ fn define_entry<M: Module>(
     let division_function = (numeric_leaves_allowed && scalar_division::repeated(&flow, layout, actions))
         .then(|| scalar_division::declare(module))
         .transpose()?;
+    let column_sites = if numeric_leaves_allowed
+        && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && module.isa().name() == "aarch64"
+    {
+        column_product::sites(plan, &flow, actions)
+    } else {
+        BTreeSet::new()
+    };
+    let column_function = (!column_sites.is_empty())
+        .then(|| column_product::declare(module))
+        .transpose()?;
     let mut square_folds = if numeric_leaves_allowed {
         ordered_square_folds::derive(plan, layout, &flow, actions, initial)
     } else {
@@ -1220,6 +1231,7 @@ fn define_entry<M: Module>(
                 .map(|id| module.declare_func_in_func(id, b.func));
             let scalar_division = division_function
                 .map(|id| module.declare_func_in_func(id, b.func));
+            let column_product = column_function.map(|id| module.declare_func_in_func(id, b.func));
             let scalar_math: BTreeMap<_, _> = shared
                 .scalar_math
                 .iter()
@@ -1908,6 +1920,7 @@ fn define_entry<M: Module>(
                             paired,
                             reuse_matrix.map(|(mode, proof)| (mode, proof.operand)),
                             scalar_division,
+                            column_product.filter(|_| column_sites.contains(&site)),
                             error,
                         )?;
                     }
@@ -3859,6 +3872,9 @@ fn define_entry<M: Module>(
     }
     if let Some(function) = division_function {
         scalar_division::define(module, function)?;
+    }
+    if let Some(function) = column_function {
+        report["column_product_leaf"] = column_product::define(module, function, &column_sites)?;
     }
     if let Some(proofs) = seed_proofs {
         report["seeded_histogram_proofs"] = serde_json::json!(proofs);

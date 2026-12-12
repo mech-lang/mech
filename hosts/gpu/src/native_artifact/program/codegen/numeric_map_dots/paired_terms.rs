@@ -360,9 +360,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    four_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
+    let sums = four_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
         (moving, row as i32 * pitch)
-    })
+    });
+    scalar_rows(b, sums)
 }
 
 /// Each row belongs to one of two input matrices. Their common k offset is
@@ -373,6 +374,17 @@ pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_streams
     shared: Value,
     count: Value,
 ) -> [Value; 4] {
+    let sums = emit_four_contiguous_packs(b, rows, shared, count);
+    scalar_rows(b, sums)
+}
+
+/// Keep the four ordered results in adjacent row pairs for packed consumers.
+pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_packs(
+    b: &mut FunctionBuilder<'_>,
+    rows: [Value; 4],
+    shared: Value,
+    count: Value,
+) -> [Value; 2] {
     let zero = b.ins().iconst(types::I64, 0);
     four_rows(b, zero, shared, count, false, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
@@ -386,7 +398,7 @@ fn four_rows(
     count: Value,
     shared_is_left: bool,
     address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
-) -> [Value; 4] {
+) -> [Value; 2] {
     let rows = super::super::ordered_rows::OrderedRows::new(b);
     let pairs = b.ins().ushr_imm(count, 1);
     let odd = b.ins().band_imm(count, 1);
@@ -469,7 +481,10 @@ fn four_rows(
     }).collect::<Vec<_>>();
     b.ins().jump(done, &[totals[0].into(), totals[1].into()]);
     b.switch_to_block(done);
-    let [sum01, sum23] = <[Value; 2]>::try_from(b.block_params(done)).unwrap();
+    <[Value; 2]>::try_from(b.block_params(done)).unwrap()
+}
+
+fn scalar_rows(b: &mut FunctionBuilder<'_>, [sum01, sum23]: [Value; 2]) -> [Value; 4] {
     [
         b.ins().extractlane(sum01, 0),
         b.ins().extractlane(sum01, 1),
