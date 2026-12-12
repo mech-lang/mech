@@ -360,9 +360,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    packed_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
+    let done = packed_rows::<4>(b, moving, shared, count, shared_is_left, |_, moving, row| {
         (moving, row as i32 * pitch)
-    })
+    });
+    scalar_rows(b, done)
 }
 
 /// Consume independent contiguous streams in pairs of SIMD lanes. Each
@@ -374,9 +375,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_streams<cons
     count: Value,
 ) -> [Value; N] {
     let zero = b.ins().iconst(types::I64, 0);
-    packed_rows(b, zero, shared, count, false, |b, offset, row| {
+    let done = packed_rows::<N>(b, zero, shared, count, false, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
-    })
+    });
+    scalar_rows(b, done)
 }
 
 /// Each output is a different row of the right operand. Keep the
@@ -385,9 +387,24 @@ pub(in crate::native_artifact::program::codegen) fn emit_shared_left_rows(
     b: &mut FunctionBuilder<'_>, rows: [Value; 4], shared: Value, count: Value,
 ) -> [Value; 4] {
     let zero = b.ins().iconst(types::I64, 0);
-    packed_rows(b, zero, shared, count, true, |b, offset, row| {
+    let done = packed_rows::<4>(b, zero, shared, count, true, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
-    })
+    });
+    scalar_rows(b, done)
+}
+
+/// Keep the four ordered results in adjacent row pairs for packed consumers.
+pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_packs(
+    b: &mut FunctionBuilder<'_>,
+    rows: [Value; 4],
+    shared: Value,
+    count: Value,
+) -> [Value; 2] {
+    let zero = b.ins().iconst(types::I64, 0);
+    let done = packed_rows::<4>(b, zero, shared, count, false, |b, offset, row| {
+        (b.ins().iadd(rows[row], offset), 0)
+    });
+    b.block_params(done).try_into().unwrap()
 }
 
 fn packed_rows<const N: usize>(
@@ -397,7 +414,7 @@ fn packed_rows<const N: usize>(
     count: Value,
     shared_is_left: bool,
     address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
-) -> [Value; N] {
+) -> Block {
     const { assert!(N > 0 && N % 2 == 0) }
     let packs = N / 2;
     let rows = super::super::ordered_rows::OrderedRows::new(b);
@@ -482,6 +499,11 @@ fn packed_rows<const N: usize>(
     }).collect::<Vec<_>>();
     b.ins().jump(done, &totals);
     b.switch_to_block(done);
+    done
+}
+
+fn scalar_rows<const N: usize>(b: &mut FunctionBuilder<'_>, done: Block) -> [Value; N] {
+    debug_assert_eq!(b.block_params(done).len() * 2, N);
     std::array::from_fn(|row| {
         let pair = b.block_params(done)[row / 2];
         b.ins().extractlane(pair, (row % 2) as u8)
