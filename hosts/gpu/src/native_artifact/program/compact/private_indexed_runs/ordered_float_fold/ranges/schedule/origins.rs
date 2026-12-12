@@ -7,16 +7,33 @@ use super::*;
 pub(super) struct Memo {
     slot: StackSlot,
     accumulators: usize,
+    fixed_bound: Value,
 }
 
 impl Memo {
-    pub(super) fn reserve(b: &mut FunctionBuilder<'_>, accumulators: usize) -> Self {
+    pub(super) fn reserve(
+        b: &mut FunctionBuilder<'_>,
+        accumulators: usize,
+        fixed_bound: Value,
+    ) -> Self {
         let bytes = (8 * (1 + 2 * accumulators)) as u32;
         let slot =
             b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
-        let memo = Self { slot, accumulators };
+        let memo = Self {
+            slot,
+            accumulators,
+            fixed_bound,
+        };
         memo.invalidate(b);
         memo
+    }
+
+    pub(super) fn check_origin(&self, b: &mut FunctionBuilder<'_>, origin: Value, ordinary: Block) {
+        // Zero underflows the one-based index and fails this unsigned test,
+        // including when the memo's zero sentinel is present.
+        let at = b.ins().iadd_imm(origin, -1);
+        let valid = b.ins().icmp(IntCC::UnsignedLessThan, at, self.fixed_bound);
+        require(b, valid, ordinary);
     }
 
     pub(super) fn invalidate(&self, b: &mut FunctionBuilder<'_>) {
@@ -39,7 +56,7 @@ impl Memo {
         cache: &Cache,
         fold: &Kernel,
         pair: &OriginPair<'_>,
-        words: &Words,
+        origin: Value,
         records: Records,
         seeds: &[Value],
         pointers: &BTreeMap<u32, Value>,
@@ -47,7 +64,6 @@ impl Memo {
         finish: Block,
     ) {
         require(b, cache.reusable, single);
-        let origin = words.read(b, fold.captures[&pair.origin.get()]);
         let expected = b.ins().stack_load(types::I64, self.slot, 0);
         let same = b.ins().icmp(IntCC::Equal, origin, expected);
         let check = b.create_block();

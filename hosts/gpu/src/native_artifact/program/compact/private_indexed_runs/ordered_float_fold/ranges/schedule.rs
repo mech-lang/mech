@@ -121,7 +121,17 @@ impl Plan {
         }
         let origins = origins
             .filter(|_| grid.supports_adjacent_origins())
-            .map(|count| origins::Memo::reserve(b, count));
+            .map(|count| {
+                // The origin proof gives every fixed read the same one-based
+                // index. Intersect its stable descriptor bounds once.
+                let fixed_bound = reads
+                    .iter()
+                    .filter(|read| read.fixed().is_some())
+                    .map(|read| streams[&read.source.get()].1)
+                    .reduce(|a, c| b.ins().umin(a, c))
+                    .expect("paired fixed reads");
+                origins::Memo::reserve(b, count, fixed_bound)
+            });
         let packed = rebase_cursor
             .then(|| {
                 let max_members = grid.packed_members(self.capacity)?;
@@ -164,15 +174,27 @@ impl Plan {
             .iter()
             .map(|(&source, &(data, _))| (source, data))
             .collect();
+        let origins = cache.origins.as_ref().map(|memo| {
+            let pair = paired::OriginPair::prove(fold).expect("proved adjacent origins");
+            let origin = words.read(b, fold.captures[&pair.origin.get()]);
+            memo.check_origin(b, origin, ordinary);
+            (memo, pair, origin)
+        });
         let fixed = fold
             .reads
             .iter()
             .map(|read| {
-                let index = read.fixed()?.emit(b, words, fold);
+                let fixed = read.fixed()?;
                 let (data, length) = cache.streams[&read.source.get()];
-                let at = b.ins().iadd_imm(index, -1);
-                let valid = b.ins().icmp(IntCC::UnsignedLessThan, at, length);
-                require(b, valid, ordinary);
+                let index = if let Some((_, _, origin)) = &origins {
+                    *origin
+                } else {
+                    let index = fixed.emit(b, words, fold);
+                    let at = b.ins().iadd_imm(index, -1);
+                    let valid = b.ins().icmp(IntCC::UnsignedLessThan, at, length);
+                    require(b, valid, ordinary);
+                    index
+                };
                 Some(cell_pointer(b, data, index))
             })
             .collect::<Vec<_>>();
@@ -191,15 +213,14 @@ impl Plan {
                 b.ins().bitcast(types::F64, flags, bits)
             })
             .collect::<Vec<_>>();
-        let paired = cache.origins.as_ref().map(|memo| {
-            let pair = paired::OriginPair::prove(fold).expect("proved adjacent origins");
+        let paired = origins.map(|(memo, pair, origin)| {
             let single = b.create_block();
             let finish = b.create_block();
             for _ in &seed {
                 b.append_block_param(finish, types::F64);
             }
             memo.emit(
-                b, grid, cache, fold, &pair, words, records, &seed, &pointers, single, finish,
+                b, grid, cache, fold, &pair, origin, records, &seed, &pointers, single, finish,
             );
             b.switch_to_block(single);
             b.seal_block(single);
