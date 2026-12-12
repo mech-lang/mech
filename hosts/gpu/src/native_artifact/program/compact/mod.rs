@@ -43,6 +43,8 @@ mod phase_bodies;
 mod phase_layout;
 mod phase_storage;
 mod phases;
+mod indexed_epoch_kernel;
+mod prepared_index;
 mod prepared_matches;
 pub(in crate::native_artifact) mod profile_inputs;
 #[cfg(feature = "early-region-emission")]

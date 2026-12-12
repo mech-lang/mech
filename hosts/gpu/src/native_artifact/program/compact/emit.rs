@@ -13,6 +13,7 @@ use super::{
     layout::Layout,
     owner_flow::OwnerFlow,
     packed, phase_storage, phases,
+    prepared_index::PreparedIndex,
     prepared_matches::PreparedMatches,
     recipes::{self, Recipe},
     terminal_appends::TerminalAppends,
@@ -79,6 +80,7 @@ pub(super) struct Shared<'a> {
     pub layout: Layout,
     pub actions: Vec<Recipe>,
     pub phases: Vec<phases::Phase>,
+    striped_index: Option<PreparedIndex>,
     prepared_matches: Option<PreparedMatches>,
     pub kernels: Vec<word_collections::Kernel>,
     pub initial: BTreeMap<usize, Initial>,
@@ -269,6 +271,7 @@ fn define_with_pool<M: ResourceModule>(
         layout,
         actions,
         phases,
+        striped_index: None,
         prepared_matches: None,
         kernels,
         initial,
@@ -277,6 +280,12 @@ fn define_with_pool<M: ResourceModule>(
         matrix_word,
         classes,
     };
+    if !observe && cfg!(target_os = "macos") && module.isa().name() == "aarch64"
+        && compiler_inputs.var_os("MECH_COMPACT_STRIPED_INDEX_HISTORY").is_some()
+        && let Some(index) = checked.as_deref().and_then(CheckedDefinition::striped_index)
+    {
+        shared.striped_index = Some(PreparedIndex::define(module, &shared.layout, index)?);
+    }
     let scan = checked.as_deref().and_then(CheckedDefinition::prepared_scan).cloned();
     if !observe && let Some(scan) = scan
         && shared.phases.iter().filter_map(|phase| phase.history_worker()).any(|worker| worker.port == scan.port)
@@ -1037,6 +1046,8 @@ fn define_entry<M: ResourceModule>(
         let mut packed_reads = Vec::new();
         let mut span_owner_moves = Vec::new();
         let mut checked_retirements = Vec::new();
+        let striped_index = shared.striped_index.as_ref()
+            .filter(|_| worker.is_none() && !is_helper && !partitioned && production_entry);
         let prepared_matches = shared.prepared_matches.as_ref()
             .filter(|_| worker.is_none() && !is_helper && !partitioned && production_entry);
         let mut prepared_accesses = Vec::new();
@@ -2178,6 +2189,10 @@ fn define_entry<M: ResourceModule>(
                     b.set_srcloc(cranelift_codegen::ir::SourceLoc::new(site as u32));
                 }
                 let span_owners = emit_action(&mut b, site, error, None, &mut owner_accesses, &mut checked_retirements)?;
+                if let Some(index) = striped_index.filter(|index| index.proof.initialize as usize == site) {
+                    let heap = arrays.as_ref().ok_or_else(|| backend("striped index lacks its invocation heap"))?.heap;
+                    prepared_accesses.push(index.prepare(module, &mut b, &words, heap)?);
+                }
                 let mut production_header = shared.bounded.as_ref()
                     .filter(|proof| proof.is_production())
                     .and_then(|proof| proof.header(site));
@@ -2519,7 +2534,7 @@ fn define_entry<M: ResourceModule>(
             eprintln!("compact-stage: finalize SSA");
             capacity_growth = arrays.and_then(|arrays| arrays.capacity_growth);
             if let Some(state) = prepared_state {
-                prepared_accesses = state.bindings;
+                prepared_accesses.extend(state.bindings);
             }
             b.finalize();
             if census_homes.is_some() || direct_homes.is_some() {
@@ -3548,6 +3563,7 @@ fn define_entry<M: ResourceModule>(
                 output_words,
                 terminal,
                 history_worker: phases.iter().find_map(|phase| phase.history_worker()),
+                striped_index: striped_index.map(|index| index.kernels),
                 prepared_matches: prepared_matches.map(|matches| super::checked_entry::PreparedMatchWorker {
                     query_bodies: matches.queries,
                 }),

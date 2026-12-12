@@ -228,6 +228,7 @@ pub(super) struct State {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Use {
     Pin,
+    StripedIndex,
     Index,
     Packet,
     Apply,
@@ -243,7 +244,7 @@ pub(super) struct Access {
 }
 
 impl Access {
-    fn call(site: u32, kind: Use, instruction: Inst, operands: &[Value]) -> Self {
+    pub(super) fn call(site: u32, kind: Use, instruction: Inst, operands: &[Value]) -> Self {
         Self { site, kind, instruction, operands: operands.to_vec(), branch: None }
     }
 }
@@ -335,7 +336,7 @@ impl ObservedAccess {
                 && base.checked_add(offset).is_some_and(|offset| stack_lane(slot, offset))
         };
         let valid = match (self.proof.kind, f.dfg.insts[inst]) {
-            (Use::Pin | Use::Apply, InstructionData::Call { opcode: Opcode::Call, .. }) => true,
+            (Use::Pin | Use::Apply | Use::StripedIndex, InstructionData::Call { opcode: Opcode::Call, .. }) => true,
             (Use::Packet, InstructionData::StackStore { stack_slot, offset, .. })
             | (Use::Reply, InstructionData::StackLoad { stack_slot, offset, .. }) =>
                 stack_lane(stack_slot, i32::from(offset)),

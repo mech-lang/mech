@@ -225,6 +225,11 @@ impl ProductionEntry {
         }
     }
 
+    pub(super) fn striped_index(&self) -> Option<super::nested_table::StripedIndexProof> {
+        let Source::Writer(writer) = &self.source else { return None };
+        writer.striped_index()
+    }
+
     pub(super) fn prepared_scan(&self) -> Option<&super::nested_table::PreparedScan> {
         let Source::Writer(writer) = &self.source else { return None };
         writer.prepared_scan()

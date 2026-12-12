@@ -6,6 +6,7 @@
 //! acceptance test itself already implies the needed bound.
 use super::super::super::{header_runs::branches, huffman_tree::scalar, match_blocks::project};
 use super::*;
+use super::super::super::{reduced_literal_entry::match_sampled_bounds::packed_lanes, scan_rebase};
 use mech_core::ValueData;
 
 const WINDOW: u64 = 1 << 15;
@@ -21,6 +22,17 @@ pub(in super::super::super) struct Distances {
     link_seed: Site,
     grouped: Updates,
     tail: Updates,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in super::super::super) stripes: Option<Stripes>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub(in crate::native_artifact::program::compact) struct Stripes {
+    pub input_port: usize,
+    pub initialize: Site,
+    pub carrier: Value,
+    rebase: Site,
+    initial_link_row: Site,
 }
 
 #[derive(Serialize)]
@@ -29,6 +41,8 @@ struct Updates {
     frame: Value,
     current: [Value; 2],
     writes: Vec<[Site; 3]>,
+    #[serde(skip)]
+    buckets: Vec<Value>,
 }
 
 pub(in super::super::super) fn derive(
@@ -79,10 +93,10 @@ fn prove(
     let byte = tail(shape, unit)?;
     let start = body.initialize();
     let latch = body.latch();
-    let &[heads, links, _, one, stop] = shape.pack(body.seed(), start)? else {
+    let &[heads, links, input, one, stop] = shape.pack(body.seed(), start)? else {
         return None;
     };
-    let &[_, carried, _, advanced, cap] = shape.pack(body.next(), latch)? else {
+    let &[rebased, carried, _, advanced, cap] = shape.pack(body.next(), latch)? else {
         return None;
     };
     let &[first, second, _, rank, limit, bias] = shape.pack(word.seed(), word.initialize())? else {
@@ -107,7 +121,7 @@ fn prove(
         return None;
     }
     let (head_seed, zero) = seeded(shape, heads, start)?;
-    let (link_seed, _) = seeded(shape, links, start)?;
+    let (link_seed, zero_links) = seeded(shape, links, start)?;
     let initializer = shape
         .zero_initializer(zero, body, CompactPortKind::U16Row)
         .ok()?;
@@ -150,6 +164,10 @@ fn prove(
     {
         return None;
     }
+    let stripes = stripes(
+        shape, body, word, byte, scan, single, &grouped, &suffix, input,
+        length, stop, links, zero_links, link_seed, rebased, initializer.yields,
+    );
     Some(Distances {
         epoch,
         start,
@@ -160,6 +178,7 @@ fn prove(
         link_seed,
         grouped,
         tail: suffix,
+        stripes,
     })
 }
 
@@ -199,6 +218,7 @@ fn updates(shape: &Shape<'_, '_>, id: u32, body: &Tail, scan: &Scan) -> Option<U
         return None;
     }
     let mut writes = Vec::new();
+    let mut buckets = Vec::new();
     let mut before = yes;
     let mut link_use = yes;
     for delta in (0..scan.step.stride).rev() {
@@ -236,6 +256,7 @@ fn updates(shape: &Shape<'_, '_>, id: u32, body: &Tail, scan: &Scan) -> Option<U
             return None;
         }
         writes.push([load, head, link]);
+        buckets.push(slot);
         heads = previous;
         links = before_link;
         before = head;
@@ -249,5 +270,134 @@ fn updates(shape: &Shape<'_, '_>, id: u32, body: &Tail, scan: &Scan) -> Option<U
         frame,
         current: [old, prior],
         writes,
+        buckets,
     })
+}
+
+
+// The ordinary distance invariant does not depend on the hash. Moving
+// visits into independent stripes additionally requires identical keys,
+// the exact rebase, and an initialized private link slot for every position.
+fn stripes(
+    shape: &Shape<'_, '_>,
+    body: &Tail,
+    word: &Tail,
+    byte: &Tail,
+    scan: &Scan,
+    single: &Scan,
+    grouped: &Updates,
+    suffix: &Updates,
+    input: Value,
+    length: Value,
+    stop: Value,
+    links: Value,
+    zero_links: Value,
+    link_seed: Site,
+    rebased: Value,
+    head_count: u64,
+) -> Option<Stripes> {
+    let at = body.initialize();
+    let scope = body.parent();
+    if head_count != 65536 || scope.is_some() || !shape.invariant_lane(body, 2)
+        || !shape.invariant_lane(word, 2) || !shape.invariant_lane(byte, 2)
+    {
+        return None;
+    }
+
+    let public = shape.borrowed_row(input, at)?;
+    let (length_site, [measured]) =
+        operands_for(shape, length, Primitive::SequenceLength, at)?;
+    if shape.borrowed_row(measured, length_site)? != public {
+        return None;
+    }
+    let input_port = shape.plan().inputs().iter().position(|row| row.value() == public)?;
+
+    let (collection, _) = shape.plan().collections().iter().enumerate()
+        .find(|(_, builder)| builder.output() == zero_links)?;
+    // The runtime only prepares arrays up to this extent. A filtered
+    // 0..=stop zero row emits exactly stop entries in that guarded domain.
+    let maximum = (1 << 20) - 3;
+    let initial = shape.bounded_zero_row(
+        collection, CompactPortKind::U16Row, scope, link_seed, stop, maximum,
+    )?;
+    if initial.yields != maximum
+        || shape.pack(body.seed(), at)?.get(1) != Some(&links)
+    {
+        return None;
+    }
+
+    let (previous, rebase) = scan_rebase::halfword_epoch_map(shape, rebased, body.latch())?;
+    if project(shape, previous) != Some((word.result(), 0)) {
+        return None;
+    }
+
+    let mut word_value = None;
+    for (lane, (&bucket, &[_, site, _])) in grouped.buckets.iter().rev()
+        .zip(grouped.writes.iter().rev()).enumerate()
+    {
+        let key = hash_key(shape, bucket, site, false)?;
+        if lane == 0 {
+            prove_input_word(shape, key, public, scan.step.cursor, site, 0xff)?;
+            word_value = Some(key);
+        } else if constant_operand(shape, key, Op::U64ShrWrap, (lane * 8) as u64, site)? != word_value? {
+            return None;
+        }
+    }
+    let &[bucket] = suffix.buckets.as_slice() else { return None };
+    let &[[_, site, _]] = suffix.writes.as_slice() else { return None };
+    let key = hash_key(shape, bucket, site, true)?;
+    let &[prefix] = scalar(shape, key, Op::U32ToU64, site)? else { return None };
+    let &[prefix] = scalar(shape, prefix, Op::U64ToU32, site)? else { return None };
+    prove_input_word(shape, prefix, public, single.step.cursor, site, 0x0f)?;
+
+    Some(Stripes {
+        input_port,
+        initialize: at,
+        carrier: body.carrier(),
+        rebase,
+        initial_link_row: initial.finish,
+    })
+}
+
+fn constant_operand(shape: &Shape<'_, '_>, value: Value, op: Op, right: u64, at: Site) -> Option<Value> {
+    let [left, operand] = binary(shape, value, op, at)?;
+    (shape.u64(operand) == Some(right)).then_some(left)
+}
+
+fn hash_key(shape: &Shape<'_, '_>, bucket: Value, at: Site, narrow: bool) -> Option<Value> {
+    let hash = constant_operand(shape, bucket, Op::U64WrappingAdd, 1, at)?;
+    let product = if narrow {
+        let [masked, shift] = binary(shape, hash, Op::U64ShrWrap, at)?;
+        let bits = shape.u64(shift).or_else(|| {
+            let [width, bits] = binary(shape, shift, Op::U64Sub, at)?;
+            shape.u64(width)?.checked_sub(shape.u64(bits)?)
+        })?;
+        if bits != 16 {
+            return None;
+        }
+        constant_operand(shape, masked, Op::U64BitAnd, u32::MAX.into(), at)?
+    } else {
+        let high = constant_operand(shape, hash, Op::U64BitAnd, 65535, at)?;
+        constant_operand(shape, high, Op::U64ShrWrap, 16, at)?
+    };
+    constant_operand(shape, product, Op::U64WrappingMul, 506832829, at)
+}
+
+fn prove_input_word(
+    shape: &Shape<'_, '_>, word: Value, public: Value, cursor: Value, at: Site, mask: u8,
+) -> Option<()> {
+    packed_lanes(shape, word, at, mask, |wide, lane| {
+        let refusal = (at, "striped index requires the current packed input bytes");
+        let &[value] = scalar(shape, wide, Op::U8ToU64, at).ok_or(refusal)? else {
+            return Err(refusal);
+        };
+        let (read, [row, selector]) =
+            operands_for(shape, value, Primitive::MatrixScalarAccess, at).ok_or(refusal)?;
+        if shape.borrowed_row(row, read) != Some(public)
+            || repeat_scan::offset(shape, selector, cursor, read) != Some(lane)
+        {
+            return Err(refusal);
+        }
+        Ok(())
+    }).ok()
 }

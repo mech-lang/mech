@@ -840,6 +840,27 @@ impl Graph<'_> {
                     use crate::native_artifact::compact_runtime::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
                     path.work.fixed = add(path.work.fixed, CHECKED_GAP_SORT_WORK)?;
                     stack = stack.max(CHECKED_GAP_SORT_STACK);
+                } else if let Some((index_marker, _, kernels)) = f.production.striped_index
+                    && index_marker == call.source
+                {
+                    use crate::native_artifact::compact_runtime::PREPARED_CALL_STACK;
+                    if scope.is_some() || decl.signature.call_conv != self.cc {
+                        return Err(invalid("striped index call changed its activation"));
+                    }
+                    let mut callback_stack = 0;
+                    for kernel in kernels {
+                        let facts = self.definitions.get(&kernel)
+                            .ok_or_else(|| invalid("striped index lacks its callback frame"))?
+                            .as_ref().map_err(Clone::clone)?;
+                        if facts.production.index_epoch_instructions.is_none() {
+                            return Err(invalid("striped index callback lacks its checked frame"));
+                        }
+                        callback_stack = callback_stack.max(facts.frame);
+                    }
+                    // The calling thread executes at most one epoch callback
+                    // at a time. Worker stacks have separate backing claims.
+                    path.work.fixed = add(path.work.fixed, 256)?;
+                    stack = stack.max(add(PREPARED_CALL_STACK, callback_stack)?);
                 } else if let Some(&(_, kind)) = f.production.prepared_calls.get(&call.source) {
                     use super::super::super::prepared_matches::Use;
                     use crate::native_artifact::compact_runtime::{PREPARED_APPLY_WORK, PREPARED_CALL_STACK};

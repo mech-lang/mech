@@ -140,6 +140,8 @@ struct ProductionOperands {
     fixed_replays: BTreeMap<u32, (FuncId, u8)>,
     history_fills: BTreeMap<u32, FuncId>,
     history_launch: Option<production_history_call::Launch>,
+    striped_index: Option<(u32, u32, [FuncId; 2])>,
+    index_epoch_instructions: Option<u64>,
     history_leaf: bool,
     query_leaf: bool,
     prepared_calls: BTreeMap<u32, (u32, super::super::prepared_matches::Use)>,
@@ -395,6 +397,38 @@ pub(in crate::native_artifact::program::compact) fn summarize_dot(
         unmodeled_effect: None,
         memory: BTreeMap::new(),
         production: ProductionOperands { dot_body_work: Some(dot_body_work), ..ProductionOperands::default() },
+    })
+}
+
+pub(in crate::native_artifact::program::compact) fn summarize_index_epoch(
+    context: &Context,
+) -> Result<FunctionFacts, Error> {
+    let code = context.compiled_code().ok_or_else(|| invalid("missing selected index epoch"))?;
+    // These local AArch64 callbacks emit a forward group loop followed
+    // by its scalar remainder. No helper can add effects or loop visits.
+    if !code.buffer.relocs().is_empty()
+        || context.func.layout.blocks().flat_map(|b| context.func.layout.block_insts(b))
+            .any(|inst| context.func.dfg.insts[inst].opcode().is_call())
+    {
+        return Err(invalid("selected index epoch unexpectedly calls another body"));
+    }
+    let frame = compiled_stack_bytes(&code.buffer)?;
+    if frame > 4096 {
+        return Err(invalid("selected index epoch exceeds its private worker frame"));
+    }
+    let instructions = u64::from(code.code_info().total_size).div_ceil(4);
+    Ok(FunctionFacts {
+        cycles: Vec::new(),
+        loop_headers: BTreeMap::new(),
+        frame,
+        instructions,
+        blocks: Vec::new(),
+        unmodeled_effect: None,
+        memory: BTreeMap::new(),
+        production: ProductionOperands {
+            index_epoch_instructions: Some(instructions),
+            ..ProductionOperands::default()
+        },
     })
 }
 
@@ -696,15 +730,45 @@ pub(in crate::native_artifact::program::compact) fn summarize_with_bindings(
                         }
                         marker
                     } else if let Some(&(site, kind)) = match_accesses.get(&inst) {
-                        let marker = super::production_marks::prepared_match_call(site)
-                            .ok_or_else(|| invalid("prepared match site exceeds its marker range"))?;
-                        if production.prepared_calls.insert(marker, (site, kind)).is_some() {
-                            return Err(invalid("selected prepared match call was duplicated"));
+                        if kind == super::super::prepared_matches::Use::StripedIndex {
+                            super::production_marks::striped_index_call(site)
+                                .ok_or_else(|| invalid("striped index site exceeds its marker range"))?
+                        } else {
+                            let marker = super::production_marks::prepared_match_call(site)
+                                .ok_or_else(|| invalid("prepared match site exceeds its marker range"))?;
+                            if production.prepared_calls.insert(marker, (site, kind)).is_some() {
+                                return Err(invalid("selected prepared match call was duplicated"));
+                            }
+                            marker
                         }
-                        marker
                     } else {
                         f.srcloc(inst).bits()
                     };
+                    if let Some(&(site, super::super::prepared_matches::Use::StripedIndex)) = match_accesses.get(&inst) {
+                        let declarations = declarations.ok_or_else(|| invalid("striped index lacks selected import declarations"))?;
+                        let runtime = declarations.get_function_decl(callee);
+                        if runtime.linkage != Linkage::Import
+                            || runtime.name.as_deref() != Some(super::super::prepared_index::IMPORT)
+                            || fixed_replay::direct_signature_with_results(f, runtime, inst, 8, 1).is_none()
+                        {
+                            return Err(invalid("striped index changed its checked import ABI"));
+                        }
+                        let &[_, _, _, _, _, _, seed, fill] = args else {
+                            return Err(invalid("striped index lost its callback packet"));
+                        };
+                        let check = |word| fixed_replay::callback_with_abi(f, declarations, word, inst, 6, 0)
+                            .ok_or_else(|| invalid("striped index callback escaped its checked launch"));
+                        let callbacks = [check(seed)?, check(fill)?];
+                        for (address, kernel) in callbacks {
+                            if !replay_addresses.insert(address) {
+                                return Err(invalid("striped index duplicated a callback address"));
+                            }
+                            targets.insert(kernel);
+                        }
+                        if production.striped_index.replace((marker, site, callbacks.map(|(_, id)| id))).is_some() {
+                            return Err(invalid("striped index duplicated its source activation"));
+                        }
+                    }
                     if let Some((target, expected_marker, expected)) =
                         continuation_arguments.and_then(|bindings| bindings.get(&inst))
                     {
@@ -2094,6 +2158,67 @@ fn bind_history_launch(
     Ok(())
 }
 
+fn bind_striped_index(
+    root: &super::Root,
+    definitions: &BTreeMap<FuncId, Result<FunctionFacts, Error>>,
+    source: &mut super::production_entry::ProductionEntry,
+    selected: &mut production::SelectedWork,
+    sizes: &BTreeMap<FuncId, u64>,
+) -> Result<(), Error> {
+    use crate::native_artifact::compact_runtime::{
+        EPOCH_POSITIONS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
+    };
+    use crate::native_artifact::program::compact_invocation::production_work::Op;
+
+    let body = root.terminal.as_ref().map_or(root.function, |terminal| terminal.fallback());
+    let facts = definitions.get(&body).ok_or_else(|| invalid("striped index lacks selected body facts"))?
+        .as_ref().map_err(Clone::clone)?;
+    let (site, kernels) = match (root.striped_index, facts.production.striped_index) {
+        (None, None) => return Ok(()),
+        (Some(expected), Some((_, site, bound))) if expected == bound => (site, bound),
+        _ => return Err(invalid("selected striped index changed its source launch")),
+    };
+    let proof = source.striped_index().filter(|proof| proof.initialize == site)
+        .ok_or_else(|| invalid("striped index lacks its proved epoch and byte loan"))?;
+    let [seed, fill] = kernels.map(|id| {
+        let work = definitions.get(&id)?.as_ref().ok()?.production.index_epoch_instructions?;
+        Some((id, work))
+    });
+    let (seed, fill) = seed.zip(fill).ok_or_else(|| invalid("striped index lost a checked epoch body"))?;
+
+    for (id, _) in [seed, fill] {
+        selected.code = add(selected.code, *sizes.get(&id)
+            .ok_or_else(|| invalid("striped index body is absent from the emitted object"))?)?;
+    }
+    let dag = &mut source.dag;
+    let length = dag.row_length(proof.input_port, crate::native_artifact::CompactPortKind::U8)
+        .ok_or_else(|| invalid("striped index lacks its checked input extent"))?;
+    let maximum = dag.constant(INDEX_INPUT_MAX as u64);
+    let bounded = dag.binary(Op::Minimum, length, maximum)
+        .ok_or_else(|| invalid("striped index extent exceeds the work DAG"))?;
+    let one = dag.constant(1);
+    let first = dag.with_constant(Op::SaturatingSubtract, length, INDEX_INPUT_MIN as u64 - 1)
+        .ok_or_else(|| invalid("striped index threshold exceeds the work DAG"))?;
+    let possible = dag.binary(Op::Minimum, first, one)
+        .ok_or_else(|| invalid("striped index eligibility exceeds the work DAG"))?;
+    // Each output position has at most one fill visit. Reconstructing
+    // three preceding epochs adds the only repeated source reads. The
+    // allowance also includes loop exits, rebasing, zeroing and joins.
+    let per_byte = dag.constant(add(fill.1, 192)?);
+    let variable = dag.binary(Op::Multiply, bounded, per_byte)
+        .ok_or_else(|| invalid("striped index loop work exceeds the work DAG"))?;
+    let overhead = seed.1.checked_mul(3 * (EPOCH_POSITIONS as u64 + 1))
+        .and_then(|work| work.checked_add(8 * 65536 + 4096))
+        .ok_or_else(|| invalid("striped index setup work overflows"))?;
+    let overhead = dag.constant(overhead);
+    let work = dag.binary(Op::Add, variable, overhead)
+        .and_then(|work| dag.binary(Op::Multiply, work, possible))
+        .ok_or_else(|| invalid("striped index setup exceeds the work DAG"))?;
+    selected.dynamic = dag.binary(Op::Add, selected.dynamic, work)
+        .ok_or_else(|| invalid("striped index total work exceeds the work DAG"))?;
+    Ok(())
+}
+
 // The object module computes this size map by following relocations from
 // the checked adapter. A compiled but unreferenced phase alternative is
 // absent from the emitted object and cannot contribute selected effects.
@@ -2288,12 +2413,19 @@ pub(in crate::native_artifact::program::compact) fn compose_production(
         &ledger.memory, &ledger.copies, &ledger.terminal_writes, sizes, cc, &mut source.dag,
     )?;
     bind_history_launch(adapter, root, definitions, source, &mut selected, &loops, sizes)?;
+    bind_striped_index(root, definitions, source, &mut selected, sizes)?;
     if let Some(report) = observation {
         if let Some(worker) = root.history_worker {
             report["sliding_history"] = serde_json::json!({
                 "input_port": worker.port,
                 "fill": worker.fill.as_u32(),
                 "prepared_queries": root.prepared_matches.map(|scan| scan.query_bodies.map(FuncId::as_u32)),
+            });
+        }
+        if let Some(kernels) = root.striped_index {
+            report["striped_index"] = serde_json::json!({
+                "epoch_bodies": kernels.map(FuncId::as_u32),
+                "source": source.striped_index(),
             });
         }
         report["production_selected"] = serde_json::json!({

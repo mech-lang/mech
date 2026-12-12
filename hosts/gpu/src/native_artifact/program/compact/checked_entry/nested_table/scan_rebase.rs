@@ -389,3 +389,58 @@ pub(super) fn row_map(shape: &Shape<'_, '_>, id: u32) -> Option<(CollectionProgr
         })
         .then_some((progress, input))
 }
+
+pub(super) fn halfword_epoch_map(
+    shape: &Shape<'_, '_>,
+    mapped: Value,
+    use_site: Site,
+) -> Option<(Value, Site)> {
+    // Locate the row through the builder that publishes it at collection finish.
+    let (index, builder) = shape
+        .plan()
+        .collections()
+        .iter()
+        .enumerate()
+        .find(|(_, builder)| builder.output() == mapped)?;
+    let finish = builder.finish();
+    let Action::CollectionFinish { collection } = shape.action(finish) else {
+        return None;
+    };
+    if *collection as usize != index {
+        return None;
+    }
+    let &[cursor] = builder.generators() else {
+        return None;
+    };
+    let Loop::Collection(generator) = shape.plan().iterations().get(cursor as usize)? else {
+        return None;
+    };
+    let (progress, input) = row_map(shape, *collection)?;
+    let push = builder.push();
+    let Action::CollectionPush {
+        value,
+        collection: id,
+    } = shape.action(push)
+    else {
+        return None;
+    };
+    let &[choice] = super::huffman_tree::scalar(shape, *value, Op::U64ToU16, push)? else {
+        return None;
+    };
+    let (gate, test, [(zero, _), (decreased, no)]) =
+        shape.conditional_copies(choice, shape.site(*value)?)?;
+    let [old, width] = super::huffman_tree::binary(shape, test, Op::U64Lt, gate)?;
+    let [prior, decrement] = super::huffman_tree::binary(shape, decreased, Op::U64Sub, no)?;
+    if shape.u64(width) != Some(32768) || prior != old || shape.u64(decrement) != Some(32768) {
+        return None;
+    }
+    let &[element] = super::huffman_tree::scalar(shape, old, Op::U16ToU64, gate)? else {
+        return None;
+    };
+    (collection == id
+        && generator.element() == Some(element)
+        && shape.u64(zero) == Some(0)
+        && shape.definition_precedes(progress.body, gate)
+        && shape.definition_precedes(finish, use_site))
+    .then_some((input, finish))
+}

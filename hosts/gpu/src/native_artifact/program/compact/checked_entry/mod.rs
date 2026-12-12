@@ -131,6 +131,7 @@ pub(in crate::native_artifact::program) struct Root {
     pub output_words: usize,
     pub(super) terminal: Option<production_terminal::SelectedTerminal>,
     pub(super) history_worker: Option<HistoryWorker>,
+    pub(super) striped_index: Option<[FuncId; 2]>,
     pub(super) prepared_matches: Option<PreparedMatchWorker>,
     pub(super) outline_packets: std::collections::BTreeMap<u32, resources::OutlinePackets>,
     pub(super) continuation_bodies: resources::ContinuationBodies,
@@ -311,6 +312,13 @@ impl CheckedDefinition {
         };
         (&mut self.root, &self.flow, forest)
     }
+    pub(super) fn striped_index(&self) -> Option<nested_table::StripedIndexProof> {
+        if self.capacity_aware && let Some(CheckedLoop::Production(source, _)) = &self.loop_plan {
+            return source.striped_index();
+        }
+        None
+    }
+
     pub(super) fn prepared_scan(&self) -> Option<&nested_table::PreparedScan> {
         if self.capacity_aware && let Some(CheckedLoop::Production(source, _)) = &self.loop_plan {
             return source.prepared_scan();

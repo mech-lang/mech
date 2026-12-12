@@ -33,12 +33,13 @@ pub(super) fn bind(
     Some(Replay { address, target, scalars })
 }
 
-fn packet_signature(f: &ir::Function, signature: &ir::Signature, params: usize) -> bool {
+fn packet_signature(f: &ir::Function, signature: &ir::Signature, params: usize, returns: usize) -> bool {
     let word = AbiParam::new(types::I64);
     signature.call_conv == f.signature.call_conv
         && signature.params.len() == params
         && signature.params.iter().all(|&abi| abi == word)
-        && signature.returns.as_slice() == [word; 2]
+        && signature.returns.len() == returns
+        && signature.returns.iter().all(|&abi| abi == word)
 }
 
 pub(super) fn direct_signature(
@@ -47,9 +48,19 @@ pub(super) fn direct_signature(
     call: ir::Inst,
     params: usize,
 ) -> Option<()> {
+    direct_signature_with_results(f, runtime, call, params, 2)
+}
+
+pub(super) fn direct_signature_with_results(
+    f: &ir::Function,
+    runtime: &FunctionDeclaration,
+    call: ir::Inst,
+    params: usize,
+    returns: usize,
+) -> Option<()> {
     let InstructionData::Call { opcode: Opcode::Call, func_ref, .. } = f.dfg.insts[call]
     else { return None };
-    (packet_signature(f, &runtime.signature, params)
+    (packet_signature(f, &runtime.signature, params, returns)
         && f.dfg.signatures[f.dfg.ext_funcs[func_ref].signature] == runtime.signature).then_some(())
 }
 
@@ -69,6 +80,17 @@ pub(super) fn callback_with_params(
     call: ir::Inst,
     params: usize,
 ) -> Option<(ir::Inst, FuncId)> {
+    callback_with_abi(f, declarations, address, call, params, 2)
+}
+
+pub(super) fn callback_with_abi(
+    f: &ir::Function,
+    declarations: &ModuleDeclarations,
+    address: ir::Value,
+    call: ir::Inst,
+    params: usize,
+    returns: usize,
+) -> Option<(ir::Inst, FuncId)> {
     let value = f.dfg.try_resolve_aliases(address)?;
     let ValueDef::Result(address, 0) = f.dfg.value_def(value) else { return None };
     let InstructionData::FuncAddr { func_ref: callback, .. } = f.dfg.insts[address]
@@ -77,7 +99,7 @@ pub(super) fn callback_with_params(
     let body = declarations.get_function_decl(target);
     let imported = &f.dfg.ext_funcs[callback];
     if body.linkage != Linkage::Local || !imported.colocated || imported.patchable
-        || !packet_signature(f, &body.signature, params)
+        || !packet_signature(f, &body.signature, params, returns)
         || f.dfg.signatures[imported.signature] != body.signature
     {
         return None;

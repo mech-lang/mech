@@ -50,6 +50,7 @@ config := {
     { name: "MECH_PACK_PRIVATE_HALFWORD_READS" value: "1" }
     { name: "MECH_PAIR_CHECKED_APPENDS" value: "1" }
     { name: "MECH_PRIVATE_INDEXED_CHAINS" value: "1" }
+    { name: "MECH_COMPACT_STRIPED_INDEX_HISTORY" value: "1" }
     { name: "MECH_PROBE_WORD_BEFORE_VECTOR" value: "1" }
     { name: "MECH_PROVE_BOUNDED_UNSIGNED_INCREMENTS" value: "1" }
     { name: "MECH_PROVE_SCALAR_SPANS" value: "1" }

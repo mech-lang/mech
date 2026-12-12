@@ -404,6 +404,12 @@ impl Assessment {
         self.missing.first().map(|item| (item.site, item.operation.as_str()))
     }
 
+    pub(super) fn striped_index(&self) -> Option<super::StripedIndexProof> {
+        let mut indexes = self.distances.values().filter_map(|proof| proof.stripes);
+        let index = indexes.next()?;
+        indexes.next().is_none().then_some(index)
+    }
+
     pub(super) fn take_epoch_histories(&mut self) -> BTreeMap<u32, sliding::history::EpochHistory> {
         self.sliding_history.iter_mut().filter_map(|(&scope, proof)| {
             Some((scope, proof.as_mut().ok()?.epoch.take()?))

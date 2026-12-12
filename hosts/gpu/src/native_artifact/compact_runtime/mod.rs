@@ -81,6 +81,12 @@ mod gap_kernel;
 pub(in crate::native_artifact) use gap_kernel::{CHECKED_GAP_SORT_STACK, CHECKED_GAP_SORT_WORK};
 #[cfg(feature = "canonical-native-program-runtime")]
 pub(in crate::native_artifact) mod invocation_abi;
+#[cfg(feature = "canonical-native-program-runtime")]
+mod indexed_history;
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact) use indexed_history::{
+    EPOCH_POSITIONS, INDEX_INPUT_MAX, INDEX_INPUT_MIN,
+};
 mod owner_registry;
 mod owner_storage;
 #[cfg(feature = "canonical-native-program-runtime")]

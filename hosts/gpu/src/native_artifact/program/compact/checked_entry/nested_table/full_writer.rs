@@ -34,6 +34,7 @@ pub(in crate::native_artifact::program::compact::checked_entry) struct Full {
     pub(super) collapsed_scopes: BTreeMap<u32, Option<u32>>,
     pub(super) inactive_branches: BTreeMap<u32, (u32, u32)>,
     epoch_histories: BTreeMap<u32, EpochHistory>,
+    pub(super) striped_index: Option<super::super::StripedIndexProof>,
     pub(super) publication: Publication,
 }
 
@@ -129,6 +130,7 @@ impl Full {
             return Err((plan.entry(), "full writer scope lost its physical parent"));
         }
 
+        let striped_index = assessment.striped_index();
         let epoch_histories = assessment.take_epoch_histories();
         let mut actions = assessment.actions;
         actions.extend(assessment.capacity_actions);
@@ -280,6 +282,7 @@ impl Full {
             assembled,
             collapsed_scopes,
             inactive_branches,
+            striped_index,
             epoch_histories,
             publication,
         })

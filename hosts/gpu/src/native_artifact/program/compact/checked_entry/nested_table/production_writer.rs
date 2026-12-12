@@ -109,6 +109,11 @@ impl Certificate {
             })
     }
 
+    pub(in crate::native_artifact::program::compact::checked_entry) fn striped_index(&self) -> Option<super::StripedIndexProof> {
+        let Self::Full(proof) = self else { return None };
+        proof.striped_index
+    }
+
     pub(in crate::native_artifact::program::compact::checked_entry) fn prepared_scan(&self) -> Option<&super::PreparedScan> {
         let Self::Full(proof) = self else { return None };
         proof.prepared_scan()

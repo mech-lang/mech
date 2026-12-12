@@ -665,7 +665,7 @@ pub unsafe extern "C" fn mech_compact_pin_prepared_matches(
 
 const MATCH_PACKET_WORDS: usize = 16;
 
-unsafe fn exclusive_span<T>(
+pub(super) unsafe fn exclusive_span<T>(
     heap: &Heap<'_>,
     address: usize,
     capacity: usize,

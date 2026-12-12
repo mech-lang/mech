@@ -131,55 +131,6 @@ fn packed_input(
     .ok()
 }
 
-fn epoch_map(shape: &Shape<'_, '_>, heads: Value, mapped: Value, use_site: Site) -> Option<Site> {
-    // Locate the row through the builder that publishes it at collection finish.
-    let (index, builder) = shape
-        .plan()
-        .collections()
-        .iter()
-        .enumerate()
-        .find(|(_, builder)| builder.output() == mapped)?;
-    let finish = builder.finish();
-    let Action::CollectionFinish { collection } = shape.action(finish) else {
-        return None;
-    };
-    if *collection as usize != index {
-        return None;
-    }
-    let &[cursor] = builder.generators() else {
-        return None;
-    };
-    let Loop::Collection(generator) = shape.plan().iterations().get(cursor as usize)? else {
-        return None;
-    };
-    let (progress, input) = scan_rebase::row_map(shape, *collection)?;
-    let push = builder.push();
-    let Action::CollectionPush {
-        value,
-        collection: id,
-    } = shape.action(push)
-    else {
-        return None;
-    };
-    let &[choice] = scalar(shape, *value, Op::U64ToU16, push)? else {
-        return None;
-    };
-    let (gate, test, [(zero, _), (decreased, no)]) =
-        shape.conditional_copies(choice, shape.site(*value)?)?;
-    let old = operand(shape, test, Op::U64Lt, 32768, gate)?;
-    let &[element] = scalar(shape, old, Op::U16ToU64, gate)? else {
-        return None;
-    };
-    (collection == id
-        && heads == input
-        && generator.element() == Some(element)
-        && shape.u64(zero) == Some(0)
-        && operand(shape, decreased, Op::U64Sub, 32768, no)? == old
-        && shape.definition_precedes(progress.body, gate)
-        && shape.definition_precedes(finish, use_site))
-    .then_some(finish)
-}
-
 pub(super) fn certify(
     shape: &Shape<'_, '_>,
     fill: &Fill,
@@ -217,7 +168,10 @@ pub(super) fn certify(
         return None;
     };
     packed_input(shape, fill, cursor, prefix, at, 0x0f)?;
-    let rebase = epoch_map(shape, heads, rebased.0, rebased.1)?;
+    let (prior, rebase) = scan_rebase::halfword_epoch_map(shape, rebased.0, rebased.1)?;
+    if prior != heads {
+        return None;
+    }
     Some(FillProof {
         port: fill.port,
         header: fill.scopes[1].header,
