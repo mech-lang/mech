@@ -360,7 +360,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    let sums = four_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
+    let sums = four_rows(b, moving, shared, count, shared_is_left, false, |_, moving, row| {
         (moving, row as i32 * pitch)
     });
     scalar_rows(b, sums)
@@ -374,19 +374,21 @@ pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_streams
     shared: Value,
     count: Value,
 ) -> [Value; 4] {
-    let sums = emit_four_contiguous_packs(b, rows, shared, count);
+    let sums = emit_four_contiguous_packs(b, rows, shared, count, false);
     scalar_rows(b, sums)
 }
 
 /// Keep the four ordered results in adjacent row pairs for packed consumers.
+/// The caller must prove a positive even count before selecting the pair-only loop.
 pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_packs(
     b: &mut FunctionBuilder<'_>,
     rows: [Value; 4],
     shared: Value,
     count: Value,
+    nonempty_even: bool,
 ) -> [Value; 2] {
     let zero = b.ins().iconst(types::I64, 0);
-    four_rows(b, zero, shared, count, false, |b, offset, row| {
+    four_rows(b, zero, shared, count, false, nonempty_even, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
     })
 }
@@ -397,32 +399,38 @@ fn four_rows(
     shared: Value,
     count: Value,
     shared_is_left: bool,
+    nonempty_even: bool,
     address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
 ) -> [Value; 2] {
     let rows = super::super::ordered_rows::OrderedRows::new(b);
     let pairs = b.ins().ushr_imm(count, 1);
-    let odd = b.ins().band_imm(count, 1);
+    let odd = (!nonempty_even).then(|| b.ins().band_imm(count, 1));
     let body = b.create_block();
-    let tail = b.create_block();
-    let scalar = b.create_block();
+    let remainder = odd.map(|odd| (b.create_block(), b.create_block(), odd));
     let done = b.create_block();
     for _ in 0..3 {
         b.append_block_param(body, types::I64);
     }
-    for _ in 0..2 {
-        b.append_block_param(tail, types::I64);
+    if let Some((tail, _, _)) = remainder {
+        for _ in 0..2 {
+            b.append_block_param(tail, types::I64);
+        }
     }
     for _ in 0..2 {
         b.append_block_param(body, types::F64X2);
-        b.append_block_param(tail, types::F64X2);
+        if let Some((tail, _, _)) = remainder {
+            b.append_block_param(tail, types::F64X2);
+        }
         b.append_block_param(done, types::F64X2);
     }
     let zero = b.ins().f64const(0.0);
     let zero = b.ins().splat(types::F64X2, zero);
-    b.ins().brif(
-        pairs, body, &[moving, shared, pairs, zero, zero].map(Into::into),
-        tail, &[moving, shared, zero, zero].map(Into::into),
-    );
+    let start = [moving, shared, pairs, zero, zero].map(Into::into);
+    if let Some((tail, _, _)) = remainder {
+        b.ins().brif(pairs, body, &start, tail, &[moving, shared, zero, zero].map(Into::into));
+    } else {
+        b.ins().jump(body, &start);
+    }
     b.switch_to_block(body);
 
     let [moving, shared, remaining, sum01, sum23] =
@@ -454,13 +462,13 @@ fn four_rows(
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);
-    b.ins().brif(
-        remaining,
-        body,
-        &[moving, shared, remaining, sum01, sum23].map(Into::into),
-        tail,
-        &[moving, shared, sum01, sum23].map(Into::into),
-    );
+    let next = [moving, shared, remaining, sum01, sum23].map(Into::into);
+    let Some((tail, scalar, odd)) = remainder else {
+        b.ins().brif(remaining, body, &next, done, &[sum01, sum23].map(Into::into));
+        b.switch_to_block(done);
+        return <[Value; 2]>::try_from(b.block_params(done)).unwrap();
+    };
+    b.ins().brif(remaining, body, &next, tail, &[moving, shared, sum01, sum23].map(Into::into));
     b.switch_to_block(tail);
     let [moving, shared, sum01, sum23] =
         <[Value; 4]>::try_from(b.block_params(tail)).unwrap();

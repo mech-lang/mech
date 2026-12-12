@@ -4,7 +4,7 @@ use crate::native_artifact::program::codegen::numeric_product::{
     PRODUCT_TILE_ROWS, emit_complete_column_bands,
 };
 use crate::native_artifact::{NativeCompileError, compiler::compiled_stack_bytes};
-use cranelift_codegen::ir::{AbiParam, InstBuilder, Signature, types};
+use cranelift_codegen::ir::{AbiParam, InstBuilder, Signature, condcodes::IntCC, types};
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use mech_engine::native_artifact::NativeProgramArtifactPlan;
@@ -83,7 +83,18 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let [left, right, output, rows, inner] = b.block_params(entry)[..] else {
         unreachable!("column product signature")
     };
-    emit_complete_column_bands(&mut b, [left, right, output], [rows, inner], done);
+    // One dispatch covers all bands. Both loops use the same ordered dot.
+    let full_pairs = b.create_block();
+    let general = b.create_block();
+    let odd = b.ins().band_imm(inner, 1);
+    let even = b.ins().icmp_imm(IntCC::Equal, odd, 0);
+    let nonempty = b.ins().icmp_imm(IntCC::NotEqual, inner, 0);
+    let admitted = b.ins().band(even, nonempty);
+    b.ins().brif(admitted, full_pairs, &[], general, &[]);
+    b.switch_to_block(full_pairs);
+    emit_complete_column_bands(&mut b, [left, right, output], [rows, inner], true, done);
+    b.switch_to_block(general);
+    emit_complete_column_bands(&mut b, [left, right, output], [rows, inner], false, done);
     b.switch_to_block(done);
     b.ins().return_(&[]);
     b.seal_all_blocks();
