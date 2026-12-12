@@ -518,12 +518,14 @@ impl Streams {
         for weight in weights {
             b.func.preserve_value_placement(weight);
         }
-        self.check_keys(b, keys.as_flattened(), None);
         let mut sums = b.ins().splat(types::F64X2, seed);
         // Lane zero stays in the first row and lane one in the next.
         // Each accumulator observes its first term before its second.
         let [[first_a, second_a], [first_b, second_b]] = keys;
         for (weight, pair) in weights.into_iter().zip([[first_a, first_b], [second_a, second_b]]) {
+            // Issue the first gathers once their own keys are checked.
+            // Both sums remain private if a later key needs source replay.
+            self.check_keys(b, &pair, None);
             let values = self.gather_pair(b, pair);
             let product = f64_arithmetic(b, Op::F64Mul, weight, values);
             sums = f64_arithmetic(b, Op::F64Add, sums, product);
