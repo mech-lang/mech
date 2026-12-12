@@ -306,12 +306,65 @@ impl RowBatch {
     }
 }
 
+struct PackedOrigin {
+    address: Value,
+    bytes: Value,
+    first_tap: i64,
+}
+
+#[derive(Clone, Copy)]
+struct RebasedTap {
+    input: u32,
+    tap: i64,
+    base: Value,
+}
+
+impl RebasedTap {
+    fn for_window(
+        b: &mut FunctionBuilder<'_>,
+        window: &Window,
+        packed: &BTreeMap<u32, (Value, u64)>,
+    ) -> Option<Self> {
+        // Rectangular slabs visit one row at a time, so the same tap
+        // defines the shared origin in every full group and tail.
+        if !cfg!(target_arch = "aarch64")
+            || window.axes.len() < 3
+            || window.lane != Lane::I32
+            || packed.len() != 1
+        {
+            return None;
+        }
+        let (&input, &(base, _)) = packed.iter().next()?;
+        let mut taps = window.interior.cells.iter().filter_map(|cell| match cell {
+            Cell::Load(id, Index::Offset(tap)) if id.get() == input => Some(*tap),
+            _ => None,
+        });
+        let first = taps.next()?;
+        // An AArch64 unscaled vector load encodes negative offsets down to
+        // -256. Limit the extra live register to a single outlying tap.
+        let mut distant = taps.filter_map(|tap| {
+            let bytes = tap.checked_sub(first)?.checked_mul(window.lane.bytes() as i64)?;
+            (bytes < -256).then_some((tap, bytes))
+        });
+        let (tap, displacement) = distant.next()?;
+        if distant.any(|(other, _)| other != tap) {
+            return None;
+        }
+        // Shifting the integer base and adding the original byte index
+        // reaches the same address in the already admitted packed span.
+        let base = b.ins().iadd_imm(base, displacement);
+        b.func.preserve_value_placement(base);
+        Some(Self { input, tap, base })
+    }
+}
+
 struct Bank<'a> {
     output: Value,
     lane: Lane,
     interleave_stores: bool,
     pointers: BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
+    rebased_tap: Option<RebasedTap>,
     invariants: Vec<Option<Value>>,
     expression: &'a Expression,
     edge: Cell,
@@ -333,14 +386,14 @@ impl Bank<'_> {
         index: Index,
         at: Value,
         two_columns: bool,
-        origins: &mut BTreeMap<u32, (Value, i64)>,
+        origins: &mut BTreeMap<u32, PackedOrigin>,
     ) -> Value {
         if let (Index::Offset(delta), Some(&(base, start))) = (index, self.packed.get(&input)) {
             // Each packed input has several offset reads. Use the first
             // reached cell as their common base so nearby loads can encode
             // their displacement directly. All reads are in the same proven
             // span, even when the first cell is not the leftmost one.
-            let (origin, first) = *origins.entry(input).or_insert_with(|| {
+            let origin = origins.entry(input).or_insert_with(|| {
                 let relative = b.ins().iadd_imm(at, delta.wrapping_sub(start as i64));
                 let bytes = b
                     .ins()
@@ -349,10 +402,14 @@ impl Bank<'_> {
                 if cfg!(target_arch = "aarch64") {
                     b.func.preserve_value_placement(origin);
                 }
-                (origin, delta)
+                PackedOrigin { address: origin, bytes, first_tap: delta }
             });
-            let (pointer, displacement) =
-                offset(b, origin, (delta - first) * self.lane.bytes() as i64);
+            let (pointer, displacement) = match self.rebased_tap {
+                Some(other) if other.input == input && other.tap == delta => {
+                    (b.ins().iadd(other.base, origin.bytes), 0)
+                }
+                _ => offset(b, origin.address, (delta - origin.first_tap) * self.lane.bytes() as i64),
+            };
             // The preceding scan initialized this private bank. A
             // two-column group only reads its two initialized lanes.
             let flags = MemFlags::new();
@@ -873,12 +930,14 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             Some(b.ins().splat(ty, word))
         })
         .collect();
+    let rebased_tap = RebasedTap::for_window(&mut b, window, &packed);
     let bank = Bank {
         output,
         lane: window.lane,
         interleave_stores: prefers_interleaved_stores(window),
         pointers,
         packed,
+        rebased_tap,
         invariants,
         expression: &window.interior,
         edge: window.edge,
@@ -963,12 +1022,15 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         unreachable!()
     };
     let (a, c, output, cursor) = (*a, *c, *output, *cursor);
+    let biased = b.ins().iadd_imm(a, (-10 - 75) * 4);
+    b.func.preserve_value_placement(biased);
     let bank = Bank {
         output,
         lane: Lane::I32,
         interleave_stores: false,
         pointers: BTreeMap::new(),
         packed: BTreeMap::from([(0, (a, 121)), (1, (c, 40))]),
+        rebased_tap: Some(RebasedTap { input: 0, tap: -10, base: biased }),
         invariants: Vec::new(),
         expression: &Expression {
             cells: Vec::new(),
