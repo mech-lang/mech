@@ -883,12 +883,19 @@ mod tests {
                         assert_eq!(f.dfg.value_type(shared), types::F64X2);
                         let load = f.dfg.value_def(shared).unwrap_inst();
                         assert_eq!(f.dfg.insts[load].opcode(), Opcode::Load);
-                        assert_eq!(
-                            f.layout.block_insts(block)
-                                .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
-                                .count(),
-                            5,
-                        );
+                        let loads = f.layout.block_insts(block)
+                            .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
+                            .collect::<Vec<_>>();
+                        assert_eq!(loads.len(), 5);
+                        if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+                            let offset = |load| {
+                                let address = f.dfg.inst_args(load)[0];
+                                let add = f.dfg.value_def(address).unwrap_inst();
+                                assert_eq!(f.dfg.insts[add].opcode(), Opcode::Iadd);
+                                f.dfg.inst_args(add)[1]
+                            };
+                            assert!(loads.iter().all(|&v| offset(v) == offset(load)));
+                        }
                         return true;
                     }
                     assert!(args.iter().all(|&v| v == args[0]));
