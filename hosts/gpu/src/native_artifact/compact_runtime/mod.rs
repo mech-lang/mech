@@ -304,10 +304,13 @@ impl<'storage> Heap<'storage> {
             && alignment == std::mem::align_of::<u64>()
             && self.owner_storage().is_some()
             && small_scratch::SmallScratch::permits_loop_payload(bytes);
-        let recycled = if loop_backing {
-            self.registry.as_mut().and_then(|registry| registry.scratch.take_loop_payload(bytes))
+        let (recycled, recycled_owner) = if loop_backing {
+            self.registry
+                .as_mut()
+                .and_then(|registry| registry.scratch.take_loop_payload(bytes))
+                .map_or((None, None), |(base, owner)| (Some(base), owner))
         } else {
-            None
+            (None, None)
         };
         let data = if let Some(header) = small {
             // SAFETY: the acquired span includes this complete payload and
@@ -365,6 +368,16 @@ impl<'storage> Heap<'storage> {
                 alignment
             },
         };
+        let boxed = |owner| {
+            if let Some(mut recycled_owner) = recycled_owner {
+                // Initialize a fresh record before registration. No live
+                // view or registry slot refers to the retired descriptor.
+                *recycled_owner = owner;
+                Box::into_raw(recycled_owner)
+            } else {
+                Box::into_raw(Box::new(owner))
+            }
+        };
         let owner = if let Some(header) = small {
             // SAFETY: the scratch span remains exclusive up to retirement.
             unsafe { header.as_ptr().write(owner) };
@@ -383,7 +396,7 @@ impl<'storage> Heap<'storage> {
             // exactly the unoccupied slot that register consumes next.
             match unsafe { OwnerStorage::store(storage.as_ptr().cast(), owner, vacant) } {
                 Ok(record) => record,
-                Err(record) => Box::into_raw(Box::new(record)),
+                Err(record) => boxed(record),
             }
         } else if self.first_owner.is_null()
             && let Some(storage) = self.owner_storage()
@@ -393,7 +406,7 @@ impl<'storage> Heap<'storage> {
             unsafe { storage.as_ptr().write(owner) };
             storage.as_ptr()
         } else {
-            Box::into_raw(Box::new(owner))
+            boxed(owner)
         };
         // SAFETY: this fresh owner is transferred to the scope of this heap.
         unsafe { self.register(owner) };
@@ -968,22 +981,35 @@ mod tests {
 
     #[test]
     fn loop_backing_reuses_a_retired_exact_payload_and_keeps_live_owners_disjoint() {
-        let mut storage = OwnerStorage::default();
-        let mut heap = Heap::with_owner_storage(&mut storage);
-        let large = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
-        let held = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
-        assert_ne!(large[0], held[0]);
-        unsafe { (held[0] as *mut u64).write(42) };
-        unsafe { heap.release(large[5] as *mut Owner) }.unwrap();
-        let different = heap.allocate_numeric_scratch::<true>(4097, 8, 8, false).unwrap();
-        assert_ne!(large[0], different[0]);
-        let reused = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
-        assert_eq!(reused[0], large[0]);
-        assert_eq!(unsafe { (held[0] as *const u64).read() }, 42);
-        assert_eq!(heap.counters.payload_requests, 4);
-        assert_eq!(heap.counters.requested_payload_bytes, (4 * 4096 + 1) * 8);
-        heap.discard_private();
-        assert_eq!(heap.counters.live_payload_bytes, 0);
+        for borrowed_slots in [0, owner_storage::RECORDS] {
+            let mut storage = OwnerStorage::default();
+            let mut heap = Heap::with_owner_storage(&mut storage);
+            // Exhaust the borrowed descriptor slots in the second pass so
+            // the retired recurrence bank has a separately boxed record.
+            for _ in 0..borrowed_slots {
+                heap.allocate(1, 8, 8, true).unwrap();
+            }
+            let large = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
+            let held = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
+            assert_ne!(large[0], held[0]);
+            unsafe { (held[0] as *mut u64).write(42) };
+            unsafe { heap.release(large[5] as *mut Owner) }.unwrap();
+            let different = heap.allocate_numeric_scratch::<true>(4097, 8, 8, false).unwrap();
+            assert_ne!(large[0], different[0]);
+            let reused = heap.allocate_numeric_scratch::<true>(4096, 8, 8, false).unwrap();
+            assert_eq!(reused[0], large[0]);
+            if borrowed_slots != 0 {
+                assert_eq!(reused[5], large[5]);
+            }
+            assert_eq!(unsafe { (held[0] as *const u64).read() }, 42);
+            assert_eq!(heap.counters.payload_requests, 4 + borrowed_slots as u64);
+            assert_eq!(
+                heap.counters.requested_payload_bytes,
+                (4 * 4096 + 1 + borrowed_slots as u64) * 8,
+            );
+            heap.discard_private();
+            assert_eq!(heap.counters.live_payload_bytes, 0);
+        }
     }
     #[test]
     fn workspace_plan_tracks_cumulative_geometry_alignment_and_overflow() {
@@ -1916,15 +1942,24 @@ impl Heap<'_> {
         let record = unsafe { &*owner };
         let slot = record.slot;
         let base = NonNull::new(record.data).ok_or(INVALID)?;
-        if !self.registry().scratch.save_loop_payload(base, bytes) {
-            let layout = Layout::from_size_align(bytes, std::mem::align_of::<u64>())
-                .map_err(|_| INVALID)?;
-            // SAFETY: the owner transfers the exact original allocation.
+        let layout = Layout::from_size_align(bytes, std::mem::align_of::<u64>())
+            .map_err(|_| INVALID)?;
+        self.remove_slot(slot);
+        let boxed_owner = if self.owner_storage().is_some_and(|storage| {
+            // SAFETY: this was the registered, zero-reference owner for
+            // the slot that just became vacant.
+            unsafe { OwnerStorage::retire(storage.as_ptr().cast(), owner) }
+        }) {
+            None
+        } else {
+            // SAFETY: a standalone loop payload has a separate boxed
+            // owner unless the descriptor was borrowed from OwnerStorage.
+            Some(unsafe { Box::from_raw(owner) })
+        };
+        if !self.registry().scratch.save_loop_payload(base, bytes, boxed_owner) {
+            // SAFETY: cache admission failed and did not take this allocation.
             unsafe { dealloc(base.as_ptr(), layout) };
         }
-        // SAFETY: the standalone payload and its owner have separate backing.
-        unsafe { self.retire_record(owner) };
-        self.remove_slot(slot);
         self.counters.live_payload_bytes -= bytes as u64;
         Ok(())
     }

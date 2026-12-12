@@ -32,6 +32,7 @@ const BANK_BYTES: [usize; 2] = [SMALL_BYTES, STARTS[CLASSES.len()] - SMALL_BYTES
 struct LoopPayload {
     base: NonNull<u8>,
     bytes: usize,
+    owner: Option<Box<Owner>>,
 }
 
 impl Drop for LoopPayload {
@@ -93,21 +94,30 @@ impl SmallScratch {
         (1..=MAX_LOOP_PAYLOAD).contains(&bytes)
     }
 
-    pub(super) fn take_loop_payload(&mut self, bytes: usize) -> Option<NonNull<u8>> {
+    pub(super) fn take_loop_payload(
+        &mut self,
+        bytes: usize,
+    ) -> Option<(NonNull<u8>, Option<Box<Owner>>)> {
         let slot = self
             .loop_payloads
             .iter_mut()
             .find(|slot| slot.as_ref().is_some_and(|payload| payload.bytes == bytes))?;
-        let payload = slot.take().expect("matching payload");
+        let mut payload = slot.take().expect("matching payload");
         self.loop_bytes -= bytes;
         let base = payload.base;
-        // Ownership passes back to the new, separately registered owner.
+        let owner = payload.owner.take();
+        // The allocation now belongs to the next registered owner.
         std::mem::forget(payload);
-        Some(base)
+        Some((base, owner))
     }
 
     // If the bounded cache has no room, the caller retains the payload.
-    pub(super) fn save_loop_payload(&mut self, base: NonNull<u8>, bytes: usize) -> bool {
+    pub(super) fn save_loop_payload(
+        &mut self,
+        base: NonNull<u8>,
+        bytes: usize,
+        owner: Option<Box<Owner>>,
+    ) -> bool {
         debug_assert!(Self::permits_loop_payload(bytes));
         if bytes > LOOP_PAYLOAD_BUDGET - self.loop_bytes {
             return false;
@@ -115,7 +125,7 @@ impl SmallScratch {
         let Some(slot) = self.loop_payloads.iter_mut().find(|slot| slot.is_none()) else {
             return false;
         };
-        *slot = Some(LoopPayload { base, bytes });
+        *slot = Some(LoopPayload { base, bytes, owner });
         self.loop_bytes += bytes;
         true
     }
