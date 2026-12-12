@@ -695,6 +695,18 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(rt2);
             pairmemarg_operands(mem, collector);
         }
+        Inst::FpuLoadP128PostIndexed { rt, rt2, rn, next, .. } => {
+            collector.reg_use(rn);
+            collector.reg_reuse_def(next, 0);
+            collector.reg_def(rt);
+            collector.reg_def(rt2);
+        }
+        Inst::FpuStoreP128PostIndexed { rt, rt2, rn, next, .. } => {
+            collector.reg_use(rn);
+            collector.reg_reuse_def(next, 0);
+            collector.reg_use(rt);
+            collector.reg_use(rt2);
+        }
         Inst::FpuToInt { rd, rn, .. } => {
             collector.reg_def(rd);
             collector.reg_use(rn);
@@ -1242,6 +1254,8 @@ impl MachInst for Inst {
             | &Inst::FpuLoad128 { .. }
             | &Inst::FpuLoadP64 { .. }
             | &Inst::FpuLoadP128 { .. }
+            | &Inst::FpuLoadP128PostIndexed { .. }
+            | &Inst::FpuStoreP128PostIndexed { .. }
             | &Inst::Store8 { .. }
             | &Inst::Store16 { .. }
             | &Inst::Store32 { .. }
@@ -2145,6 +2159,18 @@ impl Inst {
                 let mem = mem.pretty_print_default();
 
                 format!("ldp {rt}, {rt2}, {mem}")
+            }
+            &Inst::FpuLoadP128PostIndexed { rt, rt2, rn, offset, .. } => {
+                let rt = pretty_print_vreg_scalar(rt.to_reg(), ScalarSize::Size128);
+                let rt2 = pretty_print_vreg_scalar(rt2.to_reg(), ScalarSize::Size128);
+                let rn = pretty_print_ireg(rn, OperandSize::Size64);
+                format!("ldp {rt}, {rt2}, [{rn}], {}", offset.pretty_print(8))
+            }
+            &Inst::FpuStoreP128PostIndexed { rt, rt2, rn, offset, .. } => {
+                let rt = pretty_print_vreg_scalar(rt, ScalarSize::Size128);
+                let rt2 = pretty_print_vreg_scalar(rt2, ScalarSize::Size128);
+                let rn = pretty_print_ireg(rn, OperandSize::Size64);
+                format!("stp {rt}, {rt2}, [{rn}], {}", offset.pretty_print(8))
             }
             &Inst::FpuStoreP128 {
                 rt, rt2, ref mem, ..

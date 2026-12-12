@@ -19,6 +19,32 @@ fn simm7_scaled_zero(scale_ty: Type) -> SImm7Scaled {
 fn test_aarch64_binemit() {
     let mut insns = Vec::<(Inst, &str, &str)>::new();
 
+    let pair_step = SImm7Scaled::maybe_from_i64(32, I8X16).unwrap();
+    insns.push((
+        Inst::FpuLoadP128PostIndexed {
+            rt: writable_vreg(0),
+            rt2: writable_vreg(1),
+            rn: xreg(2),
+            next: writable_xreg(2),
+            offset: pair_step,
+            flags: MemFlags::trusted(),
+        },
+        "4004C1AC",
+        "ldp q0, q1, [x2], #32",
+    ));
+    insns.push((
+        Inst::FpuStoreP128PostIndexed {
+            rt: vreg(0),
+            rt2: vreg(1),
+            rn: xreg(3),
+            next: writable_xreg(3),
+            offset: pair_step,
+            flags: MemFlags::trusted(),
+        },
+        "600481AC",
+        "stp q0, q1, [x3], #32",
+    ));
+
     // N.B.: the architecture is little-endian, so when transcribing the 32-bit
     // hex instructions from e.g. objdump disassembly, one must swap the bytes
     // seen below. (E.g., a `ret` is normally written as the u32 `D65F03C0`,

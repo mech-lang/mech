@@ -1437,6 +1437,20 @@ impl Inst {
                     }
                 }
             }
+            &Inst::FpuLoadP128PostIndexed { rt, rt2, rn, next, offset, flags } => {
+                assert_eq!(rn, next.to_reg());
+                if let Some(trap) = flags.trap_code() {
+                    sink.add_trap(trap);
+                }
+                sink.put4(enc_ldst_vec_pair(0b10, 0b01, true, offset, rn, rt.to_reg(), rt2.to_reg()));
+            }
+            &Inst::FpuStoreP128PostIndexed { rt, rt2, rn, next, offset, flags } => {
+                assert_eq!(rn, next.to_reg());
+                if let Some(trap) = flags.trap_code() {
+                    sink.add_trap(trap);
+                }
+                sink.put4(enc_ldst_vec_pair(0b10, 0b01, false, offset, rn, rt, rt2));
+            }
             &Inst::Mov { size, rd, rm } => {
                 assert!(rd.to_reg().class() == rm.class());
                 assert!(rm.class() == RegClass::Int);

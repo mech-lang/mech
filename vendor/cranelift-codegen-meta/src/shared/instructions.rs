@@ -781,6 +781,7 @@ pub(crate) fn define(
     );
 
     let pair_vector: &TypeVar = &LaneType::from(types::Float::F64).by(2).into();
+    let pair_address: &TypeVar = &ValueType::from(LaneType::from(types::Int::I64)).into();
     ig.push(
         Inst::new(
             "load_f64x2_strided",
@@ -826,6 +827,30 @@ pub(crate) fn define(
 
     ig.push(
         Inst::new(
+            "load_f64x2_pair_advance",
+            r#"
+        Load two consecutive F64x2 vectors starting at ``p``, then return
+        ``p + Offset`` with wrapping I64 addition. Only the two vectors are
+        read. Both must permit the supplied memory flags.
+        This instruction is currently used by the little-endian AArch64 backend.
+        "#,
+            &formats.load,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("p", pair_address),
+            Operand::new("Offset", &imm.offset32).with_doc("Advance in bytes"),
+        ])
+        .operands_out(vec![
+            Operand::new("lo", pair_vector),
+            Operand::new("hi", pair_vector),
+            Operand::new("next", pair_address),
+        ])
+        .can_load(),
+    );
+
+    ig.push(
+        Inst::new(
             "store",
             r#"
         Store ``x`` to memory at ``p + Offset``.
@@ -861,6 +886,28 @@ pub(crate) fn define(
             Operand::new("p", iAddr),
             Operand::new("Offset", &imm.offset32),
         ])
+        .can_store(),
+    );
+
+    ig.push(
+        Inst::new(
+            "store_f64x2_pair_advance",
+            r#"
+        Store the two consecutive vectors starting at ``p``, then return
+        ``p + Offset`` with wrapping I64 addition. The first vector is
+        written at the lower address. Both must permit the supplied flags.
+        This instruction is currently used by the little-endian AArch64 backend.
+        "#,
+            &formats.store_pair,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("lo", pair_vector),
+            Operand::new("hi", pair_vector),
+            Operand::new("p", pair_address),
+            Operand::new("Offset", &imm.offset32).with_doc("Advance in bytes"),
+        ])
+        .operands_out(vec![Operand::new("next", pair_address)])
         .can_store(),
     );
 

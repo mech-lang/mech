@@ -87,6 +87,11 @@ macro_rules! isle_lower_prelude_methods {
         }
 
         #[inline]
+        fn output_triple(&mut self, a: ValueRegs, b: ValueRegs, c: ValueRegs) -> InstOutput {
+            smallvec::smallvec![a, b, c]
+        }
+
+        #[inline]
         fn output_vec(&mut self, output: &ValueRegsVec) -> InstOutput {
             output.clone()
         }

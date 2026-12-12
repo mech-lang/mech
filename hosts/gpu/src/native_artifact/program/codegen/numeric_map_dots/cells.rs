@@ -290,38 +290,43 @@ fn square_prefix(
     let zero = b.ins().iconst(types::I64, 0);
     let full = b.ins().band_imm(columns, -4);
     let count = b.ins().select(packed, full, zero);
-    let bytes = b.ins().ishl_imm(count, 3);
+    let groups = b.ins().ushr_imm(count, 2);
     let group = b.create_block();
     let done = b.create_block();
-    let at = b.append_block_param(group, types::I64);
+    let remaining = b.append_block_param(group, types::I64);
     let sum = b.append_block_param(group, types::F64);
+    let output_cursor = b.append_block_param(group, types::I64);
     let seed = b.use_var(squares.sum);
-    let bases = prepared
+    let row_index = b.ins().imul(row, source_columns);
+    let displacement = b.ins().ishl_imm(row_index, 3);
+    let destination = b.ins().iadd(output, displacement);
+    let mut initial = vec![groups.into(), seed.into(), destination.into()];
+    let cursors = prepared
         .iter()
         .zip(row_reads)
         .map(|(source, scalar)| {
             if let Some(value) = scalar {
-                (true, b.ins().splat(types::F64X2, *value))
+                let vector = b.ins().splat(types::F64X2, *value);
+                (true, vector)
             } else {
-                (false, source.row_base(b, row))
+                initial.push(source.row_base(b, row).into());
+                (false, b.append_block_param(group, types::I64))
             }
         })
         .collect::<Vec<_>>();
-    let row_index = b.ins().imul(row, source_columns);
-    let displacement = b.ins().ishl_imm(row_index, 3);
-    let destination = b.ins().iadd(output, displacement);
-    let active = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
-    b.ins().brif(active, group, &[zero.into(), seed.into()], done, &[]);
+    b.ins().brif(groups, group, &initial, done, &[]);
     b.switch_to_block(group);
     let flags = MemFlags::new();
-    let inputs = bases
+    let mut advanced = Vec::<cranelift_codegen::ir::BlockArg>::with_capacity(cursors.len());
+    let inputs = cursors
         .iter()
-        .map(|&(broadcast, value)| {
+        .map(|&(broadcast, cursor)| {
             if broadcast {
-                [value; 2]
+                [cursor; 2]
             } else {
-                let ptr = b.ins().iadd(value, at);
-                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, flags, ptr, 0);
+                let (first, second, next) =
+                    b.ins().load_f64x2_pair_advance(types::F64X2, flags, cursor, 32);
+                advanced.push(next.into());
                 [first, second]
             }
         })
@@ -332,14 +337,18 @@ fn square_prefix(
     if !squares.check_completed_sum {
         masks.push_high_words(b, first, second);
     }
-    let address = b.ins().iadd(destination, at);
-    b.ins().store_f64x2_pair(flags, first, second, address, 0);
+    // The admitted row covers both packs. The loads precede the store
+    // even when the output aliases a former same-cell input.
+    let output_cursor = b
+        .ins()
+        .store_f64x2_pair_advance(flags, first, second, output_cursor, 32);
     let sum = super::paired_terms::add_pair(b, sum, first, first);
     let sum = super::paired_terms::add_pair(b, sum, second, second);
     b.def_var(squares.sum, sum);
-    let next = b.ins().iadd_imm(at, 32);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bytes);
-    b.ins().brif(more, group, &[next.into(), sum.into()], done, &[]);
+    let left = b.ins().iadd_imm(remaining, -1);
+    let mut next = vec![left.into(), sum.into(), output_cursor.into()];
+    next.extend(advanced);
+    b.ins().brif(left, group, &next, done, &[]);
     b.switch_to_block(done);
     Ok(count)
 }
@@ -1260,7 +1269,10 @@ mod tests {
         #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
         if reduce {
             let ir = context.func.display().to_string();
-            assert!(ir.contains("load_f64x2_pair") && ir.contains("store_f64x2_pair"), "{ir}");
+            assert!(
+                ir.contains("load_f64x2_pair_advance") && ir.contains("store_f64x2_pair_advance"),
+                "{ir}"
+            );
         }
         assert_eq!(
             context

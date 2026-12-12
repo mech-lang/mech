@@ -69,6 +69,10 @@
 (decl output_pair (ValueRegs ValueRegs) InstOutput)
 (extern constructor output_pair output_pair)
 
+;; Construct a three-element `InstOutput`.
+(decl output_triple (ValueRegs ValueRegs ValueRegs) InstOutput)
+(extern constructor output_triple output_triple)
+
 ;; Construct a single-element `InstOutput` from a single register.
 (spec (output_reg arg)
       (provide (= result (conv_to (widthof result) arg))))

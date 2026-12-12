@@ -2764,6 +2764,9 @@
 (rule (lower (load_f64x2_pair _ (little_or_native_endian flags) address offset))
       (aarch64_loadp128 (pair_amode128 address offset) flags))
 
+(rule (lower (load_f64x2_pair_advance _ (little_or_native_endian flags) address (offset32 step)))
+      (aarch64_loadp128_advance (put_in_reg address) step flags))
+
 (rule load_i8_aarch64_uload8 (lower
        (has_type $I8 (load _ (little_or_native_endian flags) address offset)))
       (aarch64_uload8 (amode $I8 address offset) flags))
@@ -2860,6 +2863,9 @@
 
 (rule (lower (store_f64x2_pair (little_or_native_endian flags) lo hi address offset))
       (side_effect (aarch64_fpustorep128 (pair_amode128 address offset) flags lo hi)))
+
+(rule (lower (store_f64x2_pair_advance _ (little_or_native_endian flags) lo hi address (offset32 step)))
+      (aarch64_storep128_advance lo hi (put_in_reg address) step flags))
 
 (rule store_i8_aarch64_store8 (lower
        (store (little_or_native_endian flags) value @ (value_type $I8) address offset))
