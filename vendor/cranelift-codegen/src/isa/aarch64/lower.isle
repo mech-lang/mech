@@ -2861,6 +2861,10 @@
 (rule (lower (store_f64x2_pair (little_or_native_endian flags) lo hi address offset))
       (side_effect (aarch64_fpustorep128 (pair_amode128 address offset) flags lo hi)))
 
+(rule (lower
+       (store_widened_i32x4_pair (little_or_native_endian flags) lo hi address (offset32 offset)))
+      (side_effect (aarch64_store_widened_i32x4_pair lo hi (amode_add address offset) flags)))
+
 (rule store_i8_aarch64_store8 (lower
        (store (little_or_native_endian flags) value @ (value_type $I8) address offset))
       (side_effect

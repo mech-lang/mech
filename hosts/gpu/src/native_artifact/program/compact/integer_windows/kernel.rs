@@ -309,6 +309,7 @@ impl RowBatch {
 struct Bank<'a> {
     output: Value,
     lane: Lane,
+    interleave_stores: bool,
     pointers: BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
     invariants: Vec<Option<Value>>,
@@ -429,18 +430,24 @@ impl Bank<'_> {
     }
 
     fn store_pair(
+        &self,
         b: &mut FunctionBuilder<'_>,
         destination: Value,
-        displacement: i32,
-        value: Value,
+        values: [Value; 2],
     ) {
-        let lo = b.ins().swiden_low(value);
-        let hi = b.ins().swiden_high(value);
         let flags = MemFlags::new();
+        if self.interleave_stores {
+            b.ins().store_widened_i32x4_pair(flags, values[0], values[1], destination, 0);
+            return;
+        }
         let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
-        let lo = b.ins().bitcast(types::F64X2, bits, lo);
-        let hi = b.ins().bitcast(types::F64X2, bits, hi);
-        b.ins().store_f64x2_pair(flags, lo, hi, destination, displacement);
+        for (pack, value) in values.into_iter().enumerate() {
+            let lo = b.ins().swiden_low(value);
+            let hi = b.ins().swiden_high(value);
+            let lo = b.ins().bitcast(types::F64X2, bits, lo);
+            let hi = b.ins().bitcast(types::F64X2, bits, hi);
+            b.ins().store_f64x2_pair(flags, lo, hi, destination, (pack * 32) as i32);
+        }
     }
 
     fn group<const N: usize>(
@@ -459,11 +466,8 @@ impl Bank<'_> {
             let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
             let outputs = next[self.expression.result];
             if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
-                // Both result packs use this row's base with fixed offsets.
                 let destination = address(b, self.output, row_at);
-                for (pack, value) in outputs.into_iter().enumerate() {
-                    Self::store_pair(b, destination, (pack * 32) as i32, value);
-                }
+                self.store_pair(b, destination, [outputs[0], outputs[1]]);
             } else {
                 for (i, value) in outputs.into_iter().enumerate() {
                     let cursor = if i == 0 {
@@ -682,6 +686,26 @@ fn row_inside(b: &mut FunctionBuilder<'_>, at: Value, axis: &Extent) -> Value {
     )
 }
 
+fn prefers_interleaved_stores(window: &Window) -> bool {
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64", target_endian = "little"))
+        || window.lane != Lane::I16
+    {
+        return false;
+    }
+    // This is a store scheduling choice. Count the admitted input and
+    // output spans and any packed bank that uses separate storage.
+    let scratch = match window.packing {
+        Packing::None | Packing::Output { .. } => 0,
+        Packing::Stack { bytes } => u64::from(bytes),
+        Packing::Heap { bytes } => bytes,
+    };
+    let bytes = window.inputs.iter().fold(
+        window.count.saturating_mul(8).saturating_add(scratch),
+        |bytes, input| bytes.saturating_add(input.end.saturating_mul(8)),
+    );
+    bytes <= super::super::APPLE_L1_DATA_BYTES
+}
+
 pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     module: &mut M,
     window: &Window,
@@ -775,6 +799,7 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let bank = Bank {
         output,
         lane: window.lane,
+        interleave_stores: prefers_interleaved_stores(window),
         pointers,
         packed,
         invariants,
@@ -864,6 +889,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
     let bank = Bank {
         output,
         lane: Lane::I32,
+        interleave_stores: false,
         pointers: BTreeMap::new(),
         packed: BTreeMap::from([(0, (a, 121)), (1, (c, 40))]),
         invariants: Vec::new(),
