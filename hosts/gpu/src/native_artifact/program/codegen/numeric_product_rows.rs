@@ -706,7 +706,7 @@ fn store_full_width_pair(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cranelift_codegen::ir::{AbiParam, Function, Opcode};
+    use cranelift_codegen::ir::{AbiParam, Function, InstructionData, Opcode};
     use cranelift_frontend::FunctionBuilderContext;
     use cranelift_module::{Linkage, Module, default_libcall_names};
     type Product = unsafe extern "C" fn(u64, u64, u64, u64, u64, u64) -> u64;
@@ -847,10 +847,9 @@ mod tests {
                     if args.len() != 4 {
                         return false;
                     }
-                    assert!(args.iter().all(|&v| v == args[0]));
-                    // The contiguous-column schedule holds pairs of terms
-                    // from four rows, then shuffles them into independent
-                    // accumulators. The other two schedules stride by pitch.
+                    // The contiguous-column schedule shuffles four rows
+                    // into independent accumulators. The other two schedules
+                    // stride by pitch.
                     let shuffles = f
                         .layout
                         .block_insts(block)
@@ -858,7 +857,32 @@ mod tests {
                         .count();
                     if shuffles != 0 {
                         assert_eq!(shuffles, 4);
-                        assert_eq!(f.dfg.value_type(args[0]), types::F64X2);
+                        let shared = if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+                            let mut shared = None;
+                            for (term, &right) in args.iter().enumerate() {
+                                let splat = f.dfg.value_def(right).unwrap_inst();
+                                assert_eq!(f.dfg.insts[splat].opcode(), Opcode::Splat);
+                                let lane = f.dfg.inst_args(splat)[0];
+                                let extract = f.dfg.value_def(lane).unwrap_inst();
+                                let InstructionData::BinaryImm8 {
+                                    opcode: Opcode::Extractlane,
+                                    arg: packed,
+                                    imm: lane,
+                                } = f.dfg.insts[extract]
+                                else {
+                                    panic!("expected a lane of the shared RHS");
+                                };
+                                assert_eq!(lane, (term % 2) as u8);
+                                assert_eq!(*shared.get_or_insert(packed), packed);
+                            }
+                            shared.unwrap()
+                        } else {
+                            assert!(args.iter().all(|&v| v == args[0]));
+                            args[0]
+                        };
+                        assert_eq!(f.dfg.value_type(shared), types::F64X2);
+                        let load = f.dfg.value_def(shared).unwrap_inst();
+                        assert_eq!(f.dfg.insts[load].opcode(), Opcode::Load);
                         assert_eq!(
                             f.layout.block_insts(block)
                                 .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
@@ -867,6 +891,7 @@ mod tests {
                         );
                         return true;
                     }
+                    assert!(args.iter().all(|&v| v == args[0]));
                     // The first load is the shared RHS. Each successive LHS
                     // address derives from the preceding LHS by the same pitch.
                     let addresses = f

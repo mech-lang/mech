@@ -416,14 +416,29 @@ fn four_rows(
     let [moving, shared, remaining, sum01, sum23] =
         <[Value; 5]>::try_from(b.block_params(body)).unwrap();
     let common = load_pair(b, shared, Direction::Forward);
-    let terms: [Value; 4] = std::array::from_fn(|row| {
+    let input = |b: &mut FunctionBuilder<'_>, row| {
         let (base, offset) = address(b, moving, row);
-        let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
-        let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
-        f64_arithmetic(b, F64Mul, left, right)
-    });
-    let sum01 = rows.apply(b, F64Add, sum01, [terms[0], terms[1]]);
-    let sum23 = rows.apply(b, F64Add, sum23, [terms[2], terms[3]]);
+        b.ins().load(types::F64X2, MemFlags::new(), base, offset)
+    };
+    let [sum01, sum23] = if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && !shared_is_left
+    {
+        let [row0, row1, row2, row3] = std::array::from_fn(|row| input(b, row));
+        [
+            rows.add_shared_right(b, sum01, [row0, row1], common),
+            rows.add_shared_right(b, sum23, [row2, row3], common),
+        ]
+    } else {
+        let terms: [Value; 4] = std::array::from_fn(|row| {
+            let input = input(b, row);
+            let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
+            f64_arithmetic(b, F64Mul, left, right)
+        });
+        [
+            rows.apply(b, F64Add, sum01, [terms[0], terms[1]]),
+            rows.apply(b, F64Add, sum23, [terms[2], terms[3]]),
+        ]
+    };
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);
