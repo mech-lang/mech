@@ -176,6 +176,13 @@ impl TargetIsa for AArch64Backend {
             cold_epilogue_branch_range,
             func.aarch64_fold_single_use_cset,
         );
+        if func.aarch64_reuse_branch_bit_fields
+            && !want_disasm
+            && emit_result.first_literal.is_none()
+            && func.aarch64_block_layout.is_empty()
+        {
+            block_layout::reuse_branch_bit_fields(&mut emit_result.buffer, emit_result.body_len);
+        }
         if cold_epilogue_branch_range.is_some()
             && (func.aarch64_share_cold_tails || func.aarch64_share_frame_copies)
             && !want_disasm

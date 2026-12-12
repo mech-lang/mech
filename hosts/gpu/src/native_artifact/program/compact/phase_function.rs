@@ -1596,6 +1596,8 @@ fn prepare_impl<M: ResourceModule>(
                         |variant| scalar_variant = Some(variant),
                     ) {
                         let name = format!("{symbol}_single_literals");
+                        scalar.func.aarch64_reuse_branch_bit_fields =
+                            compiler_inputs.aarch64_options().extract_masked_fields;
                         if let Some(mode) = &field_mode {
                             let (masks, borrows) =
                                 cfg_cleanup::grouped_histogram::fold_fields(&mut scalar, mode);

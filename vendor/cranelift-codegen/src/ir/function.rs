@@ -222,6 +222,9 @@ pub struct FunctionStencil {
     /// Fold an adjacent CSET inversion into its sole user's register on AArch64.
     #[cfg_attr(feature = "enable-serde", serde(default))]
     pub aarch64_fold_single_use_cset: bool,
+
+    /// Retain an already computed AArch64 bit field into a sole successor.
+    pub aarch64_reuse_branch_bit_fields: bool,
     /// Share and hoist pure prefetch base additions after egraph rematerialization.
     pub aarch64_hoist_prefetch_bases: bool,
     /// Share biased bases used by indexed loads after egraph rematerialization.
@@ -297,6 +300,7 @@ impl FunctionStencil {
         self.aarch64_ccmp_literal_constants = false;
         self.aarch64_ccmp_immediates = false;
         self.aarch64_fold_single_use_cset = false;
+        self.aarch64_reuse_branch_bit_fields = false;
         self.aarch64_hoist_prefetch_bases = false;
         self.aarch64_hoist_indexed_load_bases = false;
         self.aarch64_fp_spill_slots = 0;
@@ -509,6 +513,7 @@ impl Function {
                 aarch64_ccmp_literal_constants: false,
                 aarch64_ccmp_immediates: false,
                 aarch64_fold_single_use_cset: false,
+                aarch64_reuse_branch_bit_fields: false,
                 aarch64_hoist_prefetch_bases: false,
                 aarch64_hoist_indexed_load_bases: false,
                 aarch64_fp_spill_slots: 0,

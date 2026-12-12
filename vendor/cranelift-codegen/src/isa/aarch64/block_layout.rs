@@ -81,6 +81,135 @@ fn control(word: u32, at: usize) -> Option<Control> {
     Some(Control::Next)
 }
 
+/// Replace an unchanged extract on a branch edge with a no-op. The instruction
+/// keeps its original extent, so branch, frame and source offsets stay valid.
+pub(super) fn reuse_branch_bit_fields(buffer: &mut MachBufferFinalized<Stencil>, body_len: u32) {
+    if buffer.data().len() != body_len as usize
+        || body_len % WORD_BYTES as u32 != 0
+        || !buffer.relocs.is_empty()
+        || !buffer.call_sites.is_empty()
+        || !buffer.patchable_call_sites.is_empty()
+        || !buffer.exception_handlers.is_empty()
+        || !buffer.user_stack_maps.is_empty()
+    {
+        return;
+    }
+    let words = buffer
+        .data()
+        .chunks_exact(WORD_BYTES)
+        .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()))
+        .collect::<Vec<_>>();
+    let Some(redundant) = redundant_bit_fields(&words) else {
+        return;
+    };
+    for at in redundant {
+        let offset = at * WORD_BYTES;
+        buffer.data_mut()[offset..offset + WORD_BYTES]
+            .copy_from_slice(&0xd503_201fu32.to_le_bytes());
+    }
+}
+
+fn redundant_bit_fields(words: &[u32]) -> Option<Vec<usize>> {
+    const CMP_IMMEDIATE: u32 = 0x7100_001f;
+    const CMP_REGISTER: u32 = 0x6b00_001f;
+    let controls = words
+        .iter()
+        .enumerate()
+        .map(|(at, &word)| control(word, at))
+        .collect::<Option<Vec<_>>>()?;
+    let mut incoming = vec![0usize; words.len()];
+    if let Some(entry) = incoming.first_mut() {
+        *entry = 1;
+    }
+    for (at, &flow) in controls.iter().enumerate() {
+        if let Control::Branch(branch) = flow {
+            *incoming.get_mut(branch.target)? += 1;
+        }
+        if !matches!(
+            flow,
+            Control::End | Control::Branch(Branch { bits: 26, .. })
+        ) && let Some(next) = incoming.get_mut(at + 1)
+        {
+            *next += 1;
+        }
+    }
+    let mut redundant = Vec::new();
+    for (at, triple) in words.windows(3).enumerate() {
+        let &[extract, compare, _] = triple else {
+            unreachable!()
+        };
+        let destination = extract & 31;
+        let source = (extract >> 5) & 31;
+        let start = (extract >> 16) & 63;
+        let end = (extract >> 10) & 63;
+        // UBFM without wrapping is UBFX. If the destination is also the
+        // source, a second application can change the value.
+        if !matches!(extract & 0xffc0_0000, 0x5300_0000 | 0xd340_0000)
+            || start > end
+            || source == destination
+            || destination == 31
+            || (compare & 0x7f00_001f != CMP_IMMEDIATE && compare & 0x7f20_001f != CMP_REGISTER)
+            || (compare >> 5) & 31 != destination
+            || incoming[at + 1] != 1
+            || incoming[at + 2] != 1
+        {
+            continue;
+        }
+        let Control::Branch(branch) = controls[at + 2] else {
+            continue;
+        };
+        if branch.bits == 26 {
+            continue;
+        }
+        // CMP changes only flags. Neither conditional edge changes the
+        // extracted register or its source. Require the whole path into the
+        // candidate to be unique, including the compare and branch.
+        for to in [at + 3, branch.target] {
+            if to != at && words.get(to) == Some(&extract) && incoming[to] == 1 {
+                redundant.push(to);
+            }
+        }
+    }
+    Some(redundant)
+}
+
+#[cfg(test)]
+#[test]
+fn reuses_branch_bit_fields_only_along_sole_paths() {
+    let ubfx = 0xd360_a181;
+    let original = [
+        ubfx,
+        0xf100_043f, // CMP x1, #1
+        0x5400_00e0, // B.EQ to RET
+        ubfx,
+        0xeb09_003f, // CMP x1, x9
+        0x5400_0063, // B.LO to the third UBFX
+        0xd280_000d, // MOV x13, #0
+        0x1400_0002, // B to RET
+        ubfx,
+        0xd65f_03c0, // RET
+    ];
+    assert_eq!(redundant_bit_fields(&original), Some(vec![3, 8]));
+
+    let mut second_incoming = original;
+    second_incoming[7] = 0x1400_0001;
+    assert_eq!(redundant_bit_fields(&second_incoming), Some(vec![3]));
+
+    let mut enters_at_compare = original;
+    enters_at_compare[7] = 0x17ff_fffa;
+    assert_eq!(redundant_bit_fields(&enters_at_compare), Some(vec![8]));
+
+    let mut changed_source = original;
+    for at in [0, 3, 8] {
+        changed_source[at] = (ubfx & !(31 << 5)) | (1 << 5);
+    }
+    assert_eq!(redundant_bit_fields(&changed_source), Some(vec![]));
+
+    let mut indirect = original;
+    indirect[7] = 0xd61f_0000; // BR x0
+    assert_eq!(redundant_bit_fields(&indirect), None);
+}
+
 fn add_branch(code: &mut Vec<u32>, pending: &mut Vec<(usize, Branch)>, word: u32, branch: Branch) {
     pending.push((code.len(), branch));
     code.push(word);
