@@ -915,6 +915,15 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
         reg.extend
     }
 
+    fn output_quad(&mut self, first: Reg, second: Reg, third: Reg, fourth: Reg) -> InstOutput {
+        smallvec::smallvec![
+            ValueRegs::one(first),
+            ValueRegs::one(second),
+            ValueRegs::one(third),
+            ValueRegs::one(fourth),
+        ]
+    }
+
     fn emit(&mut self, inst: &MInst) -> Unit {
         self.lower_ctx.emit(inst.clone());
     }

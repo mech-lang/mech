@@ -839,6 +839,15 @@
         (size VectorSize)
         (flags MemFlags))
 
+       ;; Load four interleaved halfword fields from eight records.
+       (VecLoad4Halfwords
+        (first WritableReg)
+        (second WritableReg)
+        (third WritableReg)
+        (fourth WritableReg)
+        (rn Reg)
+        (flags MemFlags))
+
        ;; Load one F64 lane, keeping the other lane of ri.
        (VecLoadF64Lane
         (rd WritableReg)
@@ -3920,6 +3929,18 @@
       (let ((dst WritableReg (temp_writable_reg $I8X16))
             (_ Unit (emit (MInst.VecLoadReplicate dst src size flags))))
         dst))
+
+(decl output_quad (Reg Reg Reg Reg) InstOutput)
+(extern constructor output_quad output_quad)
+
+(decl ld4_halfwords (Reg MemFlags) InstOutput)
+(rule (ld4_halfwords address flags)
+      (let ((first WritableReg (temp_writable_reg $I16X8))
+            (second WritableReg (temp_writable_reg $I16X8))
+            (third WritableReg (temp_writable_reg $I16X8))
+            (fourth WritableReg (temp_writable_reg $I16X8))
+            (_ Unit (emit (MInst.VecLoad4Halfwords first second third fourth address flags))))
+        (output_quad first second third fourth)))
 
 (decl ld1_f64_lane (Reg Reg u8 MemFlags) Reg)
 (rule (ld1_f64_lane vector address lane flags)

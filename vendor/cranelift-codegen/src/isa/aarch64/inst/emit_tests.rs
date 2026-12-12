@@ -5865,6 +5865,19 @@ fn test_aarch64_binemit() {
     ));
 
     insns.push((
+        Inst::VecLoad4Halfwords {
+            first: writable_vreg(28),
+            second: writable_vreg(29),
+            third: writable_vreg(30),
+            fourth: writable_vreg(31),
+            rn: xreg(3),
+            flags: MemFlags::trusted(),
+        },
+        "7C04404C",
+        "ld4 { v28.8h, v29.8h, v30.8h, v31.8h }, [x3]",
+    ));
+
+    insns.push((
         Inst::VecLoadReplicate {
             rd: writable_vreg(31),
             rn: xreg(0),

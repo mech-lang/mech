@@ -2934,6 +2934,22 @@ impl Inst {
             } => {
                 sink.put4(enc_vec_float_elem(0b1001, rd, rn, rm, size, idx));
             }
+            &Inst::VecLoad4Halfwords {
+                first,
+                second,
+                third,
+                fourth,
+                rn,
+                flags,
+            } => {
+                let [a, b, c, d] =
+                    [first, second, third, fourth].map(|reg| machreg_to_vec(reg.to_reg()));
+                debug_assert_eq!([b, c, d], [(a + 1) % 32, (a + 2) % 32, (a + 3) % 32]);
+                if let Some(trap_code) = flags.trap_code() {
+                    sink.add_trap(trap_code);
+                }
+                sink.put4(0x4c40_0400 | (machreg_to_gpr(rn) << 5) | a);
+            }
             &Inst::VecLoadF64Lane { rd, ri, rn, idx, flags } => {
                 debug_assert_eq!(rd.to_reg(), ri);
                 debug_assert!(idx < 2);
