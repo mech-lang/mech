@@ -14,16 +14,19 @@ fn splat(b: &mut FunctionBuilder<'_>, value: i64) -> Value {
     b.ins().splat(types::I32X4, word)
 }
 
-// Insert the last one or two lanes of the first pack before the second.
-// The little-endian offsets form one AArch64 EXT.
-fn prepend(b: &mut FunctionBuilder<'_>, first: Value, rest: Value, lanes: u8) -> Value {
+fn shuffle_words(b: &mut FunctionBuilder<'_>, first: Value, rest: Value, bytes: [u8; 16]) -> Value {
     let flags = MemFlags::new().with_endianness(Endianness::Little);
-    let bytes: [u8; 16] = std::array::from_fn(|at| 16 - 4 * lanes + at as u8);
     let mask = b.func.dfg.immediates.push(ConstantData::from(&bytes[..]));
     let first = b.ins().bitcast(types::I8X16, flags, first);
     let rest = b.ins().bitcast(types::I8X16, flags, rest);
     let shifted = b.ins().shuffle(first, rest, mask);
     b.ins().bitcast(types::I32X4, flags, shifted)
+}
+
+// Insert the last one or two lanes of the first pack before the second.
+fn prepend(b: &mut FunctionBuilder<'_>, first: Value, rest: Value, lanes: u8) -> Value {
+    let mask = std::array::from_fn(|at| 16 - 4 * lanes + at as u8);
+    shuffle_words(b, first, rest, mask)
 }
 
 impl Kernel {
@@ -57,10 +60,12 @@ impl Kernel {
         debug_assert!(self.uses_packed_scores());
         let packed = b.create_block();
         let compute = b.create_block();
+        let replay = b.create_block();
         let finish = b.create_block();
         let at = b.append_block_param(packed, types::I64);
-        let prior_diagonal = b.append_block_param(packed, types::I32);
-        let prior_left = b.append_block_param(packed, types::I32);
+        // The last lane of each carried vector supplies the next group.
+        let prior_diagonal = b.append_block_param(packed, types::I32X4);
+        let prior_left = b.append_block_param(packed, types::I32X4);
         let limit = (self.last_column - (LANES - 1)) as i64;
         let full = b.ins().icmp_imm(IntCC::UnsignedLessThan, ordinal, limit);
         // Wrapping addition maps the admitted signed interval to an
@@ -74,6 +79,8 @@ impl Kernel {
         let ready = b.ins().band(full, seeds);
         let diagonal_narrow = b.ins().ireduce(types::I32, diagonal);
         let left_narrow = b.ins().ireduce(types::I32, left);
+        let diagonal_seed = b.ins().splat(types::I32X4, diagonal_narrow);
+        let left_seed = b.ins().splat(types::I32X4, left_narrow);
 
         let equal = splat(b, self.equal);
         let unequal = splat(b, self.unequal);
@@ -92,7 +99,7 @@ impl Kernel {
         b.ins().brif(
             ready,
             packed,
-            &[ordinal.into(), diagonal_narrow.into(), left_narrow.into()],
+            &[ordinal.into(), diagonal_seed.into(), left_seed.into()],
             scalar,
             &[ordinal.into(), diagonal.into(), left.into()],
         );
@@ -111,20 +118,19 @@ impl Kernel {
         let zero = splat(b, 0);
         let negative = b.ins().icmp(IntCC::SignedLessThan, biased, zero);
         let failed = b.ins().vany_true(negative);
-        let wide_d = b.ins().sextend(types::I64, prior_diagonal);
-        let wide_l = b.ins().sextend(types::I64, prior_left);
-        b.ins().brif(
-            failed,
-            scalar,
-            &[at.into(), wide_d.into(), wide_l.into()],
-            compute,
-            &[],
-        );
+        b.ins().brif(failed, replay, &[], compute, &[]);
+        b.switch_to_block(replay);
+        b.seal_block(replay);
+        let diagonal = b.ins().extractlane(prior_diagonal, (LANES - 1) as u8);
+        let left = b.ins().extractlane(prior_left, (LANES - 1) as u8);
+        let diagonal = b.ins().sextend(types::I64, diagonal);
+        let left = b.ins().sextend(types::I64, left);
+        b.ins()
+            .jump(scalar, &[at.into(), diagonal.into(), left.into()]);
         b.switch_to_block(compute);
         b.seal_block(compute);
 
-        let diagonal = b.ins().splat(types::I32X4, prior_diagonal);
-        let diagonal = prepend(b, diagonal, up, 1);
+        let diagonal = prepend(b, prior_diagonal, up, 1);
         let column_address = b.ins().iadd(columns, at);
         let letters = b.ins().load(types::I32, flags, column_address, -1);
         let letters = b.ins().scalar_to_vector(types::I32X4, letters);
@@ -142,14 +148,16 @@ impl Kernel {
         let maxima = b.ins().smax(independent, earlier);
         let earlier = prepend(b, bottom, maxima, 2);
         let maxima = b.ins().smax(maxima, earlier);
-        let left = b.ins().splat(types::I32X4, prior_left);
+        // Broadcast the final score directly within the vector bank.
+        let last_lane = std::array::from_fn(|byte| 12 + (byte % 4) as u8);
+        let left = shuffle_words(b, prior_left, prior_left, last_lane);
         let maxima = b.ins().smax(maxima, left);
         let scores = b.ins().iadd(maxima, offsets);
 
         // The original recurrence takes the max of two independent
         // neighbors and the previous output plus the shared left step.
         // Compare the predecessor in the same unbiased coordinates.
-        let left_candidates = prepend(b, left, maxima, 1);
+        let left_candidates = prepend(b, prior_left, maxima, 1);
         let [diagonal_rank, up_rank, left_rank] = NEIGHBORS.map(|neighbor| {
             self.priority
                 .iter()
@@ -206,13 +214,11 @@ impl Kernel {
         b.ins().store(flags, codes, trace, 0);
 
         let next = b.ins().iadd_imm(at, LANES as i64);
-        let nd = b.ins().extractlane(up, (LANES - 1) as u8);
-        let nl = b.ins().extractlane(scores, (LANES - 1) as u8);
         let full = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, limit);
         b.ins().brif(
             full,
             packed,
-            &[next.into(), nd.into(), nl.into()],
+            &[next.into(), up.into(), scores.into()],
             finish,
             &[],
         );
@@ -223,6 +229,8 @@ impl Kernel {
         let more = b
             .ins()
             .icmp_imm(IntCC::UnsignedLessThan, next, self.last_column as i64);
+        let nd = b.ins().extractlane(up, (LANES - 1) as u8);
+        let nl = b.ins().extractlane(scores, (LANES - 1) as u8);
         let nd = b.ins().sextend(types::I64, nd);
         let nl = b.ins().sextend(types::I64, nl);
         b.ins().brif(
