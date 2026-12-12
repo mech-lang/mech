@@ -639,14 +639,14 @@ impl Fold {
         if let Segments::Fixed(width) = self.segments
             && width <= MAX_UNROLLED_TERMS
         {
-            // Pair the vector padding path. Large working sets retain
-            // the streamed integer-key schedule and its reusable keys.
-            if prefetch
-                && width >= 8
-                && self.count >= 2
-                && !streamed_keys(width, self.count, streams.length)
-            {
-                streams.padded_pairs(b, out, seed, width, self.count);
+            if prefetch && width >= 8 && self.count >= 2 {
+                if width.is_multiple_of(2) {
+                    streams.full_width_pairs(b, out, seed, width, self.count);
+                } else if !streamed_keys(width, self.count, streams.length) {
+                    streams.padded_pairs(b, out, seed, width, self.count);
+                } else {
+                    streams.fixed(b, out, seed, width, self.count, prefetch, None);
+                }
             } else {
                 streams.fixed(b, out, seed, width, self.count, prefetch, None);
             }
