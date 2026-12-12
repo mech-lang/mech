@@ -937,6 +937,11 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
         function.source_placed_insts.contains(&inst).then_some(())
     }
 
+    fn indexed_halfword_supported(&mut self) -> bool {
+        use crate::isa::TargetIsa;
+        self.backend.flags().regalloc_algorithm() == crate::settings::RegallocAlgorithm::Backtracking
+    }
+
     fn single_mla_product(&mut self, value: Value) -> Option<Unit> {
         self.lower_ctx.has_one_direct_use(value).then_some(())
     }

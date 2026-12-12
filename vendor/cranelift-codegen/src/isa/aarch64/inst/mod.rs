@@ -13,6 +13,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt::Write;
 use core::slice;
+use regalloc2::{OperandConstraint, OperandKind, OperandPos};
 use smallvec::{SmallVec, smallvec};
 
 pub(crate) mod regs;
@@ -782,6 +783,27 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(ri);
             collector.reg_use(rn);
             collector.reg_use(rm);
+        }
+        Inst::VecSmullElem { rd, rn, rm, .. } => {
+            collector.reg_def(rd);
+            collector.reg_use(rn);
+            collector.add_operand(
+                rm,
+                OperandConstraint::Limit(16),
+                OperandKind::Use,
+                OperandPos::Early,
+            );
+        }
+        Inst::VecSmlalElem { rd, ri, rn, rm, .. } => {
+            collector.reg_reuse_def(rd, 1);
+            collector.reg_use(ri);
+            collector.reg_use(rn);
+            collector.add_operand(
+                rm,
+                OperandConstraint::Limit(16),
+                OperandKind::Use,
+                OperandPos::Early,
+            );
         }
         Inst::VecRRPairLong { rd, rn, .. } => {
             collector.reg_def(rd);
@@ -2558,6 +2580,42 @@ impl Inst {
                 let rn = pretty_print_vreg_scalar(rn, size);
                 let rm = pretty_print_vreg_element(rm, idx.into(), size);
                 format!("fmul {rd}, {rn}, {rm}")
+            }
+            &Inst::VecSmullElem {
+                rd,
+                rn,
+                rm,
+                idx,
+                high_half,
+            }
+            | &Inst::VecSmlalElem {
+                rd,
+                rn,
+                rm,
+                idx,
+                high_half,
+                ..
+            } => {
+                let op = match (self, high_half) {
+                    (Inst::VecSmullElem { .. }, false) => "smull",
+                    (Inst::VecSmullElem { .. }, true) => "smull2",
+                    (_, false) => "smlal",
+                    (_, true) => "smlal2",
+                };
+                let size = if high_half {
+                    VectorSize::Size16x8
+                } else {
+                    VectorSize::Size16x4
+                };
+                let output = pretty_print_vreg_vector(rd.to_reg(), VectorSize::Size32x4);
+                let input = pretty_print_vreg_vector(rn, size);
+                let coeff = pretty_print_vreg_element(rm, idx.into(), ScalarSize::Size16);
+                if let Inst::VecSmlalElem { ri, .. } = self {
+                    let acc = pretty_print_vreg_vector(*ri, VectorSize::Size32x4);
+                    format!("{op} {output}, {acc}, {input}, {coeff}")
+                } else {
+                    format!("{op} {output}, {input}, {coeff}")
+                }
             }
             &Inst::VecFmulElem {
                 rd,

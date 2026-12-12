@@ -4677,6 +4677,59 @@ fn test_aarch64_binemit() {
     ));
 
     insns.push((
+        Inst::VecSmullElem {
+            rd: writable_vreg(0),
+            rn: vreg(1),
+            rm: vreg(2),
+            idx: 3,
+            high_half: false,
+        },
+        "20A0720F",
+        "smull v0.4s, v1.4h, v2.h[3]",
+    ));
+
+
+    insns.push((
+        Inst::VecSmullElem {
+            rd: writable_vreg(7),
+            rn: vreg(31),
+            rm: vreg(15),
+            idx: 7,
+            high_half: true,
+        },
+        "E7AB7F4F",
+        "smull2 v7.4s, v31.8h, v15.h[7]",
+    ));
+
+
+    insns.push((
+        Inst::VecSmlalElem {
+            rd: writable_vreg(9),
+            ri: vreg(9),
+            rn: vreg(2),
+            rm: vreg(4),
+            idx: 0,
+            high_half: false,
+        },
+        "4920440F",
+        "smlal v9.4s, v9.4s, v2.4h, v4.h[0]",
+    ));
+
+
+    insns.push((
+        Inst::VecSmlalElem {
+            rd: writable_vreg(23),
+            ri: vreg(23),
+            rn: vreg(17),
+            rm: vreg(11),
+            idx: 5,
+            high_half: true,
+        },
+        "372A5B4F",
+        "smlal2 v23.4s, v23.4s, v17.8h, v11.h[5]",
+    ));
+
+    insns.push((
         Inst::VecRRRLongMod {
             alu_op: VecRRRLongModOp::Umlal8,
             rd: writable_vreg(4),
