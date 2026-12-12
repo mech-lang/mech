@@ -12,6 +12,121 @@ use cranelift_frontend::FunctionBuilder;
 use mech_engine::native_artifact::NativeScalarOp as Op;
 
 impl Streams {
+    fn pair_read_ahead(
+        b: &mut FunctionBuilder<'_>,
+        output: Value,
+        width: u64,
+        count: u64,
+    ) -> Option<(Value, i64)> {
+        read_ahead(width, count).and_then(|(rows, bytes)| {
+            let paired = rows & !1;
+            (paired != 0).then(|| {
+                let cutoff = b.ins().iadd_imm(output, (paired * 8) as i64);
+                b.func.preserve_value_placement(cutoff);
+                (cutoff, bytes as i64)
+            })
+        })
+    }
+
+    fn hint_pair(
+        b: &mut FunctionBuilder<'_>,
+        hint: Option<(Value, i64)>,
+        out: Value,
+        bases: [Value; 2],
+        stride: i64,
+    ) {
+        if let Some((cutoff, bytes)) = hint {
+            let warm = b.create_block();
+            let next = b.create_block();
+            let in_span = b.ins().icmp(IntCC::UnsignedLessThan, out, cutoff);
+            b.ins().brif(in_span, warm, &[], next, &[]);
+            b.switch_to_block(warm);
+            // Hint only when both future rows are inside the linear spans.
+            for distance in [bytes, bytes + stride] {
+                for base in bases {
+                    let future = b.ins().iadd_imm(base, distance);
+                    b.ins().prefetch_read(future);
+                }
+            }
+            b.ins().jump(next, &[]);
+            b.switch_to_block(next);
+        }
+    }
+
+    pub(super) fn full_width_pairs(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        output: Value,
+        seed: Value,
+        width: u64,
+        count: u64,
+    ) {
+        debug_assert!(width.is_multiple_of(2) && count >= 2);
+        let row = b.create_block();
+        let publish = b.create_block();
+        let exceptional = b.create_block();
+        let advance = b.create_block();
+        let done = b.create_block();
+        b.set_cold_block(exceptional);
+        let [weights, keys, out] = [(); 3].map(|_| b.append_block_param(row, types::I64));
+        let [tail_weights, tail_keys, tail_out] =
+            [(); 3].map(|_| b.append_block_param(done, types::I64));
+        let last = b.ins().iadd_imm(output, ((count / 2 - 1) * 16) as i64);
+        let stride = (width * 8) as i64;
+        let hint = Self::pair_read_ahead(b, output, width, count);
+        let bound = (self.length > 31).then(|| {
+            let limit = b.ins().iconst(types::I64, self.length as i64);
+            b.func.preserve_value_placement(limit);
+            limit
+        });
+        let seeds = b.ins().splat(types::F64X2, seed);
+        b.func.preserve_value_placement(last);
+        b.ins()
+            .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
+        b.switch_to_block(row);
+        Self::hint_pair(b, hint, out, [weights, keys], stride);
+
+        // Execute two full, independent rows. Each group checks its keys
+        // before any dependent load and advances both sums in source order.
+        let weight_bases = [weights, b.ins().iadd_imm(weights, stride)];
+        let key_bases = [keys, b.ins().iadd_imm(keys, stride)];
+        let flags = MemFlags::new().with_readonly();
+        let mut sums = seeds;
+        for lane in (0..width).step_by(2) {
+            let offset = (lane * 8) as i32;
+            let terms = weight_bases.map(|base| b.ins().load(types::F64X2, flags, base, offset));
+            let indices = key_bases.map(|base| load_pair(b, base, offset));
+            sums = self.paired_terms(b, sums, terms, &indices, bound);
+        }
+        let first = b.ins().extractlane(sums, 0);
+        let second = b.ins().extractlane(sums, 1);
+        let ordered = b.ins().fcmp(FloatCC::Ordered, first, second);
+        b.ins().brif(ordered, publish, &[], exceptional, &[]);
+
+        b.switch_to_block(publish);
+        b.ins().store(MemFlags::new(), sums, out, 0);
+        b.ins().jump(advance, &[]);
+
+        b.switch_to_block(exceptional);
+        // Preserve scalar NaN selection before either result is visible.
+        self.at_bases(weights, keys)
+            .fixed(b, out, seed, width, 2, false, None);
+        b.ins().jump(advance, &[]);
+
+        b.switch_to_block(advance);
+        let weights = b.ins().iadd_imm(weights, 2 * stride);
+        let keys = b.ins().iadd_imm(keys, 2 * stride);
+        let tail = b.ins().iadd_imm(out, 16);
+        let more = b.ins().icmp(IntCC::NotEqual, out, last);
+        let args = [weights, keys, tail].map(Into::into);
+        b.ins().brif(more, row, &args, done, &args);
+        b.switch_to_block(done);
+        if count % 2 != 0 {
+            self.at_bases(tail_weights, tail_keys)
+                .fixed(b, tail_out, seed, width, 1, false, None);
+        }
+    }
+
     pub(super) fn padded_pairs(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -27,14 +142,7 @@ impl Streams {
             [(); 3].map(|_| b.append_block_param(done, types::I64));
         let last = b.ins().iadd_imm(output, ((count / 2 - 1) * 16) as i64);
         let stride = (width * 8) as i64;
-        let hint = read_ahead(width, count).and_then(|(rows, bytes)| {
-            let paired = rows & !1;
-            (paired != 0).then(|| {
-                let cutoff = b.ins().iadd_imm(output, (paired * 8) as i64);
-                b.func.preserve_value_placement(cutoff);
-                (cutoff, bytes as i64)
-            })
-        });
+        let hint = Self::pair_read_ahead(b, output, width, count);
         let term = self.zero_product(b);
         let bound = (self.length > 31).then(|| {
             let limit = b.ins().iconst(types::I64, self.length as i64);
@@ -50,22 +158,7 @@ impl Streams {
         b.ins()
             .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
         b.switch_to_block(row);
-        if let Some((cutoff, bytes)) = hint {
-            let warm = b.create_block();
-            let next = b.create_block();
-            let in_span = b.ins().icmp(IntCC::UnsignedLessThan, out, cutoff);
-            b.ins().brif(in_span, warm, &[], next, &[]);
-            b.switch_to_block(warm);
-            // Hint only when both future rows are inside the linear spans.
-            for distance in [bytes, bytes + stride] {
-                for base in [weights, keys] {
-                    let future = b.ins().iadd_imm(base, distance);
-                    b.ins().prefetch_read(future);
-                }
-            }
-            b.ins().jump(next, &[]);
-            b.switch_to_block(next);
-        }
+        Self::hint_pair(b, hint, out, [weights, keys], stride);
 
         let second_weights = b.ins().iadd_imm(weights, stride);
         let second_keys = b.ins().iadd_imm(keys, stride);
