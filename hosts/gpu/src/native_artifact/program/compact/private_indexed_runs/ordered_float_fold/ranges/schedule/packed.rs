@@ -67,6 +67,7 @@ impl Span {
         count: Value,
         reused: Value,
         mut pointers: BTreeMap<u32, Value>,
+        prepare: Option<Value>,
     ) -> (Value, Value, BTreeMap<u32, Value>) {
         let probe = b.create_block();
         let check = b.create_block();
@@ -85,10 +86,15 @@ impl Span {
         b.seal_block(probe);
         let state = b.ins().stack_load(types::I64, self.slot, 8);
         let pending = b.ins().icmp_imm(IntCC::Equal, state, 0);
+        let pending = match prepare {
+            Some(prepare) => b.ins().band(pending, prepare),
+            None => pending,
+        };
         b.ins().brif(pending, build, &[], check, &[]);
         b.switch_to_block(check);
         b.seal_block(check);
-        let complete = b.ins().icmp_imm(IntCC::NotEqual, state, -1);
+        // Only a positive exclusive end denotes initialized storage.
+        let complete = b.ins().icmp_imm(IntCC::SignedGreaterThan, state, 0);
         b.ins().brif(complete, use_pack, &[], plain, &[]);
 
         b.switch_to_block(build);

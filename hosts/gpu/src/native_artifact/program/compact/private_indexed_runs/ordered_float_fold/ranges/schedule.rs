@@ -205,16 +205,7 @@ impl Plan {
             b.seal_block(single);
             finish
         });
-        let (records, count, pointers) = match &cache.packed {
-            Some(packed) => packed.choose(
-                b,
-                records.base,
-                records.count,
-                records.reused.expect("packed reuse"),
-                pointers,
-            ),
-            None => (records.base, records.count, pointers),
-        };
+        let (records, count, pointers) = cache.cursor_storage(b, records, pointers, None);
         let packed = paired::PackedRange::prove(b, fold);
         let seed = match &packed {
             Some(packed) => packed.pack(b, &seed),
@@ -271,6 +262,26 @@ impl Plan {
 }
 
 impl Cache {
+    fn cursor_storage(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        records: Records,
+        pointers: BTreeMap<u32, Value>,
+        prepare: Option<Value>,
+    ) -> (Value, Value, BTreeMap<u32, Value>) {
+        match &self.packed {
+            Some(packed) => packed.choose(
+                b,
+                records.base,
+                records.count,
+                records.reused.expect("packed reuse"),
+                pointers,
+                prepare,
+            ),
+            None => (records.base, records.count, pointers),
+        }
+    }
+
     fn key_offset(axis: usize) -> i32 {
         (1 + axis as i32) * 8
     }

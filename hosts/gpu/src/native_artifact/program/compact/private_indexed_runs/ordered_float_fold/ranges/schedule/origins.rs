@@ -90,7 +90,7 @@ impl Memo {
             .icmp_imm(IntCC::UnsignedGreaterThan, records.count, 1);
         let admitted = b.ins().band(both, useful);
         require(b, admitted, single);
-        grid.admit_adjacent_origin(b, &cache.tables, origin, single);
+        let (offset, limit) = grid.admit_adjacent_origin(b, &cache.tables, origin, single);
 
         let flags = MemFlags::new().with_readonly();
         let stable = fold
@@ -103,8 +103,18 @@ impl Memo {
                 })
             })
             .collect();
+        // Fixed origin cells have already been loaded from the original
+        // inputs. A packed view may replace the streams used by the cursor.
+        // Prepare on a miss if the remaining origins predict a single tail
+        // that can reuse the span. An existing pack also serves the last pair.
+        let prepare = cache.packed.as_ref().map(|_| {
+            let parity = b.ins().bxor(offset, limit);
+            let parity = b.ins().band_imm(parity, 1);
+            b.ins().icmp_imm(IntCC::Equal, parity, 0)
+        });
+        let (records, count, pointers) = cache.cursor_storage(b, records, pointers.clone(), prepare);
         let inputs = Inputs {
-            pointers: pointers.clone(),
+            pointers,
             stable,
             external: BTreeMap::new(),
             keys: None,
@@ -116,8 +126,8 @@ impl Memo {
             .collect();
         let sums = fold_records(
             b,
-            records.base,
-            records.count,
+            records,
+            count,
             packed,
             |_| inputs,
             |b, start, stop, carried, inputs| pair.reduce(fold, b, start..stop, carried, inputs),

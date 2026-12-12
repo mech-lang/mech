@@ -359,7 +359,7 @@ impl Grid {
         tables: &BTreeMap<u32, (Value, Value)>,
         origin: Value,
         single: Block,
-    ) {
+    ) -> (Value, Value) {
         let region = self.counted.as_ref().expect("counted schedule");
         let position = b.ins().iadd_imm(origin, -1);
         let ordinal = b.ins().udiv_imm(position, region.width as i64);
@@ -381,6 +381,7 @@ impl Grid {
         let limit = b.ins().umin(count, width);
         let inside = b.ins().icmp(IntCC::UnsignedLessThan, offset, limit);
         require(b, inside, single);
+        (offset, limit)
     }
 
     pub(super) fn schedule_capacity(&self) -> Option<u32> {
