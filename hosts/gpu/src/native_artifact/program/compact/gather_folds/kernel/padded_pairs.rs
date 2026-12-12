@@ -1,5 +1,5 @@
 //! Share the checked prefix between the ordinary and padded fixed-row paths.
-use super::{PADDING_PREFIX, Streams, load_pair, read_ahead};
+use super::{PADDING_PREFIX, PaddingBits, Streams, load_pair, read_ahead};
 use crate::native_artifact::{
     compiler::f64_arithmetic, program::codegen::ordered_rows::OrderedRows,
 };
@@ -84,9 +84,10 @@ impl Streams {
         let first_sum = self.paired_terms(b, bias, [first_a, first_b], &first_keys, bound);
         let next_weights = [next_a, next_b];
         let next_keys = streams.each_ref().map(|row| load_pair(b, row.keys, 16));
-        let bits = streams.each_ref().map(|row| {
+        let padding = streams.each_ref().map(|row| {
             Self::vector_padding_bits(b, [row.weights, row.keys], PADDING_PREFIX..width)
         });
+        let bits = padding.each_ref().map(|mask| mask.all);
         let either = b.ins().bor(bits[0], bits[1]);
         let either = b.ins().bor(either, unordered_term);
 
@@ -145,7 +146,7 @@ impl Streams {
             let bits = b.ins().bor(bits[lane], unordered_term);
             let any = b.ins().vany_true(bits);
             let sum = [first, second][lane];
-            streams[lane].finish_suffix(b, width, bound, sum, term, any)
+            streams[lane].finish_suffix(b, width, bound, sum, term, any, &padding[lane])
         });
         let pair = b.ins().scalar_to_vector(types::F64X2, results[0]);
         let pair = b.ins().insertlane(pair, results[1], 1);
@@ -203,6 +204,7 @@ impl Streams {
         mut sum: Value,
         term: Value,
         active: Value,
+        bits: &PaddingBits,
     ) -> Value {
         let run = b.create_block();
         let padding = b.create_block();
@@ -217,7 +219,16 @@ impl Streams {
 
         b.switch_to_block(run);
         let flags = MemFlags::new().with_readonly();
-        let mut lane = PADDING_PREFIX;
+        let offset = (PADDING_PREFIX * 8) as i32;
+        let keys = load_pair(b, self.keys, offset);
+        self.check_keys(b, &keys, bound);
+        let weights = b.ins().load(types::F64X2, flags, self.weights, offset);
+        sum = self.add_pair(b, weights, &keys, sum);
+        let remainder = bits.remainder(b);
+        let any = b.ins().vany_true(remainder);
+        Self::zero_tail(b, any, sum, term, done);
+
+        let mut lane = PADDING_PREFIX + 2;
         while lane + 3 < width {
             let offset = (lane * 8) as i32;
             let (low, high) = b

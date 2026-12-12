@@ -87,6 +87,21 @@ fn following_prefix(
     result
 }
 
+struct PaddingBits {
+    all: Value,
+    remainder_groups: Vec<Value>,
+}
+
+impl PaddingBits {
+    fn remainder(&self, b: &mut FunctionBuilder<'_>) -> Value {
+        self.remainder_groups
+            .iter()
+            .copied()
+            .reduce(|low, high| b.ins().bor(low, high))
+            .expect("remaining pair")
+    }
+}
+
 // Short suffixes can keep their decoded keys in integer registers. The
 // branch then uses those same registers as the gathered path, without a
 // scalar reduction out of SIMD. Leave larger suffixes in the vector bank.
@@ -94,10 +109,12 @@ fn integer_padding(
     b: &mut FunctionBuilder<'_>,
     [weights, keys]: [Value; 2],
     span: std::ops::Range<u64>,
-) -> (Value, Vec<Value>) {
+) -> (PaddingBits, Vec<Value>) {
+    debug_assert!(span.end - span.start >= 4);
     let mut loaded = Vec::with_capacity((span.end - span.start) as usize);
     let flags = MemFlags::new().with_readonly();
-    let mut bits = None;
+    let mut all = None;
+    let mut remainder_groups = Vec::new();
     for at in span.clone().step_by(2) {
         let offset = (at * 8) as i32;
         let pair = if at + 1 < span.end {
@@ -113,13 +130,19 @@ fn integer_padding(
             let weight = b.ins().load(types::I64, flags, weights, offset);
             b.ins().bor(key, weight)
         };
-        bits = Some(match bits {
+        if at != span.start {
+            remainder_groups.push(pair);
+        }
+        all = Some(match all {
             Some(previous) => b.ins().bor(previous, pair),
             None => pair,
         });
     }
-    // The branch accepts the raw nonzero word. Avoid a separate compare.
-    (bits.expect("nonempty tail"), loaded)
+    let bits = PaddingBits {
+        all: all.expect("nonempty tail"),
+        remainder_groups,
+    };
+    (bits, loaded)
 }
 
 struct Streams {
@@ -231,14 +254,16 @@ impl Streams {
         b: &mut FunctionBuilder<'_>,
         streams: [Value; 2],
         span: std::ops::Range<u64>,
-    ) -> Value {
+    ) -> PaddingBits {
         let flags = MemFlags::new().with_readonly();
         debug_assert!(span.end - span.start >= 4);
         let mut at = span.start;
         let end = span.end;
         // Four records fit in two paired loads, one from each stream.
-        // Interpret their bits as integers before testing for padding.
-        let mut bits = None;
+        // Keep the reduction in load order for the common padded path.
+        // The ordinary path combines groups after the first pair separately.
+        let mut all = None;
+        let mut remainder_groups = Vec::new();
         while at + 4 <= end {
             let [(a, c), (d, e)] = streams.map(|base| {
                 let (lo, hi) = b
@@ -254,22 +279,24 @@ impl Streams {
             let lo = b.ins().bor(a, d);
             let hi = b.ins().bor(c, e);
             let group = b.ins().bor(lo, hi);
-            bits = Some(match bits {
+            remainder_groups.push(if at == span.start { hi } else { group });
+            all = Some(match all {
                 Some(previous) => b.ins().bor(previous, group),
                 None => group,
             });
             at += 4;
         }
-        let mut bits = bits.expect("full guard group");
+        let mut all = all.expect("full guard group");
         while at < end {
             // An odd tail ends with an overlapping pair. OR is idempotent.
             let offset = (at.min(end - 2) * 8) as i32;
             let [a, c] = streams.map(|base| b.ins().load(types::I64X2, flags, base, offset));
             let pair = b.ins().bor(a, c);
-            bits = b.ins().bor(bits, pair);
+            all = b.ins().bor(all, pair);
+            remainder_groups.push(pair);
             at += 2;
         }
-        bits
+        PaddingBits { all, remainder_groups }
     }
 
     fn zero_tail(
@@ -277,13 +304,12 @@ impl Streams {
         any: Value,
         sum: Value,
         term: Value,
-    ) -> (Block, Value) {
+        finish: Block,
+    ) {
         use cranelift_codegen::ir::condcodes::FloatCC;
 
         let ordinary = b.create_block();
         let padding = b.create_block();
-        let finish = b.create_block();
-        let result = b.append_block_param(finish, types::F64);
         b.ins().brif(any, ordinary, &[], padding, &[]);
         b.switch_to_block(padding);
         // Keep the first addition, including its effect on a -0 carry.
@@ -294,7 +320,6 @@ impl Streams {
         b.ins()
             .brif(ordered, finish, &[updated.into()], ordinary, &[]);
         b.switch_to_block(ordinary);
-        (finish, result)
     }
 
     // Carry the two linear bases rather than reconstructing a shifted
@@ -415,18 +440,29 @@ impl Streams {
                     && let Some(term) = zero_product
                 {
                     let streams = [weights, keys];
-                    let any = if cfg!(target_os = "macos")
+                    let finish = b.create_block();
+                    let result = b.append_block_param(finish, types::F64);
+                    padded = Some((finish, result));
+                    if cfg!(target_os = "macos")
                         && width - lane <= MAX_INTEGER_PADDING_KEYS
                         && streamed_keys(width, count, self.length)
                     {
-                        let (any, keys) = integer_padding(b, streams, lane..width);
-                        tail_keys = keys;
-                        any
+                        let (bits, loaded) = integer_padding(b, streams, lane..width);
+                        tail_keys = loaded;
+                        Self::zero_tail(b, bits.all, sum, term, finish);
+
+                        let first_keys = &tail_keys[..2];
+                        self.check_keys(b, first_keys, bound);
+                        let values = b.ins().load(types::F64X2, flags, weights, (lane * 8) as i32);
+                        sum = self.add_pair(b, values, first_keys, sum);
+                        lane += 2;
+                        let remainder = bits.remainder(b);
+                        Self::zero_tail(b, remainder, sum, term, finish);
                     } else {
                         let bits = Self::vector_padding_bits(b, streams, lane..width);
-                        b.ins().vany_true(bits)
-                    };
-                    padded = Some(Self::zero_tail(b, any, sum, term));
+                        let any = b.ins().vany_true(bits.all);
+                        Self::zero_tail(b, any, sum, term, finish);
+                    }
                 }
             }
             if lane + 1 < width {
