@@ -885,20 +885,23 @@ fn contiguous_rows(axes: &[Extent]) -> bool {
     distance == (rows - 1) * columns.size
 }
 
-// The packed banks are filled before the first result store. At each row
-// allow *all* its stores, including the edges, to precede any interior read.
-// The two-dimensional emitter may process adjacent rows as a single batch.
-// Edge expressions load the original input directly.
-//
-// A load at a fixed displacement advances one packed lane per cell
-// since the first interior row. Every bank starts at or after the scratch
-// base, and the first such load is within its bank. The output advances
-// eight bytes per cell, so the final batch has the least separation. Bound
-// even a single final row as a pair when pairing is possible. The emitter
-// may add a third row only if the batch ends at least one row earlier
-// (see RowBatch::bulk_rows).
+// The packed banks are filled before the first result store. Allow all
+// stores of the final batch, including its edges, before its first read.
 fn output_offset(count: u64, axes: &[Extent], bytes: u64, lane: Lane) -> Option<u64> {
-    let (columns, outer) = axes.split_first()?;
+    let paired = matches!(axes, [_, rows] if rows.valid.end - rows.valid.start >= 2);
+    let offset = (count * 8).checked_sub(bytes)?;
+    output_preserves_packed_reads(offset, axes, lane, paired).then_some(offset)
+}
+
+pub(super) fn output_preserves_packed_reads(
+    offset: u64,
+    axes: &[Extent],
+    lane: Lane,
+    paired: bool,
+) -> bool {
+    let Some((columns, outer)) = axes.split_first() else {
+        return false;
+    };
     let first: u64 = outer
         .iter()
         .map(|axis| axis.stride * axis.valid.start)
@@ -907,14 +910,15 @@ fn output_offset(count: u64, axes: &[Extent], bytes: u64, lane: Lane) -> Option<
         .iter()
         .map(|axis| axis.stride * (axis.valid.end - 1))
         .sum();
-    let batch_start = match outer {
-        [rows] if rows.valid.end - rows.valid.start >= 2 => last.checked_sub(columns.size)?,
-        _ => last,
+    let previous_row = if paired { columns.size } else { 0 };
+    let Some(advanced) = last.checked_sub(first + previous_row) else {
+        return false;
     };
-    let offset = (count * 8).checked_sub(bytes)?;
-    let first_read = offset + lane.bytes() * batch_start.checked_sub(first)?;
+    // Each packed read advances at most four bytes for every eight
+    // bytes of output. The final batch has the least separation.
+    let first_read = offset + lane.bytes() * advanced;
     let written_end = (last + columns.size) * 8;
-    (written_end <= first_read).then_some(offset)
+    written_end <= first_read
 }
 
 pub(super) struct HalfwordSums {
@@ -961,8 +965,7 @@ impl HalfwordSums {
 impl Window {
     pub(super) fn halfword_sums(&self) -> Option<HalfwordSums> {
         // Keep the same independently allocated scratch and the ordinary
-        // packed schedule for values outside the tighter range. Rectangular
-        // slabs have no cross-row vector carries.
+        // packed schedule for values outside the tighter range.
         if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
             || self.lane != Lane::I32
             || self.axes.len() < 3
@@ -1268,6 +1271,9 @@ fn packed_banks_fit_only_above_every_unfinished_row() {
         output_offset(3780, &volume, bytes - 48, Lane::I32),
         Some(bytes + 48)
     );
+    assert!(output_preserves_packed_reads(bytes + 48, &volume, Lane::I32, false));
+    assert!(!output_preserves_packed_reads(bytes + 48, &volume, Lane::I32, true));
+    assert!(output_preserves_packed_reads(bytes + 96, &volume, Lane::I32, true));
     assert_eq!(
         output_offset(3780, &volume, 2 * bytes + 16, Lane::I32),
         None
