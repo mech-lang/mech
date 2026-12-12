@@ -11,7 +11,9 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 
 mod conditional;
+mod origins;
 pub(super) use conditional::PackedRange;
+pub(super) use origins::OriginPair;
 
 pub(super) struct Plan<'a> {
     arm: &'a Arm,

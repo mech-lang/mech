@@ -9,11 +9,11 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::FunctionBuilder;
 use std::{collections::BTreeMap, ops::Range};
 
-struct Guard<'a> {
-    plan: Plan<'a>,
-    test: Op,
-    cells: [usize; 2],
-    take_if_true: bool,
+pub(super) struct Guard<'a> {
+    pub(super) plan: Plan<'a>,
+    pub(super) test: Op,
+    pub(super) cells: [usize; 2],
+    pub(super) take_if_true: bool,
 }
 
 impl<'a> Guard<'a> {
@@ -197,7 +197,7 @@ impl<'a> PackedRange<'a> {
             })
     }
 
-    fn independent(fold: &'a Kernel) -> Option<Guard<'a>> {
+    pub(super) fn independent(fold: &'a Kernel) -> Option<Guard<'a>> {
         let guard = Guard::prove(fold)?;
         let unchanged = &fold.arms[usize::from(!guard.take_if_true)];
         // The other arm preserves the carrier. Comparisons observe inputs,
