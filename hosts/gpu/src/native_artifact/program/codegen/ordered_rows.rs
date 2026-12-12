@@ -34,6 +34,16 @@ impl OrderedRows {
         sum
     }
 
+    /// Read the two terms at a given position in independent row lanes.
+    pub(in crate::native_artifact::program) fn columns(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        rows: [Value; 2],
+    ) -> [Value; 2] {
+        let rows = Self::row_bytes(b, rows);
+        self.0.map(|mask| Self::term(b, rows, mask))
+    }
+
     /// Multiply two rows by the same ordered pair of right operands.
     /// The row shuffle depends only on the left loads. AArch64 can use
     /// a lane of the shared register without a separate broadcast.
