@@ -20,7 +20,7 @@ pub(in crate::native_artifact::program) fn masked_integer_comparison(
     instruction: &D,
     mut resolve: impl FnMut(Value) -> Option<Value>,
 ) -> Option<Value> {
-    let mut value = match *instruction {
+    let value = match *instruction {
         D::BinaryImm64 { opcode: O::BandImm, arg, imm } if imm.bits() == 1 => arg,
         D::Binary { opcode: O::Band, args: [left, right] } => {
             let left = resolve(left)?;
@@ -35,6 +35,15 @@ pub(in crate::native_artifact::program) fn masked_integer_comparison(
         }
         _ => return None,
     };
+    widened_integer_comparison(f, value, resolve)
+}
+
+/// Follow unsigned extensions of the exact scalar zero-or-one comparison.
+pub(in crate::native_artifact::program) fn widened_integer_comparison(
+    f: &Function,
+    mut value: Value,
+    mut resolve: impl FnMut(Value) -> Option<Value>,
+) -> Option<Value> {
     for _ in 0..8 {
         value = resolve(value)?;
         let ValueDef::Result(definition, 0) = f.dfg.value_def(value) else {

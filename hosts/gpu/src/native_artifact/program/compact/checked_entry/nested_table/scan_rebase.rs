@@ -229,6 +229,26 @@ pub(super) fn derive(
     })
 }
 
+/// A fence either advances by the fixed stride or ends at the input length.
+/// The comparison can send a final partial window directly to the end.
+fn slide_step(
+    shape: &Shape<'_, '_>,
+    value: Value,
+    at: Site,
+) -> Option<(Value, u64, u64)> {
+    let (branch, predicate, [available, step]) = shape.boolean_selection(value, at)?;
+    let (compare, &[tested, cutoff]) = shape.primitive(predicate, Op::U64Lt)? else {
+        return None;
+    };
+    let stride = shape.u64(step)?;
+    let cutoff = shape.u64(cutoff)?;
+    (available == tested
+        && stride != 0
+        && stride <= cutoff
+        && shape.current_precedes(&[compare], branch, shape.scope(at)))
+        .then_some((available, stride, cutoff))
+}
+
 fn schedule(
     shape: &Shape<'_, '_>,
     resolve: &Resolver<'_, '_>,
@@ -267,7 +287,7 @@ fn schedule(
     let (add, &[advanced_from, increment]) = shape.primitive(advanced, Op::U64WrappingAdd)? else {
         return None;
     };
-    let (available, step, _) = shape.clipped_limit(increment, shape.scope(add), add)?;
+    let (available, step, cutoff) = slide_step(shape, increment, add)?;
     if unchanged != slide
         || advanced_from != position
         || available != remaining
@@ -282,8 +302,7 @@ fn schedule(
     let outer_init = outer.initialize();
     let outer_seed = shape.pack(outer.seed(), outer_init)?;
     let initial_slide = outer_seed[outer_slide as usize];
-    let (length, cap, _) =
-        shape.clipped_limit(initial_slide, shape.scope(outer_init), outer_init)?;
+    let (length, cap, first_cutoff) = slide_step(shape, initial_slide, outer_init)?;
     let length_site = shape.site(length)?;
     let Action::LibraryCall {
         template,
@@ -298,6 +317,7 @@ fn schedule(
         || operands.as_ref() != [outer_seed[outer_input as usize]]
         || cap == 0
         || cap != step
+        || cutoff != first_cutoff
         || shape.lane(scan.carrier(), slide) != Some(lane)
     {
         return None;

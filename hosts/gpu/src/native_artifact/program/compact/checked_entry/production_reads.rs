@@ -8,6 +8,7 @@ use crate::native_artifact::{
     program::{
         codegen::cfg_cleanup::{
             exact_integer, incoming_block_arguments, masked_integer_comparison, uniform_block_argument,
+            widened_integer_comparison,
         },
         compact::recipes::Recipe,
     },
@@ -713,6 +714,8 @@ fn proves_bound(
         equivalent(bound, index) || matches!((bound, index),
             (Operand::Constant(bound), Operand::Constant(index)) if (*bound as u64) >= (*index as u64))
     };
+    let strictly_within_length = |bound: &Operand| matches!((bound, length),
+        (Operand::Constant(bound), Operand::Constant(length)) if (*bound as u64) < (*length as u64));
     let success = if let Some((test, lhs, rhs)) = operands.bound_comparison(condition) {
         let exactly_nonempty = starts_at_zero
             && (equivalent(&lhs, length) && equivalent(&rhs, &zero)
@@ -722,6 +725,11 @@ fn proves_bound(
             IntCC::UnsignedGreaterThanOrEqual if covers_index(&lhs) && within_length(&rhs) => 1,
             IntCC::UnsignedGreaterThan if within_length(&lhs) && covers_index(&rhs) => 0,
             IntCC::UnsignedLessThanOrEqual if within_length(&lhs) && covers_index(&rhs) => 1,
+            // The inclusive limit must leave one initialized element.
+            IntCC::UnsignedLessThanOrEqual if covers_index(&lhs) && strictly_within_length(&rhs) => 0,
+            IntCC::UnsignedGreaterThan if covers_index(&lhs) && strictly_within_length(&rhs) => 1,
+            IntCC::UnsignedGreaterThanOrEqual if strictly_within_length(&lhs) && covers_index(&rhs) => 0,
+            IntCC::UnsignedLessThan if strictly_within_length(&lhs) && covers_index(&rhs) => 1,
             IntCC::NotEqual if exactly_nonempty => 0,
             IntCC::Equal if exactly_nonempty => 1,
             _ => return None,
@@ -1020,8 +1028,29 @@ impl Operands<'_> {
     }
 
     fn bound_comparison(&mut self, condition: ir::Value) -> Option<(IntCC, Operand, Operand)> {
-        let inst = producer(self.f, comparison_word(self.f, condition)?)?;
-        match self.f.dfg.insts[inst] {
+        let f = self.f;
+        let inst = producer(f, comparison_word(f, condition)?)?;
+        let asserted = match f.dfg.insts[inst] {
+            InstructionData::IntCompare { opcode: Opcode::Icmp, cond: IntCC::Equal, args: [a, b] } => {
+                if exact_integer(f, b) == Some(1) {
+                    Some(a)
+                } else if exact_integer(f, a) == Some(1) {
+                    Some(b)
+                } else {
+                    None
+                }
+            }
+            InstructionData::IntCompareImm { opcode: Opcode::IcmpImm, cond: IntCC::Equal, arg, imm }
+                if imm.bits() == 1 => Some(arg),
+            _ => None,
+        };
+        // The checked Boolean carrier may compare a widened bit to one.
+        // Only a scalar integer comparison proves that the bit is 0 or 1.
+        let inst = asserted
+            .and_then(|word| widened_integer_comparison(f, word, |value| f.dfg.try_resolve_aliases(value)))
+            .and_then(|word| producer(f, word))
+            .unwrap_or(inst);
+        match f.dfg.insts[inst] {
             InstructionData::IntCompare { opcode: Opcode::Icmp, cond, args: [a, b] } => {
                 Some((cond, self.index_word(a, 12)?, self.index_word(b, 12)?))
             }
@@ -1187,6 +1216,7 @@ mod tests {
         LoadedByte,
         ShiftedLength,
         TightBound(u64),
+        InclusiveBound(u64),
         MinimumLength(u64),
     }
 
@@ -1272,6 +1302,10 @@ mod tests {
                 (b.ins().iadd_imm(byte, 1), b.ins().iconst(types::I64, 256))
             }
             Change::TightBound(_) => (selector, b.ins().iconst(types::I64, 256)),
+            Change::InclusiveBound(_) => (
+                b.ins().iadd_imm(selector, 1),
+                b.ins().iconst(types::I64, 259),
+            ),
             Change::MinimumLength(_) => (b.ins().iconst(types::I64, 8), length),
             Change::ShiftedLength => {
                 let one = b.ins().iconst(types::I64, 1);
@@ -1292,7 +1326,12 @@ mod tests {
             Change::TightBound(bound) => b.ins().iconst(types::I64, bound as i64),
             _ => length,
         };
-        let valid = if let Change::MinimumLength(bound) = change {
+        let valid = if let Change::InclusiveBound(bound) = change {
+            let ordinal = b.block_params(entry)[2];
+            let bounded = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, ordinal, bound as i64);
+            let carried = b.ins().uextend(types::I64, bounded);
+            b.ins().icmp_imm(IntCC::Equal, carried, 1)
+        } else if let Change::MinimumLength(bound) = change {
             b.ins().icmp_imm(IntCC::UnsignedGreaterThan, length, bound as i64)
         } else if matches!(change, Change::Nonempty(_)) {
             b.ins().icmp_imm(IntCC::NotEqual, limit, 0)
@@ -1578,6 +1617,15 @@ mod tests {
         for insufficient in [None, Some(131_071), Some(u64::MAX)] {
             witness.access.source.fixed_initialized = insufficient;
             assert!(witness.bind(&context, &control, load).is_none());
+        }
+    }
+
+    #[test]
+    fn widened_inclusive_guard_proves_the_exact_read_extent() {
+        let cc = cranelift_codegen::isa::CallConv::SystemV;
+        for (bound, valid) in [(257, true), (258, true), (259, false), (u64::MAX, false)] {
+            let (context, anchor, _) = fixture(true, 4, Change::InclusiveBound(bound), cc);
+            assert_eq!(observe(context, anchor).is_ok(), valid, "inclusive bound {bound}");
         }
     }
 

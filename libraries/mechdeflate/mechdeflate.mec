@@ -534,6 +534,11 @@ optimal-sample-position(frequencies<[u32]>, observations<[u32]>, number<u64>, ne
         | true => optimal-sample-match(frequencies, observations, number, position, best)
         | false => optimal-sample-literal(frequencies, observations, number, position, input))).
 
+// Moving the match tree is unnecessary when the next window has
+// fewer than the five bytes required by the match search.
+optimal-slide-step(remaining<u64>) => (out<u64>) :=
+  out := ((remaining < 32773u64)? | true => remaining | false => 32768u64).
+
 // Both original limits start at 258. The input position advances even when
 // the block cache rewinds, so both stay at min(remaining, 258).
 optimal-advance-position(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, input<[u8]>, position<u64>, base<u64>, next-slide<u64>, skip<u64>, pointer<u64>, frequencies<[u32]>, observations<[u32]>, number<u64>, next-observation<u64>, minimum<u64>) => (out<optimal-sampled-position>) :=
@@ -541,7 +546,7 @@ optimal-advance-position(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, in
   slide := position == next-slide
   mf := (slide? | true => rebase-nodes(tables) | false => tables)
   current-base := (slide? | true => position | false => base)
-  slide-at := (slide? | true => bits/wrapping-add(position, bt-minimum(remaining, 32768u64)) | false => next-slide)
+  slide-at := (slide? | true => bits/wrapping-add(position, optimal-slide-step(remaining)) | false => next-slide)
   max-length := bt-minimum(remaining, 258u64)
   skip-count := bits/shift-right-wrap(skip, 32u64)
   previous-match := bits/and(skip, 4294967295u64)
@@ -2706,7 +2711,7 @@ optimal-compress(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
   previous-observations := [0u32 | i <- 0u64..=10u64, i < 10u64]
   fresh-observations := [0u32 | i <- 0u64..=10u64, i < 10u64]
   observations := [0u32 | i <- 0u64..=10u64, i < 10u64]
-  stream := optimal-compress-blocks(input, bytes, 0u64, 0u64, tables, cache, nodes, 0u64, 0u64, 0u64, 0u64, 0u64, bt-minimum(n, 32768u64), 0u64, costs, saved, frequencies, fresh-frequencies, previous-observations, 0u64, observations, fresh-observations, 0u64, 0u64, 0u64, static)
+  stream := optimal-compress-blocks(input, bytes, 0u64, 0u64, tables, cache, nodes, 0u64, 0u64, 0u64, 0u64, 0u64, optimal-slide-step(n), 0u64, costs, saved, frequencies, fresh-frequencies, previous-observations, 0u64, observations, fresh-observations, 0u64, 0u64, 0u64, static)
   out := ((stream.bitcount > 0u64)? | true => sequence/append(stream.bytes, huff-byte(stream.bitbuf)) | false => stream.bytes).
 
 deflate-store-uncompressed(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
