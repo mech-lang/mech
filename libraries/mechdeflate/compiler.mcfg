@@ -13,6 +13,7 @@ config := {
 
   legacy: [
     { name: "MECH_ADJACENT_ADDRESSES" value: "1" }
+    { name: "MECH_ARM64_FOLD_MULTIPLIED_INDICES" value: "1" }
     { name: "MECH_ARM64_CCMP_BRANCH_SELECT" value: "1" }
     { name: "MECH_ARM64_CCMP_SHARED_BOOLEAN" value: "1" }
     { name: "MECH_ARM64_EXTRACT_MASKED_FIELDS" value: "1" }

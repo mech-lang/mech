@@ -4011,6 +4011,28 @@
         (if-let true (u64_eq (ty_bytes ty) (u64_wrapping_shl 1 (shift_masked_imm shift_ty n))))
         (amode_reg_scaled (amode_add x offset) y))
 
+;; A byte-stride multiply has the same 64-bit modular address as the
+;; element-sized index shift. Compact checked arithmetic may preserve the
+;; multiply through instruction selection to identify its original operands.
+(decl pure fold_multiplied_index (Type u64) bool)
+(extern constructor fold_multiplied_index fold_multiplied_index)
+(rule 8 (amode_no_more_iconst ty
+          (iadd _ base (imul $I64 index (iconst $I64 (u64_from_imm64 stride)))) offset)
+        (if-let true (fold_multiplied_index ty stride))
+        (amode_reg_scaled (amode_add base offset) index))
+(rule 9 (amode_no_more_iconst ty
+          (iadd _ (imul $I64 index (iconst $I64 (u64_from_imm64 stride))) base) offset)
+        (if-let true (fold_multiplied_index ty stride))
+        (amode_reg_scaled (amode_add base offset) index))
+(rule 10 (amode_no_more_iconst ty
+           (iadd _ base (imul $I64 (iconst $I64 (u64_from_imm64 stride)) index)) offset)
+         (if-let true (fold_multiplied_index ty stride))
+         (amode_reg_scaled (amode_add base offset) index))
+(rule 11 (amode_no_more_iconst ty
+           (iadd _ (imul $I64 (iconst $I64 (u64_from_imm64 stride)) index) base) offset)
+         (if-let true (fold_multiplied_index ty stride))
+         (amode_reg_scaled (amode_add base offset) index))
+
 (decl amode_reg_scaled (Reg Value) AMode)
 (rule 0 (amode_reg_scaled base index)
         (AMode.RegScaled base index))
