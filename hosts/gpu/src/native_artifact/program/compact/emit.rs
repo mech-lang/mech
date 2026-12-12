@@ -992,6 +992,9 @@ fn define_entry<M: Module>(
             || !gram_divisions.is_empty()
             || !triangular_products.is_empty()
             || !connected_updates.is_empty()
+            // Repeated packed epilogues and their last-use paths use the
+            // same heap mode throughout the invocation.
+            || fused_columns.iter().filter(|column| column.uses_packed_bias()).nth(1).is_some()
             || product_views.values().any(|view| {
                 *view == super::numeric_matrices::ProductView::SameSourceRightGram
             });
