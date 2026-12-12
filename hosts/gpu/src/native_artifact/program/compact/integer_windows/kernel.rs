@@ -39,19 +39,18 @@ fn packed_peak(
     b: &mut FunctionBuilder<'_>,
     base: Value,
     scratch: Value,
-    groups: u64,
+    count: Value,
     magnitude: i64,
     lane: Lane,
 ) -> Value {
     use cranelift_codegen::ir::Endianness;
 
-    debug_assert!(groups > 0 && (0..i64::from(i32::MAX)).contains(&magnitude));
+    debug_assert!((0..i64::from(i32::MAX)).contains(&magnitude));
     let flags = MemFlags::new().with_readonly();
     let lanes = MemFlags::new().with_endianness(Endianness::Little);
     let ty = lane.vector();
     let zero = b.ins().iconst(ty.lane_type(), 0);
     let initial = b.ins().splat(ty, zero);
-    let count = b.ins().iconst(types::I64, groups as i64);
     let body = b.create_block();
     let done = b.create_block();
     let src = b.append_block_param(body, types::I64);
@@ -108,6 +107,90 @@ fn packed_peak(
     b.ins().vany_true(bad)
 }
 
+// A structure load puts the low halfwords directly in result order. For
+// nonnegative words below the power-of-two cap, every other field must
+// be zero. Check that condition once per 32 words. The signed path starts
+// at the first uncertain group, so earlier checked groups need no reread.
+fn halfword_peak(
+    b: &mut FunctionBuilder<'_>,
+    base: Value,
+    scratch: Value,
+    groups: Value,
+    magnitude: i64,
+) -> Value {
+    use cranelift_codegen::ir::Endianness;
+
+    let read = MemFlags::new()
+        .with_readonly()
+        .with_endianness(Endianness::Little);
+    let bits = MemFlags::new().with_endianness(Endianness::Little);
+    let write = MemFlags::new();
+    let cap = (1_i64 << (magnitude + 1).ilog2()) - 1;
+    let mask = b.ins().iconst(types::I16, !cap);
+    let mask = b.ins().splat(types::I16X8, mask);
+    let zero = b.ins().iconst(types::I8, 0);
+    let body = b.create_block();
+    let advance = b.create_block();
+    let signed = b.create_block();
+    let clean = b.create_block();
+    let done = b.create_block();
+    b.set_cold_block(signed);
+    let src = b.append_block_param(body, types::I64);
+    let dst = b.append_block_param(body, types::I64);
+    let remaining = b.append_block_param(body, types::I64);
+    let bad = b.append_block_param(done, types::I8);
+    b.ins()
+        .jump(body, &[base.into(), scratch.into(), groups.into()]);
+    b.switch_to_block(body);
+    let load = |b: &mut FunctionBuilder<'_>, index| {
+        let (first, second, third, fourth) =
+            b.ins()
+                .load_deinterleaved_i16x8(types::I16X8, read, src, index * 64);
+        let middle = b.ins().bor(second, third);
+        let upper = b.ins().bor(middle, fourth);
+        (first, upper)
+    };
+    let (first, upper_a) = load(b, 0);
+    let (second, upper_b) = load(b, 1);
+    let a = b.ins().bitcast(types::F64X2, bits, first);
+    let c = b.ins().bitcast(types::F64X2, bits, second);
+    b.ins().store_f64x2_pair(write, a, c, dst, 0);
+    let (third, upper_c) = load(b, 2);
+    let (fourth, upper_d) = load(b, 3);
+    let a = b.ins().bitcast(types::F64X2, bits, third);
+    let c = b.ins().bitcast(types::F64X2, bits, fourth);
+    b.ins().store_f64x2_pair(write, a, c, dst, 32);
+
+    let low_a = b.ins().bor(first, second);
+    let low_b = b.ins().bor(third, fourth);
+    let low = b.ins().bor(low_a, low_b);
+    let outside = b.ins().band(low, mask);
+    let upper_a = b.ins().bor(upper_a, upper_b);
+    let upper_b = b.ins().bor(upper_c, upper_d);
+    let upper = b.ins().bor(upper_a, upper_b);
+    let invalid = b.ins().bor(upper, outside);
+    let invalid = b.ins().vany_true(invalid);
+    b.ins().brif(invalid, signed, &[], advance, &[]);
+    b.switch_to_block(advance);
+    let next = b.ins().iadd_imm(src, 32 * 8);
+    let output = b.ins().iadd_imm(dst, 32 * 2);
+    let left = b.ins().iadd_imm(remaining, -1);
+    b.ins().brif(
+        left,
+        body,
+        &[next.into(), output.into(), left.into()],
+        clean,
+        &[],
+    );
+    b.switch_to_block(clean);
+    b.ins().jump(done, &[zero.into()]);
+    b.switch_to_block(signed);
+    let invalid = packed_peak(b, src, dst, remaining, magnitude, Lane::I16);
+    b.ins().jump(done, &[invalid.into()]);
+    b.switch_to_block(done);
+    bad
+}
+
 fn scan(
     b: &mut FunctionBuilder<'_>,
     pointer: Value,
@@ -127,7 +210,12 @@ fn scan(
         && groups >= 2
     {
         let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
-        let exceeded = packed_peak(b, base, destination, groups, magnitude, lane);
+        let count = b.ins().iconst(types::I64, groups as i64);
+        let exceeded = if lane == Lane::I16 {
+            halfword_peak(b, base, destination, count, magnitude)
+        } else {
+            packed_peak(b, base, destination, count, magnitude, lane)
+        };
         let cells = groups * pack_group;
         let tail = span.start + cells;
         if tail == span.end {
@@ -440,7 +528,8 @@ impl Bank<'_> {
         let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
         let lo = b.ins().bitcast(types::F64X2, bits, lo);
         let hi = b.ins().bitcast(types::F64X2, bits, hi);
-        b.ins().store_f64x2_pair(flags, lo, hi, destination, displacement);
+        b.ins()
+            .store_f64x2_pair(flags, lo, hi, destination, displacement);
     }
 
     fn group<const N: usize>(
@@ -977,9 +1066,14 @@ fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: 
                 limit + 1,
                 max,
                 max + 1,
+                1_i64 << 16,
+                1_i64 << 32,
+                1_i64 << 48,
                 i64::MAX,
             ] {
-                let mut buffer: Vec<i64> = (0..count + 2).map(|i| (i % 3) as i64 - 1).collect();
+                // A nonnegative prefix reaches the speculative groups.
+                // The tested word can force the signed path at any position.
+                let mut buffer: Vec<i64> = (0..count + 2).map(|i| (i % 3) as i64).collect();
                 buffer[index] = value;
                 let mut packed = vec![sentinel; count + 2];
                 // The scanned and written spans have a sentinel on each side.

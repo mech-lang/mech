@@ -4008,4 +4008,30 @@ pub(crate) fn define(
         .operands_in(vec![Operand::new("addr", iAddr)])
         .other_side_effects(),
     );
+
+    let halfword_vector: &TypeVar = &LaneType::from(types::Int::I16).by(8).into();
+    ig.push(
+        Inst::new(
+            "load_deinterleaved_i16x8",
+            r#"
+        Read 32 consecutive halfwords starting at p + Offset. Lane j of
+        result k is halfword 4*j + k, so each result holds one field from
+        eight interleaved records. The flags apply to the entire 64-byte
+        span. This instruction is currently used by the AArch64 backend.
+        "#,
+            &formats.load,
+        )
+        .operands_in(vec![
+            Operand::new("MemFlags", &imm.memflags),
+            Operand::new("p", iAddr),
+            Operand::new("Offset", &imm.offset32),
+        ])
+        .operands_out(vec![
+            Operand::new("first", halfword_vector),
+            Operand::new("second", halfword_vector),
+            Operand::new("third", halfword_vector),
+            Operand::new("fourth", halfword_vector),
+        ])
+        .can_load(),
+    );
 }
