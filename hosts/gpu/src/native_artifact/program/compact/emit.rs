@@ -3438,7 +3438,8 @@ fn define_entry<M: Module>(
             eprintln!("compact root defaulted loads folded: {folded}");
         }
         if outline_allowed && memory && !is_helper {
-            let reused = super::allocation_stubs::reuse_in_loops(module, &mut context)?;
+            let reusable = super::allocation_stubs::carries_large_matrix(plan, &flow);
+            let reused = super::allocation_stubs::reuse_in_loops(module, &mut context, reusable)?;
             if reused != 0 {
                 context.verify(module.isa()).map_err(backend)?;
                 eprintln!("compact loop allocations with reusable backing: {reused}");
