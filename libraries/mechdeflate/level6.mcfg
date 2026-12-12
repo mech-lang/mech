@@ -12,6 +12,7 @@ config := {
     { name: "MECH_COMPACT_HOIST_INDEXED_LOAD_BASES" value: "all" }
     { name: "MECH_COMPACT_FOLD_INVERTED_CSET" value: "select" }
     { name: "MECH_COMPACT_BRANCH_ON_ZERO" value: "1" }
+    { name: "MECH_COMPACT_PHASE_SELECTS" value: "mech_compact_numeric_56856_vector" }
     { name: "MECH_COMPACT_PHASE_BRANCH_ON_ZERO" value: "all" }
     { name: "MECH_COMPACT_FOLD_SINGLE_USE_CSET" value: "all" }
     { name: "MECH_COMPACT_PREFER_PRESERVED_REGS" value: "root" }    { name: "MECH_COMPACT_NONZERO_U32_PACK" value: "1" }    { name: "MECH_HISTOGRAM_ENTRY_COUNTER_CAPACITY" value: "1" }

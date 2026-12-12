@@ -2247,7 +2247,6 @@ fn prepare_impl<M: ResourceModule>(
         eprintln!("{symbol} defaulted loads folded: {folded}");
     }
     if !observe
-        && private.is_some()
         && vectors.is_some()
         && controls.enabled(OptimizationPass::ScalarSelects)
         && compiler_inputs

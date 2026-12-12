@@ -2635,7 +2635,13 @@ deflate-compress-bound(length<u64>) => (out<u64>) :=
   nonzero := ((blocks == 0u64)? | true => 1u64 | false => blocks)
   out := 5u64 * nonzero + length.
 
-optimal-compress-blocks(input<[u8]>, bytes<[u8]>, bitbuf<u64>, bitcount<u64>, tables<[u16]>, cache<[u32]>, nodes<[u64]>, hash3<u64>, hash4<u64>, position<u64>, begin<u64>, base<u64>, next-slide<u64>, pointer<u64>, costs<[u32]>, saved<[u32]>, frequencies<[u32]>, fresh-frequencies<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, previous-only-literals<u64>, static-codewords<[u32]>) => (out<path-written>) :=
+optimal-carry-parts(cache<[u32]>, cache-end<u64>, rewound<u64>, changed<u64>, have-previous-check<u64>, fresh-frequencies<[u32]>, fresh-observations<[u32]>, number-fresh<u64>, position<u64>, block-end<u64>) => (out<([u32],u64,[u32],[u32],[u32],[u32],u64,u64,u64)>) :=
+  block := optimal-carry-block(cache, cache-end, rewound, changed, have-previous-check, fresh-frequencies, fresh-observations, number-fresh, position, block-end)
+  out := (block.cache, block.cache-ptr, block.frequencies, block.fresh-frequencies, block.observations, block.fresh-observations, block.number-observations, block.number-fresh, block.block-begin).
+
+<optimal-written> := <{bytes<[u8]:1,_> bitbuf<u64> bitcount<u64>}>
+
+optimal-compress-blocks(input<[u8]>, bytes<[u8]:1,_>, bitbuf<u64>, bitcount<u64>, tables<[u16]>, cache<[u32]>, nodes<[u64]>, hash3<u64>, hash4<u64>, position<u64>, begin<u64>, base<u64>, next-slide<u64>, pointer<u64>, costs<[u32]>, saved<[u32]>, frequencies<[u32]>, fresh-frequencies<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, fresh-observations<[u32]>, number-observations<u64>, number-fresh<u64>, previous-only-literals<u64>, static-codewords<[u32]>) => (out<optimal-written>) :=
   collected := optimal-collect-block(tables, cache, hash3, hash4, input, position, base, next-slide, pointer, frequencies, fresh-frequencies, observations, fresh-observations, number-observations, number-fresh, begin, previous-only-literals)
   block-length := collected.block-end - collected.block-begin
   first := ((collected.block-begin == 0u64)? | true => 1u64 | false => 0u64)
@@ -2644,32 +2650,23 @@ optimal-compress-blocks(input<[u8]>, bytes<[u8]>, bitbuf<u64>, bitcount<u64>, ta
   selected := planned.selected
   tallied := selected.tallied
   flushed := block-flush-packed(bytes, bitbuf, bitcount, input, collected.block-begin, block-length, tallied.freqs, tallied.codewords, static-codewords, selected.nodes, selected.use-items, collected.is-final, planned.precode, planned.priced, deflate-table-permutation, deflate-table-precode-extra, deflate-packed-writer-recipes, deflate-table-offset-slots)
-  carried := optimal-carry-block(collected.cache, collected.cache-end, collected.rewound, collected.changed, collected.have-previous-check, collected.fresh-frequencies, collected.fresh-observations, collected.number-fresh, collected.next-position, collected.block-end)
   next-tables := collected.tables
-  next-cache := carried.cache
   next-nodes := selected.nodes
   next-hash3 := collected.next-hash3
   next-hash4 := collected.next-hash4
   next-position := collected.next-position
-  next-begin := carried.block-begin
   next-base := collected.base
   next-slide-at := collected.next-slide
-  next-pointer := carried.cache-ptr
-  next-frequencies := carried.frequencies
-  next-fresh-frequencies := carried.fresh-frequencies
   next-previous := collected.observations
   next-previous-number := collected.number-observations
-  next-observations := carried.observations
-  next-fresh-observations := carried.fresh-observations
-  next-number := carried.number-observations
-  next-fresh-number := carried.number-fresh
   next-only-literals := selected.used-only-literals
   next-bytes := flushed.bytes
   next-bitbuf := flushed.bitbuf
   next-bitcount := flushed.bitcount
   out := ((next-position == sequence/length(input))?
     | true => {bytes: next-bytes, bitbuf: next-bitbuf, bitcount: next-bitcount}
-    | false => optimal-compress-blocks(input, next-bytes, next-bitbuf, next-bitcount, next-tables, next-cache, next-nodes, next-hash3, next-hash4, next-position, next-begin, next-base, next-slide-at, next-pointer, selected.costs, planned.saved, next-frequencies, next-fresh-frequencies, next-previous, next-previous-number, next-observations, next-fresh-observations, next-number, next-fresh-number, next-only-literals, static-codewords)).
+    | false => (optimal-carry-parts(collected.cache, collected.cache-end, collected.rewound, collected.changed, collected.have-previous-check, collected.fresh-frequencies, collected.fresh-observations, collected.number-fresh, collected.next-position, collected.block-end)?
+      | (next-cache, next-pointer, next-frequencies, next-fresh-frequencies, next-observations, next-fresh-observations, next-number, next-fresh-number, next-begin) => optimal-compress-blocks(input, next-bytes, next-bitbuf, next-bitcount, next-tables, next-cache, next-nodes, next-hash3, next-hash4, next-position, next-begin, next-base, next-slide-at, next-pointer, selected.costs, planned.saved, next-frequencies, next-fresh-frequencies, next-previous, next-previous-number, next-observations, next-fresh-observations, next-number, next-fresh-number, next-only-literals, static-codewords))).
 
 deflate-fixed-litlen-lens := [8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 9u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 7u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8 8u8]
 deflate-fixed-litlen-codewords := [524300u32 524428u32 524364u32 524492u32 524332u32 524460u32 524396u32 524524u32 524316u32 524444u32 524380u32 524508u32 524348u32 524476u32 524412u32 524540u32 524290u32 524418u32 524354u32 524482u32 524322u32 524450u32 524386u32 524514u32 524306u32 524434u32 524370u32 524498u32 524338u32 524466u32 524402u32 524530u32 524298u32 524426u32 524362u32 524490u32 524330u32 524458u32 524394u32 524522u32 524314u32 524442u32 524378u32 524506u32 524346u32 524474u32 524410u32 524538u32 524294u32 524422u32 524358u32 524486u32 524326u32 524454u32 524390u32 524518u32 524310u32 524438u32 524374u32 524502u32 524342u32 524470u32 524406u32 524534u32 524302u32 524430u32 524366u32 524494u32 524334u32 524462u32 524398u32 524526u32 524318u32 524446u32 524382u32 524510u32 524350u32 524478u32 524414u32 524542u32 524289u32 524417u32 524353u32 524481u32 524321u32 524449u32 524385u32 524513u32 524305u32 524433u32 524369u32 524497u32 524337u32 524465u32 524401u32 524529u32 524297u32 524425u32 524361u32 524489u32 524329u32 524457u32 524393u32 524521u32 524313u32 524441u32 524377u32 524505u32 524345u32 524473u32 524409u32 524537u32 524293u32 524421u32 524357u32 524485u32 524325u32 524453u32 524389u32 524517u32 524309u32 524437u32 524373u32 524501u32 524341u32 524469u32 524405u32 524533u32 524301u32 524429u32 524365u32 524493u32 524333u32 524461u32 524397u32 524525u32 524317u32 524445u32 524381u32 524509u32 524349u32 524477u32 524413u32 524541u32 589843u32 590099u32 589971u32 590227u32 589907u32 590163u32 590035u32 590291u32 589875u32 590131u32 590003u32 590259u32 589939u32 590195u32 590067u32 590323u32 589835u32 590091u32 589963u32 590219u32 589899u32 590155u32 590027u32 590283u32 589867u32 590123u32 589995u32 590251u32 589931u32 590187u32 590059u32 590315u32 589851u32 590107u32 589979u32 590235u32 589915u32 590171u32 590043u32 590299u32 589883u32 590139u32 590011u32 590267u32 589947u32 590203u32 590075u32 590331u32 589831u32 590087u32 589959u32 590215u32 589895u32 590151u32 590023u32 590279u32 589863u32 590119u32 589991u32 590247u32 589927u32 590183u32 590055u32 590311u32 589847u32 590103u32 589975u32 590231u32 589911u32 590167u32 590039u32 590295u32 589879u32 590135u32 590007u32 590263u32 589943u32 590199u32 590071u32 590327u32 589839u32 590095u32 589967u32 590223u32 589903u32 590159u32 590031u32 590287u32 589871u32 590127u32 589999u32 590255u32 589935u32 590191u32 590063u32 590319u32 589855u32 590111u32 589983u32 590239u32 589919u32 590175u32 590047u32 590303u32 589887u32 590143u32 590015u32 590271u32 589951u32 590207u32 590079u32 590335u32 458752u32 458816u32 458784u32 458848u32 458768u32 458832u32 458800u32 458864u32 458760u32 458824u32 458792u32 458856u32 458776u32 458840u32 458808u32 458872u32 458756u32 458820u32 458788u32 458852u32 458772u32 458836u32 458804u32 458868u32 524291u32 524419u32 524355u32 524483u32 524323u32 524451u32 524387u32 524515u32]
