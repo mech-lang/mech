@@ -359,10 +359,14 @@ impl Bank<'_> {
             // two-column group only reads its two initialized lanes.
             let flags = MemFlags::new();
             if two_columns {
-                let bits = b.ins().load(types::F64, flags, pointer, displacement);
-                let vector = b.ins().scalar_to_vector(types::F64X2, bits);
+                let (word, pack) = match self.lane {
+                    Lane::I16 => (types::F32, types::F32X4),
+                    Lane::I32 => (types::F64, types::F64X2),
+                };
+                let bits = b.ins().load(word, flags, pointer, displacement);
+                let vector = b.ins().scalar_to_vector(pack, bits);
                 let lanes = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
-                return b.ins().bitcast(types::I32X4, lanes, vector);
+                return b.ins().bitcast(self.lane.vector(), lanes, vector);
             }
             return b.ins().load(self.lane.vector(), flags, pointer, displacement);
         }
@@ -392,7 +396,8 @@ impl Bank<'_> {
         two_columns: bool,
         previous: Option<(&RowBatch, &[[Value; N]])>,
     ) -> Vec<[Value; N]> {
-        debug_assert_eq!(N as u64 * 4, self.lane.group());
+        let width = if two_columns { 4 } else { self.lane.group() };
+        debug_assert_eq!(N as u64 * 4, width);
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
         let mut origins = BTreeMap::new();
         let mut narrow_values: Vec<Option<Value>> = Vec::new();
@@ -492,7 +497,6 @@ impl Bank<'_> {
         batch: Option<&RowBatch>,
         two_columns: bool,
     ) {
-        debug_assert!(!two_columns || self.lane == Lane::I32);
         let mut values: Option<Vec<[Value; N]>> = None;
         for row in 0..batch.map_or(1, |batch| batch.rows) {
             let row_at = if row == 0 {
@@ -534,10 +538,7 @@ impl Bank<'_> {
         };
         debug_assert!(count >= lanes);
         let tail = chunks(b, start, count, lanes, group);
-        if count % lanes == 2
-            && self.lane == Lane::I32
-            && cfg!(all(target_arch = "aarch64", target_endian = "little"))
-        {
+        if count % lanes == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
             self.group::<1>(b, tail, batch, true);
         } else if count % lanes != 0 {
             // End the last group exactly at the interior boundary. Overlap
