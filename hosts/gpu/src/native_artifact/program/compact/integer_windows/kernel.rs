@@ -1,5 +1,8 @@
 //! Emit packed signed arithmetic after checking the current immutable loans.
-use super::proof::{Cell, Expression, Extent, HalfwordSums, Index, Lane, Packing, Window};
+use super::proof::{
+    Cell, Expression, Extent, HalfwordSums, Index, Lane, Packing, Window,
+    output_preserves_packed_reads,
+};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
     AbiParam, Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC,
@@ -258,7 +261,12 @@ struct RowBatch {
 }
 
 impl RowBatch {
-    fn plan(stride: i64, offsets: &[Option<(u32, i64)>], invariants: usize) -> Option<Self> {
+    fn plan(
+        stride: i64,
+        offsets: &[Option<(u32, i64)>],
+        invariants: usize,
+        packed_slab: bool,
+    ) -> Option<Self> {
         let mut reads = BTreeMap::new();
         for (index, &key) in offsets.iter().enumerate() {
             if let Some(key) = key {
@@ -274,14 +282,19 @@ impl RowBatch {
                 shared += 1;
             }
         }
-        // Amortize the second set of stores and address calculations.
-        // Reserve eight of the 32 SIMD registers for intermediate values.
-        if shared < 2 || shared * 2 < reads.len() || 2 * reads.len() - shared + invariants > 24 {
+        // A rectangular packed pair also shares the row traversal and
+        // can amortize a smaller fraction of shared loads. Reserve eight
+        // of the SIMD registers for intermediate values in either case.
+        let amortization = if packed_slab { 4 } else { 2 };
+        if shared < 2
+            || shared * amortization < reads.len()
+            || 2 * reads.len() - shared + invariants > 24
+        {
             return None;
         }
         // Each extra row brings only the previously unseen offsets. Keep
         // the same vector budget and limit duplication of the expression.
-        let rows = if 3 * reads.len() - 2 * shared + invariants <= 24 {
+        let rows = if !packed_slab && 3 * reads.len() - 2 * shared + invariants <= 24 {
             3
         } else {
             2
@@ -305,6 +318,11 @@ impl RowBatch {
         };
         height.saturating_sub(reserve) / self.rows * self.rows
     }
+}
+
+struct EvaluatedRow<const N: usize> {
+    results: Vec<[Value; N]>,
+    halfwords: Vec<Option<Value>>,
 }
 
 struct Bank<'a> {
@@ -390,8 +408,8 @@ impl Bank<'_> {
         b: &mut FunctionBuilder<'_>,
         at: Value,
         two_columns: bool,
-        previous: Option<(&RowBatch, &[[Value; N]])>,
-    ) -> Vec<[Value; N]> {
+        previous: Option<(&RowBatch, &EvaluatedRow<N>)>,
+    ) -> EvaluatedRow<N> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
         let mut origins = BTreeMap::new();
@@ -400,18 +418,23 @@ impl Bank<'_> {
             narrow_values.reserve(self.expression.cells.len());
         }
         for (i, cell) in self.expression.cells.iter().enumerate() {
-            if let Some((batch, values)) = previous
-                && let Some(index) = batch.from_previous[i]
-            {
-                debug_assert!(self.halfword_sums.is_none());
-                results.push(values[index]);
-                continue;
-            }
-            let loaded = match *cell {
-                Cell::Load(input, index @ Index::Offset(_)) => {
-                    Some(self.narrow(b, input.get(), index, at, two_columns, &mut origins))
+            let carried = previous
+                .and_then(|(batch, values)| Some((batch.from_previous[i]?, values)));
+            let loaded = if let Some((previous_index, values)) = carried {
+                if self.halfword_sums.is_none() {
+                    results.push(values.results[previous_index]);
+                    continue;
                 }
-                _ => self.invariants[i],
+                // Keep the packed halfwords available to the proved sums
+                // as well as to consumers that widen them for products.
+                values.halfwords[previous_index]
+            } else {
+                match *cell {
+                    Cell::Load(input, index @ Index::Offset(_)) => {
+                        Some(self.narrow(b, input.get(), index, at, two_columns, &mut origins))
+                    }
+                    _ => self.invariants[i],
+                }
             };
             let loaded = if let Some(sums) = self.halfword_sums {
                 let value = match *cell {
@@ -451,7 +474,10 @@ impl Bank<'_> {
             });
             results.push(result);
         }
-        results
+        EvaluatedRow {
+            results,
+            halfwords: narrow_values,
+        }
     }
 
     fn store(&self, b: &mut FunctionBuilder<'_>, at: Value, value: Value, two_columns: bool) {
@@ -493,15 +519,15 @@ impl Bank<'_> {
         two_columns: bool,
     ) {
         debug_assert!(!two_columns || self.lane == Lane::I32);
-        let mut values: Option<Vec<[Value; N]>> = None;
+        let mut values = None;
         for row in 0..batch.map_or(1, |batch| batch.rows) {
             let row_at = if row == 0 {
                 at
             } else {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
-            let next = self.evaluate::<N>(b, row_at, two_columns, batch.zip(values.as_deref()));
-            let outputs = next[self.expression.result];
+            let next = self.evaluate::<N>(b, row_at, two_columns, batch.zip(values.as_ref()));
+            let outputs = next.results[self.expression.result];
             if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
                 let destination = address(b, self.output, row_at);
                 self.store_pair(b, destination, [outputs[0], outputs[1]]);
@@ -627,7 +653,7 @@ impl Bank<'_> {
     }
 
     fn row_batch(&self, window: &Window) -> Option<RowBatch> {
-        let [columns, rows] = window.axes.as_slice() else {
+        let [columns, rows, outer @ ..] = window.axes.as_slice() else {
             return None;
         };
         if !cfg!(target_arch = "aarch64")
@@ -646,6 +672,14 @@ impl Bank<'_> {
                 _ => None,
             })
             .collect::<Vec<_>>();
+        let packed_slab = !outer.is_empty();
+        if packed_slab
+            && (offsets.iter().flatten().any(|(input, _)| !self.packed.contains_key(input))
+                || matches!(window.packing, Packing::Output { offset }
+                    if !output_preserves_packed_reads(offset, &window.axes, self.lane, true)))
+        {
+            return None;
+        }
         // Folded-away literals have no machine register. Count only
         // invariant lanes referenced by the emitted arithmetic.
         let mut used = vec![false; self.expression.cells.len()];
@@ -661,7 +695,7 @@ impl Bank<'_> {
             .zip(used)
             .filter(|(value, live)| value.is_some() && *live)
             .count();
-        let mut batch = RowBatch::plan(rows.stride as i64, &offsets, invariants)?;
+        let mut batch = RowBatch::plan(rows.stride as i64, &offsets, invariants, packed_slab)?;
         if batch.bulk_rows(rows.valid.end - rows.valid.start, window.packing) == 0 {
             batch.rows = 2;
         }
@@ -710,7 +744,7 @@ impl Bank<'_> {
         });
         let after = rows.end * width;
         let rest = b.ins().iadd_imm(start, after as i64);
-        self.edge(b, rest, window.count - after);
+        self.edge(b, rest, (window.axes[1].size - rows.end) * width);
     }
 
     fn rectangular_rows(
@@ -719,7 +753,14 @@ impl Bank<'_> {
         start: Value,
         window: &Window,
         outer: &[Extent],
+        batch: Option<&RowBatch>,
     ) {
+        if outer.len() == 1
+            && let Some(batch) = batch
+        {
+            self.batched_rows(b, window, start, batch);
+            return;
+        }
         let Some((axis, inner)) = outer.split_last() else {
             self.row(b, start, window);
             return;
@@ -732,20 +773,21 @@ impl Bank<'_> {
         self.edge(b, start, before);
         let interior = b.ins().iadd_imm(start, before as i64);
         let after = chunks(b, interior, length, axis.stride, |b, slab| {
-            self.rectangular_rows(b, slab, window, inner);
+            self.rectangular_rows(b, slab, window, inner, batch);
         });
         self.edge(b, after, (axis.size - axis.valid.end) * axis.stride);
     }
 
     fn rows(&self, b: &mut FunctionBuilder<'_>, window: &Window, start: Value) {
-        if let Some(batch) = self.row_batch(window) {
-            return self.batched_rows(b, window, start, &batch);
-        }
+        let batch = self.row_batch(window);
         let width = window.axes[0].size;
         let outer = &window.axes[1..];
         if outer.len() > 1 {
-            self.rectangular_rows(b, start, window, outer);
+            self.rectangular_rows(b, start, window, outer, batch.as_ref());
             return;
+        }
+        if let Some(batch) = batch {
+            return self.batched_rows(b, window, start, &batch);
         }
         chunks(b, start, window.count, width, |b, at| {
             let mut tests = outer.iter().filter(|axis| axis.valid != (0..axis.size));
@@ -955,7 +997,7 @@ fn adjacent_rows_share_only_equal_locations_within_the_same_input() {
         Some((3, 21)),
         Some((2, -12)),
     ];
-    let batch = RowBatch::plan(11, &offsets, 4).unwrap();
+    let batch = RowBatch::plan(11, &offsets, 4, false).unwrap();
     assert_eq!(
         batch.from_previous,
         [Some(4), None, Some(0), None, None, None, Some(2)]
@@ -966,7 +1008,7 @@ fn adjacent_rows_share_only_equal_locations_within_the_same_input() {
     assert_eq!(batch.bulk_rows(6, Packing::Output { offset: 512 }), 3);
     assert_eq!(batch.bulk_rows(7, Packing::Output { offset: 512 }), 6);
     assert_eq!(batch.bulk_rows(6, Packing::Stack { bytes: 480 }), 6);
-    assert_eq!(RowBatch::plan(11, &offsets, 13).unwrap().rows, 2);
+    assert_eq!(RowBatch::plan(11, &offsets, 13, false).unwrap().rows, 2);
     // Measure addresses in units of a packed row. Fill the final-pair
     // separation bound exactly and check each batch, including its edges.
     for height in 2..=64 {
@@ -979,11 +1021,11 @@ fn adjacent_rows_share_only_equal_locations_within_the_same_input() {
             assert!(2 * (row + 1) <= base + row);
         }
     }
-    assert!(RowBatch::plan(12, &offsets, 4).is_none());
-    assert!(RowBatch::plan(11, &offsets, 16).is_none());
+    assert!(RowBatch::plan(12, &offsets, 4, false).is_none());
+    assert!(RowBatch::plan(11, &offsets, 16, false).is_none());
     let mut at_limit = offsets;
     at_limit[5] = Some((3, i64::MAX));
-    assert!(RowBatch::plan(11, &at_limit, 4).is_none());
+    assert!(RowBatch::plan(11, &at_limit, 4, false).is_none());
 }
 
 #[cfg(all(test, target_arch = "aarch64"))]
