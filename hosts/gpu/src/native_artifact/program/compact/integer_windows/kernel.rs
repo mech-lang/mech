@@ -306,12 +306,56 @@ impl RowBatch {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Invariant {
+    Broadcast(Value),
+    Indexed { vector: Value, lane: u8 },
+}
+
+/// Only coefficients consumed exclusively by products with moving inputs
+/// can stay packed through the complete window body.
+fn indexed_coefficients(expression: &Expression) -> Vec<usize> {
+    let mut eligible = vec![false; expression.cells.len()];
+    let mut used_elsewhere = eligible.clone();
+    used_elsewhere[expression.result] = true;
+    let moving = |index: usize| matches!(expression.cells[index], Cell::Load(_, Index::Offset(_)));
+    for &cell in &expression.cells {
+        match cell {
+            Cell::Mul(a, c) => match (moving(a), moving(c)) {
+                (true, false) => eligible[c] = true,
+                (false, true) => eligible[a] = true,
+                _ => {
+                    used_elsewhere[a] = true;
+                    used_elsewhere[c] = true;
+                }
+            },
+            Cell::Add(a, c) | Cell::Sub(a, c) => {
+                used_elsewhere[a] = true;
+                used_elsewhere[c] = true;
+            }
+            Cell::Load(..) | Cell::Literal(_) => {}
+        }
+    }
+    eligible
+        .into_iter()
+        .zip(used_elsewhere)
+        .zip(&expression.cells)
+        .enumerate()
+        .filter_map(|(index, ((eligible, other), cell))| {
+            (eligible
+                && !other
+                && matches!(cell, Cell::Literal(_) | Cell::Load(_, Index::Literal(_))))
+            .then_some(index)
+        })
+        .collect()
+}
+
 struct Bank<'a> {
     output: Value,
     lane: Lane,
     pointers: BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
-    invariants: Vec<Option<Value>>,
+    invariants: Vec<Option<Invariant>>,
     expression: &'a Expression,
     edge: Cell,
 }
@@ -390,7 +434,13 @@ impl Bank<'_> {
                 Cell::Load(input, index @ Index::Offset(_)) => {
                     Some(self.narrow(b, input.get(), index, at, &mut origins))
                 }
-                _ => self.invariants[i],
+                _ => self.invariants[i].map(|value| match value {
+                    Invariant::Broadcast(value) => value,
+                    Invariant::Indexed { vector, lane } => {
+                        let coefficient = b.ins().extractlane(vector, lane);
+                        b.ins().splat(types::I16X8, coefficient)
+                    }
+                }),
             };
             let result = std::array::from_fn(|half| {
                 if let Some(value) = loaded {
@@ -440,7 +490,8 @@ impl Bank<'_> {
         let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
         let lo = b.ins().bitcast(types::F64X2, bits, lo);
         let hi = b.ins().bitcast(types::F64X2, bits, hi);
-        b.ins().store_f64x2_pair(flags, lo, hi, destination, displacement);
+        b.ins()
+            .store_f64x2_pair(flags, lo, hi, destination, displacement);
     }
 
     fn group<const N: usize>(
@@ -752,12 +803,12 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             b.switch_to_block(next);
         }
     }
-    let invariants = window
+    let ty = window.lane.vector();
+    let words = window
         .interior
         .cells
         .iter()
         .map(|cell| {
-            let ty = window.lane.vector();
             let word = match *cell {
                 Cell::Literal(bits) => b.ins().iconst(ty.lane_type(), bits),
                 Cell::Load(input, Index::Literal(at)) => {
@@ -769,9 +820,34 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
                 }
                 _ => return None,
             };
-            Some(b.ins().splat(ty, word))
+            Some(word)
         })
-        .collect();
+        .collect::<Vec<_>>();
+    let mut invariants = vec![None; words.len()];
+    if window.lane == Lane::I16 {
+        let coefficients = indexed_coefficients(&window.interior);
+        // Two or more packed coefficients amortize forming a vector.
+        for group in coefficients.chunks(8).filter(|group| group.len() > 1) {
+            let mut vector = b
+                .ins()
+                .splat(ty, words[group[0]].expect("invariant coefficient"));
+            for (lane, &index) in group.iter().enumerate().skip(1) {
+                let word = words[index].expect("invariant coefficient");
+                vector = b.ins().insertlane(vector, word, lane as u8);
+            }
+            for (lane, &index) in group.iter().enumerate() {
+                invariants[index] = Some(Invariant::Indexed {
+                    vector,
+                    lane: lane as u8,
+                });
+            }
+        }
+    }
+    for (invariant, word) in invariants.iter_mut().zip(words) {
+        if let (None, Some(word)) = (*invariant, word) {
+            *invariant = Some(Invariant::Broadcast(b.ins().splat(ty, word)));
+        }
+    }
     let bank = Bank {
         output,
         lane: window.lane,

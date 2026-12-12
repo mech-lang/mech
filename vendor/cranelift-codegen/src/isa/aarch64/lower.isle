@@ -108,6 +108,44 @@
 ;; should remain available, and doubleword lanes have no MLA encoding.
 (decl pure partial single_mla_product (Value) Unit)
 (extern constructor single_mla_product single_mla_product)
+
+;; The halfword by-element encoding constrains the coefficient to V0–V15.
+;; Retain the vector rule with the single-pass allocator.
+(decl pure indexed_halfword_supported () bool)
+(extern constructor indexed_halfword_supported indexed_halfword_supported)
+(type IndexedHalfwordProduct
+      (enum (Operands (data Value) (coeff Value) (lane u8) (high bool))))
+(decl pure partial indexed_halfword_product (Value Value) IndexedHalfwordProduct)
+
+(rule 3 (indexed_halfword_product
+           (swiden_low _ data @ (value_type $I16X8))
+           (swiden_low _ (splat _ (extractlane _ coeff @ (value_type $I16X8) (u8_from_uimm8 lane)))))
+      (IndexedHalfwordProduct.Operands data coeff lane false))
+(rule 2 (indexed_halfword_product
+           (swiden_high _ data @ (value_type $I16X8))
+           (swiden_high _ (splat _ (extractlane _ coeff @ (value_type $I16X8) (u8_from_uimm8 lane)))))
+      (IndexedHalfwordProduct.Operands data coeff lane true))
+(rule 1 (indexed_halfword_product
+           (swiden_low _ (splat _ (extractlane _ coeff @ (value_type $I16X8) (u8_from_uimm8 lane))))
+           (swiden_low _ data @ (value_type $I16X8)))
+      (IndexedHalfwordProduct.Operands data coeff lane false))
+(rule (indexed_halfword_product
+         (swiden_high _ (splat _ (extractlane _ coeff @ (value_type $I16X8) (u8_from_uimm8 lane))))
+         (swiden_high _ data @ (value_type $I16X8)))
+      (IndexedHalfwordProduct.Operands data coeff lane true))
+
+(rule iadd_smlal_elem_rhs 15
+      (lower (has_type $I32X4 (iadd _ acc product @ (imul _ x y))))
+      (if-let true (indexed_halfword_supported))
+      (if-let (IndexedHalfwordProduct.Operands data coeff lane high) (indexed_halfword_product x y))
+      (if-let _ (single_mla_product product))
+      (smlal16_elem acc data coeff lane high))
+(rule iadd_smlal_elem_lhs 14
+      (lower (has_type $I32X4 (iadd _ product @ (imul _ x y) acc)))
+      (if-let true (indexed_halfword_supported))
+      (if-let (IndexedHalfwordProduct.Operands data coeff lane high) (indexed_halfword_product x y))
+      (if-let _ (single_mla_product product))
+      (smlal16_elem acc data coeff lane high))
 ;; Two matching signed halfword extensions feed a widening multiply.
 ;; SMLAL accumulates into i32 with exactly the same modular arithmetic.
 ;; Match it before ordinary MLA so neither extension needs a register.
@@ -1008,6 +1046,12 @@
                        (imul _ (uwiden_high _ x @ (value_type $I8X16))
                              (uwiden_high _ y @ (value_type $I8X16)))))
       (umull8 x y true))
+
+(rule imul_smull_elem 6
+      (lower (has_type $I32X4 (imul _ x y)))
+      (if-let true (indexed_halfword_supported))
+      (if-let (IndexedHalfwordProduct.Operands data coeff lane high) (indexed_halfword_product x y))
+      (smull16_elem data coeff lane high))
 
 ;; Special case for `i32x4.extmul_low_i16x8_s`.
 (rule (lower (has_type $I32X4

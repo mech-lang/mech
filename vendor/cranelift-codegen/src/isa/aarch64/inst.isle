@@ -688,6 +688,23 @@
         (rm Reg)
         (high_half bool))
 
+       ;; Signed halfword widening multiply by one indexed coefficient.
+       (VecSmullElem
+        (rd WritableReg)
+        (rn Reg)
+        (rm Reg)
+        (idx u8)
+        (high_half bool))
+
+       ;; Signed halfword widening multiply-accumulate by element.
+       (VecSmlalElem
+        (rd WritableReg)
+        (ri Reg)
+        (rn Reg)
+        (rm Reg)
+        (idx u8)
+        (high_half bool))
+
        ;; 1-operand vector instruction that extends elements of the input
        ;; register and operates on a pair of elements. The output lane width
        ;; is double that of the input.
@@ -2528,6 +2545,18 @@
 (rule (vec_rrrr_long op src1 src2 src3 high_half)
       (let ((dst WritableReg (temp_writable_reg $I8X16))
             (_ Unit (emit (MInst.VecRRRLongMod op dst src1 src2 src3 high_half))))
+        dst))
+
+(decl smull16_elem (Reg Reg u8 bool) Reg)
+(rule (smull16_elem input coeff lane high)
+      (let ((dst WritableReg (temp_writable_reg $I32X4))
+            (_ Unit (emit (MInst.VecSmullElem dst input coeff lane high))))
+        dst))
+
+(decl smlal16_elem (Reg Reg Reg u8 bool) Reg)
+(rule (smlal16_elem acc input coeff lane high)
+      (let ((dst WritableReg (temp_writable_reg $I32X4))
+            (_ Unit (emit (MInst.VecSmlalElem dst acc input coeff lane high))))
         dst))
 
 ;; Helper for emitting `MInst.VecRRNarrow` instructions.

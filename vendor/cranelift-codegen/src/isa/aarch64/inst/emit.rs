@@ -349,6 +349,27 @@ fn enc_vec_float_elem(
     enc_vec_rrr(top11, rm, (op << 2) | (h << 1), rn, rd)
 }
 
+fn enc_signed_long_elem(
+    rd: Writable<Reg>,
+    rn: Reg,
+    rm: Reg,
+    idx: u8,
+    high_half: bool,
+    accumulate: bool,
+) -> u32 {
+    assert!(idx < 8);
+    let coefficient = machreg_to_vec(rm);
+    assert!(coefficient < 16);
+    let opcode = if accumulate { 0x0f40_2000 } else { 0x0f40_a000 };
+    opcode
+        | (u32::from(high_half) << 30)
+        | (u32::from(idx & 3) << 20)
+        | (u32::from(idx & 4) << 9)
+        | (coefficient << 16)
+        | (machreg_to_vec(rn) << 5)
+        | machreg_to_vec(rd.to_reg())
+}
+
 fn enc_vec_rrr_long(
     q: u32,
     u: u32,
@@ -2753,6 +2774,26 @@ impl Inst {
                     rn,
                     rd,
                 ));
+            }
+            &Inst::VecSmullElem {
+                rd,
+                rn,
+                rm,
+                idx,
+                high_half,
+            } => {
+                sink.put4(enc_signed_long_elem(rd, rn, rm, idx, high_half, false));
+            }
+            &Inst::VecSmlalElem {
+                rd,
+                ri,
+                rn,
+                rm,
+                idx,
+                high_half,
+            } => {
+                debug_assert_eq!(rd.to_reg(), ri);
+                sink.put4(enc_signed_long_elem(rd, rn, rm, idx, high_half, true));
             }
             &Inst::VecRRPairLong { op, rd, rn } => {
                 let (u, size) = match op {
