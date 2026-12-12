@@ -11,6 +11,10 @@ const CLASSES: [(usize, u8); 5] = [(128, 8), (256, 4), (1536, 6), (2560, 4), (40
 // original scratch reservation.
 const MEDIUM_CLASS: usize = CLASSES.len() - 1;
 const HEADER: usize = size_of::<Owner>();
+const LOOP_PAYLOAD_SLOTS: usize = 8;
+const MAX_LOOP_PAYLOAD: usize = 64 * 1024;
+const LOOP_PAYLOAD_BUDGET: usize = 2 * MAX_LOOP_PAYLOAD;
+const LOOP_ALIGNMENT: usize = align_of::<u64>();
 const STARTS: [usize; CLASSES.len() + 1] = {
     let mut bases = [0; CLASSES.len() + 1];
     let mut at = 0;
@@ -24,10 +28,26 @@ const STARTS: [usize; CLASSES.len() + 1] = {
 const SMALL_BYTES: usize = STARTS[MEDIUM_CLASS];
 const BANK_BYTES: [usize; 2] = [SMALL_BYTES, STARTS[CLASSES.len()] - SMALL_BYTES];
 
+// Holds ownership only while a payload is between two registered owners.
+struct LoopPayload {
+    base: NonNull<u8>,
+    bytes: usize,
+}
+
+impl Drop for LoopPayload {
+    fn drop(&mut self) {
+        let layout = Layout::from_size_align(self.bytes, LOOP_ALIGNMENT).unwrap();
+        // SAFETY: a cached payload keeps its original layout and has no live view.
+        unsafe { dealloc(self.base.as_ptr(), layout) };
+    }
+}
+
 #[derive(Default)]
 pub(super) struct SmallScratch {
     storage: [Option<NonNull<u8>>; BANK_BYTES.len()],
     occupied: [u8; CLASSES.len()],
+    loop_payloads: [Option<LoopPayload>; LOOP_PAYLOAD_SLOTS],
+    loop_bytes: usize,
 }
 
 impl SmallScratch {
@@ -69,11 +89,41 @@ impl SmallScratch {
         Some(unsafe { storage.add(offset) }.cast())
     }
 
+    pub(super) fn permits_loop_payload(bytes: usize) -> bool {
+        (1..=MAX_LOOP_PAYLOAD).contains(&bytes)
+    }
+
+    pub(super) fn take_loop_payload(&mut self, bytes: usize) -> Option<NonNull<u8>> {
+        let slot = self
+            .loop_payloads
+            .iter_mut()
+            .find(|slot| slot.as_ref().is_some_and(|payload| payload.bytes == bytes))?;
+        let payload = slot.take().expect("matching payload");
+        self.loop_bytes -= bytes;
+        let base = payload.base;
+        // Ownership passes back to the new, separately registered owner.
+        std::mem::forget(payload);
+        Some(base)
+    }
+
+    // If the bounded cache has no room, the caller retains the payload.
+    pub(super) fn save_loop_payload(&mut self, base: NonNull<u8>, bytes: usize) -> bool {
+        debug_assert!(Self::permits_loop_payload(bytes));
+        if bytes > LOOP_PAYLOAD_BUDGET - self.loop_bytes {
+            return false;
+        }
+        let Some(slot) = self.loop_payloads.iter_mut().find(|slot| slot.is_none()) else {
+            return false;
+        };
+        *slot = Some(LoopPayload { base, bytes });
+        self.loop_bytes += bytes;
+        true
+    }
+
     pub(super) fn contains(&self, owner: *mut Owner) -> bool {
         self.storage.iter().zip(BANK_BYTES).any(|(storage, bytes)| {
-            storage.is_some_and(|storage| {
-                owner.addr().wrapping_sub(storage.as_ptr().addr()) < bytes
-            })
+            storage
+                .is_some_and(|storage| owner.addr().wrapping_sub(storage.as_ptr().addr()) < bytes)
         })
     }
 
@@ -96,6 +146,11 @@ impl SmallScratch {
 fn size_class(payload: usize) -> Option<usize> {
     let size = HEADER.checked_add(payload)?;
     CLASSES.iter().position(|&(stride, _)| size <= stride)
+}
+
+#[cfg(feature = "canonical-native-program")]
+pub(crate) fn loop_payload_exceeds_scratch(bytes: usize) -> bool {
+    size_class(bytes).is_none() && SmallScratch::permits_loop_payload(bytes)
 }
 
 #[cfg(feature = "canonical-native-program")]
