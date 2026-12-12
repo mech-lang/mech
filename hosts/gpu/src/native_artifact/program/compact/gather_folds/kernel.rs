@@ -439,7 +439,7 @@ impl Streams {
         seed: Value,
         limit: u64,
         single: Block,
-    ) -> [Value; 2] {
+    ) -> Value {
         let [first, middle, end] = bounds;
         // For 4 <= limit <= isize::MAX / 8, the unsigned subtractions
         // reject end < 4 and middle < 2. No untrusted start is incremented.
@@ -457,37 +457,96 @@ impl Streams {
         b.switch_to_block(together);
 
         let flags = MemFlags::new().with_readonly();
-        let keys = [first, middle].map(|start| {
-            let ptr = address(b, self.keys, start);
-            let raw = b.ins().load(types::I128, flags, ptr, 0);
-            let (a, c) = b.ins().isplit(raw);
-            [a, c]
-        });
-        self.check_keys(b, keys.as_flattened(), None);
-        let products = [(first, keys[0]), (middle, keys[1])].map(|(start, keys)| {
-            let ptr = address(b, self.weights, start);
-            let weights = b.ins().load(types::F64X2, flags, ptr, 0);
-            self.pair_products(b, weights, &keys)
+        let starts = [first, middle];
+        let keys = starts.map(|start| address(b, self.keys, start));
+        let weights = starts.map(|start| address(b, self.weights, start));
+        let first_keys = keys.map(|ptr| load_pair(b, ptr, 0));
+        self.check_keys(b, first_keys.as_flattened(), None);
+        let products = std::array::from_fn(|lane| {
+            let weight = b.ins().load(types::F64X2, flags, weights[lane], 0);
+            self.pair_products(b, weight, &first_keys[lane])
         });
         // The first two products of each row feed that row's own seed
         // in order. Their remaining spans are independent and may differ.
         let rows = OrderedRows::new(b);
         let seeds = b.ins().splat(types::F64X2, seed);
         let sums = rows.apply(b, Op::F64Add, seeds, products);
-        [(0, first, middle), (1, middle, end)].map(|(lane, start, stop)| {
-            let partial = b.ins().extractlane(sums, lane);
-            let at = b.ins().iadd_imm(start, 2);
-            let more = b.ins().icmp(IntCC::UnsignedLessThan, at, stop);
+        let lengths = [b.ins().isub(middle, first), b.ins().isub(end, middle)];
+        let shared = b.ins().umin(lengths[0], lengths[1]);
+        let sums = self.shared_tail(b, keys, weights, shared, sums);
+
+        // Once the shorter row ends, at most one lane needs further
+        // arithmetic. Keep the complete pair in registers for publication.
+        let finish = b.create_block();
+        let result = b.append_block_param(finish, types::F64X2);
+        for (lane, (start, stop)) in [(first, middle), (middle, end)].into_iter().enumerate() {
             let tail = b.create_block();
-            let finish = b.create_block();
-            let sum = b.append_block_param(finish, types::F64);
-            b.ins().brif(more, tail, &[], finish, &[partial.into()]);
+            let other = b.create_block();
+            let at = b.ins().iadd(start, shared);
+            let more = b.ins().icmp(IntCC::UnsignedLessThan, at, stop);
+            b.ins().brif(more, tail, &[], other, &[]);
             b.switch_to_block(tail);
-            let finished = self.ordered(b, at, stop, partial, None);
-            b.ins().jump(finish, &[finished.into()]);
-            b.switch_to_block(finish);
-            sum
-        })
+            let sum = b.ins().extractlane(sums, lane as u8);
+            let finished = self.ordered(b, at, stop, sum, None);
+            let pair = b.ins().insertlane(sums, finished, lane as u8);
+            b.ins().jump(finish, &[pair.into()]);
+            b.switch_to_block(other);
+        }
+        b.ins().jump(finish, &[sums.into()]);
+        b.switch_to_block(finish);
+        result
+    }
+
+    fn shared_tail(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        keys: [Value; 2],
+        weights: [Value; 2],
+        shared: Value,
+        sums: Value,
+    ) -> Value {
+        // Both row spans are already admitted. Use one cursor and one
+        // checked key group while each lane follows its own term order.
+        let body = b.create_block();
+        let done = b.create_block();
+        let cursor = b.append_block_param(body, types::I64);
+        let sums_in = b.append_block_param(body, types::F64X2);
+        let result = b.append_block_param(done, types::F64X2);
+        let first = b.ins().iconst(types::I64, 2);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, first, shared);
+        b.ins().brif(
+            more,
+            body,
+            &[first.into(), sums.into()],
+            done,
+            &[sums.into()],
+        );
+        b.switch_to_block(body);
+        let flags = MemFlags::new().with_readonly();
+        let terms = keys.map(|base| {
+            let ptr = address(b, base, cursor);
+            b.ins().load(types::I64, flags, ptr, 0)
+        });
+        self.check_keys(b, &terms, None);
+        let [left, right] = weights.map(|base| {
+            let ptr = address(b, base, cursor);
+            b.ins().load(types::F64, flags, ptr, 0)
+        });
+        let pair = b.ins().scalar_to_vector(types::F64X2, left);
+        let pair = b.ins().insertlane(pair, right, 1);
+        let product = self.pair_products(b, pair, &terms);
+        let sums = f64_arithmetic(b, Op::F64Add, sums_in, product);
+        let next = b.ins().iadd_imm(cursor, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, shared);
+        b.ins().brif(
+            more,
+            body,
+            &[next.into(), sums.into()],
+            done,
+            &[sums.into()],
+        );
+        b.switch_to_block(done);
+        result
     }
 
     fn ordered(
@@ -679,10 +738,9 @@ impl Fold {
                 let ptr = address(b, table, next);
                 let ends = b.ins().load(types::I128, flags, ptr, 0);
                 let (middle, end) = b.ins().isplit(ends);
-                let [a, c] = streams.adjacent(b, [first, middle, end], seed, self.terms, single);
+                let sums = streams.adjacent(b, [first, middle, end], seed, self.terms, single);
                 let dest = address(b, out, ordinal);
-                b.ins().store(MemFlags::new(), a, dest, 0);
-                b.ins().store(MemFlags::new(), c, dest, 8);
+                b.ins().store(MemFlags::new(), sums, dest, 0);
                 let after = b.ins().iadd_imm(ordinal, 2);
                 let more = b
                     .ins()
