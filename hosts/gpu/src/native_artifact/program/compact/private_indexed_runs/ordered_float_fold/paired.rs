@@ -6,7 +6,7 @@ use crate::native_artifact::{
     compiler::f64_arithmetic, program::codegen::ordered_rows::OrderedRows,
 };
 use cranelift_codegen::ir::{
-    Block, BlockArg, InstBuilder, MemFlags, Type, Value, condcodes::IntCC, types,
+    Block, BlockArg, InstBuilder, MemFlags, Type, Value, condcodes::IntCC, immediates::Ieee64, types,
 };
 use cranelift_frontend::FunctionBuilder;
 
@@ -366,8 +366,12 @@ impl<'a> Plan<'a> {
                         .expect("proved read")]
                 }
                 Word::Bits(bits) => {
-                    let raw = b.ins().iconst(types::I64, bits as i64);
-                    from_bits(b, raw)
+                    let value = b.ins().f64const(Ieee64::with_bits(bits));
+                    if ty == types::F64 {
+                        value
+                    } else {
+                        b.ins().splat(ty, value)
+                    }
                 }
                 Word::FoldExternal(v) => from_bits(b, inputs.external[&v.get()]),
                 Word::FoldExpression(j) => values[j - self.prefix].expect("independent term"),
