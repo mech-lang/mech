@@ -1129,6 +1129,7 @@ fn define_entry<M: Module>(
         let controllers;
         let capacity_growth;
         let row_generators;
+        let borrowed_reshapes;
         let mut traversals = BTreeMap::<_, Vec<_>>::new();
         let mut output_words = 0;
         let mut direct_shadow_returns = Vec::new();
@@ -1299,6 +1300,7 @@ fn define_entry<M: Module>(
                 BTreeMap::new()
             };
             row_generators = collections.row_generator_summary(prepared);
+            borrowed_reshapes = if observe { Vec::new() } else { collections.borrowed_reshape_summary() };
             for (&site, view) in &mut product_views {
                 if let super::numeric_matrices::ProductView::SameSourceGram { diagonal_fill } = view {
                     *diagonal_fill = collections.gram_diagonal_fill(site);
@@ -3730,6 +3732,9 @@ fn define_entry<M: Module>(
                     report["phase_call_storage"]["output_borrowed_from_private_source_result"] =
                         serde_json::json!(true);
                 }
+            }
+            if !borrowed_reshapes.is_empty() {
+                report["borrowed_reshapes"] = serde_json::json!(borrowed_reshapes);
             }
             if !row_generators.is_empty() {
                 report["closed_row_generators"] = serde_json::json!(row_generators);

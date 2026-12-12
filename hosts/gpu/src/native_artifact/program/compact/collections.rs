@@ -17,7 +17,7 @@ use super::{
     constants::Initial,
     flow::Flow,
     checked_maps,
-    layout::{ARRAY_OWNER, Layout, LayoutKind, Type},
+    layout::{ARRAY_OWNER, Layout, LayoutKind, Type, fixed_input_shape},
     owner_flow::OwnerFlow,
     packed,
     word_collections::Kernel,
@@ -33,7 +33,7 @@ use crate::native_artifact::program::{
     },
     prepare::{
         PreparedNativeProgram,
-        numeric_maps::{MatrixRead, RectangleBounds, Region, dots::RowSelection},
+        numeric_maps::{MatrixRead, RectangleBounds, Region, dots::{RowSelection, row_major_reindex}},
         numeric_phase::masks::Mask,
     },
 };
@@ -235,6 +235,62 @@ enum RectangleRows {
     Current { operands: [u32; 2], inclusive: bool },
 }
 
+#[derive(Clone, Copy)]
+struct BorrowedReshape {
+    source: usize,
+    input_shape: [u64; 2],
+    output_columns: u64,
+}
+
+impl BorrowedReshape {
+    fn derive(plan: &Plan, layout: &Layout, region: &Region, rows: u64) -> Option<Self> {
+        let [matrix] = region.matrices.as_slice() else { return None; };
+        let Loop::Collection(generator) = &plan.iterations()[region.iteration as usize] else {
+            return None;
+        };
+        let end = one_based_end(plan, generator)?;
+        let columns = plan.constants().iter().find_map(|constant| {
+            match constant.constant().data() {
+                mech_core::ValueData::U64(value) if constant.value().get() == end => Some(*value),
+                _ => None,
+            }
+        })?;
+        let input_shape = fixed_input_shape(plan, matrix.value)?;
+        let cells = rows.checked_mul(columns)?;
+        if cells == 0 || cells > isize::MAX as u64 / 8
+            || input_shape[0].checked_mul(input_shape[1])? != cells
+        {
+            return None;
+        }
+        let collection = plan.collections().get(region.collection as usize)?;
+        let output = collection.output();
+        let facts = plan.facts();
+        let [Read::Action(consumer)] = facts.read_roles(output).ok()? else { return None; };
+        let finish = collection.finish();
+        let exit = &plan.blocks()[region.exit as usize];
+        if region.exit != finish
+            && (!matches!(exit.action(), Action::Scalar(mech_engine::native_artifact::NativeMatchAction::None))
+                || exit.terminator() != Terminator::Scalar(Branch::Jump(finish)))
+        {
+            return None;
+        }
+        if plan.blocks()[finish as usize].terminator() != Terminator::Scalar(Branch::Jump(*consumer))
+            || !matches!(
+                plan.blocks()[*consumer as usize].action(),
+                Action::LibraryCall { template, .. } if template.f64_matrix_product()
+            )
+        {
+            return None;
+        }
+        row_major_reindex(plan, region, input_shape[1], [rows, columns])?;
+        Some(Self {
+            source: layout.slot(matrix.value),
+            input_shape,
+            output_columns: columns,
+        })
+    }
+}
+
 #[derive(Clone)]
 struct RectangularMap {
     rows: RectangleRows,
@@ -245,6 +301,7 @@ struct RectangularMap {
     reuse: Option<MaskedReuse>,
     row_reuse: Option<RowReuse>,
     literals: Option<RectangularLiteral>,
+    reshape: Option<BorrowedReshape>,
 }
 pub(super) struct FirstRectangle {
     pub initialize: usize,
@@ -303,6 +360,16 @@ fn needs_transpose(b: &mut FunctionBuilder<'_>, rows: Value, columns: Value) -> 
     let rows = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, rows, 1);
     let columns = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, columns, 1);
     b.ins().band(rows, columns)
+}
+
+fn complete_f64_span(b: &mut FunctionBuilder<'_>, input: Value, bytes: Value) -> Value {
+    let present = b.ins().icmp_imm(IntCC::NotEqual, input, 0);
+    let low = b.ins().band_imm(input, 7);
+    let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
+    let (_, overflow) = b.ins().uadd_overflow(input, bytes);
+    let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
+    let span = b.ins().band(present, aligned);
+    b.ins().band(span, fits)
 }
 
 fn checked_map_inputs(
@@ -481,6 +548,14 @@ impl Collections {
                 } else {
                     None
                 };
+                let reshape = match rows {
+                    RectangleRows::Fixed(rows) if owners.is_some()
+                        && mask.is_none() && row_reuse.is_none() && literals.is_none() =>
+                    {
+                        BorrowedReshape::derive(plan, layout, region, rows)
+                    }
+                    _ => None,
+                };
                 rectangles[region.collection as usize] = Some(RectangularMap {
                     rows,
                     row_major: variable(b, zero),
@@ -490,6 +565,7 @@ impl Collections {
                     reuse,
                     row_reuse,
                     literals,
+                    reshape,
                 });
             }
         }
@@ -582,6 +658,18 @@ impl Collections {
         let source_order = module.declare_func_in_func(source_order, b.func);
         let call = b.ins().call(source_order, &[arrays.heap]);
         Ok(b.inst_results(call)[0])
+    }
+
+    pub(super) fn borrowed_reshape_summary(&self) -> Vec<serde_json::Value> {
+        self.rectangles.iter().enumerate().filter_map(|(collection, rectangle)| {
+            let rectangle = rectangle.as_ref()?;
+            let reshape = rectangle.reshape?;
+            let RectangleRows::Fixed(rows) = rectangle.rows else { return None; };
+            Some(serde_json::json!({
+                "collection": collection, "input_shape": reshape.input_shape,
+                "output_shape": [rows, reshape.output_columns],
+            }))
+        }).collect()
     }
 
     pub(super) fn row_generator_summary(&self, prepared: &PreparedNativeProgram) -> Vec<serde_json::Value> {
@@ -1372,6 +1460,39 @@ impl Collections {
         let (views, captures) = checked_map_inputs(b, words, layout, region, ordinary);
         let cells = guarded_cells.unwrap_or_else(|| b.ins().imul(rows, columns));
         let bytes = b.ins().imul_imm(cells, 8);
+        if let Some(reshape) = rectangle.reshape.filter(|_| !arrays.observes_source_work()) {
+            let [input, length, input_rows, input_columns] = views[0];
+            let mut valid = b.ins().icmp_imm(IntCC::Equal, first, 1);
+            let same_length = b.ins().icmp(IntCC::Equal, length, cells);
+            valid = b.ins().band(valid, same_length);
+            for (actual, expected) in [
+                (columns, reshape.output_columns),
+                (input_rows, reshape.input_shape[0]),
+                (input_columns, reshape.input_shape[1]),
+            ] {
+                let same = b.ins().icmp_imm(IntCC::Equal, actual, expected as i64);
+                valid = b.ins().band(valid, same);
+            }
+            let span = complete_f64_span(b, input, bytes);
+            let mode = self.read_source_order(module, b, arrays)?;
+            let automatic = b.ins().icmp_imm(IntCC::Equal, mode, 0);
+            let valid = b.ins().band(valid, span);
+            let valid = b.ins().band(valid, automatic);
+            let borrowed = b.create_block();
+            let copy = b.create_block();
+            b.ins().brif(valid, borrowed, &[], copy, &[]);
+            b.switch_to_block(borrowed);
+            let owner = words.read(b, reshape.source + ARRAY_OWNER);
+            let capacity = words.read(b, reshape.source + 2);
+            // The only consumer reads the complete result before the source
+            // can change. Retain its backing through that read.
+            self.replace(b, arrays, id, &[input, cells, capacity, rows, columns, owner], error);
+            let one = b.ins().iconst(types::I64, 1);
+            b.def_var(rectangle.row_major, one);
+            b.def_var(cursor.index, columns);
+            b.ins().jump(exit, &[]);
+            b.switch_to_block(copy);
+        }
         if let Some(reuse) = rectangle.row_reuse {
             let fresh = b.create_block();
             let inner_start = match current_rectangle {
@@ -1401,13 +1522,7 @@ impl Collections {
                 let same = b.ins().icmp(IntCC::Equal, actual, expected);
                 valid = b.ins().band(valid, same);
             }
-            let present = b.ins().icmp_imm(IntCC::NotEqual, input, 0);
-            let low = b.ins().band_imm(input, 7);
-            let aligned = b.ins().icmp_imm(IntCC::Equal, low, 0);
-            let (_, overflow) = b.ins().uadd_overflow(input, bytes);
-            let fits = b.ins().icmp_imm(IntCC::Equal, overflow, 0);
-            let span = b.ins().band(present, aligned);
-            let span = b.ins().band(span, fits);
+            let span = complete_f64_span(b, input, bytes);
             (input, b.ins().band(valid, span))
         };
         let identity = rectangle.mask.as_ref().map(|mask| {
@@ -1671,7 +1786,7 @@ impl Collections {
             let Some(rect) = &mut self.rectangles[region.collection as usize] else { continue };
             let RectangleRows::Fixed(rows) = rect.rows else { continue };
             if rect.mask.is_some() || rect.row_reuse.is_some() || rect.literals.is_some()
-                || region.transpose.is_some() || region.rectangle.is_none()
+                || rect.reshape.is_some() || region.transpose.is_some() || region.rectangle.is_none()
             {
                 continue;
             }
