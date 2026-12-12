@@ -479,6 +479,7 @@ impl Streams {
         limit: u64,
         single: Block,
         weight_displacement: Value,
+        key_bound: Option<Value>,
     ) -> [Value; 2] {
         let [first, middle, end] = bounds;
         // For 4 <= limit <= isize::MAX / 8, the unsigned subtractions
@@ -518,12 +519,14 @@ impl Streams {
         for weight in weights {
             b.func.preserve_value_placement(weight);
         }
-        self.check_keys(b, keys.as_flattened(), None);
         let mut sums = b.ins().splat(types::F64X2, seed);
         // Lane zero stays in the first row and lane one in the next.
         // Each accumulator observes its first term before its second.
         let [[first_a, second_a], [first_b, second_b]] = keys;
         for (weight, pair) in weights.into_iter().zip([[first_a, first_b], [second_a, second_b]]) {
+            // Issue the first gathers once their own keys are checked.
+            // Both sums remain private if a later key needs source replay.
+            self.check_keys(b, &pair, key_bound);
             let values = self.gather_pair(b, pair);
             let product = f64_arithmetic(b, Op::F64Mul, weight, values);
             sums = f64_arithmetic(b, Op::F64Add, sums, product);
@@ -718,7 +721,12 @@ impl Fold {
                 .map(|table| {
                     let displacement = b.ins().isub(streams.weights, streams.keys);
                     b.func.preserve_value_placement(displacement);
-                    (table, displacement)
+                    let key_bound = (streams.length > 31).then(|| {
+                        let bound = b.ins().iconst(types::I64, streams.length as i64);
+                        b.func.preserve_value_placement(bound);
+                        bound
+                    });
+                    (table, displacement, key_bound)
                 });
             let row = b.create_block();
             let store = b.create_block();
@@ -729,7 +737,7 @@ impl Fold {
             b.ins().jump(row, &[zero.into(), start.into()]);
             b.switch_to_block(row);
             let next = b.ins().iadd_imm(ordinal, 1);
-            if let Some((table, weight_displacement)) = adjacent {
+            if let Some((table, weight_displacement, key_bound)) = adjacent {
                 let pair = b.create_block();
                 let single = b.create_block();
                 let two = b
@@ -747,6 +755,7 @@ impl Fold {
                     self.terms,
                     single,
                     weight_displacement,
+                    key_bound,
                 );
                 let dest = address(b, out, ordinal);
                 b.ins().store(MemFlags::new(), a, dest, 0);

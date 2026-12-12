@@ -165,7 +165,11 @@ fn segmented_fold_preserves_seed_empty_rows_and_checked_indirect_reads() {
                     assert_eq!(run(&ranged, &bounds), (0, expected));
                     for i in first..end {
                         ranged[i] = 1u64 << 32;
-                        assert_ne!(run(&ranged, &bounds).0, 0);
+                        let (status, out) = run(&ranged, &bounds);
+                        assert_ne!(status, 0);
+                        if middle - first >= 2 && end - middle >= 2 {
+                            assert!(out[..2].iter().all(|sum| sum.is_nan()));
+                        }
                         ranged[i] = keys[i];
                     }
                 }
