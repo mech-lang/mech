@@ -146,3 +146,28 @@ fn ordered_map_dot_proofs_reject_child_captures_unavailable_at_parent_entry() {
         assert!(Batch::derive(&plan, &changed).is_none());
     }
 }
+
+#[cfg(feature = "canonical-native-program")]
+#[test]
+fn row_major_reindex_checks_affine_intermediates_and_both_source_selectors() {
+    let source = "
+read(a<[f64]:2,6>, row<u64>, col<u64>) => (value<f64>) :=
+  offset := (row - 1u64) * 4u64 + col - 1u64
+  value := a[offset / 6u64 + 1u64, offset % 6u64 + 1u64].
+a := left<[f64]:2,6>
+b := [[read(a,r,c) | r <- 1u64..=3u64]' | c <- 1u64..=4u64]
+b ** right<[f64]:4,1>
+";
+    for (input, expected) in [
+        (source.to_owned(), true),
+        (source.replace("row - 1u64", "(row - 2u64) + 1u64"), false),
+        (source.replace("* 4u64", "* 3u64"), false),
+        (source.replace("% 6u64", "% 5u64"), false),
+    ] {
+        for plan in plans(&input) {
+            let layout = Layout::derive(&plan).unwrap();
+            let rectangle = layout.regions.iter().find(|r| r.rectangle.is_some()).unwrap();
+            assert_eq!(row_major_reindex(&plan, rectangle, 6, [3, 4]).is_some(), expected);
+        }
+    }
+}
