@@ -1,10 +1,10 @@
 //! Share the checked prefix between the ordinary and padded fixed-row paths.
-use super::{PADDING_PREFIX, Streams, load_pair, read_ahead};
+use super::{PADDING_PREFIX, Streams, carry_prefix, following_prefix, load_pair, prefix_keys};
 use crate::native_artifact::{
     compiler::f64_arithmetic, program::codegen::ordered_rows::OrderedRows,
 };
 use cranelift_codegen::ir::{
-    InstBuilder, MemFlags, Value,
+    BlockArg, InstBuilder, MemFlags, Value,
     condcodes::{FloatCC, IntCC},
     types,
 };
@@ -27,14 +27,8 @@ impl Streams {
             [(); 3].map(|_| b.append_block_param(done, types::I64));
         let last = b.ins().iadd_imm(output, ((count / 2 - 1) * 16) as i64);
         let stride = (width * 8) as i64;
-        let hint = read_ahead(width, count).and_then(|(rows, bytes)| {
-            let paired = rows & !1;
-            (paired != 0).then(|| {
-                let cutoff = b.ins().iadd_imm(output, (paired * 8) as i64);
-                b.func.preserve_value_placement(cutoff);
-                (cutoff, bytes as i64)
-            })
-        });
+        let carried = carry_prefix(width, count)
+            .then(|| [(); 2].map(|_| [(); 2].map(|_| b.append_block_param(row, types::I64))));
         let term = self.zero_product(b);
         let bound = (self.length > 31).then(|| {
             let limit = b.ins().iconst(types::I64, self.length as i64);
@@ -47,25 +41,15 @@ impl Streams {
         let unordered_term = b.ins().uextend(types::I64, unordered_term);
         let unordered_term = b.ins().splat(types::I64X2, unordered_term);
         b.func.preserve_value_placement(last);
-        b.ins()
-            .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
-        b.switch_to_block(row);
-        if let Some((cutoff, bytes)) = hint {
-            let warm = b.create_block();
-            let next = b.create_block();
-            let in_span = b.ins().icmp(IntCC::UnsignedLessThan, out, cutoff);
-            b.ins().brif(in_span, warm, &[], next, &[]);
-            b.switch_to_block(warm);
-            // Hint only when both future rows are inside the linear spans.
-            for distance in [bytes, bytes + stride] {
-                for base in [weights, keys] {
-                    let future = b.ins().iadd_imm(base, distance);
-                    b.ins().prefetch_read(future);
-                }
-            }
-            b.ins().jump(next, &[]);
-            b.switch_to_block(next);
+        let mut start = vec![self.weights.into(), self.keys.into(), output.into()];
+        if carried.is_some() {
+            let first = prefix_keys::<2>(b, self.keys, stride, 0);
+            start.extend(first.as_flattened().iter().copied().map(BlockArg::Value));
         }
+        b.ins().jump(row, &start);
+        b.switch_to_block(row);
+        let continuing = carried.map(|_| b.ins().icmp(IntCC::NotEqual, out, last));
+        let pending = continuing.map(|more| following_prefix::<2>(b, keys, stride, more));
 
         let second_weights = b.ins().iadd_imm(weights, stride);
         let second_keys = b.ins().iadd_imm(keys, stride);
@@ -80,7 +64,8 @@ impl Streams {
         let [(first_a, next_a), (first_b, next_b)] = streams
             .each_ref()
             .map(|row| b.ins().load_f64x2_pair(types::F64X2, flags, row.weights, 0));
-        let first_keys = streams.each_ref().map(|row| load_pair(b, row.keys, 0));
+        let first_keys = carried
+            .unwrap_or_else(|| streams.each_ref().map(|row| load_pair(b, row.keys, 0)));
         let first_sum = self.paired_terms(b, bias, [first_a, first_b], &first_keys, bound);
         let next_weights = [next_a, next_b];
         let next_keys = streams.each_ref().map(|row| load_pair(b, row.keys, 16));
@@ -165,9 +150,13 @@ impl Streams {
         let weights = b.ins().iadd_imm(weights, 2 * stride);
         let keys = b.ins().iadd_imm(keys, 2 * stride);
         let tail = b.ins().iadd_imm(out, 16);
-        let more = b.ins().icmp(IntCC::NotEqual, out, last);
+        let more = continuing.unwrap_or_else(|| b.ins().icmp(IntCC::NotEqual, out, last));
         let args = [weights, keys, tail].map(Into::into);
-        b.ins().brif(more, row, &args, done, &args);
+        let mut next = args.to_vec();
+        if let Some(keys) = pending {
+            next.extend(keys.as_flattened().iter().copied().map(BlockArg::Value));
+        }
+        b.ins().brif(more, row, &next, done, &args);
         b.switch_to_block(done);
         if count % 2 != 0 {
             self.at_bases(tail_weights, tail_keys).fixed(
