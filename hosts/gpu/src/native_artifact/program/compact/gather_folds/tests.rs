@@ -221,6 +221,85 @@ fn fixed_fold_read_ahead_stays_inside_both_linear_spans() {
 }
 
 #[test]
+fn carried_keys_keep_the_exact_tail_and_fail_at_their_own_row() {
+    for (width, rows, length) in [(4usize, 33usize, 7usize), (8, 18, 7), (10, 17, 7), (14, 11, 16384)]
+    {
+        let cells = width * rows;
+        assert!(kernel::read_ahead(width as u64, rows as u64).is_some());
+        let source = format!(r#"#Block(data<[f64]:{cells},1>, keys<[u64]:{cells},1>, samples<[f64]:{length},1>, first<u64>) => <f64>
+  | :Step(at<u64>, sum<f64>)
+  | :Done(sum<f64>).
+#Block(data, keys, samples, first) -> :Step(first, 0.5)
+  :Step(at, sum)
+    | at < first + {width}u64 -> {{
+        term := data[at] * samples[keys[at] + 1u64]
+      }} -> :Step(at + 1u64, sum + term)
+    | * -> :Done(sum)
+  :Done(sum) => sum.
+
+[#Block(data<[f64]:{cells},1>, keys<[u64]:{cells},1>, samples<[f64]:{length},1>, (i - 1u64) * {width}u64 + 1u64) | i <- 1u64..={rows}u64]
+"#);
+        let samples: Vec<_> = (0..length).map(|i| -2.5 + (i % 9) as f64).collect();
+        let mut weights = vec![0.0; cells];
+        let mut keys = vec![0; cells];
+        for row in 0..rows {
+            let active = (row + width / 2) % (width + 1);
+            for at in 0..active {
+                weights[row * width + at] = [1.0e20, -0.0, -1.0e20, 3.0][(row + at) % 4];
+                keys[row * width + at] = ((row * 3 + at + 1) % length) as u64;
+            }
+        }
+        let reference: Vec<_> = (0..rows)
+            .map(|row| (row * width..(row + 1) * width).fold(0.5, |sum, at| {
+                sum + weights[at] * samples[keys[at] as usize]
+            }))
+            .collect();
+
+        for form in forms(&source) {
+            let fold = derive(&form).expect("immutable fixed row spans");
+            assert_eq!(fold.count, rows as u64);
+            assert_eq!(fold.terms, cells as u64);
+            let mut module = JITModule::new(
+                JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
+            );
+            let id = fold.define(&mut module).unwrap();
+            module.finalize_definitions().unwrap();
+            type Entry = unsafe extern "C" fn(*mut f64, *const f64, *const u64, *const f64) -> u64;
+            // The three inputs and destination have the exact admitted spans.
+            let call: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+            let run = |out: &mut [f64], keys: &[u64]| unsafe {
+                call(out.as_mut_ptr(), weights.as_ptr(), keys.as_ptr(), samples.as_ptr())
+            };
+            let mut out = vec![f64::NAN; rows + 1];
+            let expect_all = |actual: &[f64], expected: &[f64]| {
+                for (value, expected) in actual.iter().zip(expected) {
+                    assert_eq!(value.to_bits(), expected.to_bits());
+                }
+            };
+            assert_eq!(run(&mut out, &keys), 0);
+            expect_all(&out, &reference);
+            assert!(out[rows].is_nan());
+            for row in [2, rows - 1] {
+                let at = row * width + 1;
+                let saved = keys[at];
+                for bad in [length as u64, u64::MAX] {
+                    keys[at] = bad;
+                    out.fill(f64::NAN);
+                    assert_ne!(run(&mut out, &keys), 0, "{width} {rows} {at}");
+                    // The first two rows finish even when the raw keys of
+                    // the following row were already carried into the loop.
+                    expect_all(&out[..2], &reference[..2]);
+                    assert!(out[row..].iter().all(|value| value.is_nan()));
+                }
+                keys[at] = saved;
+            }
+            assert_eq!(run(&mut out, &keys), 0);
+            expect_all(&out, &reference);
+        }
+    }
+}
+
+#[test]
 fn fixed_fold_preserves_scalar_order_on_either_side_of_the_unroll_limit() {
     for width in [1usize, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17] {
         let size = width * 3;
