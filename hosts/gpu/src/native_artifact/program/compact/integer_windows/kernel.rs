@@ -2,8 +2,8 @@
 use super::proof::{Cell, Expression, Extent, HalfwordSums, Index, Lane, Packing, Window};
 use crate::native_artifact::{NativeCompileError, compiler::backend};
 use cranelift_codegen::ir::{
-    AbiParam, Block, InstBuilder, MemFlags, StackSlotData, StackSlotKind, Value, condcodes::IntCC,
-    types,
+    AbiParam, Block, InstBuilder, MemFlags, Signature, StackSlotData, StackSlotKind, Value,
+    condcodes::IntCC, types,
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Module};
@@ -526,7 +526,31 @@ impl Bank<'_> {
         count: u64,
         batch: Option<&RowBatch>,
     ) {
-        // Window::derive requires at least one full group per interior row.
+        if let Some(sums) = self.halfword_sums
+            && sums.padding != 0
+        {
+            debug_assert!(batch.is_none() && count >= 4 && count + sums.padding == 8);
+            // Allow the full vector to read initialized padding. Only
+            // publish the cells inside the proved interior rectangle.
+            let values = self.evaluate::<2>(b, start, false, None);
+            let [low, high] = values[self.expression.result];
+            self.store(b, start, low, false);
+            let remainder = count - 4;
+            if remainder != 0 {
+                let tail = b.ins().iadd_imm(start, 4);
+                if remainder >= 2 {
+                    self.store(b, tail, high, true);
+                }
+                if remainder % 2 != 0 {
+                    let lane = (remainder - 1) as u8;
+                    let cell = b.ins().extractlane(high, lane);
+                    let cell = b.ins().sextend(types::I64, cell);
+                    let dest = address(b, self.output, tail);
+                    b.ins().store(MemFlags::new(), cell, dest, i32::from(lane) * 8);
+                }
+            }
+            return;
+        }
         let lanes = self.lane.group();
         let group = |b: &mut FunctionBuilder<'_>, at| match self.lane {
             Lane::I16 => self.group::<2>(b, at, batch, false),
@@ -818,8 +842,49 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     let function = module
         .declare_anonymous_function(&signature)
         .map_err(backend)?;
+    let sums = window.halfword_sums();
+    // The padded path represents a complete short row. Keep its wide
+    // fallback out of the hot body when both leaves can use the same
+    // caller-owned banks without an additional packed stack slot.
+    let fallback = if sums.as_ref().is_some_and(|sums| sums.padding != 0)
+        && matches!(
+            window.packing,
+            Packing::Output { .. } | Packing::Heap { .. }
+        ) {
+        Some(
+            module
+                .declare_anonymous_function(&signature)
+                .map_err(backend)?,
+        )
+    } else {
+        None
+    };
+    define_window(
+        module,
+        function,
+        &signature,
+        window,
+        sums.as_ref(),
+        fallback,
+    )?;
+    if let Some(fallback) = fallback {
+        define_window(module, fallback, &signature, window, None, None)?;
+    }
+    Ok(function)
+}
+
+fn define_window<M: Module>(
+    module: &mut M,
+    function: FuncId,
+    signature: &Signature,
+    window: &Window,
+    sums: Option<&HalfwordSums>,
+    fallback: Option<FuncId>,
+) -> Result<(), NativeCompileError> {
+    let input_words = 1 + window.inputs.len();
     let mut context = module.make_context();
-    context.func.signature = signature;
+    context.func.signature = signature.clone();
+    let fallback = fallback.map(|id| module.declare_func_in_func(id, &mut context.func));
     let mut frontend = FunctionBuilderContext::new();
     let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
     let entry = b.create_block();
@@ -850,32 +915,53 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         }
         Packing::Heap { .. } => Some(b.block_params(entry)[input_words]),
     };
-    if let Some(sums) = window.halfword_sums() {
-        let wide = b.create_block();
-        b.set_cold_block(wide);
+    if let Some(sums) = sums {
+        let wide = if fallback.is_some() {
+            miss
+        } else {
+            let wide = b.create_block();
+            b.set_cold_block(wide);
+            wide
+        };
         // Failure reaches the original i32 packing before any output
-        // cell has been written. The same scratch holds either layout.
+        // cell has been written. The result may hold the alternative
+        // layout at its own checked offset.
+        let halfword_scratch = match sums.output_offset {
+            Some(offset) => Some(b.ins().iadd_imm(output, offset as i64)),
+            None => scratch,
+        };
         emit_window(
             &mut b,
             window,
             output,
             &pointers,
-            scratch,
-            Some(&sums),
+            halfword_scratch,
+            Some(sums),
             wide,
         );
-        b.switch_to_block(wide);
+        if fallback.is_none() {
+            b.switch_to_block(wide);
+        }
     }
-    emit_window(&mut b, window, output, &pointers, scratch, None, miss);
+    if fallback.is_none() {
+        emit_window(&mut b, window, output, &pointers, scratch, None, miss);
+    }
     b.switch_to_block(miss);
-    let declined = b.ins().iconst(types::I64, 1);
-    b.ins().return_(&[declined]);
+    let status = if let Some(fallback) = fallback {
+        // No result cell has been published. Replay the wide admission
+        // with the original loans and the same output and scratch.
+        let args = b.block_params(entry).to_vec();
+        let call = b.ins().call(fallback, &args);
+        b.inst_results(call)[0]
+    } else {
+        b.ins().iconst(types::I64, 1)
+    };
+    b.ins().return_(&[status]);
     b.seal_all_blocks();
     b.finalize();
     module
         .define_function(function, &mut context)
-        .map_err(backend)?;
-    Ok(function)
+        .map_err(backend)
 }
 
 fn emit_window(
@@ -905,6 +991,18 @@ fn emit_window(
             let next = b.create_block();
             b.ins().brif(bad, decline, &[], next, &[]);
             b.switch_to_block(next);
+            if let Some(sums) = halfword_sums
+                && let Some(destination) = destination
+                && sums.padding != 0
+            {
+                let zero = b.ins().iconst(types::I16, 0);
+                let cells = span.end - span.start;
+                // Initialize padding without extending the immutable input loan.
+                for lane in 0..sums.padding {
+                    let offset = ((cells + lane) * 2) as i32;
+                    b.ins().store(MemFlags::new(), zero, destination, offset);
+                }
+            }
         }
     }
     let invariants = window
