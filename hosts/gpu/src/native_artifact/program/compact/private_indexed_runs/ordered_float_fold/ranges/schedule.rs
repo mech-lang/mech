@@ -1,4 +1,5 @@
 //! Reuse a compact ordered list of admitted ranges across nested folds.
+mod origins;
 mod packed;
 
 use super::*;
@@ -18,6 +19,14 @@ struct Cache {
     streams: BTreeMap<u32, (Value, Value)>,
     tables: BTreeMap<u32, (Value, Value)>,
     packed: Option<packed::Span>,
+    origins: Option<origins::Memo>,
+}
+
+#[derive(Clone, Copy)]
+struct Records {
+    base: Value,
+    count: Value,
+    reused: Option<Value>,
 }
 
 impl Plan {
@@ -73,6 +82,7 @@ impl Plan {
         streams: &BTreeMap<u32, usize>,
         reads: &[Read],
         rebase_cursor: bool,
+        origins: Option<usize>,
     ) {
         // Reuse payload-derived bounds only for all-borrowed calls. A
         // borrowed backing remains read-only even through an aliased input.
@@ -109,6 +119,9 @@ impl Plan {
         for axis in 0..grid.rank() {
             b.ins().stack_store(zero, slot, Cache::key_offset(axis));
         }
+        let origins = origins
+            .filter(|_| grid.supports_adjacent_origins())
+            .map(|count| origins::Memo::reserve(b, count));
         let packed = rebase_cursor
             .then(|| {
                 let max_members = grid.packed_members(self.capacity)?;
@@ -123,6 +136,7 @@ impl Plan {
             bound,
             streams,
             tables,
+            origins,
         });
     }
 
@@ -167,8 +181,7 @@ impl Plan {
             .iter()
             .map(|(&v, &slot)| (v, words.read(b, slot)))
             .collect();
-        let (records, count, pointers) = cache.prepare(b, grid, &params, first, ordinary, pointers);
-        let packed = paired::PackedRange::prove(b, fold);
+        let records = cache.prepare(b, grid, &params, first, ordinary);
         let flags = MemFlags::new();
         let seed = plan
             .lanes
@@ -178,66 +191,77 @@ impl Plan {
                 b.ins().bitcast(types::F64, flags, bits)
             })
             .collect::<Vec<_>>();
+        let paired = cache.origins.as_ref().map(|memo| {
+            let pair = paired::OriginPair::prove(fold).expect("proved adjacent origins");
+            let single = b.create_block();
+            let finish = b.create_block();
+            for _ in &seed {
+                b.append_block_param(finish, types::F64);
+            }
+            memo.emit(
+                b, grid, cache, fold, &pair, words, records, &seed, &pointers, single, finish,
+            );
+            b.switch_to_block(single);
+            b.seal_block(single);
+            finish
+        });
+        let (records, count, pointers) = match &cache.packed {
+            Some(packed) => packed.choose(
+                b,
+                records.base,
+                records.count,
+                records.reused.expect("packed reuse"),
+                pointers,
+            ),
+            None => (records.base, records.count, pointers),
+        };
+        let packed = paired::PackedRange::prove(b, fold);
         let seed = match &packed {
             Some(packed) => packed.pack(b, &seed),
             None => seed,
         };
 
-        let start = b.create_block();
-        let head = b.create_block();
-        let done = b.create_block();
-        b.append_block_param(head, types::I64);
-        for &value in &seed {
-            let ty = b.func.dfg.value_type(value);
-            b.append_block_param(head, ty);
-            b.append_block_param(done, ty);
-        }
-        let args = seed.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
-        let nonempty = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
-        b.ins().brif(nonempty, start, &[], done, &args);
-        b.switch_to_block(start);
-        b.seal_block(start);
-        let stable = fixed
-            .into_iter()
-            .map(|address| address.map(|ptr| b.ins().load(types::I64, flags, ptr, 0)))
-            .collect();
-        let external = fold
-            .captures
-            .iter()
-            .map(|(&v, &slot)| (v, words.read(b, slot)))
-            .collect();
-        let inputs = Inputs {
-            pointers,
-            stable,
-            external,
-            keys: None,
-            key_limit: None,
+        let sums = fold_records(
+            b,
+            records,
+            count,
+            seed,
+            |b| {
+                let stable = fixed
+                    .into_iter()
+                    .map(|address| address.map(|ptr| b.ins().load(types::I64, flags, ptr, 0)))
+                    .collect();
+                let external = fold
+                    .captures
+                    .iter()
+                    .map(|(&v, &slot)| (v, words.read(b, slot)))
+                    .collect();
+                Inputs {
+                    pointers,
+                    stable,
+                    external,
+                    keys: None,
+                    key_limit: None,
+                }
+            },
+            |b, start, stop, carried, inputs| match &packed {
+                Some(packed) => packed.reduce(fold, b, start..stop, carried, inputs),
+                None => fold.reduce_range(b, start, stop, carried, inputs, ordinary),
+            },
+        );
+        let (packed, sums) = if let Some(finish) = paired {
+            let scalars = match &packed {
+                Some(packed) => packed.unpack(b, &sums),
+                None => sums,
+            };
+            let args = scalars.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
+            b.ins().jump(finish, &args);
+            b.switch_to_block(finish);
+            b.seal_block(finish);
+            (None, b.block_params(finish).to_vec())
+        } else {
+            (packed, sums)
         };
-        let end = b.ins().ishl_imm(count, 4);
-        let end = b.ins().iadd(records, end);
-        let mut initial = vec![records.into()];
-        initial.extend(args);
-        b.ins().jump(head, &initial);
-
-        b.switch_to_block(head);
-        let args = b.block_params(head).to_vec();
-        let (record, carried) = (args[0], &args[1..]);
-        let start = b.ins().load(types::I64, flags, record, 0);
-        let stop = b.ins().load(types::I64, flags, record, 8);
-        let sums = match &packed {
-            Some(packed) => packed.reduce(fold, b, start..stop, carried, &inputs),
-            None => fold.reduce_range(b, start, stop, carried, &inputs, ordinary),
-        };
-        let next = b.ins().iadd_imm(record, 16);
-        let more = b.ins().icmp(IntCC::NotEqual, next, end);
-        let sums = sums.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
-        let mut advanced = vec![next.into()];
-        advanced.extend_from_slice(&sums);
-        b.ins().brif(more, head, &advanced, done, &sums);
-        b.seal_block(head);
-        b.switch_to_block(done);
-        b.seal_block(done);
-        let sums = b.block_params(done).to_vec();
         let last = b.ins().iconst(types::I64, plan.end as i64);
         plan.publish(b, words, fold, run, &packed, sums, last);
         b.ins().jump(ordinary, &[]);
@@ -262,8 +286,7 @@ impl Cache {
         params: &BTreeMap<u32, Value>,
         first: Value,
         ordinary: Block,
-        pointers: BTreeMap<u32, Value>,
-    ) -> (Value, Value, BTreeMap<u32, Value>) {
+    ) -> Records {
         let count = b.ins().stack_load(types::I64, self.slot, 0);
         let known = b.ins().icmp_imm(IntCC::NotEqual, count, -1);
         let mut hit = b.ins().band(self.reusable, known);
@@ -292,6 +315,9 @@ impl Cache {
         // A failed rebuild leaves the source state and the cache invalid.
         let invalid = b.ins().iconst(types::I64, -1);
         b.ins().stack_store(invalid, self.slot, 0);
+        if let Some(origins) = &self.origins {
+            origins.invalidate(b);
+        }
         let spans = grid.intervals(b, params, first, ordinary);
         let head = b.create_block();
         let advance = b.create_block();
@@ -338,11 +364,58 @@ impl Cache {
         b.ins().jump(ready, &build_args);
         b.switch_to_block(ready);
         b.seal_block(ready);
-        let count = b.block_params(ready)[0];
-        if let Some(packed) = &self.packed {
-            let reused = b.block_params(ready)[1];
-            return packed.choose(b, records, count, reused, pointers);
+        Records {
+            base: records,
+            count: b.block_params(ready)[0],
+            reused: self.packed.as_ref().map(|_| b.block_params(ready)[1]),
         }
-        (records, count, pointers)
     }
+}
+
+fn fold_records(
+    b: &mut FunctionBuilder<'_>,
+    records: Value,
+    count: Value,
+    seed: Vec<Value>,
+    inputs: impl FnOnce(&mut FunctionBuilder<'_>) -> Inputs,
+    reduce: impl FnOnce(&mut FunctionBuilder<'_>, Value, Value, &[Value], &Inputs) -> Vec<Value>,
+) -> Vec<Value> {
+    let start = b.create_block();
+    let head = b.create_block();
+    let done = b.create_block();
+    b.append_block_param(head, types::I64);
+    for &value in &seed {
+        let ty = b.func.dfg.value_type(value);
+        b.append_block_param(head, ty);
+        b.append_block_param(done, ty);
+    }
+    let args = seed.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
+    let nonempty = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
+    b.ins().brif(nonempty, start, &[], done, &args);
+    b.switch_to_block(start);
+    b.seal_block(start);
+    let inputs = inputs(b);
+    let end = b.ins().ishl_imm(count, 4);
+    let end = b.ins().iadd(records, end);
+    let mut initial = vec![records.into()];
+    initial.extend(args);
+    b.ins().jump(head, &initial);
+
+    b.switch_to_block(head);
+    let args = b.block_params(head).to_vec();
+    let (record, carried) = (args[0], &args[1..]);
+    let flags = MemFlags::new();
+    let start = b.ins().load(types::I64, flags, record, 0);
+    let stop = b.ins().load(types::I64, flags, record, 8);
+    let sums = reduce(b, start, stop, carried, &inputs);
+    let next = b.ins().iadd_imm(record, 16);
+    let more = b.ins().icmp(IntCC::NotEqual, next, end);
+    let sums = sums.into_iter().map(BlockArg::Value).collect::<Vec<_>>();
+    let mut advanced = vec![next.into()];
+    advanced.extend_from_slice(&sums);
+    b.ins().brif(more, head, &advanced, done, &sums);
+    b.seal_block(head);
+    b.switch_to_block(done);
+    b.seal_block(done);
+    b.block_params(done).to_vec()
 }

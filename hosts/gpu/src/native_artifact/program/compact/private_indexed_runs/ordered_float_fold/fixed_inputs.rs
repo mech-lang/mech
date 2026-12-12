@@ -67,8 +67,9 @@ impl Kernel {
         words: &Words,
     ) {
         let rebase_cursor = super::paired::PackedRange::supports_rebased_cursor(self);
+        let origins = super::paired::OriginPair::prove(self).map(|_| self.accumulators.len());
         if let Some(outer) = &mut self.outer {
-            outer.admit_schedule(b, words, &self.streams, &self.reads, rebase_cursor);
+            outer.admit_schedule(b, words, &self.streams, &self.reads, rebase_cursor, origins);
         }
         let Some((last_ordinal, extents)) = self.fixed_rows(plan, flow) else {
             return;

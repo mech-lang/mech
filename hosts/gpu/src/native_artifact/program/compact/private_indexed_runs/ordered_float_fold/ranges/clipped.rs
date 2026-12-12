@@ -349,6 +349,40 @@ impl Grid {
         Some(b.ins().band(readable, starts))
     }
 
+    pub(super) fn supports_adjacent_origins(&self) -> bool {
+        self.counted.as_ref().is_some_and(|proof| proof.width >= 2)
+    }
+
+    pub(super) fn admit_adjacent_origin(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        tables: &BTreeMap<u32, (Value, Value)>,
+        origin: Value,
+        single: Block,
+    ) {
+        let region = self.counted.as_ref().expect("counted schedule");
+        let position = b.ins().iadd_imm(origin, -1);
+        let ordinal = b.ins().udiv_imm(position, region.width as i64);
+        let readable = b
+            .ins()
+            .icmp_imm(IntCC::UnsignedLessThan, ordinal, region.max_index as i64);
+        require(b, readable, single);
+        // The descriptor admission covers this count table. This test
+        // predicts a useful adjacent origin inside the same active run.
+        // Memo lookup also checks the entire clipped key at the actual use.
+        let index = b.ins().iadd_imm(ordinal, 1);
+        let address = cell_pointer(b, tables[&region.table].0, index);
+        let count = b
+            .ins()
+            .load(types::I64, MemFlags::new().with_readonly(), address, 0);
+        let first = b.ins().imul_imm(ordinal, region.width as i64);
+        let offset = b.ins().isub(origin, first);
+        let width = b.ins().iconst(types::I64, region.width as i64);
+        let limit = b.ins().umin(count, width);
+        let inside = b.ins().icmp(IntCC::UnsignedLessThan, offset, limit);
+        require(b, inside, single);
+    }
+
     pub(super) fn schedule_capacity(&self) -> Option<u32> {
         self.counted.as_ref()?;
         let capacity = self.axes.iter().try_fold(1u64, |volume, axis| {
