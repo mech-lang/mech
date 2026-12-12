@@ -479,6 +479,7 @@ impl Streams {
         limit: u64,
         single: Block,
         weight_displacement: Value,
+        key_bound: Option<Value>,
     ) -> [Value; 2] {
         let [first, middle, end] = bounds;
         // For 4 <= limit <= isize::MAX / 8, the unsigned subtractions
@@ -518,16 +519,23 @@ impl Streams {
         for weight in weights {
             b.func.preserve_value_placement(weight);
         }
-        self.check_keys(b, keys.as_flattened(), None);
-        let mut sums = b.ins().splat(types::F64X2, seed);
-        // Lane zero stays in the first row and lane one in the next.
-        // Each accumulator observes its first term before its second.
+        // Each lane is an independent row. Once the first keys are
+        // checked, start their contribution before testing the second
+        // pair. Neither row is published if a later check declines.
         let [[first_a, second_a], [first_b, second_b]] = keys;
-        for (weight, pair) in weights.into_iter().zip([[first_a, first_b], [second_a, second_b]]) {
-            let values = self.gather_pair(b, pair);
-            let product = f64_arithmetic(b, Op::F64Mul, weight, values);
-            sums = f64_arithmetic(b, Op::F64Add, sums, product);
-        }
+        let first_keys = [first_a, first_b];
+        let second_keys = [second_a, second_b];
+        self.check_keys(b, &first_keys, key_bound);
+        let product = self.pair_products(b, weights[0], &first_keys);
+        let seed_pair = b.ins().splat(types::F64X2, seed);
+        let first_sums = f64_arithmetic(b, Op::F64Add, seed_pair, product);
+        // Keep both stages ahead of the second check during expression
+        // rebuilding. Each sum still observes terms in source order.
+        b.func.preserve_value_placement(product);
+        b.func.preserve_value_placement(first_sums);
+        self.check_keys(b, &second_keys, key_bound);
+        let product = self.pair_products(b, weights[1], &second_keys);
+        let sums = f64_arithmetic(b, Op::F64Add, first_sums, product);
         [(0, first, middle), (1, middle, end)].map(|(lane, start, stop)| {
             let partial = b.ins().extractlane(sums, lane);
             let at = b.ins().iadd_imm(start, 2);
@@ -718,7 +726,12 @@ impl Fold {
                 .map(|table| {
                     let displacement = b.ins().isub(streams.weights, streams.keys);
                     b.func.preserve_value_placement(displacement);
-                    (table, displacement)
+                    let key_bound = (streams.length > 31).then(|| {
+                        let bound = b.ins().iconst(types::I64, streams.length as i64);
+                        b.func.preserve_value_placement(bound);
+                        bound
+                    });
+                    (table, displacement, key_bound)
                 });
             let row = b.create_block();
             let store = b.create_block();
@@ -729,7 +742,7 @@ impl Fold {
             b.ins().jump(row, &[zero.into(), start.into()]);
             b.switch_to_block(row);
             let next = b.ins().iadd_imm(ordinal, 1);
-            if let Some((table, weight_displacement)) = adjacent {
+            if let Some((table, weight_displacement, key_bound)) = adjacent {
                 let pair = b.create_block();
                 let single = b.create_block();
                 let two = b
@@ -747,6 +760,7 @@ impl Fold {
                     self.terms,
                     single,
                     weight_displacement,
+                    key_bound,
                 );
                 let dest = address(b, out, ordinal);
                 b.ins().store(MemFlags::new(), a, dest, 0);
