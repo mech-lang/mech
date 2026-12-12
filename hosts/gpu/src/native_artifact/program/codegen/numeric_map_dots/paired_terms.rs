@@ -431,15 +431,26 @@ fn packed_rows<const N: usize>(
         <[Value; 3]>::try_from(&b.block_params(body)[..3]).unwrap();
     let sums = b.block_params(body)[3..].to_vec();
     let common = load_pair(b, shared, Direction::Forward);
+    let shared_lane = cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && !shared_is_left;
     let terms: [Value; N] = std::array::from_fn(|row| {
         let (base, offset) = address(b, moving, row);
         let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
+        if shared_lane {
+            return input;
+        }
         let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
         f64_arithmetic(b, F64Mul, left, right)
     });
     let sums = sums.into_iter().zip(terms.chunks_exact(2))
-        .map(|(sum, products)| rows.apply(b, F64Add, sum, [products[0], products[1]]))
-        .collect::<Vec<_>>();
+        .map(|(sum, terms)| {
+            let pair = [terms[0], terms[1]];
+            if shared_lane {
+                rows.add_shared_right(b, sum, pair, common)
+            } else {
+                rows.apply(b, F64Add, sum, pair)
+            }
+        }).collect::<Vec<_>>();
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);

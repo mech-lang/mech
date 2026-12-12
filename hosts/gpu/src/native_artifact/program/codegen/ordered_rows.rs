@@ -26,13 +26,43 @@ impl OrderedRows {
         contributions: [Value; 2],
     ) -> Value {
         debug_assert!(matches!(op, Op::F64Add | Op::F64Sub));
-        let flags = MemFlags::new().with_endianness(Endianness::Little);
-        let [first, second] = contributions.map(|v| b.ins().bitcast(types::I8X16, flags, v));
+        let rows = Self::row_bytes(b, contributions);
         for mask in self.0 {
-            let bytes = b.ins().shuffle(first, second, mask);
-            let terms = b.ins().bitcast(types::F64X2, flags, bytes);
+            let terms = Self::term(b, rows, mask);
             sum = f64_arithmetic(b, op, sum, terms);
         }
         sum
+    }
+
+    /// Multiply two rows by the same ordered pair of right operands.
+    /// The row shuffle depends only on the left loads. AArch64 can use
+    /// a lane of the shared register without a separate broadcast.
+    pub(in crate::native_artifact::program) fn add_shared_right(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        mut sum: Value,
+        inputs: [Value; 2],
+        right: Value,
+    ) -> Value {
+        let rows = Self::row_bytes(b, inputs);
+        for (lane, mask) in self.0.into_iter().enumerate() {
+            let left = Self::term(b, rows, mask);
+            let coefficient = b.ins().extractlane(right, lane as u8);
+            let right = b.ins().splat(types::F64X2, coefficient);
+            let product = f64_arithmetic(b, Op::F64Mul, left, right);
+            sum = f64_arithmetic(b, Op::F64Add, sum, product);
+        }
+        sum
+    }
+
+    fn row_bytes(b: &mut FunctionBuilder<'_>, rows: [Value; 2]) -> [Value; 2] {
+        let flags = MemFlags::new().with_endianness(Endianness::Little);
+        rows.map(|value| b.ins().bitcast(types::I8X16, flags, value))
+    }
+
+    fn term(b: &mut FunctionBuilder<'_>, [first, second]: [Value; 2], mask: Immediate) -> Value {
+        let flags = MemFlags::new().with_endianness(Endianness::Little);
+        let bytes = b.ins().shuffle(first, second, mask);
+        b.ins().bitcast(types::F64X2, flags, bytes)
     }
 }
