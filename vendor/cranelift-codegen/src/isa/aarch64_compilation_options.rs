@@ -50,6 +50,8 @@ pub struct Aarch64CompilationOptions {
     pub ccmp_branch_select: bool,
     /// Fuse a logical shift and low mask into a bit-field extraction.
     pub extract_masked_fields: bool,
+    /// Fuse a low mask and left shift into a bit-field insertion into zero.
+    pub place_masked_fields: bool,
     /// Select masked-field insertions.
     pub masked_fields: Aarch64MaskedFields,
 }

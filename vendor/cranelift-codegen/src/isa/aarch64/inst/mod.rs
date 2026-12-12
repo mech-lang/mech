@@ -446,7 +446,7 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(rn);
             collector.reg_reuse_def(rd, 0);
         }
-        Inst::Ubfx { rd, rn, .. } => {
+        Inst::Ubfx { rd, rn, .. } | Inst::Ubfiz { rd, rn, .. } => {
             collector.reg_def(rd);
             collector.reg_use(rn);
         }
@@ -1719,6 +1719,17 @@ impl Inst {
                 let rd = pretty_print_ireg(rd.to_reg(), size);
                 let rn = pretty_print_ireg(rn, size);
                 format!("ubfx {rd}, {rn}, #{lsb}, #{width}")
+            }
+            &Inst::Ubfiz {
+                size,
+                rd,
+                rn,
+                lsb,
+                width,
+            } => {
+                let rd = pretty_print_ireg(rd.to_reg(), size);
+                let rn = pretty_print_ireg(rn, size);
+                format!("ubfiz {rd}, {rn}, #{lsb}, #{width}")
             }
             &Inst::CSel { rd, rn, rm, cond } => {
                 let rd = pretty_print_ireg(rd.to_reg(), OperandSize::Size64);

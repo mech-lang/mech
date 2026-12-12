@@ -45,25 +45,33 @@ fn masked(dfg: &DataFlowGraph, value: Value, ty: Type) -> Option<(Value, u64)> {
     Some((arg, mask & (u64::MAX >> (64 - ty.bits()))))
 }
 
-fn shifted(dfg: &DataFlowGraph, value: Value, ty: Type) -> Option<(Value, u8)> {
+fn shift_operand(
+    dfg: &DataFlowGraph,
+    value: Value,
+    ty: Type,
+    immediate: Opcode,
+    binary: Opcode,
+) -> Option<(Value, u8)> {
     let value = dfg.resolve_aliases(value);
     if dfg.value_type(value) != ty {
         return None;
     }
     let inst = dfg.value_def(value).inst()?;
     let (arg, count) = match dfg.insts[inst] {
-        InstructionData::BinaryImm64 {
-            opcode: Opcode::UshrImm,
-            arg,
-            imm,
-        } => (arg, imm.bits() as u64),
+        InstructionData::BinaryImm64 { opcode, arg, imm } if opcode == immediate => {
+            (arg, imm.bits() as u64)
+        }
         InstructionData::Binary {
-            opcode: Opcode::Ushr,
+            opcode,
             args: [arg, count],
-        } => (arg, constant(dfg, count)?),
+        } if opcode == binary => (arg, constant(dfg, count)?),
         _ => return None,
     };
     Some((arg, (count & u64::from(ty.bits() - 1)) as u8))
+}
+
+fn shifted(dfg: &DataFlowGraph, value: Value, ty: Type) -> Option<(Value, u8)> {
+    shift_operand(dfg, value, ty, Opcode::UshrImm, Opcode::Ushr)
 }
 
 fn unsigned_bits(dfg: &DataFlowGraph, value: Value, ty: Type) -> Option<u32> {
@@ -117,13 +125,49 @@ fn lower_extract(lower: &mut Lower<MInst>, inst: Inst) -> Option<InstOutput> {
     Some(smallvec::smallvec![ValueRegs::one(rd.to_reg())])
 }
 
+fn lower_placement(lower: &mut Lower<MInst>, inst: Inst) -> Option<InstOutput> {
+    let dfg = lower.dfg();
+    let value = *dfg.inst_results(inst).first()?;
+    let ty = dfg.value_type(value);
+    if !matches!(ty, I32 | I64) {
+        return None;
+    }
+    let (masked_value, lsb) = shift_operand(dfg, value, ty, Opcode::IshlImm, Opcode::Ishl)?;
+    let (source, mask) = masked(dfg, masked_value, ty)?;
+    if lsb == 0 || mask == 0 || mask & mask.wrapping_add(1) != 0 {
+        return None;
+    }
+    let width = mask.trailing_ones();
+    if width >= ty.bits() - u32::from(lsb) {
+        // The left shift already discards every bit above the mask.
+        return None;
+    }
+    let rn = lower.put_value_in_regs(source).only_reg()?;
+    let rd = lower.alloc_tmp(ty).only_reg()?;
+    lower.emit(MInst::Ubfiz {
+        size: OperandSize::from_ty(ty),
+        rd,
+        rn,
+        lsb,
+        width: width as u8,
+    });
+    Some(smallvec::smallvec![ValueRegs::one(rd.to_reg())])
+}
+
 pub(super) fn lower(
     lower: &mut Lower<MInst>,
     inst: Inst,
     options: &crate::isa::Aarch64CompilationOptions,
 ) -> Option<InstOutput> {
     use crate::isa::Aarch64MaskedFields::{Off, Wide, WideCopy};
-    if options.extract_masked_fields && let Some(result) = lower_extract(lower, inst) {
+    if options.extract_masked_fields
+        && let Some(result) = lower_extract(lower, inst)
+    {
+        return Some(result);
+    }
+    if options.place_masked_fields
+        && let Some(result) = lower_placement(lower, inst)
+    {
         return Some(result);
     }
     let dfg = lower.dfg();
@@ -278,7 +322,14 @@ mod tests {
     use crate::isa::{self, Aarch64CompilationOptions, Aarch64MaskedFields};
     use crate::settings::{self, Configurable};
 
-    fn contains_extract(ty: Type, shift: i64, mask: i64, enabled: bool, field: (u32, u32)) -> bool {
+    fn contains_field(
+        ty: Type,
+        shift: i64,
+        mask: i64,
+        enabled: bool,
+        place: bool,
+        encoding: (u32, u32),
+    ) -> bool {
         let mut flags = settings::builder();
         flags.set("opt_level", "speed").unwrap();
         let isa = isa::lookup_by_name("aarch64")
@@ -287,7 +338,8 @@ mod tests {
                 settings::Flags::new(flags),
                 Aarch64CompilationOptions {
                     masked_fields: Aarch64MaskedFields::Wide,
-                    extract_masked_fields: enabled,
+                    extract_masked_fields: enabled && !place,
+                    place_masked_fields: enabled && place,
                     ..Default::default()
                 },
             )
@@ -301,15 +353,22 @@ mod tests {
         function.layout.append_block(entry);
         let input = function.dfg.append_block_param(entry, ty);
         let mut cursor = FuncCursor::new(&mut function).at_bottom(entry);
-        let shifted = cursor.ins().ushr_imm(input, shift);
-        let result = cursor.ins().band_imm(shifted, mask);
+        let result = if place {
+            let masked = cursor.ins().band_imm(input, mask);
+            cursor.ins().ishl_imm(masked, shift)
+        } else {
+            let shifted = cursor.ins().ushr_imm(input, shift);
+            cursor.ins().band_imm(shifted, mask)
+        };
         cursor.ins().return_(&[result]);
 
         let mut context = Context::for_function(function);
-        let compiled = context.compile(isa.as_ref(), &mut Default::default()).unwrap();
-        let (lsb, high) = field;
+        let compiled = context
+            .compile(isa.as_ref(), &mut Default::default())
+            .unwrap();
+        let (rotate, end) = encoding;
         let opcode = if ty == I32 { 0x5300_0000 } else { 0xd340_0000 };
-        let expected = opcode | lsb << 16 | high << 10;
+        let expected = opcode | rotate << 16 | end << 10;
         compiled.buffer.data().chunks_exact(4).any(|bytes| {
             let word = u32::from_le_bytes(bytes.try_into().unwrap());
             word & !0x3ff == expected
@@ -323,9 +382,22 @@ mod tests {
             (I32, 39, 127, (7, 13)),
             (I64, -32, 511, (32, 40)),
         ] {
-            assert!(contains_extract(ty, shift, mask, true, field));
-            assert!(!contains_extract(ty, shift, mask, false, field));
+            assert!(contains_field(ty, shift, mask, true, false, field));
+            assert!(!contains_field(ty, shift, mask, false, false, field));
         }
-        assert!(!contains_extract(I64, 7, 5, true, (7, 9)));
+        assert!(!contains_field(I64, 7, 5, true, false, (7, 9)));
+    }
+
+    #[test]
+    fn unsigned_bit_field_placement_wraps_shifts_and_respects_opt_in() {
+        for (ty, shift, mask, encoding) in [
+            (I32, 33, 127, (31, 6)),
+            (I64, 1, 32767, (63, 14)),
+            (I64, 2, 32767, (62, 14)),
+        ] {
+            assert!(contains_field(ty, shift, mask, true, true, encoding));
+            assert!(!contains_field(ty, shift, mask, false, true, encoding));
+        }
+        assert!(!contains_field(I64, 7, 5, true, true, (57, 2)));
     }
 }

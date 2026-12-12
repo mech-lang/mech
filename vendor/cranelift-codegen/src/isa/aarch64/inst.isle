@@ -77,6 +77,14 @@
         (lsb u8)
         (width u8))
 
+       ;; Place a low unsigned field into a zeroed destination.
+       (Ubfiz
+        (size OperandSize)
+        (rd WritableReg)
+        (rn Reg)
+        (lsb u8)
+        (width u8))
+
        ;; An ALU operation with two register sources, one of which can be {zero,sign}-extended and
        ;; shifted, and a register destination.
        (AluRRRExtend

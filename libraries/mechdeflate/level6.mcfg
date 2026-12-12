@@ -24,6 +24,7 @@ config := {
     { name: "MECH_ARM64_INSERT_MASKED_FIELDS" value: "wide" }
     { name: "MECH_ARM64_LOOP_LIVE_RANGES" value: "1" }
     { name: "MECH_ARM64_PACK_NARROW_HALVES" value: "1" }
+    { name: "MECH_ARM64_PLACE_MASKED_FIELDS" value: "1" }
     { name: "MECH_ARM64_REUSE_I32_ARITHMETIC" value: "all" }
     { name: "MECH_ARM64_REUSE_I32_SHIFTS" value: "1" }
     { name: "MECH_ARM64_REUSE_I8_BOOLEAN_DEFINITIONS" value: "1" }
