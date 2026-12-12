@@ -915,6 +915,22 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
         reg.extend
     }
 
+    fn ld4_halfword_bank(&mut self, offset: i32) -> u8 {
+        // Adjacent 64-byte loads can use four disjoint caller-saved
+        // groups. Holding two packed results need not move the upper
+        // fields out of one fixed group and back again.
+        16 + 4 * offset.div_euclid(64).rem_euclid(4) as u8
+    }
+
+    fn output_quad(&mut self, first: Reg, second: Reg, third: Reg, fourth: Reg) -> InstOutput {
+        smallvec::smallvec![
+            ValueRegs::one(first),
+            ValueRegs::one(second),
+            ValueRegs::one(third),
+            ValueRegs::one(fourth),
+        ]
+    }
+
     fn emit(&mut self, inst: &MInst) -> Unit {
         self.lower_ctx.emit(inst.clone());
     }
