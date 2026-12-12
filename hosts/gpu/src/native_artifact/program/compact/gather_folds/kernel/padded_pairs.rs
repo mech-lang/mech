@@ -73,34 +73,71 @@ impl Streams {
             self.at_bases(weights, keys),
             self.at_bases(second_weights, second_keys),
         ];
-        // Both routes need these terms. Issue the first checked gathers
-        // before reading the suffixes, and retain the rounded prefix sums.
-        let sums = self.paired_prefix(b, &streams, bias, bound);
+        // Begin the checked gathers before probing the remaining words.
+        // Keep the second pair in registers so a failed padding test can
+        // use the very same weights and keys for the ordinary prefix.
+        let flags = MemFlags::new().with_readonly();
+        let [(first_a, next_a), (first_b, next_b)] = streams
+            .each_ref()
+            .map(|row| b.ins().load_f64x2_pair(types::F64X2, flags, row.weights, 0));
+        let first_keys = streams.each_ref().map(|row| load_pair(b, row.keys, 0));
+        let first_sum = self.paired_terms(b, bias, [first_a, first_b], &first_keys, bound);
+        let next_weights = [next_a, next_b];
+        let next_keys = streams.each_ref().map(|row| load_pair(b, row.keys, 16));
         let bits = streams.each_ref().map(|row| {
             Self::vector_padding_bits(b, [row.weights, row.keys], PADDING_PREFIX..width)
         });
         let either = b.ins().bor(bits[0], bits[1]);
         let either = b.ins().bor(either, unordered_term);
-        let first = b.ins().extractlane(sums, 0);
-        let second = b.ins().extractlane(sums, 1);
-        let ordered = b.ins().fcmp(FloatCC::Ordered, first, second);
 
+        let check_weights = b.create_block();
+        let early = b.create_block();
+        let second_pair = b.create_block();
         let classify = b.create_block();
         let exceptional = b.create_block();
         b.set_cold_block(exceptional);
         let ordinary = b.create_block();
         let padded = b.create_block();
+        let padded_sum = b.append_block_param(padded, types::F64X2);
         let publish = b.create_block();
         let result = b.append_block_param(publish, types::F64X2);
         let next = b.create_block();
+
+        // Any nonzero key needs the ordinary prefix. When both key pairs
+        // are zero, test the weights and the rest of the suffix together
+        // before speculating an early result.
+        let [left, right] = next_keys.map(|[a, c]| b.ins().bor(a, c));
+        let key_bits = b.ins().bor(left, right);
+        b.ins().brif(key_bits, second_pair, &[], check_weights, &[]);
+
+        b.switch_to_block(check_weights);
+        let [left, right] =
+            next_weights.map(|weight| b.ins().bitcast(types::I64X2, MemFlags::new(), weight));
+        let weight_bits = b.ins().bor(left, right);
+        let raw = b.ins().bor(either, weight_bits);
+        let active = b.ins().vany_true(raw);
+        b.ins().brif(active, second_pair, &[], early, &[]);
+
+        b.switch_to_block(early);
+        let first = b.ins().extractlane(first_sum, 0);
+        let second = b.ins().extractlane(first_sum, 1);
+        let ordered = b.ins().fcmp(FloatCC::Ordered, first, second);
+        b.ins()
+            .brif(ordered, padded, &[first_sum.into()], exceptional, &[]);
+
+        b.switch_to_block(second_pair);
+        let sums = self.paired_terms(b, first_sum, next_weights, &next_keys, bound);
+        let first = b.ins().extractlane(sums, 0);
+        let second = b.ins().extractlane(sums, 1);
+        let ordered = b.ins().fcmp(FloatCC::Ordered, first, second);
         b.ins().brif(ordered, classify, &[], exceptional, &[]);
 
         b.switch_to_block(classify);
         let any = b.ins().vany_true(either);
-        b.ins().brif(any, ordinary, &[], padded, &[]);
+        b.ins().brif(any, ordinary, &[], padded, &[sums.into()]);
 
         b.switch_to_block(padded);
-        let pair = f64_arithmetic(b, Op::F64Add, sums, zero_terms);
+        let pair = f64_arithmetic(b, Op::F64Add, padded_sum, zero_terms);
         b.ins().jump(publish, &[pair.into()]);
 
         b.switch_to_block(ordinary);
@@ -145,27 +182,17 @@ impl Streams {
         }
     }
 
-    fn paired_prefix(
+    fn paired_terms(
         &self,
         b: &mut FunctionBuilder<'_>,
-        streams: &[Self; 2],
-        mut sum: Value,
+        sum: Value,
+        weights: [Value; 2],
+        keys: &[[Value; 2]; 2],
         bound: Option<Value>,
     ) -> Value {
-        let flags = MemFlags::new().with_readonly();
-        let weights = streams.each_ref().map(|row| {
-            let (low, high) = b.ins().load_f64x2_pair(types::F64X2, flags, row.weights, 0);
-            [low, high]
-        });
-        let rows = OrderedRows::new(b);
-        for pair in 0..2 {
-            let offset = (pair * 16) as i32;
-            let keys = streams.each_ref().map(|row| load_pair(b, row.keys, offset));
-            self.check_keys(b, keys.as_flattened(), bound);
-            let products = [0, 1].map(|row| self.pair_products(b, weights[row][pair], &keys[row]));
-            sum = rows.apply(b, Op::F64Add, sum, products);
-        }
-        sum
+        self.check_keys(b, keys.as_flattened(), bound);
+        let products = [0, 1].map(|row| self.pair_products(b, weights[row], &keys[row]));
+        OrderedRows::new(b).apply(b, Op::F64Add, sum, products)
     }
 
     fn finish_suffix(
