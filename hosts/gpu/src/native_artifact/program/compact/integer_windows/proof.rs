@@ -55,6 +55,106 @@ pub(super) struct Expression {
     pub result: usize,
 }
 
+impl Expression {
+    fn collect_sum(
+        &self,
+        index: usize,
+        uses: &[usize],
+        terms: &mut Vec<usize>,
+        interior: &mut Vec<usize>,
+    ) -> u32 {
+        if let Cell::Add(a, b) = self.cells[index]
+            && uses[index] == 1
+        {
+            interior.push(index);
+            let left = self.collect_sum(a, uses, terms, interior);
+            let right = self.collect_sum(b, uses, terms, interior);
+            return 1 + left.max(right);
+        }
+        terms.push(index);
+        0
+    }
+
+    fn balance_additions(self, magnitude: i64) -> Self {
+        let mut uses = vec![0; self.cells.len()];
+        uses[self.result] = 1;
+        for &cell in &self.cells {
+            if let Cell::Add(a, b) | Cell::Sub(a, b) | Cell::Mul(a, b) = cell {
+                uses[a] += 1;
+                uses[b] += 1;
+            }
+        }
+
+        let mut folded = vec![false; self.cells.len()];
+        let mut groups = BTreeMap::new();
+        for (index, &cell) in self.cells.iter().enumerate().rev() {
+            let Cell::Add(a, b) = cell else { continue };
+            if folded[index] {
+                continue;
+            }
+            let mut terms = Vec::new();
+            let mut interior = Vec::new();
+            let left = self.collect_sum(a, &uses, &mut terms, &mut interior);
+            let right = self.collect_sum(b, &uses, &mut terms, &mut interior);
+            let depth = 1 + left.max(right);
+            if depth > (terms.len() - 1).ilog2() + 1 {
+                for node in interior {
+                    folded[node] = true;
+                }
+                groups.insert(index, terms);
+            }
+        }
+        if groups.is_empty() {
+            return self;
+        }
+
+        let mut cells = Vec::with_capacity(self.cells.len());
+        let mut remapped = vec![None; self.cells.len()];
+        for (index, &cell) in self.cells.iter().enumerate() {
+            if folded[index] {
+                continue;
+            }
+            let previous = |i: usize| remapped[i].expect("earlier sum input");
+            let result = if let Some(terms) = groups.get(&index) {
+                let terms: Vec<_> = terms.iter().map(|&i| previous(i)).collect();
+                balanced_sum(&mut cells, &terms)
+            } else {
+                let result = cells.len();
+                cells.push(match cell {
+                    Cell::Add(a, b) => Cell::Add(previous(a), previous(b)),
+                    Cell::Sub(a, b) => Cell::Sub(previous(a), previous(b)),
+                    Cell::Mul(a, b) => Cell::Mul(previous(a), previous(b)),
+                    _ => cell,
+                });
+                result
+            };
+            remapped[index] = Some(result);
+        }
+        // The original expression already fits at this bound. Keep it if
+        // any newly grouped partial sum would need a narrower admission.
+        if fits_signed_lanes(&cells, magnitude) {
+            Self {
+                cells,
+                result: remapped[self.result].expect("emitted expression result"),
+            }
+        } else {
+            self
+        }
+    }
+}
+
+fn balanced_sum(cells: &mut Vec<Cell>, terms: &[usize]) -> usize {
+    if let [only] = terms {
+        return *only;
+    }
+    let (left, right) = terms.split_at(terms.len() / 2);
+    let left = balanced_sum(cells, left);
+    let right = balanced_sum(cells, right);
+    let result = cells.len();
+    cells.push(Cell::Add(left, right));
+    result
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Axis {
     stride: u64,
@@ -1047,6 +1147,14 @@ impl Window {
                 }
             }
         }
+        // The rectangular slab emitter does not use the row carries of
+        // planar windows. Shorten its sum dependencies after proving the
+        // original ranges, keeping the original range guard and fees.
+        let expression = if axes.len() >= 3 {
+            interior.expression.balance_additions(magnitude)
+        } else {
+            interior.expression
+        };
         Some(Self {
             collection: cursor.collection(),
             first,
@@ -1055,11 +1163,51 @@ impl Window {
             lane,
             axes,
             inputs,
-            interior: interior.expression,
+            interior: expression,
             edge: edge_cell,
             magnitude,
         })
     }
+}
+
+#[test]
+fn balanced_additions_keep_shared_terms_and_the_original_checked_range() {
+    let cells = vec![
+        Cell::Literal(1),
+        Cell::Literal(2),
+        Cell::Literal(3),
+        Cell::Literal(4),
+        Cell::Literal(5),
+        Cell::Add(0, 1),
+        Cell::Add(5, 2),
+        Cell::Add(6, 3),
+        Cell::Add(7, 4),
+        Cell::Mul(8, 5),
+    ];
+    let balanced = Expression { cells, result: 9 }.balance_additions(5);
+    assert_eq!(&balanced.cells[5..], &[
+        Cell::Add(0, 1),
+        Cell::Add(5, 2),
+        Cell::Add(3, 4),
+        Cell::Add(6, 7),
+        Cell::Mul(8, 5),
+    ]);
+    assert_eq!(balanced.result, 9);
+
+    let max = i64::from(i32::MAX);
+    let cells = vec![
+        Cell::Literal(-max),
+        Cell::Literal(0),
+        Cell::Literal(max),
+        Cell::Literal(max),
+        Cell::Add(0, 1),
+        Cell::Add(4, 2),
+        Cell::Add(5, 3),
+    ];
+    let original = cells.clone();
+    assert!(fits_signed_lanes(&cells, 1));
+    let result = Expression { cells, result: 6 }.balance_additions(1);
+    assert_eq!(result.cells, original);
 }
 
 #[test]
