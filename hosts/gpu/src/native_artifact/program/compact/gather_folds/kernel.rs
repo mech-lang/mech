@@ -151,14 +151,18 @@ impl Streams {
         b.switch_to_block(load);
     }
 
-    fn pair_products(&self, b: &mut FunctionBuilder<'_>, left: Value, pair: &[Value]) -> Value {
+    fn gather_pair(&self, b: &mut FunctionBuilder<'_>, [first, second]: [Value; 2]) -> Value {
         let flags = MemFlags::new().with_readonly();
-        let a = address(b, self.values, pair[0]);
-        let c = address(b, self.values, pair[1]);
+        let a = address(b, self.values, first);
+        let c = address(b, self.values, second);
         let low = b.ins().load(types::F64, flags, a, 0);
         let high = b.ins().load(types::F64, flags, c, 0);
-        let right = b.ins().scalar_to_vector(types::F64X2, low);
-        let right = b.ins().insertlane(right, high, 1);
+        let pair = b.ins().scalar_to_vector(types::F64X2, low);
+        b.ins().insertlane(pair, high, 1)
+    }
+
+    fn pair_products(&self, b: &mut FunctionBuilder<'_>, left: Value, pair: &[Value]) -> Value {
+        let right = self.gather_pair(b, [pair[0], pair[1]]);
         f64_arithmetic(b, Op::F64Mul, left, right)
     }
 
@@ -474,6 +478,7 @@ impl Streams {
         seed: Value,
         limit: u64,
         single: Block,
+        weight_displacement: Value,
     ) -> [Value; 2] {
         let [first, middle, end] = bounds;
         // For 4 <= limit <= isize::MAX / 8, the unsigned subtractions
@@ -492,23 +497,37 @@ impl Streams {
         b.switch_to_block(together);
 
         let flags = MemFlags::new().with_readonly();
-        let keys = [first, middle].map(|start| {
-            let ptr = address(b, self.keys, start);
-            let raw = b.ins().load(types::I128, flags, ptr, 0);
-            let (a, c) = b.ins().isplit(raw);
-            [a, c]
+        let bases = [first, middle].map(|start| {
+            let base = address(b, self.keys, start);
+            // Both streams consume this address. Keep the shared base
+            // available to the indexed weight load after simplification.
+            b.func.preserve_value_placement(base);
+            base
         });
-        self.check_keys(b, keys.as_flattened(), None);
-        let products = [(first, keys[0]), (middle, keys[1])].map(|(start, keys)| {
-            let ptr = address(b, self.weights, start);
-            let weights = b.ins().load(types::F64X2, flags, ptr, 0);
-            self.pair_products(b, weights, &keys)
+        let keys = bases.map(|base| load_pair(b, base, 0));
+        // The same checked indices address both immutable streams.
+        // Keep the displacement between their bases outside the row loop.
+        let weights = bases.map(|base| {
+            let ptr = b.ins().iadd(base, weight_displacement);
+            b.ins().load(types::F64X2, flags, ptr, 0)
         });
-        // The first two products of each row feed that row's own seed
-        // in order. Their remaining spans are independent and may differ.
+        // Transpose the weights before checking keys. The ordered
+        // accumulators can then consume each product directly.
         let rows = OrderedRows::new(b);
-        let seeds = b.ins().splat(types::F64X2, seed);
-        let sums = rows.apply(b, Op::F64Add, seeds, products);
+        let weights = rows.columns(b, weights);
+        for weight in weights {
+            b.func.preserve_value_placement(weight);
+        }
+        self.check_keys(b, keys.as_flattened(), None);
+        let mut sums = b.ins().splat(types::F64X2, seed);
+        // Lane zero stays in the first row and lane one in the next.
+        // Each accumulator observes its first term before its second.
+        let [[first_a, second_a], [first_b, second_b]] = keys;
+        for (weight, pair) in weights.into_iter().zip([[first_a, first_b], [second_a, second_b]]) {
+            let values = self.gather_pair(b, pair);
+            let product = f64_arithmetic(b, Op::F64Mul, weight, values);
+            sums = f64_arithmetic(b, Op::F64Add, sums, product);
+        }
         [(0, first, middle), (1, middle, end)].map(|(lane, start, stop)| {
             let partial = b.ins().extractlane(sums, lane);
             let at = b.ins().iadd_imm(start, 2);
@@ -690,6 +709,17 @@ impl Fold {
                 Some(table) => b.ins().load(types::I64, flags, table, 0),
                 None => zero,
             };
+            let adjacent = offsets
+                .filter(|_| {
+                    cfg!(all(target_arch = "aarch64", target_endian = "little"))
+                        && self.count >= 2
+                        && self.terms >= 4
+                })
+                .map(|table| {
+                    let displacement = b.ins().isub(streams.weights, streams.keys);
+                    b.func.preserve_value_placement(displacement);
+                    (table, displacement)
+                });
             let row = b.create_block();
             let store = b.create_block();
             let done = b.create_block();
@@ -699,11 +729,7 @@ impl Fold {
             b.ins().jump(row, &[zero.into(), start.into()]);
             b.switch_to_block(row);
             let next = b.ins().iadd_imm(ordinal, 1);
-            if cfg!(all(target_arch = "aarch64", target_endian = "little"))
-                && let Some(table) = offsets
-                && self.count >= 2
-                && self.terms >= 4
-            {
+            if let Some((table, weight_displacement)) = adjacent {
                 let pair = b.create_block();
                 let single = b.create_block();
                 let two = b
@@ -714,7 +740,14 @@ impl Fold {
                 let ptr = address(b, table, next);
                 let ends = b.ins().load(types::I128, flags, ptr, 0);
                 let (middle, end) = b.ins().isplit(ends);
-                let [a, c] = streams.adjacent(b, [first, middle, end], seed, self.terms, single);
+                let [a, c] = streams.adjacent(
+                    b,
+                    [first, middle, end],
+                    seed,
+                    self.terms,
+                    single,
+                    weight_displacement,
+                );
                 let dest = address(b, out, ordinal);
                 b.ins().store(MemFlags::new(), a, dest, 0);
                 b.ins().store(MemFlags::new(), c, dest, 8);
