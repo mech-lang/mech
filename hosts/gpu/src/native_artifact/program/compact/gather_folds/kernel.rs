@@ -479,6 +479,7 @@ impl Streams {
         limit: u64,
         single: Block,
         weight_displacement: Value,
+        key_bound: Option<Value>,
     ) -> [Value; 2] {
         let [first, middle, end] = bounds;
         // For 4 <= limit <= isize::MAX / 8, the unsigned subtractions
@@ -518,12 +519,14 @@ impl Streams {
         for weight in weights {
             b.func.preserve_value_placement(weight);
         }
-        self.check_keys(b, keys.as_flattened(), None);
         let mut sums = b.ins().splat(types::F64X2, seed);
         // Lane zero stays in the first row and lane one in the next.
         // Each accumulator observes its first term before its second.
         let [[first_a, second_a], [first_b, second_b]] = keys;
         for (weight, pair) in weights.into_iter().zip([[first_a, first_b], [second_a, second_b]]) {
+            // Issue the first gathers once their own keys are checked.
+            // Both sums remain private if a later key needs source replay.
+            self.check_keys(b, &pair, key_bound);
             let values = self.gather_pair(b, pair);
             let product = f64_arithmetic(b, Op::F64Mul, weight, values);
             sums = f64_arithmetic(b, Op::F64Add, sums, product);
@@ -542,6 +545,88 @@ impl Streams {
             b.switch_to_block(finish);
             sum
         })
+    }
+
+    fn offset_pairs(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        output: Value,
+        table: Value,
+        count: u64,
+        capacity: u64,
+        seed: Value,
+    ) {
+        let flags = MemFlags::new().with_readonly();
+        let pair = b.create_block();
+        let fallback = b.create_block();
+        let single = b.create_block();
+        let final_check = b.create_block();
+        let final_row = b.create_block();
+        let done = b.create_block();
+        let [ordinal, first] = [(); 2].map(|_| b.append_block_param(pair, types::I64));
+        let [row, start, stop] = [(); 3].map(|_| b.append_block_param(single, types::I64));
+        let [remaining, remaining_start] =
+            [(); 2].map(|_| b.append_block_param(final_check, types::I64));
+        let last = (count - 1) as i64;
+        let weight_displacement = b.ins().isub(self.weights, self.keys);
+        b.func.preserve_value_placement(weight_displacement);
+        let key_bound = (self.length > 31).then(|| {
+            let bound = b.ins().iconst(types::I64, self.length as i64);
+            b.func.preserve_value_placement(bound);
+            bound
+        });
+        let begin = b.ins().load(types::I64, flags, table, 0);
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().jump(pair, &[zero.into(), begin.into()]);
+
+        let continue_at = |b: &mut FunctionBuilder<'_>, next: Value, begin: Value| {
+            let more_pairs = b.ins().icmp_imm(IntCC::UnsignedLessThan, next, last);
+            let args = [next.into(), begin.into()];
+            b.ins().brif(more_pairs, pair, &args, final_check, &args);
+        };
+        b.switch_to_block(pair);
+        // The initial call has at least two rows. The continuing edges
+        // prove ordinal < last, so both following offsets are readable.
+        let offset = address(b, table, ordinal);
+        let [middle, end] = load_pair(b, offset, 8);
+        let [a, c] = self.adjacent(
+            b,
+            [first, middle, end],
+            seed,
+            capacity,
+            fallback,
+            weight_displacement,
+            key_bound,
+        );
+        let dest = address(b, output, ordinal);
+        b.ins().store(MemFlags::new(), a, dest, 0);
+        b.ins().store(MemFlags::new(), c, dest, 8);
+        let after = b.ins().iadd_imm(ordinal, 2);
+        continue_at(b, after, end);
+
+        b.switch_to_block(fallback);
+        // Both offsets were in the table even when the paired span
+        // proof failed. The checked single row can reuse its end.
+        b.ins()
+            .jump(single, &[ordinal.into(), first.into(), middle.into()]);
+
+        b.switch_to_block(final_check);
+        let one_left = b.ins().icmp_imm(IntCC::Equal, remaining, last);
+        b.ins().brif(one_left, final_row, &[], done, &[]);
+        b.switch_to_block(final_row);
+        let end = b.ins().iconst(types::I64, count as i64);
+        let offset = address(b, table, end);
+        let end = b.ins().load(types::I64, flags, offset, 0);
+        b.ins()
+            .jump(single, &[remaining.into(), remaining_start.into(), end.into()]);
+
+        b.switch_to_block(single);
+        let answer = self.ordered(b, start, stop, seed, Some(capacity));
+        let dest = address(b, output, row);
+        b.ins().store(MemFlags::new(), answer, dest, 0);
+        let next = b.ins().iadd_imm(row, 1);
+        continue_at(b, next, stop);
+        b.switch_to_block(done);
     }
 
     fn ordered(
@@ -704,22 +789,17 @@ impl Fold {
             } else {
                 streams.fixed(b, out, seed, width, self.count, apple_silicon, None);
             }
+        } else if let Some(table) = offsets
+            && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+            && self.count >= 2
+            && self.terms >= 4
+        {
+            streams.offset_pairs(b, out, table, self.count, self.terms, seed);
         } else {
             let start = match offsets {
                 Some(table) => b.ins().load(types::I64, flags, table, 0),
                 None => zero,
             };
-            let adjacent = offsets
-                .filter(|_| {
-                    cfg!(all(target_arch = "aarch64", target_endian = "little"))
-                        && self.count >= 2
-                        && self.terms >= 4
-                })
-                .map(|table| {
-                    let displacement = b.ins().isub(streams.weights, streams.keys);
-                    b.func.preserve_value_placement(displacement);
-                    (table, displacement)
-                });
             let row = b.create_block();
             let store = b.create_block();
             let done = b.create_block();
@@ -729,36 +809,6 @@ impl Fold {
             b.ins().jump(row, &[zero.into(), start.into()]);
             b.switch_to_block(row);
             let next = b.ins().iadd_imm(ordinal, 1);
-            if let Some((table, weight_displacement)) = adjacent {
-                let pair = b.create_block();
-                let single = b.create_block();
-                let two = b
-                    .ins()
-                    .icmp_imm(IntCC::UnsignedLessThan, next, self.count as i64);
-                b.ins().brif(two, pair, &[], single, &[]);
-                b.switch_to_block(pair);
-                let ptr = address(b, table, next);
-                let ends = b.ins().load(types::I128, flags, ptr, 0);
-                let (middle, end) = b.ins().isplit(ends);
-                let [a, c] = streams.adjacent(
-                    b,
-                    [first, middle, end],
-                    seed,
-                    self.terms,
-                    single,
-                    weight_displacement,
-                );
-                let dest = address(b, out, ordinal);
-                b.ins().store(MemFlags::new(), a, dest, 0);
-                b.ins().store(MemFlags::new(), c, dest, 8);
-                let after = b.ins().iadd_imm(ordinal, 2);
-                let more = b
-                    .ins()
-                    .icmp_imm(IntCC::UnsignedLessThan, after, self.count as i64);
-                b.ins()
-                    .brif(more, row, &[after.into(), end.into()], done, &[]);
-                b.switch_to_block(single);
-            }
             let (end, capacity) = match self.segments {
                 Segments::Fixed(width) => (b.ins().iadd_imm(first, width as i64), None),
                 Segments::Offsets(_) => {
