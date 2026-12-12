@@ -35,6 +35,19 @@ fn test_aarch64_binemit() {
     // Then:
     //
     //      $ echo "mov x1, x2" | aarch64inst.sh
+    insns.push((
+        Inst::StoreWidenedI32x4Pair {
+            lo: vreg(30),
+            hi: vreg(28),
+            rn: xreg(3),
+            next: writable_xreg(3),
+            lo_sign: writable_vreg(31),
+            hi_sign: writable_vreg(29),
+            flags: MemFlags::trusted(),
+        },
+        "DF07214F7E889F4C9D07214F7C88004C",
+        "sshr.4s q31, q30, #31 ; st2.4s { q30, q31 }, [x3], #32 ; sshr.4s q29, q28, #31 ; st2.4s { q28, q29 }, [x3]",
+    ));
     insns.push((Inst::Ret {}, "C0035FD6", "ret"));
     insns.push((
         Inst::AuthenticatedRet {
@@ -4437,6 +4450,84 @@ fn test_aarch64_binemit() {
         },
         "6899985F",
         "fmul s8, s11, v24.s[2]",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size8x8,
+        },
+        "0294250E",
+        "mla v2.8b, v2.8b, v0.8b, v5.8b",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size8x16,
+        },
+        "0294254E",
+        "mla v2.16b, v2.16b, v0.16b, v5.16b",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size16x4,
+        },
+        "0294650E",
+        "mla v2.4h, v2.4h, v0.4h, v5.4h",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size16x8,
+        },
+        "0294654E",
+        "mla v2.8h, v2.8h, v0.8h, v5.8h",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size32x2,
+        },
+        "0294A50E",
+        "mla v2.2s, v2.2s, v0.2s, v5.2s",
+    ));
+
+    insns.push((
+        Inst::VecRRRMod {
+            alu_op: VecALUModOp::Mla,
+            rd: writable_vreg(2),
+            ri: vreg(2),
+            rn: vreg(0),
+            rm: vreg(5),
+            size: VectorSize::Size32x4,
+        },
+        "0294A54E",
+        "mla v2.4s, v2.4s, v0.4s, v5.4s",
     ));
 
     insns.push((

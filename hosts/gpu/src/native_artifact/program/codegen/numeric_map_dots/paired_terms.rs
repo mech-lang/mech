@@ -113,7 +113,7 @@ pub(super) fn emit(
     count: Value,
     maximum: u64,
 ) -> (Value, LoopBound) {
-    let (sum, body) = emit_loop(b, streams, count, true, None);
+    let (sum, body) = emit_loop::<false>(b, streams, count, true, None);
     (
         sum,
         LoopBound {
@@ -132,7 +132,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous(
     count: Value,
     branch_on_decrement: bool,
 ) -> Value {
-    emit_loop(
+    emit_loop::<false>(
         b,
         [(left, Direction::Forward), (right, Direction::Forward)],
         count,
@@ -148,10 +148,20 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     right: Value,
     count: Value,
 ) -> Value {
+    emit_groups::<false>(b, left, right, count, None)
+}
+
+fn emit_groups<const SAME_STREAM: bool>(
+    b: &mut FunctionBuilder<'_>,
+    left: Value,
+    right: Value,
+    count: Value,
+    seed: Option<Value>,
+) -> Value {
     const TERMS: i64 = 8;
     let groups = b.ins().ushr_imm(count, 3);
     let remaining = b.ins().band_imm(count, TERMS - 1);
-    let zero = b.ins().f64const(0.0);
+    let initial = seed.unwrap_or_else(|| b.ins().f64const(0.0));
     let body = b.create_block();
     let tail = b.create_block();
     for ty in [types::I64, types::I64, types::I64, types::F64] {
@@ -163,19 +173,23 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     b.ins().brif(
         groups,
         body,
-        &[left, right, groups, zero].map(Into::into),
+        &[left, right, groups, initial].map(Into::into),
         tail,
-        &[left, right, zero].map(Into::into),
+        &[left, right, initial].map(Into::into),
     );
     b.switch_to_block(body);
     let [left, right, groups, mut sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     for offset in (0..TERMS as i32 * 8).step_by(16) {
         let a = b.ins().load(types::F64X2, MemFlags::new(), left, offset);
-        let c = b.ins().load(types::F64X2, MemFlags::new(), right, offset);
+        let c = if SAME_STREAM {
+            a
+        } else {
+            b.ins().load(types::F64X2, MemFlags::new(), right, offset)
+        };
         sum = add_pair(b, sum, a, c);
     }
     let left = b.ins().iadd_imm(left, TERMS * 8);
-    let right = b.ins().iadd_imm(right, TERMS * 8);
+    let right = if SAME_STREAM { left } else { b.ins().iadd_imm(right, TERMS * 8) };
     let groups = b.ins().iadd_imm(groups, -1);
     b.ins().brif(
         groups,
@@ -186,7 +200,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_groups(
     );
     b.switch_to_block(tail);
     let [left, right, sum] = <[Value; 3]>::try_from(b.block_params(tail)).unwrap();
-    emit_loop(
+    emit_loop::<SAME_STREAM>(
         b,
         [(left, Direction::Forward), (right, Direction::Forward)],
         remaining,
@@ -346,9 +360,10 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    four_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
+    let sums = four_rows(b, moving, shared, count, shared_is_left, false, |_, moving, row| {
         (moving, row as i32 * pitch)
-    })
+    });
+    scalar_rows(b, sums)
 }
 
 /// Each row belongs to one of two input matrices. Their common k offset is
@@ -359,8 +374,21 @@ pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_streams
     shared: Value,
     count: Value,
 ) -> [Value; 4] {
+    let sums = emit_four_contiguous_packs(b, rows, shared, count, false);
+    scalar_rows(b, sums)
+}
+
+/// Keep the four ordered results in adjacent row pairs for packed consumers.
+/// The caller must prove a positive even count before selecting the pair-only loop.
+pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_packs(
+    b: &mut FunctionBuilder<'_>,
+    rows: [Value; 4],
+    shared: Value,
+    count: Value,
+    nonempty_even: bool,
+) -> [Value; 2] {
     let zero = b.ins().iconst(types::I64, 0);
-    four_rows(b, zero, shared, count, false, |b, offset, row| {
+    four_rows(b, zero, shared, count, false, nonempty_even, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
     })
 }
@@ -371,67 +399,76 @@ fn four_rows(
     shared: Value,
     count: Value,
     shared_is_left: bool,
+    nonempty_even: bool,
     address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
-) -> [Value; 4] {
-    let flags = MemFlags::new().with_endianness(Endianness::Little);
-    let [low_lanes, high_lanes] = [(0u8, 16u8), (8, 24)].map(|(first, second)| {
-        let bytes = (first..first + 8).chain(second..second + 8).collect::<Vec<_>>();
-        b.func.dfg.immediates.push(ConstantData::from(bytes))
-    });
+) -> [Value; 2] {
+    let rows = super::super::ordered_rows::OrderedRows::new(b);
     let pairs = b.ins().ushr_imm(count, 1);
-    let odd = b.ins().band_imm(count, 1);
+    let odd = (!nonempty_even).then(|| b.ins().band_imm(count, 1));
     let body = b.create_block();
-    let tail = b.create_block();
-    let scalar = b.create_block();
+    let remainder = odd.map(|odd| (b.create_block(), b.create_block(), odd));
     let done = b.create_block();
     for _ in 0..3 {
         b.append_block_param(body, types::I64);
     }
-    for _ in 0..2 {
-        b.append_block_param(tail, types::I64);
+    if let Some((tail, _, _)) = remainder {
+        for _ in 0..2 {
+            b.append_block_param(tail, types::I64);
+        }
     }
     for _ in 0..2 {
         b.append_block_param(body, types::F64X2);
-        b.append_block_param(tail, types::F64X2);
+        if let Some((tail, _, _)) = remainder {
+            b.append_block_param(tail, types::F64X2);
+        }
         b.append_block_param(done, types::F64X2);
     }
     let zero = b.ins().f64const(0.0);
     let zero = b.ins().splat(types::F64X2, zero);
-    b.ins().brif(
-        pairs, body, &[moving, shared, pairs, zero, zero].map(Into::into),
-        tail, &[moving, shared, zero, zero].map(Into::into),
-    );
+    let start = [moving, shared, pairs, zero, zero].map(Into::into);
+    if let Some((tail, _, _)) = remainder {
+        b.ins().brif(pairs, body, &start, tail, &[moving, shared, zero, zero].map(Into::into));
+    } else {
+        b.ins().jump(body, &start);
+    }
     b.switch_to_block(body);
 
     let [moving, shared, remaining, sum01, sum23] =
         <[Value; 5]>::try_from(b.block_params(body)).unwrap();
     let common = load_pair(b, shared, Direction::Forward);
-    let terms: [Value; 4] = std::array::from_fn(|row| {
+    let input = |b: &mut FunctionBuilder<'_>, row| {
         let (base, offset) = address(b, moving, row);
-        let input = b.ins().load(types::F64X2, MemFlags::new(), base, offset);
-        let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
-        let products = f64_arithmetic(b, F64Mul, left, right);
-        b.ins().bitcast(types::I8X16, flags, products)
-    });
-    let [sum01, sum23] = [(sum01, terms[0], terms[1]), (sum23, terms[2], terms[3])]
-        .map(|(sum, first, second)| {
-            let low = b.ins().shuffle(first, second, low_lanes);
-            let high = b.ins().shuffle(first, second, high_lanes);
-            let low = b.ins().bitcast(types::F64X2, flags, low);
-            let high = b.ins().bitcast(types::F64X2, flags, high);
-            let partial = f64_arithmetic(b, F64Add, sum, low);
-            f64_arithmetic(b, F64Add, partial, high)
+        b.ins().load(types::F64X2, MemFlags::new(), base, offset)
+    };
+    let [sum01, sum23] = if cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && !shared_is_left
+    {
+        let [row0, row1, row2, row3] = std::array::from_fn(|row| input(b, row));
+        [
+            rows.add_shared_right(b, sum01, [row0, row1], common),
+            rows.add_shared_right(b, sum23, [row2, row3], common),
+        ]
+    } else {
+        let terms: [Value; 4] = std::array::from_fn(|row| {
+            let input = input(b, row);
+            let (left, right) = if shared_is_left { (common, input) } else { (input, common) };
+            f64_arithmetic(b, F64Mul, left, right)
         });
+        [
+            rows.apply(b, F64Add, sum01, [terms[0], terms[1]]),
+            rows.apply(b, F64Add, sum23, [terms[2], terms[3]]),
+        ]
+    };
     let moving = b.ins().iadd_imm(moving, 16);
     let shared = b.ins().iadd_imm(shared, 16);
     let remaining = b.ins().iadd_imm(remaining, -1);
-    b.ins().brif(
-        remaining,
-        body,
-        &[moving, shared, remaining, sum01, sum23].map(Into::into),
-        tail,
-        &[moving, shared, sum01, sum23].map(Into::into),
-    );
+    let next = [moving, shared, remaining, sum01, sum23].map(Into::into);
+    let Some((tail, scalar, odd)) = remainder else {
+        b.ins().brif(remaining, body, &next, done, &[sum01, sum23].map(Into::into));
+        b.switch_to_block(done);
+        return <[Value; 2]>::try_from(b.block_params(done)).unwrap();
+    };
+    b.ins().brif(remaining, body, &next, tail, &[moving, shared, sum01, sum23].map(Into::into));
     b.switch_to_block(tail);
     let [moving, shared, sum01, sum23] =
         <[Value; 4]>::try_from(b.block_params(tail)).unwrap();
@@ -452,7 +489,10 @@ fn four_rows(
     }).collect::<Vec<_>>();
     b.ins().jump(done, &[totals[0].into(), totals[1].into()]);
     b.switch_to_block(done);
-    let [sum01, sum23] = <[Value; 2]>::try_from(b.block_params(done)).unwrap();
+    <[Value; 2]>::try_from(b.block_params(done)).unwrap()
+}
+
+fn scalar_rows(b: &mut FunctionBuilder<'_>, [sum01, sum23]: [Value; 2]) -> [Value; 4] {
     [
         b.ins().extractlane(sum01, 0),
         b.ins().extractlane(sum01, 1),
@@ -467,7 +507,7 @@ pub(super) fn emit_ordered(
     streams: [(Value, Direction); 2],
     count: Value,
 ) -> Value {
-    emit_loop(b, streams, count, true, None).0
+    emit_loop::<false>(b, streams, count, true, None).0
 }
 
 pub(super) fn emit_ordered_from(
@@ -476,10 +516,21 @@ pub(super) fn emit_ordered_from(
     count: Value,
     sum: Value,
 ) -> Value {
-    emit_loop(b, streams, count, true, Some(sum)).0
+    emit_loop::<false>(b, streams, count, true, Some(sum)).0
 }
 
-fn emit_loop(
+pub(super) fn emit_square_from(
+    b: &mut FunctionBuilder<'_>,
+    data: Value,
+    count: Value,
+    sum: Value,
+) -> Value {
+    // Four independent pair loads and multiplies share a backedge. Each
+    // pair still feeds its low and high lanes to the one ordered running sum.
+    emit_groups::<true>(b, data, data, count, Some(sum))
+}
+
+fn emit_loop<const SAME_STREAM: bool>(
     b: &mut FunctionBuilder<'_>,
     [left, right]: [(Value, Direction); 2],
     count: Value,
@@ -512,10 +563,10 @@ fn emit_loop(
     b.switch_to_block(body);
     let [l, r, remaining, sum] = <[Value; 4]>::try_from(b.block_params(body)).unwrap();
     let first = load_pair(b, l, left.1);
-    let second = load_pair(b, r, right.1);
+    let second = if SAME_STREAM { first } else { load_pair(b, r, right.1) };
     let next = add_pair(b, sum, first, second);
     let l_next = b.ins().iadd_imm(l, 2 * left.1.step());
-    let r_next = b.ins().iadd_imm(r, 2 * right.1.step());
+    let r_next = if SAME_STREAM { l_next } else { b.ins().iadd_imm(r, 2 * right.1.step()) };
     let fewer = b.ins().iadd_imm(remaining, -1);
     let args = [l_next.into(), r_next.into(), fewer.into(), next.into()];
     // Branch on the carried countdown itself. A separate comparison can
@@ -538,7 +589,7 @@ fn emit_loop(
     b.ins().brif(odd, tail, &[], done, &[sum.into()]);
     b.switch_to_block(tail);
     let first = b.ins().load(types::F64, MemFlags::new(), l, 0);
-    let second = b.ins().load(types::F64, MemFlags::new(), r, 0);
+    let second = if SAME_STREAM { first } else { b.ins().load(types::F64, MemFlags::new(), r, 0) };
     let product = f64_arithmetic(b, F64Mul, first, second);
     let sum = f64_arithmetic(b, F64Add, sum, product);
     b.ins().jump(done, &[sum.into()]);

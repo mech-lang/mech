@@ -205,15 +205,22 @@ impl ArrayImports {
         module: &mut M,
         observe: bool,
     ) -> Result<Self, NativeCompileError> {
-        let forward_view_geometry = compiler_inputs
+        let requested_geometry = compiler_inputs
             .var_os("MECH_COMPACT_FORWARD_VIEW_GEOMETRY")
             .is_some();
-        let register_backing = forward_view_geometry
-            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
-            && cfg!(all(target_arch = "aarch64", target_os = "macos"))
+        let packed_writable = compiler_inputs
+            .var_os("MECH_COMPACT_PACK_WRITABLE_STORAGE")
+            .is_some();
+        let requested_registers = requested_geometry
             && compiler_inputs
                 .var_os("MECH_COMPACT_REGISTER_BACKING")
                 .is_some();
+        // The Apple AArch64 runtime can return the address and owner directly.
+        // Rebuild the other lanes from the admitted source or allocation request.
+        let register_backing = cfg!(all(target_arch = "aarch64", target_os = "macos"))
+            && module.isa().default_call_conv() == cranelift_codegen::isa::CallConv::AppleAarch64
+            && (requested_registers || (!observe && !packed_writable));
+        let forward_view_geometry = requested_geometry || register_backing;
         let allocate = if register_backing {
             declare_import(module, "mech_compact_allocate_backing", 5, 2)?
         } else {
@@ -226,11 +233,7 @@ impl ArrayImports {
                 7,
                 2,
             )?)
-        } else if forward_view_geometry
-            && compiler_inputs
-                .var_os("MECH_COMPACT_PACK_WRITABLE_STORAGE")
-                .is_some()
-        {
+        } else if forward_view_geometry && packed_writable {
             Some(declare_import(
                 module,
                 "mech_compact_writable_scalar",

@@ -2,6 +2,7 @@
 //! admission is unchanged. A failed speculative window restarts the checked
 //! DAG over immutable sources; only its private disjoint scratch was touched.
 use super::*;
+use super::super::numeric_phase_reductions::MapSquares;
 mod fixed_line;
 mod fixed_rows;
 pub(in crate::native_artifact::program::codegen) use fixed_line::RegisterBank;
@@ -11,9 +12,10 @@ mod stencil_pair;
 pub(in crate::native_artifact::program::codegen) use stencil_pair::{SplitLiteral, StencilPair, prove_alternating};
 pub(in crate::native_artifact::program::codegen) use selected_row::Recipe as SelectedRow;
 use crate::native_artifact::compiler::f64_arithmetic;
+use cranelift_codegen::ir::{ConstantData, Endianness};
 use crate::native_artifact::program::codegen::numeric_map::selection::Selection;
 use crate::native_artifact::program::prepare::numeric_maps::dots::{
-    CellPath, CellProgram, CellValue,
+    CellPath, CellProgram, CellValue, Grouping,
 };
 use mech_engine::native_artifact::NativeScalarOp;
 
@@ -136,27 +138,61 @@ impl<'p> SameCell<'p> {
 pub(in crate::native_artifact::program::codegen) struct ResultMasks {
     scalar: cranelift_frontend::Variable,
     packed: cranelift_frontend::Variable,
+    high_words: bool,
 }
 impl ResultMasks {
     pub(in crate::native_artifact::program::codegen) fn new(b: &mut FunctionBuilder<'_>) -> Self {
+        Self::with_high_words(b, false)
+    }
+
+    fn with_high_words(b: &mut FunctionBuilder<'_>, high_words: bool) -> Self {
         let scalar = b.declare_var(types::I8);
-        let packed = b.declare_var(types::I64.by(2).unwrap());
+        let kind = if high_words { types::I32X4 } else { types::I64X2 };
+        let packed = b.declare_var(kind);
         let zero = b.ins().iconst(types::I8, 0);
         b.def_var(scalar, zero);
-        let zero = b.ins().iconst(types::I64, 0);
-        let zero = b.ins().splat(types::I64.by(2).unwrap(), zero);
+        let zero = b.ins().iconst(kind.lane_type(), 0);
+        let zero = b.ins().splat(kind, zero);
         b.def_var(packed, zero);
-        Self { scalar, packed }
+        Self { scalar, packed, high_words }
     }
+
     pub(in crate::native_artifact::program::codegen) fn push(self, b: &mut FunctionBuilder<'_>, value: Value, vector: bool) {
+        if vector && self.high_words {
+            self.push_high_words(b, value, value);
+            return;
+        }
         let bad = super::super::numeric_product_epilogues::nonfinite_mask(b, value, vector);
         let variable = if vector { self.packed } else { self.scalar };
         let previous = b.use_var(variable);
         let combined = b.ins().bor(previous, bad);
         b.def_var(variable, combined);
     }
+    fn push_high_words(self, b: &mut FunctionBuilder<'_>, first: Value, second: Value) {
+        use super::super::numeric_phase_magnitude::HIGH_WORDS;
+        let lanes = MemFlags::new().with_endianness(Endianness::Little);
+        let high = b.func.dfg.immediates.push(ConstantData::from(HIGH_WORDS.as_slice()));
+        let first = b.ins().bitcast(types::I8X16, lanes, first);
+        let second = b.ins().bitcast(types::I8X16, lanes, second);
+        let words = b.ins().shuffle(first, second, high);
+        let words = b.ins().bitcast(types::I32X4, lanes, words);
+        // The left shift drops the sign. All exponent bits remain, so
+        // an unsigned maximum detects either sign of Infinity and every NaN.
+        let magnitudes = b.ins().ishl_imm(words, 1);
+        let previous = b.use_var(self.packed);
+        let maximum = b.ins().umax(previous, magnitudes);
+        b.def_var(self.packed, maximum);
+    }
+
     pub(in crate::native_artifact::program::codegen) fn validate(self, b: &mut FunctionBuilder<'_>, slow: Block) {
         let packed = b.use_var(self.packed);
+        let packed = if self.high_words {
+            let inf = b.ins().iconst(types::I32, i64::from(0xffe0_0000u32));
+            let limit = b.ins().splat(types::I32X4, inf);
+            b.ins().icmp(IntCC::UnsignedGreaterThanOrEqual, packed, limit)
+        } else {
+            packed
+        };
         let packed = b.ins().vany_true(packed);
         let scalar = b.use_var(self.scalar);
         let bad = b.ins().bor(scalar, packed);
@@ -234,6 +270,80 @@ fn evaluate_node(
     Ok(value)
 }
 
+/// Consume two consecutive F64 packs per iteration. A packed inner
+/// stride and the full group bound are checked once per row. Remaining
+/// columns keep their existing pair/scalar path and its ordered carry.
+fn square_prefix(
+    b: &mut FunctionBuilder<'_>,
+    context: &Context<'_>,
+    path: &CellPath,
+    masks: ResultMasks,
+    squares: MapSquares,
+    prepared: &[streams::Prepared],
+    row_reads: &[Option<Value>],
+    packed: Value,
+    columns: Value,
+    row: Value,
+    source_columns: Value,
+    output: Value,
+) -> Result<Value, NativeCompileError> {
+    let zero = b.ins().iconst(types::I64, 0);
+    let full = b.ins().band_imm(columns, -4);
+    let count = b.ins().select(packed, full, zero);
+    let bytes = b.ins().ishl_imm(count, 3);
+    let group = b.create_block();
+    let done = b.create_block();
+    let at = b.append_block_param(group, types::I64);
+    let sum = b.append_block_param(group, types::F64);
+    let seed = b.use_var(squares.sum);
+    let bases = prepared
+        .iter()
+        .zip(row_reads)
+        .map(|(source, scalar)| {
+            if let Some(value) = scalar {
+                (true, b.ins().splat(types::F64X2, *value))
+            } else {
+                (false, source.row_base(b, row))
+            }
+        })
+        .collect::<Vec<_>>();
+    let row_index = b.ins().imul(row, source_columns);
+    let displacement = b.ins().ishl_imm(row_index, 3);
+    let destination = b.ins().iadd(output, displacement);
+    let active = b.ins().icmp_imm(IntCC::NotEqual, count, 0);
+    b.ins().brif(active, group, &[zero.into(), seed.into()], done, &[]);
+    b.switch_to_block(group);
+    let flags = MemFlags::new();
+    let inputs = bases
+        .iter()
+        .map(|&(broadcast, value)| {
+            if broadcast {
+                [value; 2]
+            } else {
+                let ptr = b.ins().iadd(value, at);
+                let (first, second) = b.ins().load_f64x2_pair(types::F64X2, flags, ptr, 0);
+                [first, second]
+            }
+        })
+        .collect::<Vec<_>>();
+    let first = evaluate(b, context.captures, path, true, |_, i| inputs[i][0])?;
+    let second = evaluate(b, context.captures, path, true, |_, i| inputs[i][1])?;
+    debug_assert!(masks.high_words);
+    if !squares.check_completed_sum {
+        masks.push_high_words(b, first, second);
+    }
+    let address = b.ins().iadd(destination, at);
+    b.ins().store_f64x2_pair(flags, first, second, address, 0);
+    let sum = super::paired_terms::add_pair(b, sum, first, first);
+    let sum = super::paired_terms::add_pair(b, sum, second, second);
+    b.def_var(squares.sum, sum);
+    let next = b.ins().iadd_imm(at, 32);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, next, bytes);
+    b.ins().brif(more, group, &[next.into(), sum.into()], done, &[]);
+    b.switch_to_block(done);
+    Ok(count)
+}
+
 fn window(
     b: &mut FunctionBuilder<'_>,
     context: &Context<'_>,
@@ -248,6 +358,7 @@ fn window(
     output: Value,
     maximum: Option<[u64; 2]>,
     loop_bounds: &mut Vec<super::super::numeric_transaction::LoopBound>,
+    squares: Option<MapSquares>,
 ) -> Result<(), NativeCompileError> {
     let work = b.create_block();
     let done = b.create_block();
@@ -291,7 +402,9 @@ fn window(
     let has_columns = prepared
         .iter()
         .any(|s| !s.inner_invariant() && s.outer_invariant());
-    let start_row = if rectangular && has_rows && has_columns {
+    // Interleaving rows would reorder the consumer's additions. A paired
+    // column still supplies two adjacent terms of the same ordered fold.
+    let start_row = if squares.is_none() && rectangular && has_rows && has_columns {
         row_pairs::emit(
             b,
             context,
@@ -333,7 +446,21 @@ fn window(
                 .then(|| stream.cell(b, zero, at_y, false))
         })
         .collect::<Vec<_>>();
-    b.def_var(x, zero);
+    // Two packs per varying stream leave room for arithmetic and
+    // validation. Only unrecorded, ordered maps use this extra backedge.
+    let prefix = if let Some(squares) = squares
+        && cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && prepared.len() <= 4
+        && maximum.is_none()
+    {
+        square_prefix(
+            b, context, path, masks, squares, &prepared, &row_reads, packed, counts[0],
+            at_y, source_columns, base,
+        )?
+    } else {
+        zero
+    };
+    b.def_var(x, prefix);
     b.ins().jump(head, &[]);
     b.switch_to_block(head);
     let at_x = b.use_var(x);
@@ -353,7 +480,19 @@ fn window(
             Some(value) => value,
             None => prepared[at].cell(b, at_x, at_y, vector),
         })?;
-        masks.push(b, result, vector);
+        if !squares.is_some_and(|squares| squares.check_completed_sum) {
+            masks.push(b, result, vector);
+        }
+        if let Some(squares) = squares {
+            let sum = b.use_var(squares.sum);
+            let next = if vector {
+                super::paired_terms::add_pair(b, sum, result, result)
+            } else {
+                let square = f64_arithmetic(b, NativeScalarOp::F64Mul, result, result);
+                f64_arithmetic(b, NativeScalarOp::F64Add, sum, square)
+            };
+            b.def_var(squares.sum, next);
+        }
         let row = b.ins().imul(at_y, source_columns);
         let at = b.ins().iadd(row, at_x);
         let bytes = b.ins().imul_imm(at, 8);
@@ -399,6 +538,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
     output: Value,
     selection: Option<&Selection>,
     whole_initialized: Option<Value>,
+    squares: Option<MapSquares>,
     complete: Block,
 ) -> Result<(), NativeCompileError> {
     emit_inner(
@@ -418,6 +558,7 @@ pub(in crate::native_artifact::program::codegen) fn emit(
         whole_initialized,
         None,
         None,
+        squares,
         complete,
     )
     .map(|_| ())
@@ -457,6 +598,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_recorded(
         whole_initialized,
         None,
         Some(maximum),
+        None,
         complete,
     )
 }
@@ -495,6 +637,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_transactional(
         selection,
         whole_initialized,
         Some((same_cell, abort)),
+        None,
         None,
         complete,
     )
@@ -673,7 +816,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_fixed_windows(
             let count = tile.count.map(|value| b.ins().iconst(types::I64, value as i64));
             window(
                 b, &context, masks, &tile.path, &matrices, [first_col, first_row], count,
-                [one, row_start], columns, rectangular, destination, None, &mut Vec::new(),
+                [one, row_start], columns, rectangular, destination, None, &mut Vec::new(), None,
             )?;
         }
         masks.validate(b, miss);
@@ -709,7 +852,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_staged(
     let complete = b.create_block();
     emit_inner(
         b, None, region, plan, captures, matrices, first, elements, columns, inner_start,
-        inner_count, destination, selection, None, Some((same_cell, miss)), None, complete,
+        inner_count, destination, selection, None, Some((same_cell, miss)), None, None, complete,
     )?;
     b.switch_to_block(complete);
     Ok(())
@@ -732,21 +875,37 @@ fn emit_inner(
     whole_initialized: Option<Value>,
     transaction: Option<(&SameCell<'_>, Block)>,
     recorded: Option<[u64; 2]>,
+    squares: Option<MapSquares>,
     complete: Block,
 ) -> Result<Vec<super::super::numeric_transaction::LoopBound>, NativeCompileError> {
     let skip_identity = frame.is_none();
+    let mut grouping = None;
     let recipe = if let Some((authority, abort)) = transaction {
         if !authority.matches(plan, region) {
             b.ins().jump(abort, &[]);
             return Ok(Vec::new());
         }
         authority.recipe.clone()
-    } else {
-        let Some(recipe) = CellProgram::derive(plan, region) else {
-            return Ok(Vec::new());
-        };
+    } else if let Some(recipe) = CellProgram::derive(plan, region) {
         recipe
+    } else if selection.is_none() && recorded.is_none() && frame.is_some()
+        && let Some((recipe, grid)) = Grouping::derive(plan, region)
+    {
+        grouping = Some(grid);
+        recipe
+    } else {
+        return Ok(Vec::new());
     };
+    // A reduction can follow one complete, dense traversal. Selected
+    // windows, transposed output and transactional replay keep their own order.
+    let squares = squares.filter(|_| {
+        frame.is_some()
+            && transaction.is_none()
+            && selection.is_none()
+            && region.rectangle.is_some()
+            && region.transpose.is_none()
+            && matches!(recipe.paths.as_slice(), [path] if path.predicates.is_empty())
+    });
     // Selection already proves one exact source edge. Keep only compatible
     // complete paths; no runtime coordinate or arbitrary predicate is trusted.
     let paths = recipe
@@ -833,6 +992,38 @@ fn emit_inner(
         }
         require(b, good, slow);
     }
+    // An exact rectangular source can index a pair of vectors by the
+    // quotient and remainder of its row-major ordinal. The rectangular
+    // storage is unchanged. Only the private stream descriptors and loop
+    // bounds use the new grouping, after checking current geometry.
+    // A carried sum still consumes consecutive cells. Even for odd group
+    // widths the scalar tail precedes the next group's first pair.
+    let mut views;
+    let (matrices, source_count, inner_count) = if let Some(grouping) = grouping {
+        for (coordinate, expected) in [(start, 1), (inner_start, 1), (source_count, grouping.columns)] {
+            let exact = b.ins().icmp_imm(IntCC::Equal, coordinate, expected as i64);
+            require(b, exact, slow);
+        }
+        let remaining = b.ins().urem_imm(count, grouping.width as i64);
+        let whole = b.ins().icmp_imm(IntCC::Equal, remaining, 0);
+        require(b, whole, slow);
+        let rows = b.ins().udiv_imm(count, grouping.width as i64);
+        let columns = b.ins().iconst(types::I64, grouping.width as i64);
+        views = matrices.to_vec();
+        for operand in &recipe.paths[0].reads {
+            if operand.indices.len() == 2 {
+                let (ptr, cells, r, c) = matrices[operand.matrix];
+                let exact_rows = b.ins().icmp(IntCC::Equal, r, inner_count);
+                let exact_columns = b.ins().icmp(IntCC::Equal, c, source_count);
+                let full = b.ins().band(exact_rows, exact_columns);
+                require(b, full, slow);
+                views[operand.matrix] = (ptr, cells, rows, columns);
+            }
+        }
+        (views.as_slice(), columns, rows)
+    } else {
+        (matrices, source_count, inner_count)
+    };
     let zero = b.ins().iconst(types::I64, 0);
     let one = b.ins().iconst(types::I64, 1);
     let rectangular = region.rectangle.is_some();
@@ -846,7 +1037,8 @@ fn emit_inner(
         },
         |s| s.windows(b),
     );
-    let masks = ResultMasks::new(b);
+    let high_words = squares.is_some() && cfg!(all(target_arch = "aarch64", target_endian = "little"));
+    let masks = ResultMasks::with_high_words(b, high_words);
     let mut loop_bounds = Vec::new();
     for path in paths {
         if skip_identity && transaction.is_some_and(|(proof, _)| proof.identity(path)) {
@@ -899,11 +1091,24 @@ fn emit_inner(
                     output,
                     maximum,
                     &mut loop_bounds,
+                    squares,
                 )?;
             }
         }
     }
-    masks.validate(b, slow);
+    if let Some(squares) = squares.filter(|squares| squares.check_completed_sum) {
+        // No nonfinite cell can contribute a finite square. All terms
+        // are nonnegative and the ordered sum starts at +0. Overflow from
+        // finite cells declines as well, preserving the ordinary FP path.
+        let sum = b.use_var(squares.sum);
+        super::super::numeric_product_epilogues::finite(b, sum, false, slow);
+    } else {
+        masks.validate(b, slow);
+    }
+    if let Some(squares) = squares {
+        let ready = b.ins().iconst(types::I8, 1);
+        b.def_var(squares.valid, ready);
+    }
     // Same complete-prefix certificate as the checked selected map. Holes in
     // selected-only scratch never become initialized merely through fast code.
     if let Some(frame) = frame {
@@ -949,7 +1154,7 @@ mod tests {
         u64,
     ) -> u64;
     const SOURCE: &str = "a := left<[f64]>\nx := rows<[f64]>\ny := columns<[f64]>\n[[((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j]) | i <- 1u64..=last_row<u64>]' | j <- 1u64..=last_column<u64>]\n";
-    fn function(source: &str) -> Function {
+    fn function(source: &str, reduce: bool) -> Function {
         let parsed = parse_canonical_document(
             TextSnapshot::new(DocumentId(0x4146434b), Revision(1), source).unwrap(),
             ParseConfig::default(),
@@ -971,10 +1176,13 @@ mod tests {
         let region = layout
             .regions
             .iter()
-            .find(|r| r.rectangle.is_some() && CellProgram::derive(&plan, r).is_some())
+            .find(|r| r.rectangle.is_some() && (CellProgram::derive(&plan, r).is_some()
+                || Grouping::derive(&plan, r).is_some()))
             .unwrap();
-        let recipe = CellProgram::derive(&plan, region).unwrap();
-        assert_eq!(recipe.paths.len(), 2);
+        let recipe = CellProgram::derive(&plan, region)
+            .or_else(|| Grouping::derive(&plan, region).map(|(recipe, _)| recipe))
+            .unwrap();
+        assert_eq!(recipe.paths.len(), if reduce { 1 } else { 2 });
         let mut f = Function::new();
         f.signature.params = vec![AbiParam::new(types::I64); 10];
         f.signature.returns = vec![AbiParam::new(types::I64)];
@@ -1009,18 +1217,27 @@ mod tests {
                 });
             }
             let complete = b.create_block();
+            let squares = reduce.then(|| MapSquares::declare(&mut b));
             // The production caller validates complete frames/spans. This
             // wrapper supplies exact live banks and exposes fast/declined
             // status without executing the original checked DAG afterward.
             emit(
                 &mut b, args[0], region, &plan, &captures, &matrices, one, count, args[6], one,
-                args[5], args[4], None, None, complete,
+                args[5], args[4], None, None, squares, complete,
             )
             .unwrap();
             let declined = b.ins().iconst(types::I64, 1);
             b.ins().return_(&[declined]);
             b.switch_to_block(complete);
-            let fast = b.ins().iconst(types::I64, 0);
+            let fast = if let Some(squares) = squares {
+                let valid = b.use_var(squares.valid);
+                let sum = b.use_var(squares.sum);
+                let bits = b.ins().bitcast(types::I64, MemFlags::new(), sum);
+                let invalid = b.ins().iconst(types::I64, -1);
+                b.ins().select(valid, bits, invalid)
+            } else {
+                b.ins().iconst(types::I64, 0)
+            };
             b.ins().return_(&[fast]);
             b.seal_all_blocks();
             b.finalize();
@@ -1028,6 +1245,9 @@ mod tests {
         f
     }
     fn compile(source: &str) -> (cranelift_jit::JITModule, Kernel, String) {
+        compile_map(source, false)
+    }
+    fn compile_map(source: &str, reduce: bool) -> (cranelift_jit::JITModule, Kernel, String) {
         let mut module = cranelift_jit::JITModule::new(
             cranelift_jit::JITBuilder::with_flags(
                 &[("opt_level", "speed")],
@@ -1036,7 +1256,12 @@ mod tests {
             .unwrap(),
         );
         let mut context = module.make_context();
-        context.func = function(source);
+        context.func = function(source, reduce);
+        #[cfg(all(target_arch = "aarch64", target_endian = "little"))]
+        if reduce {
+            let ir = context.func.display().to_string();
+            assert!(ir.contains("load_f64x2_pair") && ir.contains("store_f64x2_pair"), "{ir}");
+        }
         assert_eq!(
             context
                 .func
@@ -1080,11 +1305,115 @@ mod tests {
         (module, kernel, asm)
     }
     #[test]
+    fn affine_map_cells_fold_published_rows_in_order_with_odd_tails() {
+        let source = SOURCE.replace(
+            "((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j])",
+            "(a[i,j] - x[i] * y[j])",
+        );
+        let (_module, kernel, _asm) = compile_map(&source, true);
+        let sentinel = 0xbad0_bad0_bad0_bad0;
+        for rows in [1, 2, 3, 6] {
+            for cols in 1..=17 {
+                let x = (0..rows).map(|i| i as f64 * 0.125).collect::<Vec<_>>();
+                let y = (0..cols).map(|i| i as f64 - 0.375).collect::<Vec<_>>();
+                let mut a = vec![1.0; rows * cols];
+                // Large terms make splitting the reduction or mixing rows
+                // observable even when every cell result agrees.
+                a[cols - 1] = 134_217_728.0;
+                let mut dst = vec![sentinel; a.len() + 2];
+                let mut frame = Frame::default();
+                for value in [
+                    -0.0,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::from_bits(0x7ff0_0000_0000_0001),
+                    -f64::MAX,
+                    -0.0,
+                ] {
+                    let last = a.len() - 1;
+                    a[last] = value;
+                    let exceptional = !value.is_finite();
+                    frame.next = 0;
+                    // SAFETY: all input spans and the disjoint output have
+                    // the exact extents passed to this generated function.
+                    let result = unsafe {
+                        kernel(
+                            &mut frame, a.as_ptr(), x.as_ptr(), y.as_ptr(),
+                            dst.as_mut_ptr().add(1), rows as u64, cols as u64,
+                            0, rows as u64, cols as u64,
+                        )
+                    };
+                    assert_eq!([dst[0], dst[a.len() + 1]], [sentinel; 2]);
+                    if exceptional {
+                        assert_eq!((result, frame.next), (1, 0));
+                        continue;
+                    }
+                    let mut sum = 0.0f64;
+                    for (i, &v) in a.iter().enumerate() {
+                        let cell = v - std::hint::black_box(x[i / cols] * y[i % cols]);
+                        assert_eq!(dst[i + 1], cell.to_bits());
+                        sum += std::hint::black_box(cell * cell);
+                    }
+                    assert_eq!(result, sum.to_bits(), "{rows} x {cols}");
+                    assert_eq!(frame.next, a.len() as u64);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn affine_map_cells_fold_regrouped_rows_in_physical_order() {
+        let sentinel = 0xfeed_face_dead_beef;
+        for width in [3usize, 5, 10] {
+            let ordinal = "((i - 1u64) * 6u64 + j - 1u64)";
+            let cell = format!(
+                "(a[i,j] - x[{ordinal} / {width}u64 + 1u64] * y[{ordinal} % {width}u64 + 1u64])"
+            );
+            let source = SOURCE.replace(
+                "((j > cut<u64>)? | true => a[i,j] - x[i] * y[j] | false => a[i,j])",
+                &cell,
+            );
+            let (_module, kernel, _asm) = compile_map(&source, true);
+            let mut a = [1.0; 30];
+            a[4] = 134_217_728.0;
+            let x = (0..30 / width).map(|i| (i + 1) as f64 * 0.125).collect::<Vec<_>>();
+            let y = (0..width).map(|i| i as f64 - 0.375).collect::<Vec<_>>();
+            // The middle calls have a different source width, a partial
+            // group or a short vector. None may publish a completed sum.
+            for (rows, cols, len) in [(5, 6, width), (6, 5, width), (4, 6, width), (5, 6, width - 1), (5, 6, width)] {
+                let mut frame = Frame::default();
+                let mut dst = [sentinel; 32];
+                // SAFETY: every declared input span fits its separate array.
+                let bits = unsafe {
+                    kernel(
+                        &mut frame, a.as_ptr(), x.as_ptr(), y.as_ptr(), dst.as_mut_ptr().add(1),
+                        rows, cols, 0, x.len() as u64, len as u64,
+                    )
+                };
+                assert_eq!([dst[0], dst[31]], [sentinel; 2]);
+                if cols != 6 || (rows * cols) % width as u64 != 0 || len != width {
+                    assert_eq!((bits, frame.next), (1, 0));
+                    continue;
+                }
+                let mut sum = 0.0f64;
+                for i in 0..(rows * cols) as usize {
+                    let cell = a[i] - std::hint::black_box(x[i / width] * y[i % width]);
+                    assert_eq!(dst[i + 1], cell.to_bits());
+                    sum += std::hint::black_box(cell * cell);
+                }
+                assert_eq!(bits, sum.to_bits());
+                assert_eq!(frame.next, rows * cols);
+            }
+        }
+    }
+
+    #[test]
     fn affine_map_cells_direct_dynamic_kernel_simd_tails_null_inactive_bounds_alias_and_canaries() {
         let (_module, kernel, _assembly) = compile(SOURCE);
         let sentinel = 0xbad0_bad0_bad0_bad0;
         for rows in [0, 1, 2, 3, 5] {
-            for columns in [0, 1, 2, 3, 5, 8] {
+            // Exercise every pair and scalar tail, including shifted windows.
+            for columns in 0..=13 {
                 for cut in [0, 1, 3, 8, u64::MAX] {
                     let a = (0..rows * columns)
                         .map(|i| i as f64 * 0.25 - 1.0)

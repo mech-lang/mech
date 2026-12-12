@@ -113,6 +113,37 @@ pub(super) fn emit(
     });
 }
 
+/// The separately compiled leaf receives only admitted full four-row bands.
+#[cfg(feature = "canonical-native-program")]
+pub(in crate::native_artifact::program) fn emit_complete_column_bands(
+    b: &mut FunctionBuilder<'_>,
+    [left, right, output]: [Value; 3],
+    [rows, inner]: [Value; 2],
+    nonempty_even: bool,
+    done: Block,
+) {
+    let band = b.create_block();
+    for _ in 0..3 {
+        b.append_block_param(band, types::I64);
+    }
+    let pitch = b.ins().ishl_imm(inner, 3);
+    let groups = b.ins().ushr_imm(rows, 2);
+    b.ins().jump(band, &[left, output, groups].map(Into::into));
+    b.switch_to_block(band);
+    let [left, output, groups] = <[Value; 3]>::try_from(b.block_params(band)).unwrap();
+    let row1 = b.ins().iadd(left, pitch);
+    let row2 = b.ins().iadd(row1, pitch);
+    let row3 = b.ins().iadd(row2, pitch);
+    let [first, second] = paired_terms::emit_four_contiguous_packs(
+        b, [left, row1, row2, row3], right, inner, nonempty_even,
+    );
+    b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, 0);
+    let left = b.ins().iadd(row3, pitch);
+    let output = b.ins().iadd_imm(output, (PRODUCT_TILE_ROWS * 8) as i64);
+    let groups = b.ins().iadd_imm(groups, -1);
+    b.ins().brif(groups, band, &[left, output, groups].map(Into::into), done, &[]);
+}
+
 /// Contract one admitted column, then finish each output in its current
 /// register. Exact matrix epilogue leaves share its contiguous output layout.
 pub(in crate::native_artifact::program) fn emit_column_epilogue(
@@ -237,6 +268,33 @@ pub(super) fn emit_band(
     let columns_header = b.create_block();
     let columns_body = b.create_block();
     let next_rows = b.create_block();
+    if step == PRODUCT_TILE_ROWS && !transposed_left && epilogue.is_none()
+        && nan_cancelled.is_none() && !wide_dense_tiles
+    {
+        // A single output column makes the entire RHS a unit-stride
+        // stream. The enclosing band proves four complete, adjacent LHS
+        // rows. SIMD lanes carry separate ordered sums.
+        let single = b.create_block();
+        let ordinary = b.create_block();
+        let one = b.ins().icmp_imm(IntCC::Equal, columns, 1);
+        b.ins().brif(one, single, &[], ordinary, &[]);
+        b.switch_to_block(single);
+        let first = b.ins().imul(at_row, inner);
+        let pitch = b.ins().ishl_imm(inner, 3);
+        let row0 = address(b, left, first);
+        let row1 = b.ins().iadd(row0, pitch);
+        let row2 = b.ins().iadd(row1, pitch);
+        let row3 = b.ins().iadd(row2, pitch);
+        let sums = paired_terms::emit_four_contiguous_streams(
+            b, [row0, row1, row2, row3], right, inner,
+        );
+        let destination = address(b, output, at_row);
+        for (row, value) in sums.into_iter().enumerate() {
+            b.ins().store(MemFlags::new(), value, destination, (row * 8) as i32);
+        }
+        b.ins().jump(next_rows, &[]);
+        b.switch_to_block(ordinary);
+    }
     b.ins().jump(columns_header, &[]);
     b.switch_to_block(columns_header);
     let at_column = b.use_var(column);
@@ -679,7 +737,7 @@ fn store_full_width_pair(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cranelift_codegen::ir::{AbiParam, Function, Opcode};
+    use cranelift_codegen::ir::{AbiParam, Function, InstructionData, Opcode};
     use cranelift_frontend::FunctionBuilderContext;
     use cranelift_module::{Linkage, Module, default_libcall_names};
     type Product = unsafe extern "C" fn(u64, u64, u64, u64, u64, u64) -> u64;
@@ -820,6 +878,50 @@ mod tests {
                     if args.len() != 4 {
                         return false;
                     }
+                    // The contiguous-column schedule shuffles four rows
+                    // into independent accumulators. The other two schedules
+                    // stride by pitch.
+                    let shuffles = f
+                        .layout
+                        .block_insts(block)
+                        .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Shuffle)
+                        .count();
+                    if shuffles != 0 {
+                        assert_eq!(shuffles, 4);
+                        let shared = if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+                            let mut shared = None;
+                            for (term, &right) in args.iter().enumerate() {
+                                let splat = f.dfg.value_def(right).unwrap_inst();
+                                assert_eq!(f.dfg.insts[splat].opcode(), Opcode::Splat);
+                                let lane = f.dfg.inst_args(splat)[0];
+                                let extract = f.dfg.value_def(lane).unwrap_inst();
+                                let InstructionData::BinaryImm8 {
+                                    opcode: Opcode::Extractlane,
+                                    arg: packed,
+                                    imm: lane,
+                                } = f.dfg.insts[extract]
+                                else {
+                                    panic!("expected a lane of the shared RHS");
+                                };
+                                assert_eq!(lane, (term % 2) as u8);
+                                assert_eq!(*shared.get_or_insert(packed), packed);
+                            }
+                            shared.unwrap()
+                        } else {
+                            assert!(args.iter().all(|&v| v == args[0]));
+                            args[0]
+                        };
+                        assert_eq!(f.dfg.value_type(shared), types::F64X2);
+                        let load = f.dfg.value_def(shared).unwrap_inst();
+                        assert_eq!(f.dfg.insts[load].opcode(), Opcode::Load);
+                        assert_eq!(
+                            f.layout.block_insts(block)
+                                .filter(|&i| f.dfg.insts[i].opcode() == Opcode::Load)
+                                .count(),
+                            5,
+                        );
+                        return true;
+                    }
                     assert!(args.iter().all(|&v| v == args[0]));
                     // The first load is the shared RHS. Each successive LHS
                     // address derives from the preceding LHS by the same pitch.
@@ -841,7 +943,7 @@ mod tests {
                     true
                 })
                 .count();
-            assert_eq!(shared, if paired { 2 } else { 0 }, "{}", f.display());
+            assert_eq!(shared, 3, "{}", f.display());
             let mut module = cranelift_jit::JITModule::new(
                 cranelift_jit::JITBuilder::with_flags(
                     &[("opt_level", "speed")],

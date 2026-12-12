@@ -1,0 +1,638 @@
+//! Join adjacent, already proved mirrored writes and inward selections.
+//! The outer state is recovered exactly after every complete pair of runs.
+//! A partial final span, a width change and the first copy-on-write stay checked.
+use super::{
+    ARRAY_OWNER, Analysis, BTreeSet, Buffers, Direction, FunctionBuilder, INDEX, InstBuilder,
+    IntCC, LayoutKind, MemFlags, Op, Pattern, Run, State, Tail, Value, Word, Words, Work,
+    cell_pointer, emit_span, guard_sole_owner, ordered_selection, span, types, upper_bound,
+};
+
+pub(super) fn primitive(op: Op, operands: &[Word]) -> Option<Word> {
+    use Word::*;
+    Some(match (op, operands) {
+        (Op::U64Mul, [Width, Bits(2)] | [Bits(2), Width]) => DoubleWidth,
+        (Op::U64Add, [First, DoubleWidth] | [DoubleWidth, First]) => End,
+        (Op::U64Sub, [End, Bits(1)]) => Last,
+        (Op::U64Lt, [Cursor, End]) | (Op::U64Gt, [End, Cursor]) => Active,
+        _ => {
+            if let Some((last, active_when_true)) = upper_bound(op, operands, Width) {
+                WidthThrough {
+                    last,
+                    active_when_true,
+                }
+            } else {
+                let (last, active_when_true) = upper_bound(op, operands, First)?;
+                Through {
+                    last,
+                    active_when_true,
+                }
+            }
+        }
+    })
+}
+
+pub(super) struct Kernel {
+    pub(super) copy_entry: usize,
+    pub(super) selection_entry: usize,
+    pub(super) last: u64,
+    pub(super) maximum_width: u64,
+    width: usize,
+    comparison: IntCC,
+}
+
+pub(super) fn derive(analysis: &Analysis<'_>, tail: &Tail, runs: &[Run]) -> Vec<Run> {
+    let mut result = vec![];
+    let LayoutKind::Tagged(variants) = &analysis.layout.ty(tail.carrier().get()).kind else {
+        return result;
+    };
+    for copy in runs
+        .iter()
+        .filter(|r| matches!(r.work, Work::Mirrored { .. }))
+    {
+        for selection in runs.iter().filter(|r| matches!(r.work, Work::Selection(_))) {
+            for (tag, variant) in variants.iter().enumerate() {
+                if variant
+                    .ty
+                    .as_ref()
+                    .is_some_and(|p| p.words == 2 * super::ARRAY_WORDS + 2)
+                    && let Some(run) = prove(analysis, tail, tag as u64, copy, selection)
+                {
+                    result.push(run);
+                }
+            }
+        }
+    }
+    result
+}
+
+fn prove(
+    analysis: &Analysis<'_>,
+    tail: &Tail,
+    tag: u64,
+    copy: &Run,
+    selection: &Run,
+) -> Option<Run> {
+    let carrier = tail.carrier().get();
+    let ty = analysis.layout.ty(carrier);
+    let LayoutKind::Tagged(variants) = &ty.kind else {
+        return None;
+    };
+    let base = analysis.layout.slot(carrier);
+    let Work::Mirrored { first, width } = copy.work else {
+        return None;
+    };
+    let Work::Selection(ref inward) = selection.work else {
+        return None;
+    };
+    let (first, width) = (first - base, width - base);
+    let (lo, hi, comparison) = inward.adjacent(first, width)?;
+    let copy_tag = copy.tag?.1;
+    let select_tag = selection.tag?.1;
+    let buffers = copy.buffers?;
+    let reversed = selection.buffers?;
+    if buffers.source != reversed.destination
+        || buffers.destination != reversed.source
+        || tag == copy_tag
+        || tag == select_tag
+        || copy_tag == select_tag
+    {
+        return None;
+    }
+
+    // Only the common representation is admissible. The active run proofs
+    // establish the array directions, element order and exact affine limit.
+    let state = |tag: u64, cursor: usize| -> Option<State> {
+        let v = variants.get(tag as usize)?;
+        let payload = v.ty.as_ref()?;
+        let fields = payload.fields().ok()?;
+        for lane in [first, width, cursor] {
+            fields
+                .iter()
+                .any(|f| v.offset + f.offset == lane && f.ty.kind == INDEX)
+                .then_some(())?;
+        }
+        for slot in [buffers.source, buffers.destination] {
+            fields
+                .iter()
+                .any(|f| {
+                    base + v.offset + f.offset == slot
+                        && matches!(f.ty.kind, LayoutKind::Array { .. })
+                })
+                .then_some(())?;
+        }
+        Some(State {
+            tag: Some(tag),
+            payload: v.offset,
+            payload_words: payload.words,
+            buffers: None,
+            cursor,
+            pattern: Pattern::SpanLink { first, width },
+        })
+    };
+    let outer = state(tag, first)?;
+    let mirror = state(copy_tag, copy.cursor - base)?;
+    let select = state(select_tag, selection.cursor - base)?;
+    if [outer, mirror, select]
+        .iter()
+        .zip([2, 3, 5])
+        .any(|(s, n)| s.payload_words != 2 * super::ARRAY_WORDS + n || s.payload != outer.payload)
+    {
+        return None;
+    }
+    let begin = analysis.walk(tail, outer, false, None, None)?;
+    let handoff = analysis.walk(tail, mirror, false, None, None)?;
+    let finish = analysis.walk(tail, select, false, None, None)?;
+    let last = begin.trace.last?;
+    let maximum_width = begin.trace.group?.min(last / 2);
+    if maximum_width == 0
+        || last > (isize::MAX / 8) as u64
+        || handoff.sites[handoff.cursor_entry] != copy.entry
+        || handoff.trace.guard? != copy.guard
+        || finish.sites[finish.cursor_entry] != selection.entry
+        || finish.trace.guard? != selection.guard
+        || [&handoff, &finish]
+            .iter()
+            .any(|w| w.trace.group.is_some() || w.trace.last.is_some())
+    {
+        return None;
+    }
+    let mut seed = mirror.basis(ty.words);
+    seed[mirror.cursor] = Word::First;
+    let mut ready = select.basis(ty.words);
+    ready[select.cursor] = Word::First;
+    ready[lo] = Word::First;
+    ready[hi] = Word::Last;
+    let mut back = outer.basis(ty.words);
+    back[first] = Word::Cursor;
+    if begin.trace.words(tail.next())? != seed
+        || handoff.trace.words(tail.next())? != ready
+        || finish.trace.words(tail.next())? != back
+    {
+        return None;
+    }
+
+    // Check every transition separately. A temporary retain across an
+    // entry would invalidate the sole-owner assumption inside the next run.
+    let owners = ty
+        .owners
+        .iter()
+        .map(|lane| base + lane)
+        .collect::<BTreeSet<_>>();
+    let active = [
+        buffers.source + ARRAY_OWNER,
+        buffers.destination + ARRAY_OWNER,
+    ];
+    if owners.len() != 2 || !active.iter().all(|s| owners.contains(s)) {
+        return None;
+    }
+    let initial = active.map(|s| (s, s)).into_iter().collect();
+    let mut seen = BTreeSet::new();
+    for (from, to) in [(&begin, &handoff), (&handoff, &finish), (&finish, &begin)] {
+        let entry = from.sites[from.cursor_entry];
+        if !active
+            .iter()
+            .all(|&slot| analysis.owners.live_at_entry(entry, slot))
+        {
+            return None;
+        }
+        let mut sites = from.sites[from.cursor_entry..].to_vec();
+        sites.push(tail.latch() as usize);
+        sites.extend_from_slice(&to.sites[..to.cursor_entry]);
+        analysis.prove_owners(
+            &sites,
+            to.sites[to.cursor_entry],
+            None,
+            &[],
+            &owners,
+            &initial,
+        )?;
+        seen.extend(sites);
+    }
+    // Include the two active arms in the escape check. Each has already
+    // passed the independent write, owner and loop-carried value proofs.
+    let signed = variants[select_tag as usize]
+        .ty
+        .as_ref()?
+        .fields()
+        .ok()?
+        .iter()
+        .find_map(|field| {
+            if let LayoutKind::Array { element } = &field.ty.kind
+                && let LayoutKind::Scalar { signed, .. } = element.kind
+            {
+                Some(signed)
+            } else {
+                None
+            }
+        })?;
+    for (visit, roles, pattern) in [
+        (mirror, buffers, Pattern::Mirrored { first, width }),
+        (select, reversed, Pattern::Selection { signed }),
+    ] {
+        let state = State {
+            pattern,
+            buffers: Some(Buffers {
+                source: roles.source - base,
+                destination: roles.destination - base,
+            }),
+            ..visit
+        };
+        for arm in [true, false] {
+            seen.extend(analysis.trace(tail, state, arm, None)?.sites);
+        }
+    }
+    // The outer tag and width are invariant. Ordinary execution always
+    // recomputes the projected fields through the outer cursor test before
+    // either of its exits can read them.
+    let guard = begin.trace.guard?;
+    let test = begin.sites.iter().position(|&site| site == guard)?;
+    let replayed = begin.sites.get(begin.cursor_entry..=test)?;
+    if !analysis.no_escape(&seen, replayed, carrier) {
+        return None;
+    }
+    Some(Run {
+        entry: begin.sites[begin.cursor_entry],
+        guard,
+        copy: None,
+        tag: Some((base, tag)),
+        buffers: Some(buffers),
+        cursor: base + first,
+        work: Work::SpanCycle(Kernel {
+            copy_entry: copy.entry,
+            selection_entry: selection.entry,
+            last,
+            maximum_width,
+            width: base + width,
+            comparison,
+        }),
+    })
+}
+
+impl Kernel {
+    pub(super) fn emit(&self, run: &Run, b: &mut FunctionBuilder<'_>, words: &Words) {
+        let (tag_slot, tag) = run.tag.expect("proved tagged cycle");
+        let actual = words.read(b, tag_slot);
+        let first = words.read(b, run.cursor);
+        let width = words.read(b, self.width);
+        // 0 < width <= last/2, so every admitted group's exclusive
+        // end and all intermediate one-based indices are representable.
+        let double = b.ins().iadd(width, width);
+        let limit = b.ins().iconst(types::I64, (self.last + 1) as i64);
+        let final_start = b.ins().isub(limit, double);
+        let lower = b.ins().iadd_imm(first, -1);
+        let lower = b.ins().ishl_imm(lower, 3);
+        let length = b.ins().iconst(types::I64, self.last as i64);
+        let bytes = b.ins().ishl_imm(length, 3);
+        let buffers = run.buffers.expect("proved cycle views");
+        let input = span(b, words, buffers.source, lower, bytes, length);
+        let scratch = span(b, words, buffers.destination, lower, bytes, length);
+        let before = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, input.limit, scratch.lower);
+        let after = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, scratch.limit, input.lower);
+        let mut valid = b.ins().bor(before, after);
+        for check in [
+            b.ins().icmp_imm(IntCC::Equal, actual, tag as i64),
+            b.ins().icmp_imm(IntCC::NotEqual, first, 0),
+            b.ins().icmp_imm(IntCC::NotEqual, width, 0),
+            b.ins().icmp_imm(
+                IntCC::UnsignedLessThanOrEqual,
+                width,
+                self.maximum_width as i64,
+            ),
+            b.ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, first, final_start),
+            input.valid,
+            scratch.valid,
+            b.ins().icmp(IntCC::NotEqual, input.owner, scratch.owner),
+        ] {
+            valid = b.ins().band(valid, check);
+        }
+        let inspect = b.create_block();
+        let ordinary = b.create_block();
+        b.ins().brif(valid, inspect, &[], ordinary, &[]);
+        b.switch_to_block(inspect);
+        guard_sole_owner(b, input.owner, ordinary);
+        guard_sole_owner(b, scratch.owner, ordinary);
+
+        if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            let single = b.create_block();
+            let general = b.create_block();
+            let unit = b.ins().icmp_imm(IntCC::Equal, width, 1);
+            b.ins().brif(unit, single, &[], general, &[]);
+            b.switch_to_block(single);
+            let end = emit_unit_pairs(
+                b,
+                self.comparison,
+                input.lower,
+                scratch.lower,
+                first,
+                final_start,
+            );
+            words.write(b, run.cursor, end);
+            b.ins().jump(ordinary, &[]);
+            b.switch_to_block(general);
+        }
+
+        let group = b.create_block();
+        let done = b.create_block();
+        let resumed = b.append_block_param(done, types::I64);
+        b.append_block_param(group, types::I64);
+        b.ins().jump(group, &[first.into()]);
+        b.switch_to_block(group);
+        let first = b.block_params(group)[0];
+        let mirror = |b: &mut FunctionBuilder<'_>, start: Value| {
+            let end = b.ins().iadd(start, double);
+            let last = b.ins().iadd_imm(end, -1);
+            let middle = b.ins().iadd(start, width);
+            let data = cell_pointer(b, input.data, start);
+            let out = cell_pointer(b, scratch.data, start);
+            emit_span(b, data, out, width, Direction::Forward);
+            let reflected = cell_pointer(b, input.data, last);
+            let tail = cell_pointer(b, scratch.data, middle);
+            emit_span(b, reflected, tail, width, Direction::Reflected);
+            (data, out, last, end)
+        };
+        let (data, out, last, end) = mirror(b, first);
+        let stop = cell_pointer(b, input.data, end);
+        if cfg!(target_arch = "aarch64") {
+            // In both banks [first,end) is disjoint from [end,after).
+            // Complete the second copy early only after proving both
+            // spans fit. No state between them escapes or can fail.
+            let paired = b.create_block();
+            let single = b.create_block();
+            let adjacent = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, end, final_start);
+            b.ins().brif(adjacent, paired, &[], single, &[]);
+            b.switch_to_block(paired);
+            let (_, next, _, after) = mirror(b, end);
+            let past = cell_pointer(b, scratch.data, after);
+            emit_neighbor_ranges(b, self.comparison, [out, next, past], [data, stop]);
+            let more = b
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, after, final_start);
+            b.ins()
+                .brif(more, group, &[after.into()], done, &[after.into()]);
+            b.switch_to_block(single);
+        }
+        ordered_selection::emit_range(b, self.comparison, scratch.data, first, last, data, stop);
+        let more = b
+            .ins()
+            .icmp(IntCC::UnsignedLessThanOrEqual, end, final_start);
+        b.ins()
+            .brif(more, group, &[end.into()], done, &[end.into()]);
+        b.seal_block(group);
+        b.switch_to_block(done);
+        words.write(b, run.cursor, resumed);
+        b.ins().jump(ordinary, &[]);
+        b.switch_to_block(ordinary);
+    }
+}
+
+// Both ranges have the same positive length. The next address of one
+// selection depends on its comparison, but the other selection can
+// advance independently. Each cursor is used only inside its own range.
+fn emit_neighbor_ranges(
+    b: &mut FunctionBuilder<'_>,
+    comparison: IntCC,
+    sources: [Value; 3],
+    outputs: [Value; 2],
+) {
+    let [low, second, end] = sources;
+    let high = b.ins().iadd_imm(second, -8);
+    let last = b.ins().iadd_imm(end, -8);
+    let body = b.create_block();
+    let done = b.create_block();
+    let params = [(); 6].map(|_| b.append_block_param(body, types::I64));
+    b.ins().jump(
+        body,
+        &[low, high, second, last, outputs[0], outputs[1]].map(Into::into),
+    );
+    b.switch_to_block(body);
+    let [lo1, hi1, lo2, hi2, out1, out2] = params;
+    let step = |b: &mut FunctionBuilder<'_>, lo: Value, hi: Value, out: Value| {
+        let flags = MemFlags::new();
+        let left = b.ins().load(types::I64, flags, lo, 0);
+        let right = b.ins().load(types::I64, flags, hi, 0);
+        let take_high = b.ins().icmp(comparison, right, left);
+        let selected = b.ins().select(take_high, right, left);
+        let forward = b.ins().iadd_imm(lo, 8);
+        let backward = b.ins().iadd_imm(hi, -8);
+        let lo = b.ins().select(take_high, lo, forward);
+        let hi = b.ins().select(take_high, backward, hi);
+        b.ins().store(flags, selected, out, 0);
+        (lo, hi, b.ins().iadd_imm(out, 8))
+    };
+    let (lo1, hi1, out1) = step(b, lo1, hi1, out1);
+    let (lo2, hi2, out2) = step(b, lo2, hi2, out2);
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, out1, outputs[1]);
+    b.ins().brif(
+        more,
+        body,
+        &[lo1, hi1, lo2, hi2, out1, out2].map(Into::into),
+        done,
+        &[],
+    );
+    b.seal_block(body);
+    b.switch_to_block(done);
+    b.seal_block(done);
+}
+
+// When each side has a single cell the reflection is the identity.
+// Selection consumes one endpoint, then reads the remaining value
+// from both sides. The outer edge discards the final inward cursors.
+// Keep the scratch writes since that buffer can be observed on exit.
+fn emit_unit_pairs(
+    b: &mut FunctionBuilder<'_>,
+    comparison: IntCC,
+    input: Value,
+    scratch: Value,
+    first: Value,
+    final_start: Value,
+) -> Value {
+    let group = b.create_block();
+    let done = b.create_block();
+    let data = b.append_block_param(group, types::I64);
+    let out = b.append_block_param(group, types::I64);
+    let start = b.append_block_param(group, types::I64);
+    b.ins()
+        .jump(group, &[input.into(), scratch.into(), first.into()]);
+    b.switch_to_block(group);
+    let flags = MemFlags::new();
+    let pair = b.ins().load(types::I128, flags, data, 0);
+    b.ins().store(flags, pair, out, 0);
+    let (low, high) = b.ins().isplit(pair);
+    let reverse = b.ins().icmp(comparison, high, low);
+    let left = b.ins().select(reverse, high, low);
+    let right = b.ins().select(reverse, low, high);
+    let ordered = b.ins().iconcat(left, right);
+    b.ins().store(flags, ordered, data, 0);
+    let next = b.ins().iadd_imm(start, 2);
+    let data = b.ins().iadd_imm(data, 16);
+    let out = b.ins().iadd_imm(out, 16);
+    let more = b
+        .ins()
+        .icmp(IntCC::UnsignedLessThanOrEqual, next, final_start);
+    b.ins().brif(
+        more,
+        group,
+        &[data.into(), out.into(), next.into()],
+        done,
+        &[],
+    );
+    b.seal_block(group);
+    b.switch_to_block(done);
+    b.seal_block(done);
+    next
+}
+
+#[cfg(all(test, target_arch = "aarch64", target_endian = "little"))]
+#[test]
+fn unit_pairs_preserve_both_views_and_stop_before_an_incomplete_pair() {
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Module, default_libcall_names};
+
+    let builder =
+        JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
+    let mut module = JITModule::new(builder);
+    let mut signature = module.make_signature();
+    signature.params = vec![AbiParam::new(types::I64); 4];
+    signature.returns.push(AbiParam::new(types::I64));
+    let variants = [IntCC::SignedLessThan, IntCC::UnsignedGreaterThanOrEqual].map(|cmp| {
+        let function = module.declare_anonymous_function(&signature).unwrap();
+        let mut context = module.make_context();
+        context.func.signature = signature.clone();
+        let mut frontend = FunctionBuilderContext::new();
+        let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+        let entry = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        b.switch_to_block(entry);
+        let [data, scratch, first, last] = b.block_params(entry).try_into().unwrap();
+        let end = emit_unit_pairs(&mut b, cmp, data, scratch, first, last);
+        b.ins().return_(&[end]);
+        b.seal_all_blocks();
+        b.finalize();
+        module.define_function(function, &mut context).unwrap();
+        (function, cmp)
+    });
+    module.finalize_definitions().unwrap();
+    for (function, cmp) in variants {
+        let apply: unsafe extern "C" fn(*mut i64, *mut i64, u64, u64) -> u64 =
+            unsafe { std::mem::transmute(module.get_finalized_function(function)) };
+        let original = [41, 2, -1, i64::MIN, i64::MAX, 0, 0, 9, -10, 3, 1, 50];
+        for offset in [1, 2] {
+            for length in 2..original.len() - offset {
+                let mut data = original;
+                let mut scratch = [123; 12];
+                let mut expected = original;
+                let mut copied = scratch;
+                let stop = offset + length / 2 * 2;
+                copied[offset..stop].copy_from_slice(&original[offset..stop]);
+                for pair in expected[offset..stop].chunks_exact_mut(2) {
+                    let swap = if cmp == IntCC::SignedLessThan {
+                        pair[1] < pair[0]
+                    } else {
+                        pair[1] as u64 >= pair[0] as u64
+                    };
+                    if swap {
+                        pair.swap(0, 1)
+                    }
+                }
+                // One-based starts with at least one complete pair. Both
+                // spans have an untouched sentinel on either side.
+                let next = unsafe {
+                    apply(
+                        data.as_mut_ptr().add(offset),
+                        scratch.as_mut_ptr().add(offset),
+                        offset as u64 + 1,
+                        (offset + length - 1) as u64,
+                    )
+                };
+                assert_eq!(next, stop as u64 + 1);
+                assert_eq!(data, expected);
+                assert_eq!(scratch, copied);
+            }
+        }
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+#[test]
+fn neighboring_selections_stay_inside_their_own_slices() {
+    use cranelift_codegen::ir::AbiParam;
+    use cranelift_frontend::FunctionBuilderContext;
+    use cranelift_jit::{JITBuilder, JITModule};
+    use cranelift_module::{Module, default_libcall_names};
+
+    let builder =
+        JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
+    let mut module = JITModule::new(builder);
+    let mut context = module.make_context();
+    context.func.signature = module.make_signature();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 5];
+    let function = module
+        .declare_anonymous_function(&context.func.signature)
+        .unwrap();
+    let mut frontend = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut frontend);
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let [lo, next, end, out1, out2] = b.block_params(entry).try_into().unwrap();
+    emit_neighbor_ranges(&mut b, IntCC::SignedLessThan, [lo, next, end], [out1, out2]);
+    b.ins().return_(&[]);
+    b.seal_all_blocks();
+    b.finalize();
+    module.define_function(function, &mut context).unwrap();
+    module.finalize_definitions().unwrap();
+    type Apply = unsafe extern "C" fn(*const i64, *const i64, *const i64, *mut i64, *mut i64);
+    let apply: Apply = unsafe { std::mem::transmute(module.get_finalized_function(function)) };
+    for len in 1..=35 {
+        for seed in 0..8 {
+            let mut input = vec![0i64; len * 2 + 2];
+            for (i, word) in input.iter_mut().enumerate() {
+                *word = match seed {
+                    0 => i as i64,
+                    1 => -(i as i64),
+                    2 => i64::MIN,
+                    3 => {
+                        if i <= len {
+                            i64::MAX
+                        } else {
+                            i64::MIN
+                        }
+                    }
+                    _ => (i * seed % 11) as i64 - 5,
+                };
+            }
+            let mut expected = vec![101; input.len()];
+            for start in [1, 1 + len] {
+                let mut lo = start;
+                let mut hi = start + len - 1;
+                for result in &mut expected[start..start + len] {
+                    *result = if input[hi] < input[lo] {
+                        hi -= 1;
+                        input[hi + 1]
+                    } else {
+                        lo += 1;
+                        input[lo - 1]
+                    };
+                }
+            }
+            let mut actual = vec![101; input.len()];
+            // Inputs and outputs have two adjacent ranges of len words and
+            // one guard cell on each side. Neither range is empty.
+            unsafe {
+                let src = input.as_ptr().add(1);
+                let dst = actual.as_mut_ptr().add(1);
+                apply(src, src.add(len), src.add(2 * len), dst, dst.add(len));
+            }
+            assert_eq!(actual, expected);
+        }
+    }
+}

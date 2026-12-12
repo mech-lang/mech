@@ -514,6 +514,16 @@
         (mem PairAMode)
         (flags MemFlags))
 
+       ;; Sign-extend and store two I32x4 vectors, in lane order.
+       (StoreWidenedI32x4Pair
+        (lo Reg)
+        (hi Reg)
+        (rn Reg)
+        (next WritableReg)
+        (lo_sign WritableReg)
+        (hi_sign WritableReg)
+        (flags MemFlags))
+
        ;; Conversion: FP -> integer.
        (FpuToInt
         (op FpuToIntOp)
@@ -1657,6 +1667,8 @@
   (enum
     ;; Bitwise select
     (Bsl)
+    ;; Integer vector multiply-accumulate with modular arithmetic
+    (Mla)
     ;; Floating-point fused multiply-add vectors
     (Fmla)
     ;; Floating-point fused multiply-subtract vectors
@@ -1768,6 +1780,8 @@
 
 (type VecRRRLongModOp
   (enum
+    ;; Signed halfword multiply add long
+    (Smlal16)
     ;; Unsigned multiply add long
     (Umlal8)
     (Umlal16)
@@ -3619,6 +3633,13 @@
 (decl aarch64_fpustorep128 (PairAMode MemFlags Reg Reg) SideEffectNoResult)
 (rule (aarch64_fpustorep128 amode flags lo hi)
       (SideEffectNoResult.Inst (MInst.FpuStoreP128 lo hi amode flags)))
+(decl aarch64_store_widened_i32x4_pair (Reg Reg Reg MemFlags) SideEffectNoResult)
+(rule (aarch64_store_widened_i32x4_pair lo hi base flags)
+      (let ((next WritableReg (temp_writable_reg $I64))
+            (lo_sign WritableReg (temp_writable_reg $I32X4))
+            (hi_sign WritableReg (temp_writable_reg $I32X4)))
+        (SideEffectNoResult.Inst
+         (MInst.StoreWidenedI32x4Pair lo hi base next lo_sign hi_sign flags))))
 (decl aarch64_storep64 (PairAMode MemFlags Reg Reg) SideEffectNoResult)
 (rule (aarch64_storep64 amode flags val1 val2)
       (SideEffectNoResult.Inst (MInst.StoreP64 val1 val2 amode flags)))

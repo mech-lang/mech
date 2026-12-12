@@ -103,6 +103,48 @@
       (msub ty y z x))
 
 ;; vectors
+;; AdvSIMD MLA truncates each lane modulo its width, exactly as imul
+;; followed by iadd. Fold only a single-use product. A shared product
+;; should remain available, and doubleword lanes have no MLA encoding.
+(decl pure partial single_mla_product (Value) Unit)
+(extern constructor single_mla_product single_mla_product)
+;; Two matching signed halfword extensions feed a widening multiply.
+;; SMLAL accumulates into i32 with exactly the same modular arithmetic.
+;; Match it before ordinary MLA so neither extension needs a register.
+(rule iadd_smlal_low_rhs 13
+      (lower (has_type $I32X4
+                       (iadd _ acc product @ (imul _ (swiden_low _ x @ (value_type $I16X8))
+                                             (swiden_low _ y @ (value_type $I16X8))))))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y false))
+(rule iadd_smlal_high_rhs 12
+      (lower (has_type $I32X4
+                       (iadd _ acc product @ (imul _ (swiden_high _ x @ (value_type $I16X8))
+                                             (swiden_high _ y @ (value_type $I16X8))))))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y true))
+(rule iadd_smlal_low_lhs 11
+      (lower (has_type $I32X4
+                       (iadd _ product @ (imul _ (swiden_low _ x @ (value_type $I16X8))
+                                             (swiden_low _ y @ (value_type $I16X8))) acc)))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y false))
+(rule iadd_smlal_high_lhs 10
+      (lower (has_type $I32X4
+                       (iadd _ product @ (imul _ (swiden_high _ x @ (value_type $I16X8))
+                                             (swiden_high _ y @ (value_type $I16X8))) acc)))
+      (if-let _ (single_mla_product product))
+      (vec_rrrr_long (VecRRRLongModOp.Smlal16) acc x y true))
+(rule iadd_vec_product_rhs 9
+      (lower (has_type (lane_fits_in_32 ty @ (multi_lane _ _))
+                       (iadd _ acc product @ (imul _ x y))))
+      (if-let _ (single_mla_product product))
+      (vec_rrr_mod (VecALUModOp.Mla) acc x y (vector_size ty)))
+(rule iadd_vec_product_lhs 8
+      (lower (has_type (lane_fits_in_32 ty @ (multi_lane _ _))
+                       (iadd _ product @ (imul _ x y) acc)))
+      (if-let _ (single_mla_product product))
+      (vec_rrr_mod (VecALUModOp.Mla) acc x y (vector_size ty)))
 
 (rule -2 (lower (has_type ty @ (multi_lane _ _) (iadd _ x y)))
       (add_vec x y (vector_size ty)))
@@ -2819,6 +2861,10 @@
 (rule (lower (store_f64x2_pair (little_or_native_endian flags) lo hi address offset))
       (side_effect (aarch64_fpustorep128 (pair_amode128 address offset) flags lo hi)))
 
+(rule (lower
+       (store_widened_i32x4_pair (little_or_native_endian flags) lo hi address (offset32 offset)))
+      (side_effect (aarch64_store_widened_i32x4_pair lo hi (amode_add address offset) flags)))
+
 (rule store_i8_aarch64_store8 (lower
        (store (little_or_native_endian flags) value @ (value_type $I8) address offset))
       (side_effect
@@ -2939,6 +2985,13 @@
       (fpu_move_from_vec val lane (vector_size vty)))
 
 ;;; Rules for `insertlane` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; The overwritten lane of scalar_to_vector need not be cleared. ZIP1.2D
+;; reads only the low doubleword of each scalar register, even when the
+;; upper bits are unspecified. A separate use still gets its zero lane.
+(rule 2 (lower (has_type $F64X2
+                (insertlane _ (scalar_to_vector _ lo) hi (u8_from_uimm8 1))))
+      (vec_zip1 lo hi (VectorSize.Size64x2)))
 
 (rule 1 (lower (insertlane _ vec @ (value_type vty)
                          val @ (value_type (ty_int _))

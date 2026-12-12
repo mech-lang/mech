@@ -224,6 +224,9 @@ impl FiniteMaps {
     }
 }
 
+// Select the high binary64 words from two little-endian SIMD pairs.
+pub(super) const HIGH_WORDS: [u8; 16] = [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31];
+
 /// The high 32 magnitude bits suffice whenever they differ from the limit.
 /// Scan large banks in packed groups, comparing the full encoding on the
 /// uncommon equal-high-word path to keep the bound inclusive.
@@ -249,8 +252,7 @@ fn admit_rectangles(
 
     let flags = MemFlags::new();
     let lanes = flags.with_endianness(Endianness::Little);
-    let high_words: [u8; 16] = [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31];
-    let shuffle = b.func.dfg.immediates.push(ConstantData::from(high_words.as_slice()));
+    let shuffle = b.func.dfg.immediates.push(ConstantData::from(HIGH_WORDS.as_slice()));
     let sign_mask = b.ins().iconst(types::I32, i32::MAX as i64);
     let mask = b.ins().splat(types::I32X4, sign_mask);
     let pack = |b: &mut FunctionBuilder<'_>, low, high| {

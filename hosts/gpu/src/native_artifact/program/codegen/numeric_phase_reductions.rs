@@ -654,6 +654,7 @@ fn emit_from_views_inner(
         recorded.then_some(source.maximum),
         None,
         None,
+        None,
         miss,
         slots,
     )?;
@@ -666,7 +667,39 @@ fn emit_from_views_inner(
     Ok((value, loops))
 }
 
+/// A private reduction of an entire map in its physical row-major order.
+/// Only a successful checked traversal makes the accumulated value usable.
+#[derive(Clone, Copy)]
+pub(in crate::native_artifact) struct MapSquares {
+    pub sum: cranelift_frontend::Variable,
+    pub valid: cranelift_frontend::Variable,
+    pub(super) check_completed_sum: bool,
+}
+
+impl MapSquares {
+    pub fn declare(b: &mut FunctionBuilder<'_>) -> Self {
+        let sum = b.declare_var(types::F64);
+        let valid = b.declare_var(types::I8);
+        let state = Self { sum, valid, check_completed_sum: false };
+        state.reset(b);
+        state
+    }
+
+    pub fn check_sum_at_exit(mut self) -> Self {
+        self.check_completed_sum = true;
+        self
+    }
+
+    pub fn reset(self, b: &mut FunctionBuilder<'_>) {
+        let empty = b.ins().f64const(0.0);
+        let no = b.ins().iconst(types::I8, 0);
+        b.def_var(self.sum, empty);
+        b.def_var(self.valid, no);
+    }
+}
+
 pub(in crate::native_artifact) struct CompactMapOutput {
+    pub squares: Option<MapSquares>,
     pub data: Value,
     pub bytes: Value,
     /// When the old owner can be reused, the map wrote to separate scratch.
@@ -769,6 +802,7 @@ pub(in crate::native_artifact) fn emit_compact_map(
         None,
         output.as_ref().and_then(|output| output.current_rectangle),
         source_words,
+        output.as_ref().and_then(|o| o.squares),
         miss,
         None,
     )?;
@@ -857,6 +891,7 @@ pub(super) fn emit_region_with_selection(
         None,
         None,
         None,
+        None,
         miss,
         None,
     )
@@ -896,6 +931,7 @@ pub(super) fn emit_region_recorded(
         whole_output_initialized,
         None,
         Some(maximum),
+        None,
         None,
         None,
         miss,
@@ -938,6 +974,7 @@ pub(super) fn emit_region_transactional(
         None,
         None,
         None,
+        None,
         miss,
         slots,
     )
@@ -960,6 +997,7 @@ fn emit_region_selected(
     recorded: Option<u64>,
     current_rectangle: Option<(Value, Value)>,
     source_words: Option<(Value, Value)>,
+    squares: Option<MapSquares>,
     miss: Block,
     slots: Option<&SourceSlots<'_>>,
 ) -> Result<(Value, Vec<super::numeric_transaction::LoopBound>), NativeCompileError> {
@@ -1133,6 +1171,7 @@ fn emit_region_selected(
             selection,
             whole_output_initialized,
             matrices.admitted,
+            squares,
             complete,
             arithmetic,
             miss,

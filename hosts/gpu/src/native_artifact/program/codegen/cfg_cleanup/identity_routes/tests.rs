@@ -243,6 +243,79 @@ fn identity_routes_honor_disabled_cleanup_and_keep_typed_ir_valid() {
 }
 
 #[test]
+fn identity_route_keeps_the_definition_reached_again_by_an_existing_incoming_edge() {
+    let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
+    let mut context = module.make_context();
+    context.func.signature.params = vec![AbiParam::new(types::I64); 5];
+    context.func.signature.returns = vec![AbiParam::new(types::I64)];
+    let mut state = FunctionBuilderContext::new();
+    {
+        let mut b = FunctionBuilder::new(&mut context.func, &mut state);
+        let entry = b.create_block();
+        let known = b.create_block();
+        let dynamic = b.create_block();
+        let activation = b.create_block();
+        let loop_header = b.create_block();
+        let update = b.create_block();
+        let finish = b.create_block();
+        let skip = b.create_block();
+        b.append_block_params_for_function_params(entry);
+        for block in [activation, loop_header] {
+            b.append_block_param(block, types::I64);
+            b.append_block_param(block, types::I64);
+        }
+
+        b.switch_to_block(entry);
+        let [select, start, limit, tag, destination] = b.block_params(entry).try_into().unwrap();
+        b.ins().brif(select, known, &[], dynamic, &[]);
+
+        b.switch_to_block(known);
+        let one = b.ins().iconst(types::I64, 1);
+        b.ins().jump(activation, &[one.into(), start.into()]);
+
+        b.switch_to_block(dynamic);
+        let other_start = b.ins().bxor(start, tag);
+        b.ins().jump(activation, &[tag.into(), other_start.into()]);
+
+        b.switch_to_block(activation);
+        let [tag, payload] = b.block_params(activation).try_into().unwrap();
+        let zero = b.ins().iconst(types::I64, 0);
+        b.ins().jump(loop_header, &[tag.into(), zero.into()]);
+
+        b.switch_to_block(loop_header);
+        let [current, index] = b.block_params(loop_header).try_into().unwrap();
+        let selected = b.ins().icmp_imm(IntCC::Equal, current, 1);
+        b.ins().brif(selected, update, &[], skip, &[]);
+
+        b.switch_to_block(update);
+        let result = b.ins().iadd(payload, index);
+        b.ins().store(MemFlags::new(), result, destination, 0);
+        let next = b.ins().iadd_imm(index, 1);
+        let more = b.ins().icmp(IntCC::UnsignedLessThan, next, limit);
+        b.ins().brif(more, loop_header, &[current.into(), next.into()], finish, &[]);
+
+        b.switch_to_block(finish);
+        b.ins().return_(&[result]);
+        b.switch_to_block(skip);
+        b.ins().return_(&[zero]);
+        b.seal_all_blocks();
+        b.finalize();
+    }
+    let controls = CompilationControls::new(OptimizationOptions::default());
+    let report = forward_identity_routes(&controls, &mut context, module.isa()).unwrap();
+    assert_eq!(report.threaded_edges, 0);
+    context.verify(module.isa()).unwrap();
+    let execute = define(&mut module, &mut context, "identity_preserves_activation");
+    for (select, tag, limit, expected, untouched) in
+        [(1, 0, 3, 19, false), (0, 1, 4, 19, false), (0, 2, 3, 0, true)]
+    {
+        let mut output = u64::MAX;
+        assert_eq!(unsafe { execute(select, 17, limit, tag, &mut output) }, expected);
+        assert_eq!(output, if untouched { u64::MAX } else { expected });
+    }
+}
+
+#[test]
 fn identity_routes_preserve_previous_predicate_snapshots_and_decline_reentry() {
     let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
     let mut c = module.make_context();
