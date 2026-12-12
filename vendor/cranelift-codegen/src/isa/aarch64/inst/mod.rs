@@ -625,6 +625,22 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_reuse_def(rd, 4); // `rd` == `ri`.
             collector.reg_use(ri);
         }
+        Inst::VecLoad4Halfwords {
+            first,
+            second,
+            third,
+            fourth,
+            rn,
+            bank,
+            ..
+        } => {
+            collector.reg_use(rn);
+            // The structure load writes four consecutive SIMD registers.
+            collector.reg_fixed_def(first, vreg(*bank));
+            collector.reg_fixed_def(second, vreg(*bank + 1));
+            collector.reg_fixed_def(third, vreg(*bank + 2));
+            collector.reg_fixed_def(fourth, vreg(*bank + 3));
+        }
         Inst::VecLoadF64Lane { rd, ri, rn, .. } => {
             collector.reg_reuse_def(rd, 1); // Keep the other lane from ri.
             collector.reg_use(ri);
@@ -1238,6 +1254,7 @@ impl MachInst for Inst {
             | &Inst::FpuLoad16 { .. }
             | &Inst::FpuLoad32 { .. }
             | &Inst::FpuLoad64 { .. }
+            | &Inst::VecLoad4Halfwords { .. }
             | &Inst::VecLoadF64Lane { .. }
             | &Inst::FpuLoad128 { .. }
             | &Inst::FpuLoadP64 { .. }
@@ -2779,6 +2796,19 @@ impl Inst {
                 let rd = pretty_print_vreg_vector(rd.to_reg(), VectorSize::Size8x16);
                 let ri = pretty_print_vreg_vector(ri, VectorSize::Size8x16);
                 format!("tbx {rd}, {ri}, {{ {rn}, {rn2} }}, {rm}")
+            }
+            &Inst::VecLoad4Halfwords {
+                first,
+                second,
+                third,
+                fourth,
+                rn,
+                ..
+            } => {
+                let [a, b, c, d] = [first, second, third, fourth]
+                    .map(|reg| pretty_print_vreg_vector(reg.to_reg(), VectorSize::Size16x8));
+                let rn = pretty_print_reg(rn);
+                format!("ld4 {{ {a}, {b}, {c}, {d} }}, [{rn}]")
             }
             &Inst::VecLoadF64Lane { rd, rn, idx, .. } => {
                 let rd = pretty_print_reg(rd.to_reg());
