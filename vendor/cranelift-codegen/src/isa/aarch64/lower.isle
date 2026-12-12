@@ -3354,6 +3354,16 @@
       (if-let chain (icmp_conjunction value))
       (emit_icmp_conjunction_branch chain taken not_taken))
 
+;; Keep both scalar predicates in NZCV when only the branch consumes them.
+(type FloatComparisonPair (primitive FloatComparisonPair))
+(decl pure partial fcmp_pair (Value) FloatComparisonPair)
+(extern constructor fcmp_pair fcmp_pair)
+(decl emit_fcmp_pair_branch (FloatComparisonPair MachLabel MachLabel) Unit)
+(extern constructor emit_fcmp_pair_branch emit_fcmp_pair_branch)
+(rule 5 (lower_branch (brif value _ _) (two_targets taken not_taken))
+      (if-let pair (fcmp_pair value))
+      (emit_fcmp_pair_branch pair taken not_taken))
+
 ;; A vector truth observed only by a branch needs no canonical scalar Boolean.
 ;; Pairwise unsigned maxima preserve whether any of the 128 bits is nonzero.
 ;; Keep the separate value-producing lowering for Boolean storage/other uses.

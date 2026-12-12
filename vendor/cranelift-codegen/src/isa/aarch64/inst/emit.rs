@@ -499,6 +499,15 @@ fn enc_fcmp(size: ScalarSize, rn: Reg, rm: Reg) -> u32 {
         | (machreg_to_vec(rn) << 5)
 }
 
+fn enc_fccmp(size: ScalarSize, rn: Reg, rm: Reg, nzcv: NZCV, cond: Cond) -> u32 {
+    0b000_11110_00_1_00000_0000_01_00000_0_0000
+        | (size.ftype() << 22)
+        | (machreg_to_vec(rm) << 16)
+        | (cond.bits() << 12)
+        | (machreg_to_vec(rn) << 5)
+        | nzcv.bits()
+}
+
 fn enc_fputoint(top16: u32, rd: Writable<Reg>, rn: Reg) -> u32 {
     (top16 << 16) | (machreg_to_vec(rn) << 5) | machreg_to_gpr(rd.to_reg())
 }
@@ -2309,6 +2318,15 @@ impl Inst {
             }
             &Inst::FpuCmp { size, rn, rm } => {
                 sink.put4(enc_fcmp(size, rn, rm));
+            }
+            &Inst::FpuCCmp {
+                size,
+                rn,
+                rm,
+                nzcv,
+                cond,
+            } => {
+                sink.put4(enc_fccmp(size, rn, rm, nzcv, cond));
             }
             &Inst::FpuToInt { op, rd, rn } => {
                 let top16 = match op {

@@ -114,13 +114,16 @@ impl Memo {
             .iter()
             .map(|&x| b.ins().splat(types::F64X2, x))
             .collect();
+        let scalar = pair.scalar_guard(b, &inputs);
         let sums = fold_records(
             b,
             records.base,
             records.count,
             packed,
             |_| inputs,
-            |b, start, stop, carried, inputs| pair.reduce(fold, b, start..stop, carried, inputs),
+            |b, start, stop, carried, inputs| {
+                pair.reduce(fold, b, start..stop, carried, inputs, scalar.as_ref())
+            },
         );
         let mut result = Vec::new();
         for (lane, (&sum, &seed)) in sums.iter().zip(seeds).enumerate() {

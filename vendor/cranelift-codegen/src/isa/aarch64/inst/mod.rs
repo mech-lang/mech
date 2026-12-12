@@ -639,7 +639,7 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(rn);
             collector.reg_use(rm);
         }
-        Inst::FpuCmp { rn, rm, .. } => {
+        Inst::FpuCmp { rn, rm, .. } | Inst::FpuCCmp { rn, rm, .. } => {
             collector.reg_use(rn);
             collector.reg_use(rm);
         }
@@ -2057,6 +2057,19 @@ impl Inst {
                 let rn = pretty_print_vreg_scalar(rn, size);
                 let rm = pretty_print_vreg_scalar(rm, size);
                 format!("fcmp {rn}, {rm}")
+            }
+            &Inst::FpuCCmp {
+                size,
+                rn,
+                rm,
+                nzcv,
+                cond,
+            } => {
+                let rn = pretty_print_vreg_scalar(rn, size);
+                let rm = pretty_print_vreg_scalar(rm, size);
+                let nzcv = nzcv.pretty_print(0);
+                let cond = cond.pretty_print(0);
+                format!("fccmp {rn}, {rm}, {nzcv}, {cond}")
             }
             &Inst::FpuLoad16 { rd, ref mem, .. } => {
                 let rd = pretty_print_vreg_scalar(rd.to_reg(), ScalarSize::Size16);

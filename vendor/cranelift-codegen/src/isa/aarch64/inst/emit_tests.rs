@@ -6874,6 +6874,30 @@ fn test_aarch64_binemit() {
     ));
 
     insns.push((
+        Inst::FpuCCmp {
+            size: ScalarSize::Size64,
+            rn: vreg(1),
+            rm: vreg(2),
+            nzcv: NZCV::new(false, true, false, false),
+            cond: Cond::Ne,
+        },
+        "2414621E",
+        "fccmp d1, d2, #nZcv, ne",
+    ));
+
+    insns.push((
+        Inst::FpuCCmp {
+            size: ScalarSize::Size32,
+            rn: vreg(3),
+            rm: vreg(4),
+            nzcv: NZCV::new(false, false, false, false),
+            cond: Cond::Eq,
+        },
+        "6004241E",
+        "fccmp s3, s4, #nzcv, eq",
+    ));
+
+    insns.push((
         Inst::FpuLoad16 {
             rd: writable_vreg(16),
             mem: AMode::RegScaled {

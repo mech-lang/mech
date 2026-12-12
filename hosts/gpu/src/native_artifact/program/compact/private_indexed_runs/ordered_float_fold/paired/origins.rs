@@ -17,6 +17,12 @@ pub(in super::super) struct OriginPair<'a> {
     pub(in super::super) origin: SourceValue,
 }
 
+pub(in super::super) struct ScalarGuard {
+    fixed: [Value; 2],
+    cursor: usize,
+    cursor_first: bool,
+}
+
 impl<'a> OriginPair<'a> {
     pub(in super::super) fn prove(fold: &'a Kernel) -> Option<Self> {
         let guard = PackedRange::independent(fold)?;
@@ -47,6 +53,29 @@ impl<'a> OriginPair<'a> {
         Some(Self { guard, origin })
     }
 
+    pub(in super::super) fn scalar_guard(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        inputs: &Inputs,
+    ) -> Option<ScalarGuard> {
+        use mech_engine::native_artifact::NativeScalarOp::{F64Eq, F64Ne};
+        if !matches!(self.guard.test, F64Eq | F64Ne) {
+            return None;
+        }
+        let [left, right] = self.guard.cells;
+        let (fixed, cursor, cursor_first) = match (inputs.stable[left], inputs.stable[right]) {
+            (Some(fixed), None) => (fixed, right, false),
+            (None, Some(fixed)) => (fixed, left, true),
+            _ => return None,
+        };
+        let fixed = [0, 1].map(|lane| b.ins().extractlane(fixed, lane));
+        Some(ScalarGuard {
+            fixed,
+            cursor,
+            cursor_first,
+        })
+    }
+
     pub(in super::super) fn reduce(
         &self,
         fold: &Kernel,
@@ -54,6 +83,7 @@ impl<'a> OriginPair<'a> {
         span: Range<Value>,
         seeds: &[Value],
         inputs: &Inputs,
+        scalar: Option<&ScalarGuard>,
     ) -> Vec<Value> {
         let head = b.create_block();
         let update = b.create_block();
@@ -82,28 +112,54 @@ impl<'a> OriginPair<'a> {
         b.switch_to_block(head);
         let sums = b.block_params(head)[1..].to_vec();
         let flags = MemFlags::new().with_readonly();
+        let mut scalar_cell = None;
         let cells: Vec<_> = fold
             .reads
             .iter()
             .zip(&inputs.stable)
-            .map(|(read, fixed)| {
+            .enumerate()
+            .map(|(index, (read, fixed))| {
                 fixed.unwrap_or_else(|| {
                     let ptr = b.ins().iadd(inputs.pointers[&read.source.get()], offset);
                     let neighbor = b.ins().load(types::F64, flags, ptr, 0);
+                    if scalar.is_some_and(|guard| guard.cursor == index) {
+                        scalar_cell = Some(neighbor);
+                    }
                     b.ins().splat(types::F64X2, neighbor)
                 })
             })
             .collect();
         let next = b.ins().iadd_imm(offset, 8);
         let more = b.ins().icmp(IntCC::UnsignedLessThan, next, stop);
-        let [left, right] = self.guard.cells.map(|i| cells[i]);
-        let condition = f64_comparison(b, self.guard.test, left, right);
-        if self.guard.take_if_true {
-            let both = b.ins().vall_true(condition);
-            b.ins().brif(both, update, &[], mixed, &[]);
+        if let Some(check) = scalar {
+            // Compare the shared scalar load to both fixed coordinates
+            // directly in floating flags. Reject either undecided lane.
+            let neighbor = scalar_cell.expect("proved cursor comparison");
+            let [first, second] = check.fixed.map(|fixed| {
+                let [left, right] = if check.cursor_first {
+                    [neighbor, fixed]
+                } else {
+                    [fixed, neighbor]
+                };
+                f64_comparison(b, self.guard.test, left, right)
+            });
+            if self.guard.take_if_true {
+                let both = b.ins().band(first, second);
+                b.ins().brif(both, update, &[], mixed, &[]);
+            } else {
+                let any = b.ins().bor(first, second);
+                b.ins().brif(any, mixed, &[], update, &[]);
+            }
         } else {
-            let any = b.ins().vany_true(condition);
-            b.ins().brif(any, mixed, &[], update, &[]);
+            let [left, right] = self.guard.cells.map(|i| cells[i]);
+            let condition = f64_comparison(b, self.guard.test, left, right);
+            if self.guard.take_if_true {
+                let both = b.ins().vall_true(condition);
+                b.ins().brif(both, update, &[], mixed, &[]);
+            } else {
+                let any = b.ins().vany_true(condition);
+                b.ins().brif(any, mixed, &[], update, &[]);
+            }
         }
 
         b.switch_to_block(update);

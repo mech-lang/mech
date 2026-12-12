@@ -54,6 +54,21 @@ type VecArgPair = Vec<ArgPair>;
 type ComparisonChain = super::boolean_conjunction::Chain;
 
 #[derive(Clone, Copy)]
+struct FloatComparison {
+    size: ScalarSize,
+    cond: Cond,
+    left: Value,
+    right: Value,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::isa::aarch64) struct FloatComparisonPair {
+    first: FloatComparison,
+    second: FloatComparison,
+    any: bool,
+}
+
+#[derive(Clone, Copy)]
 enum ConditionalImmediate {
     Compare(UImm5),
     Add(UImm5),
@@ -535,6 +550,87 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
             return Some(chain);
         }
         super::boolean_conjunction::derive(dfg, value, unique)
+    }
+
+    fn fcmp_pair(&mut self, value: Value) -> Option<FloatComparisonPair> {
+        let lower = &self.lower_ctx;
+        let dfg = lower.dfg();
+        let single_use_inst = |value| match lower.get_value_as_source_or_const(value).inst {
+            InputSourceInst::UniqueUse(inst, 0) => Some(inst),
+            _ => None,
+        };
+        let InstructionData::Binary {
+            opcode: opcode @ (Opcode::Band | Opcode::Bor),
+            args,
+        } = dfg.insts[single_use_inst(value)?]
+        else {
+            return None;
+        };
+        let comparison = |value| {
+            let InstructionData::FloatCompare {
+                opcode: Opcode::Fcmp,
+                cond: cond @ (FloatCC::Equal | FloatCC::NotEqual),
+                args: [left, right],
+            } = dfg.insts[single_use_inst(value)?]
+            else {
+                return None;
+            };
+            let size = match dfg.value_type(left) {
+                F32 => ScalarSize::Size32,
+                F64 => ScalarSize::Size64,
+                _ => return None,
+            };
+            Some(FloatComparison {
+                size,
+                cond: lower_fp_condcode(cond),
+                left,
+                right,
+            })
+        };
+        let [first, second] = args.map(comparison);
+        Some(FloatComparisonPair {
+            first: first?,
+            second: second?,
+            any: opcode == Opcode::Bor,
+        })
+    }
+
+    fn emit_fcmp_pair_branch(
+        &mut self,
+        pair: FloatComparisonPair,
+        taken: MachLabel,
+        not_taken: MachLabel,
+    ) {
+        let FloatComparisonPair { first, second, any } = pair;
+        let a = self.put_in_reg(first.left);
+        let b = self.put_in_reg(first.right);
+        let c = self.put_in_reg(second.left);
+        let d = self.put_in_reg(second.right);
+        let compare_when = if any { first.cond.invert() } else { first.cond };
+        // A short-circuited OR needs the second predicate to read true.
+        // A short-circuited AND needs it to read false. Only Z is tested.
+        let z = (second.cond == Cond::Eq) == any;
+        for inst in [
+            MInst::FpuCmp {
+                size: first.size,
+                rn: a,
+                rm: b,
+            },
+            MInst::FpuCCmp {
+                size: second.size,
+                rn: c,
+                rm: d,
+                nzcv: NZCV::new(false, z, false, false),
+                cond: compare_when,
+            },
+            MInst::CondBr {
+                taken: BranchTarget::Label(taken),
+                not_taken: BranchTarget::Label(not_taken),
+                kind: CondBrKind::Cond(second.cond),
+            },
+        ] {
+            self.lower_ctx.emit(inst);
+        }
     }
 
     fn emit_icmp_conjunction_branch(

@@ -438,6 +438,14 @@
         (rn Reg)
         (rm Reg))
 
+       ;; Conditional quiet FPU comparison.
+       (FpuCCmp
+        (size ScalarSize)
+        (rn Reg)
+        (rm Reg)
+        (nzcv NZCV)
+        (cond Cond))
+
        ;; Floating-point load, half-precision (16 bit).
        (FpuLoad16
         (rd WritableReg)
