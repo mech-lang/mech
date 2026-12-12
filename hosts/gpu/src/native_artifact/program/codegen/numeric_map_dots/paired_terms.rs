@@ -360,9 +360,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    four_rows(b, moving, shared, count, shared_is_left, |_, moving, row| {
-        (moving, row as i32 * pitch)
-    })
+    four_rows(b, moving, shared, count, shared_is_left, RowAddresses::Pitched(pitch))
 }
 
 /// Each row belongs to one of two input matrices. Their common k offset is
@@ -374,9 +372,12 @@ pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_streams
     count: Value,
 ) -> [Value; 4] {
     let zero = b.ins().iconst(types::I64, 0);
-    four_rows(b, zero, shared, count, false, |b, offset, row| {
-        (b.ins().iadd(rows[row], offset), 0)
-    })
+    four_rows(b, zero, shared, count, false, RowAddresses::Independent(rows))
+}
+
+enum RowAddresses {
+    Pitched(i32),
+    Independent([Value; 4]),
 }
 
 fn four_rows(
@@ -385,8 +386,19 @@ fn four_rows(
     shared: Value,
     count: Value,
     shared_is_left: bool,
-    address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
+    addresses: RowAddresses,
 ) -> [Value; 4] {
+    let address = |b: &mut FunctionBuilder<'_>, moving, row: usize| match &addresses {
+        RowAddresses::Pitched(pitch) => (moving, row as i32 * pitch),
+        RowAddresses::Independent(bases) => (b.ins().iadd(bases[row], moving), 0),
+    };
+    let indexed_shared = cfg!(all(target_arch = "aarch64", target_endian = "little"))
+        && matches!(addresses, RowAddresses::Independent(_));
+    // The independent streams all start at byte zero within their admitted
+    // spans. The same offset locates the next cell in each stream.
+    let shared_address = |b: &mut FunctionBuilder<'_>, moving, cursor| {
+        if indexed_shared { b.ins().iadd(shared, moving) } else { cursor }
+    };
     let rows = super::super::ordered_rows::OrderedRows::new(b);
     let pairs = b.ins().ushr_imm(count, 1);
     let odd = b.ins().band_imm(count, 1);
@@ -415,7 +427,8 @@ fn four_rows(
 
     let [moving, shared, remaining, sum01, sum23] =
         <[Value; 5]>::try_from(b.block_params(body)).unwrap();
-    let common = load_pair(b, shared, Direction::Forward);
+    let right = shared_address(b, moving, shared);
+    let common = load_pair(b, right, Direction::Forward);
     let input = |b: &mut FunctionBuilder<'_>, row| {
         let (base, offset) = address(b, moving, row);
         b.ins().load(types::F64X2, MemFlags::new(), base, offset)
@@ -440,7 +453,7 @@ fn four_rows(
         ]
     };
     let moving = b.ins().iadd_imm(moving, 16);
-    let shared = b.ins().iadd_imm(shared, 16);
+    let shared = if indexed_shared { shared } else { b.ins().iadd_imm(shared, 16) };
     let remaining = b.ins().iadd_imm(remaining, -1);
     b.ins().brif(
         remaining,
@@ -454,7 +467,8 @@ fn four_rows(
         <[Value; 4]>::try_from(b.block_params(tail)).unwrap();
     b.ins().brif(odd, scalar, &[], done, &[sum01, sum23].map(Into::into));
     b.switch_to_block(scalar);
-    let common = b.ins().load(types::F64, MemFlags::new(), shared, 0);
+    let right = shared_address(b, moving, shared);
+    let common = b.ins().load(types::F64, MemFlags::new(), right, 0);
     let common = b.ins().splat(types::F64X2, common);
     let totals = [sum01, sum23].into_iter().enumerate().map(|(pair, sum)| {
         let (first, off) = address(b, moving, 2 * pair);
