@@ -242,10 +242,8 @@ fn ordered_four_row_streams_preserve_rounding_and_nan_operand_order() {
             let offset = b.ins().imul_imm(pitch, row as i64);
             b.ins().iadd(left, offset)
         });
-        let sums = paired_terms::emit_four_contiguous_streams(&mut b, rows, right, count);
-        for (row, sum) in sums.into_iter().enumerate() {
-            b.ins().store(MemFlags::new(), sum, output, (row * 8) as i32);
-        }
+        let [first, second] = paired_terms::emit_four_contiguous_packs(&mut b, rows, right, count);
+        b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, 0);
         b.ins().return_(&[]);
         b.seal_all_blocks();
         b.finalize();

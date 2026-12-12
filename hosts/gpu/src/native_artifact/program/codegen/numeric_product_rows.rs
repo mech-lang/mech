@@ -254,12 +254,19 @@ pub(super) fn emit_band(
         let row1 = b.ins().iadd(row0, pitch);
         let row2 = b.ins().iadd(row1, pitch);
         let row3 = b.ins().iadd(row2, pitch);
-        let sums = paired_terms::emit_four_contiguous_streams(
-            b, [row0, row1, row2, row3], right, inner,
-        );
-        let destination = address(b, output, at_row);
-        for (row, value) in sums.into_iter().enumerate() {
-            b.ins().store(MemFlags::new(), value, destination, (row * 8) as i32);
+        let rows = [row0, row1, row2, row3];
+        if cfg!(all(target_arch = "aarch64", target_endian = "little")) {
+            let [first, second] = paired_terms::emit_four_contiguous_packs(b, rows, right, inner);
+            let destination = address(b, output, at_row);
+            // A full four-row band and one output column make both packs
+            // adjacent. All four dots finish before the destination is written.
+            b.ins().store_f64x2_pair(MemFlags::new(), first, second, destination, 0);
+        } else {
+            let sums = paired_terms::emit_four_contiguous_streams(b, rows, right, inner);
+            let destination = address(b, output, at_row);
+            for (row, value) in sums.into_iter().enumerate() {
+                b.ins().store(MemFlags::new(), value, destination, (row * 8) as i32);
+            }
         }
         b.ins().jump(next_rows, &[]);
         b.switch_to_block(ordinary);
