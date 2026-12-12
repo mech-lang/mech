@@ -6,7 +6,7 @@ use cranelift_codegen::ir::{
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Module};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 fn offset(b: &mut FunctionBuilder<'_>, pointer: Value, bytes: i64) -> (Value, i32) {
@@ -257,7 +257,12 @@ struct RowBatch {
 }
 
 impl RowBatch {
-    fn plan(stride: i64, offsets: &[Option<(u32, i64)>], invariants: usize) -> Option<Self> {
+    fn plan(
+        stride: i64,
+        offsets: &[Option<(u32, i64)>],
+        invariants: usize,
+        row_limit: usize,
+    ) -> Option<Self> {
         let mut reads = BTreeMap::new();
         for (index, &key) in offsets.iter().enumerate() {
             if let Some(key) = key {
@@ -275,19 +280,17 @@ impl RowBatch {
         }
         // Amortize the second set of stores and address calculations.
         // Reserve eight of the 32 SIMD registers for intermediate values.
-        if shared < 2 || shared * 2 < reads.len() || 2 * reads.len() - shared + invariants > 24 {
+        if shared < 2 || shared * 2 < reads.len() {
             return None;
         }
-        // Each extra row brings only the previously unseen offsets. Keep
-        // the same vector budget and limit duplication of the expression.
-        let rows = if 3 * reads.len() - 2 * shared + invariants <= 24 {
-            3
-        } else {
-            2
-        };
+        // Each additional row brings only offsets that cannot be shared.
+        // Stop at the largest group that fits the same register budget.
+        let rows = (2..=row_limit)
+            .rev()
+            .find(|&rows| reads.len() + (rows - 1) * (reads.len() - shared) + invariants <= 24)?;
         Some(Self {
             stride,
-            rows,
+            rows: rows as u64,
             from_previous,
         })
     }
@@ -306,12 +309,109 @@ impl RowBatch {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Invariant {
+    Broadcast(Value),
+    Indexed { vector: Value, lane: u8 },
+}
+
+/// Only coefficients consumed exclusively by products with moving inputs
+/// can stay packed through the complete window body.
+fn indexed_coefficients(expression: &Expression) -> Vec<usize> {
+    let mut eligible = vec![false; expression.cells.len()];
+    let mut used_elsewhere = eligible.clone();
+    used_elsewhere[expression.result] = true;
+    let moving = |index: usize| matches!(expression.cells[index], Cell::Load(_, Index::Offset(_)));
+    for &cell in &expression.cells {
+        match cell {
+            Cell::Mul(a, c) => match (moving(a), moving(c)) {
+                (true, false) => eligible[c] = true,
+                (false, true) => eligible[a] = true,
+                _ => {
+                    used_elsewhere[a] = true;
+                    used_elsewhere[c] = true;
+                }
+            },
+            Cell::Add(a, c) | Cell::Sub(a, c) => {
+                used_elsewhere[a] = true;
+                used_elsewhere[c] = true;
+            }
+            Cell::Load(..) | Cell::Literal(_) => {}
+        }
+    }
+    eligible
+        .into_iter()
+        .zip(used_elsewhere)
+        .zip(&expression.cells)
+        .enumerate()
+        .filter_map(|(index, ((eligible, other), cell))| {
+            (eligible
+                && !other
+                && matches!(cell, Cell::Literal(_) | Cell::Load(_, Index::Literal(_))))
+            .then_some(index)
+        })
+        .collect()
+}
+
+fn invariant_word(
+    b: &mut FunctionBuilder<'_>,
+    pointers: &BTreeMap<u32, Value>,
+    ty: cranelift_codegen::ir::Type,
+    cell: Cell,
+) -> Option<Value> {
+    match cell {
+        Cell::Literal(bits) => Some(b.ins().iconst(ty, bits)),
+        Cell::Load(input, Index::Literal(at)) => {
+            let (pointer, bytes) = offset(b, pointers[&input.get()], (at * 8) as i64);
+            let value = b
+                .ins()
+                .load(types::I64, MemFlags::new().with_readonly(), pointer, bytes);
+            Some(b.ins().ireduce(ty, value))
+        }
+        _ => None,
+    }
+}
+
+fn contiguous_coefficients(
+    b: &mut FunctionBuilder<'_>,
+    pointers: &BTreeMap<u32, Value>,
+    cells: &[Cell],
+    group: &[usize],
+) -> Option<Value> {
+    let [first, ..] = *group else {
+        return None;
+    };
+    let Cell::Load(input, Index::Literal(start)) = cells[first] else {
+        return None;
+    };
+    if group.len() != 8
+        || !group.iter().enumerate().all(|(lane, &index)| {
+            cells[index] == Cell::Load(input, Index::Literal(start + lane as u64))
+        })
+    {
+        return None;
+    }
+
+    // The scan already admitted all eight source words to signed i16.
+    // Narrowing the two independent groups therefore preserves the low bits.
+    let flags = MemFlags::new().with_readonly();
+    let endian = MemFlags::new().with_endianness(cranelift_codegen::ir::Endianness::Little);
+    let [low, high] = [0, 32].map(|delta| {
+        let (base, disp) = offset(b, pointers[&input.get()], (start * 8) as i64 + delta);
+        let (a, c) = b.ins().load_f64x2_pair(types::F64X2, flags, base, disp);
+        let a = b.ins().bitcast(types::I64X2, endian, a);
+        let c = b.ins().bitcast(types::I64X2, endian, c);
+        b.ins().snarrow(a, c)
+    });
+    Some(b.ins().snarrow(low, high))
+}
+
 struct Bank<'a> {
     output: Value,
     lane: Lane,
     pointers: BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
-    invariants: Vec<Option<Value>>,
+    invariants: Vec<Option<Invariant>>,
     expression: &'a Expression,
     edge: Cell,
 }
@@ -390,7 +490,13 @@ impl Bank<'_> {
                 Cell::Load(input, index @ Index::Offset(_)) => {
                     Some(self.narrow(b, input.get(), index, at, &mut origins))
                 }
-                _ => self.invariants[i],
+                _ => self.invariants[i].map(|value| match value {
+                    Invariant::Broadcast(value) => value,
+                    Invariant::Indexed { vector, lane } => {
+                        let coefficient = b.ins().extractlane(vector, lane);
+                        b.ins().splat(types::I16X8, coefficient)
+                    }
+                }),
             };
             let result = std::array::from_fn(|half| {
                 if let Some(value) = loaded {
@@ -440,7 +546,8 @@ impl Bank<'_> {
         let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
         let lo = b.ins().bitcast(types::F64X2, bits, lo);
         let hi = b.ins().bitcast(types::F64X2, bits, hi);
-        b.ins().store_f64x2_pair(flags, lo, hi, destination, displacement);
+        b.ins()
+            .store_f64x2_pair(flags, lo, hi, destination, displacement);
     }
 
     fn group<const N: usize>(
@@ -581,17 +688,35 @@ impl Bank<'_> {
                 used[c] = true;
             }
         }
-        let invariants = self
-            .invariants
-            .iter()
-            .zip(used)
-            .filter(|(value, live)| value.is_some() && *live)
-            .count();
-        let mut batch = RowBatch::plan(rows.stride as i64, &offsets, invariants)?;
-        if batch.bulk_rows(rows.valid.end - rows.valid.start, window.packing) == 0 {
-            batch.rows = 2;
+        let mut coefficient_vectors = BTreeSet::new();
+        let mut broadcasts = 0;
+        for (invariant, live) in self.invariants.iter().zip(used) {
+            if !live {
+                continue;
+            }
+            match invariant {
+                Some(Invariant::Indexed { vector, .. }) => {
+                    coefficient_vectors.insert(*vector);
+                }
+                Some(Invariant::Broadcast(_)) => broadcasts += 1,
+                None => {}
+            }
         }
-        Some(batch)
+        // Use the freed registers for more shared rows, with a code-size
+        // cap on the unrolled body. The published-buffer packing proof
+        // reserves rows - 2 trailing rows for each proposed batch.
+        let cap = if coefficient_vectors.is_empty() { 3 } else { 5 };
+        let height = rows.valid.end - rows.valid.start;
+        let fit = match window.packing {
+            Packing::Output { .. } => height.saturating_add(2) / 2,
+            _ => height,
+        };
+        RowBatch::plan(
+            rows.stride as i64,
+            &offsets,
+            broadcasts + coefficient_vectors.len(),
+            cap.min(fit) as usize,
+        )
     }
 
     fn batched_rows(
@@ -752,26 +877,46 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
             b.switch_to_block(next);
         }
     }
-    let invariants = window
-        .interior
-        .cells
-        .iter()
-        .map(|cell| {
-            let ty = window.lane.vector();
-            let word = match *cell {
-                Cell::Literal(bits) => b.ins().iconst(ty.lane_type(), bits),
-                Cell::Load(input, Index::Literal(at)) => {
-                    let (pointer, bytes) = offset(&mut b, pointers[&input.get()], (at * 8) as i64);
-                    let value =
-                        b.ins()
-                            .load(types::I64, MemFlags::new().with_readonly(), pointer, bytes);
-                    b.ins().ireduce(ty.lane_type(), value)
-                }
-                _ => return None,
-            };
-            Some(b.ins().splat(ty, word))
-        })
-        .collect();
+    let ty = window.lane.vector();
+    let cells = &window.interior.cells;
+    let mut invariants = vec![None; cells.len()];
+    if window.lane == Lane::I16
+        && module.isa().name() == "aarch64"
+        && module.isa().flags().regalloc_algorithm()
+            == cranelift_codegen::settings::RegallocAlgorithm::Backtracking
+    {
+        let coefficients = indexed_coefficients(&window.interior);
+        for group in coefficients.chunks(8).filter(|group| group.len() > 1) {
+            let vector =
+                contiguous_coefficients(&mut b, &pointers, cells, group).unwrap_or_else(|| {
+                    let mut words = group
+                        .iter()
+                        .map(|&index| {
+                            invariant_word(&mut b, &pointers, ty.lane_type(), cells[index])
+                                .expect("invariant coefficient")
+                        })
+                        .collect::<Vec<_>>()
+                        .into_iter();
+                    let mut vector = b.ins().splat(ty, words.next().unwrap());
+                    for (lane, word) in words.enumerate() {
+                        vector = b.ins().insertlane(vector, word, (lane + 1) as u8);
+                    }
+                    vector
+                });
+            for (lane, &index) in group.iter().enumerate() {
+                invariants[index] = Some(Invariant::Indexed {
+                    vector,
+                    lane: lane as u8,
+                });
+            }
+        }
+    }
+    for (entry, &cell) in invariants.iter_mut().zip(cells) {
+        if entry.is_none() {
+            *entry = invariant_word(&mut b, &pointers, ty.lane_type(), cell)
+                .map(|word| Invariant::Broadcast(b.ins().splat(ty, word)));
+        }
+    }
     let bank = Bank {
         output,
         lane: window.lane,
@@ -807,7 +952,7 @@ fn adjacent_rows_share_only_equal_locations_within_the_same_input() {
         Some((3, 21)),
         Some((2, -12)),
     ];
-    let batch = RowBatch::plan(11, &offsets, 4).unwrap();
+    let batch = RowBatch::plan(11, &offsets, 4, 3).unwrap();
     assert_eq!(
         batch.from_previous,
         [Some(4), None, Some(0), None, None, None, Some(2)]
@@ -818,24 +963,28 @@ fn adjacent_rows_share_only_equal_locations_within_the_same_input() {
     assert_eq!(batch.bulk_rows(6, Packing::Output { offset: 512 }), 3);
     assert_eq!(batch.bulk_rows(7, Packing::Output { offset: 512 }), 6);
     assert_eq!(batch.bulk_rows(6, Packing::Stack { bytes: 480 }), 6);
-    assert_eq!(RowBatch::plan(11, &offsets, 13).unwrap().rows, 2);
+    assert_eq!(RowBatch::plan(11, &offsets, 13, 3).unwrap().rows, 2);
     // Measure addresses in units of a packed row. Fill the final-pair
     // separation bound exactly and check each batch, including its edges.
-    for height in 2..=64 {
-        let bulk = batch.bulk_rows(height, Packing::Output { offset: 0 });
-        let base = height + 2;
-        for row in (0..bulk).step_by(batch.rows as usize) {
-            assert!(2 * (row + batch.rows) <= base + row);
-        }
-        for row in bulk..height {
-            assert!(2 * (row + 1) <= base + row);
+    for group in 2..=5 {
+        let batch = RowBatch::plan(11, &offsets, 2, group).unwrap();
+        assert_eq!(batch.rows, group as u64);
+        for height in 2..=64 {
+            let bulk = batch.bulk_rows(height, Packing::Output { offset: 0 });
+            let base = height + 2;
+            for row in (0..bulk).step_by(batch.rows as usize) {
+                assert!(2 * (row + batch.rows) <= base + row);
+            }
+            for row in bulk..height {
+                assert!(2 * (row + 1) <= base + row);
+            }
         }
     }
-    assert!(RowBatch::plan(12, &offsets, 4).is_none());
-    assert!(RowBatch::plan(11, &offsets, 16).is_none());
+    assert!(RowBatch::plan(12, &offsets, 4, 3).is_none());
+    assert!(RowBatch::plan(11, &offsets, 16, 3).is_none());
     let mut at_limit = offsets;
     at_limit[5] = Some((3, i64::MAX));
-    assert!(RowBatch::plan(11, &at_limit, 4).is_none());
+    assert!(RowBatch::plan(11, &at_limit, 4, 3).is_none());
 }
 
 #[cfg(all(test, target_arch = "aarch64"))]
