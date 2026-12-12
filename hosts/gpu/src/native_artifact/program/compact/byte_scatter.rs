@@ -179,6 +179,9 @@ pub(crate) fn lower(f: &mut Function, s: Scatter) -> Group {
     let group = f.dfg.make_block();
     f.layout.append_block(group);
     let cursor = f.dfg.append_block_param(group, types::I64);
+    // Carry the current address so each byte load can use a small immediate
+    // offset. The cursor still selects the checked scalar remainder.
+    let pointer = f.dfg.append_block_param(group, types::I64);
     let mut b = FuncCursor::new(f).at_inst(s.entry);
     let ordered = b.ins().icmp(Le, s.start, s.limit);
     let count = b.ins().isub(s.limit, s.start);
@@ -191,14 +194,14 @@ pub(crate) fn lower(f: &mut Function, s: Scatter) -> Group {
         .into_iter()
         .fold(ordered, |v, x| b.ins().band(v, x));
     let source = b.ins().iadd(s.src, s.offset);
+    let start_pointer = b.ins().iadd(source, s.start);
     let stop = b.ins().iadd_imm(s.limit, -8);
     let byte = b.ins().iconst(types::I8, i64::from(s.byte));
     b.func
         .dfg
         .replace(s.entry)
-        .brif(admitted, group, &[s.start.into()], top, &original_args);
+        .brif(admitted, group, &[s.start.into(), start_pointer.into()], top, &original_args);
     b.goto_bottom(group);
-    let pointer = b.ins().iadd(source, cursor);
     let mem = MemFlags::new();
     let mut effects = Vec::with_capacity(16);
     // Each input load follows the previous scatter, including for overlapping views.
@@ -211,8 +214,9 @@ pub(crate) fn lower(f: &mut Function, s: Scatter) -> Group {
         effects.extend([read, b.ins().store(mem, byte, dest, 0)]);
     }
     let next = b.ins().iadd_imm(cursor, 8);
+    let next_pointer = b.ins().iadd_imm(pointer, 8);
     let more = b.ins().icmp(Le, next, stop);
-    let latch = b.ins().brif(more, group, &[next.into()], top, &[next.into()]);
+    let latch = b.ins().brif(more, group, &[next.into(), next_pointer.into()], top, &[next.into()]);
     Group { header: group, latch, effects }
 }
 
