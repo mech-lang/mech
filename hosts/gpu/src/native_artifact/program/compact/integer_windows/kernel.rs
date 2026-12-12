@@ -375,6 +375,7 @@ impl Bank<'_> {
         b: &mut FunctionBuilder<'_>,
         at: Value,
         previous: Option<(&RowBatch, &[[Value; N]])>,
+        interleave: bool,
     ) -> Vec<[Value; N]> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
@@ -409,7 +410,23 @@ impl Bank<'_> {
                     return widened;
                 }
                 match *cell {
-                    Cell::Add(a, c) => b.ins().iadd(results[a][half], results[c][half]),
+                    Cell::Add(a, c) => {
+                        let sum = b.ins().iadd(results[a][half], results[c][half]);
+                        let product = |cell| matches!(cell, Cell::Mul(..));
+                        let accumulated = |cell| matches!(cell, Cell::Add(..) | Cell::Mul(..));
+                        let left = self.expression.cells[a];
+                        let right = self.expression.cells[c];
+                        if interleave
+                            && (product(left) && accumulated(right)
+                                || product(right) && accumulated(left))
+                        {
+                            // Keep adjacent additions from independent halves
+                            // together through expression rebuilding. Each
+                            // product still feeds its original ordered sum.
+                            b.func.preserve_value_placement(sum);
+                        }
+                        sum
+                    }
                     Cell::Sub(a, c) => b.ins().isub(results[a][half], results[c][half]),
                     Cell::Mul(a, c) => b.ins().imul(results[a][half], results[c][half]),
                     _ => unreachable!("input or literal already bound"),
@@ -440,7 +457,8 @@ impl Bank<'_> {
         let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
         let lo = b.ins().bitcast(types::F64X2, bits, lo);
         let hi = b.ins().bitcast(types::F64X2, bits, hi);
-        b.ins().store_f64x2_pair(flags, lo, hi, destination, displacement);
+        b.ins()
+            .store_f64x2_pair(flags, lo, hi, destination, displacement);
     }
 
     fn group<const N: usize>(
@@ -456,7 +474,12 @@ impl Bank<'_> {
             } else {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
-            let next = self.evaluate::<N>(b, row_at, batch.zip(values.as_deref()));
+            let next = self.evaluate::<N>(
+                b,
+                row_at,
+                batch.zip(values.as_deref()),
+                N == 2 && batch.is_some(),
+            );
             let outputs = next[self.expression.result];
             if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
                 // Both result packs use this row's base with fixed offsets.
