@@ -65,24 +65,40 @@ fn load_pair(b: &mut FunctionBuilder<'_>, base: Value, displacement: i32) -> [Va
     [low, high]
 }
 
-fn following_prefix(
+fn prefix_keys<const ROWS: usize>(
+    b: &mut FunctionBuilder<'_>,
+    keys: Value,
+    stride: i64,
+    first_row: usize,
+) -> [[Value; 2]; ROWS] {
+    std::array::from_fn(|row| load_pair(b, keys, ((first_row + row) as i64 * stride) as i32))
+}
+
+fn following_prefix<const ROWS: usize>(
     b: &mut FunctionBuilder<'_>,
     keys: Value,
     stride: i64,
     more: Value,
-) -> [Value; 2] {
+) -> [[Value; 2]; ROWS] {
     let read = b.create_block();
     let ready = b.create_block();
-    let result = [(); 2].map(|_| b.append_block_param(ready, types::I64));
+    let result = [(); ROWS].map(|_| [(); 2].map(|_| b.append_block_param(ready, types::I64)));
     // The terminal edge never carries these arguments into another row.
     // Reuse the live base for its unused slots.
-    b.ins().brif(more, read, &[], ready, &[keys.into(); 2]);
+    let unused = vec![keys.into(); 2 * ROWS];
+    b.ins().brif(more, read, &[], ready, &unused);
     b.switch_to_block(read);
-    // The continuing edge proves that the next row is in the admitted
-    // immutable key bank. The consumer validates these raw keys before
+    // The continuing edge proves the next batch is in the admitted
+    // immutable key bank. The consumer validates the raw keys before
     // using them for indirect reads.
-    let prefix = load_pair(b, keys, stride as i32);
-    b.ins().jump(ready, &prefix.map(Into::into));
+    let prefix = prefix_keys::<ROWS>(b, keys, stride, ROWS);
+    let args: Vec<_> = prefix
+        .as_flattened()
+        .iter()
+        .copied()
+        .map(Into::into)
+        .collect();
+    b.ins().jump(ready, &args);
     b.switch_to_block(ready);
     result
 }
@@ -406,7 +422,8 @@ impl Streams {
                 if lane == 0 {
                     // Both current prefix pairs are consumed. Overlap the
                     // next raw key loads with the padding probe and suffix.
-                    pending = continuing.map(|more| following_prefix(b, keys, stride, more));
+                    pending =
+                        continuing.map(|more| following_prefix::<1>(b, keys, stride, more)[0]);
                 }
                 lane += 4;
                 // Probe once after the first group. Amortize the test
