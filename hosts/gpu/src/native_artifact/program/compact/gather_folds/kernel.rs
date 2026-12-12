@@ -2,6 +2,7 @@
 //! Bounds include every reached load. Decline abandons that entire bank,
 //! leaving the caller's original cursor and all immutable inputs intact.
 mod padded_pairs;
+mod short_rows;
 use super::{Fold, Segments};
 use crate::native_artifact::{
     NativeCompileError,
@@ -292,7 +293,9 @@ impl Streams {
         let weights = b.append_block_param(row, types::I64);
         let keys = b.append_block_param(row, types::I64);
         let out = b.append_block_param(row, types::I64);
-        let last = b.ins().iadd_imm(output, ((count - 1) * 8) as i64);
+        let shorten = short_rows::eligible(width, count, prefetch);
+        let end_row = if shorten { count } else { count - 1 };
+        let last = b.ins().iadd_imm(output, (end_row * 8) as i64);
         let lookahead =
             prefetch
                 .then(|| read_ahead(width, count))
@@ -334,6 +337,48 @@ impl Streams {
             b.ins().jump(compute, &[]);
             b.switch_to_block(compute);
         }
+        let bases = [weights, keys];
+        let sum = if let Some(term) = zero_product
+            && shorten
+        {
+            self.short_fixed_row(b, bases, seed, width, count, bound, term)
+        } else {
+            self.fixed_row(b, bases, seed, width, count, bound, zero_product)
+        };
+        b.ins().store(MemFlags::new(), sum, out, 0);
+        let stride = (width * 8) as i64;
+        let weights = b.ins().iadd_imm(weights, stride);
+        let keys = b.ins().iadd_imm(keys, stride);
+        let next = b.ins().iadd_imm(out, 8);
+        // The shortened path tests the updated cursor. Its previous
+        // address can die at the store instead of crossing the backedge.
+        let cursor = if shorten {
+            b.func.preserve_value_placement(next);
+            next
+        } else {
+            out
+        };
+        let more = b.ins().icmp(IntCC::NotEqual, cursor, last);
+        b.ins().brif(
+            more,
+            row,
+            &[weights.into(), keys.into(), next.into()],
+            done,
+            &[],
+        );
+        b.switch_to_block(done);
+    }
+
+    fn fixed_row(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        [weights, keys]: [Value; 2],
+        seed: Value,
+        width: u64,
+        count: u64,
+        bound: Option<Value>,
+        zero_product: Option<Value>,
+    ) -> Value {
         let mut sum = seed;
         let mut padded = None;
         let mut tail_keys = Vec::new();
@@ -413,20 +458,7 @@ impl Streams {
             b.switch_to_block(finish);
             sum = result;
         }
-        b.ins().store(MemFlags::new(), sum, out, 0);
-        let stride = (width * 8) as i64;
-        let weights = b.ins().iadd_imm(weights, stride);
-        let keys = b.ins().iadd_imm(keys, stride);
-        let next = b.ins().iadd_imm(out, 8);
-        let more = b.ins().icmp(IntCC::NotEqual, out, last);
-        b.ins().brif(
-            more,
-            row,
-            &[weights.into(), keys.into(), next.into()],
-            done,
-            &[],
-        );
-        b.switch_to_block(done);
+        sum
     }
 
     // The caller proves two adjacent offsets are readable. Bound both
@@ -644,6 +676,7 @@ impl Fold {
             if prefetch
                 && width >= 8
                 && self.count >= 2
+                && !short_rows::eligible(width, self.count, prefetch)
                 && !streamed_keys(width, self.count, streams.length)
             {
                 streams.padded_pairs(b, out, seed, width, self.count);
