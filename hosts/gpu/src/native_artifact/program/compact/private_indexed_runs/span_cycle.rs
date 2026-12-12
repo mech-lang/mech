@@ -405,10 +405,7 @@ fn emit_neighbor_ranges(
     let high = b.ins().iadd_imm(second, -8);
     let last = b.ins().iadd_imm(end, -8);
     let zero = b.ins().iconst(types::I64, 0);
-    let cell_bytes = b.ins().iconst(types::I64, 8);
-    // Both selections reuse these words on every iteration.
-    b.func.preserve_value_placement(zero);
-    b.func.preserve_value_placement(cell_bytes);
+    let one = b.ins().iconst(types::I64, 1);
     let body = b.create_block();
     let done = b.create_block();
     let params = [(); 6].map(|_| b.append_block_param(body, types::I64));
@@ -423,12 +420,12 @@ fn emit_neighbor_ranges(
         let left = b.ins().load(types::I64, flags, lo, 0);
         let right = b.ins().load(types::I64, flags, hi, 0);
         let take_high = b.ins().icmp(comparison, right, left);
-        // Select both words under one comparison. The stride used by
-        // the high cursor is zero whenever the low cursor advances.
-        let high_choice = b.ins().iconcat(right, cell_bytes);
+        // Select the value and its cursor flag under one comparison.
+        let high_choice = b.ins().iconcat(right, one);
         let low_choice = b.ins().iconcat(left, zero);
         let choice = b.ins().select(take_high, high_choice, low_choice);
-        let (selected, retreat) = b.ins().isplit(choice);
+        let (selected, take_high) = b.ins().isplit(choice);
+        let retreat = b.ins().ishl_imm(take_high, 3);
         let forward = b.ins().iadd_imm(lo, 8);
         let lo = b.ins().isub(forward, retreat);
         let hi = b.ins().isub(hi, retreat);
