@@ -1741,11 +1741,17 @@ level6-short-cache-price(length<u64>, distance<u64>) => (out<u64>) :=
 level6-short-cache-better(left<u64>, right<u64>) => (out<u64>) :=
   out := ((left >= right)? | true => left | false => right).
 
+// The three-byte hash is the 12-bit field at the top of its 32-bit product.
+// Each hash selects one of 4,096 slots in its own partition.
 level6-short-probe-slots(key<u64>) => (out<(u64,u64)>) :=
-  short := lz-hash(bt-narrow32(bits/and(key, 16777215u64)), 12u64) + 1u64
+  short-key := bits/and(key, 16777215u64)
+  short-mixed := bits/wrapping-mul(short-key, 506832829u64)
+  short-hash := bits/and(bits/shift-right-wrap(short-mixed, 20u64), 4095u64)
+  short := bits/wrapping-add(short-hash, 1u64)
   long-key := bits/and(key, 1099511627775u64)
   mixed := bits/wrapping-mul(long-key, 11400714819323198485u64)
-  long := bits/shift-right-wrap(mixed, 52u64) + 4097u64
+  long-hash := bits/shift-right-wrap(mixed, 52u64)
+  long := bits/wrapping-add(long-hash, 4097u64)
   out := (short, long).
 
 level6-short-probe-insert(heads<[u16]:1,8512>, short<u64>, long<u64>, position<u64>) => (out<[u16]:1,8512>) :=

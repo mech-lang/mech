@@ -12,6 +12,18 @@ pub enum Aarch64MaskedFields {
     WideCopy,
 }
 
+/// Selection policy for fusing a low mask and left shift.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum Aarch64FieldPlacement {
+    /// Keep ordinary lowering.
+    #[default]
+    Off,
+    /// Fuse the instructions even if the masked value has other uses.
+    AllUses,
+    /// Fuse only when the separate mask becomes unnecessary.
+    SingleUse,
+}
+
 /// Mech's experimental machine-level choices for one configured ISA.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct Aarch64CompilationOptions {
@@ -51,7 +63,7 @@ pub struct Aarch64CompilationOptions {
     /// Fuse a logical shift and low mask into a bit-field extraction.
     pub extract_masked_fields: bool,
     /// Fuse a low mask and left shift into a bit-field insertion into zero.
-    pub place_masked_fields: bool,
+    pub place_masked_fields: Aarch64FieldPlacement,
     /// Select masked-field insertions.
     pub masked_fields: Aarch64MaskedFields,
 }

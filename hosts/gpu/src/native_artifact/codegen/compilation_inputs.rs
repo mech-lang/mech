@@ -1,7 +1,9 @@
 //! Captured inputs for one native compilation.
 #[cfg(feature = "canonical-native-program")]
 use super::compilation_policy::CompactCompilationPolicy;
-use cranelift_codegen::isa::{Aarch64CompilationOptions, Aarch64MaskedFields};
+use cranelift_codegen::isa::{
+    Aarch64CompilationOptions, Aarch64FieldPlacement, Aarch64MaskedFields,
+};
 use std::{collections::BTreeMap, env::VarError, ffi::OsString, sync::Arc};
 #[derive(Clone)]
 pub(in crate::native_artifact) struct CompilationInputs {
@@ -75,7 +77,11 @@ impl CompilationInputs {
             ccmp_shared_boolean: present("MECH_ARM64_CCMP_SHARED_BOOLEAN"),
             ccmp_branch_select: present("MECH_ARM64_CCMP_BRANCH_SELECT"),
             extract_masked_fields: enabled("MECH_ARM64_EXTRACT_MASKED_FIELDS"),
-            place_masked_fields: enabled("MECH_ARM64_PLACE_MASKED_FIELDS"),
+            place_masked_fields: match self.var("MECH_ARM64_PLACE_MASKED_FIELDS").as_deref() {
+                Ok("1") => Aarch64FieldPlacement::AllUses,
+                Ok("single-use") => Aarch64FieldPlacement::SingleUse,
+                _ => Aarch64FieldPlacement::Off,
+            },
             masked_fields: match self.var("MECH_ARM64_INSERT_MASKED_FIELDS").as_deref() {
                 Ok("1") => Aarch64MaskedFields::Narrow,
                 Ok("wide") => Aarch64MaskedFields::Wide,

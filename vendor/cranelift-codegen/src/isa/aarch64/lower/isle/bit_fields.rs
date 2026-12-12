@@ -4,7 +4,9 @@ use super::{
     OperandSize, ValueRegs,
 };
 use crate::ir::{DataFlowGraph, Type, Value};
+use crate::isa::Aarch64FieldPlacement;
 use crate::isa::aarch64::inst::ALUOp;
+use crate::machinst::lower::InputSourceInst;
 
 fn constant(dfg: &DataFlowGraph, value: Value) -> Option<u64> {
     let value = dfg.resolve_aliases(value);
@@ -125,7 +127,11 @@ fn lower_extract(lower: &mut Lower<MInst>, inst: Inst) -> Option<InstOutput> {
     Some(smallvec::smallvec![ValueRegs::one(rd.to_reg())])
 }
 
-fn lower_placement(lower: &mut Lower<MInst>, inst: Inst) -> Option<InstOutput> {
+fn lower_placement(
+    lower: &mut Lower<MInst>,
+    inst: Inst,
+    mode: Aarch64FieldPlacement,
+) -> Option<InstOutput> {
     let dfg = lower.dfg();
     let value = *dfg.inst_results(inst).first()?;
     let ty = dfg.value_type(value);
@@ -133,6 +139,14 @@ fn lower_placement(lower: &mut Lower<MInst>, inst: Inst) -> Option<InstOutput> {
         return None;
     }
     let (masked_value, lsb) = shift_operand(dfg, value, ty, Opcode::IshlImm, Opcode::Ishl)?;
+    if mode == Aarch64FieldPlacement::SingleUse
+        && !matches!(
+            lower.get_value_as_source_or_const(masked_value).inst,
+            InputSourceInst::UniqueUse(_, 0)
+        )
+    {
+        return None;
+    }
     let (source, mask) = masked(dfg, masked_value, ty)?;
     if lsb == 0 || mask == 0 || mask & mask.wrapping_add(1) != 0 {
         return None;
@@ -165,8 +179,8 @@ pub(super) fn lower(
     {
         return Some(result);
     }
-    if options.place_masked_fields
-        && let Some(result) = lower_placement(lower, inst)
+    if options.place_masked_fields != Aarch64FieldPlacement::Off
+        && let Some(result) = lower_placement(lower, inst, options.place_masked_fields)
     {
         return Some(result);
     }
@@ -322,12 +336,20 @@ mod tests {
     use crate::isa::{self, Aarch64CompilationOptions, Aarch64MaskedFields};
     use crate::settings::{self, Configurable};
 
+    #[derive(Clone, Copy)]
+    enum Selection {
+        Extract(bool),
+        Place {
+            mode: Aarch64FieldPlacement,
+            shared_mask: bool,
+        },
+    }
+
     fn contains_field(
         ty: Type,
         shift: i64,
         mask: i64,
-        enabled: bool,
-        place: bool,
+        selection: Selection,
         encoding: (u32, u32),
     ) -> bool {
         let mut flags = settings::builder();
@@ -338,8 +360,11 @@ mod tests {
                 settings::Flags::new(flags),
                 Aarch64CompilationOptions {
                     masked_fields: Aarch64MaskedFields::Wide,
-                    extract_masked_fields: enabled && !place,
-                    place_masked_fields: enabled && place,
+                    extract_masked_fields: matches!(selection, Selection::Extract(true)),
+                    place_masked_fields: match selection {
+                        Selection::Place { mode, .. } => mode,
+                        Selection::Extract(_) => Aarch64FieldPlacement::Off,
+                    },
                     ..Default::default()
                 },
             )
@@ -347,20 +372,38 @@ mod tests {
         let mut sig = Signature::new(isa.default_call_conv());
         sig.params.push(AbiParam::new(ty));
         sig.returns.push(AbiParam::new(ty));
+        let shared_mask = matches!(
+            selection,
+            Selection::Place {
+                shared_mask: true,
+                ..
+            }
+        );
+        if shared_mask {
+            sig.returns.push(AbiParam::new(ty));
+        }
 
         let mut function = Function::with_name_signature(UserFuncName::default(), sig);
         let entry = function.dfg.make_block();
         function.layout.append_block(entry);
         let input = function.dfg.append_block_param(entry, ty);
         let mut cursor = FuncCursor::new(&mut function).at_bottom(entry);
-        let result = if place {
-            let masked = cursor.ins().band_imm(input, mask);
-            cursor.ins().ishl_imm(masked, shift)
-        } else {
-            let shifted = cursor.ins().ushr_imm(input, shift);
-            cursor.ins().band_imm(shifted, mask)
-        };
-        cursor.ins().return_(&[result]);
+        match selection {
+            Selection::Extract(_) => {
+                let shifted = cursor.ins().ushr_imm(input, shift);
+                let result = cursor.ins().band_imm(shifted, mask);
+                cursor.ins().return_(&[result]);
+            }
+            Selection::Place { shared_mask, .. } => {
+                let masked = cursor.ins().band_imm(input, mask);
+                let result = cursor.ins().ishl_imm(masked, shift);
+                if shared_mask {
+                    cursor.ins().return_(&[result, masked]);
+                } else {
+                    cursor.ins().return_(&[result]);
+                }
+            }
+        }
 
         let mut context = Context::for_function(function);
         let compiled = context
@@ -382,22 +425,54 @@ mod tests {
             (I32, 39, 127, (7, 13)),
             (I64, -32, 511, (32, 40)),
         ] {
-            assert!(contains_field(ty, shift, mask, true, false, field));
-            assert!(!contains_field(ty, shift, mask, false, false, field));
+            assert!(contains_field(
+                ty,
+                shift,
+                mask,
+                Selection::Extract(true),
+                field
+            ));
+            assert!(!contains_field(
+                ty,
+                shift,
+                mask,
+                Selection::Extract(false),
+                field
+            ));
         }
-        assert!(!contains_field(I64, 7, 5, true, false, (7, 9)));
+        assert!(!contains_field(I64, 7, 5, Selection::Extract(true), (7, 9)));
     }
 
     #[test]
     fn unsigned_bit_field_placement_wraps_shifts_and_respects_opt_in() {
+        use Aarch64FieldPlacement::{AllUses, Off, SingleUse};
+        let select = |mode| Selection::Place {
+            mode,
+            shared_mask: false,
+        };
         for (ty, shift, mask, encoding) in [
             (I32, 33, 127, (31, 6)),
             (I64, 1, 32767, (63, 14)),
             (I64, 2, 32767, (62, 14)),
         ] {
-            assert!(contains_field(ty, shift, mask, true, true, encoding));
-            assert!(!contains_field(ty, shift, mask, false, true, encoding));
+            assert!(contains_field(ty, shift, mask, select(AllUses), encoding));
+            assert!(contains_field(ty, shift, mask, select(SingleUse), encoding));
+            assert!(!contains_field(ty, shift, mask, select(Off), encoding));
         }
-        assert!(!contains_field(I64, 7, 5, true, true, (57, 2)));
+        assert!(!contains_field(I64, 7, 5, select(AllUses), (57, 2)));
+    }
+
+    #[test]
+    fn single_use_bit_field_placement_preserves_a_shared_mask() {
+        for (mode, expected) in [
+            (Aarch64FieldPlacement::AllUses, true),
+            (Aarch64FieldPlacement::SingleUse, false),
+        ] {
+            let selection = Selection::Place {
+                mode,
+                shared_mask: true,
+            };
+            assert_eq!(contains_field(I64, 2, 32767, selection, (62, 14)), expected);
+        }
     }
 }

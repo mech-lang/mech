@@ -88,7 +88,9 @@ pub mod unwind;
 mod aarch64_compilation_options;
 mod call_conv;
 mod winch;
-pub use aarch64_compilation_options::{Aarch64CompilationOptions, Aarch64MaskedFields};
+pub use aarch64_compilation_options::{
+    Aarch64CompilationOptions, Aarch64FieldPlacement, Aarch64MaskedFields,
+};
 
 /// Returns a builder that can create a corresponding `TargetIsa`
 /// or `Err(LookupError::SupportDisabled)` if not enabled.
