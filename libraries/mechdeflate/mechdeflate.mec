@@ -2104,8 +2104,9 @@ block-stream-combined-payload(bytes<[u8]>, bitbuf<u64>, bitcount<u64>, input<[u8
       | false => block-stream-combined-path-bits(items, top, at, words, recipes, offset-slots))
     | false => (0u64, 0u64, 0u64))
   combined := bits/or(bitbuf, bits/shift-left-wrap(code, bits/and(bitcount, 255u64)))
+  combined-count := bits/wrapping-add(bitcount, width)
   step := (more?
-    | true => path-write-flush(bytes, combined, bits/wrapping-add(bitcount, width))
+    | true => ((combined-count < 8u64)? | true => {bytes: bytes, bitbuf: combined, bitcount: combined-count} | false => path-write-flush(bytes, combined, combined-count))
     | false => {bytes: bytes, bitbuf: bitbuf, bitcount: bitcount})
   out := (more?
     | true => block-stream-combined-payload(step.bytes, step.bitbuf, step.bitcount, input, begin, length, items, top, bits/wrapping-add(at, advance), literal-only, words, recipes, offset-slots)
@@ -2400,8 +2401,21 @@ huff-assign-packed-widths(sorted<[u32]>, entries<[u32]>, counts<[u64]>, width<u6
   out := (more? | true => huff-assign-packed-widths(sorted, next, counts, width - 1u64, next-at) | false => next).
 
 // Assign the canonical next code in ascending symbol order, as before.
+// Active canonical entries have widths 1 through 15 and their codes
+// fit those widths. Reverse the bits in the scalar value before packing it.
+huff-reverse-code-bits(input<u64>) => (out<u64>) :=
+  group-1 := bits/or(bits/shift-left-wrap(bits/and(input, 6148914691236517205u64), 1u64), bits/and(bits/shift-right-wrap(input, 1u64), 6148914691236517205u64))
+  group-2 := bits/or(bits/shift-left-wrap(bits/and(group-1, 3689348814741910323u64), 2u64), bits/and(bits/shift-right-wrap(group-1, 2u64), 3689348814741910323u64))
+  group-4 := bits/or(bits/shift-left-wrap(bits/and(group-2, 1085102592571150095u64), 4u64), bits/and(bits/shift-right-wrap(group-2, 4u64), 1085102592571150095u64))
+  group-8 := bits/or(bits/shift-left-wrap(bits/and(group-4, 71777214294589695u64), 8u64), bits/and(bits/shift-right-wrap(group-4, 8u64), 71777214294589695u64))
+  group-16 := bits/or(bits/shift-left-wrap(bits/and(group-8, 281470681808895u64), 16u64), bits/and(bits/shift-right-wrap(group-8, 16u64), 281470681808895u64))
+  out := bits/or(bits/shift-left-wrap(bits/and(group-16, 4294967295u64), 32u64), bits/and(bits/shift-right-wrap(group-16, 32u64), 4294967295u64)).
+
 huff-canonicalize-packed-entry(entries<[u32]>, next-code<[u32]>, reversed<[u8]>, sym<u64>, width<u64>) => (out<([u32],[u32])>) :=
-  (updated, entry) := huff-generate-active(next-code, width, reversed)
+  code := huff-get32(next-code, width)
+  updated := huff-set32(next-code, width, code + 1u32)
+  word := bits/shift-right-wrap(huff-reverse-code-bits(huff-word(code)), bits/wrapping-sub(64u64, width))
+  entry := huff-packed(bits/or(word, bits/shift-left-wrap(width, 16u64)))
   out := (huff-set32(entries, sym, entry), updated).
 
 huff-canonicalize-packed-words(entries<[u32]>, next-code<[u32]>, reversed<[u8]>, n<u64>, sym<u64>) => (out<[u32]>) :=
@@ -2494,16 +2508,6 @@ optimal-build-parse-alphabet(alphabet<u64>, literals-only<bool>, freqs<[u32]>, a
 optimal-build-parse-codes(freqs<[u32]>, permutation<[u8]>, reversed<[u8]>, literals-only<bool>) => (out<optimal-parse-codes>) :=
   out := optimal-build-parse-alphabet(0u64, literals-only, freqs, freqs, freqs, freqs, freqs, 0u64, 0u64, 0u64, permutation, reversed).
 
-deflate-fixed-price-literal := [128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32]
-deflate-fixed-price-length := [0u32 0u32 0u32 112u32 112u32 112u32 112u32 112u32 112u32 112u32 112u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 128u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 144u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 160u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 176u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 192u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 208u32 128u32]
-deflate-fixed-price-offset := [80u32 80u32 80u32 80u32 96u32 96u32 112u32 112u32 128u32 128u32 144u32 144u32 160u32 160u32 176u32 176u32 192u32 192u32 208u32 208u32 224u32 224u32 240u32 240u32 256u32 256u32 272u32 272u32 288u32 288u32 80u32 80u32]
-
-optimal-read-fixed-costs() => (out<optimal-costs>) :=
-  literal := sequence/reserve(deflate-fixed-price-literal, 0u64)
-  length := sequence/reserve(deflate-fixed-price-length, 0u64)
-  offset := sequence/reserve(deflate-fixed-price-offset, 0u64)
-  out := {literal: literal, length: length, offset-slot: offset}.
-
 optimal-price-fixed-nodes(nodes<[u64]>) => (out<u64>) :=
   count := sequence/length(nodes)
   last := ((count != 0u64)? | true => nodes[count] | false => 0u64)
@@ -2527,11 +2531,23 @@ optimal-initialize-parse(first<u64>, frequencies<[u32]>, previous-observations<[
 // Kind 1 builds the literal model. Kind 2 prices the fixed path.
 // Kinds 3 and 4 select the fixed path and restore the literal model.
 // Kind 0 runs the dynamic model.
+// For positive frequencies, floor(log2(N)) - ceil(log2(f)) bounds
+// the ideal code length from below. Kraft's inequality bounds the
+// total literal-only prefix-code cost by the weighted sum.
+optimal-literal-price-lower-bound(freqs<[u32]>, cutoff<u64>, target<u64>, index<u64>, total<u64>) => (out<u64>) :=
+  more := index < 256u64
+  freq := (more? | true => optimal-word32(optimal-get32(freqs, index)) | false => 0u64)
+  lead := bits/leading-zeros(bits/wrapping-sub(freq, 1u64))
+  bits-per-symbol := bt-saturating-sub(lead, cutoff)
+  sum := bits/wrapping-add(total, bits/wrapping-mul(freq, bits-per-symbol))
+  out := (more? | true => ((sum >= target)? | true => sum | false => optimal-literal-price-lower-bound(freqs, cutoff, target, index + 1u64, sum)) | false => total).
+
 optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequencies<[u32]>, previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>, table0<[u8]>, table1<[u8]>, table2<[u8]>, symbol-costs<[u8]>, optimizing<bool>, rebuild<bool>, nodes<[u64]>, model-costs<[u32]>, saved-costs<[u32]>, best<u64>, remaining<u64>, previous-freqs<[u32]>, previous-codewords<[u32]>, previous-valid<bool>, length<u64>, cache<[u32]>, cache-end<u64>, literal-freqs<[u32]>, only-literals-cost<u64>, static-cost<u64>, length-slots<[u8]>, offset-slots<[u8]>, permutation<[u8]>, extra-precode<[u8]>, reversed<[u8]>, previous-header-freqs<[u32]>, previous-header-codewords<[u32]>, previous-header-items<[u32]>, previous-header-num-items<u64>, previous-header-num-litlen-syms<u64>, previous-header-num-offset-syms<u64>, previous-header-num-explicit-lens<u64>) => (out<optimal-planned-block>) :=
   seed := pass-kind == 1u64
   pricing := pass-kind == 2u64
   restoring-literals := pass-kind == 4u64
   fixed := pricing || (pass-kind == 3u64)
+  price-first := seed && !final-literals && (length <= 10000u64)
   model := (fixed? | true => optimal-read-fixed-packed-costs() | false => model-costs)
   path := ((seed || restoring-literals)?
     | true => {nodes: nodes}
@@ -2539,12 +2555,17 @@ optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequ
   counted := ((seed || pricing || restoring-literals)?
     | true => literal-freqs
     | false => optimal-count-packed-path(path.nodes, length, length-slots, offset-slots))
+  fixed-price := (pricing? | true => optimal-price-fixed-nodes(path.nodes) | false => static-cost)
+  literal-dominated := (pricing?
+    | true => optimal-bounded-literal-price(literal-freqs, length, fixed-price) >= fixed-price
+    | false => false)
   same := ((seed || restoring-literals)?
     | true => false
     | false => (pricing?
-      | true => true
+      | true => false
       | false => ((previous-valid)? | true => optimal-frequency-equal(counted, previous-freqs, 0u64, 320u64) | false => false)))
-  codes := (same?
+  keep-codes := same || price-first || literal-dominated
+  codes := (keep-codes?
     | true => {tallied: {freqs: counted, codewords: previous-codewords},
         precode: {freqs: previous-header-freqs, codewords: previous-header-codewords, items: previous-header-items, num-items: previous-header-num-items, num-litlen-syms: previous-header-num-litlen-syms, num-offset-syms: previous-header-num-offset-syms, num-explicit-lens: previous-header-num-explicit-lens}}
     | false => optimal-build-parse-codes(counted, permutation, reversed, seed || restoring-literals))
@@ -2552,7 +2573,7 @@ optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequ
   precode := codes.precode
   cached-price := ((best == 18446744073709551615u64)? | true => only-literals-cost | false => best)
   model-price := (restoring-literals? | true => only-literals-cost | false => cached-price)
-  actual := ((same || restoring-literals)? | true => model-price | false => optimal-price-packed-header(precode, tallied.codewords, tallied.freqs, extra-precode))
+  actual := ((keep-codes || restoring-literals)? | true => model-price | false => optimal-price-packed-header(precode, tallied.codewords, tallied.freqs, extra-precode))
   improving := ((optimizing && !seed)? | true => actual + 1u64 <= best | false => false)
   next-best := (improving? | true => actual | false => best)
   next-saved := (improving? | true => model | false => saved-costs)
@@ -2571,24 +2592,33 @@ optimal-solve-and-select(pass-kind<u64>, final-literals<bool>, first<u64>, frequ
   restore-saved := ((optimizing && !seed && !more && !alternative)? | true => actual >= next-best + 1u64 | false => false)
   replay-literals := alternative && use-literals
   replay-model := (restore-saved? | true => next-saved | false => next-costs)
-  price-first := seed && !final-literals && (length <= 10000u64)
   start-parse := (seed && !final-literals && !price-first) || pricing
   next-model := (start-parse?
     | true => optimal-initialize-parse(first, frequencies, previous-observations, previous-number, observations, number, table0, table1, table2, symbol-costs, tallied.freqs, length, model-costs)
     | false => replay-model)
-  fixed-price := (pricing? | true => optimal-price-fixed-nodes(path.nodes) | false => static-cost)
   next-stage := (price-first?
     | true => 2u64
     | false => (replay-fixed? | true => 3u64 | false => (replay-literals? | true => 4u64 | false => 0u64)))
-  literal-price := (seed? | true => actual | false => only-literals-cost)
+  literal-price := ((seed || pricing)?
+    | true => (literal-dominated? | true => fixed-price | false => actual)
+    | false => only-literals-cost)
   next-optimizing := start-parse || more
   rerun := price-first || start-parse || more || replay-fixed || restore-saved || replay-literals
   next-rebuild := restore-saved || replay-literals
   out := (rerun?
-    | true => optimal-solve-and-select(next-stage, final-literals, first, frequencies, previous-observations, previous-number, observations, number, table0, table1, table2, symbol-costs, next-optimizing, next-rebuild, path.nodes, next-model, next-saved, next-best, passes, tallied.freqs, tallied.codewords, next-optimizing, length, cache, cache-end, literal-freqs, literal-price, fixed-price, length-slots, offset-slots, permutation, extra-precode, reversed, precode.freqs, precode.codewords, precode.items, precode.num-items, precode.num-litlen-syms, precode.num-offset-syms, precode.num-explicit-lens)
+    | true => optimal-solve-and-select(next-stage, final-literals, first, frequencies, previous-observations, previous-number, observations, number, table0, table1, table2, symbol-costs, next-optimizing, next-rebuild, path.nodes, next-model, next-saved, next-best, passes, tallied.freqs, tallied.codewords, next-optimizing && !literal-dominated, length, cache, cache-end, literal-freqs, literal-price, fixed-price, length-slots, offset-slots, permutation, extra-precode, reversed, precode.freqs, precode.codewords, precode.items, precode.num-items, precode.num-litlen-syms, precode.num-offset-syms, precode.num-explicit-lens)
     | false => ((seed || restoring-literals)?
       | true => optimal-final-literal-block(tallied, precode, actual, path.nodes, next-costs, next-saved)
       | false => optimal-complete-path(path.nodes, next-costs, tallied, next-saved, precode, actual))).
+
+// If B = 2^floor(log2(length)), a frequency f contributes at most
+// 6*f + B/128: for an excess of r bits, f <= B/2^(6+r)
+// and r/2^r <= 1/2. The 256 byte symbols contribute at most 6*length + 2*B.
+optimal-bounded-literal-price(freqs<[u32]>, length<u64>, target<u64>) => (out<u64>) :=
+  lead := bits/leading-zeros(length)
+  lower-power := bits/shift-left-wrap(1u64, 63u64 - lead)
+  bound := bits/wrapping-add(bits/wrapping-mul(6u64, length), bits/wrapping-add(lower-power, lower-power))
+  out := ((target <= bound)? | true => optimal-literal-price-lower-bound(freqs, lead + 1u64, target, 0u64, 0u64) | false => 0u64).
 
 optimal-default-weight(previous-observations<[u32]>, previous-number<u64>, observations<[u32]>, number<u64>) => (out<u64>) :=
   delta := optimal-observation-delta(observations, previous-observations, number, previous-number, 0u64, 0u64)

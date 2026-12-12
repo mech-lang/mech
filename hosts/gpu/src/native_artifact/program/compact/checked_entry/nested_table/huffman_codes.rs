@@ -202,7 +202,7 @@ pub(super) struct Canonical {
     pub(super) width_source: u32,
     pub(super) visits: Vec<u64>,
     pub(super) writes: [(Site, u64); 2],
-    pub(super) reads: [Site; 4],
+    pub(super) reads: Vec<Site>,
     pub(super) maximum_width: u64,
     #[serde(skip)]
     pub(super) final_phase_width: u64,
@@ -279,7 +279,7 @@ pub(super) fn canonical(
         .collect()
 }
 
-fn canonical_body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<(Site, Site, [Site; 4])> {
+fn canonical_body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<(Site, Site, Vec<Site>)> {
     shape.tail_geometry(id, tail)?;
     let latch = tail.latch();
     let (symbol, length) = shape.rank_guard(id, tail)?;
@@ -361,39 +361,29 @@ fn canonical_body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<(Site, 
     let [encoding, mask] = packed(shape, word, entry_write)?;
     let [reversed_code, encoded_width] = binary(shape, encoding, Op::U64BitOr, entry_write)?;
     let [same_width, sixteen] = binary(shape, encoded_width, Op::U64ShlWrap, entry_write)?;
-    let &[reversed_code] = scalar(shape, reversed_code, Op::U32ToU64, entry_write)? else {
-        return None;
-    };
-    let [reversed_code, reverse_mask] = packed(shape, reversed_code, entry_write)?;
-    let [both_bytes, adjust] = binary(shape, reversed_code, Op::U64ShrWrap, entry_write)?;
-    let [size, adjust_width] = binary(shape, adjust, Op::U64Sub, entry_write)?;
-    let [low, high] = binary(shape, both_bytes, Op::U64BitOr, entry_write)?;
-    let [low, eight] = binary(shape, low, Op::U64ShlWrap, entry_write)?;
-    let (low_row, low_index, low_read) = reverse_read(shape, low, entry_write)?;
-    let (high_row, high_index, high_read) = reverse_read(shape, high, entry_write)?;
-    let [low_code, byte_mask] = binary(shape, low_index, Op::U64BitAnd, low_read)?;
-    let [high_code, shift] = binary(shape, high_index, Op::U64ShrWrap, high_read)?;
-    let reads = [width_read, code_read, low_read, high_read];
-    let nonzero_sites = [code_read, low_read, high_read, code_write];
     if shape.u64(mask) != Some(u64::from(u32::MAX))
-        || shape.u64(reverse_mask) != shape.u64(mask)
         || same_width != width
-        || adjust_width != width
         || shape.u64(sixteen) != Some(16)
-        || shape.u64(size) != Some(16)
-        || shape.u64(eight) != Some(8)
-        || shape.u64(shift) != Some(8)
-        || shape.u64(byte_mask) != Some(255)
-        || low_row != reverse
-        || high_row != reverse
-        || scalar(shape, low_code, Op::U32ToU64, low_read) != Some(&[code])
-        || scalar(shape, high_code, Op::U32ToU64, high_read) != Some(&[code])
-        || !nonzero_sites
-            .into_iter()
-            .all(|site| shape.branch_edge_precedes(zero_guard, false, site))
+    {
+        return None;
+    }
+    let mut reads = vec![width_read, code_read];
+    if let Some(reverse_reads) =
+        table_reversal(shape, reversed_code, code, width, reverse, entry_write)
+    {
+        reads.extend(reverse_reads);
+    } else {
+        scalar_reversal(shape, reversed_code, code, width, entry_write)?;
+    }
+    if !reads
+        .iter()
+        .skip(1)
+        .copied()
+        .chain([code_write])
+        .all(|site| shape.branch_edge_precedes(zero_guard, false, site))
         || !shape.only_row_effects(
             id,
-            &BTreeSet::from(reads),
+            &reads.iter().copied().collect(),
             &BTreeSet::from([entry_write, code_write]),
             None,
         )
@@ -406,6 +396,79 @@ fn canonical_body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<(Site, 
     // belongs to that walk's domain. Code counter and bit reversal use
     // the same width and the same preincrement code.
     Some((entry_write, code_write, reads))
+}
+
+fn table_reversal(
+    shape: &Shape<'_, '_>,
+    value: Value,
+    code: Value,
+    width: Value,
+    table: Value,
+    at: Site,
+) -> Option<[Site; 2]> {
+    let &[reversed] = scalar(shape, value, Op::U32ToU64, at)? else {
+        return None;
+    };
+    let [reversed, mask] = packed(shape, reversed, at)?;
+    let [both, adjust] = binary(shape, reversed, Op::U64ShrWrap, at)?;
+    let [size, adjust_width] = binary(shape, adjust, Op::U64Sub, at)?;
+    let [low, high] = binary(shape, both, Op::U64BitOr, at)?;
+    let [low, eight] = binary(shape, low, Op::U64ShlWrap, at)?;
+    let (low_row, low_index, low_read) = reverse_read(shape, low, at)?;
+    let (high_row, high_index, high_read) = reverse_read(shape, high, at)?;
+    let [low_code, byte_mask] = binary(shape, low_index, Op::U64BitAnd, low_read)?;
+    let [high_code, shift] = binary(shape, high_index, Op::U64ShrWrap, high_read)?;
+    (shape.u64(mask) == Some(u64::from(u32::MAX))
+        && adjust_width == width
+        && shape.u64(size) == Some(16)
+        && shape.u64(eight) == Some(8)
+        && shape.u64(shift) == Some(8)
+        && shape.u64(byte_mask) == Some(255)
+        && low_row == table
+        && high_row == table
+        && scalar(shape, low_code, Op::U32ToU64, low_read) == Some(&[code])
+        && scalar(shape, high_code, Op::U32ToU64, high_read) == Some(&[code]))
+        .then_some([low_read, high_read])
+}
+
+// The scalar form swaps adjacent groups of bits at each power of two.
+// Match the complete network against the same preincrement code and width.
+fn scalar_reversal(
+    shape: &Shape<'_, '_>,
+    value: Value,
+    code: Value,
+    width: Value,
+    at: Site,
+) -> Option<()> {
+    let [mut reversed, adjust] = binary(shape, value, Op::U64ShrWrap, at)?;
+    let [size, adjust_width] = binary(shape, adjust, Op::U64WrappingSub, at)?;
+    if shape.u64(size) != Some(64) || adjust_width != width {
+        return None;
+    }
+    for (count, mask) in [
+        (32, 0x0000_0000_ffff_ffff),
+        (16, 0x0000_ffff_0000_ffff),
+        (8, 0x00ff_00ff_00ff_00ff),
+        (4, 0x0f0f_0f0f_0f0f_0f0f),
+        (2, 0x3333_3333_3333_3333),
+        (1, 0x5555_5555_5555_5555),
+    ] {
+        let [lo, hi] = binary(shape, reversed, Op::U64BitOr, at)?;
+        let [lo, shift_left] = binary(shape, lo, Op::U64ShlWrap, at)?;
+        let [lo, left_mask] = binary(shape, lo, Op::U64BitAnd, at)?;
+        let [hi, right_mask] = binary(shape, hi, Op::U64BitAnd, at)?;
+        let [hi, shift_right] = binary(shape, hi, Op::U64ShrWrap, at)?;
+        if lo != hi
+            || shape.u64(shift_left) != Some(count)
+            || shape.u64(shift_right) != Some(count)
+            || shape.u64(left_mask) != Some(mask)
+            || shape.u64(right_mask) != Some(mask)
+        {
+            return None;
+        }
+        reversed = lo;
+    }
+    (scalar(shape, reversed, Op::U32ToU64, at) == Some(&[code])).then_some(())
 }
 
 fn row_write(

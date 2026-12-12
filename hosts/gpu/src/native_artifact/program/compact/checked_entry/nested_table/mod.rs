@@ -691,7 +691,7 @@ impl Planning {
         });
         let widths = self.huffman_widths.values().map(|proof| proof.symbols.read);
         let starts = self.huffman_starts.values().flat_map(|proof| proof.reads);
-        let canonical = self.huffman_canonical.values().flat_map(|proof| proof.reads);
+        let canonical = self.huffman_canonical.values().flat_map(|proof| proof.reads.iter().copied());
         let trims = self.huffman_trims.values().map(|proof| proof.read);
         gathers.chain(trees).chain(lengths).chain(widths).chain(starts).chain(canonical).chain(trims).collect()
     }

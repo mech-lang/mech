@@ -88,6 +88,7 @@ struct Control {
     staged: Value,
     seed: Value,
     pricing: Value,
+    price_first: Value,
     replay_lits: Value,
     restore: Value,
     improving: Value,
@@ -254,6 +255,7 @@ fn control(
         staged: stage,
         seed: seed_test,
         pricing,
+        price_first,
         replay_lits,
         restore,
         improving,
@@ -548,7 +550,9 @@ fn rows(
         return None;
     }
 
-    let (force_build, [(no_reuse, _), (reused_if, use_at)]) = choose(shape, reuse, latch)?;
+    let deferred = deferred_reuse(shape, control, reuse, latch);
+    let same = deferred.map_or(reuse, |(same, _)| same);
+    let (force_build, [(no_reuse, _), (reused_if, use_at)]) = choose(shape, same, latch)?;
     let [(is_fixed_price, _), (verified_previous, verify_at)] =
         pick(shape, reused_if, control.pricing, use_at)?;
     let (previous_valid, [(equal, equal_at), (not_valid, _)]) =
@@ -560,12 +564,25 @@ fn rows(
     else {
         return None;
     };
+    let next_valid = *next.get(valid_lane)?;
+    let initializes_before_reuse = match deferred {
+        None => shape.boolean(is_fixed_price) == Some(true) && next_valid == control.optimizing,
+        Some((_, dominated)) => {
+            // A skipped seed always proceeds to the pricing visit. A skipped
+            // pricing visit starts optimization, but its placeholders cannot
+            // be reused because the next validity lane is false.
+            shape.boolean(is_fixed_price) == Some(false)
+                && binary(shape, next_valid, Op::BoolAnd, latch).is_some_and(|[active, priced]| {
+                    active == control.optimizing
+                        && not_input(shape, priced, latch) == Some(dominated)
+                })
+        }
+    };
     if binary(shape, force_build, Op::BoolOr, latch) != Some([control.seed, restored])
         || shape.boolean(no_reuse) != Some(false)
-        || shape.boolean(is_fixed_price) != Some(true)
+        || !initializes_before_reuse
         || shape.boolean(not_valid) != Some(false)
         || shape.boolean(*seed.get(valid_lane)?) != Some(false)
-        || *next.get(valid_lane)? != control.optimizing
         || compared != counted_row
         || shape.u64(first_symbol) != Some(0)
         || shape.u64(last_symbol) != Some(320)
@@ -652,6 +669,23 @@ fn rows(
         keeps_path: path_kept,
     })
 }
+
+fn deferred_reuse(
+    shape: &Shape<'_, '_>,
+    control: &Control,
+    reuse: Value,
+    at: Site,
+) -> Option<(Value, Value)> {
+    let [prior_or_seed, dominated] = binary(shape, reuse, Op::BoolOr, at)?;
+    let [same, price_first] = binary(shape, prior_or_seed, Op::BoolOr, at)?;
+    if price_first != control.price_first {
+        return None;
+    }
+    let [(bound, checked_at), (cold, _)] = pick(shape, dominated, control.pricing, at)?;
+    binary(shape, bound, Op::U64Ge, checked_at)?;
+    (shape.boolean(cold) == Some(false)).then_some((same, dominated))
+}
+
 
 fn returns_current(shape: &Shape<'_, '_>, tail: &Tail, lane: u32) -> bool {
     let value = shape.packed_source(tail.returned(), tail.finish());

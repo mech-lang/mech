@@ -272,7 +272,7 @@ fn body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Body> {
     let &[prefix, old_bits, old_count] = shape.pack(idle, idle_at)? else {
         return None;
     };
-    let flush = flushes::flush(shape, updated_frame, used)?;
+    let flush = payload_flush(shape, id, updated_frame, used)?;
     let [before, width] = binary(shape, flush.count, Op::U64WrappingAdd, flush.site)?;
     let [previous, shifted] = binary(shape, flush.word, Op::U64BitOr, flush.site)?;
     let [code, shift] = binary(shape, shifted, Op::U64ShlWrap, flush.site)?;
@@ -310,6 +310,35 @@ fn body(shape: &Shape<'_, '_>, id: u32, tail: &Tail) -> Option<Body> {
         active,
         active_guard: guard,
         append: flush.site,
+    })
+}
+
+// A payload visit that has no complete byte can forward its three lanes.
+// Charge the existing append bound on every visit, including this edge.
+fn payload_flush(
+    shape: &Shape<'_, '_>,
+    id: u32,
+    frame: Value,
+    at: Site,
+) -> Option<flushes::Flush> {
+    if let Some(flush) = flushes::flush(shape, frame, at) {
+        return Some(flush);
+    }
+    super::super::branches(shape, Some(id)).find_map(|(site, test, _, _)| {
+        let [count, limit] = binary(shape, test, Op::U64Lt, site)?;
+        if shape.u64(limit) != Some(8) {
+            return None;
+        }
+        let (guard, [(unchanged, idle_at), (written, flush_at)]) =
+            shape.values_selected_by(frame, test, at)?;
+        let &[prefix, word, idle_count] = shape.pack(unchanged, idle_at)? else {
+            return None;
+        };
+        let flushed = flushes::flush(shape, written, flush_at)?;
+        (count == idle_count
+            && [prefix, word, count] == [flushed.prefix, flushed.word, flushed.count]
+            && shape.branch_edge_precedes(guard, false, flushed.site))
+        .then_some(flushed)
     })
 }
 
