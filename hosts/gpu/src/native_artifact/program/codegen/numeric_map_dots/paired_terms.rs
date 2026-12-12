@@ -360,7 +360,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_four_rows(
     pitch: i32,
     shared_is_left: bool,
 ) -> [Value; 4] {
-    let done = packed_rows::<4>(b, moving, shared, count, shared_is_left, |_, moving, row| {
+    let done = packed_rows::<4>(b, moving, shared, count, shared_is_left, false, |_, moving, row| {
         (moving, row as i32 * pitch)
     });
     scalar_rows(b, done)
@@ -375,7 +375,7 @@ pub(in crate::native_artifact::program::codegen) fn emit_contiguous_streams<cons
     count: Value,
 ) -> [Value; N] {
     let zero = b.ins().iconst(types::I64, 0);
-    let done = packed_rows::<N>(b, zero, shared, count, false, |b, offset, row| {
+    let done = packed_rows::<N>(b, zero, shared, count, false, false, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
     });
     scalar_rows(b, done)
@@ -387,21 +387,23 @@ pub(in crate::native_artifact::program::codegen) fn emit_shared_left_rows(
     b: &mut FunctionBuilder<'_>, rows: [Value; 4], shared: Value, count: Value,
 ) -> [Value; 4] {
     let zero = b.ins().iconst(types::I64, 0);
-    let done = packed_rows::<4>(b, zero, shared, count, true, |b, offset, row| {
+    let done = packed_rows::<4>(b, zero, shared, count, true, false, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
     });
     scalar_rows(b, done)
 }
 
 /// Keep the four ordered results in adjacent row pairs for packed consumers.
+/// The caller must prove a positive even count before selecting the pair-only loop.
 pub(in crate::native_artifact::program::codegen) fn emit_four_contiguous_packs(
     b: &mut FunctionBuilder<'_>,
     rows: [Value; 4],
     shared: Value,
     count: Value,
+    nonempty_even: bool,
 ) -> [Value; 2] {
     let zero = b.ins().iconst(types::I64, 0);
-    let done = packed_rows::<4>(b, zero, shared, count, false, |b, offset, row| {
+    let done = packed_rows::<4>(b, zero, shared, count, false, nonempty_even, |b, offset, row| {
         (b.ins().iadd(rows[row], offset), 0)
     });
     b.block_params(done).try_into().unwrap()
@@ -413,26 +415,30 @@ fn packed_rows<const N: usize>(
     shared: Value,
     count: Value,
     shared_is_left: bool,
+    nonempty_even: bool,
     address: impl Fn(&mut FunctionBuilder<'_>, Value, usize) -> (Value, i32),
 ) -> Block {
     const { assert!(N > 0 && N % 2 == 0) }
     let packs = N / 2;
     let rows = super::super::ordered_rows::OrderedRows::new(b);
     let pairs = b.ins().ushr_imm(count, 1);
-    let odd = b.ins().band_imm(count, 1);
+    let odd = (!nonempty_even).then(|| b.ins().band_imm(count, 1));
     let body = b.create_block();
-    let tail = b.create_block();
-    let scalar = b.create_block();
+    let remainder = odd.map(|odd| (b.create_block(), b.create_block(), odd));
     let done = b.create_block();
     for _ in 0..3 {
         b.append_block_param(body, types::I64);
     }
-    for _ in 0..2 {
-        b.append_block_param(tail, types::I64);
+    if let Some((tail, _, _)) = remainder {
+        for _ in 0..2 {
+            b.append_block_param(tail, types::I64);
+        }
     }
     for _ in 0..packs {
         b.append_block_param(body, types::F64X2);
-        b.append_block_param(tail, types::F64X2);
+        if let Some((tail, _, _)) = remainder {
+            b.append_block_param(tail, types::F64X2);
+        }
         b.append_block_param(done, types::F64X2);
     }
     let zero = b.ins().f64const(0.0);
@@ -441,7 +447,11 @@ fn packed_rows<const N: usize>(
     args.resize(3 + packs, zero.into());
     let mut rest = vec![moving.into(), shared.into()];
     rest.extend_from_slice(&args[3..]);
-    b.ins().brif(pairs, body, &args, tail, &rest);
+    if let Some((tail, _, _)) = remainder {
+        b.ins().brif(pairs, body, &args, tail, &rest);
+    } else {
+        b.ins().jump(body, &args);
+    }
     b.switch_to_block(body);
 
     let [moving, shared, remaining] =
@@ -475,6 +485,11 @@ fn packed_rows<const N: usize>(
     for (slot, sum) in args[3..].iter_mut().zip(sums) {
         *slot = sum.into();
     }
+    let Some((tail, scalar, odd)) = remainder else {
+        b.ins().brif(remaining, body, &args, done, &args[3..]);
+        b.switch_to_block(done);
+        return done;
+    };
     rest[..2].copy_from_slice(&args[..2]);
     rest[2..].copy_from_slice(&args[3..]);
     b.ins().brif(remaining, body, &args, tail, &rest);

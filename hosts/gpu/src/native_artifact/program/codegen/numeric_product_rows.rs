@@ -119,6 +119,7 @@ pub(in crate::native_artifact::program) fn emit_complete_column_bands(
     b: &mut FunctionBuilder<'_>,
     [left, right, output]: [Value; 3],
     [rows, inner]: [Value; 2],
+    nonempty_even: bool,
     done: Block,
 ) {
     let band = b.create_block();
@@ -134,7 +135,7 @@ pub(in crate::native_artifact::program) fn emit_complete_column_bands(
     let row2 = b.ins().iadd(row1, pitch);
     let row3 = b.ins().iadd(row2, pitch);
     let [first, second] = paired_terms::emit_four_contiguous_packs(
-        b, [left, row1, row2, row3], right, inner,
+        b, [left, row1, row2, row3], right, inner, nonempty_even,
     );
     b.ins().store_f64x2_pair(MemFlags::new(), first, second, output, 0);
     let left = b.ins().iadd(row3, pitch);
