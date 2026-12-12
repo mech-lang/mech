@@ -695,6 +695,18 @@ fn aarch64_get_operands(inst: &mut Inst, collector: &mut impl OperandVisitor) {
             collector.reg_use(rt2);
             pairmemarg_operands(mem, collector);
         }
+        Inst::StoreWidenedI32x4Pair {
+            lo, hi, rn, next, lo_sign, hi_sign, ..
+        } => {
+            collector.reg_use(rn);
+            collector.reg_reuse_def(next, 0);
+            // ST2 reads an adjacent pair. Keep the results in distinct
+            // caller-saved pairs and give their sign words the neighbors.
+            collector.reg_fixed_use(lo, vreg(30));
+            collector.reg_fixed_use(hi, vreg(28));
+            collector.reg_fixed_def(lo_sign, vreg(31));
+            collector.reg_fixed_def(hi_sign, vreg(29));
+        }
         Inst::FpuToInt { rd, rn, .. } => {
             collector.reg_def(rd);
             collector.reg_use(rn);
@@ -1242,6 +1254,7 @@ impl MachInst for Inst {
             | &Inst::FpuLoad128 { .. }
             | &Inst::FpuLoadP64 { .. }
             | &Inst::FpuLoadP128 { .. }
+            | &Inst::StoreWidenedI32x4Pair { .. }
             | &Inst::Store8 { .. }
             | &Inst::Store16 { .. }
             | &Inst::Store32 { .. }
@@ -2155,6 +2168,18 @@ impl Inst {
                 let mem = mem.pretty_print_default();
 
                 format!("stp {rt}, {rt2}, {mem}")
+            }
+            &Inst::StoreWidenedI32x4Pair {
+                lo, hi, rn, lo_sign, hi_sign, ..
+            } => {
+                let lo = pretty_print_vreg_scalar(lo, ScalarSize::Size128);
+                let hi = pretty_print_vreg_scalar(hi, ScalarSize::Size128);
+                let lo_sign = pretty_print_vreg_scalar(lo_sign.to_reg(), ScalarSize::Size128);
+                let hi_sign = pretty_print_vreg_scalar(hi_sign.to_reg(), ScalarSize::Size128);
+                let rn = pretty_print_ireg(rn, OperandSize::Size64);
+                format!(
+                    "sshr.4s {lo_sign}, {lo}, #31 ; st2.4s {{ {lo}, {lo_sign} }}, [{rn}], #32 ; sshr.4s {hi_sign}, {hi}, #31 ; st2.4s {{ {hi}, {hi_sign} }}, [{rn}]"
+                )
             }
             &Inst::FpuToInt { op, rd, rn } => {
                 let (op, sizesrc, sizedest) = match op {

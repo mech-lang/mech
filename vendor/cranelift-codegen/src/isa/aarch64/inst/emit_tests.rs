@@ -35,6 +35,19 @@ fn test_aarch64_binemit() {
     // Then:
     //
     //      $ echo "mov x1, x2" | aarch64inst.sh
+    insns.push((
+        Inst::StoreWidenedI32x4Pair {
+            lo: vreg(30),
+            hi: vreg(28),
+            rn: xreg(3),
+            next: writable_xreg(3),
+            lo_sign: writable_vreg(31),
+            hi_sign: writable_vreg(29),
+            flags: MemFlags::trusted(),
+        },
+        "DF07214F7E889F4C9D07214F7C88004C",
+        "sshr.4s q31, q30, #31 ; st2.4s { q30, q31 }, [x3], #32 ; sshr.4s q29, q28, #31 ; st2.4s { q28, q29 }, [x3]",
+    ));
     insns.push((Inst::Ret {}, "C0035FD6", "ret"));
     insns.push((
         Inst::AuthenticatedRet {
