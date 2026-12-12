@@ -151,14 +151,18 @@ impl Streams {
         b.switch_to_block(load);
     }
 
-    fn pair_products(&self, b: &mut FunctionBuilder<'_>, left: Value, pair: &[Value]) -> Value {
+    fn gather_pair(&self, b: &mut FunctionBuilder<'_>, [first, second]: [Value; 2]) -> Value {
         let flags = MemFlags::new().with_readonly();
-        let a = address(b, self.values, pair[0]);
-        let c = address(b, self.values, pair[1]);
+        let a = address(b, self.values, first);
+        let c = address(b, self.values, second);
         let low = b.ins().load(types::F64, flags, a, 0);
         let high = b.ins().load(types::F64, flags, c, 0);
-        let right = b.ins().scalar_to_vector(types::F64X2, low);
-        let right = b.ins().insertlane(right, high, 1);
+        let pair = b.ins().scalar_to_vector(types::F64X2, low);
+        b.ins().insertlane(pair, high, 1)
+    }
+
+    fn pair_products(&self, b: &mut FunctionBuilder<'_>, left: Value, pair: &[Value]) -> Value {
+        let right = self.gather_pair(b, [pair[0], pair[1]]);
         f64_arithmetic(b, Op::F64Mul, left, right)
     }
 
@@ -494,21 +498,30 @@ impl Streams {
         let flags = MemFlags::new().with_readonly();
         let keys = [first, middle].map(|start| {
             let ptr = address(b, self.keys, start);
-            let raw = b.ins().load(types::I128, flags, ptr, 0);
-            let (a, c) = b.ins().isplit(raw);
-            [a, c]
+            load_pair(b, ptr, 0)
         });
-        self.check_keys(b, keys.as_flattened(), None);
-        let products = [(first, keys[0]), (middle, keys[1])].map(|(start, keys)| {
+        // Both linear spans are already admitted. Transpose the weight
+        // pairs before the key check so a gather can feed its product
+        // and ordered addition without a shuffle between them.
+        let weights = [first, middle].map(|start| {
             let ptr = address(b, self.weights, start);
-            let weights = b.ins().load(types::F64X2, flags, ptr, 0);
-            self.pair_products(b, weights, &keys)
+            b.ins().load(types::F64X2, flags, ptr, 0)
         });
-        // The first two products of each row feed that row's own seed
-        // in order. Their remaining spans are independent and may differ.
         let rows = OrderedRows::new(b);
-        let seeds = b.ins().splat(types::F64X2, seed);
-        let sums = rows.apply(b, Op::F64Add, seeds, products);
+        let weights = rows.columns(b, weights);
+        for weight in weights {
+            b.func.preserve_value_placement(weight);
+        }
+        self.check_keys(b, keys.as_flattened(), None);
+        let mut sums = b.ins().splat(types::F64X2, seed);
+        // Lane zero stays in the first row and lane one in the next.
+        // Each accumulator observes its first term before its second.
+        let [[first_a, second_a], [first_b, second_b]] = keys;
+        for (weight, pair) in weights.into_iter().zip([[first_a, first_b], [second_a, second_b]]) {
+            let values = self.gather_pair(b, pair);
+            let product = f64_arithmetic(b, Op::F64Mul, weight, values);
+            sums = f64_arithmetic(b, Op::F64Add, sums, product);
+        }
         [(0, first, middle), (1, middle, end)].map(|(lane, start, stop)| {
             let partial = b.ins().extractlane(sums, lane);
             let at = b.ins().iadd_imm(start, 2);
