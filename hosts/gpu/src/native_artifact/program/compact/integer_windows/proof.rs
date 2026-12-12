@@ -820,6 +820,8 @@ fn output_offset(count: u64, axes: &[Extent], bytes: u64, lane: Lane) -> Option<
 pub(super) struct HalfwordSums {
     pub magnitude: i64,
     pub additions: Vec<bool>,
+    pub padding: u64,
+    pub output_offset: Option<u64>,
 }
 
 impl HalfwordSums {
@@ -854,23 +856,23 @@ impl HalfwordSums {
         Some(Self {
             magnitude,
             additions,
+            padding: 0,
+            output_offset: None,
         })
     }
 }
 
 impl Window {
     pub(super) fn halfword_sums(&self) -> Option<HalfwordSums> {
-        // Keep the same independently allocated scratch and the ordinary
-        // packed schedule for values outside the tighter range. Rectangular
-        // slabs have no cross-row vector carries.
+        // Rectangular slabs have no cross-row vector carries.
         if !cfg!(all(target_arch = "aarch64", target_endian = "little"))
             || self.lane != Lane::I32
             || self.axes.len() < 3
-            || self.axes[0].valid.end - self.axes[0].valid.start < 8
-            || !matches!(self.packing, Packing::Stack { .. } | Packing::Heap { .. })
+            || self.packing == Packing::None
         {
             return None;
         }
+        let width = self.axes[0].valid.end - self.axes[0].valid.start;
         let cells = &self.interior.cells;
         if !cells.iter().all(|cell| match *cell {
             Cell::Load(value, Index::Offset(_)) => self
@@ -881,7 +883,29 @@ impl Window {
         }) {
             return None;
         }
-        HalfwordSums::prove(cells, self.magnitude)
+        let mut sums = HalfwordSums::prove(cells, self.magnitude)?;
+        let padding = 8_u64.saturating_sub(width);
+        let mut bytes = 0;
+        for input in &self.inputs {
+            if let Some(offset) = input.packed_offset {
+                let span = input.scan.as_ref()?;
+                let cells = span.end - span.start;
+                // The word layout reserves four bytes per cell in this
+                // bank. Include the halo of initialized halfwords within
+                // that reservation. Only the short row can reach the halo.
+                if padding > cells {
+                    return None;
+                }
+                bytes = bytes.max(offset + ((cells + padding) * 2).next_multiple_of(16));
+            }
+        }
+        sums.padding = padding;
+        if matches!(self.packing, Packing::Output { .. }) {
+            // Packed reads advance more slowly in the halfword layout.
+            // Prove result separation again using the padded footprint.
+            sums.output_offset = Some(output_offset(self.count, &self.axes, bytes, Lane::I16)?);
+        }
+        Some(sums)
     }
 
     pub(in crate::native_artifact::program::compact) fn heap_scratch_bytes(&self) -> Option<u64> {
@@ -1124,6 +1148,18 @@ fn packed_banks_fit_only_above_every_unfinished_row() {
         output_offset(3780, &volume, 2 * bytes + 16, Lane::I32),
         None
     );
+}
+
+#[test]
+fn padded_halfwords_recompute_the_result_bank_offset() {
+    let axes = [
+        Extent { stride: 1, size: 8, valid: 1..7 },
+        Extent { stride: 8, size: 7, valid: 1..6 },
+        Extent { stride: 56, size: 5, valid: 1..4 },
+    ];
+    assert_eq!(output_offset(280, &axes, 1_056, Lane::I32), Some(1_184));
+    assert_eq!(output_offset(280, &axes, 1_056, Lane::I16), None);
+    assert_eq!(output_offset(280, &axes, 528, Lane::I16), Some(1_712));
 }
 
 #[test]

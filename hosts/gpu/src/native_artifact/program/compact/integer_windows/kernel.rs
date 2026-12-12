@@ -526,7 +526,31 @@ impl Bank<'_> {
         count: u64,
         batch: Option<&RowBatch>,
     ) {
-        // Window::derive requires at least one full group per interior row.
+        if let Some(sums) = self.halfword_sums
+            && sums.padding != 0
+        {
+            debug_assert!(batch.is_none() && count >= 4 && count + sums.padding == 8);
+            // Allow the full vector to read initialized padding. Only
+            // publish the cells inside the proved interior rectangle.
+            let values = self.evaluate::<2>(b, start, false, None);
+            let [low, high] = values[self.expression.result];
+            self.store(b, start, low, false);
+            let remainder = count - 4;
+            if remainder != 0 {
+                let tail = b.ins().iadd_imm(start, 4);
+                if remainder >= 2 {
+                    self.store(b, tail, high, true);
+                }
+                if remainder % 2 != 0 {
+                    let lane = (remainder - 1) as u8;
+                    let cell = b.ins().extractlane(high, lane);
+                    let cell = b.ins().sextend(types::I64, cell);
+                    let dest = address(b, self.output, tail);
+                    b.ins().store(MemFlags::new(), cell, dest, i32::from(lane) * 8);
+                }
+            }
+            return;
+        }
         let lanes = self.lane.group();
         let group = |b: &mut FunctionBuilder<'_>, at| match self.lane {
             Lane::I16 => self.group::<2>(b, at, batch, false),
@@ -854,13 +878,18 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
         let wide = b.create_block();
         b.set_cold_block(wide);
         // Failure reaches the original i32 packing before any output
-        // cell has been written. The same scratch holds either layout.
+        // cell has been written. The result may hold the alternative
+        // layout at its own checked offset.
+        let halfword_scratch = match sums.output_offset {
+            Some(offset) => Some(b.ins().iadd_imm(output, offset as i64)),
+            None => scratch,
+        };
         emit_window(
             &mut b,
             window,
             output,
             &pointers,
-            scratch,
+            halfword_scratch,
             Some(&sums),
             wide,
         );
@@ -905,6 +934,18 @@ fn emit_window(
             let next = b.create_block();
             b.ins().brif(bad, decline, &[], next, &[]);
             b.switch_to_block(next);
+            if let Some(sums) = halfword_sums
+                && let Some(destination) = destination
+                && sums.padding != 0
+            {
+                let zero = b.ins().iconst(types::I16, 0);
+                let cells = span.end - span.start;
+                // Initialize padding without extending the immutable input loan.
+                for lane in 0..sums.padding {
+                    let offset = ((cells + lane) * 2) as i32;
+                    b.ins().store(MemFlags::new(), zero, destination, offset);
+                }
+            }
         }
     }
     let invariants = window
