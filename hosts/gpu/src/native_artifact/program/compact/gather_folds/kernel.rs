@@ -505,13 +505,15 @@ impl Streams {
             b.func.preserve_value_placement(base);
             base
         });
-        let keys = bases.map(|base| load_pair(b, base, 0));
-        // The same checked indices address both immutable streams.
-        // Keep the displacement between their bases outside the row loop.
+        // Read each admitted weight pair while its shared address is
+        // still live, before the key pair can reuse that register.
         let weights = bases.map(|base| {
             let ptr = b.ins().iadd(base, weight_displacement);
-            b.ins().load(types::F64X2, flags, ptr, 0)
+            let pair = b.ins().load(types::F64X2, flags, ptr, 0);
+            b.func.preserve_value_placement(pair);
+            pair
         });
+        let keys = bases.map(|base| load_pair(b, base, 0));
         // Transpose the weights before checking keys. The ordered
         // accumulators can then consume each product directly.
         let rows = OrderedRows::new(b);
