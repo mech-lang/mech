@@ -10,12 +10,12 @@ use std::{
 pub(in crate::native_artifact) const EPOCH_POSITIONS: usize = 32_768;
 const BUCKETS: usize = 65_536;
 const INPUT_SUFFIX: usize = 3;
-const WORKERS: usize = 4;
+const MAX_WORKERS: usize = 4;
+const FULL_STRIPES_MIN: usize = 8 * EPOCH_POSITIONS;
 const WORKER_STACK: usize = 64 * 1024;
 const FIRST_ORDINAL: u16 = EPOCH_POSITIONS as u16;
-pub(in crate::native_artifact) const INDEX_INPUT_MIN: usize = 8 * EPOCH_POSITIONS;
+pub(in crate::native_artifact) const INDEX_INPUT_MIN: usize = 4 * EPOCH_POSITIONS;
 pub(in crate::native_artifact) const INDEX_INPUT_MAX: usize = 1 << 20;
-const HEAD_WORDS: usize = WORKERS * BUCKETS;
 
 pub(super) type Epoch = unsafe extern "C" fn(
     input: *const u8,
@@ -88,14 +88,15 @@ fn prepare(
 ) -> std::io::Result<()> {
     let stop = links.len();
     let epochs = stop.div_ceil(EPOCH_POSITIONS);
+    let workers = heads.len() / BUCKETS;
     thread::scope(|scope| {
         let mut remaining = links;
         let mut begin = 0;
         for (worker, heads) in heads.chunks_exact_mut(BUCKETS).enumerate() {
-            let end = stop.min(EPOCH_POSITIONS * (epochs * (worker + 1) / WORKERS));
+            let end = stop.min(EPOCH_POSITIONS * (epochs * (worker + 1) / workers));
             let (output, rest) = remaining.split_at_mut(end - begin);
             remaining = rest;
-            if worker + 1 == WORKERS {
+            if worker + 1 == workers {
                 fill_stripe(input, output, heads, begin, seed, fill);
             } else {
                 thread::Builder::new()
@@ -155,8 +156,14 @@ pub unsafe extern "C" fn mech_compact_prepare_striped_index(
     else {
         return 0;
     };
-    let layout = Layout::array::<u16>(HEAD_WORDS).expect("fixed head table extent");
-    let workspace = layout.size() + (WORKERS - 1) * WORKER_STACK;
+    let workers = if length < FULL_STRIPES_MIN {
+        2
+    } else {
+        MAX_WORKERS
+    };
+    let head_words = workers * BUCKETS;
+    let layout = Layout::array::<u16>(head_words).expect("bounded head table extent");
+    let workspace = layout.size() + (workers - 1) * WORKER_STACK;
     let Ok(_claim) = budget.reserve_capacity(workspace as u64) else {
         return 0;
     };
@@ -164,7 +171,7 @@ pub unsafe extern "C" fn mech_compact_prepare_striped_index(
     let Some(raw) = NonNull::new(unsafe { alloc_zeroed(layout) }) else {
         return 0;
     };
-    let heads = ptr::slice_from_raw_parts_mut(raw.cast::<u16>().as_ptr(), HEAD_WORDS);
+    let heads = ptr::slice_from_raw_parts_mut(raw.cast::<u16>().as_ptr(), head_words);
     let mut heads = unsafe { Box::from_raw(heads) };
     // SAFETY: the compiler supplies these two disjoint initialized views.
     let input = unsafe { slice::from_raw_parts(bytes, length) };
@@ -172,7 +179,7 @@ pub unsafe extern "C" fn mech_compact_prepare_striped_index(
     let ready = prepare(input, output, &mut heads, seed, fill).is_ok();
     if ready {
         heap.parallel_batches = heap.parallel_batches.saturating_add(1);
-        heap.parallel_peak_workers = heap.parallel_peak_workers.max(WORKERS as u64);
+        heap.parallel_peak_workers = heap.parallel_peak_workers.max(workers as u64);
     }
     u64::from(ready)
 }
