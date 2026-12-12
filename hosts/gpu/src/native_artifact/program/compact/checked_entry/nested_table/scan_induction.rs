@@ -118,6 +118,8 @@ struct Allocation {
     capacity_cap: u64,
     first_fixed_length: u64,
     maximum_product: u64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    triangular_bound: bool,
     initializer: Initializer,
 }
 
@@ -473,6 +475,35 @@ fn caller(
     })
 }
 
+// Match the optional tighter capacity against the same clamped position
+// count as the linear allocation. The shape describes T(p) = 1 + p*(p-1)/2.
+fn triangular_allocation(
+    shape: &Shape<'_, '_>,
+    end: Value,
+    at: Site,
+) -> Option<(Value, Value)> {
+    let (site, condition, [linear, triangular]) = shape.boolean_selection(end, at)?;
+    if operands(shape, condition, Op::U64Lt, site) != Some(&[linear, triangular]) {
+        return None;
+    }
+    let (add, &[half, one]) = shape.primitive(triangular, Op::U64WrappingAdd)? else {
+        return None;
+    };
+    let &[product, shift] = operands(shape, half, Op::U64ShrWrap, add)? else {
+        return None;
+    };
+    let (multiply, &[positions, previous]) = shape.primitive(product, Op::U64WrappingMul)? else {
+        return None;
+    };
+    let &[same, decrement] = operands(shape, previous, Op::U64WrappingSub, multiply)? else {
+        return None;
+    };
+    (positions == same
+        && [one, shift, decrement].map(|value| shape.u64(value)) == [Some(1); 3]
+        && shape.definition_precedes(add, site))
+    .then_some((linear, positions))
+}
+
 fn allocation(
     shape: &Shape<'_, '_>,
     tail: &Tail,
@@ -501,7 +532,9 @@ fn allocation(
         return None;
     };
     let end = range.operands()[1];
-    let (outer_guard, compare, [cap, product]) = shape.boolean_selection(end, range.prepare())?;
+    let (linear, triangular_positions) = triangular_allocation(shape, end, range.prepare())
+        .map_or((end, None), |(linear, positions)| (linear, Some(positions)));
+    let (outer_guard, compare, [cap, product]) = shape.boolean_selection(linear, range.prepare())?;
     let (product_at, &[positions, chunk]) = shape.primitive(product, Op::U64WrappingMul)? else {
         return None;
     };
@@ -517,8 +550,22 @@ fn allocation(
         return None;
     }
     let (position_cap, chunk, cap) = (shape.u64(position_cap)?, shape.u64(chunk)?, shape.u64(cap)?);
-    if position_cap != 6_000 || chunk != 257 || cap != 1_500_513 {
+    if position_cap != 6_000
+        || chunk != 257
+        || cap != 1_500_513
+        || triangular_positions.is_some_and(|value| value != positions)
+    {
         return None;
+    }
+    if triangular_positions.is_some() {
+        // Both bounds refer to this scan with lengths at most N - cursor.
+        // The clamped count keeps multiplication below the wrapping limit.
+        step.match_lengths.as_ref()?;
+        let product = position_cap.checked_mul(position_cap.checked_sub(1)?)?;
+        let triangle_at_clamp = (product / 2).checked_add(1)?;
+        if triangle_at_clamp < cap {
+            return None;
+        }
     }
     let maximum_product = position_cap.checked_mul(chunk)?;
     let first_fixed_length = cap.div_ceil(chunk);
@@ -538,6 +585,7 @@ fn allocation(
         capacity_cap: cap,
         first_fixed_length,
         maximum_product,
+        triangular_bound: triangular_positions.is_some(),
         initializer,
     })
 }

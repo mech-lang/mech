@@ -92,6 +92,14 @@ impl LiveGroups {
         // finishes below that limit. The carry copies forward from the
         // peeled endpoint, so its writes preserve the unread suffix.
         //
+        // The optional triangular bound uses the checked length limit N - p.
+        // At remaining length r, the lengths 3 through min(r, 258) are
+        // distinct and the header is one record. A skipped group is also one
+        // record. Thus each group uses at most max(1, r - 1). Summed from
+        // r = 1 through N, this is 1 + N*(N-1)/2. Checkpoint and carry preserve
+        // a subset of the same groups. If N exceeds the clamped position
+        // count, the triangle at the clamp already exceeds the fixed cap.
+        //
         // A checkpoint belongs to the current collection. Peeling p - c
         // groups selects the prefix for [begin, c); the remaining groups
         // become the prefix at the next begin. A reset starts an empty

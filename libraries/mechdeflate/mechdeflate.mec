@@ -2691,7 +2691,11 @@ optimal-compress(input<[u8]>, output<[u8]>) => (out<[u8]>) :=
   bytes := sequence/reserve(output, deflate-compress-bound(n))
   tables := initial-nodes(262144u64)
   cache-positions := bt-minimum(n, 6000u64)
-  cache-size := bt-minimum(1500513u64, bits/wrapping-mul(cache-positions, 257u64))
+  cache-linear := bt-minimum(1500513u64, bits/wrapping-mul(cache-positions, 257u64))
+  previous-positions := bits/wrapping-sub(cache-positions, 1u64)
+  cache-product := bits/wrapping-mul(cache-positions, previous-positions)
+  cache-triangle := bits/wrapping-add(bits/shift-right-wrap(cache-product, 1u64), 1u64)
+  cache-size := bt-minimum(cache-linear, cache-triangle)
   cache := [0u32 | i <- 0u64..=cache-size, i < cache-size]
   node-capacity := bits/wrapping-add(bt-minimum(n, 304999u64), 258u64)
   nodes := sequence/with-capacity(0u64, node-capacity)

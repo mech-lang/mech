@@ -204,10 +204,19 @@ impl Bounds {
         let per_position = graph.constant(allocation.records_per_position);
         let small_cache = graph.binary(WorkOp::Multiply, positions, per_position)?;
         let cache_cap = graph.constant(allocation.capacity_cap);
-        let cache_elements = graph.binary(WorkOp::Minimum, small_cache, cache_cap)?;
+        let linear_cache = graph.binary(WorkOp::Minimum, small_cache, cache_cap)?;
+        let one = graph.constant(1);
+        let cache_elements = if allocation.triangular_bound {
+            let previous = graph.with_constant(WorkOp::SaturatingSubtract, positions, 1)?;
+            let product = graph.binary(WorkOp::Multiply, positions, previous)?;
+            let half = graph.with_constant(WorkOp::FloorDivide, product, 2)?;
+            let triangular = graph.binary(WorkOp::Add, half, one)?;
+            graph.binary(WorkOp::Minimum, linear_cache, triangular)?
+        } else {
+            linear_cache
+        };
         let word = graph.constant(4);
         let cache_bytes = graph.binary(WorkOp::Multiply, cache_elements, word)?;
-        let one = graph.constant(1);
         let initialization = graph.binary(WorkOp::Add, cache_elements, one)?;
         let before_last = graph.with_constant(WorkOp::SaturatingSubtract, input, 1)?;
         let rebases = graph.with_constant(WorkOp::FloorDivide, before_last, rebase.slide)?;
