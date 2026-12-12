@@ -392,9 +392,10 @@ impl Kernel {
     }
 }
 
-// Both ranges have the same positive length. The next address of one
-// selection depends on its comparison, but the other selection can
-// advance independently. Each cursor is used only inside its own range.
+// Both ranges have the same positive length. With k cells emitted, the
+// distance from the last unread cell to the first unread cell depends
+// only on k. A shared offset therefore locates both low cells and both
+// output cells, while each exclusive high cursor moves independently.
 fn emit_neighbor_ranges(
     b: &mut FunctionBuilder<'_>,
     comparison: IntCC,
@@ -402,49 +403,34 @@ fn emit_neighbor_ranges(
     outputs: [Value; 2],
 ) {
     let [low, second, end] = sources;
-    let high = b.ins().iadd_imm(second, -8);
-    let last = b.ins().iadd_imm(end, -8);
+    let first_offset = b.ins().isub(low, second);
+    let output_ends = outputs.map(|out| b.ins().isub(out, first_offset));
     let zero = b.ins().iconst(types::I64, 0);
     let cell_bytes = b.ins().iconst(types::I64, 8);
-    // Both selections reuse these words on every iteration.
-    b.func.preserve_value_placement(zero);
     b.func.preserve_value_placement(cell_bytes);
     let body = b.create_block();
     let done = b.create_block();
-    let params = [(); 6].map(|_| b.append_block_param(body, types::I64));
-    b.ins().jump(
-        body,
-        &[low, high, second, last, outputs[0], outputs[1]].map(Into::into),
-    );
+    let [offset, high1, high2] = [(); 3].map(|_| b.append_block_param(body, types::I64));
+    b.ins().jump(body, &[first_offset.into(), second.into(), end.into()]);
     b.switch_to_block(body);
-    let [lo1, hi1, lo2, hi2, out1, out2] = params;
-    let step = |b: &mut FunctionBuilder<'_>, lo: Value, hi: Value, out: Value| {
+    let step = |b: &mut FunctionBuilder<'_>, high: Value, output_end: Value| {
         let flags = MemFlags::new();
-        let left = b.ins().load(types::I64, flags, lo, 0);
-        let right = b.ins().load(types::I64, flags, hi, 0);
+        let low = b.ins().iadd(high, offset);
+        let left = b.ins().load(types::I64, flags, low, 0);
+        let right = b.ins().load(types::I64, flags, high, -8);
         let take_high = b.ins().icmp(comparison, right, left);
-        // Select both words under one comparison. The stride used by
-        // the high cursor is zero whenever the low cursor advances.
         let high_choice = b.ins().iconcat(right, cell_bytes);
         let low_choice = b.ins().iconcat(left, zero);
         let choice = b.ins().select(take_high, high_choice, low_choice);
         let (selected, retreat) = b.ins().isplit(choice);
-        let forward = b.ins().iadd_imm(lo, 8);
-        let lo = b.ins().isub(forward, retreat);
-        let hi = b.ins().isub(hi, retreat);
+        let out = b.ins().iadd(output_end, offset);
         b.ins().store(flags, selected, out, 0);
-        (lo, hi, b.ins().iadd_imm(out, 8))
+        b.ins().isub(high, retreat)
     };
-    let (lo1, hi1, out1) = step(b, lo1, hi1, out1);
-    let (lo2, hi2, out2) = step(b, lo2, hi2, out2);
-    let more = b.ins().icmp(IntCC::UnsignedLessThan, out1, outputs[1]);
-    b.ins().brif(
-        more,
-        body,
-        &[lo1, hi1, lo2, hi2, out1, out2].map(Into::into),
-        done,
-        &[],
-    );
+    let high1 = step(b, high1, output_ends[0]);
+    let high2 = step(b, high2, output_ends[1]);
+    let next = b.ins().iadd_imm(offset, 8);
+    b.ins().brif(next, body, &[next.into(), high1.into(), high2.into()], done, &[]);
     b.seal_block(body);
     b.switch_to_block(done);
     b.seal_block(done);
