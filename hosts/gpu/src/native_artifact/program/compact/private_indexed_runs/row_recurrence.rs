@@ -6,6 +6,9 @@ use super::{
 use cranelift_codegen::ir::{InstBuilder, MemFlags, Value, condcodes::IntCC, types};
 use cranelift_frontend::FunctionBuilder;
 
+#[path = "packed_score_row.rs"]
+mod packed_score_row;
+
 pub(super) const BYTE: LayoutKind = LayoutKind::Scalar {
     bytes: 1,
     signed: false,
@@ -581,8 +584,22 @@ impl Kernel {
             b.append_block_param(body, types::I64);
         }
         b.append_block_param(resume, types::I64);
-        b.ins()
-            .jump(body, &[ordinal.into(), diagonal.into(), left.into()]);
+        if self.uses_packed_scores() {
+            self.emit_packed_scores(
+                b,
+                [ordinal, diagonal, left],
+                previous_scores,
+                current_scores,
+                direction_base,
+                columns.data,
+                row_byte,
+                body,
+                resume,
+            );
+        } else {
+            b.ins()
+                .jump(body, &[ordinal.into(), diagonal.into(), left.into()]);
+        }
 
         b.switch_to_block(body);
         let [ordinal, diagonal, left] = b.block_params(body).try_into().expect("row state");
