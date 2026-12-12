@@ -34,19 +34,11 @@ fn streamed_keys(width: u64, count: u64, length: u64) -> bool {
     bytes > super::super::APPLE_L1_DATA_BYTES
 }
 
-// Leave short streams alone. For longer ones issue both hints about four
-// cache lines ahead, rounded up to the next row boundary. The fixed fold
-// has already proved count * width accessible words in each linear bank.
-// The returned limit is exclusive, so the final hint names the first word
-// of the last complete row. No key is used to compute a hint address.
-pub(super) fn read_ahead(width: u64, count: u64) -> Option<(u64, u64)> {
-    const LINE_BYTES: u64 = 128;
-    if !(4..=MAX_UNROLLED_TERMS).contains(&width) {
-        return None;
-    }
-    let stride = width * 8;
-    let lead = (4 * LINE_BYTES).div_ceil(stride);
-    (count >= 2 * lead).then(|| (count - lead, lead * stride))
+// Amortize the prologue and the extra carried registers over streams
+// with at least eight Apple Silicon cache lines, rounded up to whole rows.
+pub(super) fn carry_prefix(width: u64, count: u64) -> bool {
+    (4..=MAX_UNROLLED_TERMS).contains(&width)
+        && count >= 2 * 512_u64.div_ceil(width * 8)
 }
 
 fn address(b: &mut FunctionBuilder<'_>, base: Value, index: Value) -> Value {
@@ -63,6 +55,39 @@ fn load_pair(b: &mut FunctionBuilder<'_>, base: Value, displacement: i32) -> [Va
     );
     let (low, high) = b.ins().isplit(raw);
     [low, high]
+}
+
+fn prefix_keys<const ROWS: usize>(
+    b: &mut FunctionBuilder<'_>,
+    keys: Value,
+    stride: i64,
+    first_row: usize,
+) -> [[Value; 2]; ROWS] {
+    std::array::from_fn(|row| load_pair(b, keys, ((first_row + row) as i64 * stride) as i32))
+}
+
+fn following_prefix<const ROWS: usize>(
+    b: &mut FunctionBuilder<'_>,
+    keys: Value,
+    stride: i64,
+    more: Value,
+) -> [[Value; 2]; ROWS] {
+    let read = b.create_block();
+    let ready = b.create_block();
+    let result = [(); ROWS].map(|_| [(); 2].map(|_| b.append_block_param(ready, types::I64)));
+    // The terminal edge never carries these arguments into another row.
+    // Reuse the live base for its unused slots.
+    let unused = vec![keys.into(); 2 * ROWS];
+    b.ins().brif(more, read, &[], ready, &unused);
+    b.switch_to_block(read);
+    // The continuing edge proves that every next row is in the admitted
+    // immutable key bank. These are raw linear reads. Only the consumer
+    // checks and dereferences the keys, in the original source order.
+    let keys = prefix_keys::<ROWS>(b, keys, stride, ROWS);
+    let arguments: Vec<_> = keys.as_flattened().iter().copied().map(Into::into).collect();
+    b.ins().jump(ready, &arguments);
+    b.switch_to_block(ready);
+    result
 }
 
 // Short suffixes can keep their decoded keys in integer registers. The
@@ -284,7 +309,7 @@ impl Streams {
         seed: Value,
         width: u64,
         count: u64,
-        prefetch: bool,
+        pipeline: bool,
         zero_product: Option<Value>,
     ) {
         let row = b.create_block();
@@ -293,19 +318,11 @@ impl Streams {
         let keys = b.append_block_param(row, types::I64);
         let out = b.append_block_param(row, types::I64);
         let last = b.ins().iadd_imm(output, ((count - 1) * 8) as i64);
-        let lookahead =
-            prefetch
-                .then(|| read_ahead(width, count))
-                .flatten()
-                .map(|(rows, bytes)| {
-                    let cutoff = b.ins().iadd_imm(output, (rows * 8) as i64);
-                    b.func.preserve_value_placement(cutoff);
-                    (cutoff, bytes)
-                });
-        if lookahead.is_some() {
-            // Both limits are invariant while the output cursor advances.
+        let stride = (width * 8) as i64;
+        let carried = (pipeline && carry_prefix(width, count)).then(|| {
             b.func.preserve_value_placement(last);
-        }
+            [(); 2].map(|_| b.append_block_param(row, types::I64))
+        });
         let zero_product = (cfg!(all(target_arch = "aarch64", target_endian = "little"))
             && width >= 8)
             .then(|| zero_product.unwrap_or_else(|| self.zero_product(b)));
@@ -318,22 +335,15 @@ impl Streams {
                 b.func.preserve_value_placement(bound);
                 bound
             });
-        b.ins()
-            .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
-        b.switch_to_block(row);
-        if let Some((cutoff, bytes)) = lookahead {
-            let hint = b.create_block();
-            let compute = b.create_block();
-            let valid = b.ins().icmp(IntCC::UnsignedLessThan, out, cutoff);
-            b.ins().brif(valid, hint, &[], compute, &[]);
-            b.switch_to_block(hint);
-            for base in [weights, keys] {
-                let future = b.ins().iadd_imm(base, bytes as i64);
-                b.ins().prefetch_read(future);
-            }
-            b.ins().jump(compute, &[]);
-            b.switch_to_block(compute);
+        let mut start = vec![self.weights.into(), self.keys.into(), output.into()];
+        if carried.is_some() {
+            let [first] = prefix_keys::<1>(b, self.keys, stride, 0);
+            start.extend(first.map(cranelift_codegen::ir::BlockArg::Value));
         }
+        b.ins().jump(row, &start);
+        b.switch_to_block(row);
+        let continuing = carried.map(|_| b.ins().icmp(IntCC::NotEqual, out, last));
+        let mut pending = None;
         let mut sum = seed;
         let mut padded = None;
         let mut tail_keys = Vec::new();
@@ -356,7 +366,11 @@ impl Streams {
                 let (first, second) = b
                     .ins()
                     .load_f64x2_pair(types::F64X2, flags, weights, offset);
-                let first_keys = pair(b, lane, &tail_keys);
+                let first_keys = if lane == 0 {
+                    carried.unwrap_or_else(|| pair(b, lane, &tail_keys))
+                } else {
+                    pair(b, lane, &tail_keys)
+                };
                 let second_keys = if lane == 0 {
                     self.check_keys(b, &first_keys, bound);
                     sum = self.add_pair(b, first, &first_keys, sum);
@@ -370,6 +384,14 @@ impl Streams {
                     keys
                 };
                 sum = self.add_pair(b, second, &second_keys, sum);
+                if lane == 0 {
+                    // Both current prefix pairs are consumed. Overlap the
+                    // next raw key loads with the padding probe and suffix.
+                    pending = continuing.map(|more| {
+                        let [keys] = following_prefix::<1>(b, keys, stride, more);
+                        keys
+                    });
+                }
                 lane += 4;
                 // Probe once after the first group. Amortize the test
                 // only when at least one complete group remains.
@@ -414,18 +436,15 @@ impl Streams {
             sum = result;
         }
         b.ins().store(MemFlags::new(), sum, out, 0);
-        let stride = (width * 8) as i64;
         let weights = b.ins().iadd_imm(weights, stride);
         let keys = b.ins().iadd_imm(keys, stride);
         let next = b.ins().iadd_imm(out, 8);
-        let more = b.ins().icmp(IntCC::NotEqual, out, last);
-        b.ins().brif(
-            more,
-            row,
-            &[weights.into(), keys.into(), next.into()],
-            done,
-            &[],
-        );
+        let more = continuing.unwrap_or_else(|| b.ins().icmp(IntCC::NotEqual, out, last));
+        let mut arguments = vec![weights.into(), keys.into(), next.into()];
+        if let Some(keys) = pending {
+            arguments.extend(keys.map(cranelift_codegen::ir::BlockArg::Value));
+        }
+        b.ins().brif(more, row, &arguments, done, &[]);
         b.switch_to_block(done);
     }
 
@@ -607,9 +626,9 @@ impl Fold {
         let entry = b.create_block();
         b.append_block_params_for_function_params(entry);
         b.switch_to_block(entry);
-        let prefetch = cfg!(all(target_arch = "aarch64", target_os = "macos"))
+        let apple_silicon = cfg!(all(target_arch = "aarch64", target_os = "macos"))
             && module.isa().name() == "aarch64";
-        self.emit(&mut b, entry, prefetch);
+        self.emit(&mut b, entry, apple_silicon);
         b.seal_all_blocks();
         b.finalize();
         context.verify(module.isa()).map_err(backend)?;
@@ -619,7 +638,7 @@ impl Fold {
         Ok(function)
     }
 
-    fn emit(&self, b: &mut FunctionBuilder<'_>, entry: Block, prefetch: bool) {
+    fn emit(&self, b: &mut FunctionBuilder<'_>, entry: Block, apple_silicon: bool) {
         let decline = b.create_block();
         b.set_cold_block(decline);
         let args = b.block_params(entry);
@@ -641,14 +660,14 @@ impl Fold {
         {
             // Pair the vector padding path. Large working sets retain
             // the streamed integer-key schedule and its reusable keys.
-            if prefetch
+            if apple_silicon
                 && width >= 8
                 && self.count >= 2
                 && !streamed_keys(width, self.count, streams.length)
             {
                 streams.padded_pairs(b, out, seed, width, self.count);
             } else {
-                streams.fixed(b, out, seed, width, self.count, prefetch, None);
+                streams.fixed(b, out, seed, width, self.count, apple_silicon, None);
             }
         } else {
             let start = match offsets {
