@@ -1,4 +1,4 @@
-//! Insert a disjoint masked unsigned field without masking it separately.
+//! Select unsigned bit-field insertions and extractions.
 use super::{
     I32, I64, ImmLogic, ImmShift, Inst, InstOutput, InstructionData, Lower, MInst, Opcode,
     OperandSize, ValueRegs,
@@ -88,12 +88,44 @@ fn unsigned_bits(dfg: &DataFlowGraph, value: Value, ty: Type) -> Option<u32> {
     masked(dfg, value, ty).map(|(_, mask)| 64 - mask.leading_zeros())
 }
 
+fn lower_extract(lower: &mut Lower<MInst>, inst: Inst) -> Option<InstOutput> {
+    let dfg = lower.dfg();
+    let value = *dfg.inst_results(inst).first()?;
+    let ty = dfg.value_type(value);
+    if !matches!(ty, I32 | I64) {
+        return None;
+    }
+    let (shift, mask) = masked(dfg, value, ty)?;
+    let (source, lsb) = shifted(dfg, shift, ty)?;
+    if lsb == 0 || mask == 0 || mask & mask.wrapping_add(1) != 0 {
+        return None;
+    }
+    let width = mask.trailing_ones();
+    if width >= ty.bits() - u32::from(lsb) {
+        // The shift already fills all the remaining bits with zero.
+        return None;
+    }
+    let rn = lower.put_value_in_regs(source).only_reg()?;
+    let rd = lower.alloc_tmp(ty).only_reg()?;
+    lower.emit(MInst::Ubfx {
+        size: OperandSize::from_ty(ty),
+        rd,
+        rn,
+        lsb,
+        width: width as u8,
+    });
+    Some(smallvec::smallvec![ValueRegs::one(rd.to_reg())])
+}
+
 pub(super) fn lower(
     lower: &mut Lower<MInst>,
     inst: Inst,
-    mode: crate::isa::Aarch64MaskedFields,
+    options: &crate::isa::Aarch64CompilationOptions,
 ) -> Option<InstOutput> {
     use crate::isa::Aarch64MaskedFields::{Off, Wide, WideCopy};
+    if options.extract_masked_fields && let Some(result) = lower_extract(lower, inst) {
+        return Some(result);
+    }
     let dfg = lower.dfg();
     let InstructionData::Binary {
         opcode: Opcode::Bor | Opcode::Bxor,
@@ -106,6 +138,7 @@ pub(super) fn lower(
     if !matches!(ty, I32 | I64) {
         return None;
     }
+    let mode = options.masked_fields;
     if mode == Off {
         return None;
     }
@@ -234,4 +267,65 @@ pub(super) fn lower(
         width,
     });
     Some(smallvec::smallvec![ValueRegs::one(rd.to_reg())])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Context;
+    use crate::cursor::{Cursor, FuncCursor};
+    use crate::ir::{AbiParam, Function, InstBuilder, Signature, UserFuncName};
+    use crate::isa::{self, Aarch64CompilationOptions, Aarch64MaskedFields};
+    use crate::settings::{self, Configurable};
+
+    fn contains_extract(ty: Type, shift: i64, mask: i64, enabled: bool, field: (u32, u32)) -> bool {
+        let mut flags = settings::builder();
+        flags.set("opt_level", "speed").unwrap();
+        let isa = isa::lookup_by_name("aarch64")
+            .unwrap()
+            .finish_with_aarch64_compilation_options(
+                settings::Flags::new(flags),
+                Aarch64CompilationOptions {
+                    masked_fields: Aarch64MaskedFields::Wide,
+                    extract_masked_fields: enabled,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let mut sig = Signature::new(isa.default_call_conv());
+        sig.params.push(AbiParam::new(ty));
+        sig.returns.push(AbiParam::new(ty));
+
+        let mut function = Function::with_name_signature(UserFuncName::default(), sig);
+        let entry = function.dfg.make_block();
+        function.layout.append_block(entry);
+        let input = function.dfg.append_block_param(entry, ty);
+        let mut cursor = FuncCursor::new(&mut function).at_bottom(entry);
+        let shifted = cursor.ins().ushr_imm(input, shift);
+        let result = cursor.ins().band_imm(shifted, mask);
+        cursor.ins().return_(&[result]);
+
+        let mut context = Context::for_function(function);
+        let compiled = context.compile(isa.as_ref(), &mut Default::default()).unwrap();
+        let (lsb, high) = field;
+        let opcode = if ty == I32 { 0x5300_0000 } else { 0xd340_0000 };
+        let expected = opcode | lsb << 16 | high << 10;
+        compiled.buffer.data().chunks_exact(4).any(|bytes| {
+            let word = u32::from_le_bytes(bytes.try_into().unwrap());
+            word & !0x3ff == expected
+        })
+    }
+
+    #[test]
+    fn unsigned_bit_field_selection_respects_width_and_opt_in() {
+        for (ty, shift, mask, field) in [
+            (I32, 7, 127, (7, 13)),
+            (I32, 39, 127, (7, 13)),
+            (I64, -32, 511, (32, 40)),
+        ] {
+            assert!(contains_extract(ty, shift, mask, true, field));
+            assert!(!contains_extract(ty, shift, mask, false, field));
+        }
+        assert!(!contains_extract(I64, 7, 5, true, (7, 9)));
+    }
 }

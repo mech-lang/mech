@@ -48,6 +48,8 @@ pub struct Aarch64CompilationOptions {
     pub ccmp_shared_boolean: bool,
     /// Combine comparisons controlling a select and immediate branch.
     pub ccmp_branch_select: bool,
+    /// Fuse a logical shift and low mask into a bit-field extraction.
+    pub extract_masked_fields: bool,
     /// Select masked-field insertions.
     pub masked_fields: Aarch64MaskedFields,
 }

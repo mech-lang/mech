@@ -1498,6 +1498,10 @@ impl Inst {
                 let immr = size.bits().wrapping_sub(lsb) & (size.bits() - 1);
                 sink.put4(enc_bfm(1, size, rd, rn, immr, width - 1));
             }
+            &Inst::Ubfx { size, rd, rn, lsb, width } => {
+                assert!(width != 0 && lsb < size.bits() && width <= size.bits() - lsb);
+                sink.put4(enc_bfm(2, size, rd, rn, lsb, lsb + width - 1));
+            }
             &Inst::CSel { rd, rn, rm, cond } => {
                 sink.put4(enc_csel(rd, rn, rm, cond, 0, 0));
             }

@@ -74,6 +74,7 @@ impl CompilationInputs {
             fold_shifted_extensions: enabled("MECH_ARM64_FOLD_SHIFTED_EXTENSIONS"),
             ccmp_shared_boolean: present("MECH_ARM64_CCMP_SHARED_BOOLEAN"),
             ccmp_branch_select: present("MECH_ARM64_CCMP_BRANCH_SELECT"),
+            extract_masked_fields: enabled("MECH_ARM64_EXTRACT_MASKED_FIELDS"),
             masked_fields: match self.var("MECH_ARM64_INSERT_MASKED_FIELDS").as_deref() {
                 Ok("1") => Aarch64MaskedFields::Narrow,
                 Ok("wide") => Aarch64MaskedFields::Wide,

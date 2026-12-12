@@ -85,9 +85,7 @@ pub(crate) fn lower(
         return Some(output);
     }
     #[cfg(feature = "std")]
-    if let Some(output) =
-        bit_fields::lower(lower_ctx, inst, backend.compilation_options.masked_fields)
-    {
+    if let Some(output) = bit_fields::lower(lower_ctx, inst, &backend.compilation_options) {
         return Some(output);
     }
     #[cfg(feature = "std")]

@@ -15,6 +15,7 @@ config := {
     { name: "MECH_ADJACENT_ADDRESSES" value: "1" }
     { name: "MECH_ARM64_CCMP_BRANCH_SELECT" value: "1" }
     { name: "MECH_ARM64_CCMP_SHARED_BOOLEAN" value: "1" }
+    { name: "MECH_ARM64_EXTRACT_MASKED_FIELDS" value: "1" }
     { name: "MECH_ARM64_FOLD_SHIFTED_EXTENSIONS" value: "0" }
     { name: "MECH_ARM64_INSERT_MASKED_FIELDS" value: "wide" }
     { name: "MECH_ARM64_LOOP_LIVE_RANGES" value: "1" }
@@ -247,8 +248,8 @@ config := {
       }
       {
         symbol: :mech_compact_numeric_3009_no_growth_composed
-        path: "profiles/13e99977f77d58aff301db316c29e87a24950ac09454059580775989cc3068ff.json"
-        sha256: "13e99977f77d58aff301db316c29e87a24950ac09454059580775989cc3068ff"
+        path: "profiles/e69a3cb1ec78ca6d05201db5bca0598f1fdd836953005cd9f4e08365d02dcdef.json"
+        sha256: "e69a3cb1ec78ca6d05201db5bca0598f1fdd836953005cd9f4e08365d02dcdef"
       }
     ]
     phase_register_weights: [
@@ -259,8 +260,8 @@ config := {
       }
       {
         symbol: :mech_compact_numeric_3009_no_growth_composed
-        path: "profiles/14d545d17424141c0181411bc3aa29224118c5a66c66737f7c985e4ada9cac5f.json"
-        sha256: "14d545d17424141c0181411bc3aa29224118c5a66c66737f7c985e4ada9cac5f"
+        path: "profiles/b9efeef548384902b846d7217a4d6f6f81b302a53f22bd464948681fbd9e4f75.json"
+        sha256: "b9efeef548384902b846d7217a4d6f6f81b302a53f22bd464948681fbd9e4f75"
       }
     ]
     root_tail: {

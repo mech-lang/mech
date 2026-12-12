@@ -69,6 +69,14 @@
         (lsb u8)
         (width u8))
 
+       ;; Extract an unsigned bit field into the low bits of rd.
+       (Ubfx
+        (size OperandSize)
+        (rd WritableReg)
+        (rn Reg)
+        (lsb u8)
+        (width u8))
+
        ;; An ALU operation with two register sources, one of which can be {zero,sign}-extended and
        ;; shifted, and a register destination.
        (AluRRRExtend
