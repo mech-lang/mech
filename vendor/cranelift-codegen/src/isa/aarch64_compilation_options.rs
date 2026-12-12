@@ -58,6 +58,8 @@ pub struct Aarch64CompilationOptions {
     pub fold_shifted_extensions: bool,
     /// Use the memory operand's scale for an exact element-stride multiply.
     pub fold_multiplied_indices: bool,
+    /// Fold repeated halfword indices into scaled addresses.
+    pub fold_doubled_indices: bool,
     /// Combine disjoined comparisons that define a shared boolean.
     pub ccmp_shared_boolean: bool,
     /// Combine comparisons controlling a select and immediate branch.

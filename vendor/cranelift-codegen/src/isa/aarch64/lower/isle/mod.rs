@@ -664,6 +664,10 @@ impl Context for IsleContext<'_, '_, MInst, AArch64Backend> {
             && u64::from(ty.bytes()) == stride
     }
 
+    fn fold_doubled_index(&mut self, ty: Type) -> bool {
+        self.backend.compilation_options.fold_doubled_indices && ty == types::I16
+    }
+
     fn use_csdb(&mut self) -> bool {
         self.backend.isa_flags.use_csdb()
     }

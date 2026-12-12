@@ -4033,6 +4033,37 @@
          (if-let true (fold_multiplied_index ty stride))
          (amode_reg_scaled (amode_add base offset) index))
 
+(decl pure fold_doubled_index (Type) bool)
+(extern constructor fold_doubled_index fold_doubled_index)
+;; Instruction simplification can retain x+x or x+(x+c) as the
+;; selected form of a two-byte stride. Move the constant to the base.
+(rule 12 (amode_no_more_iconst ty (iadd _ base (iadd $I64 index index)) offset)
+         (if-let true (fold_doubled_index ty))
+         (amode_reg_scaled (amode_add base offset) index))
+(rule 13 (amode_no_more_iconst ty (iadd _ (iadd $I64 index index) base) offset)
+         (if-let true (fold_doubled_index ty))
+         (amode_reg_scaled (amode_add base offset) index))
+(rule 14 (amode_no_more_iconst ty
+           (iadd _ base (iadd $I64 index (iadd $I64 index (i32_from_iconst c)))) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
+(rule 15 (amode_no_more_iconst ty
+           (iadd _ (iadd $I64 index (iadd $I64 index (i32_from_iconst c))) base) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
+(rule 16 (amode_no_more_iconst ty
+           (iadd _ base (iadd $I64 (iadd $I64 index (i32_from_iconst c)) index)) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
+(rule 17 (amode_no_more_iconst ty
+           (iadd _ (iadd $I64 (iadd $I64 index (i32_from_iconst c)) index) base) offset)
+         (if-let true (fold_doubled_index ty))
+         (if-let adjusted (i32_checked_add c offset))
+         (amode_reg_scaled (amode_add base adjusted) index))
+
 (decl amode_reg_scaled (Reg Value) AMode)
 (rule 0 (amode_reg_scaled base index)
         (AMode.RegScaled base index))

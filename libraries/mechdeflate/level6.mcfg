@@ -21,7 +21,7 @@ config := {
     { name: "MECH_ARM64_CCMP_BRANCH_SELECT" value: "1" }
     { name: "MECH_ARM64_CCMP_SHARED_BOOLEAN" value: "1" }
     { name: "MECH_ARM64_EXTRACT_MASKED_FIELDS" value: "1" }
-    { name: "MECH_ARM64_FOLD_MULTIPLIED_INDICES" value: "1" }
+    { name: "MECH_ARM64_FOLD_MULTIPLIED_INDICES" value: "doubled" }
     { name: "MECH_ARM64_INSERT_MASKED_FIELDS" value: "wide" }
     { name: "MECH_ARM64_LOOP_LIVE_RANGES" value: "1" }
     { name: "MECH_ARM64_PACK_NARROW_HALVES" value: "1" }
