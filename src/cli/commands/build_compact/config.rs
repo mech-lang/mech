@@ -986,7 +986,15 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("libraries/mechdeflate");
         let bytes = fs::read_to_string(path.join("compiler.mcfg")).unwrap();
         let config = lower_text(&bytes, &path).unwrap();
-        assert_eq!(config.legacy.len() - 3, 224);
+        assert_eq!(config.legacy.len() - 3, 228);
+        for (name, value) in [
+            ("MECH_ARM64_EXTRACT_MASKED_FIELDS", "1"),
+            ("MECH_ARM64_FOLD_MULTIPLIED_INDICES", "1"),
+            ("MECH_ARM64_PLACE_MASKED_FIELDS", "single-use"),
+            ("MECH_FUSE_SCALAR_LITERAL_BYTE_GUARD", "1"),
+        ] {
+            assert_eq!(config.legacy.get(name).map(String::as_str), Some(value), "{name}");
+        }
         assert_eq!(config.pins.len(), 5);
         assert_eq!(config.policy.workers, Some(CompileWorkers::Two));
         assert_eq!(

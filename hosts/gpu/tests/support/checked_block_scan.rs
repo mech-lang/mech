@@ -250,6 +250,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
         ),
     ];
     for (case, source, has_cursor, has_read, has_packing, has_latest) in cases {
+        assert_eq!(source == ENCODER, case == "frozen", "{case}");
         for (form, artifact) in ["source", "decoded"].into_iter().zip(artifacts(&source).0) {
             let mut report = NativeCompilationReport::default();
             let result = emit_checked_compact_library_object(
@@ -268,7 +269,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(tables["whole_entry"]["source_certificate"], "closed_row_scan");
             } else {
                 assert!(result.is_err(), "{case}/{form} emitted a checked object");
-                assert_eq!(first["backedge"], serde_json::json!([476, 475]), "{case}/{form}");
+                assert_eq!(first["backedge"], serde_json::json!([489, 488]), "{case}/{form}");
             }
             assert_eq!(scan.is_object(), has_cursor, "{case}/{form}");
             assert_eq!(scan["cache_read"].is_object(), has_read, "{case}/{form}");
@@ -284,42 +285,44 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert!(scan["skip_transition"].is_null(), "{case}/{form}");
             }
             if case == "frozen" {
+                // Pin both sides of the sampler read and its guard in the current
+                // production graph. Cache setup precedes these sites.
                 assert_eq!(
                     tables["regions"][0]["proof"]["downstream"]["consuming_read_sites"],
-                    serde_json::json!([435])
+                    serde_json::json!([448])
                 );
                 let reduction = &tables["reductions"][0]["proof"];
-                assert_eq!(reduction["read"], 435, "{form}");
+                assert_eq!(reduction["read"], 448, "{form}");
                 assert_eq!(reduction["known_row_length"], 256, "{form}");
                 assert_eq!(reduction["work"]["maximum_reads"], 256, "{form}");
-                assert_eq!(scan["header_write"]["site"], 2094);
+                assert_eq!(scan["header_write"]["site"], 2107);
                 let latest = &scan["latest_write"];
                 assert_eq!(latest["cache_lane"], 1);
                 assert_eq!(scan["header_write"]["returned_cache_lane"], 1);
                 assert_eq!(scan["match_lengths"]["maximum"], 258);
-                assert_eq!(scan["match_lengths"]["writes"], serde_json::json!([862, 1250]));
+                assert_eq!(scan["match_lengths"]["writes"], serde_json::json!([875, 1263]));
                 assert_eq!(latest["child_tails"], serde_json::json!([16]));
                 let writes = latest["writes"].as_object().unwrap();
-                assert_eq!(writes.keys().map(String::as_str).collect::<Vec<_>>(), ["1250", "862"]);
-                assert_eq!(writes["1250"]["selector"], 2111);
-                assert_eq!(writes["862"]["selector"], 1866);
+                assert_eq!(writes.keys().map(String::as_str).collect::<Vec<_>>(), ["1263", "875"]);
+                assert_eq!(writes["1263"]["selector"], 2121);
+                assert_eq!(writes["875"]["selector"], 1876);
                 let reuse = &scan["reused_payload"];
                 assert_eq!(reuse["payload_bits"], 32, "{form}");
                 assert_eq!(reuse["maximum_length"], 258, "{form}");
                 assert_eq!(reuse["maximum_offset"], 32_767, "{form}");
                 let transition = &scan["skip_transition"];
-                assert_eq!(transition["edge"], serde_json::json!([2158, 2481]), "{form}");
+                assert_eq!(transition["edge"], serde_json::json!([2171, 2494]), "{form}");
                 assert_eq!(transition["maximum_count"], 257, "{form}");
                 assert_eq!(transition["requires_current_position_before_input_length"], true, "{form}");
                 assert_eq!(transition["requires_incoming_count_within_remaining_input"], true, "{form}");
                 assert_eq!(transition["requires_incoming_count_at_most"], 257, "{form}");
                 assert_eq!(transition["zero_word"], true, "{form}");
-                assert_eq!(scan["nonzero_continuation"], serde_json::json!([2158, 2481]));
+                assert_eq!(scan["nonzero_continuation"], serde_json::json!([2171, 2494]));
                 let production = &scan["production"];
                 let ordinary = &production["ordinary"];
-                assert_eq!(ordinary["zero_edge"], serde_json::json!([2156, 2159]));
+                assert_eq!(ordinary["zero_edge"], serde_json::json!([2169, 2172]));
                 assert_eq!(ordinary["exclusive_pointer_bound"], 1_500_000);
-                assert_eq!(ordinary["position_limit"], 2161);
+                assert_eq!(ordinary["position_limit"], 2174);
                 let caller = &production["caller"];
                 assert_eq!(caller["public_minimum_length"], 8);
                 assert_eq!(caller["initial_position"], 0);
@@ -327,35 +330,38 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(caller["initial_pointer"], 0);
                 assert_eq!(caller["initial_block_begin"], 0);
                 assert_eq!(caller["reentry_uses_tail_next_position"], true);
-                assert_eq!(caller["maximum_end_guard"], 312);
+                assert_eq!(caller["maximum_end_guard"], 325);
                 let allocation = &production["allocation"];
                 assert_eq!(allocation["initializer"]["collection"], 1);
                 assert_eq!(allocation["initializer"]["cursor"], 2);
+                assert_eq!(allocation["triangular_bound"], true);
+                // The linear ceiling still saturates at 5839. The actual allocation
+                // also takes the smaller triangular bound through 514 positions.
                 let cap = allocation["capacity_cap"].as_u64().unwrap();
                 let step = allocation["records_per_position"].as_u64().unwrap();
                 let position_cap = allocation["position_cap"].as_u64().unwrap();
                 assert_eq!(allocation["first_fixed_length"], 5839);
                 assert_eq!(allocation["maximum_product"], 1_542_000);
                 let append = &production["append_budget"];
-                assert_eq!(append["long_backedge"], serde_json::json!([915, 914]));
+                assert_eq!(append["long_backedge"], serde_json::json!([928, 927]));
                 assert_eq!(append["initial_best_length"], 3);
                 assert_eq!(append["maximum_match_records"], 256);
                 assert_eq!(append["maximum_fresh_advance"], 257);
                 assert_eq!(append["maximum_skipped_advance"], 1);
                 assert_eq!(append["fixed_fresh_reserved_endpoint"], cap);
                 let rewind = &production["rewind_header_walk"];
-                assert_eq!(rewind["backedge"], serde_json::json!([2522, 2521]));
-                assert_eq!(rewind["header_read"], 2552);
+                assert_eq!(rewind["backedge"], serde_json::json!([2535, 2534]));
+                assert_eq!(rewind["header_read"], 2565);
                 assert_eq!(rewind["match_count_mask"], 65_535);
                 assert_eq!(rewind["maximum_match_count"], 256);
                 assert_eq!(rewind["terminal_preserves_pointer"], true);
                 assert_eq!(rewind["requires_checkpoint_within_header_suffix"], true);
                 let carry = &production["block_carry"];
-                assert_eq!(carry["checkpoint_write"], 2309);
-                assert_eq!(carry["changed_under_limit"], serde_json::json!([2173]));
-                assert_eq!(carry["carry_backedge"], serde_json::json!([8027, 8026]));
-                assert_eq!(carry["carry_read"], 8049);
-                assert_eq!(carry["carry_write"], 8064);
+                assert_eq!(carry["checkpoint_write"], 2322);
+                assert_eq!(carry["changed_under_limit"], serde_json::json!([2186]));
+                assert_eq!(carry["carry_backedge"], serde_json::json!([8167, 8166]));
+                assert_eq!(carry["carry_read"], 8189);
+                assert_eq!(carry["carry_write"], 8204);
                 assert_eq!(carry["reset_pointer"], 0);
                 assert_eq!(carry["scan_position_is_distinct_from_block_end"], true);
                 assert_eq!(production["entry_premises_discharged"], true);
@@ -364,7 +370,7 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 assert_eq!(work["rewind_groups_per_input_byte"], 1);
                 assert_eq!(work["carry_entries_per_input_byte"], 257);
                 let rebase = &production["match_table_rebase"];
-                assert_eq!(rebase["cursor_backedge"], serde_json::json!([516, 514]));
+                assert_eq!(rebase["cursor_backedge"], serde_json::json!([529, 527]));
                 assert_eq!(rebase["initialized_elements"], 262_144);
                 assert_eq!(rebase["visits_per_rebase"], 262_145);
                 assert_eq!(rebase["maximum_materialized_bytes"], 524_288);
@@ -382,20 +388,21 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                     resource_value(resources, &region["invocation_visits"], [length, 0])
                 };
                 for (length, cache, slides) in [
-                    (8, 2056, 0), (5838, 1_500_366, 0), (5839, 1_500_513, 0),
+                    (8, 29, 0), (514, 131_842, 0), (515, 132_355, 0),
+                    (5838, 1_500_366, 0), (5839, 1_500_513, 0),
                     (6000, 1_500_513, 0), (32_768, 1_500_513, 0), (32_769, 1_500_513, 1),
                 ] {
                     assert_eq!(resource_value(resources, &extents["cache_bytes"], [length, 0]), 4 * cache);
                     assert_eq!(resource_value(resources, &extents["rebases"], [length, 0]), slides);
                     assert_eq!(resource_value(resources, &extents["carried_entries"], [length, 0]), 257 * length);
-                    assert_eq!(visits(475, length), length);
-                    assert_eq!(visits(514, length), 262_145 * slides);
-                    assert_eq!(visits(2521, length), 2 * length);
-                    assert_eq!(visits(2821, length), 2 * length);
-                    assert_eq!(visits(8026, length), 258 * length);
+                    assert_eq!(visits(488, length), length);
+                    assert_eq!(visits(527, length), 262_145 * slides);
+                    assert_eq!(visits(2534, length), 2 * length);
+                    assert_eq!(visits(2834, length), 2 * length);
+                    assert_eq!(visits(8166, length), 258 * length);
                 }
                 for (header, maximum) in [
-                    (914, 300), (1426, 300), (1001, 33), (1549, 33), (1020, 259), (1568, 259),
+                    (927, 300), (1439, 300), (1014, 33), (1562, 33), (1033, 259), (1581, 259),
                 ] {
                     let region = loops.iter().find(|region| region["header"] == header).unwrap();
                     assert_eq!(region["visits"]["domain"], "per_activation", "{form}/{header}");
@@ -415,28 +422,32 @@ fn checked_block_scan_keeps_unproved_cache_payload_and_cursor_closed() {
                 let projection = effect(99);
                 assert_eq!(projection["access"], "row-projection");
                 assert_eq!(resource_value(resources, &projection["maximum_initialized_extent"], [7, 9]), 28);
-                let sample = effect(393);
+                let sample = effect(406);
                 assert_eq!(sample["selector_upper_bound"], 256);
                 assert_eq!(resource_value(resources, &sample["maximum_copy_bytes"], [8, 9]), 256);
-                let sampled_length = effect(428);
+                let sampled_length = effect(441);
                 assert_eq!(sampled_length["access"], "row-metadata");
                 assert_eq!(resource_value(resources, &sampled_length["initialized_extent"], [8, 9]), 256);
-                let table_length = effect(580);
+                let consuming = effect(448);
+                assert_eq!(consuming["access"], "guarded-row-read");
+                assert_eq!(consuming["guard"], 443);
+                assert_eq!(resource_value(resources, &consuming["initialized_extent"], [8, 9]), 256);
+                let table_length = effect(593);
                 assert_eq!(table_length["element_bytes"], 2);
                 assert_eq!(resource_value(resources, &table_length["initialized_extent"], [8, 9]), 262_144);
-                for site in [606, 610, 616, 620] {
+                for site in [619, 623, 629, 633] {
                     let read = effect(site);
                     assert_eq!(read["access"], "guarded-row-read", "{form}/{site}");
-                    assert_eq!(read["guard"], 601, "{form}/{site}");
+                    assert_eq!(read["guard"], 614, "{form}/{site}");
                     assert_eq!(resource_value(resources, &read["initialized_extent"], [8, 9]), 8);
                 }
-                assert_eq!(loops.len(), 81, "{form}");
-                assert_eq!(effects.len(), 606, "{form}");
+                assert_eq!(loops.len(), 82, "{form}");
+                assert_eq!(effects.len(), 604, "{form}");
                 assert!(resources["source_gap"].is_null(), "{form}: {}", resources["source_gap"]);
                 assert!(resources["first_unresolved_effect"].is_null(), "{form}");
-                assert_eq!(scan["count_update"]["fresh_subtract"], 2106);
-                assert_eq!(scan["count_update"]["reuse_subtract"], 2114);
-                assert_eq!(scan["step"], 2139);
+                assert_eq!(scan["count_update"]["fresh_subtract"], 2119);
+                assert_eq!(scan["count_update"]["reuse_subtract"], 2127);
+                assert_eq!(scan["step"], 2152);
                 assert_eq!(scan["returned_cursor_fields"], serde_json::json!([4]));
             }
             println!("per-block planner {form}/{case}: refusal {first}; local scan {scan}");
