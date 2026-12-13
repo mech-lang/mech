@@ -47,7 +47,9 @@ fn indexed_effects_follow_the_linked_phase_alternative() {
     for (retained, expected) in [(first, 11), (second, 12)] {
         let mut ledger = production_join::Ledger::default();
         let sizes = BTreeMap::from([(retained, 16)]);
-        for body in retained_bodies(&defs, &sizes) {
+        // Private worker queries are accounted for separately at launch.
+        assert_eq!(retained_bodies(&defs, &sizes, &[retained]).count(), 0);
+        for body in retained_bodies(&defs, &sizes, &[]) {
             ledger.indexed_reads(body, &BTreeMap::new()).unwrap();
         }
         assert_eq!(ledger.memory.len(), 1);
