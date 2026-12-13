@@ -104,7 +104,7 @@ fn fixture(module: &JITModule, shift: u32, key_mask: u32) -> Fixture {
     (ctx, header, loads, vec![view(0, 0, 8)], vec![view(1, 2, 4)])
 }
 
-fn compile(shift: u32, key_mask: u32, tuning: Option<Options>) -> (JITModule, Run) {
+fn compile(shift: u32, key_mask: u32, tuning: Option<Options>, single: bool) -> (JITModule, Run) {
     let mut module = JITModule::new(
         JITBuilder::with_flags(
             &[("opt_level", "speed"), ("regalloc_checker", "true")],
@@ -142,13 +142,42 @@ fn compile(shift: u32, key_mask: u32, tuning: Option<Options>) -> (JITModule, Ru
             .unwrap();
         module.define_function(id, &mut fast).unwrap();
         let call = module.declare_func_in_func(id, &mut ctx.func);
-        guard_entry(
-            &CompilationInputs::capture([]),
-            &mut ctx,
-            admission,
-            call,
-            None,
-        );
+        let controls = if single {
+            CompilationInputs::capture([
+                (
+                    "MECH_GROUP_PACKED_HISTOGRAM_ADMITTED_PREFIX_READS".into(),
+                    "1".into(),
+                ),
+                (
+                    "MECH_GROUP_PACKED_HISTOGRAM_MIXED_IF_EITHER".into(),
+                    "1".into(),
+                ),
+            ])
+        } else {
+            CompilationInputs::capture([])
+        };
+        let single = single.then(|| {
+            let mut scalar = ctx.clone_for_recompile();
+            let mut variant = None;
+            let sample = specialize_single_literals(
+                &controls, &mut scalar, header, &loads, &nodes, &bins,
+                |record| variant = Some(record),
+            ).expect("recognized single-literal tally");
+            let descending = variant.unwrap().backedges.into_iter().any(|edge| {
+                let f = &scalar.func;
+                let Data::Jump { destination, .. } = f.dfg.insts[edge] else { return false };
+                let next = destination.args(&f.dfg.value_lists).next().and_then(|arg| arg.as_value());
+                next.is_some_and(|next| {
+                    matches!(definition(f, next), Some(Data::BinaryImm64 { opcode: Op::IaddImm, imm, .. }) if imm.bits() == -1)
+                })
+            });
+            assert!(descending, "literal visits use the descending cursor");
+            let id = module.declare_function("single", Linkage::Local, &scalar.func.signature).unwrap();
+            scalar.verify(module.isa()).unwrap();
+            module.define_function(id, &mut scalar).unwrap();
+            (module.declare_func_in_func(id, &mut ctx.func), sample)
+        });
+        guard_entry(&controls, &mut ctx, admission, call, single);
     }
     ctx.verify(module.isa()).unwrap();
     let id = module
@@ -255,7 +284,10 @@ fn grouped_histogram_batches_preserve_tails_full_words_collisions_wrap_and_error
     for shift in [0, 9, 31] {
         let entries: Vec<_> = std::iter::once(None)
             .chain(variants().map(Some))
-            .map(|tuning| compile(shift, 255, tuning))
+            .map(|tuning| compile(shift, 255, tuning, false))
+            .chain(std::iter::once_with(|| {
+                compile(shift, 255, variants().next(), true)
+            }))
             .collect();
         for pattern in 0..4 {
             let nodes: Vec<_> = (0..96u64)

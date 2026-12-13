@@ -474,13 +474,12 @@ pub(in crate::native_artifact) fn specialize_single_literals(
         length_mask: group.length_mask,
     };
     let last_original = context.func.layout.last_block()?;
-    if compiler_inputs
+    let descending = compiler_inputs
         .var_os("MECH_GROUP_PACKED_HISTOGRAM_ADMITTED_PREFIX_READS")
         .is_some()
-    {
-        admit_prefix_read(context, group, loads, nodes);
-    }
-    chunks::emit_single(&mut context.func, group);
+        && admit_prefix_read(context, group, loads, nodes);
+    let step = if descending { -1 } else { 1 };
+    chunks::emit_single(&mut context.func, group, step);
     record(Variant::capture(&context.func, header, last_original, None));
     context.flowgraph();
     Some(sample)
@@ -491,14 +490,14 @@ fn admit_prefix_read(
     group: Group,
     loads: &BTreeMap<Value, (Inst, usize)>,
     nodes: &[View],
-) {
+) -> bool {
     let f = &context.func;
     let Some((branch, setup)) = between(f, &context.cfg, group.body) else {
-        return;
+        return false;
     };
     let Some(read) = defaulted_read(f, &context.cfg, loads, nodes, branch, Endianness::Little)
     else {
-        return;
+        return false;
     };
     let bypassed = setup.into_iter().chain(read.arms).collect::<Vec<_>>();
     let closed = f
@@ -518,14 +517,16 @@ fn admit_prefix_read(
             })
         });
     if !closed {
-        return;
+        return false;
     }
 
     // This alternative is entered only after top < node_len and
     // end - 1 <= top. Every cursor below end therefore has an initialized
     // node at top - cursor. The original branch handles the boundary and
     // any cursor outside that interval.
+    let rebased = rebase_single_cursor(context, group);
     let f = &mut context.func;
+    f.aarch64_hoist_wide_load_bases |= rebased.is_some();
     let unchecked = block(f);
     let fallback = block(f);
     let boundary = f.dfg.insts[group.boundary];
@@ -541,13 +542,136 @@ fn admit_prefix_read(
         .brif(active, unchecked, &[], fallback, &[]);
 
     c.goto_bottom(unchecked);
-    let ordinal = c.ins().isub(group.top, group.cursor);
+    let (base, ordinal) = match rebased {
+        Some(base) => (base, group.cursor),
+        None => (group.nodes, c.ins().isub(group.top, group.cursor)),
+    };
     let offset = c.ins().ishl_imm(ordinal, 3);
-    let address = c.ins().iadd(group.nodes, offset);
+    let address = c.ins().iadd(base, offset);
     let node = c
         .ins()
         .load(types::I64, MemFlags::new().with_notrap(), address, 0);
     c.ins().jump(read.join, &[node.into()]);
+    rebased.is_some()
+}
+
+// Represent the current position by end - 1 - position. Its unsigned
+// comparison with end admits exactly the original nonempty prefix. Adding
+// that index to the biased base reads the same record at top - position.
+fn rebase_single_cursor(context: &mut Context, group: Group) -> Option<Value> {
+    enum Incoming {
+        Position(Value),
+        Advance(Operand),
+    }
+
+    let f = &context.func;
+    let entry = f.layout.entry_block()?;
+    let entry_end = f.layout.last_inst(entry)?;
+    if entry == group.header
+        || [group.end, group.top, group.nodes]
+            .into_iter()
+            .any(
+                |value| match f.dfg.value_def(f.dfg.resolve_aliases(value)) {
+                    ValueDef::Result(inst, _) => {
+                        f.layout.inst_block(inst) != Some(entry) || inst == entry_end
+                    }
+                    ValueDef::Param(block, _) => block != entry,
+                    ValueDef::Union(..) => true,
+                },
+            )
+    {
+        return None;
+    }
+    let mut incoming = Vec::new();
+    for edge in context.cfg.pred_iter(group.header) {
+        let inst = edge.inst;
+        let calls = match &f.dfg.insts[inst] {
+            Data::Jump { destination, .. } => core::slice::from_ref(destination),
+            Data::Brif { blocks, .. } => blocks.as_slice(),
+            _ => return None,
+        };
+        for (index, call) in calls.iter().enumerate() {
+            if call.block(&f.dfg.value_lists) != group.header {
+                continue;
+            }
+            let mut args = call.args(&f.dfg.value_lists);
+            let value = f.dfg.resolve_aliases(args.next()?.as_value()?);
+            if args.next().is_some() {
+                return None;
+            }
+            let next = if value == group.cursor {
+                Incoming::Advance(Operand::Immediate(0))
+            } else {
+                match definition(f, value) {
+                    Some(Data::BinaryImm64 {
+                        opcode: Op::IaddImm,
+                        arg,
+                        imm,
+                    }) if f.dfg.resolve_aliases(arg) == group.cursor => {
+                        Incoming::Advance(Operand::Immediate(imm.bits() as u64))
+                    }
+                    Some(Data::Binary {
+                        opcode: Op::Iadd,
+                        args,
+                    }) => {
+                        let [left, right] = args.map(|arg| f.dfg.resolve_aliases(arg));
+                        match (left == group.cursor, right == group.cursor) {
+                            (true, false) => Incoming::Advance(Operand::Value(right)),
+                            (false, true) => Incoming::Advance(Operand::Value(left)),
+                            _ => Incoming::Position(value),
+                        }
+                    }
+                    _ => Incoming::Position(value),
+                }
+            };
+            incoming.push((inst, index, next));
+        }
+    }
+    let uses = f
+        .layout
+        .blocks()
+        .flat_map(|block| f.layout.block_insts(block))
+        .filter_map(|inst| {
+            let aliases: Vec<_> = f
+                .dfg
+                .inst_values(inst)
+                .filter(|&value| f.dfg.resolve_aliases(value) == group.cursor)
+                .collect();
+            (!aliases.is_empty()).then_some((inst, aliases))
+        })
+        .collect::<Vec<_>>();
+
+    let mut c = FuncCursor::new(&mut context.func).at_inst(entry_end);
+    let origin = c.ins().iadd_imm(group.end, -1);
+    let bias = c.ins().isub(group.top, origin);
+    let bytes = c.ins().ishl_imm(bias, 3);
+    let base = c.ins().iadd(group.nodes, bytes);
+    c.goto_first_inst(group.header);
+    let position = c.ins().isub(origin, group.cursor);
+    for (inst, aliases) in uses {
+        c.func.dfg.map_inst_values(inst, |value| {
+            if aliases.contains(&value) {
+                position
+            } else {
+                value
+            }
+        });
+    }
+    for (inst, index, next) in incoming {
+        c.goto_inst(inst);
+        let next = match next {
+            Incoming::Position(value) => c.ins().isub(origin, value),
+            Incoming::Advance(Operand::Value(value)) => c.ins().isub(group.cursor, value),
+            Incoming::Advance(Operand::Immediate(value)) => c
+                .ins()
+                .iadd_imm(group.cursor, (value as i64).wrapping_neg()),
+        };
+        let dfg = &mut c.func.dfg;
+        let call = &mut dfg.insts[inst]
+            .branch_destination_mut(&mut dfg.jump_tables, &mut dfg.exception_tables)[index];
+        call.update_args(&mut dfg.value_lists, |_| next.into());
+    }
+    Some(base)
 }
 
 fn call_phase(cursor: &mut FuncCursor<'_>, phase: FuncRef, inputs: &[Value; 3]) -> Inst {

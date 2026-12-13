@@ -33,6 +33,7 @@ struct Candidate {
     address: Address,
     before: Inst,
     next: Value,
+    after: Option<Inst>,
 }
 
 impl Candidate {
@@ -52,7 +53,11 @@ impl Candidate {
     fn insert(&self, function: &mut Function) -> Hint {
         let address = self.address;
         let mut cursor = FuncCursor::new(function);
-        cursor.goto_inst(self.before);
+        if let Some(after) = self.after {
+            cursor.goto_after_inst(after);
+        } else {
+            cursor.goto_inst(self.before);
+        }
         let base = cursor.ins().iadd_imm(address.base, address.offset as i64);
         let bytes = cursor.ins().imul_imm(self.next, address.stride as i64);
         let pointer = cursor.ins().iadd(base, bytes);
@@ -289,19 +294,40 @@ pub(in crate::native_artifact) fn insert(
             continue;
         }
         for (before, next) in returning_values(function, cfg, &loops, region, address.selector) {
-            // Keep the hint after the current write and on the unconditional
-            // edge carrying the new selector. The address dies on that edge.
+            // The chosen edge proves this is a fresh selector for the same
+            // private view. The actual hint can issue after both the selector
+            // definition and the current store have executed.
             if !dom.dominates(write.store, before, &function.layout)
                 || !fresh_bound(function, &mut facts, next)
                     .is_some_and(|maximum| maximum <= address.mask)
             {
                 continue;
             }
+            let ValueDef::Result(definition, _) = function.dfg.value_def(next) else {
+                continue;
+            };
+            // A dense stream has only one write per selector. Keep hints
+            // for interleaved streams on the original edge so that the
+            // intervening instructions cannot split a paired store.
+            let after = if address.stride != u64::from(write.width) {
+                None
+            } else if dom.dominates(definition, write.store, &function.layout) {
+                Some(write.store)
+            } else if dom.dominates(write.store, definition, &function.layout) {
+                Some(definition)
+            } else {
+                None
+            };
+            let after = after.filter(|&inst| {
+                function.layout.inst_block(inst)
+                    .and_then(|block| loops.innermost_loop(block)) == Some(region)
+            });
             candidates.push(Candidate {
                 write,
                 address,
                 before,
                 next,
+                after,
             });
         }
     }

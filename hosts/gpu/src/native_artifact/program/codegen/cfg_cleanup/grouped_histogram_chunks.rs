@@ -180,27 +180,27 @@ fn cursor_args(position: Value, last_literal: Option<Value>) -> Vec<BlockArg> {
         .collect()
 }
 
-fn literal_path(f: &mut Function, group: Group, last_literal: Option<Value>) -> Block {
+fn literal_path(f: &mut Function, group: Group, last_literal: Option<Value>, step: i64) -> Block {
     // This path has already selected a literal. The entry admits every
-    // bin reachable by the proved mask and the original latch advances one.
+    // bin reachable by the proved mask. This visit advances one record.
     let scalar = block(f);
     let mut c = FuncCursor::new(f).at_bottom(scalar);
     let key = c.ins().ushr_imm(group.packed, i64::from(group.key_shift));
     let key = c.ins().band_imm(key, i64::from(group.key_mask));
     increment(&mut c, group.bins, key);
-    let next = c.ins().iadd_imm(group.cursor, 1);
+    let next = c.ins().iadd_imm(group.cursor, step);
     c.ins().jump(group.header, &cursor_args(next, last_literal));
     scalar
 }
 
-pub(super) fn emit_single(f: &mut Function, group: Group) {
+pub(super) fn emit_single(f: &mut Function, group: Group, step: i64) {
     let Data::Brif {
         arg, mut blocks, ..
     } = f.dfg.insts[group.literal]
     else {
         unreachable!("group was derived from an integer branch")
     };
-    let scalar = literal_path(f, group, None);
+    let scalar = literal_path(f, group, None, step);
     blocks[group.selected] = BlockCall::new(scalar, [], &mut f.dfg.value_lists);
     f.dfg.insts[group.literal] = Data::Brif {
         opcode: Op::Brif,
@@ -347,7 +347,7 @@ pub(super) fn emit(
         .then(|| literal_history(f, group.header));
     let last_literal = history.map(|(_, literal)| literal);
     let (scalar, scalar_args) = if history.is_some() {
-        (literal_path(f, group, last_literal), Vec::new())
+        (literal_path(f, group, last_literal, 1), Vec::new())
     } else {
         (
             fallback.block(&f.dfg.value_lists),

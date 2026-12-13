@@ -5,7 +5,7 @@ use cranelift_jit::{JITBuilder, JITModule};
 use cranelift_module::{Linkage, Module, default_libcall_names};
 
 type Run = unsafe extern "C" fn(u64, *const u64, u64) -> u64;
-const APPEND_MODES: [u8; 10] = [0, 1, 2, 3, 4, 5, 12, 13, 28, 29];
+const APPEND_MODES: [u8; 12] = [0, 1, 2, 3, 4, 5, 12, 13, 28, 29, 36, 45];
 
 fn fixture(module: &JITModule, bias: i64, guard_bias: i64) -> (Context, Block) {
     let mut context = module.make_context();
@@ -181,8 +181,15 @@ fn compile(bias: i64, mode: u8) -> (JITModule, Run) {
                     check_literal_bytes: options & 2 != 0,
                     limit_literal_span: options & 8 != 0,
                     group_four: options & 16 != 0,
+                    fuse_scalar_byte_guard: options & 32 != 0,
                 },
             )
+            .map(|pair| {
+                if options & 32 != 0 && matches!(bias, 0 | 259) && (bias == 0 || options & 1 != 0) {
+                    assert!(pair.scalar_bytes.is_some());
+                }
+                pair
+            })
             .unwrap()
         });
         super::super::emit(&mut context.func, header, &params, trace, None, pair);

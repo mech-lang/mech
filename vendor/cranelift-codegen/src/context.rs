@@ -347,17 +347,23 @@ impl Context {
 
         let prefetches = self.func.aarch64_hoist_prefetch_bases;
         let indexed_loads = self.func.aarch64_hoist_indexed_load_bases;
-        if (prefetches || indexed_loads) && isa.name() == "aarch64" {
+        let wide_loads = self.func.aarch64_hoist_wide_load_bases;
+        if (prefetches || indexed_loads || wide_loads) && isa.name() == "aarch64" {
             let reuse_dominating_bases = cfg!(feature = "std")
                 && isa
                     .aarch64_compilation_options()
                     .is_some_and(|options| options.reuse_prefetch_bases);
-            crate::prefetch_bases::hoist(
-                &mut self.func,
-                reuse_dominating_bases,
-                prefetches,
-                indexed_loads,
-            );
+            if prefetches || indexed_loads {
+                crate::prefetch_bases::hoist(
+                    &mut self.func,
+                    reuse_dominating_bases,
+                    prefetches,
+                    indexed_loads,
+                );
+            }
+            if wide_loads {
+                crate::prefetch_bases::hoist_wide(&mut self.func);
+            }
             self.resolve_all_aliases();
             self.verify_if(isa)?;
         }

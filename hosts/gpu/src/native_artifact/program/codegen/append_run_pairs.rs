@@ -19,6 +19,7 @@ pub(super) struct Options {
     pub check_literal_bytes: bool,
     pub limit_literal_span: bool,
     pub group_four: bool,
+    pub fuse_scalar_byte_guard: bool,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -43,6 +44,27 @@ impl PacketSpans {
 }
 
 #[derive(Clone, Copy)]
+pub(super) struct ScalarBytes {
+    pub header: Value,
+    pub literal_guard: Compare,
+    pub mask: i64,
+    limit: Word,
+    required: i64,
+}
+
+impl ScalarBytes {
+    pub(super) fn admit(
+        self,
+        b: &mut FuncCursor<'_>,
+        descriptors: &BTreeMap<Value, Value>,
+    ) -> Value {
+        let available = bound(b, self.limit, descriptors);
+        b.ins()
+            .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, available, self.required)
+    }
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct Pair {
     cache: Value,
     literals: Value,
@@ -50,6 +72,7 @@ pub(super) struct Pair {
     literal_bias: i64,
     lookup_bias_bytes: Option<i64>,
     check_literal_bytes: bool,
+    pub(super) scalar_bytes: Option<ScalarBytes>,
     literal_prefix_bytes: Option<i64>,
     group_four: bool,
     output: Value,
@@ -391,6 +414,17 @@ impl Pair {
                 literal_bytes: literal_prefix_bytes?,
             })
         })();
+        let scalar_bytes = if options.fuse_scalar_byte_guard && check_literal_bytes {
+            literal_bias.checked_add(BYTE_LITERAL_COUNT).map(|required| ScalarBytes {
+                header,
+                literal_guard,
+                mask: byte_selector_mask(selector_bits),
+                limit: literal_limit,
+                required,
+            })
+        } else {
+            None
+        };
         Ok(Self {
             cache,
             literals,
@@ -398,6 +432,7 @@ impl Pair {
             literal_bias,
             lookup_bias_bytes,
             check_literal_bytes,
+            scalar_bytes,
             literal_prefix_bytes,
             group_four: options.group_four && check_literal_bytes,
             output,
@@ -523,7 +558,7 @@ impl Pair {
         let mask = if self.check_literal_bytes {
             // Entry admits the entire byte-indexed cost span. Reject
             // selector bits and wider literal indices in the same check.
-            i64::from(u32::MAX) ^ ((BYTE_LITERAL_COUNT - 1) << self.selector_bits)
+            byte_selector_mask(self.selector_bits)
         } else {
             (1_i64 << self.selector_bits) - 1
         };
@@ -674,6 +709,10 @@ impl Pair {
         let item = b.ins().bor_imm(item, (self.item_tag << 32) as i64);
         b.ins().bor(item, cost)
     }
+}
+
+fn byte_selector_mask(selector_bits: u32) -> i64 {
+    i64::from(u32::MAX) ^ ((BYTE_LITERAL_COUNT - 1) << selector_bits)
 }
 
 fn separate(

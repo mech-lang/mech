@@ -3,8 +3,9 @@ use crate::cursor::{Cursor, FuncCursor};
 use crate::dominator_tree::DominatorTree;
 use crate::flowgraph::ControlFlowGraph;
 use crate::ir::{
-    Function, Inst, InstBuilder, InstructionData as Data, Opcode, Value, ValueDef, types,
+    Block, Function, Inst, InstBuilder, InstructionData as Data, Opcode, Value, ValueDef, types,
 };
+use crate::loop_analysis::{Loop, LoopAnalysis};
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
@@ -194,4 +195,153 @@ pub(crate) fn hoist(
         }
     }
     changed
+}
+
+// The selected literal traversal uses a descending cursor and a wide load.
+pub(crate) fn hoist_wide(f: &mut Function) {
+    fold_rebased_differences(f);
+    hoist_wide_load_bases(f);
+}
+
+fn binary(f: &Function, value: Value, op: Opcode) -> Option<[Value; 2]> {
+    let inst = f.dfg.value_def(f.dfg.resolve_aliases(value)).inst()?;
+    match f.dfg.insts[inst] {
+        Data::Binary { opcode, args } if opcode == op => {
+            Some(args.map(|arg| f.dfg.resolve_aliases(arg)))
+        }
+        _ => None,
+    }
+}
+
+fn fold_rebased_differences(f: &mut Function) {
+    let mut folded = Vec::new();
+    for block in f.layout.blocks() {
+        for inst in f.layout.block_insts(block) {
+            let Data::Binary {
+                opcode: Opcode::Isub,
+                args: [base, position],
+            } = f.dfg.insts[inst]
+            else {
+                continue;
+            };
+            if f.dfg.value_type(base) != types::I64 {
+                continue;
+            }
+            let Some([a, b]) = binary(f, position, Opcode::Iadd) else {
+                continue;
+            };
+            for (position, advance) in [(a, b), (b, a)] {
+                if let Some([origin, remaining]) = binary(f, position, Opcode::Isub)
+                    && origin == f.dfg.resolve_aliases(base)
+                {
+                    // origin - ((origin - remaining) + advance)
+                    folded.push((inst, remaining, advance));
+                    break;
+                }
+            }
+        }
+    }
+    for &(inst, remaining, advance) in &folded {
+        f.dfg.replace(inst).isub(remaining, advance);
+    }
+}
+
+fn hoist_wide_load_bases(f: &mut Function) {
+    let cfg = ControlFlowGraph::with_function(f);
+    let dom = DominatorTree::with_function(f, &cfg);
+    let mut loops = LoopAnalysis::new();
+    loops.compute(f, &cfg, &dom);
+    let mut candidates = Vec::new();
+    for block in f.layout.blocks() {
+        let Some(lp) = loops.innermost_loop(block) else {
+            continue;
+        };
+        let header = loops.loop_header(lp);
+        let mut incoming = cfg
+            .pred_iter(header)
+            .filter(|edge| !loops.is_in_loop(edge.block, lp));
+        let Some(entry) = incoming.next() else {
+            continue;
+        };
+        if incoming.next().is_some() || !dom.dominates(entry.block, block, &f.layout) {
+            continue;
+        }
+        for inst in f.layout.block_insts(block) {
+            let Data::Load {
+                opcode: Opcode::Load,
+                arg,
+                ..
+            } = f.dfg.insts[inst]
+            else {
+                continue;
+            };
+            if f.dfg.value_type(f.dfg.first_result(inst)) != types::I64 {
+                continue;
+            }
+            let Some([a, b]) = binary(f, arg, Opcode::Iadd) else {
+                continue;
+            };
+            for (base, index) in [(a, b), (b, a)] {
+                if binary(f, base, Opcode::Iadd).is_some()
+                    && binary(f, index, Opcode::Ishl).is_some()
+                {
+                    candidates.push((base, entry.inst, lp));
+                }
+            }
+        }
+    }
+    for (base, before, lp) in candidates {
+        let mut order = Vec::new();
+        if collect_invariants(f, &dom, &loops, lp, before, base, &mut order, 8).is_none() {
+            continue;
+        }
+        // These are wrapping integer calculations only. Their original use
+        // sites and the guards on each memory access stay where they were.
+        for inst in order {
+            f.layout.remove_inst(inst);
+            f.layout.insert_inst(inst, before);
+        }
+    }
+}
+
+fn collect_invariants(
+    f: &Function,
+    dom: &DominatorTree,
+    loops: &LoopAnalysis,
+    lp: Loop,
+    before: Inst,
+    value: Value,
+    order: &mut Vec<Inst>,
+    depth: usize,
+) -> Option<()> {
+    let value = f.dfg.resolve_aliases(value);
+    if f.dfg.value_type(value) != types::I64 {
+        return None;
+    }
+    match f.dfg.value_def(value) {
+        ValueDef::Param(block, _) => dom.dominates(block, before, &f.layout).then_some(()),
+        ValueDef::Result(inst, _) if dom.dominates(inst, before, &f.layout) && inst != before => {
+            Some(())
+        }
+        ValueDef::Result(inst, _) => {
+            let block: Block = f.layout.inst_block(inst)?;
+            if depth == 0
+                || !loops.is_in_loop(block, lp)
+                || !matches!(
+                    f.dfg.insts[inst].opcode(),
+                    Opcode::Iconst | Opcode::Iadd | Opcode::IaddImm | Opcode::Isub | Opcode::Ishl
+                )
+            {
+                return None;
+            }
+            if !order.contains(&inst) {
+                for operand in f.dfg.inst_values(inst) {
+                    collect_invariants(f, dom, loops, lp, before, operand, order, depth - 1)?;
+                }
+                order.push(inst);
+            }
+            Some(())
+        }
+        ValueDef::Union(..) => None,
+    }
 }

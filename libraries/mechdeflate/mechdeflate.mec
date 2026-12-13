@@ -521,17 +521,18 @@ optimal-sample-match(frequencies<[u32]>, observations<[u32]>, number<u64>, posit
   fresh-frequencies := optimal-increment-counter(frequencies, best)
   out := {fresh-frequencies: fresh-frequencies, fresh-observations: fresh-observations, number-fresh: next-number, next-observation: next-observation}.
 
-optimal-sample-literal(frequencies<[u32]>, observations<[u32]>, number<u64>, position<u64>, literal<u64>) => (out<optimal-sample>) :=
+optimal-sample-literal(frequencies<[u32]>, observations<[u32]>, number<u64>, position<u64>, input<[u8]>) => (out<optimal-sample>) :=
+  literal := byte(input, position)
   kind := bits/or(bits/and(bits/shift-right-wrap(literal, 5u64), 6u64), bits/and(literal, 1u64))
   fresh := optimal-increment-counter(observations, kind)
   out := {fresh-frequencies: frequencies, fresh-observations: fresh, number-fresh: bits/wrapping-add(number, 1u64), next-observation: bits/wrapping-add(position, 1u64)}.
 
-optimal-sample-position(frequencies<[u32]>, observations<[u32]>, number<u64>, next-observation<u64>, position<u64>, best<u64>, minimum<u64>, literal<u64>) => (out<optimal-sample>) :=
+optimal-sample-position(frequencies<[u32]>, observations<[u32]>, number<u64>, next-observation<u64>, position<u64>, best<u64>, minimum<u64>, input<[u8]>) => (out<optimal-sample>) :=
   out := ((position >= next-observation)?
     | false => {fresh-frequencies: frequencies, fresh-observations: observations, number-fresh: number, next-observation: next-observation}
     | true => ((best >= minimum)?
         | true => optimal-sample-match(frequencies, observations, number, position, best)
-        | false => optimal-sample-literal(frequencies, observations, number, position, literal))).
+        | false => optimal-sample-literal(frequencies, observations, number, position, input))).
 
 // Moving the match tree is unnecessary when the next window has
 // fewer than the five bytes required by the match search.
@@ -560,15 +561,14 @@ optimal-advance-position(tables<[u16]>, cache<[u32]>, hash3<u64>, hash4<u64>, in
   next-pointer := advanced.cache-ptr
   entry := ((next-pointer > pointer)? | true => bt-word32(next-cache[next-pointer]) | false => 0u64)
   best := bits/and(entry, 65535u64)
-  literal := byte(input, position)
   sampled := (searching?
-    | true => optimal-sample-position(frequencies, observations, number, next-observation, position, best, minimum, literal)
+    | true => optimal-sample-position(frequencies, observations, number, next-observation, position, best, minimum, input)
     | false => {fresh-frequencies: frequencies, fresh-observations: observations, number-fresh: number, next-observation: next-observation})
   fresh-frequencies := sampled.fresh-frequencies
   fresh-observations := sampled.fresh-observations
   number-fresh := sampled.number-fresh
   observe-at := sampled.next-observation
-  with-header := bt-put-entry(next-cache, next-pointer, bits/wrapping-sub(next-pointer, pointer), literal)
+  with-header := bt-put-entry(next-cache, next-pointer, bits/wrapping-sub(next-pointer, pointer), byte(input, position))
   next-skip := (searching?
     | true => (((best >= 3u64) && (best >= max-length))? | true => bits/wrapping-sub(best, 1u64) | false => 0u64)
     | false => bits/wrapping-sub(skip-count, 1u64))

@@ -207,8 +207,13 @@ fn emit(
         values.extend(reloads.for_run(&mut cursor));
     }
     let window = trace.window;
+    let scalar_bytes = paired.and_then(|pair| pair.scalar_bytes);
     if let Some(window) = window {
-        let valid = window.admit(&mut cursor, &trace.next, &values);
+        let mut valid = window.admit(&mut cursor, &trace.next, &values);
+        if let Some(bytes) = scalar_bytes {
+            let covers_bytes = bytes.admit(&mut cursor, &values);
+            valid = cursor.ins().band(valid, covers_bytes);
+        }
         let success = block(cursor.func);
         cursor
             .ins()
@@ -267,13 +272,30 @@ fn emit(
                 if let Some(result) = result {
                     let value = cursor.func.dfg.first_result(copy);
                     values.insert(result, value);
-                    if result == trace.selector {
-                        let empty = cursor.ins().icmp_imm(IntCC::Equal, value, 0);
+                    if let Some(bytes) = scalar_bytes
+                        && result == bytes.header
+                    {
+                        // The entry guard admits the full byte price span.
+                        // A wider value or a match restarts the original
+                        // visit before the cost load and before any append.
+                        let word = cursor.ins().ireduce(types::I32, value);
+                        let extra = cursor.ins().band_imm(word, bytes.mask);
+                        let valid = cursor.ins().icmp_imm(IntCC::Equal, extra, 0);
                         let success = block(cursor.func);
                         cursor
                             .ins()
-                            .brif(empty, success, &[], fallback, &fallback_args);
+                            .brif(valid, success, &[], fallback, &fallback_args);
                         cursor.goto_bottom(success);
+                    }
+                    if result == trace.selector {
+                        if scalar_bytes.is_none() {
+                            let empty = cursor.ins().icmp_imm(IntCC::Equal, value, 0);
+                            let success = block(cursor.func);
+                            cursor
+                                .ins()
+                                .brif(empty, success, &[], fallback, &fallback_args);
+                            cursor.goto_bottom(success);
+                        }
                         let zero = cursor.ins().iconst(types::I64, 0);
                         values.insert(result, zero);
                     }
@@ -282,7 +304,7 @@ fn emit(
             Step::Guard(check) => {
                 if window.is_some_and(|proof| {
                     check == proof.cache_guard || check == proof.previous_guard
-                }) {
+                }) || scalar_bytes.is_some_and(|bytes| check == bytes.literal_guard) {
                     continue;
                 }
                 let condition = check.emit(&mut cursor, |v| mapped(&values, v));
@@ -381,6 +403,9 @@ fn optimize_inner(
                     .is_some(),
                 group_four: compiler_inputs
                     .var_os("MECH_COMPACT_GROUP_FOUR_LITERAL_APPENDS")
+                    .is_some(),
+                fuse_scalar_byte_guard: compiler_inputs
+                    .var_os("MECH_FUSE_SCALAR_LITERAL_BYTE_GUARD")
                     .is_some(),
             },
         ) {
