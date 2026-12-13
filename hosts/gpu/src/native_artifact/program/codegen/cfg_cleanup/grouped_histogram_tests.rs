@@ -402,6 +402,7 @@ fn grouped_histogram_byte_keys_preserve_full_vector_keys_when_mask_is_wider() {
             byte_keys: true,
             pair_vector_chunks: true,
         }),
+        false,
     );
     let nodes: Vec<_> = (0..80u64)
         .rev()
@@ -435,7 +436,10 @@ fn grouped_histogram_byte_keys_preserve_full_vector_keys_when_mask_is_wider() {
 #[test]
 fn grouped_histogram_current_entry_preserves_overlapping_node_bin_observations() {
     let entries: Vec<_> = variants()
-        .map(|options| compile(9, 255, Some(options)))
+        .map(|options| compile(9, 255, Some(options), false))
+        .chain(std::iter::once_with(|| {
+            compile(9, 255, variants().next(), true)
+        }))
         .collect();
     let mut calls = 0;
     for bin_base in [0, 1, 96, 191, 192] {
