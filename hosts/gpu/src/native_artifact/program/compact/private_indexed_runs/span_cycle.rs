@@ -377,8 +377,11 @@ impl Kernel {
             b.ins()
                 .brif(more, group, &[after.into()], done, &[after.into()]);
             b.switch_to_block(single);
+            let scratch_end = cell_pointer(b, scratch.data, end);
+            emit_complete_ranges(b, self.comparison, out, [scratch_end], [data]);
+        } else {
+            ordered_selection::emit_range(b, self.comparison, scratch.data, first, last, data, stop);
         }
-        ordered_selection::emit_range(b, self.comparison, scratch.data, first, last, data, stop);
         let more = b
             .ins()
             .icmp(IntCC::UnsignedLessThanOrEqual, end, final_start);
@@ -403,15 +406,30 @@ fn emit_neighbor_ranges(
     outputs: [Value; 2],
 ) {
     let [low, second, end] = sources;
-    let first_offset = b.ins().isub(low, second);
+    emit_complete_ranges(b, comparison, low, [second, end], outputs);
+}
+
+fn emit_complete_ranges<const LANES: usize>(
+    b: &mut FunctionBuilder<'_>,
+    comparison: IntCC,
+    low: Value,
+    highs: [Value; LANES],
+    outputs: [Value; LANES],
+) {
+    let first_offset = b.ins().isub(low, highs[0]);
     let output_ends = outputs.map(|out| b.ins().isub(out, first_offset));
     let zero = b.ins().iconst(types::I64, 0);
     let cell_bytes = b.ins().iconst(types::I64, 8);
     b.func.preserve_value_placement(cell_bytes);
     let body = b.create_block();
     let done = b.create_block();
-    let [offset, high1, high2] = [(); 3].map(|_| b.append_block_param(body, types::I64));
-    b.ins().jump(body, &[first_offset.into(), second.into(), end.into()]);
+    let offset = b.append_block_param(body, types::I64);
+    let cursors = highs.map(|_| b.append_block_param(body, types::I64));
+    let values = std::iter::once(first_offset)
+        .chain(highs)
+        .map(Into::into)
+        .collect::<Vec<_>>();
+    b.ins().jump(body, &values);
     b.switch_to_block(body);
     let step = |b: &mut FunctionBuilder<'_>, high: Value, output_end: Value| {
         let flags = MemFlags::new();
@@ -427,10 +445,17 @@ fn emit_neighbor_ranges(
         b.ins().store(flags, selected, out, 0);
         b.ins().isub(high, retreat)
     };
-    let high1 = step(b, high1, output_ends[0]);
-    let high2 = step(b, high2, output_ends[1]);
+    let cursors = cursors
+        .into_iter()
+        .zip(output_ends)
+        .map(|(high, out)| step(b, high, out))
+        .collect::<Vec<_>>();
     let next = b.ins().iadd_imm(offset, 8);
-    b.ins().brif(next, body, &[next.into(), high1.into(), high2.into()], done, &[]);
+    let values = std::iter::once(next)
+        .chain(cursors)
+        .map(Into::into)
+        .collect::<Vec<_>>();
+    b.ins().brif(next, body, &values, done, &[]);
     b.seal_block(body);
     b.switch_to_block(done);
     b.seal_block(done);
