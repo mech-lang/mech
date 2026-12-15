@@ -172,15 +172,10 @@ impl Memo {
             .cycle()
             .take(seeds.len() * pairs)
             .map(|&x| b.ins().splat(types::F64X2, x))
-            .collect();
-        let sums = fold_records(
-            b,
-            records.base,
-            records.count,
-            packed,
-            |_| inputs,
-            |b, start, stop, carried, inputs| pair.reduce(fold, b, start..stop, carried, inputs),
-        );
+            .collect::<Vec<_>>();
+        // The group admission required multiple records. Preparation skips empty
+        // spans and proves the end of every span before publishing the list.
+        let sums = pair.reduce_records(fold, b, records.base, records.count, &packed, &inputs);
         let result = self
             .remember(b, origin, last, seeds, &sums)
             .into_iter()
