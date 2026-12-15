@@ -21,7 +21,7 @@ const MAX_OPERATIONS: usize = 128;
 const MAX_AXES: usize = 4;
 const MAX_INPUTS: usize = 8;
 const MAX_PACKED_BYTES: u64 = 1024 * 1024;
-const LOCAL_PACKED_BYTES: u64 = 8 * 1024;
+pub(super) const LOCAL_PACKED_BYTES: u64 = 8 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Index {
@@ -1226,7 +1226,7 @@ impl Window {
         } else {
             interior.expression
         };
-        Some(Self {
+        let mut window = Self {
             collection: cursor.collection(),
             first,
             count,
@@ -1237,7 +1237,36 @@ impl Window {
             interior: expression,
             edge: edge_cell,
             magnitude,
-        })
+        };
+        window.place_complete_rows();
+        Some(window)
+    }
+
+    // Complete rows can reuse the private tail even across disjoint bands.
+    // The cold word path scans a different span, so it needs its own proof.
+    // If it runs after a halfword miss, it overwrites the private scratch
+    // before reading it. Neither attempt can expose a partial result.
+    fn place_complete_rows(&mut self) {
+        let Packing::Heap { bytes } = self.packing else {
+            return;
+        };
+        if self.lane != Lane::I32 || self.axes.len() < 3 {
+            return;
+        }
+        let Some(offset) = output_offset(self.count, &self.axes, bytes, self.lane) else {
+            return;
+        };
+        let previous = self.packing;
+        self.packing = Packing::Output { offset };
+        // Re-derive under the proposed storage. FullRow::expanded includes
+        // the new edge reads and the widest aligned end of every input.
+        if self
+            .halfword_sums()
+            .and_then(|sums| sums.full_row)
+            .is_none()
+        {
+            self.packing = previous;
+        }
     }
 }
 
@@ -1256,13 +1285,16 @@ fn balanced_additions_keep_shared_terms_and_the_original_checked_range() {
         Cell::Mul(8, 5),
     ];
     let balanced = Expression { cells, result: 9 }.balance_additions(5);
-    assert_eq!(&balanced.cells[5..], &[
-        Cell::Add(0, 1),
-        Cell::Add(5, 2),
-        Cell::Add(3, 4),
-        Cell::Add(6, 7),
-        Cell::Mul(8, 5),
-    ]);
+    assert_eq!(
+        &balanced.cells[5..],
+        &[
+            Cell::Add(0, 1),
+            Cell::Add(5, 2),
+            Cell::Add(3, 4),
+            Cell::Add(6, 7),
+            Cell::Mul(8, 5),
+        ]
+    );
     assert_eq!(balanced.result, 9);
 
     let max = i64::from(i32::MAX);
@@ -1452,4 +1484,49 @@ fn whole_row_lanes_cannot_overrun_inputs_or_the_reserved_bank() {
     ];
     assert_eq!(output_offset(280, &axes, 1056, Lane::I16), None);
     assert_eq!(output_offset(280, &axes, 528, Lane::I16), Some(1712));
+}
+
+#[test]
+fn separated_complete_rows_allow_only_disjoint_live_packed_bytes() {
+    for width in [8u64, 16, 24, 32, 40, 48] {
+        for height in 4..20 {
+            for depth in 3..12 {
+                let plane = width * height;
+                let count = plane * depth;
+                let axes = [
+                    Extent {
+                        stride: 1,
+                        size: width,
+                        valid: 1..width - 1,
+                    },
+                    Extent {
+                        stride: width,
+                        size: height,
+                        valid: 1..height - 1,
+                    },
+                    Extent {
+                        stride: plane,
+                        size: depth,
+                        valid: 1..depth - 1,
+                    },
+                ];
+                for lane in [Lane::I16, Lane::I32] {
+                    let span = (count - 2 * width) * lane.bytes();
+                    let mut limit = count * 8;
+                    for z in 1..depth - 1 {
+                        for y in 1..height - 1 {
+                            let at = z * plane + y * width;
+                            let written = (at + width) * 8;
+                            let cursor = (at - plane - width) * lane.bytes();
+                            limit = limit.min(count * 8 - written + cursor);
+                        }
+                    }
+                    for used in [span, limit - 1, limit, limit + 1] {
+                        let placement = output_offset(count, &axes, used, lane);
+                        assert_eq!(placement, (used <= limit).then(|| count * 8 - used));
+                    }
+                }
+            }
+        }
+    }
 }

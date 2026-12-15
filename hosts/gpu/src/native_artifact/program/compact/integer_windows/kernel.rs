@@ -953,7 +953,16 @@ fn emit_window(
     });
     let full_row = halfword_sums.and_then(|sums| sums.full_row.as_ref());
     let scratch = match full_row.and_then(|row| row.output_offset) {
-        Some(offset) => Some(b.ins().iadd_imm(output, offset as i64)),
+        Some(offset) => {
+            let base = b.ins().iadd_imm(output, offset as i64);
+            // Keep the private base outside the complete-row loop.
+            if let Packing::Output { offset: wide } = window.packing
+                && window.count * 8 - wide > super::proof::LOCAL_PACKED_BYTES
+            {
+                b.func.preserve_value_placement(base);
+            }
+            Some(base)
+        }
         None => scratch,
     };
     let mut packed = BTreeMap::new();
