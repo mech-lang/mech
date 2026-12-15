@@ -327,7 +327,7 @@ impl Cache {
         if let Some(origins) = &self.origins {
             origins.invalidate(b);
         }
-        let spans = grid.intervals(b, params, first, ordinary);
+        let spans = grid.intervals(b, params, first, ordinary, true);
         let head = b.create_block();
         let advance = b.create_block();
         let mut seed = Vec::new();
