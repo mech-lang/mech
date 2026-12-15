@@ -469,6 +469,15 @@ impl Plan {
         self.schedule.as_ref().map(schedule::Plan::capacity)
     }
 
+    // A full-domain schedule never had a separate member span to
+    // stage. Keep its shared address expressions available to the
+    // backend. Restrict local placement to the clipped subspan path.
+    pub(super) fn subspan_schedule(&self) -> bool {
+        self.schedule_capacity()
+            .and_then(|capacity| self.grid.as_ref()?.subspan_members(capacity))
+            .is_some()
+    }
+
     pub(super) fn packed_span_bytes(&self) -> Option<u32> {
         self.schedule.as_ref()?.packed_span_bytes()
     }

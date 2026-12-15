@@ -396,7 +396,7 @@ impl Grid {
         (capacity <= 32).then_some(capacity as u32)
     }
 
-    pub(super) fn packed_members(&self, clipped_capacity: u32) -> Option<u64> {
+    pub(super) fn subspan_members(&self, clipped_capacity: u32) -> Option<u64> {
         let counted = self.counted.as_ref()?;
         let clipped_capacity = u64::from(clipped_capacity);
         // A temporary for the full domain can be as large as the original
@@ -476,7 +476,7 @@ impl Grid {
         params: &BTreeMap<u32, Value>,
         first: Value,
         ordinary: Block,
-        on_schedule_miss: bool,
+        local_bounds: bool,
     ) -> Vec<(Value, Value)> {
         let mut admitted = b.ins().icmp_imm(IntCC::Equal, first, 0);
         let mut spans = Vec::new();
@@ -487,7 +487,7 @@ impl Grid {
             let hi = b.ins().iconst(types::I64, axis.allowed.end as i64);
             let start = b.ins().umax(base, lo);
             let end = b.ins().umin(limit, hi);
-            if on_schedule_miss {
+            if local_bounds {
                 // A hit jumps directly to the ordered records. Keep the
                 // clipping operations on the rebuild edge, even when their
                 // inputs are invariant in the inner fold.
@@ -521,6 +521,39 @@ impl Grid {
 mod tests {
     use super::*;
     use Word::{Bits as B, FoldExpression as E};
+
+    #[test]
+    fn only_strict_counted_subspans_use_local_placement() {
+        let mut grid = Grid {
+            axes: vec![Axis {
+                id: 0,
+                base: 0,
+                stride: 1,
+                width: 4,
+                allowed: 1..5,
+            }],
+            active: Arm {
+                steps: vec![],
+                bounds: [B(1), B(1)],
+            },
+            counted: Some(Counted {
+                table: 0,
+                scales: vec![1],
+                width: 7,
+                max_index: 4,
+                max_offset: 21,
+            }),
+        };
+        let capacity = grid.schedule_capacity().unwrap();
+        assert_eq!(grid.subspan_members(capacity), None);
+        grid.axes[0].width -= 1;
+        assert_eq!(
+            grid.subspan_members(grid.schedule_capacity().unwrap()),
+            Some(21)
+        );
+        grid.counted = None;
+        assert_eq!(grid.subspan_members(1), None);
+    }
 
     #[test]
     fn table_and_stream_must_use_the_same_scaled_digits() {
