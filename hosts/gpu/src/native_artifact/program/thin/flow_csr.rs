@@ -432,6 +432,9 @@ pub(super) fn graphs(facts: &NativeProgramFacts<'_>) -> Vec<Option<Graph>> {
     let plan = facts.plan();
     let pattern = Pattern { facts };
     let mut graphs = vec![None; plan.blocks().len()];
+    if cfg!(feature = "thin-general") {
+        return graphs;
+    }
     for collection in plan
         .collections()
         .iter()

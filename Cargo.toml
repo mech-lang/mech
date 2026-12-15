@@ -45,6 +45,8 @@ debug = false
 strip = "symbols"
 
 [features]
+# Disable algorithm recognition in the thin host.
+thin-general = ["mech-gpu/thin-general", "mech-engine/thin-general"]
 no_std = ["mech-core/no_std", "mech-engine/no_std", "mech-stdlib/no_std", "mech-syntax/no_std"]
 
 standard_runtime = [

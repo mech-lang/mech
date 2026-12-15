@@ -643,6 +643,9 @@ pub(super) fn derive(plan: &Plan) -> Result<Vec<Step>> {
     let mut rotated_counts = BTreeMap::new();
     let mut elided_steps = vec![false; plan.blocks().len()];
     for id in 0..plan.collections().len() as u32 {
+        if cfg!(feature = "thin-general") {
+            continue;
+        }
         if let Some(count) = NativeSquareCount::prove(plan, &facts, id) {
             if let Some(site) = count.elided_height() {
                 elided_steps[site as usize] = true;

@@ -148,11 +148,17 @@ fn emit_thin_object(
     let mut captures_ranked_input = false;
     let (emission, child_stack, child_code) = match lower::derive(plan) {
         Ok(mut steps) => {
-            optimize::linear(&mut steps);
+            // The restricted profile keeps ordinary text, arithmetic, range,
+            // table and collection operations. Never combine a whole chain
+            // into a different algorithm, even for a borrowed input.
+            if !cfg!(feature = "thin-general") {
+                optimize::linear(&mut steps);
+            }
             inline_histogram = allow_inline_histogram
                 && limits.max_stack_bytes >= u64::from(emit::decimal_histogram::COUNTER_BYTES)
                 && steps.iter().any(|step| matches!(step, Step::DecimalHistogram { .. }));
-            if allow_byte_entry
+            if !cfg!(feature = "thin-general")
+                && allow_byte_entry
                 && let Some((entry, stack, code)) = emit::borrowed::define(&mut module, &steps)?
             {
                 if stack > limits.max_stack_bytes || code > limits.max_code_bytes {

@@ -173,6 +173,11 @@ pub(super) fn generate(
         let binding_record = serde_json::to_vec_pretty(&json!({
             "schema":"mech.canonical-thin-host-bindings.v1",
             "entry":entry, "program_revision":revision(artifact), "resources":bindings,
+            "codegen": {
+                "backend": "cranelift",
+                "profile": if cfg!(feature = "thin-general") { "thin-general-v1" } else { "standard" },
+                "object_sha256": format!("{:x}", Sha256::digest(&object.object)),
+            },
             "memory_layout":{"value_slots":object.value_slots, "output_lines":object.output_lines},
         })).map_err(native_error)?;
         let inputs = [

@@ -45,6 +45,9 @@ impl Indicators {
             skipped: vec![false; plan.blocks().len()],
             collections: vec![false; plan.collections().len()],
         };
+        if cfg!(feature = "thin-general") {
+            return regions;
+        }
         for (id, outer) in plan.collections().iter().enumerate() {
             if let Some((indicator, inner, sites)) = qualify(plan, facts, id as u32) {
                 regions.roots[outer.begin() as usize] = Some(indicator);

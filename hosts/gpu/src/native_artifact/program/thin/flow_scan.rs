@@ -296,6 +296,9 @@ fn positions(f: &Flow<'_, '_, '_>, ci: u32) -> Option<Positions> {
 
 pub(super) fn prepare(f: &Flow<'_, '_, '_>) -> Vec<Option<Positions>> {
     let mut sites: Vec<_> = f.plan.blocks().iter().map(|_| None).collect();
+    if cfg!(feature = "thin-general") {
+        return sites;
+    }
     for (ci, c) in f.plan.collections().iter().enumerate() {
         sites[c.begin() as usize] = positions(f, ci as u32);
     }

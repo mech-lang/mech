@@ -36,6 +36,9 @@ pub(super) enum Input {
 pub(super) fn derive(facts: &NativeProgramFacts<'_>, splits: &split_words::Splits) -> Batches {
     let plan = facts.plan();
     let mut inputs = vec![None; plan.iterations().len()];
+    if cfg!(feature = "thin-general") {
+        return combine_batches(facts, inputs);
+    }
     for (id, collection) in plan.collections().iter().enumerate() {
         let generators = collection.generators();
         let (outer_id, inner_id, filters) = match *generators {

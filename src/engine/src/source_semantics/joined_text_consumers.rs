@@ -86,7 +86,9 @@ impl SemanticBuilder {
         self.replace_pending_nodes(candidates.into_keys().map(|index| (index, None)).collect());
         #[cfg(all(feature = "convert", feature = "native-artifact"))]
         if has_joined_set {
-            self.fuse_joined_first_positions();
+            if !cfg!(feature = "thin-general") {
+                self.fuse_joined_first_positions();
+            }
         }
     }
 

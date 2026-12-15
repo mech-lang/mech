@@ -11,6 +11,7 @@ edition = "2024"
 rust-version = "1.92"
 
 [features]
+thin-general = []
 early-region-planning = ["canonical-native-program"]
 early-region-emission = ["early-region-planning"]
 construction-census = ["canonical-native-program", "cranelift-codegen/construction-census"]

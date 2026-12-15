@@ -54,6 +54,9 @@ impl Schedules {
         let plan = flow.plan;
         let mut calls = vec![None; plan.iterations().len()];
         let mut rewind = vec![Vec::new(); plan.blocks().len()];
+        if cfg!(feature = "thin-general") {
+            return Ok(Self { calls, rewind });
+        }
         for (i, iteration) in plan.iterations().iter().enumerate() {
             let Loop::Tail(tail) = iteration else {
                 continue;

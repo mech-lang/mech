@@ -513,6 +513,9 @@ pub(super) fn searches(
     expansions: &[Option<pair_index::Expansion>],
 ) -> Vec<Option<Search>> {
     let plan = facts.plan();
+    if cfg!(feature = "thin-general") {
+        return vec![None; plan.iterations().len()];
+    }
     plan.iterations()
         .iter()
         .map(|item| {

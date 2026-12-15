@@ -450,6 +450,9 @@ pub(super) fn queries(facts: &NativeProgramFacts<'_>, max_stack_bytes: u64) -> V
         facts,
     };
     let mut queries = vec![None; plan.blocks().len()];
+    if cfg!(feature = "thin-general") {
+        return queries;
+    }
     for id in 0..plan.collections().len() as u32 {
         if let Some(query) = matcher.query(id) {
             queries[query.start as usize] = Some(Optimization(Kind::FirstPeriod(query)));

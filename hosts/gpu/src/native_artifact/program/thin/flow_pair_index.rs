@@ -275,6 +275,9 @@ pub(super) fn packed_indexes(
 ) -> Vec<Option<PackedIndex>> {
     let plan = facts.plan();
     let mut absorbed = vec![false; plan.values().len()];
+    if cfg!(feature = "thin-general") {
+        return vec![None; plan.values().len()];
+    }
     for (outer, expansion) in expansions.iter().enumerate() {
         let Some(expansion) = expansion else { continue };
         let Loop::Collection(generator) = &plan.iterations()[outer] else { continue };
