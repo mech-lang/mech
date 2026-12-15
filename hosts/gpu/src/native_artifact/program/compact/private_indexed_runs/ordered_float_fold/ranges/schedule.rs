@@ -110,6 +110,13 @@ impl Plan {
             .counts_valid(b, &tables, bound)
             .expect("counted schedule");
         let valid = b.ins().band(valid, counts);
+        // These facts depend only on immutable input descriptors. Keep
+        // them at call entry when rebuilding expressions, even if their
+        // first use is deep in an outer loop. No payload access or failure
+        // moves here. Each reached fold still tests the original predicates.
+        for fact in [bound, valid, reusable] {
+            b.func.preserve_value_placement(fact);
+        }
         let bytes = Cache::records_offset(grid.rank()) as u32 + 16 * self.capacity;
         let slot =
             b.create_sized_stack_slot(StackSlotData::new(StackSlotKind::ExplicitSlot, bytes, 3));
