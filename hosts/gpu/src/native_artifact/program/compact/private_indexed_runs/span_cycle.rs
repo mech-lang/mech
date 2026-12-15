@@ -378,6 +378,39 @@ impl Kernel {
             b.switch_to_block(paired);
             let (_, next, _, after) = mirror(b, end);
             let past = cell_pointer(b, scratch.data, after);
+            // With four complete disjoint ranges, all four exclusive
+            // high cursors advance independently under one progress value.
+            // AArch64 has room for the cursors and output bases. Do not
+            // duplicate the copy paths if even the shortest eligible group
+            // cannot fit. Shorter widths already select in registers.
+            if cfg!(target_endian = "little") && self.maximum_width > 2 && self.last >= 4 * 2 * 3 {
+                let four = b.create_block();
+                let two = b.create_block();
+                // The first pair fitted. Its end is at most last+1 and
+                // double at most last, with last bounded by isize::MAX/8.
+                let fourth = b.ins().iadd(after, double);
+                let complete = b
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThanOrEqual, fourth, final_start);
+                b.ins().brif(complete, four, &[], two, &[]);
+                b.switch_to_block(four);
+                let (third_out, _, _, third_end) = mirror(b, after);
+                let (fourth_out, fourth_in, _, end) = mirror(b, third_end);
+                let limit = cell_pointer(b, scratch.data, end);
+                emit_complete_ranges(
+                    b,
+                    self.comparison,
+                    out,
+                    [next, past, fourth_in, limit],
+                    [data, stop, third_out, fourth_out],
+                );
+                let more = b
+                    .ins()
+                    .icmp(IntCC::UnsignedLessThanOrEqual, end, final_start);
+                b.ins()
+                    .brif(more, group, &[end.into()], done, &[end.into()]);
+                b.switch_to_block(two);
+            }
             emit_neighbor_ranges(b, self.comparison, [out, next, past], [data, stop]);
             let more = b
                 .ins()
@@ -403,7 +436,7 @@ impl Kernel {
     }
 }
 
-// Both ranges have the same positive length. With k cells emitted, the
+// All ranges have the same positive length. With k cells emitted, the
 // distance from the last unread cell to the first unread cell depends
 // only on k. A shared offset therefore locates both low cells and both
 // output cells, while each exclusive high cursor moves independently.
@@ -633,6 +666,16 @@ fn check_short_spans(half: usize) {
 #[cfg(all(test, target_arch = "aarch64"))]
 #[test]
 fn neighboring_selections_stay_inside_their_own_slices() {
+    check_range_group::<2>();
+}
+
+#[test]
+fn four_selections_stay_inside_their_own_slices() {
+    check_range_group::<4>();
+}
+
+#[cfg(test)]
+fn check_range_group<const N: usize>() {
     use cranelift_codegen::ir::AbiParam;
     use cranelift_frontend::FunctionBuilderContext;
     use cranelift_jit::{JITBuilder, JITModule};
@@ -643,7 +686,7 @@ fn neighboring_selections_stay_inside_their_own_slices() {
     let mut module = JITModule::new(builder);
     let mut context = module.make_context();
     context.func.signature = module.make_signature();
-    context.func.signature.params = vec![AbiParam::new(types::I64); 5];
+    context.func.signature.params = vec![AbiParam::new(types::I64); 3];
     let function = module
         .declare_anonymous_function(&context.func.signature)
         .unwrap();
@@ -652,25 +695,36 @@ fn neighboring_selections_stay_inside_their_own_slices() {
     let entry = b.create_block();
     b.append_block_params_for_function_params(entry);
     b.switch_to_block(entry);
-    let [lo, next, end, out1, out2] = b.block_params(entry).try_into().unwrap();
-    emit_neighbor_ranges(&mut b, IntCC::SignedLessThan, [lo, next, end], [out1, out2]);
+    let [src, dst, bytes] = b.block_params(entry).try_into().unwrap();
+    let mut high = src;
+    let highs = std::array::from_fn(|_| {
+        high = b.ins().iadd(high, bytes);
+        high
+    });
+    let mut next = dst;
+    let outputs = std::array::from_fn(|_| {
+        let out = next;
+        next = b.ins().iadd(next, bytes);
+        out
+    });
+    emit_complete_ranges::<N>(&mut b, IntCC::SignedLessThan, src, highs, outputs);
     b.ins().return_(&[]);
     b.seal_all_blocks();
     b.finalize();
     module.define_function(function, &mut context).unwrap();
     module.finalize_definitions().unwrap();
-    type Apply = unsafe extern "C" fn(*const i64, *const i64, *const i64, *mut i64, *mut i64);
+    type Apply = unsafe extern "C" fn(*const i64, *mut i64, usize);
     let apply: Apply = unsafe { std::mem::transmute(module.get_finalized_function(function)) };
     for len in 1..=35 {
         for seed in 0..8 {
-            let mut input = vec![0i64; len * 2 + 2];
+            let mut input = vec![0i64; len * N + 2];
             for (i, word) in input.iter_mut().enumerate() {
                 *word = match seed {
                     0 => i as i64,
                     1 => -(i as i64),
                     2 => i64::MIN,
                     3 => {
-                        if i <= len {
+                        if (i.saturating_sub(1) / len).is_multiple_of(2) {
                             i64::MAX
                         } else {
                             i64::MIN
@@ -680,7 +734,7 @@ fn neighboring_selections_stay_inside_their_own_slices() {
                 };
             }
             let mut expected = vec![101; input.len()];
-            for start in [1, 1 + len] {
+            for start in (1..=len * N).step_by(len) {
                 let mut lo = start;
                 let mut hi = start + len - 1;
                 for result in &mut expected[start..start + len] {
@@ -694,12 +748,12 @@ fn neighboring_selections_stay_inside_their_own_slices() {
                 }
             }
             let mut actual = vec![101; input.len()];
-            // Inputs and outputs have two adjacent ranges of len words and
-            // one guard cell on each side. Neither range is empty.
+            // Inputs and outputs have N adjacent ranges of len words and
+            // one guard cell on each side. Each range is nonempty.
             unsafe {
                 let src = input.as_ptr().add(1);
                 let dst = actual.as_mut_ptr().add(1);
-                apply(src, src.add(len), src.add(2 * len), dst, dst.add(len));
+                apply(src, dst, len * 8);
             }
             assert_eq!(actual, expected);
         }
