@@ -56,6 +56,57 @@ pub(super) struct Expression {
 }
 
 impl Expression {
+    // Write a linear window as a sum or difference of weighted groups
+    // of shifted inputs. A repeated use contributes once per occurrence.
+    // Each (coefficient, count) contributes |coefficient| * count to
+    // the bound per unit of input magnitude. Reject nonlinear products.
+    pub(super) fn weights(&self) -> Option<BTreeMap<usize, u32>> {
+        let mut taps = Vec::<u32>::new();
+        for cell in &self.cells {
+            taps.push(match *cell {
+                Cell::Load(_, Index::Offset(_)) => 1,
+                Cell::Add(a, b) if taps[a] != 0 && taps[b] != 0 => taps[a].checked_add(taps[b])?,
+                _ => 0,
+            });
+        }
+        let mut uses = vec![0u32; self.cells.len()];
+        uses[self.result] = 1;
+        let mut weights = BTreeMap::<usize, u32>::new();
+        for (i, cell) in self.cells.iter().enumerate().rev() {
+            let count = uses[i];
+            if count == 0 {
+                continue;
+            }
+            match *cell {
+                Cell::Add(a, b) | Cell::Sub(a, b) => {
+                    for j in [a, b] {
+                        uses[j] = uses[j].checked_add(count)?;
+                    }
+                }
+                Cell::Mul(a, b) => {
+                    let (coefficient, n) = if taps[a] != 0 {
+                        (b, taps[a])
+                    } else {
+                        (a, taps[b])
+                    };
+                    if n == 0
+                        || !matches!(
+                            self.cells[coefficient],
+                            Cell::Load(_, Index::Literal(_)) | Cell::Literal(_)
+                        )
+                    {
+                        return None;
+                    }
+                    let entry = weights.entry(coefficient).or_default();
+                    *entry = entry.checked_add(count.checked_mul(n)?)?;
+                }
+                Cell::Literal(0) => {}
+                _ => return None,
+            }
+        }
+        (!weights.is_empty()).then_some(weights)
+    }
+
     fn collect_sum(
         &self,
         index: usize,
@@ -1256,13 +1307,16 @@ fn balanced_additions_keep_shared_terms_and_the_original_checked_range() {
         Cell::Mul(8, 5),
     ];
     let balanced = Expression { cells, result: 9 }.balance_additions(5);
-    assert_eq!(&balanced.cells[5..], &[
-        Cell::Add(0, 1),
-        Cell::Add(5, 2),
-        Cell::Add(3, 4),
-        Cell::Add(6, 7),
-        Cell::Mul(8, 5),
-    ]);
+    assert_eq!(
+        &balanced.cells[5..],
+        &[
+            Cell::Add(0, 1),
+            Cell::Add(5, 2),
+            Cell::Add(3, 4),
+            Cell::Add(6, 7),
+            Cell::Mul(8, 5),
+        ]
+    );
     assert_eq!(balanced.result, 9);
 
     let max = i64::from(i32::MAX);

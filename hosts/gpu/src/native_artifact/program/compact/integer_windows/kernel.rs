@@ -43,6 +43,7 @@ fn packed_peak(
     groups: u64,
     magnitude: i64,
     lane: Lane,
+    tighter: Option<Value>,
 ) -> Value {
     use cranelift_codegen::ir::Endianness;
 
@@ -103,7 +104,10 @@ fn packed_peak(
     let low = b.ins().umax(peaks[0], peaks[1]);
     let high = b.ins().umax(peaks[2], peaks[3]);
     let peak = b.ins().umax(low, high);
-    let bound = b.ins().iconst(ty.lane_type(), magnitude);
+    let bound = match tighter {
+        Some(value) => b.ins().ireduce(ty.lane_type(), value),
+        None => b.ins().iconst(ty.lane_type(), magnitude),
+    };
     let cap = b.ins().splat(ty, bound);
     let bad = b.ins().icmp(IntCC::UnsignedGreaterThan, peak, cap);
     b.ins().vany_true(bad)
@@ -116,6 +120,7 @@ fn scan(
     magnitude: i64,
     scratch: Option<Value>,
     lane: Lane,
+    tighter: Option<Value>,
 ) -> Value {
     let pack_group = 4 * lane.group();
     let groups = (span.end - span.start) / pack_group;
@@ -128,17 +133,25 @@ fn scan(
         && groups >= 2
     {
         let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
-        let exceeded = packed_peak(b, base, destination, groups, magnitude, lane);
+        let exceeded = packed_peak(b, base, destination, groups, magnitude, lane, tighter);
         let cells = groups * pack_group;
         let tail = span.start + cells;
         if tail == span.end {
             return exceeded;
         }
         let output = b.ins().iadd_imm(destination, (cells * lane.bytes()) as i64);
-        let rest = scan_wide(b, pointer, tail..span.end, magnitude, Some(output), lane);
+        let rest = scan_wide(
+            b,
+            pointer,
+            tail..span.end,
+            magnitude,
+            Some(output),
+            lane,
+            tighter,
+        );
         return b.ins().bor(exceeded, rest);
     }
-    scan_wide(b, pointer, span, magnitude, scratch, lane)
+    scan_wide(b, pointer, span, magnitude, scratch, lane, tighter)
 }
 
 fn scan_wide(
@@ -148,13 +161,17 @@ fn scan_wide(
     magnitude: i64,
     scratch: Option<Value>,
     lane: Lane,
+    tighter: Option<Value>,
 ) -> Value {
     let base = b.ins().iadd_imm(pointer, (span.start * 8) as i64);
     let count = span.end - span.start;
     let step = if scratch.is_some() { lane.group() } else { 2 };
     let flags = MemFlags::new().with_readonly();
-    let bound = b.ins().iconst(types::I64, magnitude);
-    let limit = b.ins().iconst(types::I64, magnitude * 2);
+    let bound = tighter.unwrap_or_else(|| b.ins().iconst(types::I64, magnitude));
+    let limit = match tighter {
+        Some(_) => b.ins().iadd(bound, bound),
+        None => b.ins().iconst(types::I64, magnitude * 2),
+    };
     let mut exceeded = b.ins().iconst(types::I8, 0);
     if count >= step {
         // Adding the magnitude maps the signed interval onto an unsigned
@@ -311,6 +328,7 @@ struct Bank<'a> {
     output: Value,
     lane: Lane,
     interleave_stores: bool,
+    halfword_output: bool,
     pointers: &'a BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
     invariants: Vec<Option<Value>>,
@@ -364,7 +382,9 @@ impl Bank<'_> {
                 let lanes = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
                 return b.ins().bitcast(types::I32X4, lanes, vector);
             }
-            return b.ins().load(self.lane.vector(), flags, pointer, displacement);
+            return b
+                .ins()
+                .load(self.lane.vector(), flags, pointer, displacement);
         }
         let flags = MemFlags::new().with_readonly();
         debug_assert_eq!(self.lane, Lane::I32);
@@ -464,15 +484,11 @@ impl Bank<'_> {
         }
     }
 
-    fn store_pair(
-        &self,
-        b: &mut FunctionBuilder<'_>,
-        destination: Value,
-        values: [Value; 2],
-    ) {
+    fn store_pair(&self, b: &mut FunctionBuilder<'_>, destination: Value, values: [Value; 2]) {
         let flags = MemFlags::new();
         if self.interleave_stores {
-            b.ins().store_widened_i32x4_pair(flags, values[0], values[1], destination, 0);
+            b.ins()
+                .store_widened_i32x4_pair(flags, values[0], values[1], destination, 0);
             return;
         }
         let bits = flags.with_endianness(cranelift_codegen::ir::Endianness::Little);
@@ -481,7 +497,8 @@ impl Bank<'_> {
             let hi = b.ins().swiden_high(value);
             let lo = b.ins().bitcast(types::F64X2, bits, lo);
             let hi = b.ins().bitcast(types::F64X2, bits, hi);
-            b.ins().store_f64x2_pair(flags, lo, hi, destination, (pack * 32) as i32);
+            b.ins()
+                .store_f64x2_pair(flags, lo, hi, destination, (pack * 32) as i32);
         }
     }
 
@@ -617,6 +634,48 @@ impl Bank<'_> {
         }
     }
 
+    // All eight lanes now fit. Select copied boundary cells before
+    // either widening so the edge needs only one mask and no extensions.
+    fn halfword_group(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        at: Value,
+        edge: Option<(u64, &Range<u64>, usize)>,
+    ) {
+        use cranelift_codegen::ir::ConstantData;
+        let mut values = Vec::with_capacity(self.expression.cells.len());
+        let mut origins = BTreeMap::new();
+        for (i, cell) in self.expression.cells.iter().enumerate() {
+            values.push(match *cell {
+                Cell::Add(a, c) => b.ins().iadd(values[a], values[c]),
+                Cell::Sub(a, c) => b.ins().isub(values[a], values[c]),
+                Cell::Mul(a, c) => b.ins().imul(values[a], values[c]),
+                Cell::Load(input, index @ Index::Offset(_)) => {
+                    self.narrow(b, input.get(), index, at, false, &mut origins)
+                }
+                _ => self.invariants[i].expect("fixed window cell"),
+            });
+        }
+        let mut value = values[self.expression.result];
+        if let Some((start, valid, index)) = edge {
+            let bytes = (start..start + 8)
+                .flat_map(|i| {
+                    if valid.contains(&i) {
+                        [0xff; 2]
+                    } else {
+                        [0; 2]
+                    }
+                })
+                .collect::<Vec<u8>>();
+            let mask = b.func.dfg.constants.insert(ConstantData::from(bytes));
+            let keep = b.ins().vconst(types::I16X8, mask);
+            value = b.ins().bitselect(keep, value, values[index]);
+        }
+        let destination = address(b, self.output, at);
+        let halves = [b.ins().swiden_low(value), b.ins().swiden_high(value)];
+        self.store_pair(b, destination, halves);
+    }
+
     fn blended_group(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -649,13 +708,24 @@ impl Bank<'_> {
     fn row(&self, b: &mut FunctionBuilder<'_>, start: Value, window: &Window) {
         let columns = &window.axes[0];
         if let Some(row) = self.halfword_sums.and_then(|sums| sums.full_row.as_ref()) {
-            self.blended_group(b, start, 0, &columns.valid, row.edge_cell);
+            let boundary = |b: &mut FunctionBuilder<'_>, at, col| {
+                if self.halfword_output {
+                    self.halfword_group(b, at, Some((col, &columns.valid, row.edge_cell)));
+                } else {
+                    self.blended_group(b, at, col, &columns.valid, row.edge_cell);
+                }
+            };
+            boundary(b, start, 0);
             if columns.size > 8 {
                 let second = b.ins().iadd_imm(start, 8);
                 let last = chunks(b, second, columns.size - 16, 8, |b, at| {
-                    self.group::<2>(b, at, None, false);
+                    if self.halfword_output {
+                        self.halfword_group(b, at, None);
+                    } else {
+                        self.group::<2>(b, at, None, false);
+                    }
                 });
-                self.blended_group(b, last, columns.size - 8, &columns.valid, row.edge_cell);
+                boundary(b, last, columns.size - 8);
             }
             return;
         }
@@ -825,8 +895,11 @@ fn row_inside(b: &mut FunctionBuilder<'_>, at: Value, axis: &Extent) -> Value {
 }
 
 fn prefers_interleaved_stores(window: &Window) -> bool {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64", target_endian = "little"))
-        || window.lane != Lane::I16
+    if !cfg!(all(
+        target_os = "macos",
+        target_arch = "aarch64",
+        target_endian = "little"
+    )) || window.lane != Lane::I16
     {
         return false;
     }
@@ -918,6 +991,44 @@ pub(in crate::native_artifact::program::compact) fn define<M: Module>(
     Ok(function)
 }
 
+// Each coefficient is checked by the original immutable input scan.
+// Clamp it here only to keep the proof arithmetic safe even before that
+// scan. With at most MAX_OPERATIONS cells, u32 counts and signed i16
+// magnitudes, neither the products nor the bound can overflow i64.
+fn weighted_limit(
+    b: &mut FunctionBuilder<'_>,
+    expression: &Expression,
+    pointers: &BTreeMap<u32, Value>,
+    magnitude: i64,
+) -> Option<Value> {
+    let weights = expression.weights()?;
+    let cap = b.ins().iconst(types::I64, magnitude);
+    let mut total = b.ins().iconst(types::I64, 0);
+    for (index, count) in weights {
+        let coefficient = match expression.cells[index] {
+            Cell::Literal(n) => b.ins().iconst(types::I64, n.abs()),
+            Cell::Load(input, Index::Literal(at)) => {
+                let (pointer, bytes) = offset(b, pointers[&input.get()], (at * 8) as i64);
+                let word =
+                    b.ins()
+                        .load(types::I64, MemFlags::new().with_readonly(), pointer, bytes);
+                let absolute = b.ins().iabs(word);
+                b.ins().umin(absolute, cap)
+            }
+            _ => unreachable!("proved invariant weight"),
+        };
+        let contribution = b.ins().imul_imm(coefficient, i64::from(count));
+        total = b.ins().iadd(total, contribution);
+    }
+    let one = b.ins().iconst(types::I64, 1);
+    let scale = b.ins().umax(total, one);
+    let largest = b.ins().iconst(types::I64, i64::from(i16::MAX));
+    let limit = b.ins().udiv(largest, scale);
+    // Keep the independent bound on the unweighted additions, even for
+    // a zero coefficient. Any miss still enters the original i32 path.
+    Some(b.ins().umin(limit, cap))
+}
+
 fn emit_window(
     b: &mut FunctionBuilder<'_>,
     window: &Window,
@@ -935,6 +1046,7 @@ fn emit_window(
         Some(offset) => Some(b.ins().iadd_imm(output, offset as i64)),
         None => scratch,
     };
+    let tighter = full_row.and_then(|_| weighted_limit(b, &window.interior, pointers, magnitude));
     let mut packed = BTreeMap::new();
     for input in &window.inputs {
         if let Some(span) = &input.scan {
@@ -950,7 +1062,15 @@ fn emit_window(
                 packed.insert(id, (base, span.start));
                 base
             });
-            let bad = scan(b, pointers[&id], span, magnitude, destination, lane);
+            let bad = scan(
+                b,
+                pointers[&id],
+                span,
+                magnitude,
+                destination,
+                lane,
+                destination.and(tighter),
+            );
             let next = b.create_block();
             b.ins().brif(bad, decline, &[], next, &[]);
             b.switch_to_block(next);
@@ -980,6 +1100,7 @@ fn emit_window(
         output,
         lane,
         interleave_stores: prefers_interleaved_stores(window),
+        halfword_output: tighter.is_some(),
         pointers,
         packed,
         invariants,
@@ -1062,6 +1183,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         output,
         lane: Lane::I32,
         interleave_stores: false,
+        halfword_output: false,
         pointers: &BTreeMap::new(),
         packed: BTreeMap::from([(0, (a, 121)), (1, (c, 40))]),
         invariants: Vec::new(),
@@ -1079,8 +1201,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         let mut origins = BTreeMap::new();
         let at = b.ins().iadd_imm(cursor, shift);
         for (slot, (input, delta)) in taps.into_iter().enumerate() {
-            let value =
-                bank.narrow(&mut b, input, Index::Offset(delta), at, false, &mut origins);
+            let value = bank.narrow(&mut b, input, Index::Offset(delta), at, false, &mut origins);
             let offset = slot * 28 + shift as usize * 4;
             b.ins().store(MemFlags::new(), value, output, offset as i32);
         }
@@ -1113,12 +1234,18 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
 #[cfg(all(test, target_arch = "aarch64"))]
 #[test]
 fn signed_scan_checks_both_extrema_and_the_scalar_tail() {
-    check_scan(Lane::I32, i32::MAX);
-    check_scan(Lane::I16, i16::MAX);
+    check_scan(Lane::I32, i32::MAX, false);
+    check_scan(Lane::I16, i16::MAX, false);
 }
 
 #[cfg(all(test, target_arch = "aarch64"))]
-fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: T) {
+#[test]
+fn tighter_input_limits_apply_to_every_packed_group_and_tail() {
+    check_scan(Lane::I16, i16::MAX, true);
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: T, dynamic: bool) {
     use cranelift_jit::{JITBuilder, JITModule};
     use cranelift_module::default_libcall_names;
 
@@ -1126,7 +1253,7 @@ fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: 
         JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
     let mut module = JITModule::new(builder);
     let mut signature = module.make_signature();
-    signature.params = vec![AbiParam::new(types::I64); 2];
+    signature.params = vec![AbiParam::new(types::I64); 3];
     signature.returns.push(AbiParam::new(types::I8));
     let max = sentinel.into();
     let variants = [
@@ -1154,7 +1281,18 @@ fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: 
         b.switch_to_block(entry);
         let data = b.block_params(entry)[0];
         let scratch = pack.then(|| b.block_params(entry)[1]);
-        let declined = scan(&mut b, data, 1..count as u64 + 1, limit, scratch, lane);
+        let tighter = dynamic.then(|| b.block_params(entry)[2]);
+        let limit = if dynamic { limit.min(max - 1) } else { limit };
+        let upper = if dynamic { max - 1 } else { limit };
+        let declined = scan(
+            &mut b,
+            data,
+            1..count as u64 + 1,
+            upper,
+            scratch,
+            lane,
+            tighter,
+        );
         b.ins().return_(&[declined]);
         b.seal_all_blocks();
         b.finalize();
@@ -1163,7 +1301,7 @@ fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: 
     });
     module.finalize_definitions().unwrap();
     for (pack, count, limit, function) in variants {
-        let check: unsafe extern "C" fn(*const i64, *mut T) -> u8 =
+        let check: unsafe extern "C" fn(*const i64, *mut T, i64) -> u8 =
             unsafe { std::mem::transmute(module.get_finalized_function(function)) };
         for index in 0..count + 2 {
             for value in [
@@ -1183,7 +1321,8 @@ fn check_scan<T: Copy + Into<i64> + std::fmt::Debug + Eq>(lane: Lane, sentinel: 
                 buffer[index] = value;
                 let mut packed = vec![sentinel; count + 2];
                 // The scanned and written spans have a sentinel on each side.
-                let denied = unsafe { check(buffer.as_ptr(), packed.as_mut_ptr().add(1)) } != 0;
+                let denied =
+                    unsafe { check(buffer.as_ptr(), packed.as_mut_ptr().add(1), limit) } != 0;
                 assert_eq!(
                     denied,
                     (1..=count).contains(&index) && !(-limit..=limit).contains(&value),
