@@ -459,9 +459,6 @@ fn emit_complete_ranges<const LANES: usize>(
 ) {
     let first_offset = b.ins().isub(low, highs[0]);
     let output_ends = outputs.map(|out| b.ins().isub(out, first_offset));
-    let zero = b.ins().iconst(types::I64, 0);
-    let cell_bytes = b.ins().iconst(types::I64, 8);
-    b.func.preserve_value_placement(cell_bytes);
     let body = b.create_block();
     let done = b.create_block();
     let offset = b.append_block_param(body, types::I64);
@@ -477,14 +474,19 @@ fn emit_complete_ranges<const LANES: usize>(
         let low = b.ins().iadd(high, offset);
         let left = b.ins().load(types::I64, flags, low, 0);
         let right = b.ins().load(types::I64, flags, high, -8);
+        // The right cell is readable even for the final choice. Prepare
+        // its address independently of the loads. Select the next exclusive
+        // high cursor under the very same comparison as the value, so the
+        // next pair of loads need not wait for a subtraction after selection.
+        let previous = b.ins().iadd_imm(high, -8);
         let take_high = b.ins().icmp(comparison, right, left);
-        let high_choice = b.ins().iconcat(right, cell_bytes);
-        let low_choice = b.ins().iconcat(left, zero);
+        let high_choice = b.ins().iconcat(right, previous);
+        let low_choice = b.ins().iconcat(left, high);
         let choice = b.ins().select(take_high, high_choice, low_choice);
-        let (selected, retreat) = b.ins().isplit(choice);
+        let (selected, next_high) = b.ins().isplit(choice);
         let out = b.ins().iadd(output_end, offset);
         b.ins().store(flags, selected, out, 0);
-        b.ins().isub(high, retreat)
+        next_high
     };
     let cursors = cursors
         .into_iter()
