@@ -74,6 +74,10 @@ impl<'a> OriginPair<'a> {
     ) -> Vec<Value> {
         // Index the one-based cursors directly. Only the sum of the biased
         // base and scaled cursor is dereferenced, at base + 8 * (index - 1).
+        let local_bases = fold
+            .outer
+            .as_ref()
+            .is_some_and(|plan| plan.subspan_schedule());
         let bases = inputs
             .pointers
             .iter()
@@ -82,7 +86,9 @@ impl<'a> OriginPair<'a> {
                 // Each biased base is used by every member in the chosen
                 // traversal. Keep it after the memo and width branches so
                 // it does not stay live across those branches or a rebuild.
-                b.func.preserve_value_placement(base);
+                if local_bases {
+                    b.func.preserve_value_placement(base);
+                }
                 (id, base)
             })
             .collect::<BTreeMap<_, _>>();

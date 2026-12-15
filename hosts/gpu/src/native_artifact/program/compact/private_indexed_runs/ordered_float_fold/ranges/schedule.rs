@@ -137,7 +137,7 @@ impl Plan {
         // consumer of a copy. Keep those tails on the admitted records.
         let packed = (rebase_cursor && origins.is_none())
             .then(|| {
-                let max_members = grid.packed_members(self.capacity)?;
+                let max_members = grid.subspan_members(self.capacity)?;
                 packed::Span::reserve(b, max_members, reads)
             })
             .flatten();
@@ -194,7 +194,7 @@ impl Plan {
             .iter()
             .map(|(&v, &slot)| (v, words.read(b, slot)))
             .collect();
-        let records = cache.prepare(b, grid, &params, first, ordinary);
+        let records = cache.prepare(b, grid, &params, first, ordinary, plan.subspan_schedule());
         let flags = MemFlags::new();
         let seed = plan
             .lanes
@@ -299,6 +299,7 @@ impl Cache {
         params: &BTreeMap<u32, Value>,
         first: Value,
         ordinary: Block,
+        local_bounds: bool,
     ) -> Records {
         let count = b.ins().stack_load(types::I64, self.slot, 0);
         let known = b.ins().icmp_imm(IntCC::NotEqual, count, -1);
@@ -331,7 +332,7 @@ impl Cache {
         if let Some(origins) = &self.origins {
             origins.invalidate(b);
         }
-        let spans = grid.intervals(b, params, first, ordinary, true);
+        let spans = grid.intervals(b, params, first, ordinary, local_bounds);
         let head = b.create_block();
         let advance = b.create_block();
         let mut seed = Vec::new();
