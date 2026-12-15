@@ -56,6 +56,76 @@ pub(super) struct Expression {
 }
 
 impl Expression {
+    // Choose fixed weights for the discarded lanes, then prove the
+    // complete expression is the required edge copy. A weight may be
+    // shared by several terms. A local match alone is therefore insufficient.
+    pub(super) fn edge_weights(&self, edge: usize) -> Option<BTreeMap<usize, i64>> {
+        let mut weights: BTreeMap<usize, i64> = self
+            .cells
+            .iter()
+            .enumerate()
+            .filter_map(|(i, cell)| {
+                matches!(cell, Cell::Load(_, Index::Literal(_))).then_some((i, 0))
+            })
+            .collect();
+        if weights.is_empty() {
+            return None;
+        }
+        for &cell in &self.cells {
+            if let Cell::Mul(a, c) = cell {
+                for (x, k) in [(a, c), (c, a)] {
+                    if x == edge
+                        && let Some(weight) = weights.get_mut(&k)
+                    {
+                        *weight = 1;
+                    }
+                }
+            }
+        }
+        self.copies_edge(edge, &weights).then_some(weights)
+    }
+
+    fn copies_edge(&self, edge: usize, weights: &BTreeMap<usize, i64>) -> bool {
+        #[derive(Clone, Copy, PartialEq)]
+        enum LaneValue {
+            Zero,
+            One,
+            Edge,
+            Unknown,
+        }
+        use LaneValue::*;
+        let mut facts = Vec::with_capacity(self.cells.len());
+        for (i, &cell) in self.cells.iter().enumerate() {
+            let value = if i == edge {
+                Edge
+            } else if let Some(&weight) = weights.get(&i) {
+                match weight {
+                    0 => Zero,
+                    1 => One,
+                    _ => return false,
+                }
+            } else {
+                match cell {
+                    Cell::Literal(0) => Zero,
+                    Cell::Literal(1) => One,
+                    Cell::Mul(a, b) => match (facts[a], facts[b]) {
+                        (Zero, _) | (_, Zero) => Zero,
+                        (One, v) | (v, One) => v,
+                        _ => Unknown,
+                    },
+                    Cell::Add(a, b) => match (facts[a], facts[b]) {
+                        (Zero, v) | (v, Zero) => v,
+                        _ => Unknown,
+                    },
+                    Cell::Sub(a, b) if facts[b] == Zero => facts[a],
+                    _ => Unknown,
+                }
+            };
+            facts.push(value);
+        }
+        facts[self.result] == Edge
+    }
+
     fn collect_sum(
         &self,
         index: usize,
@@ -1452,4 +1522,35 @@ fn whole_row_lanes_cannot_overrun_inputs_or_the_reserved_bank() {
     ];
     assert_eq!(output_offset(280, &axes, 1056, Lane::I16), None);
     assert_eq!(output_offset(280, &axes, 528, Lane::I16), Some(1712));
+}
+
+#[test]
+fn edge_identities_cover_the_complete_expression_and_shared_weights() {
+    use Cell::*;
+    // Symbolic leaves stand for a shifted cell, its two coefficients,
+    // and a second shifted cell. Only the two coefficients are replaced.
+    let mut expr = Expression {
+        cells: vec![
+            Literal(17),
+            Literal(7),
+            Literal(3),
+            Literal(-14),
+            Mul(1, 0),
+            Mul(3, 2),
+            Add(4, 5),
+        ],
+        result: 6,
+    };
+    let weights = BTreeMap::from([(1, 1), (2, 0)]);
+    assert!(expr.copies_edge(0, &weights));
+    assert!(!expr.copies_edge(3, &weights));
+    expr.cells[6] = Sub(4, 5);
+    assert!(expr.copies_edge(0, &weights));
+    expr.cells[6] = Sub(5, 4);
+    assert!(!expr.copies_edge(0, &weights));
+    expr.cells[6] = Add(4, 5);
+    expr.cells[5] = Mul(1, 3);
+    assert!(!expr.copies_edge(0, &weights));
+    expr.cells[5] = Mul(1, 0);
+    assert!(!expr.copies_edge(0, &weights));
 }

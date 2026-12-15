@@ -314,6 +314,7 @@ struct Bank<'a> {
     pointers: &'a BTreeMap<u32, Value>,
     packed: BTreeMap<u32, (Value, u64)>,
     invariants: Vec<Option<Value>>,
+    edge_invariants: Option<[Vec<Option<Value>>; 2]>,
     expression: &'a Expression,
     halfword_sums: Option<&'a HalfwordSums>,
     edge: Cell,
@@ -391,6 +392,7 @@ impl Bank<'_> {
         at: Value,
         two_columns: bool,
         previous: Option<(&RowBatch, &[[Value; N]])>,
+        invariants: &[Option<Value>],
     ) -> Vec<[Value; N]> {
         debug_assert_eq!(N as u64 * 4, self.lane.group());
         let mut results: Vec<[Value; N]> = Vec::with_capacity(self.expression.cells.len());
@@ -411,7 +413,7 @@ impl Bank<'_> {
                 Cell::Load(input, index @ Index::Offset(_)) => {
                     Some(self.narrow(b, input.get(), index, at, two_columns, &mut origins))
                 }
-                _ => self.invariants[i],
+                _ => invariants[i],
             };
             let loaded = if let Some(sums) = self.halfword_sums {
                 let value = match *cell {
@@ -437,7 +439,7 @@ impl Bank<'_> {
                     // until instruction selection. Moving the extension
                     // inside the splat would require separate extensions
                     // on the other, varying operand of each product.
-                    if self.invariants[i].is_some() {
+                    if invariants[i].is_some() {
                         b.func.preserve_value_placement(widened);
                     }
                     return widened;
@@ -500,7 +502,13 @@ impl Bank<'_> {
             } else {
                 b.ins().iadd_imm(at, row as i64 * batch.unwrap().stride)
             };
-            let next = self.evaluate::<N>(b, row_at, two_columns, batch.zip(values.as_deref()));
+            let next = self.evaluate::<N>(
+                b,
+                row_at,
+                two_columns,
+                batch.zip(values.as_deref()),
+                &self.invariants,
+            );
             let outputs = next[self.expression.result];
             if N == 2 && cfg!(all(target_arch = "aarch64", target_endian = "little")) {
                 let destination = address(b, self.output, row_at);
@@ -626,7 +634,14 @@ impl Bank<'_> {
         edge_cell: usize,
     ) {
         use cranelift_codegen::ir::ConstantData;
-        let values = self.evaluate::<2>(b, at, false, None);
+        if let Some(ends) = &self.edge_invariants {
+            let table = &ends[usize::from(first_column != 0)];
+            let values = self.evaluate::<2>(b, at, false, None, table);
+            let destination = address(b, self.output, at);
+            self.store_pair(b, destination, values[self.expression.result]);
+            return;
+        }
+        let values = self.evaluate::<2>(b, at, false, None, &self.invariants);
         let mut output = values[self.expression.result];
         for (half, value) in output.iter_mut().enumerate() {
             let start = first_column + half as u64 * 4;
@@ -956,7 +971,7 @@ fn emit_window(
             b.switch_to_block(next);
         }
     }
-    let invariants = window
+    let invariants: Vec<_> = window
         .interior
         .cells
         .iter()
@@ -976,9 +991,51 @@ fn emit_window(
             Some(b.ins().splat(ty, word))
         })
         .collect();
+    // Replacing a checked scalar coefficient by zero or one respects
+    // the same uniform magnitude bound on every live arithmetic node.
+    // Build each masked broadcast before entering the row loops.
+    let edge_invariants = full_row.and_then(|row| {
+        let weights = window.interior.edge_weights(row.edge_cell)?;
+        let columns = &window.axes[0];
+        let mut prepare = |first| {
+            let mut table = invariants.clone();
+            let bytes: Vec<_> = (first..first + 8)
+                .flat_map(|i| {
+                    if columns.valid.contains(&i) {
+                        [0xff; 2]
+                    } else {
+                        [0; 2]
+                    }
+                })
+                .collect();
+            let mask = b
+                .func
+                .dfg
+                .constants
+                .insert(cranelift_codegen::ir::ConstantData::from(bytes));
+            let mask = b.ins().vconst(types::I16X8, mask);
+            for (&i, &factor) in &weights {
+                let word = b.ins().iconst(types::I16, factor);
+                let edge = b.ins().splat(types::I16X8, word);
+                let active = invariants[i].expect("proved invariant coefficient");
+                let value = b.ins().bitselect(mask, active, edge);
+                b.func.preserve_value_placement(value);
+                table[i] = Some(value);
+            }
+            table
+        };
+        let first = prepare(0);
+        let last = if columns.size == 8 {
+            first.clone()
+        } else {
+            prepare(columns.size - 8)
+        };
+        Some([first, last])
+    });
     let bank = Bank {
         output,
         lane,
+        edge_invariants,
         interleave_stores: prefers_interleaved_stores(window),
         pointers,
         packed,
@@ -1065,6 +1122,7 @@ fn packed_origins_are_local_to_each_input_and_cursor() {
         pointers: &BTreeMap::new(),
         packed: BTreeMap::from([(0, (a, 121)), (1, (c, 40))]),
         invariants: Vec::new(),
+        edge_invariants: None,
         expression: &Expression {
             cells: Vec::new(),
             result: 0,
