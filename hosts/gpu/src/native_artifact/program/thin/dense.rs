@@ -163,6 +163,70 @@ pub(super) fn count_keys(
     b.switch_to_block(finished);
 }
 
+/// The caller proved that every key occurs among the probes. The selected
+/// counter interval covers every probe. Batches load independent keys first,
+/// then perform ordered read-modify-writes so repeated keys keep every hit.
+pub(super) fn count_covered(
+    b: &mut FunctionBuilder<'_>,
+    keys: Value,
+    nk: Value,
+    base: Value,
+    counters: Value,
+) {
+    let batches = b.create_block();
+    let body = b.create_block();
+    let tail = b.create_block();
+    let one = b.create_block();
+    let finished = b.create_block();
+    b.append_block_param(batches, types::I64);
+    b.append_block_param(tail, types::I64);
+    let zero = b.ins().iconst(types::I64, 0);
+    let end = b.ins().band_imm(nk, -4);
+    b.ins().jump(batches, &[zero.into()]);
+
+    b.switch_to_block(batches);
+    let index = b.block_params(batches)[0];
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, index, end);
+    b.ins().brif(more, body, &[], tail, &[index.into()]);
+
+    b.switch_to_block(body);
+    increment_batch(b, keys, index, base, counters, [0, 8, 16, 24]);
+    let next = b.ins().iadd_imm(index, 4);
+    b.ins().jump(batches, &[next.into()]);
+
+    b.switch_to_block(tail);
+    let index = b.block_params(tail)[0];
+    let more = b.ins().icmp(IntCC::UnsignedLessThan, index, nk);
+    b.ins().brif(more, one, &[], finished, &[]);
+
+    b.switch_to_block(one);
+    increment_batch(b, keys, index, base, counters, [0]);
+    let next = b.ins().iadd_imm(index, 1);
+    b.ins().jump(tail, &[next.into()]);
+    b.switch_to_block(finished);
+}
+
+fn increment_batch<const N: usize>(
+    b: &mut FunctionBuilder<'_>,
+    keys: Value,
+    index: Value,
+    base: Value,
+    counters: Value,
+    offsets: [i32; N],
+) {
+    let first = address(b, keys, index);
+    let slots = offsets.map(|offset| {
+        let key = b.ins().load(types::I64, MemFlags::new(), first, offset);
+        let bin = b.ins().isub(key, base);
+        address(b, counters, bin)
+    });
+    for slot in slots {
+        let value = b.ins().load(types::I64, MemFlags::new(), slot, 0);
+        let value = b.ins().iadd_imm(value, 1);
+        b.ins().store(MemFlags::new(), value, slot, 0);
+    }
+}
+
 /// Publish exactly the requested probes, preserving duplicates and order.
 pub(super) fn gather(
     b: &mut FunctionBuilder<'_>,

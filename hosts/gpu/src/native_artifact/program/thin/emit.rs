@@ -20,6 +20,8 @@ pub(super) mod borrowed;
 pub(super) mod decimal_histogram;
 #[path = "dense.rs"]
 mod dense;
+#[path = "count_domain.rs"]
+mod count_domain;
 #[path = "emit_flow.rs"]
 mod flow;
 #[path = "emit_mapped_adjacent.rs"]
@@ -280,7 +282,7 @@ impl Body<'_, '_> {
         self.reject(invalid, self.failure);
         Ok(ptr)
     }
-    fn counts(&mut self, keys: Value, probes: Value) -> Result<Value> {
+    fn counts(&mut self, keys: Value, probes: Value, covered: bool) -> Result<Value> {
         let nk = self.raw(Helper::Length, &[keys])?;
         let np = self.raw(Helper::Length, &[probes])?;
         let out = self.handle(Helper::Zeroed, &[np])?;
@@ -328,7 +330,11 @@ impl Body<'_, '_> {
         let base = b.block_params(count)[0];
         let width = b.block_params(count)[1];
         let counters = b.block_params(count)[2];
-        dense::count_keys(b, keys, nk, base, width, counters);
+        if covered {
+            dense::count_covered(b, keys, nk, base, counters);
+        } else {
+            dense::count_keys(b, keys, nk, base, width, counters);
+        }
         let direct = b.ins().icmp(IntCC::Equal, counters, dst);
         b.ins().brif(direct, done, &[], gather, &[]);
         b.switch_to_block(gather);
@@ -378,6 +384,10 @@ impl Body<'_, '_> {
         Ok(out)
     }
     fn step(&mut self, step: &Step) -> Result<Value> {
+        self.emit_step(step, &[])
+    }
+
+    fn emit_step(&mut self, step: &Step, prior: &[Step]) -> Result<Value> {
         match step {
             Step::Call(helper, args) => {
                 let args = args.iter().map(|&a| self.arg(a)).collect::<Vec<_>>();
@@ -535,9 +545,10 @@ impl Body<'_, '_> {
                 Ok(self.b.ins().stack_load(types::I64, slot, 0))
             }
             Step::Counts { keys, probes } => {
+                let covered = count_domain::covers(prior, *keys, *probes);
                 let keys = self.arg(*keys);
                 let probes = self.arg(*probes);
-                self.counts(keys, probes)
+                self.counts(keys, probes, covered)
             }
             Step::DecimalHistogram { text, ranks } => self.decimal_histogram(*text, *ranks),
             Step::Alias(value) => Ok(self.arg(*value)),
@@ -645,7 +656,8 @@ pub(super) fn define(
     match program {
         Program::Linear { steps, .. } => {
             body.values.reserve_exact(steps.len());
-            let mut steps = steps.iter().peekable();
+            let program = steps;
+            let mut steps = program.iter().peekable();
             while let Some(step) = steps.next() {
                 if let Step::JoinedFirstPosition { text, probes } = step
                     && matches!(steps.peek(), Some(Step::Call(Helper::JoinedTextLength, args))
@@ -657,7 +669,7 @@ pub(super) fn define(
                     body.values.extend([position, length]);
                     steps.next();
                 } else {
-                    let value = body.step(step)?;
+                    let value = body.emit_step(step, &program[..body.values.len()])?;
                     body.values.push(value);
                 }
             }

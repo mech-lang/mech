@@ -16,6 +16,15 @@ enum Path {
 
 #[test]
 fn native_sparse_counts_preserve_order_duplicates_and_full_width_bounds() {
+    check_loop(false);
+}
+
+#[test]
+fn native_covered_counts_preserve_duplicates_and_remainders() {
+    check_loop(true);
+}
+
+fn check_loop(covered: bool) {
     let mut module = JITModule::new(JITBuilder::new(default_libcall_names()).unwrap());
     let mut ctx = module.make_context();
     ctx.func.signature.params = vec![AbiParam::new(types::I64); 6];
@@ -55,7 +64,11 @@ fn native_sparse_counts_preserve_order_duplicates_and_full_width_bounds() {
     );
     b.switch_to_block(count);
     let [base, width, counters] = *<&[Value; 3]>::try_from(b.block_params(count)).unwrap();
-    count_keys(&mut b, keys, nk, base, width, counters);
+    if covered {
+        count_covered(&mut b, keys, nk, base, counters);
+    } else {
+        count_keys(&mut b, keys, nk, base, width, counters);
+    }
     let is_direct = b.ins().icmp(IntCC::Equal, counters, out);
     b.ins().brif(is_direct, direct, &[], publish, &[]);
     b.switch_to_block(publish);
@@ -81,6 +94,9 @@ fn native_sparse_counts_preserve_order_duplicates_and_full_width_bounds() {
     // the module outlives every call and all buffers have their reported lengths.
     let run: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
     let check = |keys: &[u64], probes: &[u64], allow_scratch: bool, expected: Path| {
+        if covered {
+            assert!(keys.iter().all(|k| probes.contains(k)));
+        }
         let mut out = vec![0; probes.len()];
         let mut scratch = if allow_scratch {
             vec![0; MAX_COUNTERS as usize]
@@ -114,6 +130,18 @@ fn native_sparse_counts_preserve_order_duplicates_and_full_width_bounds() {
         }
     };
     let top = u64::MAX;
+    if covered {
+        check(&[], &[], false, Path::Empty);
+        for n in 1..=35 {
+            let values = [top, top, top, top, top - 1, top - 2, top, top - 2];
+            let keys = values.into_iter().cycle().take(n).collect::<Vec<_>>();
+            check(&keys, &[top - 2, top - 1, top], false, Path::Contiguous);
+            check(&keys, &[top, top - 2, top - 1, top], true, Path::Bounded);
+        }
+        check(&[0, top], &[0, top], true, Path::Fallback);
+        check(&[1, 4, 4, 1], &[4, 1], false, Path::Fallback);
+        return;
+    }
     check(
         &[top, 12, top - 1, top],
         &[top - 1, top],
