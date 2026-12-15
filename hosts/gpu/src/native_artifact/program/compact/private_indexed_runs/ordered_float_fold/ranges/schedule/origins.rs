@@ -4,6 +4,13 @@
 use super::super::super::paired::OriginPair;
 use super::*;
 
+#[derive(Clone, Copy)]
+enum Group {
+    Pair,
+    DisjointPairs,
+    EndingAt(Value),
+}
+
 pub(super) struct Memo {
     slot: StackSlot,
     accumulators: usize,
@@ -100,39 +107,49 @@ impl Memo {
         require(b, admitted, single);
         let remaining = grid.admit_adjacent_origin(b, &cache.tables, origin, single);
         if self.wide {
-            // Clamp the last origin to both the active run and all physical
-            // stream bounds. With three origins, [a,b] and [b,c] overlap.
-            // The repeated lane uses the same immutable reads and seeds.
-            // No fourth read, arithmetic on padding or fourth memo hit.
+            // A single trailing origin on a reused schedule can trigger
+            // packing of the entire neighborhood. Only pay for a duplicate
+            // lane to avoid that copy. On direct streams use disjoint
+            // pairs, fixed load offsets and no duplicate arithmetic.
+            let overlap = cache.packed.is_some();
             let available = b.ins().isub(cache.bound, origin);
             let available = b.ins().umin(available, remaining);
-            let fits = b
-                .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, available, 2);
+            let fits = b.ins().icmp_imm(
+                IntCC::UnsignedGreaterThanOrEqual,
+                available,
+                if overlap { 2 } else { 3 },
+            );
             let wide = b.create_block();
             let two = b.create_block();
             b.ins().brif(fits, wide, &[], two, &[]);
             b.switch_to_block(wide);
             b.seal_block(wide);
-            let limit = b.ins().iconst(types::I64, 3);
-            let distance = b.ins().umin(available, limit);
-            let last = b.ins().iadd(origin, distance);
+            let group = if overlap {
+                // Clamp the last origin to both the active run and every
+                // stream bound. [a,b] and [b,c] use the same immutable
+                // reads and seeds for b and never read a fourth origin.
+                let limit = b.ins().iconst(types::I64, 3);
+                let distance = b.ins().umin(available, limit);
+                Group::EndingAt(b.ins().iadd(origin, distance))
+            } else {
+                Group::DisjointPairs
+            };
             self.group(
-                b,
-                fold,
-                pair,
-                origin,
-                records,
-                seeds,
-                pointers,
-                Some(last),
-                finish,
+                b, fold, pair, origin, records, seeds, pointers, group, finish,
             );
             b.switch_to_block(two);
             b.seal_block(two);
         }
         self.group(
-            b, fold, pair, origin, records, seeds, pointers, None, finish,
+            b,
+            fold,
+            pair,
+            origin,
+            records,
+            seeds,
+            pointers,
+            Group::Pair,
+            finish,
         );
     }
 
@@ -145,18 +162,22 @@ impl Memo {
         records: Records,
         seeds: &[Value],
         pointers: &BTreeMap<u32, Value>,
-        last: Option<Value>,
+        group: Group,
         finish: Block,
     ) {
         let flags = MemFlags::new().with_readonly();
-        let pairs = 1 + usize::from(last.is_some());
+        let second = match group {
+            Group::Pair => None,
+            Group::DisjointPairs => Some((origin, 16)),
+            Group::EndingAt(end) => Some((b.ins().iadd_imm(end, -1), 0)),
+        };
+        let pairs = 1 + usize::from(second.is_some());
         let mut stable = Vec::with_capacity(pairs * fold.reads.len());
-        let second = last.map(|end| b.ins().iadd_imm(end, -1));
-        for start in std::iter::once(origin).chain(second) {
+        for (start, offset) in std::iter::once((origin, 0)).chain(second) {
             stable.extend(fold.reads.iter().map(|read| {
                 read.fixed().map(|_| {
                     let ptr = cell_pointer(b, pointers[&read.source.get()], start);
-                    b.ins().load(types::F64X2, flags, ptr, 0)
+                    b.ins().load(types::F64X2, flags, ptr, offset)
                 })
             }));
         }
@@ -182,7 +203,7 @@ impl Memo {
             |b, start, stop, carried, inputs| pair.reduce(fold, b, start..stop, carried, inputs),
         );
         let result = self
-            .remember(b, origin, last, seeds, &sums)
+            .remember(b, origin, group, seeds, &sums)
             .into_iter()
             .map(BlockArg::Value)
             .collect::<Vec<_>>();
@@ -193,13 +214,13 @@ impl Memo {
         &self,
         b: &mut FunctionBuilder<'_>,
         origin: Value,
-        last: Option<Value>,
+        group: Group,
         seeds: &[Value],
         sums: &[Value],
     ) -> Vec<Value> {
         let pairs = sums.len() / self.accumulators;
         debug_assert_eq!(seeds.len(), self.accumulators);
-        debug_assert_eq!(last.is_some(), pairs == 2);
+        debug_assert_eq!(matches!(group, Group::Pair), pairs == 1);
         debug_assert!(pairs == 1 || (self.wide && pairs == 2));
         let mut result = Vec::new();
         let bits = |b: &mut FunctionBuilder<'_>, value| {
@@ -235,7 +256,11 @@ impl Memo {
             result.push(a);
         }
         if self.wide {
-            let last = last.unwrap_or_else(|| b.ins().iadd_imm(origin, 1));
+            let last = match group {
+                Group::Pair => b.ins().iadd_imm(origin, 1),
+                Group::DisjointPairs => b.ins().iadd_imm(origin, 3),
+                Group::EndingAt(end) => end,
+            };
             b.ins()
                 .stack_store(last, self.slot, self.result_offset(3 * self.accumulators));
         }
@@ -292,7 +317,13 @@ fn origin_memo_preserves_every_pending_lane_and_expires_at_the_last() {
     use cranelift_frontend::FunctionBuilderContext;
     use cranelift_jit::{JITBuilder, JITModule};
     use cranelift_module::{Module, default_libcall_names};
-    for (wide, width) in [(false, 2usize), (true, 2), (true, 3), (true, 4)] {
+    for (wide, width, overlap) in [
+        (false, 2usize, false),
+        (true, 2, false),
+        (true, 3, true),
+        (true, 4, true),
+        (true, 4, false),
+    ] {
         let pairs = width.div_ceil(2);
         let builder =
             JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
@@ -321,8 +352,14 @@ fn origin_memo_preserves_every_pending_lane_and_expires_at_the_last() {
             .iter()
             .map(|&v| b.ins().extractlane(v, 0))
             .collect();
-        let last = (pairs == 2).then(|| b.ins().iadd_imm(origin, width as i64 - 1));
-        let mut result = memo.remember(&mut b, origin, last, &seeds, &sums);
+        let group = if overlap {
+            Group::EndingAt(b.ins().iadd_imm(origin, width as i64 - 1))
+        } else if pairs == 2 {
+            Group::DisjointPairs
+        } else {
+            Group::Pair
+        };
+        let mut result = memo.remember(&mut b, origin, group, &seeds, &sums);
         for i in 0..width {
             if i != 0 {
                 let at = b.ins().iadd_imm(origin, i as i64);
