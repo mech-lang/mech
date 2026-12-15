@@ -131,7 +131,11 @@ impl Plan {
             .map(|(count, wide)| {
                 origins::Memo::reserve(b, count, wide && grid.supports_four_origins())
             });
-        let packed = rebase_cursor
+        // Paired origins already share the input loads and reduce from
+        // the original records. A schedule hit then need not mean a
+        // second single-origin traversal: a lone tail may be the only
+        // consumer of a copy. Keep those tails on the admitted records.
+        let packed = (rebase_cursor && origins.is_none())
             .then(|| {
                 let max_members = grid.packed_members(self.capacity)?;
                 packed::Span::reserve(b, max_members, reads)
@@ -327,7 +331,7 @@ impl Cache {
         if let Some(origins) = &self.origins {
             origins.invalidate(b);
         }
-        let spans = grid.intervals(b, params, first, ordinary);
+        let spans = grid.intervals(b, params, first, ordinary, true);
         let head = b.create_block();
         let advance = b.create_block();
         let mut seed = Vec::new();

@@ -476,6 +476,7 @@ impl Grid {
         params: &BTreeMap<u32, Value>,
         first: Value,
         ordinary: Block,
+        on_schedule_miss: bool,
     ) -> Vec<(Value, Value)> {
         let mut admitted = b.ins().icmp_imm(IntCC::Equal, first, 0);
         let mut spans = Vec::new();
@@ -486,6 +487,14 @@ impl Grid {
             let hi = b.ins().iconst(types::I64, axis.allowed.end as i64);
             let start = b.ins().umax(base, lo);
             let end = b.ins().umin(limit, hi);
+            if on_schedule_miss {
+                // A hit jumps directly to the ordered records. Keep the
+                // clipping operations on the rebuild edge, even when their
+                // inputs are invariant in the inner fold.
+                for bound in [limit, start, end] {
+                    b.func.preserve_value_placement(bound);
+                }
+            }
             // If base + width wrapped, end <= base <= start. Thus a
             // nonempty interval also proves every skipped addition safe.
             let valid = b.ins().icmp(IntCC::UnsignedLessThan, start, end);
