@@ -6,7 +6,8 @@ use crate::native_artifact::{
     compiler::f64_arithmetic, program::codegen::ordered_rows::OrderedRows,
 };
 use cranelift_codegen::ir::{
-    Block, BlockArg, InstBuilder, MemFlags, Type, Value, condcodes::IntCC, immediates::Ieee64, types,
+    Block, BlockArg, InstBuilder, MemFlags, Type, Value, condcodes::IntCC, immediates::Ieee64,
+    types,
 };
 use cranelift_frontend::FunctionBuilder;
 
@@ -14,6 +15,19 @@ mod conditional;
 mod origins;
 pub(super) use conditional::PackedRange;
 pub(super) use origins::OriginPair;
+
+fn immediate_splat(bits: u64) -> bool {
+    #[cfg(target_arch = "aarch64")]
+    {
+        use cranelift_codegen::isa::aarch64::inst::{ASIMDFPModImm, ScalarSize};
+        ASIMDFPModImm::maybe_from_u64(bits, ScalarSize::Size64).is_some()
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    {
+        let _ = bits;
+        false
+    }
+}
 
 pub(super) struct Plan<'a> {
     arm: &'a Arm,
@@ -345,6 +359,18 @@ impl<'a> Plan<'a> {
         cells: &[Value],
         ty: Type,
     ) -> Vec<Option<Value>> {
+        self.evaluate_with_literals(b, k, inputs, cells, ty, None)
+    }
+
+    fn evaluate_with_literals(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        k: &Kernel,
+        inputs: &Inputs,
+        cells: &[Value],
+        ty: Type,
+        mut local: Option<&mut std::collections::BTreeMap<u64, Value>>,
+    ) -> Vec<Option<Value>> {
         let from_bits = |b: &mut FunctionBuilder<'_>, bits| {
             if ty == types::F64 {
                 b.ins().bitcast(types::F64, MemFlags::new(), bits)
@@ -366,10 +392,22 @@ impl<'a> Plan<'a> {
                         .expect("proved read")]
                 }
                 Word::Bits(bits) => {
-                    let value = b.ins().f64const(Ieee64::with_bits(bits));
                     if ty == types::F64 {
-                        value
+                        b.ins().f64const(Ieee64::with_bits(bits))
+                    } else if let Some(pool) = local.as_deref_mut()
+                        && immediate_splat(bits)
+                    {
+                        *pool.entry(bits).or_insert_with(|| {
+                            let value = b.ins().f64const(Ieee64::with_bits(bits));
+                            let vector = b.ins().splat(ty, value);
+                            // Share one exact immediate within the update.
+                            // Hoisting it would keep the vector live across
+                            // the backedge and scalar guard exits.
+                            b.func.preserve_value_placement(vector);
+                            vector
+                        })
                     } else {
+                        let value = b.ins().f64const(Ieee64::with_bits(bits));
                         b.ins().splat(ty, value)
                     }
                 }
@@ -612,5 +650,17 @@ mod tests {
         arm.ops[3].inputs[1] = Expr(2);
         arm.ops[3].op = Op::F64Mul;
         assert!(!prove(&arm));
+    }
+}
+
+#[cfg(all(test, target_arch = "aarch64"))]
+#[test]
+fn local_splats_require_an_exact_vector_immediate() {
+    for n in [0.125f64, -3.5, 31.0] {
+        assert!(immediate_splat(n.to_bits()));
+        assert!(!immediate_splat(n.to_bits() + 1));
+    }
+    for n in [-0.0f64, 0.0, 0.0625, 32.0, f64::NAN, f64::INFINITY] {
+        assert!(!immediate_splat(n.to_bits()));
     }
 }

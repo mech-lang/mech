@@ -143,12 +143,20 @@ impl<'a> OriginPair<'a> {
 
         b.switch_to_block(update);
         b.seal_block(update);
+        // Two independent accumulator banks and two sets of origins
+        // remain live here. Prefer local vector immediates to spilled
+        // loop invariants only for the wider schedule.
+        let mut local = (groups.len() > 1).then(BTreeMap::new);
         let mut carried = Vec::with_capacity(sums.len());
         for (cells, sums) in groups.iter().zip(sums.chunks_exact(count)) {
-            let values = self
-                .guard
-                .plan
-                .evaluate(b, fold, inputs, cells, types::F64X2);
+            let values = self.guard.plan.evaluate_with_literals(
+                b,
+                fold,
+                inputs,
+                cells,
+                types::F64X2,
+                local.as_mut(),
+            );
             for (&sum, &(op, term)) in sums.iter().zip(&self.guard.plan.reductions) {
                 carried.push(f64_arithmetic(
                     b,
