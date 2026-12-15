@@ -82,7 +82,7 @@ impl Plan {
         streams: &BTreeMap<u32, usize>,
         reads: &[Read],
         rebase_cursor: bool,
-        origins: Option<usize>,
+        origins: Option<(usize, bool)>,
     ) {
         // Reuse payload-derived bounds only for all-borrowed calls. A
         // borrowed backing remains read-only even through an aliased input.
@@ -121,7 +121,9 @@ impl Plan {
         }
         let origins = origins
             .filter(|_| grid.supports_adjacent_origins())
-            .map(|count| origins::Memo::reserve(b, count));
+            .map(|(count, wide)| {
+                origins::Memo::reserve(b, count, wide && grid.supports_four_origins())
+            });
         let packed = rebase_cursor
             .then(|| {
                 let max_members = grid.packed_members(self.capacity)?;

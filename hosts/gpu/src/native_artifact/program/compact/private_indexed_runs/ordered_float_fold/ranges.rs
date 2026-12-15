@@ -448,7 +448,7 @@ impl Plan {
         streams: &BTreeMap<u32, usize>,
         reads: &[Read],
         rebase_cursor: bool,
-        origins: Option<usize>,
+        origins: Option<(usize, bool)>,
     ) {
         if let Some(plan) = &mut self.schedule {
             let grid = self.grid.as_ref().expect("counted schedule");
