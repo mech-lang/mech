@@ -464,15 +464,53 @@ fn decimal_word(text: &str) -> Option<u64> {
     Some(value)
 }
 
+// Consume complete, equal-width decimal records. One to nine digits
+// fit in a u32. Validate every byte, including the separator, before
+// publishing a value. A mismatch leaves that whole line for the normal
+// parser, even if it is longer than the previous line.
+fn decimal_prefix<const STRIDE: usize>(text: &str, words: &mut Vec<u64>) -> usize {
+    debug_assert!((2..=10).contains(&STRIDE));
+    let mut used = 0;
+    for row in text.as_bytes().chunks_exact(STRIDE) {
+        let mut value = 0u32;
+        for &byte in &row[..STRIDE - 1] {
+            let digit = byte.wrapping_sub(b'0');
+            if digit > 9 {
+                return used;
+            }
+            value = value * 10 + u32::from(digit);
+        }
+        if row[STRIDE - 1] != b'\n' {
+            break;
+        }
+        words.push(u64::from(value));
+        used += STRIDE;
+    }
+    used
+}
+
 fn decimal_words(text: &str) -> Vec<u64> {
     // An ill-formed decimal contributes an absent element to the conversion.
     // The typed comprehension only consumes present elements, so walking the
     // borrowed line view can produce its word vector directly.
     let mut words = Vec::new();
-    // Estimate the allocation from the first line only. Mixed widths
-    // are always parsed individually and the vector grows on demand.
+    // The first record suggests a stride and an initial reservation.
+    // Every record is checked and the vector grows on demand.
     let width = text.bytes().take(21).position(|b| b == b'\n').map_or(21, |i| i + 1);
     let _ = words.try_reserve_exact(text.len().div_ceil(width.max(2)).min(8192));
+    let used = match width {
+        2 => decimal_prefix::<2>(text, &mut words),
+        3 => decimal_prefix::<3>(text, &mut words),
+        4 => decimal_prefix::<4>(text, &mut words),
+        5 => decimal_prefix::<5>(text, &mut words),
+        6 => decimal_prefix::<6>(text, &mut words),
+        7 => decimal_prefix::<7>(text, &mut words),
+        8 => decimal_prefix::<8>(text, &mut words),
+        9 => decimal_prefix::<9>(text, &mut words),
+        10 => decimal_prefix::<10>(text, &mut words),
+        _ => 0,
+    };
+    let text = &text[used..];
     let mut value = 0u64;
     let mut start = 0usize;
     for (i, &byte) in text.as_bytes().iter().enumerate() {
