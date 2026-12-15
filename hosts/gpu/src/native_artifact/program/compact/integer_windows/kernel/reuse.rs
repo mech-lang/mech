@@ -189,10 +189,24 @@ impl Bank<'_> {
 
 // Use the existing straight-line expression budget for the whole trip.
 fn rows_per_trip(height: u64, groups: usize, cells: usize) -> i64 {
-    if height.is_multiple_of(2) && groups.saturating_mul(cells) <= 64 {
+    // A single vector includes both borders. Keep its compact loop:
+    // there are no additional groups to share the extra row code.
+    if groups > 1 && height.is_multiple_of(2) && groups.saturating_mul(cells) <= 64 {
         2
     } else {
         1
+    }
+}
+
+#[test]
+fn row_pairing_requires_multiple_vectors_within_the_trip_budget() {
+    for height in 3..=40 {
+        assert_eq!(rows_per_trip(height, 1, 9), 1);
+        assert_eq!(
+            rows_per_trip(height, 2, 32),
+            if height % 2 == 0 { 2 } else { 1 }
+        );
+        assert_eq!(rows_per_trip(height, 2, 33), 1);
     }
 }
 
@@ -201,7 +215,10 @@ fn complete_row_pairs_end_at_the_last_proved_tap() {
     for height in 3..=39u64 {
         for (groups, cells) in [(1, 27), (2, 32), (3, 21), (5, 13), (4, 17)] {
             let step = rows_per_trip(height, groups, cells) as u64;
-            assert_eq!(step == 2, height % 2 == 0 && groups * cells * 2 <= 128);
+            assert_eq!(
+                step == 2,
+                groups > 1 && height % 2 == 0 && groups * cells * 2 <= 128
+            );
             let mut held = [0, 1];
             let mut seen = Vec::new();
             for at in (1..=height).step_by(step as usize) {
