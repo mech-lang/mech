@@ -329,38 +329,32 @@ impl Cache {
         }
         let spans = grid.intervals(b, params, first, ordinary);
         let head = b.create_block();
-        let advance = b.create_block();
         let mut seed = Vec::new();
         for &(start, _) in &spans {
             seed.push(BlockArg::Value(start));
             b.append_block_param(head, types::I64);
         }
         b.append_block_param(head, types::I64);
-        b.append_block_param(advance, types::I64);
-        seed.push(b.ins().iconst(types::I64, 0).into());
+        seed.push(records.into());
         b.ins().jump(head, &seed);
         b.switch_to_block(head);
         let args = b.block_params(head).to_vec();
-        let (coordinates, index) = args.split_at(spans.len());
-        let index = index[0];
+        let (coordinates, cursor) = args.split_at(spans.len());
+        let cursor = cursor[0];
         let ([start, end], nonempty) =
             grid.counted_range(b, &self.tables, coordinates, self.bound, ordinary);
-        let record = b.create_block();
-        b.ins()
-            .brif(nonempty, record, &[], advance, &[index.into()]);
-        b.switch_to_block(record);
-        b.seal_block(record);
-        // The clipped products bound all records and visit in source order.
-        let offset = b.ins().ishl_imm(index, 4);
-        let address = b.ins().iadd(records, offset);
-        b.ins().store(MemFlags::new(), start, address, 0);
-        b.ins().store(MemFlags::new(), end, address, 8);
-        let next = b.ins().iadd_imm(index, 1);
-        b.ins().jump(advance, &[next.into()]);
-        b.switch_to_block(advance);
-        b.seal_block(advance);
-        let count = b.block_params(advance)[0];
-        advance_coordinates(b, head, Some(grid), &spans, coordinates, &[count]);
+        // Each coordinate reserves at most one record. Before this visit
+        // the private cursor is at most the number of preceding visits
+        // past the base, so even an empty final range has a writable slot.
+        // Do not advance for empty ranges. Their provisional values are
+        // overwritten or remain outside the published prefix.
+        b.ins().store(MemFlags::new(), start, cursor, 0);
+        b.ins().store(MemFlags::new(), end, cursor, 8);
+        let next = b.ins().iadd_imm(cursor, 16);
+        let cursor = b.ins().select(nonempty, next, cursor);
+        advance_coordinates(b, head, Some(grid), &spans, coordinates, &[cursor]);
+        let bytes = b.ins().isub(cursor, records);
+        let count = b.ins().ushr_imm(bytes, 4);
         for (axis, key) in key.into_iter().enumerate() {
             b.ins().stack_store(key, self.slot, Self::key_offset(axis));
         }
