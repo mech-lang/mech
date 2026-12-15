@@ -287,8 +287,9 @@ impl Body<'_, '_> {
         let keys = self.pointer(Helper::Data, keys, nk)?;
         let probes = self.pointer(Helper::Data, probes, np)?;
         let dst = self.pointer(Helper::DataMut, out, np)?;
-        let calloc = self.c_import("calloc", 2, Some(types::I64))?;
-        let free = self.c_import("free", 1, None)?;
+        let context = self.host_context()?;
+        let scratch = self.c_import("mech_thin_scratch_bytes", 2, Some(types::I64))?;
+        let target = self.module.target_config();
         let b = &mut self.b;
         let fallback = b.create_block();
         let done = b.create_block();
@@ -306,16 +307,22 @@ impl Body<'_, '_> {
         b.switch_to_block(bounded);
         let base = b.block_params(bounded)[0];
         let width = b.block_params(bounded)[1];
-        let word_bytes = b.ins().iconst(types::I64, 8);
-        let scratch = b.ins().call(calloc, &[width, word_bytes]);
-        let scratch = b.inst_results(scratch)[0];
-        b.ins().brif(
-            scratch,
-            count,
-            &[base.into(), width.into(), scratch.into()],
-            fallback,
-            &[],
-        );
+        // The checked span from dense::select fits MAX_COUNTERS. Borrow
+        // aligned scratch only until gather, with no intervening host calls.
+        // A second count may reuse dirty bytes, so clear the entire live span.
+        let bytes = b.ins().ishl_imm(width, 3);
+        let padded = b.ins().iadd_imm(bytes, 7);
+        let borrow = b.ins().call(scratch, &[context, padded]);
+        let raw = b.inst_results(borrow)[0];
+        let initialize = b.create_block();
+        b.ins().brif(raw, initialize, &[], fallback, &[]);
+        b.switch_to_block(initialize);
+        let advanced = b.ins().iadd_imm(raw, 7);
+        let aligned = b.ins().band_imm(advanced, -8);
+        let zero = b.ins().iconst(types::I8, 0);
+        b.call_memset(target, aligned, zero, bytes);
+        b.ins()
+            .jump(count, &[base.into(), width.into(), aligned.into()]);
 
         b.switch_to_block(count);
         let base = b.block_params(count)[0];
@@ -326,7 +333,6 @@ impl Body<'_, '_> {
         b.ins().brif(direct, done, &[], gather, &[]);
         b.switch_to_block(gather);
         dense::gather(b, probes, np, dst, base, counters);
-        b.ins().call(free, &[counters]);
         b.ins().jump(done, &[]);
 
         b.switch_to_block(fallback);

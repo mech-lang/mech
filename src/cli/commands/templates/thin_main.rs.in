@@ -469,9 +469,10 @@ fn decimal_words(text: &str) -> Vec<u64> {
     // The typed comprehension only consumes present elements, so walking the
     // borrowed line view can produce its word vector directly.
     let mut words = Vec::new();
-    // The shortest valid line is one digit and a terminator. Limit speculative
-    // allocation on long lines and allow the result to grow normally.
-    let _ = words.try_reserve_exact(text.len().div_ceil(2).min(8192));
+    // Estimate the allocation from the first line only. Mixed widths
+    // are always parsed individually and the vector grows on demand.
+    let width = text.bytes().take(21).position(|b| b == b'\n').map_or(21, |i| i + 1);
+    let _ = words.try_reserve_exact(text.len().div_ceil(width.max(2)).min(8192));
     let mut value = 0u64;
     let mut start = 0usize;
     for (i, &byte) in text.as_bytes().iter().enumerate() {
@@ -942,12 +943,12 @@ fn fill_unique_words(input: &[u64], words: &mut Vec<u64>) -> Result<(), &'static
             present &= present - 1;
         }
     } else {
-        words
-            .try_reserve_exact(input.len())
-            .map_err(|_| "thin set is too large")?;
         if input.len() >= 64 && words.is_empty() && distinct_by_bits(input, words) {
             return Ok(());
         }
+        words
+            .try_reserve_exact(input.len())
+            .map_err(|_| "thin set is too large")?;
         words.extend_from_slice(input);
         words.sort_unstable();
         words.dedup();
@@ -1217,6 +1218,15 @@ fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>
     let mut scratch = Vec::new();
     let mut counts = Vec::new();
     for &(column, reverse) in order.iter().rev() {
+        // A suffix that already agrees with the original row order
+        // contributes no permutation. Later stable passes preserve ties.
+        if scratch.is_empty() && if reverse {
+            column.windows(2).all(|w| w[0] >= w[1])
+        } else {
+            column.windows(2).all(|w| w[0] <= w[1])
+        } {
+            continue;
+        }
         let (base, span) = compact_domain(column, 4, 1 << 14)?;
         if span == 1 {
             continue;
