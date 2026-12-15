@@ -220,13 +220,9 @@ fn fixed_fold_read_ahead_stays_inside_both_linear_spans() {
     }
 }
 
-#[test]
-fn carried_keys_keep_the_exact_tail_and_fail_at_their_own_row() {
-    for (width, rows, length) in [(4usize, 33usize, 7usize), (8, 18, 7), (10, 17, 7), (14, 11, 16384)]
-    {
-        let cells = width * rows;
-        assert!(kernel::read_ahead(width as u64, rows as u64).is_some());
-        let source = format!(r#"#Block(data<[f64]:{cells},1>, keys<[u64]:{cells},1>, samples<[f64]:{length},1>, first<u64>) => <f64>
+fn fixed_source(width: usize, rows: usize, length: usize) -> String {
+    let cells = width * rows;
+    format!(r#"#Block(data<[f64]:{cells},1>, keys<[u64]:{cells},1>, samples<[f64]:{length},1>, first<u64>) => <f64>
   | :Step(at<u64>, sum<f64>)
   | :Done(sum<f64>).
 #Block(data, keys, samples, first) -> :Step(first, 0.5)
@@ -238,7 +234,74 @@ fn carried_keys_keep_the_exact_tail_and_fail_at_their_own_row() {
   :Done(sum) => sum.
 
 [#Block(data<[f64]:{cells},1>, keys<[u64]:{cells},1>, samples<[f64]:{length},1>, (i - 1u64) * {width}u64 + 1u64) | i <- 1u64..={rows}u64]
-"#);
+"#)
+}
+
+#[test]
+fn fixed_folds_visit_each_pending_lane_across_complete_and_partial_masks() {
+    type Entry = unsafe extern "C" fn(*mut f64, *const f64, *const u64, *const f64) -> u64;
+    for (width, rows) in [(8, 64), (9, 67), (16, 130)] {
+        let source = fixed_source(width, rows, 3);
+        for form in forms(&source) {
+            let fold = derive(&form).expect("immutable fixed row spans");
+            let mut module = JITModule::new(
+                JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap(),
+            );
+            let id = fold.define(&mut module).unwrap();
+            module.finalize_definitions().unwrap();
+            // The proved inputs are three immutable banks and a private
+            // result. The module and all their storage outlive the call.
+            let call: Entry = unsafe { std::mem::transmute(module.get_finalized_function(id)) };
+            let mut out = vec![f64::NAN; rows + 1];
+            let mut weights = vec![0.0; rows * width];
+            let mut keys = vec![0u64; rows * width];
+            let samples = [-2.0, 1.0, 3.0];
+            for row in 0..rows {
+                let start = row * width;
+                weights[start..start + 4].copy_from_slice(&[1.0e20, 1.0, -1.0e20, row as f64]);
+                keys[start..start + 4].fill(1);
+            }
+            // Exercise all-empty, all-pending and each individual bit.
+            for mode in 0..rows + 2 {
+                for row in 0..rows {
+                    let at = row * width + 4 + row % (width - 4);
+                    let pending = mode == rows || mode == row;
+                    weights[at] = if pending { 0.25 } else { 0.0 };
+                    keys[at] = if pending { 2 } else { 0 };
+                }
+                let status = unsafe {
+                    call(out.as_mut_ptr(), weights.as_ptr(), keys.as_ptr(), samples.as_ptr())
+                };
+                assert_eq!(status, 0);
+                for (row, &word) in out[..rows].iter().enumerate() {
+                    let extra = if mode == rows || mode == row { 0.75 } else { 0.0 };
+                    assert_eq!(word.to_bits(), (row as f64 + extra).to_bits());
+                }
+                assert!(out[rows].is_nan());
+                if mode < rows {
+                    // A nonzero invalid suffix key must be rejected even
+                    // when its weight is positive zero.
+                    let last = (mode + 1) * width - 1;
+                    weights[last] = 0.0;
+                    keys[last] = u64::MAX;
+                    let status = unsafe {
+                        call(out.as_mut_ptr(), weights.as_ptr(), keys.as_ptr(), samples.as_ptr())
+                    };
+                    assert_ne!(status, 0);
+                    keys[last] = 0;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn carried_keys_keep_the_exact_tail_and_fail_at_their_own_row() {
+    for (width, rows, length) in [(4usize, 33usize, 7usize), (8, 18, 7), (10, 17, 7), (14, 11, 16384)]
+    {
+        let cells = width * rows;
+        assert!(kernel::read_ahead(width as u64, rows as u64).is_some());
+        let source = fixed_source(width, rows, length);
         let samples: Vec<_> = (0..length).map(|i| -2.5 + (i % 9) as f64).collect();
         let mut weights = vec![0.0; cells];
         let mut keys = vec![0; cells];

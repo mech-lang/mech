@@ -1,4 +1,5 @@
 //! Share the checked prefix between the ordinary and padded fixed-row paths.
+mod blocks;
 use super::{PADDING_PREFIX, Streams, load_pair, read_ahead};
 use crate::native_artifact::{
     compiler::f64_arithmetic, program::codegen::ordered_rows::OrderedRows,
@@ -20,6 +21,10 @@ impl Streams {
         width: u64,
         count: u64,
     ) {
+        if count >= blocks::ROWS {
+            self.block_pairs(b, output, seed, width, count);
+            return;
+        }
         let row = b.create_block();
         let done = b.create_block();
         let [weights, keys, out] = [(); 3].map(|_| b.append_block_param(row, types::I64));
@@ -50,22 +55,7 @@ impl Streams {
         b.ins()
             .jump(row, &[self.weights.into(), self.keys.into(), output.into()]);
         b.switch_to_block(row);
-        if let Some((cutoff, bytes)) = hint {
-            let warm = b.create_block();
-            let next = b.create_block();
-            let in_span = b.ins().icmp(IntCC::UnsignedLessThan, out, cutoff);
-            b.ins().brif(in_span, warm, &[], next, &[]);
-            b.switch_to_block(warm);
-            // Hint only when both future rows are inside the linear spans.
-            for distance in [bytes, bytes + stride] {
-                for base in [weights, keys] {
-                    let future = b.ins().iadd_imm(base, distance);
-                    b.ins().prefetch_read(future);
-                }
-            }
-            b.ins().jump(next, &[]);
-            b.switch_to_block(next);
-        }
+        Self::warm_pair(b, weights, keys, out, stride, hint);
 
         let second_weights = b.ins().iadd_imm(weights, stride);
         let second_keys = b.ins().iadd_imm(keys, stride);
@@ -182,6 +172,32 @@ impl Streams {
         }
     }
 
+    fn warm_pair(
+        b: &mut FunctionBuilder<'_>,
+        weights: Value,
+        keys: Value,
+        out: Value,
+        stride: i64,
+        hint: Option<(Value, i64)>,
+    ) {
+        if let Some((cutoff, bytes)) = hint {
+            let warm = b.create_block();
+            let next = b.create_block();
+            let in_span = b.ins().icmp(IntCC::UnsignedLessThan, out, cutoff);
+            b.ins().brif(in_span, warm, &[], next, &[]);
+            b.switch_to_block(warm);
+            // Hint only when both future rows are inside the linear spans.
+            for distance in [bytes, bytes + stride] {
+                for base in [weights, keys] {
+                    let future = b.ins().iadd_imm(base, distance);
+                    b.ins().prefetch_read(future);
+                }
+            }
+            b.ins().jump(next, &[]);
+            b.switch_to_block(next);
+        }
+    }
+
     fn paired_terms(
         &self,
         b: &mut FunctionBuilder<'_>,
@@ -200,7 +216,7 @@ impl Streams {
         b: &mut FunctionBuilder<'_>,
         width: u64,
         bound: Option<Value>,
-        mut sum: Value,
+        sum: Value,
         term: Value,
         active: Value,
     ) -> Value {
@@ -216,6 +232,19 @@ impl Streams {
         b.ins().jump(done, &[padded.into()]);
 
         b.switch_to_block(run);
+        let sum = self.add_suffix(b, width, bound, sum);
+        b.ins().jump(done, &[sum.into()]);
+        b.switch_to_block(done);
+        result
+    }
+
+    fn add_suffix(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        width: u64,
+        bound: Option<Value>,
+        mut sum: Value,
+    ) -> Value {
         let flags = MemFlags::new().with_readonly();
         let mut lane = PADDING_PREFIX;
         while lane + 3 < width {
@@ -242,9 +271,7 @@ impl Streams {
             let key = b.ins().load(types::I64, flags, self.keys, offset);
             sum = self.terms(b, self.weights, &[key], offset, sum);
         }
-        b.ins().jump(done, &[sum.into()]);
-        b.switch_to_block(done);
-        result
+        sum
     }
 
     fn at_bases(&self, weights: Value, keys: Value) -> Self {
