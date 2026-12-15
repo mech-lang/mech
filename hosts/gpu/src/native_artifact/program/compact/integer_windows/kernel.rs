@@ -417,6 +417,11 @@ impl Bank<'_> {
                         self.narrow(b, input.get(), index, at, two_columns, &mut origins)
                     }))
                 }
+                // A carried strip may also have preselected broadcast
+                // coefficients for the two borders of a complete row.
+                Cell::Load(_, Index::Literal(_)) => {
+                    carried.get(i).copied().flatten().or(self.invariants[i])
+                }
                 _ => self.invariants[i],
             };
             let loaded = if let Some(sums) = self.halfword_sums {
