@@ -539,7 +539,7 @@ impl Plan {
             .map(|(&v, &slot)| (v, words.read(b, slot)))
             .collect();
         let spans = match &self.grid {
-            Some(grid) => grid.intervals(b, &params, first, ordinary),
+            Some(grid) => grid.intervals(b, &params, first, ordinary, false),
             None => vec![(first, last)],
         };
         let bound = bound.expect("cursor stream");

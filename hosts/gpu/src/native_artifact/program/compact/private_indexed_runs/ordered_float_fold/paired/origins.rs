@@ -77,7 +77,14 @@ impl<'a> OriginPair<'a> {
         let bases = inputs
             .pointers
             .iter()
-            .map(|(&id, &ptr)| (id, b.ins().iadd_imm(ptr, -8)))
+            .map(|(&id, &ptr)| {
+                let base = b.ins().iadd_imm(ptr, -8);
+                // Each biased base is used by every member in the chosen
+                // traversal. Keep it after the memo and width branches so
+                // it does not stay live across those branches or a rebuild.
+                b.func.preserve_value_placement(base);
+                (id, base)
+            })
             .collect::<BTreeMap<_, _>>();
         let record = records::Loop::begin(b, records, count, seeds);
         let sums = record.sums(b);
