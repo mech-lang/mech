@@ -100,23 +100,40 @@ impl Memo {
         require(b, admitted, single);
         let remaining = grid.admit_adjacent_origin(b, &cache.tables, origin, single);
         if self.wide {
-            // The count predicts useful work. The physical bound must
-            // independently cover the two extra fixed reads in every stream.
+            // Clamp the last origin to both the active run and all physical
+            // stream bounds. With three origins, [a,b] and [b,c] overlap.
+            // The repeated lane uses the same immutable reads and seeds.
+            // No fourth read, arithmetic on padding or fourth memo hit.
             let available = b.ins().isub(cache.bound, origin);
             let available = b.ins().umin(available, remaining);
             let fits = b
                 .ins()
-                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, available, 3);
-            let four = b.create_block();
+                .icmp_imm(IntCC::UnsignedGreaterThanOrEqual, available, 2);
+            let wide = b.create_block();
             let two = b.create_block();
-            b.ins().brif(fits, four, &[], two, &[]);
-            b.switch_to_block(four);
-            b.seal_block(four);
-            self.group(b, fold, pair, origin, records, seeds, pointers, 2, finish);
+            b.ins().brif(fits, wide, &[], two, &[]);
+            b.switch_to_block(wide);
+            b.seal_block(wide);
+            let limit = b.ins().iconst(types::I64, 3);
+            let distance = b.ins().umin(available, limit);
+            let last = b.ins().iadd(origin, distance);
+            self.group(
+                b,
+                fold,
+                pair,
+                origin,
+                records,
+                seeds,
+                pointers,
+                Some(last),
+                finish,
+            );
             b.switch_to_block(two);
             b.seal_block(two);
         }
-        self.group(b, fold, pair, origin, records, seeds, pointers, 1, finish);
+        self.group(
+            b, fold, pair, origin, records, seeds, pointers, None, finish,
+        );
     }
 
     fn group(
@@ -128,16 +145,18 @@ impl Memo {
         records: Records,
         seeds: &[Value],
         pointers: &BTreeMap<u32, Value>,
-        pairs: usize,
+        last: Option<Value>,
         finish: Block,
     ) {
         let flags = MemFlags::new().with_readonly();
+        let pairs = 1 + usize::from(last.is_some());
         let mut stable = Vec::with_capacity(pairs * fold.reads.len());
-        for p in 0..pairs {
+        let second = last.map(|end| b.ins().iadd_imm(end, -1));
+        for start in std::iter::once(origin).chain(second) {
             stable.extend(fold.reads.iter().map(|read| {
                 read.fixed().map(|_| {
-                    let ptr = cell_pointer(b, pointers[&read.source.get()], origin);
-                    b.ins().load(types::F64X2, flags, ptr, (16 * p) as i32)
+                    let ptr = cell_pointer(b, pointers[&read.source.get()], start);
+                    b.ins().load(types::F64X2, flags, ptr, 0)
                 })
             }));
         }
@@ -163,7 +182,7 @@ impl Memo {
             |b, start, stop, carried, inputs| pair.reduce(fold, b, start..stop, carried, inputs),
         );
         let result = self
-            .remember(b, origin, seeds, &sums)
+            .remember(b, origin, last, seeds, &sums)
             .into_iter()
             .map(BlockArg::Value)
             .collect::<Vec<_>>();
@@ -174,11 +193,13 @@ impl Memo {
         &self,
         b: &mut FunctionBuilder<'_>,
         origin: Value,
+        last: Option<Value>,
         seeds: &[Value],
         sums: &[Value],
     ) -> Vec<Value> {
         let pairs = sums.len() / self.accumulators;
         debug_assert_eq!(seeds.len(), self.accumulators);
+        debug_assert_eq!(last.is_some(), pairs == 2);
         debug_assert!(pairs == 1 || (self.wide && pairs == 2));
         let mut result = Vec::new();
         let bits = |b: &mut FunctionBuilder<'_>, value| {
@@ -192,12 +213,15 @@ impl Memo {
                 .stack_store(seed, self.slot, Self::seed_offset(lane));
             if pairs == 2 {
                 let other = sums[self.accumulators + lane];
-                let third = b.ins().extractlane(other, 0);
-                let fourth = b.ins().extractlane(other, 1);
+                // Slots count back from the last actual origin. In an
+                // overlapping group the second pair contains all pending
+                // results. The duplicate in slot two is never addressed.
+                let penultimate = b.ins().extractlane(other, 0);
+                let final_lane = b.ins().extractlane(other, 1);
                 b.ins()
-                    .stack_store(fourth, self.slot, self.result_offset(lane));
+                    .stack_store(final_lane, self.slot, self.result_offset(lane));
                 b.ins().stack_store(
-                    third,
+                    penultimate,
                     self.slot,
                     self.result_offset(self.accumulators + lane),
                 );
@@ -211,7 +235,7 @@ impl Memo {
             result.push(a);
         }
         if self.wide {
-            let last = b.ins().iadd_imm(origin, (2 * pairs - 1) as i64);
+            let last = last.unwrap_or_else(|| b.ins().iadd_imm(origin, 1));
             b.ins()
                 .stack_store(last, self.slot, self.result_offset(3 * self.accumulators));
         }
@@ -268,7 +292,8 @@ fn origin_memo_preserves_every_pending_lane_and_expires_at_the_last() {
     use cranelift_frontend::FunctionBuilderContext;
     use cranelift_jit::{JITBuilder, JITModule};
     use cranelift_module::{Module, default_libcall_names};
-    for (wide, pairs) in [(false, 1), (true, 1), (true, 2)] {
+    for (wide, width) in [(false, 2usize), (true, 2), (true, 3), (true, 4)] {
+        let pairs = width.div_ceil(2);
         let builder =
             JITBuilder::with_flags(&[("opt_level", "speed")], default_libcall_names()).unwrap();
         let mut module = JITModule::new(builder);
@@ -296,8 +321,9 @@ fn origin_memo_preserves_every_pending_lane_and_expires_at_the_last() {
             .iter()
             .map(|&v| b.ins().extractlane(v, 0))
             .collect();
-        let mut result = memo.remember(&mut b, origin, &seeds, &sums);
-        for i in 0..pairs * 2 {
+        let last = (pairs == 2).then(|| b.ins().iadd_imm(origin, width as i64 - 1));
+        let mut result = memo.remember(&mut b, origin, last, &seeds, &sums);
+        for i in 0..width {
             if i != 0 {
                 let at = b.ins().iadd_imm(origin, i as i64);
                 result = memo.take(&mut b, at);
@@ -315,7 +341,7 @@ fn origin_memo_preserves_every_pending_lane_and_expires_at_the_last() {
         module.finalize_definitions().unwrap();
         type Apply = unsafe extern "C" fn(*const u64, *mut u64);
         let apply: Apply = unsafe { std::mem::transmute(module.get_finalized_function(function)) };
-        let input = [
+        let mut input = [
             0u64,
             1 << 63,
             0x7ff8_0000_0000_0042,
@@ -329,21 +355,27 @@ fn origin_memo_preserves_every_pending_lane_and_expires_at_the_last() {
             10,
             11,
         ];
+        if width == 3 {
+            for j in 0..3 {
+                input[6 + 2 * j] = input[2 * j + 1];
+            }
+        }
         let mut output = [u64::MAX; 16];
         // The generated function reads three pairs per group and
         // writes three results plus the next key for each origin.
         unsafe {
             apply(input.as_ptr(), output.as_mut_ptr());
         }
-        for i in 0..pairs * 2 {
+        for i in 0..width {
             for j in 0..3 {
-                assert_eq!(output[4 * i + j], input[6 * (i / 2) + j * 2 + i % 2]);
+                let offset = if i < 2 { i } else { 6 + i - (width - 2) };
+                assert_eq!(output[4 * i + j], input[offset + 2 * j]);
             }
             assert_eq!(
                 output[4 * i + 3],
-                if i + 1 == pairs * 2 { 0 } else { 18 + i as u64 }
+                if i + 1 == width { 0 } else { 18 + i as u64 }
             );
         }
-        assert!(output[8 * pairs..].iter().all(|&v| v == u64::MAX));
+        assert!(output[4 * width..].iter().all(|&v| v == u64::MAX));
     }
 }
