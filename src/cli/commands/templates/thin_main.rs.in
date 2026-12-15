@@ -468,14 +468,32 @@ fn decimal_words(text: &str) -> Vec<u64> {
     // An ill-formed decimal contributes an absent element to the conversion.
     // The typed comprehension only consumes present elements, so walking the
     // borrowed line view can produce its word vector directly.
-    let newlines = text.bytes().filter(|&byte| byte == b'\n').count();
-    let line_count = newlines + usize::from(!text.is_empty() && !text.ends_with('\n'));
-    let max_words = line_count.min(text.len() - newlines);
     let mut words = Vec::new();
-    // This is an upper bound. If reserving it fails, a sparse result may
-    // still fit; let the vector grow with the actual number of present IDs.
-    let _ = words.try_reserve_exact(max_words);
-    words.extend(text.lines().filter_map(decimal_word));
+    // The shortest valid line is one digit and a terminator. Limit speculative
+    // allocation on long lines and allow the result to grow normally.
+    let _ = words.try_reserve_exact(text.len().div_ceil(2).min(8192));
+    let mut value = 0u64;
+    let mut start = 0usize;
+    for (i, &byte) in text.as_bytes().iter().enumerate() {
+        let digit = byte.wrapping_sub(b'0');
+        if digit < 10 && i - start < 19 {
+            value = value * 10 + u64::from(digit);
+        } else if byte == b'\n' {
+            if i != start {
+                words.push(value);
+            }
+            value = 0;
+            start = i + 1;
+        } else {
+            // CRLF, long integers (including leading zeroes), overflow and
+            // malformed lines retain the ordinary conversion semantics.
+            words.extend(text[start..].lines().filter_map(decimal_word));
+            return words;
+        }
+    }
+    if start != text.len() {
+        words.push(value);
+    }
     words
 }
 
@@ -868,6 +886,43 @@ extern "C" fn mech_thin_unique_u64(ctx: &mut Context, handle: Handle) -> Handle 
     ctx.insert(Value::Words(words))
 }
 
+// A bounded bitmap represents arbitrary unsigned domains by offset. Limit
+// the scratch to one bit per potential value and eight bits per input word.
+fn distinct_by_bits(input: &[u64], words: &mut Vec<u64>) -> bool {
+    let Some((lo, span)) = compact_domain(input, 8, 1 << 18) else {
+        return false;
+    };
+    let mut bits = Vec::new();
+    let length = span.div_ceil(64);
+    if bits.try_reserve_exact(length).is_err() {
+        return false;
+    }
+    bits.resize(length, 0u64);
+    for &value in input {
+        let i = (value - lo) as usize;
+        bits[i / 64] |= 1u64 << (i % 64);
+    }
+    if words.try_reserve_exact(span.min(input.len())).is_err() {
+        return false;
+    }
+    for (index, mut present) in bits.into_iter().enumerate() {
+        while present != 0 {
+            let bit = present.trailing_zeros() as u64;
+            words.push(lo + (index as u64 * 64 + bit));
+            present &= present - 1;
+        }
+    }
+    true
+}
+
+fn compact_domain(input: &[u64], density: usize, cap: usize) -> Option<(u64, usize)> {
+    let first = *input.first()?;
+    let (lo, hi) = input.iter().fold((first, first), |(lo, hi), &x| (lo.min(x), hi.max(x)));
+    let bound = cap.min(input.len().saturating_mul(density));
+    let delta = hi - lo;
+    (delta < bound as u64).then(|| (lo, delta as usize + 1))
+}
+
 fn fill_unique_words(input: &[u64], words: &mut Vec<u64>) -> Result<(), &'static str> {
     // Small unsigned keys can be emitted in canonical order from a bitmap.
     let mut present = 0u64;
@@ -890,6 +945,9 @@ fn fill_unique_words(input: &[u64], words: &mut Vec<u64>) -> Result<(), &'static
         words
             .try_reserve_exact(input.len())
             .map_err(|_| "thin set is too large")?;
+        if input.len() >= 64 && words.is_empty() && distinct_by_bits(input, words) {
+            return Ok(());
+        }
         words.extend_from_slice(input);
         words.sort_unstable();
         words.dedup();
@@ -1151,6 +1209,48 @@ fn table_sort_indices(
     ctx.insert(Value::Words(indices))
 }
 
+// Stable counting passes from least to most significant sort key.
+// This produces the complete one-based permutation for any number of
+// unsigned columns, including mixed directions and equal key tuples.
+fn stable_column_order(order: &[(&[u64], bool)], rows: usize) -> Option<Vec<u64>> {
+    let mut indices: Vec<_> = (1..=rows as u64).collect();
+    let mut scratch = Vec::new();
+    let mut counts = Vec::new();
+    for &(column, reverse) in order.iter().rev() {
+        let (base, span) = compact_domain(column, 4, 1 << 14)?;
+        if span == 1 {
+            continue;
+        }
+        let bucket = |i: u64| {
+            let offset = (column[i as usize - 1] - base) as usize;
+            if reverse { span - 1 - offset } else { offset }
+        };
+        counts.clear();
+        counts.try_reserve_exact(span).ok()?;
+        counts.resize(span, 0usize);
+        for &i in &indices {
+            counts[bucket(i)] += 1;
+        }
+        let mut next = 0;
+        for n in &mut counts {
+            let size = *n;
+            *n = next;
+            next += size;
+        }
+        if scratch.is_empty() {
+            scratch.try_reserve_exact(rows).ok()?;
+            scratch.resize(rows, 0);
+        }
+        for &i in &indices {
+            let target = &mut counts[bucket(i)];
+            scratch[*target] = i;
+            *target += 1;
+        }
+        core::mem::swap(&mut indices, &mut scratch);
+    }
+    Some(indices)
+}
+
 fn select_rank_indices(
     order: &[(&[u64], bool)],
     rows: usize,
@@ -1168,6 +1268,11 @@ fn select_rank_indices(
         return indices;
     }
 
+    if ends.is_none() && rows >= 64
+        && let Some(indices) = stable_column_order(order, rows)
+    {
+        return indices;
+    }
     let compare = |&left: &u64, &right: &u64| {
         for &(words, descending) in order {
             let cmp = words[left as usize - 1].cmp(&words[right as usize - 1]);
