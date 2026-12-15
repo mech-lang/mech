@@ -617,8 +617,48 @@ impl Bank<'_> {
         }
     }
 
+    fn blended_group(
+        &self,
+        b: &mut FunctionBuilder<'_>,
+        at: Value,
+        first_column: u64,
+        valid: &Range<u64>,
+        edge_cell: usize,
+    ) {
+        use cranelift_codegen::ir::ConstantData;
+        let values = self.evaluate::<2>(b, at, false, None);
+        let mut output = values[self.expression.result];
+        for (half, value) in output.iter_mut().enumerate() {
+            let start = first_column + half as u64 * 4;
+            let keep = [0, 1, 2, 3].map(|i| valid.contains(&(start + i)));
+            if keep.iter().all(|&yes| yes) {
+                continue;
+            }
+            let bytes = keep
+                .into_iter()
+                .flat_map(|yes| if yes { [0xff; 4] } else { [0; 4] })
+                .collect::<Vec<u8>>();
+            let mask = b.func.dfg.constants.insert(ConstantData::from(bytes));
+            let mask = b.ins().vconst(types::I32X4, mask);
+            *value = b.ins().bitselect(mask, *value, values[edge_cell][half]);
+        }
+        let destination = address(b, self.output, at);
+        self.store_pair(b, destination, output);
+    }
+
     fn row(&self, b: &mut FunctionBuilder<'_>, start: Value, window: &Window) {
         let columns = &window.axes[0];
+        if let Some(row) = self.halfword_sums.and_then(|sums| sums.full_row.as_ref()) {
+            self.blended_group(b, start, 0, &columns.valid, row.edge_cell);
+            if columns.size > 8 {
+                let second = b.ins().iadd_imm(start, 8);
+                let last = chunks(b, second, columns.size - 16, 8, |b, at| {
+                    self.group::<2>(b, at, None, false);
+                });
+                self.blended_group(b, last, columns.size - 8, &columns.valid, row.edge_cell);
+            }
+            return;
+        }
         self.edge(b, start, columns.valid.start);
         let inside = b.ins().iadd_imm(start, columns.valid.start as i64);
         self.interior(b, inside, columns.valid.end - columns.valid.start, None);
@@ -890,9 +930,18 @@ fn emit_window(
     let (lane, magnitude) = halfword_sums.map_or((window.lane, window.magnitude), |sums| {
         (Lane::I16, sums.magnitude)
     });
+    let full_row = halfword_sums.and_then(|sums| sums.full_row.as_ref());
+    let scratch = match full_row.and_then(|row| row.output_offset) {
+        Some(offset) => Some(b.ins().iadd_imm(output, offset as i64)),
+        None => scratch,
+    };
     let mut packed = BTreeMap::new();
     for input in &window.inputs {
         if let Some(span) = &input.scan {
+            let span = match (full_row, input.packed_offset) {
+                (Some(row), Some(_)) => row.expanded(span, input.end).expect("proved complete row"),
+                _ => span.clone(),
+            };
             let id = input.value.get();
             let destination = input.packed_offset.map(|offset| {
                 let base = b
@@ -901,7 +950,7 @@ fn emit_window(
                 packed.insert(id, (base, span.start));
                 base
             });
-            let bad = scan(b, pointers[&id], span.clone(), magnitude, destination, lane);
+            let bad = scan(b, pointers[&id], span, magnitude, destination, lane);
             let next = b.create_block();
             b.ins().brif(bad, decline, &[], next, &[]);
             b.switch_to_block(next);
